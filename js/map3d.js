@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-27 tall';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-27 coast';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -98,6 +98,8 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-27 tall';   // the build th
     const LOOK = { v: /^[0bc]$/.test(qsv('look') || '') ? qsv('look') : 'a' }, ROADS = qsv('roads') !== 'off', RFLAT = qsv('roads') === 'flat', STREETS = qsv('streets') === 'on';
     // ?m3d-parks=off: no parks (js/map3d/parks.js); ?m3d-scale=big: every landmark as large as from afar at every distance (the rule before), else (true, the default) each eases to its true size as the camera comes close (LM_D, lmTrue below)
     const PARKS = qsv('parks') !== 'off', SCALE = qsv('scale') === 'big' ? 'big' : 'true';
+    // ?m3d-coast=off: no real coast (js/map3d/coast.js): the land, the water and the lake as they were; ?m3d-pier=big: only the larger piers; ?m3d-sand=strong: wider sand slopes; ?m3d-cliff=data: rock faces only where the data marks a cliff (else also where a block's edge stands high over the sea)
+    const COAST = qsv('coast') !== 'off', CS_PIERS = qsv('pier') === 'big' ? 'big' : 'all', CS_SAND = qsv('sand') === 'strong' ? 'strong' : 'soft', CS_CLIFF = qsv('cliff') === 'data' ? 'data' : 'all';
     const glc = document.createElement('canvas'), lbl = document.createElement('canvas');
     let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: SW.aa, alpha: false, powerPreference: 'high-performance' }); } catch (e) { return null; } // no WebGL here: the flat map
     // the canvas is opaque: until the scene is ready it shows the theme's water, never black
@@ -366,7 +368,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-27 tall';   // the build th
     let roads = null;                                                     // the roads (js/map3d/roads.js), once their plan is made: { near, over, frames }, or none (the rest of their state: rd, below)
     // the questions the generators ask of the roads and the parks: a throw in one leaves that part out (rdFail, parksGiveUp), not the generator asking
     const rdNear = (x, z, r) => { if (!roads) return false; try { return roads.near(x, z, r); } catch (e) { rdFail(e); return false; } }, rdOver = (x, z, r) => { if (!roads || !roads.over) return Infinity; try { return roads.over(x, z, r); } catch (e) { rdFail(e); return Infinity; } };
-    const pkIn = (x, z, r) => { if (!pk || !pk.P) return false; try { return pk.P.inPark(x, z, r); } catch (e) { parksGiveUp(e); return false; } };
+    const pkIn = (x, z, r) => { if (csWet(x, z, r, true)) return true; if (!pk || !pk.P) return false; try { return pk.P.inPark(x, z, r); } catch (e) { parksGiveUp(e); return false; } };
     let pk = null;                                                        // the parks (js/map3d/parks.js, parksLoad): { P: make's answer, gl, chunks, queue, ... }, or none
     let fineS = null, fineMesh = null, finePos = null, fineCol = null, fineBaseY = null, fineOn = false, fineBusy = false, tileSplit = 0, rimSplit = 0, rimF = null, rimBase = null, rimFBase = null, scatterY = null; // the full meshes of the places the fine grid covers (the relief), drawn close in instead of their far ones
     let rim = null, rimPos = null, flags = null, books = null, waterTex = null, wcv = null, wbox = null, wsc = 1, beam = null, nightBuilt = false, scatter = null, shadowDirty = true, vex = 1, lmScale = 1, lmB = 1, lmT = 1, sh = {}, shT = 0, lightBasis = null;
@@ -374,6 +376,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-27 tall';   // the build th
     const farMat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.95 }), waterMat = new THREE.MeshStandardMaterial({});
     const inlandMat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const markMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.6 });
+    const csMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });   // the coast (js/map3d/coast.js): the blocks' material again (the same program), laid a hair over what it lies on
     // The parks' ground (js/map3d/parks.js, loaded after the first frame): the land's three materials read it in their shader from four
     // textures (San Francisco, the Strip, the near bay, the whole bay: the first whose box holds the point), red the lawns, green the deeper
     // greens, blue the paler ones, mixed into the ground's own colour on its tops (not its walls). Made now, with an empty texture and uPkK 0
@@ -393,6 +396,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
   diffuseColor.rgb = mix(diffuseColor.rgb, (mix(p, diffuseColor.rgb, uPkKeep) * s + uPkWater * a) / max(s + a, 1e-4), c); } } }`;   // (uPkKeep: under a lens other than the first, or a filter, a place mostly park keeps half its own colour)
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + f).replace('#include <color_fragment>', '#include <color_fragment>\n' + g); };
     }
+    if (PARKS) { csMat.customProgramCacheKey = tileMat.customProgramCacheKey; csMat.onBeforeCompile = tileMat.onBeforeCompile; }
     // One small texture the fabric's shaders read: row 0, a texel per place, its top's colour as painted (paintTile) and how far it
     // is lifted (setLift); row 1, a texel per chunk of fabric, how far it has grown
     let TW = 512; while (TW < HOODS.length) TW *= 2;
@@ -489,7 +493,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
               for (const t of f) { const a = poly[t[0]], b2 = poly[t[1]], c = poly[t[2]], cr = (b2[0] - a[0]) * (c[1] - a[1]) - (b2[1] - a[1]) * (c[0] - a[0]); if (cr > 0) I.push(k + t[0], k + t[2], k + t[1]); else I.push(k + t[0], k + t[1], k + t[2]); } }
             g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(Pp), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N), 3)); g.setIndex(I);
             const m = new THREE.Mesh(g, farMat); m.receiveShadow = true; landG.add(m); }
-          { const Wt = land.buildInland((x, y, i) => { const j = hoodAt(x, y); return j >= 0 && j !== i; }), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(Wt.pos), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(Wt.idx), 1)); g.computeVertexNormals(); const m = new THREE.Mesh(g, inlandMat); m.receiveShadow = true; landG.add(m); }
+          { const Wt = land.buildInland((x, y, i) => { const j = hoodAt(x, y); return j >= 0 && j !== i; }), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(Wt.pos), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(Wt.idx), 1)); g.computeVertexNormals(); const m = new THREE.Mesh(g, inlandMat); m.receiveShadow = true; landG.add(m); inlandMesh = m; }
           // the sea: one sheet, textured over the map with a soft depth gradient along every shore
           wbox = [ex.bounds[0] - 70, ex.bounds[1] - 70, ex.bounds[2] + 70, ex.bounds[3] + 70]; wsc = Math.min(1.4, 2048 / (wbox[3] - wbox[1]));
           wcv = document.createElement('canvas'); wcv.width = Math.round((wbox[2] - wbox[0]) * wsc); wcv.height = Math.round((wbox[3] - wbox[1]) * wsc); wcv.shore = ex.shore;
@@ -501,12 +505,13 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
           stat.build.land = now() - t0;
         },
         () => { const t0 = now(); applyLook(); try { const q = SW.q >= 0 ? SW.q : Math.round(+sessionStorage.getItem('sbs-map3d-q2')); if (q > 0) setQuality(q); } catch (e) {} stat.build.look = now() - t0; ready = true; needs = true; poke(); kick(); }, // (the step the governor settled on earlier in this session: a slow device does not start from the top again)
-        () => { if (PARKS) parksLoad(); },   // after the first frame: the parks' two files asked for (they arrive while the steps below run)
+        () => { if (PARKS) parksLoad(); if (COAST) csLoad(); },   // after the first frame: the parks' two files asked for (they arrive while the steps below run), and the coast's
         () => { const t0 = now(); if (ROADS && M3D.roads && M3D.roads.make) rdLoad(); stat.build.roads = now() - t0; }, // after the first frame, an extra: the roads (js/map3d/roads.js; ?m3d-roads=off, a file missing, or a failure as they are made: none). Their list is asked for here; the buildings, which keep clear of them, wait for their plan (rd.busy)
         () => { // after the first frame: the real buildings' outlines (js/map3d/real.js, from js/map3d/buildings.js), unpacked and sorted by chunk; their shapes are made as the camera comes near. Without them (the file missing or cut short, ?m3d-real=off) the town is the made-up one it was
           const t0 = now(); if (RB && !/[?&]m3d-real=off(?:&|$)/.test(location.search)) try {
             const boxes = icons.map(ic => { const b = ic.geometry.boundingBox, k = lmClear(ic, 1.12); return [ic.x + b.min.x * k, ic.z + b.min.z * k, ic.x + b.max.x * k, ic.z + b.max.z * k]; }); // a landmark's plan, a little grown: no real outline stands in it
-            rb.gen = RB.make(M3D.buildingData, { inTop: (x, z) => { const i = hoodAt(x, z); return i >= 0 && inPolys(tiles[i].tops, x, z) ? i : -1; }, inTopOf: (i, x, z) => inPolys(tiles[i].tops, x, z), nearTop: (i, x, z, d) => tiles[i].tops.some(t => t.some(r => ringNear(r, x, z, d * d))), hAt, boxes, get look() { return LOOK.v; }, road: rdNear }); rb.gl = RB.gl(THREE, fabU, LOOK.v); if (pk) { pk.chunks.clear(); pk.key = ''; }   // (trees made before: again, clear of them)
+            rb.gen = RB.make(M3D.buildingData, { inTop: (x, z) => { const i = hoodAt(x, z); return i >= 0 ? (inPolys(tiles[i].tops, x, z) ? i : -1) : csDry(x, z) ? HOODS.length : -1; }, inTopOf: (i, x, z) => i < HOODS.length ? inPolys(tiles[i].tops, x, z) : csDry(x, z) && hoodAt(x, z) < 0, nearTop: (i, x, z, d) => i < HOODS.length && tiles[i].tops.some(t => t.some(r => ringNear(r, x, z, d * d))), hAt: (i, x, z) => i < HOODS.length ? hAt(i, x, z) : land.LAND_TOP + 0.04, boxes,   // (a real building on the real land beyond every block, a pier's shed: on that low land, under the texel after the places': the land's colour, never lifted; csPaint)
+              get look() { return LOOK.v; }, road: (x, z, r) => rdNear(x, z, r) || (r > 0 && csWet(x, z, 0)) }); rb.gl = RB.gl(THREE, fabU, LOOK.v); if (pk) { pk.chunks.clear(); pk.key = ''; }   // (trees made before: again, clear of them)
             rb.tallU = Object.assign({}, fabU, { uGrow: { value: 0 }, uFocus: { value: new THREE.Vector4(0, 0, 1e6, 2e6) } }); rb.tallGl = RB.gl(THREE, rb.tallU, LOOK.v); // the tall ones: their own rise (from the city-wide view), everywhere in sight
             if (LOOK.v !== '0') { rb.plain = RB.gl(THREE, fabU, '0'); rb.plainTall = RB.gl(THREE, rb.tallU, '0'); }   // (the plain ones, should the look's shaders fail here: lookGiveUp; warmed by warmUp)
             // its two shaders are made now, one a frame, on a building nobody sees (as the fabric's below): not in the first flight in
@@ -551,7 +556,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         () => { // the city fabric (js/map3d/fabric.js): only its plan; its chunks are made as the camera comes near
           const t0 = now(); try { if (FB && FB.gl) {
             const avoid = []; for (const ic of icons) avoid.push([ic.x, ic.z, ic.flat ? ic.r * 0.95 : SCALE === 'big' ? ic.r * 1.8 + 0.2 : ic.r * lmClear(ic, 1.3) + 0.06]); for (const f of cityFoot) avoid.push(f); HOODS.forEach(h => avoid.push([h.cx, h.cy, 0.5])); // (landmarks are drawn up to about 1.8 times their size while the fabric shows)
-            fab.gen = FB.make({ HOODS, BB, HT, hAt, INFO: window.INFO, SUBD, REGS, proj, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z), avoid, strip: cityStrip, solid: rb.gen ? (x, z, r) => !!rb.gen && rb.gen.solid(x, z, r) : null, dense: rb.gen ? (x, z) => !!rb.gen && rb.gen.dense(x, z) : null, get look() { return LOOK.v; }, road: rdNear, get park() { return pk && pk.asked ? pkIn : null; } }); fab.gl = FB.gl(THREE, fabU, LOOK.v); if (LOOK.v !== '0') fab.plain = FB.gl(THREE, fabU, '0'); // (fab.plain: as rb.plain; solid, dense: once the real buildings have given up, rbGiveUp, nothing real stands anywhere)
+            fab.gen = FB.make({ HOODS, BB, HT, hAt, INFO: window.INFO, SUBD, REGS, proj, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z), avoid, strip: cityStrip, solid: rb.gen ? (x, z, r) => !!rb.gen && rb.gen.solid(x, z, r) : null, dense: rb.gen ? (x, z) => !!rb.gen && rb.gen.dense(x, z) : null, get look() { return LOOK.v; }, road: rdNear, get park() { return (pk && pk.asked) || (cs && cs.C.asked) ? pkIn : null; } }); fab.gl = FB.gl(THREE, fabU, LOOK.v); if (LOOK.v !== '0') fab.plain = FB.gl(THREE, fabU, '0'); // (fab.plain: as rb.plain; solid, dense: once the real buildings have given up, rbGiveUp, nothing real stands anywhere)
             // its four shaders are made now, one a frame, on a building and a tree nobody sees: not in the middle of the first flight in
             const d = fab.gl.mesh({ ix: 0, iz: 0, nb: 1, nt: 1, b: new Float32Array([cur.cx, 0, cur.cz, 0, 1, 1, 1, 0, 0, 0, 0]), t: new Float32Array([cur.cx, 0, cur.cz, 1, 0, 0, 0]) }, fab.slots.shift());
             for (const m of [d.b, d.t]) { m.frustumCulled = false; m.castShadow = false; }
@@ -702,8 +707,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (rb.gen && rb.tallNext < rb.gen.tallCount && rb.slots.length && !rb.tallTimer && !byFrame()) rb.tallTimer = pumpT(tallPump);
     }
     let pumpI = 0; // the pump that goes first in the next frame's turn
-    function pumpTurn() { const end = now() + (moving ? 2.5 : 4), P3 = [fabPump, rbPump, tallPump, pkPump, rdPump], r0 = raf, l0 = lastT; for (let q = 0; q < P3.length; q++) P3[(pumpI + q) % P3.length](end); pumpI = (pumpI + 1) % P3.length; if (raf !== r0) { cancelAnimationFrame(raf); raf = r0; lastT = l0; } } // (a chunk made asks for a frame: draw asks for it itself, once)
-    let moreT = 0; function moreTurn() { moreT = 0; if (dead || moving || needs || ptrs.size || fly || !pumpWork()) return; const t0 = now(), P3 = [fabPump, rbPump, tallPump, pkPump, rdPump]; for (let q = 0; q < P3.length; q++) P3[(pumpI + q) % P3.length](t0 + 4); pumpI = (pumpI + 1) % P3.length; if (EVa) EVa.pumpTimers = (EVa.pumpTimers || 0) + now() - t0; }   // (the next frame is asked for already: draw; not before a frame that draws)
+    function pumpTurn() { const end = now() + (moving ? 2.5 : 4), P3 = [fabPump, rbPump, tallPump, pkPump, rdPump], r0 = raf, l0 = lastT; for (let q = 0; q < P3.length; q++) P3[(pumpI + q) % P3.length](end); csPump(end); pumpI = (pumpI + 1) % P3.length; if (raf !== r0) { cancelAnimationFrame(raf); raf = r0; lastT = l0; } } // (a chunk made asks for a frame: draw asks for it itself, once)
+    let moreT = 0; function moreTurn() { moreT = 0; if (dead || moving || needs || ptrs.size || fly || !pumpWork()) return; const t0 = now(), P3 = [fabPump, rbPump, tallPump, pkPump, rdPump]; for (let q = 0; q < P3.length; q++) P3[(pumpI + q) % P3.length](t0 + 4); csPump(t0 + 4); pumpI = (pumpI + 1) % P3.length; if (EVa) EVa.pumpTimers = (EVa.pumpTimers || 0) + now() - t0; }   // (the next frame is asked for already: draw; not before a frame that draws)
     const pumpWork = () => rdWork() || !!((fab.gen && fab.queue.length) || pkBusy() || (rb.gen && (rb.queue.length || (rb.tallGo && rb.tallGl && rb.tallNext < rb.gen.tallCount && rb.slots.length)))); // a queue the pumps can still work on
     function pumpsGo() { if (rdWork() && !rd.timer) rd.timer = pumpT(rdPump); if (fab.queue.length && !fab.timer) fab.timer = pumpT(fabPump); if (pkBusy() && !pk.timer) pk.timer = pumpT(pkPump); if (rb.queue.length && !rb.timer) rb.timer = pumpT(rbPump); if (rb.tallGo && rb.gen && rb.tallNext < rb.gen.tallCount && rb.slots.length && !rb.tallTimer) rb.tallTimer = pumpT(tallPump); } // at rest again: the timers of the queues with work
     function armIdle(ms) { if (!idleT && !dead) idleT = setTimeout(idleTurn, ms == null ? 100 : ms); }
@@ -766,7 +771,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       for (let q = 0; q < 4; q++) pkU['uPk' + q].value = pkBlank; shadowDirty = true; needs = true; kick();
     }
     // the park ground of a shader that cannot be made here (onShaderError): the land's three materials back to their plain shader, and no parks
-    function pkGroundOff() { if (pkGOff) return; pkGOff = true; for (const m of [tileMat, landMat, farMat]) { delete m.customProgramCacheKey; m.onBeforeCompile = THREE.Material.prototype.onBeforeCompile; m.needsUpdate = true; } parksGiveUp(new Error('the park ground could not be made')); }
+    function pkGroundOff() { if (pkGOff) return; pkGOff = true; for (const m of [tileMat, landMat, farMat, csMat]) { delete m.customProgramCacheKey; m.onBeforeCompile = THREE.Material.prototype.onBeforeCompile; m.needsUpdate = true; } parksGiveUp(new Error('the park ground could not be made')); }
     function parksMake() {
       const MP = window.M3D.parks; if (dead || pk || pkOff || !MP || !tiles) return; const t0 = now();
       pk = { P: null, gl: null, U: null, chunks: new Map(), queue: [], want: [], r: PK_R, key: '', timer: 0, n: 0, made: 0, worst: 0, ready: false, tex: [], t0, bornLast: -1e9, dirty: false, slices: 0, slowest: 0, cj: null, job: null, lean: false };
@@ -779,7 +784,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
           if (!pk.P) { if (!first) return 'turn';
             const OTHER = (G.other || []).map(p => { const r = p[0].map(proj), b = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of r) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } return { r, b }; }), FARX = proj([-121.3, 42.5])[0];
             const landAt = (x, z) => x > FARX || OTHER.some(o => x >= o.b[0] && x <= o.b[2] && z >= o.b[1] && z <= o.b[3] && Geom.pip(o.r, x, z));   // the quiet land between the places, or the far land beyond the counties (the Strip's desert)
-            pk.P = MP.make(window.M3D.parkData, { HOODS, hoodAt, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z), hAt, landAt, landY: x => x > FARX ? land.LAND_TOP - 0.03 : land.LAND_TOP, solid: (x, z, r) => !!rb.gen && rb.gen.solid(x, z, r), road: rdNear, over: rdOver, lean: coarse, avoid: icons.map(ic => [ic.x, ic.z, ic.flat ? ic.r * 0.95 : ic.r * lmClear(ic, 1.12) + 0.03]) });   // (lean: on a touch screen the largest texture smaller; avoid: a landmark's plan as the real buildings keep clear of it)
+            pk.P = MP.make(window.M3D.parkData, { HOODS, hoodAt, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z), hAt, landAt, landY: x => x > FARX ? land.LAND_TOP - 0.03 : land.LAND_TOP, solid: (x, z, r) => csWet(x, z, r, true) || (!!rb.gen && rb.gen.solid(x, z, r)), road: rdNear, over: rdOver, lean: coarse, get noLake() { return COAST && !csOff; }, avoid: icons.map(ic => [ic.x, ic.z, ic.flat ? ic.r * 0.95 : ic.r * lmClear(ic, 1.12) + 0.03]) });   // (lean: on a touch screen the largest texture smaller; avoid: a landmark's plan as the real buildings keep clear of it)
             return again(), 'turn'; }
           if (!bs) { if (!first) return 'turn'; if (pk.P.prep(ms0)) { bs = pk.P.boxes(); has = new Uint8Array(HOODS.length); pk.asked = true; stat.build.parks = Math.round(now() - t0); if (fab.gen && fab.chunks.size) { for (const [k, ch] of [...fab.chunks]) fabDrop(k, ch); fab.queue.length = 0; fab.key = ''; } } return again(), 'turn'; }   // (a read, and the sorting after it, in a turn of its own; asked: from here on the houses keep clear of the parks (fabric env.park), and those made before are made again, clear of them: here, as soon as they can be asked, not when their textures are done, so that houses just made are not made twice)
           if (!farF) { // which places hold a park (its points, and points along its edges, on them; or their middle in it), and which textures hold one on the far land
@@ -856,6 +861,63 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         if (q.length && !pk.timer && !byFrame()) pk.timer = pumpT(pkPump); }
       return anim; } catch (e) { parksGiveUp(e); return false; }
     }
+    // ---- the coast (js/map3d/coast.js, its data js/map3d/coastdata.js; ?m3d-coast=off: none of it): asked for after the first frame by two script tags, then
+    // made at rest a few milliseconds at a time (csPump: what is left of the pumps' shared turn in a frame, after them; with no frame drawn a turn of its own,
+    // at most 3 ms, 16 ms apart; never while the map moves, a finger is down, a flight runs or the screen's pace is being taken; it keeps no frame coming).
+    // Once its questions can be asked the houses, the trees and the real buildings keep out of the water (csWet; those made before on a square that holds
+    // shore or water are made again: csAgain). When it is made its two meshes (the same vertices: the land and flat shapes; what lies on the blocks, drawn before them) join at rest (addLater), their buffers go to the GPU over three frames at rest (csStep), and
+    // in the last of them the old low land and flat water give up their triangles where the real shore reaches (carve). A failure anywhere leaves the coast
+    // out and the map as it was (csGiveUp) ----
+    let cs = null, csOff = false, csT = 0, inlandMesh = null;
+    if (COAST && SCALE === 'true') { M3D.lmAt = M3D.lmAt || {}; if (!M3D.lmAt.portcranes) M3D.lmAt.portcranes = [-122.32051, 37.81201]; }   // the Port of Oakland's cranes: at the real wharf's edge, which the real shore now draws (the nearest point of the Outer Harbor's wharf face to where they stood, 100 m off; a model's place, read as the landmarks are stood: build)
+    const csDry = (x, z) => { if (!cs || !cs.C.asked) return false; try { return cs.C.dry(x, z); } catch (e) { csGiveUp(e); return false; } };
+    const csWet = (x, z, r, bare) => { if (!cs || !cs.C.asked) return false; try { return cs.C.wet(x, z, r, bare); } catch (e) { csGiveUp(e); return false; } };
+    function csLoad() {
+      if (window.M3D.coast && window.M3D.coastData) return void csMake();
+      const add = (src, last) => { const s = document.createElement('script'); s.src = src; s.async = false; s.onerror = () => console.warn('3D map, the coast left out: ' + src + ' did not load'); if (last) s.onload = () => { if (!dead) csMake(); }; document.head.appendChild(s); };
+      add('js/map3d/coastdata.js'); add('js/map3d/coast.js', true);
+    }
+    function csAgain(C) { // what stands on a square that holds shore or water: made again (asking the water, or after the coast gave up not asking it)
+      try {
+        if (fab.gen) { for (const [k, ch] of [...fab.chunks]) if (C.touches(ch.ix * CS, ch.iz * CS, (ch.ix + 1) * CS, (ch.iz + 1) * CS)) fabDrop(k, ch); fab.key = ''; }
+        if (rb.gen) { rb.gen.resettle(); for (const [k, ch] of [...rb.chunks]) if (C.touches(ch.ix * RCS, ch.iz * RCS, (ch.ix + 1) * RCS, (ch.iz + 1) * RCS)) rbDrop(k, ch); rb.key = ''; }
+        if (pk && pk.P && pk.P.CS) { const S = pk.P.CS; for (const k of [...pk.chunks.keys()]) { const ix = Math.floor(k / 65536), iz = k - ix * 65536; if (C.touches(ix * S, iz * S, (ix + 1) * S, (iz + 1) * S)) pk.chunks.delete(k); } pk.key = ''; }
+      } catch (e) { console.warn('3D map: ' + (e && e.stack || e)); }
+      shadowDirty = true; needs = true; kick();
+    }
+    function csGiveUp(e) {
+      console.warn('3D map, the coast left out: ' + (e && e.stack || e)); csOff = true; clearTimeout(csT); csT = 0; const c = cs; cs = null; if (!c) return;
+      try { if (c.back) for (const f of c.back) f(); if (c.gl) { c.gl.mesh.removeFromParent(); c.gl.top.removeFromParent(); c.gl.free(); } } catch (err) {}
+      if (c.C.asked) csAgain(c.C); if (pk && pk.repaint && pk.ready) pk.repaint();   // (the lake the parks drew before the coast: painted again)
+      shadowDirty = true; needs = true; kick();
+    }
+    function csMake() {
+      const MC = window.M3D.coast; if (dead || cs || csOff || !MC || !tiles || !landS) return;
+      try { let xe = -Infinity; for (let k = 0; k < landS.pos.length; k += 3) if (landS.pos[k] > xe) xe = landS.pos[k];
+        const C = MC.make(window.M3D.coastData, { n: HOODS.length, BB, hoodAt, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z), tops: i => tiles[i].tops, hAt, xe, farY: land.LAND_TOP - 0.03, piers: CS_PIERS, sand: CS_SAND, cliff: CS_CLIFF });
+        cs = { C, job: C.job(), gl: null, back: null, on: false, t0: now(), ms: 0, worst: 0, worstAt: '', slices: 0, told: false, joined: false, seen: 0 };
+      } catch (e) { return void csGiveUp(e); }
+      if (!csT) csT = setTimeout(csPump, 16);
+    }
+    function csPump(end) {
+      if (!end) csT = 0; if (!cs || dead || (!cs.job && cs.on)) return;
+      // (until its questions can be asked, a dozen milliseconds of work in all, its own turns go on beside the frames: what is built meanwhile would be built again)
+      if (cs.job && !(moving || ptrs.size || fly || gov.probing || (!end && byFrame() && cs.C.asked))) { const t0 = now(), stop = Math.min(end || Infinity, t0 + 3);
+        if (stop - t0 > 0.8) { try { while (cs && cs.job && now() < stop) { const t1 = now(), r = cs.job.next(), ms = now() - t1; if (ms > cs.worst) { cs.worst = ms; cs.worstAt = cs.C.step; } if (!cs.told && cs.C.asked) { cs.told = true; csPaint(); csAgain(cs.C); } if (r.done) { cs.job = null; csDone(); } } } catch (e) { return void csGiveUp(e); }
+          if (cs) { cs.ms += now() - t0; cs.slices++; } if (EVa && !end) EVa.pumpTimers = (EVa.pumpTimers || 0) + now() - t0; } }
+      if (cs && !cs.job && cs.joined && !cs.on && !moving) { needs = true; kick(); }   // (its buffers still on their way: a frame for the next)
+      if (cs && (cs.job || !cs.on) && !csT) csT = setTimeout(csPump, moving || ptrs.size || fly ? 60 : 16);
+    }
+    function csDone() { // made: its two meshes (the land's own program), which join in a frame at rest
+      const MC = window.M3D.coast, c = cs; c.gl = MC.gl(THREE, c.C, csMat, PARKS); csPaint(); stat.build.coast = Math.round(now() - c.t0); stat.build.coastMs = Math.round(c.ms); stat.build.coastWorst = +c.worst.toFixed(1);
+      addLater([c.gl.mesh, c.gl.top], () => cs === c && (c.joined = true), c.gl.bytes >> 1, true);   // (its buffers go in three frames at rest: csStep)
+      needs = true; kick();
+    }
+    const CS_D = 620;   // the camera's distance from which the coast's detail (banks, piers, what lies on the blocks) is drawn; further off only the land and the larger flat shapes
+    function csPaint() { if (!cs || !LK) return; { const j = HOODS.length * 4; placeData[j] = LK.land[0]; placeData[j + 1] = LK.land[1]; placeData[j + 2] = LK.land[2]; placeData[j + 3] = 0; placeTex.needsUpdate = true; } if (!cs.gl) return; try { const k = dark ? 1 : 0, pal = window.M3D.coast.PAL.map((p, q) => p ? lin(RK ? richHex(p[k], RK.land) : p[k]) : q ? lin(LK.water) : LK.land); csMat.roughness = LK.tileRough; cs.gl.paint(pal); } catch (e) { csGiveUp(e); } }
+    function csStep(c) { if (!cs || !cs.joined) return; try {
+      if (!cs.on) { if (moving || ptrs.size || !cs.gl.mesh.parent || cs.seen++ < 1) return; needs = true; if (!cs.gl.stage()) return;   // (a frame at rest each: the normals and colours, then the index; with the index the old low land and flat water give way where the real shore reaches, and what lies on a lifted place rises)
+        const bx = cs.C.reach(); if (bx && landMesh && inlandMesh) cs.back = [window.M3D.coast.carve(THREE, landMesh.geometry, bx), window.M3D.coast.carve(THREE, inlandMesh.geometry, bx)]; cs.on = true; for (let i = 0; i < HOODS.length; i++) if (liftV[i]) cs.gl.lift(i, liftV[i]); shadowDirty = true; } if (cs.gl.view(cur.cx, cur.cz, clamp(c.d * 0.7, 24, 150), c.d < CS_D, area === AREAS[0])) shadowDirty = true; } catch (e) { csGiveUp(e); } }   // (each frame: one number compared; the index filled again when the view's middle has moved to other squares)
     // a look's shaders cannot be made here (a compile error, renderer.debug.onShaderError below): once, the plain buildings instead. What was
     // made with the look is taken away and made again plain (the two generators read LOOK.v), with the plain shaders
     const glFree = g => { if (g && g.mats) for (const k in g.mats) g.mats[k].dispose(); };
@@ -1090,7 +1152,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       hemi.color.set(L.hemi.sky); hemi.groundColor.set(L.hemi.ground); hemi.intensity = L.hemi.i; key.color.set(L.key.c); key.intensity = L.key.i; key.shadow.radius = L.shadowR;
       paintBuilt(); for (const m of secMeshes.values()) m.dirty = true; selKey = ''; for (const e of edgeMeshes.values()) e.key = '~'; // (stale: kept until replaced, updateSections)
       if (L.lights) buildNight(); lightSets.forEach(p => { p.visible = L.lights; }); for (const l of rd.lamps) if (l) l.pts.visible = !quiz && !!L.lights; if (beam) beam.visible = L.lights;   // (the roads' lamps as the roads: hidden in the quiz)
-      shadowDirty = true; needs = true;
+      csPaint(); shadowDirty = true; needs = true;
     }
 
     // ---- lifting the selected place ----
@@ -1103,6 +1165,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (t.fine && fineMesh) { const f = t.fine, K2 = fineS.kind, A2 = finePos.array; for (let v = f.v0; v < f.v1; v++) if (K2[v] !== 3 && K2[v] !== 4) A2[v * 3 + 1] = fineBaseY[v] + h; finePos.needsUpdate = true; }
       tilePos.needsUpdate = true; rimY(t, h); liftLights(i); shadowDirty = true;
       if (rd.net) rdLift(i, h);                                         // the roads on it rise with it
+      if (cs && cs.on) cs.gl.lift(i, h);                                // and the water and the sand that lie on it
     }
     function stepLifts(t) { // the selected place rises with a small overshoot; the one it replaces settles back
       for (let i = 0; i < HOODS.length; i++) { const to = i === sel ? LIFT : 0, a = liftAnim.get(i); if (Math.abs((a ? a.to : liftV[i]) - to) > 1e-4) liftAnim.set(i, { from: liftV[i], to, t0: t }); } // (liftV keeps single floats: LIFT comes back from it a hair off)
@@ -1242,7 +1305,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (fineMesh) { const kk = kNow(), want = fineOn ? kk > 2.2 : kk > 2.8; if (want !== fineOn && !(want && moving && upQ.includes(fineMesh))) setFine(want); }   // (not yet sent to the GPU: first shown once the map rests, upOne) the full relief from the scale of the city inwards (with some slack, so it does not flicker between the two)
       lineW.value = 1 / kNow(); updateSections(subF); rim.material.opacity = (dark ? .5 : .55) * smooth(kNow(), 1.5, 6); rim.visible = rim.material.opacity > .01; if (rimF) rimF.visible = rim.visible && fineOn;
       if (ferries.length) stepLife();
-      const fabAnim = fabStep(dt || 16, c), pkAnim = pkStep(dt || 16), heroAnim = heroStep(dt || 16); rdStep(c);
+      const fabAnim = fabStep(dt || 16, c), pkAnim = pkStep(dt || 16), heroAnim = heroStep(dt || 16); rdStep(c); csStep(c);
       // the key light's shadow box is fitted to what the camera sees (the ground under the screen, out to a few view distances, and
       // the height of the tallest things), in the light's own fixed frame; its size moves in steps and its edges snap to whole shadow
       // texels, so a pan moves the shadows by whole texels (nothing crawls) and a zoom changes them only at a step
@@ -1717,6 +1780,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       hoodPx,
       restMs() { return ptrs.size || fly ? 0 : now() - stat.busyAt; }, // how long the map has rested: no finger, no flight, no frame that moved or animated (ambient motion alone aside); the app waits on it before making the street map
       // for tests and the console: the look of the buildings in use ('0': the plain ones), and what the roads are (null: none)
+      get coast() { return cs ? { ready: !!cs.on, busy: !cs.on, step: cs.C.step, n: cs.C.n, ms: Math.round(cs.ms), slices: cs.slices, worst: +cs.worst.toFixed(1), worstAt: cs.worstAt, tris: cs.gl ? cs.gl.tris() : 0 } : null; },
       get parks() { return pk ? { ready: pk.ready, shapes: pk.P && pk.P.parks ? pk.P.parks.length : 0, textures: pk.tex.length, chunks: pk.chunks.size, made: pk.made, worstMs: +pk.worst.toFixed(2), trees: pk.n, queue: pk.queue.length, busy: !pk.ready || pk.queue.length > 0 || !!pk.cj, lean: pk.lean, ground: +pkU.uPkK.value.toFixed(2) } : null; }, get scale() { return SCALE; }, get sizeBlend() { return +lmB.toFixed(3); },   // (the landmarks' size: 1 as from afar, 0 true)
       get landmarks() { return icons ? icons.filter(ic => ic.mesh.visible).map(ic => ({ id: ic.id, px: Math.round(ic.px), side: Math.round(ic.side || 0), plan: +(ic.sh || 1).toFixed(3), height: +(ic.sv || 0).toFixed(3), named: lblA.has('L' + ic.id), held: !!ic.held })) : []; },   // (for tests: the landmarks drawn, their size on screen and scale, and whether named)
       get look() { return LOOK.v; }, get roads() { const N = rd.net; return roads && N ? { lines: N.lines, metres: Math.round(N.metres), flat: RFLAT, streets: STREETS, structure: !RFLAT && !rd.off, chunks: [...rd.chunks.values()].filter(c => c.mesh).length, triangles: rd.tris, ribbons: rd.far.reduce((s, f) => s + f.tris, 0), ribbonMeshes: rd.far.length, lamps: rd.lamps.map(l => l ? l.n : 0), held: rdHold.children.length, piers: N.piers, portals: N.portals, frames: N.frames.length, busy: rdWork(), slow: +N.slow.toFixed(2), times: rd.t } : null; },

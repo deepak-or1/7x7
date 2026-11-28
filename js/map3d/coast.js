@@ -28,10 +28,13 @@
   const CH = 8;                                   // a square of detail
   const O = 0.000137;                             // the grids' origin: off the round numbers a point of the data may sit on
   // what a vertex is (its colour: PAL below; TOPF, QUAY, COPE take the colours of the place they belong to, js/map3d.js paintTile)
-  const LAND = 0, BANK = 1, SAND = 2, WET = 3, ROCK = 4, ROCKD = 5, MARSH = 6, MUD = 7, DECK = 8, SIDE = 9, BREAK = 10, WATER = 11, PAVED = 12, TOPF = 13, QUAY = 14, COPE = 15, PILE = 16, BOX1 = 17, BOX2 = 18, BOX3 = 19, LANE = 20;
+  // (QUAY: a seawall's stone face, towards the place's wall colour; WLINE its waterline band; DECKE a pier's edge course and face; UNDER the
+  // shadow under a deck; LANDP low land near a place, towards its ground by its weight (vs); CHAN a marsh's channels)
+  const LAND = 0, BANK = 1, SAND = 2, WET = 3, ROCK = 4, ROCKD = 5, MARSH = 6, MUD = 7, DECK = 8, SIDE = 9, BREAK = 10, WATER = 11, PAVED = 12, TOPF = 13, QUAY = 14, COPE = 15, PILE = 16, BOX1 = 17, BOX2 = 18, BOX3 = 19, LANE = 20, WLINE = 21, DECKE = 22, UNDER = 23, LANDP = 24, CHAN = 25;
   // the colours by kind, [light, dark]; null: the look's own (the land around the places, the water; a place's own)
-  const PAL = [null, ['#b9ab8e', '#4b4a52'], ['#eadfc2', '#8a8270'], ['#cbbb96', '#6a6458'], ['#a39a8a', '#5e5c63'], ['#857c6f', '#45464e'], ['#a3b08a', '#4f5c55'], ['#b3a68e', '#5a5960'], ['#d3cfc6', '#a3a2ad'], ['#a49d90', '#6d6f7c'], ['#aaa293', '#5d6068'], null, ['#cfccc4', '#62666f'],
-    null, null, null, ['#a09a8e', '#676977'], ['#b8907e', '#6a5452'], ['#8e9eab', '#525e6c'], ['#b5aa88', '#67625a'], ['#e9e6dc', '#80838b']];
+  const PAL = [null, ['#b9ab8e', '#4b4a52'], ['#e6dcc0', '#8a8270'], ['#bfb08e', '#5f5a52'], ['#9d9385', '#5e5c63'], ['#7a7166', '#43444c'], ['#a2a59a', '#4d5853'], ['#a9a59b', '#55565d'], ['#cfc9bd', '#7c7e8b'], ['#a49d90', '#6d6f7c'], ['#aaa293', '#5d6068'], null, ['#cfccc4', '#62666f'],
+    null, ['#a8a194', '#5f626e'], ['#c9c3b6', '#767987'], ['#8a8378', '#474a54'], ['#b8907e', '#6a5452'], ['#8e9eab', '#525e6c'], ['#b5aa88', '#67625a'], ['#e9e6dc', '#80838b'], ['#6b6c5c', '#30373a'], ['#a39c8f', '#595c69'], ['#4f4c47', '#22252c'], null, ['#8e9b98', '#38444a']];
+  const hs = (x, z, s) => { const h = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453; return (h - Math.floor(h)) * 2 - 1; };   // a point's own number in -1..1 (the same wherever it is asked)
   const EPS = { [WATER]: 0.022, [SAND]: 0.026, [MARSH]: 0.019, [MUD]: 0.019, [DECK]: 0.03, [PAVED]: 0.017, [TOPF]: 0.0015 };   // how far above a block's ground a shape lies on it
   const FLAT = { soft: 0.010, beach: 0.018, water: 0.028, deck: 0.04, paved: 0.006 };   // how far above the low land the flat shapes lie
   const RAISE_D = 0.5, RAISE_S = 0.75;            // the land beside a block is built up to it within this of the block's top (as the roads' ledges are, js/map3d/roads.js ground) and this of the real shore
@@ -97,14 +100,15 @@
     return t1 - t0 > 1e-9 ? [t0, t1] : null;
   }
 
-  // one list of an area of the data, read a few ms a call, into out as { a, name, p, list, area }; true when done (a bad record ends its list)
+  // one list of an area of the data, read a few ms a call, into out as { a, name, p, list, area }; true when done. A bad record, or fewer or more
+  // records than the list's count, throws: the coast is left out (a ring missing would turn an island to sea)
   function reader(area, key, names, out) {
     const list = area[key]; if (!list || typeof list.data !== 'string' || !list.data) return () => true;
     let s = null, n = 0, i = 0, x = 0, y = 0; const o = area.origin, kx = 1 / (111320 * Math.cos(o[1] * Math.PI / 180)), t0 = out.length;
     const uv = () => { let v = 0, m = 1, b; do { if (i >= n) throw new Error('the coast data is cut short'); b = s[i++]; v += (b & 127) * m; m *= 128; } while (b & 128); return v; };
     const sv = () => { const u = uv(); return u & 1 ? -(u + 1) / 2 : u / 2; };
     return ms => { const t1 = now();
-      try {
+      {
         if (!s) { const bin = atob(list.data); n = bin.length; s = new Uint8Array(n); for (let k = 0; k < n; k++) s[k] = bin.charCodeAt(k); }
         while (i < n && now() - t1 < ms) {
           const a = uv(), name = names[uv()] || '', np = uv(); if (!(np >= 2 && np <= 30000)) throw new Error('a shape of the coast is not whole');
@@ -112,7 +116,8 @@
           for (let k = 0; k < np; k++) { x += sv(); y += sv(); if (!(Math.abs(x) < 2e6 && Math.abs(y) < 2e6)) throw new Error('a shape of the coast lies off the map'); const q = Geom.proj([o[0] + x * kx, o[1] + y / 111320]); p[k * 2] = q[0]; p[k * 2 + 1] = q[1]; }
           out.push({ a, name, p, list: key, area: area.name });
         }
-      } catch (e) { console.warn('3D map, the coast: ' + key + ' of ' + area.name + ' after ' + (out.length - t0) + ' shapes left out: ' + (e && e.message || e)); i = n; }
+      }
+      if (i >= n && list.count != null && out.length - t0 !== list.count) throw new Error('the coast data\'s ' + key + ' of ' + area.name + ': ' + (out.length - t0) + ' shapes, ' + list.count + ' expected');
       return i >= n; };
   }
 
@@ -120,23 +125,25 @@
   //   blocks' meshes 'tile', 'fine': { idx, pos, nor, kind, range(i) }), fineBusy(). make returns C: C.job() the work; C.asked once its questions can be asked
   function make(data, env) {
     if (!data || !Array.isArray(data.areas) || !Array.isArray(data.names)) throw new Error('the coast data is not there');
-    const C = { asked: false, done: false, step: 'read', n: { edge: [0, 0, 0, 0] }, ms: 0, worst: 0 };
-    const SINK0 = env.sink === 'off' ? 0 : env.sink === 'shallow' ? 2 : 1, SINK = SINK0;   // 1: a channel at the sea's level; 2: a little below its banks; 0: the water laid on the block (the prototype)
+    const C = { asked: false, done: false, step: 'read', n: { edge: [0, 0, 0, 0] } };
+    const SINK0 = env.sink === 'off' ? 0 : env.sink === 'shallow' ? 2 : 1;   // 1: a channel at the sea's level; 2: a little below its banks; 0: the water laid on the block (the prototype)
     const recs = [], R = {};                       // every record; by list: R.shore, R.water, ...
     // what is made: vertices (pos, nor, kind, vp the place a tinted one takes its colours from, vs its shade, liftW its share of the lift); triangles: base
     // (always drawn), det by square (0 most, 1 banks and small piers close in, 2 what lies on the blocks), LS and roots (the land: exact near, simplified far)
-    const pos = [], nor = [], kind = [], vp = [], vs = [], liftW = [], base = [], det = [new Map(), new Map(), new Map()], lifts = [], LS = [], roots = new Map(); let tier = 0, rk = -1;   // (roots: the far land, one simplified piece per square of 32, drawn when the whole square is far from the view)   // (LS: the squares of land the shore passes through, each exact and simplified: the exact near the view, gl view)
+    const pos = [], nor = [], kind = [], vp = [], vs = [], liftW = [], base = [], det = [new Map(), new Map()], lifts = [], LS = [], roots = new Map(), safe = [], pc = new Map(), cut0 = () => { safe.push(kind.length); pc.clear(); }; let rk = -1;   // (roots: the far land, one simplified piece per square of 32, drawn when the whole square is far from the view)   // (LS: the squares of land the shore passes through, each exact and simplified: the exact near the view, gl view)   // (pc: a point's vertices, shared by the walls that meet there; let go at every safe point)
     const v = (x, y, z, nx, ny, nz, k, lw, p, sh) => { pos.push(x, y, z); nor.push(nx, ny, nz); kind.push(k); liftW.push(lw || 0); vp.push(p == null ? -1 : p); vs.push(sh == null ? 1 : sh); return kind.length - 1; };
-    const sinkAt = (x, z, t) => { const k = Math.floor(x / CH) * 8192 + Math.floor(z / CH), D = det[t == null ? tier : t]; let s = D.get(k); if (!s) D.set(k, s = []); return s; };
+    const sinkAt = (x, z, t) => { const k = (Math.floor(x / CH) + 4096) * 8192 + Math.floor(z / CH) + 4096, D = det[t || 0]; let s = D.get(k); if (!s) D.set(k, s = []); return s; };
     const LB = (() => { const a = Geom.proj([-122.53, 37.875]), b = Geom.proj([-122.215, 37.70]); return [a[0], a[1], b[0], b[1]]; })(), lamp = q => { if (q[0] > LB[0] && q[0] < LB[2] && q[2] > LB[1] && q[2] < LB[3]) lamps.push(q); };   // (lights on the city's waterfronts: San Francisco, Sausalito, Oakland, Alameda)
     const lake = { pos: [], idx: [], by: [] }, lamps = [], washL = [], seaL = [], rem = { tile: [], fine: [] };   // the lakes' surfaces (and their places, to rise with them); lights for the night; the wash's lines; the sea's shore lines; the blocks' triangles taken out
     // a flat polygon at height y (its triangles into sink): the points of p, with holes
     function flat(p, y, k, sink, holes, pl) {
       let f; try { f = ears(p, holes); } catch (e) { return 0; } const b = kind.length, all = holes && holes.length ? [p].concat(holes) : [p];
-      for (const r of all) for (let i = 0; i < r.length; i += 2) v(r[i], y, r[i + 1], 0, 1, 0, k, 0, pl);
+      for (const r of all) for (let i = 0; i < r.length; i += 2) if (k === LAND) landV(r[i], y, r[i + 1]); else v(r[i], y, r[i + 1], 0, 1, 0, k, 0, pl);
       for (let i = 0; i < f.length; i += 3) { const a = f[i], c = f[i + 1], d = f[i + 2], q = pos, ux = q[(b + c) * 3] - q[(b + a) * 3], uz = q[(b + c) * 3 + 2] - q[(b + a) * 3 + 2], wx = q[(b + d) * 3] - q[(b + a) * 3], wz = q[(b + d) * 3 + 2] - q[(b + a) * 3 + 2], cr = uz * wx - ux * wz; if (Math.abs(cr) < 1e-9) continue; if (cr > 0) sink.push(b + a, b + c, b + d); else sink.push(b + a, b + d, b + c); }
       return f.length / 3;
     }
+    // a point of the low land: within RCH of a place's top it takes that place's ground, the more the nearer (LANDP, its weight in vs)
+    const RCH = 1.2, landV = (x, y, z) => { const t = TI.size ? topNear(x, z, RCH) : null; return t ? v(x, y, z, 0, 1, 0, LANDP, 0, t[0], 0.72 * (1 - t[1] / RCH)) : v(x, y, z, 0, 1, 0, LAND); };
     const tri = (sink, a, b, c) => { const q = pos, ux = q[b * 3] - q[a * 3], uz = q[b * 3 + 2] - q[a * 3 + 2], wx = q[c * 3] - q[a * 3], wz = q[c * 3 + 2] - q[a * 3 + 2]; if (uz * wx - ux * wz > 0) sink.push(a, b, c); else sink.push(a, c, b); };   // (wound to face up)
     const triN = (sink, a, b, c, nx, nz) => { const q = pos, ux = q[b * 3] - q[a * 3], uy = q[b * 3 + 1] - q[a * 3 + 1], uz = q[b * 3 + 2] - q[a * 3 + 2], wx = q[c * 3] - q[a * 3], wy = q[c * 3 + 1] - q[a * 3 + 1], wz = q[c * 3 + 2] - q[a * 3 + 2]; if ((uy * wz - uz * wy) * nx + (ux * wy - uy * wx) * nz + (uz * wx - ux * wz) * 0.001 > 0) sink.push(a, b, c); else sink.push(a, c, b); };   // (wound to face out along (nx, nz))
     // a wall from (ax, az) to (bx, bz) facing (nx, nz), its top at ya, yb, down to yf: a chamfer in kind kc (null: none), the wall in kw, darker at its foot
@@ -145,16 +152,39 @@
       let ta = ia, tb = ib; if (c) { ta = v(ax, ya - c, az, nx, 0, nz, kw, lw, pl); tb = v(bx, yb - c, bz, nx, 0, nz, kw, lw, pl); triN(sink, ia, ta, ib, nx, nz); triN(sink, ib, ta, tb, nx, nz); }
       const fa = v(ax, yf, az, nx, 0, nz, kw, 0, pl, 0.62), fb = v(bx, yf, bz, nx, 0, nz, kw, 0, pl, 0.62); triN(sink, ta, fa, tb, nx, nz); triN(sink, tb, fa, fb, nx, nz);
     }
+    // a seawall the same way, down to the water at yf: a coping band in kc (COPE: the place pl's edge colour) under a rounded lip, the stone face (QUAY)
+    // battered out towards its foot, a dark band at the waterline. SEA: [out (rows 3 on: a share of the batter), y (from the top; rows 3 on: above the foot), kind, normal out, up, shade]
+    const SEA = [[0, 0.001, 0, 0.6, 0.8, 1.04], [0, -0.03, 0, 1, 0, 0.88], [0, -0.03, 1, 1, 0.08, 0.98], [0.85, 0.07, 1, 0.96, 0.25, 0.8], [0.85, 0.07, 2, 0.96, 0.25, 0.95], [1, 0, 2, 0.96, 0.25, 0.6]];
+    function sea(sink, ax, az, bx, bz, nx, nz, ya, yb, yf, kc, lw, pl) {
+      const bt = Math.min(0.045, (Math.max(ya, yb) - yf) * 0.08), K = [kc, QUAY, WLINE], row = (x, z, y) => SEA.map(([o, dy, k, no, up, sh], m) => { const f = m > 2; return v(x + nx * (f ? o * bt : o), f ? yf + dy : y + dy, z + nz * (f ? o * bt : o), nx * no, up, nz * no, K[k], f ? 0 : lw, pl, sh); });
+      const A = rowAt(ax, az, ya, kc, row), B = rowAt(bx, bz, yb, kc, row); for (let m = 0; m < 5; m++) if (m !== 1 && m !== 3) { triN(sink, A[m], A[m + 1], B[m], nx, nz); triN(sink, B[m], A[m + 1], B[m + 1], nx, nz); }
+    }
+    const rowAt = (x, z, y, k, row) => { const key = Math.round(x * 8192) * 16777216 + Math.round(z * 8192) + '|' + k + '|' + Math.round(y * 2000); let r = pc.get(key); if (!r) pc.set(key, r = row(x, z, y)); return r; };
+    // a deck's edge over the water at y: an edge course on the deck (ke; COPE with a place pl) up to a kerb, the deck's face, a dark wall set in under it,
+    // and piles down to the water at yf about every 13 m (into fine: drawn close in)
+    function piles(sink, fine, ax, az, bx, bz, nx, nz, y, yf, ke, pl) {
+      const E = (x, z, o, yy, k, no, up, sh) => v(x + nx * o, yy, z + nz * o, nx * no, up, nz * no, k, 0, pl, sh), row = (x, z) => [E(x, z, -0.016, y + 0.0005, ke, 0, 1, 0.97), E(x, z, 0, y + 0.004, ke, 0.3, 0.95, 1.04), E(x, z, 0, y + 0.004, ke, 1, 0, 0.94), E(x, z, 0, y - 0.03, ke, 1, 0, 0.8), E(x, z, -0.024, y - 0.03, UNDER, 1, 0, 1), E(x, z, -0.024, yf, UNDER, 1, 0, 0.7)];
+      const A = rowAt(ax, az, y, 100 + ke, row), B = rowAt(bx, bz, y, 100 + ke, row); tri(sink, A[0], A[1], B[0]); tri(sink, B[0], A[1], B[1]); for (const m of [2, 4]) { triN(sink, A[m], A[m + 1], B[m], nx, nz); triN(sink, B[m], A[m + 1], B[m + 1], nx, nz); }
+      const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, w = 0.0065;
+      const face = (x0, z0, x1, z1, fx, fz) => { const a = v(x0, y - 0.03, z0, fx, 0, fz, PILE, 0, null, 0.95), b = v(x1, y - 0.03, z1, fx, 0, fz, PILE, 0, null, 0.95), c = v(x0, yf, z0, fx, 0, fz, PILE, 0, null, 0.5), d = v(x1, yf, z1, fx, 0, fz, PILE, 0, null, 0.5); triN(fine, a, c, b, fx, fz); triN(fine, b, c, d, fx, fz); };
+      for (let t = (l % 0.09) / 2 + 0.008; t < l - 0.006; t += 0.09) { const cx = ax + ux * t - nx * 0.004, cz = az + uz * t - nz * 0.004, px = ux * w, pz = uz * w; face(cx - px, cz - pz, cx + px, cz + pz, nx, nz); }
+    }
+    // a rock face the same way, broken into facets (each point its own jitter, so two faces meeting at a point agree), its foot out in the water
+    function crag(sink, ax, az, bx, bz, nx, nz, ya, yb, yf, lw) {
+      const row = (x, z, y) => { const H = y - yf, j = [1, 2, 3, 4].map(s => hs(x, z, s)), tx = nz, tz = -nx, R = (o, yy, k, no, up, jt, w, sh) => v(x + nx * o, yy, z + nz * o, nx * no + tx * jt, up, nz * no + tz * jt, k, w, null, sh);
+        return [R(-0.012, y, ROCK, 0.3, 0.95, 0, lw, 1.04), R(0.012 + 0.012 * j[0], y - H * (0.3 + 0.08 * j[1]), ROCK, 0.85, 0.4 + 0.25 * j[2], 0.35 * j[3], lw * 0.5, 0.9 + 0.12 * j[2]), R(0.05 + 0.02 * j[1], yf + H * (0.18 + 0.06 * j[0]), ROCKD, 0.8, 0.5 + 0.2 * j[3], 0.3 * j[2], 0, 0.85 + 0.1 * j[0]), R(0.085, yf, ROCKD, 0.6, 0.8, 0, 0, 0.62)]; };
+      const A = rowAt(ax, az, ya, -1, row), B = rowAt(bx, bz, yb, -1, row); for (let m = 0; m < 3; m++) { triN(sink, A[m], A[m + 1], B[m], nx, nz); triN(sink, B[m], A[m + 1], B[m + 1], nx, nz); }
+    }
 
     // ---- the shore and the lakes in it: their rings (land inside, wound to a positive area; a lake wound the other way), their segments filed on a grid, the land's own test ----
     let rings = [], SI = new Map(), bandZ0 = 0, bandN = 0, bands = null, E = null, zN = 0, zS = 0, xW = 0, xE = 0, hasShore = false;
     const sk = (i, j) => i * 8192 + j, ci = x => Math.floor((x - O) / G);
     function* index() {
-      SI = new Map(); let ne = 0; for (const r of rings) ne += r.n; E = new Float32Array(ne * 4); let e = 0;
+      SI = new Map(); cellL.clear(); let ne = 0; for (const r of rings) ne += r.n; E = new Float32Array(ne * 4); let e = 0;
       bandZ0 = zN - 1; bandN = Math.ceil(zS + 1 - bandZ0); const bl = Array.from({ length: bandN }, () => []), bk = z => clamp(Math.floor(z - bandZ0), 0, bandN - 1);
       for (let ri = 0; ri < rings.length; ri++) { const r = rings[ri]; for (let k = 0; k < r.n; k++) { if (!(k & 1023)) yield; const j = (k + 1) % r.n, ax = r.p[k * 2], az = r.p[k * 2 + 1], bx = r.p[j * 2], bz = r.p[j * 2 + 1]; E[e * 4] = ax; E[e * 4 + 1] = az; E[e * 4 + 2] = bx; E[e * 4 + 3] = bz;
-        for (let q = bk(Math.min(az, bz)); q <= bk(Math.max(az, bz)); q++) bl[q].push(e); e++;
-        if (Math.min(ax, bx) > xE - 0.5) continue;   // (the closing edge down the east side: not filed, no cell reaches it)
+        if (!r.far) for (let q = bk(Math.min(az, bz)); q <= bk(Math.max(az, bz)); q++) bl[q].push(e); e++;   // (a lake on the Strip: not in the Bay's bands, landAt)
+        if (!r.far && Math.min(ax, bx) > xE - 0.5) continue;   // (the closing edge down the east side: not filed, no cell reaches it)
         for (let i = ci(Math.min(ax, bx)); i <= ci(Math.max(ax, bx)); i++) for (let jz = ci(Math.min(az, bz)); jz <= ci(Math.max(az, bz)); jz++) { const kk = sk(i, jz); let l = SI.get(kk); if (!l) SI.set(kk, l = []); l.push(ri, k); } } }
       bands = bl.map(l => Int32Array.from(l)); hasShore = true;
     }
@@ -173,7 +203,7 @@
     const isArt = (r, k) => r.art >= 0 && (r.rev ? k < r.n - 1 - r.art || k === r.n - 1 : k >= r.art);   // a closing edge of the mainland, not shore
     // is this point real land (inside the data's reach: between its north and south ends, west of the quiet land's east edge; not in a lake the index holds)
     const reach = (x, z) => hasShore && z > zN && z < zS && x < xE - 1 && x > xW;
-    function landAt(x, z) { const l = bands[clamp(Math.floor(z - bandZ0), 0, bandN - 1)]; let c = false; for (let q = 0; q < l.length; q++) { const e = l[q] * 4, zi = E[e + 1], zj = E[e + 3]; if ((zi > z) !== (zj > z) && x < (E[e + 2] - E[e]) * (z - zi) / (zj - zi) + E[e]) c = !c; } return c; }
+    function landAt(x, z) { if (!(z > zN - 1 && z < zS + 1)) { for (const g of rings) if (g.far && x >= g.box[0] && x <= g.box[2] && z >= g.box[1] && z <= g.box[3] && pip(g.p, x, z)) return false; return true; } const l = bands[clamp(Math.floor(z - bandZ0), 0, bandN - 1)]; let c = false; for (let q = 0; q < l.length; q++) { const e = l[q] * 4, zi = E[e + 1], zj = E[e + 3]; if ((zi > z) !== (zj > z) && x < (E[e + 2] - E[e]) * (z - zi) / (zj - zi) + E[e]) c = !c; } return c; }
     const nSeg = (x0, z0, x1, z1) => { let c = 0; for (let i = ci(x0); i <= ci(x1 - 1e-6); i++) for (let j = ci(z0); j <= ci(z1 - 1e-6); j++) { const l = SI.get(sk(i, j)); if (l) c += l.length / 2; } return c; };
     // the shore in a box: its land (sea: its water) as polygons { p, holes }: each ring's segments joined into chains, the chains joined round the box's edge;
     // a ring wholly inside: an island is land or a hole in the water, a lake a hole in the land or water
@@ -220,15 +250,20 @@
     const nearList = (key, x, z, d) => { const l = filed(key, x, z); if (l) for (const r of l) { const b = r.box; if (x > b[0] - d && x < b[2] + d && z > b[1] - d && z < b[3] + d && (pip(r.p, x, z) || edgeD2(r.p, x, z) < d * d)) return true; } return false; };
     // the least squared distance from a point to the shore's segments filed in its cell and the eight round it (Infinity: none there)
     const shoreD2 = (x, z) => { let m = Infinity; const i0 = ci(x), j0 = ci(z); for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) { const l = SI.get(sk(i, j)); if (l) for (let q = 0; q < l.length; q += 2) { const r = rings[l[q]], k = l[q + 1]; if (isArt(r, k)) continue; const k2 = (k + 1) % r.n, d = segD2(x, z, r.p[k * 2], r.p[k * 2 + 1], r.p[k2 * 2], r.p[k2 * 2 + 1]); if (d < m) m = d; } } return m; };
-    const wet1 = (x, z) => inWater(x, z) || (reach(x, z) && !landAt(x, z) && !onDeck(x, z));
-    // (bare: also the working waterfront's yards, where no made-up house or tree stands)
-    C.wet = (x, z, r, bare) => { if (!C.asked) return false; if (wet1(x, z) || (bare && inYard(x, z))) return true; if (!(r > 0)) return false; return wet1(x + r, z) || wet1(x - r, z) || wet1(x, z + r) || wet1(x, z - r); };
+    // (landQ: landAt, answered once for a whole cell of the grid that no shore crosses: the houses' and the trees' many questions)
+    const cellL = new Map(), landQ = (x, z) => { const k = sk(ci(x), ci(z)); if (SI.has(k) || x > xE - 3) return landAt(x, z); let v = cellL.get(k); if (v === undefined) cellL.set(k, v = landAt((ci(x) + 0.5) * G + O, (ci(z) + 0.5) * G + O)); return v; };
+    const wet1 = (x, z) => inWater(x, z) || (reach(x, z) && !landQ(x, z) && !onDeck(x, z));
+    // (bare: also the working waterfront's yards and the marshes, where no made-up house or tree stands)
+    C.wet = (x, z, r, bare) => { if (!C.asked) return false; if (wet1(x, z) || (bare && (inYard(x, z) || inList('soft', x, z)))) return true; if (!(r > 0)) return false; return wet1(x + r, z) || wet1(x - r, z) || wet1(x, z + r) || wet1(x, z - r); };
     // does a box of the map hold any shore or water (what was made there before the questions could be asked is made again)
     C.touches = (x0, z0, x1, z1) => { if (hasShore && x0 < xE && nSeg(Math.max(x0, xW), z0, x1, z1) > 0) return true; for (let i = Math.floor(x0 / FG); i <= Math.floor(x1 / FG); i++) for (let j = Math.floor(z0 / FG); j <= Math.floor(z1 / FG); j++) for (const key of ['water', 'deck']) for (const r of files[key].get(sk(i, j)) || []) { const b = r.box; if (b[0] < x1 && b[2] > x0 && b[1] < z1 && b[3] > z0) return true; } return false; };
     // real land (no lake) or a pier's deck: a real building may stand there; y: the ground there
-    C.dry = (x, z) => C.asked && ((reach(x, z) && landAt(x, z) && !inWater(x, z)) || onDeck(x, z));
+    C.dry = (x, z) => C.asked && ((reach(x, z) && landQ(x, z) && !inWater(x, z)) || onDeck(x, z));
     C.y = (x, z) => { if (!C.asked) return LT + 0.04; const d = inList('deck', x, z); if (d) return d.y != null ? d.y : d.float ? 0.03 : LT + FLAT.deck; const q = raised(x, z); return q && q.i >= 0 ? q.y : LT + 0.04; };
     C.reach = () => hasShore ? [xW, zN, xE - 1, zS] : null;
+    C.lake = (x, z) => { const r = C.asked && inList('water', x, z); return r && r.ring ? r.ring.lv : null; };   // the level of a lake the coast sets below its banks at a point, or null
+    // the ground the coast itself built at a point: the place whose land is built up there (beyond its block), -2 a pier's deck, -1 neither
+    C.up = (x, z) => { if (!C.asked) return -1; if (onDeck(x, z)) return -2; const q = raised(x, z); return q && q.i >= 0 && !q.top ? q.i : -1; };
 
     // the places' tops: their rings as flat arrays, every segment filed on the grid (the places of the Bay), for the nearest top to a point
     const TP = [], TI = new Map();
@@ -249,7 +284,7 @@
     function raised(x, z) {
       const key = Math.round(x * 256) * 1048576 + Math.round(z * 256); let q = RC.get(key); if (q !== undefined) return q;
       q = null;
-      if (reach(x, z) && landAt(x, z)) {
+      if (reach(x, z) && landQ(x, z)) {
         const h = env.hoodAt(x, z);
         if (h >= 0 && TP[h] && inTopAt(h, x, z)) q = { i: h, y: env.hAt(h, x, z), top: true };
         else if (env.piers === 'low' || Math.hypot(x - SFC[0], z - SFC[1]) > NEAR_R || nearList('beach', x, z, 0.45) || nearList('soft', x, z, 0.16) || inYard(x, z) || shoreD2(x, z) > RAISE_S * RAISE_S || thinAt(x, z)) q = LOWQ;
@@ -274,36 +309,38 @@
       { let q = 0; for (const r of R.water) { if (!(q++ & 31)) yield; if (r.area === 'bay' && hasShore) { let on = 0, m = 0; for (let i = 0; i < r.p.length; i += 2) { if (!reach(r.p[i], r.p[i + 1])) continue; m++; if (landAt(r.p[i], r.p[i + 1])) on++; } r.sea = m > 0 && on < m * 0.5; r.inland = m * 2 === r.p.length && on === m; } } }
       // the lakes wholly on the real land, apart from each other: rings of the index (holes in the land: cut, landAt), lying below their banks
       if (hasShore) { const acc = []; for (const r of R.water) { if (r.sea || !r.inland || r.area !== 'bay' || Math.abs(area2(r.p)) < 0.004) continue; const b = r.box; if (acc.some(o => o.box[0] < b[2] && o.box[2] > b[0] && o.box[1] < b[3] && o.box[3] > b[1] && (pip(o.p, r.p[0], r.p[1]) || pip(r.p, o.p[0], o.p[1])))) continue; acc.push(r); }
-        for (const r of acc) { const g = { p: r.p, art: -1, name: r.name, lake: r }; orient(g, false); r.ix = true; r.ring = g; rings.push(g); } C.n.lakesIx = acc.length; yield* index(); yield; }
+        // (and on the Strip, a lake wholly on a place's top: Bellagio's)
+        for (const r of R.water) { if (r.area === 'bay' || /detention basin/i.test(r.name) || !r.p.every((q, k) => k & 1 || (() => { const h = env.hoodAt(r.p[k], r.p[k + 1]); return h >= 0 && env.inTop(h, r.p[k], r.p[k + 1]); })())) continue; r.far = true; acc.push(r); }
+        for (const r of acc) { const g = { p: r.p, art: -1, name: r.name, lake: r, far: r.far }; orient(g, false); r.ix = true; r.ring = g; rings.push(g); } C.n.lakesIx = acc.length; yield* index(); yield; }
       for (const r of R.water) if (!r.sea) file('water', r, 0);
       yield;
       for (const r of R.beach || []) if (r.p.length >= 6) file('beach', r, 0.5);
       for (const r of R.cliff || []) file('cliff', r, 1.2);
       for (const r of R.soft || []) if (r.p.length >= 6) file('soft', r, 0.3);
       for (const r of R.pier || []) if ((r.a & 1) && !(r.a >> 1) && r.p.length >= 6 && r.area === 'bay') file('deck', r, 0);
-      R.yard = env.yards === false ? [] : YARDS.map(l => { const p = new Float32Array(l.length * 2); l.forEach((q, k) => { const m = Geom.proj(q); p[k * 2] = m[0]; p[k * 2 + 1] = m[1]; }); return { p, a: 0, box: boxOf(p), area: 'bay', list: 'yard' }; }); for (const r of R.yard) file('yard', r, 0);
+      R.yard = YARDS.map(l => { const p = new Float32Array(l.length * 2); l.forEach((q, k) => { const m = Geom.proj(q); p[k * 2] = m[0]; p[k * 2 + 1] = m[1]; }); return { p, a: 0, box: boxOf(p), area: 'bay', list: 'yard' }; }); for (const r of R.yard) file('yard', r, 0);
       for (const r of R.beach || []) r.big = Math.abs(area2(r.p)) > 1;   // (2 hectares: a beach this large gets a sand slope where it lies along a block's edge; a pocket beach under a cliff does not)
       { let q = 0; for (const k of SI.keys()) { if (!(q++ & 255)) yield; const i = Math.floor(k / 8192), j = k - i * 8192; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) nearShore.add(sk(i + a, j + b)); } }
       C.step = 'tops'; yield* topIndex(); yield;
       // a pier's deck: flush with the ground it leaves where that is a block or the built-up waterfront, else low (each lake's level likewise: its lowest bank)
       { let q = 0; for (const r of R.pier || []) { if (!(q++ & 15)) yield; if (r.area !== 'bay' || (r.a >> 1) === 1) continue; let hi = -1; const n = r.p.length / 2, step = (r.a & 1) ? 1 : Math.max(1, n - 1);
-          for (let k = 0; k < n; k += step) { const x = r.p[k * 2], z = r.p[k * 2 + 1]; for (const [dx, dz] of [[0, 0], [0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]]) { const g = raised(x + dx, z + dz); if (g && g.i >= 0 && g.y > hi) hi = g.y; } }
+          for (let k = 0; k < n; k += step) { const x = r.p[k * 2], z = r.p[k * 2 + 1]; for (const [dx, dz] of [[0, 0], [0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]]) { const g = raised(x + dx, z + dz); if (g && g.i >= 0 && g.y > hi) { hi = g.y; r.pi = g.i; } } }
           const wide = (r.a & 1) && Math.abs(area2(r.p)) > 0.05 && 2 * Math.abs(area2(r.p)) / (len(r) + Math.hypot(r.p[0] - r.p[r.p.length - 2], r.p[1] - r.p[r.p.length - 1])) > 0.045;   // (a wharf at least about 13 m wide and 1,000 m² in area)
           r.y = hi > LT + 0.06 && wide && env.piers !== 'low' ? hi : null; r.float = !wide; } }   // (a dock, narrower or smaller: afloat at the water, as marinas' are; ?m3d-pier=low: every wharf low, as the prototype drew them)
-      for (const g of rings) if (g.lake) { let lo = Infinity; for (let k = 0; k < g.n; k++) { const x = g.p[k * 2], z = g.p[k * 2 + 1]; for (const [dx, dz] of [[0.04, 0], [-0.04, 0], [0, 0.04], [0, -0.04]]) { const y = groundAt(x + dx, z + dz); if (y != null && y < lo) lo = y; } if (!(k & 127)) yield; } g.lv = (lo < Infinity ? lo : LT) - LAKE_D; }
+      for (const g of rings) if (g.lake) { let lo = Infinity; for (let k = 0; k < g.n; k++) { const x = g.p[k * 2], z = g.p[k * 2 + 1]; for (const [dx, dz] of [[0.04, 0], [-0.04, 0], [0, 0.04], [0, -0.04]]) { const qx = x + dx, qz = z + dz, h = g.far && env.hoodAt(qx, qz), y = g.far ? (h >= 0 ? env.hAt(h, qx, qz) : null) : groundAt(qx, qz); if (y != null && y < lo) lo = y; } if (!(k & 127)) yield; } g.lv = (lo < Infinity ? lo : LT) - LAKE_D; }
       C.asked = true; yield;
 
       // 2. the real land: squares of 32 cut down where the shore is busy; near a block along the shore, finer, each point on the ground it is built up to
       if (hasShore) { C.step = 'land'; let nt = 0;
         const nearTop = (x, z, s) => { for (let i = ci(x - RAISE_D); i <= ci(x + s + RAISE_D); i++) for (let j = ci(z - RAISE_D); j <= ci(z + s + RAISE_D); j++) if (TI.has(sk(i, j))) return true; return false; };
         const stack = []; for (let x = Math.floor(xW / 32) * 32 + O; x < xE - 1; x += 32) for (let z = Math.floor(zN / 32) * 32 + O; z < zS; z += 32) stack.push([x, z, 32]);
-        const low = new Map(), lowV = (x, z) => { const key = Math.round(x * 65536) * 33554432 + Math.round(z * 65536); let id = low.get(key); if (id == null) { id = v(x, LT, z, 0, 1, 0, LAND); low.set(key, id); } return id; };
+        const low = new Map(), lowV = (x, z) => { const key = Math.round(x * 65536) * 33554432 + Math.round(z * 65536); let id = low.get(key); if (id == null) { id = landV(x, LT, z); low.set(key, id); } return id; };
         const upV = (x, z, q) => { const key = (Math.round(x * 65536) * 33554432 + Math.round(z * 65536)) * 2 + (q.top ? 1 : 0); let id = low.get(key + 'u' + q.i); if (id == null) { const d = 0.03, gx = (env.hAt(q.i, x + d, z) - env.hAt(q.i, x - d, z)) / (2 * d), gz = (env.hAt(q.i, x, z + d) - env.hAt(q.i, x, z - d)) / (2 * d), l = Math.hypot(gx, 1, gz);
           id = v(x, q.top ? q.y - 0.012 : q.y, z, -gx / l, 1 / l, -gz / l, TOPF, 0, q.i); low.set(key + 'u' + q.i, id); } return id; };   // (a point of the built-up land, shared by its triangles of the same place)
-        while (stack.length) { const [x, z, s] = stack.pop(), x1 = Math.min(x + s, xE - 1), c = nSeg(x, z, x1, z + s), fine = c > 0 && nearTop(x, z, s);
+        while (stack.length) { cut0(); const [x, z, s] = stack.pop(), x1 = Math.min(x + s, xE - 1), c = nSeg(x, z, x1, z + s), fine = c > 0 && nearTop(x, z, s);
           if (s === 32) { rk = Math.round(x / 32) * 8192 + Math.round(z / 32); if (c > 0 && !roots.has(rk)) { const V = []; for (const o of cut(x, z, x1, z + s, false)) { if (Math.abs(area2(o.p)) < 0.4) continue; const holes = o.holes.filter(h => Math.abs(area2(h)) > 0.4).map(h => simp(h, x, z, x1, z + s, 0.4)); if (!flat(simp(o.p, x, z, x1, z + s, 0.4), LT - 0.003, LAND, V, holes)) flat(o.p, LT - 0.003, LAND, V, o.holes); } roots.set(rk, { x: x + 16, z: z + 16, v: V, leaves: [] }); yield; } }
           if ((c > 24 || fine) && s > G) { const hs = s / 2; for (const [dx, dz] of [[0, 0], [hs, 0], [0, hs], [hs, hs]]) if (x + dx < xE - 1) stack.push([x + dx, z + dz, hs]); continue; }
-          const pcs = cut(x, z, x1, z + s, false), F = [], Cq = [], Vq = [], coarse = () => { for (const [to, tol, least] of [[Cq, 0.09, 0]]) for (const o of pcs) { const k = o.p.length <= 16 && Math.abs(area2(o.p)) < 0.06 ? ROCK : LAND; if (k === ROCK && s > 4) continue; if (least && Math.abs(area2(o.p)) < least) continue; const holes = o.holes.filter(h => !least || Math.abs(area2(h)) > least).map(h => simp(h, x, z, x1, z + s, tol)); if (!flat(simp(o.p, x, z, x1, z + s, tol), LT - 0.002, k, to, holes)) flat(o.p, LT - 0.002, k, to, o.holes); } };
+          const pcs = cut(x, z, x1, z + s, false), F = [], Cq = [], Vq = [], coarse = () => { for (const o of pcs) { const k = o.p.length <= 16 && Math.abs(area2(o.p)) < 0.06 ? ROCK : LAND; if (k === ROCK && s > 4) continue; const holes = o.holes.map(h => simp(h, x, z, x1, z + s, 0.09)); if (!flat(simp(o.p, x, z, x1, z + s, 0.09), LT - 0.002, k, Cq, holes)) flat(o.p, LT - 0.002, k, Cq, o.holes); } };
           const under = (qx, qz) => { const h = env.hoodAt(qx, qz); return h >= 0 && TP[h] && inTopAt(h, qx, qz) ? h : -1; };
           if (!c || (pcs.length === 1 && pcs[0].p.length === 8 && !pcs[0].holes.length)) { if (pcs.length) { const h = under(x + s / 2, z + s / 2); if (h >= 0 && [[x, z], [x1, z], [x, z + s], [x1, z + s]].every(([qx, qz]) => under(qx + (x + s / 2 - qx) * 0.02, qz + (z + s / 2 - qz) * 0.02) === h)) { yield; continue; } }   // (wholly under one block: nobody sees it)
             if (roots.has(rk) && s < 32) { for (const o of pcs) nt += flat(o.p, LT, LAND, F, o.holes); if (F.length) LS.push({ x: x + s / 2, z: z + s / 2, s, f: F, c: F, root: rk }); yield; continue; }
@@ -327,51 +364,62 @@
         // the shore's edge: a quay wall where the land is built up (the place's colours; rock at a cliff), else a short bank; none under a block. The wash's
         // lines and the sea's shore lines for its texture
         C.step = 'bank';
-        for (const r of rings) { const sgn = (() => { for (let k = 0; k < r.n; k++) { const j = (k + 1) % r.n, dx = r.p[j * 2] - r.p[k * 2], dz = r.p[j * 2 + 1] - r.p[k * 2 + 1], l = Math.hypot(dx, dz); if (l < 0.2 || isArt(r, k)) continue; const mx = (r.p[k * 2] + r.p[j * 2]) / 2, mz = (r.p[k * 2 + 1] + r.p[j * 2 + 1]) / 2; return landAt(mx + dz / l * 0.03, mz - dx / l * 0.03) ? -1 : 1; } return 1; })();   // (which side the water is on)
+        for (const r of rings) { cut0(); const sgn = (() => { for (let k = 0; k < r.n; k++) { const j = (k + 1) % r.n, dx = r.p[j * 2] - r.p[k * 2], dz = r.p[j * 2 + 1] - r.p[k * 2 + 1], l = Math.hypot(dx, dz); if (l < 0.2 || isArt(r, k)) continue; const mx = (r.p[k * 2] + r.p[j * 2]) / 2, mz = (r.p[k * 2 + 1] + r.p[j * 2 + 1]) / 2; return landAt(mx + dz / l * 0.03, mz - dx / l * 0.03) ? -1 : 1; } return 1; })();   // (which side the water is on)
           const lv = r.lake ? r.lv : -0.03, bk = r.n <= 8 && Math.abs(area2(r.p)) < 0.06 ? ROCKD : BANK;   // (a rock in the sea)
-          const W = 0.075, pair = new Map(), at = (k) => { let q = pair.get(k); if (q) return q; const a = (k + r.n - 1) % r.n, c = (k + 1) % r.n; let dx = r.p[c * 2] - r.p[a * 2], dz = r.p[c * 2 + 1] - r.p[a * 2 + 1]; const l = Math.hypot(dx, dz) || 1, nx = sgn * dz / l, nz = -sgn * dx / l, x = r.p[k * 2], z = r.p[k * 2 + 1], H = LT - lv, il = 1 / Math.hypot(W, H);
-            q = [v(x, LT, z, nx * H * il, W * il, nz * H * il, bk), v(x + nx * W, lv, z + nz * W, nx * H * il, W * il, nz * H * il, bk), nx, nz]; pair.set(k, q); return q; };   // (a point's two vertices, shared by the segments that meet there)
-          let run = null; const endRun = () => { if (run && run.p.length >= 4 && !r.lake) washL.push(run); run = null; }, sea = [];
-          for (let k = 0; k < r.n; k++) { if (!(k & 63)) yield; if (isArt(r, k)) { endRun(); if (sea.length > 1) seaL.push(sea.splice(0)); else sea.length = 0; continue; } const j = (k + 1) % r.n, ax = r.p[k * 2], az = r.p[k * 2 + 1], bx = r.p[j * 2], bz = r.p[j * 2 + 1], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 1e-4) continue;
-            if (!r.lake) { if (!sea.length) sea.push([ax, az]); sea.push([bx, bz]); }
+          // (a point's vertices, shared by the segments that meet there: the bank's top and foot; on a beach (b) the bank starts at the sand's height, in wet
+          // sand, with a band of wet sand on the shore above it, darkest at the water)
+          const W = 0.075, pair = new Map(), yB = LT + FLAT.beach + 0.003, at = (k, b) => { let q = pair.get(k * 2 + b); if (q) return q; const a = (k + r.n - 1) % r.n, c = (k + 1) % r.n; let dx = r.p[c * 2] - r.p[a * 2], dz = r.p[c * 2 + 1] - r.p[a * 2 + 1]; const l = Math.hypot(dx, dz) || 1, nx = sgn * dz / l, nz = -sgn * dx / l, x = r.p[k * 2], z = r.p[k * 2 + 1], y0 = b ? yB : LT, H = y0 - lv, il = 1 / Math.hypot(W, H), kk = b ? WET : bk;
+            q = [v(x, y0, z, nx * H * il, W * il, nz * H * il, kk), v(x + nx * W, lv, z + nz * W, nx * H * il, W * il, nz * H * il, kk, 0, null, b ? 0.86 : 1), nx, nz]; if (b) q.push(v(x, yB, z, 0, 1, 0, WET), v(x - nx * 0.085, yB, z - nz * 0.085, 0, 1, 0, SAND)); pair.set(k * 2 + b, q); return q; };
+          let run = null; const endRun = () => { if (run && run.p.length >= 4 && !r.lake) washL.push(run); run = null; }, sl = [];
+          for (let k = 0; k < r.n; k++) { if (!(k & 63)) yield; if (!(k & 1023)) { pair.clear(); cut0(); } if (isArt(r, k)) { endRun(); if (sl.length > 1) seaL.push(sl.splice(0)); else sl.length = 0; continue; } const j = (k + 1) % r.n, ax = r.p[k * 2], az = r.p[k * 2 + 1], bx = r.p[j * 2], bz = r.p[j * 2 + 1], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 1e-4) continue;
+            if (!r.lake) { if (!sl.length) sl.push([ax, az]); sl.push([bx, bz]); }
             const mx = (ax + bx) / 2, mz = (az + bz) / 2, nx = sgn * dz / l, nz = -sgn * dx / l, g = raised(mx - nx * 0.03, mz - nz * 0.03) || raised(mx - nx * 0.08, mz - nz * 0.08);
             let kd = 0;   // 1 a quay, 2 a bank; (0: under a block, or a pier's edge: drawn with the piers)
             if ((g && g.top) || onDeck(mx - nx * 0.03, mz - nz * 0.03)) kd = 0; else if (g && g.i >= 0) kd = 1; else { const h = env.hoodAt(mx, mz); kd = h >= 0 && TP[h] && inTopAt(h, mx - nx * 0.03, mz - nz * 0.03) ? 0 : 2; }
-            if (kd === 1) { const rock = nearList('cliff', mx, mz, 0.6), ya = env.hAt(g.i, ax, az), yb = env.hAt(g.i, bx, bz); wall(sinkAt(mx, mz, 0), ax, az, bx, bz, nx, nz, ya, yb, lv, rock ? null : COPE, rock ? ROCK : QUAY, 0, rock ? null : g.i);
+            if (kd === 1) { const rock = nearList('cliff', mx, mz, 0.6), ya = env.hAt(g.i, ax, az), yb = env.hAt(g.i, bx, bz); if (rock) crag(sinkAt(mx, mz, 0), ax, az, bx, bz, nx, nz, ya, yb, lv, 0); else sea(sinkAt(mx, mz, 0), ax, az, bx, bz, nx, nz, ya, yb, lv, COPE, 0, g.i);
               if (!r.lake && !rock && l > 0.02) { r.lampD = (r.lampD || 0) + l; if (r.lampD > 0.6) { r.lampD = 0; lamp([mx - nx * 0.025, Math.max(ya, yb) + 0.035, mz - nz * 0.025, 0.9]); } } }
-            else if (kd === 2) { const A = at(k), Bq = at(j), s = sinkAt(mx, mz, 1); triN(s, A[0], A[1], Bq[0], A[2], A[3]); triN(s, Bq[0], A[1], Bq[1], A[2], A[3]); }
+            else if (kd === 2) { const b = !r.lake && nearList('beach', mx - nx * 0.05, mz - nz * 0.05, 0.12) ? 1 : 0, A = at(k, b), Bq = at(j, b), s = sinkAt(mx, mz, b ? 0 : 1); triN(s, A[0], A[1], Bq[0], A[2], A[3]); triN(s, Bq[0], A[1], Bq[1], A[2], A[3]); if (b) { tri(s, A[4], A[5], Bq[4]); tri(s, Bq[4], A[5], Bq[5]); } }
             // the wash: a soft band along the low shore (1), a thin dark line at a quay's foot (-1); s says which way the water lies
             const wk = kd === 2 ? 1 : -1; if (!run || run.k !== wk) { endRun(); run = { k: wk, s: sgn, p: [ax, az] }; } run.p.push(bx, bz); }
-          endRun(); if (sea.length > 1) seaL.push(sea); }
+          endRun(); if (sl.length > 1) seaL.push(sl); }
         yield;
       }
 
       // 3. the flat shapes on the low land (and over the water): marsh and mud, sand, the yards, the lakes outside the index; the lakes of the index
       C.step = 'flat';
-      for (const r of R.soft || []) { if (r.p.length < 6) continue; const b = r.box, big = Math.abs(area2(r.p)) > 6; flat(Array.from(r.p), LT + FLAT.soft, r.a === 0 ? MARSH : MUD, big ? base : sinkAt((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0)); yield; }
-      for (const r of R.beach || []) { if (r.p.length < 6) continue; const b = r.box; flat(Array.from(r.p), LT + FLAT.beach, SAND, sinkAt((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0)); yield; }
-      for (const r of R.yard) { yield* yard(r); }
-      for (const r of R.water) { if (r.sea || r.ix) continue; const b = r.box, big = r.area === 'bay' && Math.abs(area2(r.p)) > 6, y = (r.area === 'bay' ? LT : env.farY) + FLAT.water; flat(Array.from(r.p), y, WATER, big ? base : sinkAt((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0)); yield; }
+      for (const r of R.soft || []) { if (r.p.length < 6) continue; cut0(); const b = r.box, ar = Math.abs(area2(r.p)), big = ar > 6; flat(Array.from(r.p), LT + FLAT.soft, r.a === 0 ? MARSH : MUD, big ? base : sinkAt((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0)); yield;
+        // its channels: winding, narrowing, branching once, wherever they run inside it
+        let seed = Math.round(b[0] * 977 + b[1] * 131) >>> 0; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, ok = (x, z, h) => pip(r.p, x, z) && !inWater(x, z) && env.hoodAt(x, z) === h && (h < 0 || env.inTop(h, x, z));   // (on the low land, or on the one block it starts on: a far town's outline holds its marsh)
+        const creek = (x, z, a, w, n) => { let pv = null; const h = env.hoodAt(x, z); for (let q = 0; q < n && w > 0.006; q++) { if (!ok(x, z, h)) break; const y = h < 0 ? LT + FLAT.soft + 0.002 : env.hAt(h, x, z) + EPS[MARSH] + 0.002, px = -Math.sin(a) * w, pz = Math.cos(a) * w, L = v(x + px, y, z + pz, 0, 1, 0, CHAN), Rr = v(x - px, y, z - pz, 0, 1, 0, CHAN), s = sinkAt(x, z, 0); if (pv) { tri(s, pv[0], pv[1], L); tri(s, pv[1], Rr, L); }
+          pv = [L, Rr]; if (q === 5 && n > 10) creek(x, z, a + (rnd() < 0.5 ? 0.9 : -0.9), w * 0.7, n >> 1); a += (rnd() - 0.5) * 0.8; x += Math.cos(a) * 0.18; z += Math.sin(a) * 0.18; w *= 0.94; } };
+        if (r.a === 0 && ar > 0.4) for (let q = Math.min(100, Math.round(ar / 3)); q > 0; q--) { creek(b[0] + rnd() * (b[2] - b[0]), b[1] + rnd() * (b[3] - b[1]), rnd() * 6.283, 0.035 + rnd() * 0.035, 16); if (!(q & 7)) yield; } }
+      for (const r of R.beach || []) { if (r.p.length < 6) continue; cut0(); const b = r.box; flat(Array.from(r.p), LT + FLAT.beach, SAND, sinkAt((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0)); yield; }
+      for (const r of R.yard) { cut0(); yield* yard(r); }
+      for (const r of R.water) { if (r.sea || r.ix) continue; cut0(); const b = r.box, big = r.area === 'bay' && Math.abs(area2(r.p)) > 6, y = (r.area === 'bay' ? LT : env.farY) + FLAT.water; flat(Array.from(r.p), y, WATER, big ? base : sinkAt((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0)); yield; }
       // the lakes of the index: their surfaces, below their banks (the sea's material: js/map3d.js); one on a block's top rises with it
       for (const g of rings) if (g.lake) { let f; try { f = ears(Array.from(g.p)); } catch (e) { continue; } const b = lake.pos.length / 3; for (let k = 0; k < g.n; k++) lake.pos.push(g.p[k * 2], g.lv, g.p[k * 2 + 1]); for (let q = 0; q < f.length; q += 3) lake.idx.push(b + f[q], b + f[q + 2], b + f[q + 1]);
-        let h = -1; if (f.length) { const gx = (g.p[f[0] * 2] + g.p[f[1] * 2] + g.p[f[2] * 2]) / 3, gz = (g.p[f[0] * 2 + 1] + g.p[f[1] * 2 + 1] + g.p[f[2] * 2 + 1]) / 3; h = env.hoodAt(gx, gz); if (h >= 0 && !(TP[h] && inTopAt(h, gx, gz))) h = -1; } lake.by.push([h, b, lake.pos.length / 3, g.lv, lake.idx.length - f.length, f.length, (g.box[0] + g.box[2]) / 2, (g.box[1] + g.box[3]) / 2, Math.hypot(g.box[2] - g.box[0], g.box[3] - g.box[1]) / 2]); yield; }
+        let h = -1; if (f.length) { const gx = (g.p[f[0] * 2] + g.p[f[1] * 2] + g.p[f[2] * 2]) / 3, gz = (g.p[f[0] * 2 + 1] + g.p[f[1] * 2 + 1] + g.p[f[2] * 2 + 1]) / 3; h = env.hoodAt(gx, gz); if (h >= 0 && !(TP[h] && inTopAt(h, gx, gz))) h = -1; } lake.by.push([h, b, lake.pos.length / 3, g.lv, lake.idx.length - f.length, f.length, (g.box[0] + g.box[2]) / 2, (g.box[1] + g.box[3]) / 2, Math.hypot(g.box[2] - g.box[0], g.box[3] - g.box[1]) / 2, g.far ? 1 : 0]); yield; }
       yield;
 
       // 4. on the blocks, a place at a time (its vertices together: they rise with it): water cut out with quay walls, sand, marsh, decks, yards, slopes
-      C.step = 'places'; while (env.fineBusy && env.fineBusy()) yield;
+      C.step = 'places'; for (let q = 0; q < 200 && env.fineBusy && env.fineBusy(); q++) yield 'wait';   // (the close relief, whose triangles are cut too: waited for, a tenth of a second a turn, 20 s at most)
       const meshes = [['fine', env.mesh && env.mesh('fine')], ['tile', env.mesh && env.mesh('tile')]].filter(m => m[1]);
-      for (let i = 0; i < env.n; i++) { const v0 = kind.length; tier = 2; yield* place(i, meshes); if (kind.length > v0) lifts.push([i, v0, kind.length]); }
-      tier = 0;
+      for (let i = 0; i < env.n; i++) { cut0(); const v0 = kind.length; yield* place(i, meshes); if (kind.length > v0) lifts.push([i, v0, kind.length]); }
 
       // 5. the piers: flush decks on walls with their lamps, low decks with low sides, rock ridges
       C.step = 'piers'; { let np = 0;
-        for (const r of R.pier || []) { if (!(np++ & 3) || r.p.length > 120) yield; const shape = r.a & 1, kd = r.a >> 1, b = r.box, fl = r.y != null, fo = !!r.float && !kd, yb = (r.area === 'bay' ? LT : env.farY), y = fl ? r.y + 0.004 : fo ? 0.026 : yb + FLAT.deck;   // (fo: a dock afloat beside a quay)
+        for (const r of R.pier || []) { cut0(); if (!(np++ & 3) || r.p.length > 120) yield; const shape = r.a & 1, kd = r.a >> 1, b = r.box, fl = r.y != null, fo = !!r.float && !kd, yb = (r.area === 'bay' ? LT : env.farY), y = fl ? r.y + 0.004 : fo ? 0.026 : yb + FLAT.deck;   // (fo: a dock afloat beside a quay)
           const big = fl || len(r) > 1.2 || (shape && Math.abs(area2(r.p)) > 0.02), s = sinkAt((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, big ? 0 : 1);
           if (shape) { if (r.p.length < 6) continue; const ar = Math.abs(area2(r.p)); if (env.piers === 'big' && ar < 0.05) continue;
-            const p = Array.from(r.p), sg = area2(p) > 0 ? 1 : -1; flat(p, y, kd ? BREAK : DECK, s); let ld = 0;
-            for (let i = 0, n = p.length, j = n - 2; i < n; j = i, i += 2) { if (!((i >> 1) & 31) && i) yield; const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], l = Math.hypot(dx, dz); if (l < 0.012) continue; const nx = sg * dz / l, nz = -sg * dx / l, mx = (p[i] + p[j]) / 2 + nx * 0.03, mz = (p[i + 1] + p[j + 1]) / 2 + nz * 0.03; if (r.area === 'bay' && reach(mx, mz) && landAt(mx, mz)) continue;   // (a side only where it stands in the water)
-              const h = env.hoodAt(mx, mz); if (h >= 0 && TP[h] && inTopAt(h, mx, mz) && !C.sunk(mx, mz)) continue; if (onDeck(mx, mz)) continue;
-              wall(s, p[j], p[j + 1], p[i], p[i + 1], nx, nz, y, y, fo ? 0.004 : -0.03, fl ? DECK : null, fl ? PILE : SIDE, 0, null);
+            // (its sides: in the water, or against the land; a flush deck held to the land along a fifth of its outline or more is the city's own ground, a plaza
+            // or a promenade, in the place's colours; the rest are piers, concrete with a darker edge)
+            const p = Array.from(r.p), sg = area2(p) > 0 ? 1 : -1, sd = []; let ld = 0, held = 0, all = 0;
+            for (let i = 0, n = p.length, j = n - 2; i < n; j = i, i += 2) { const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], l = Math.hypot(dx, dz); if (l < 0.012) continue; const nx = sg * dz / l, nz = -sg * dx / l, mx = (p[i] + p[j]) / 2 + nx * 0.03, mz = (p[i + 1] + p[j + 1]) / 2 + nz * 0.03; all += l;
+              const h = env.hoodAt(mx, mz); if ((r.area === 'bay' && reach(mx, mz) && landAt(mx, mz)) || (h >= 0 && TP[h] && inTopAt(h, mx, mz) && !C.sunk(mx, mz))) { held += l; continue; } if (onDeck(mx, mz)) continue;   // (a side only where it stands in the water)
+              sd.push(i, j, dx, dz, l, nx, nz); }
+            const pz = fl && !kd && r.pi != null && held > all * 0.2; flat(p, y, pz ? TOPF : kd ? BREAK : DECK, s, null, pz ? r.pi : null);
+            for (let q = 0; q < sd.length; q += 7) { if (!(q % 224) && q) yield; const [i, j, dx, dz, l, nx, nz] = sd.slice(q, q + 7);
+              if (fl) piles(s, sinkAt(p[i], p[i + 1], 1), p[j], p[j + 1], p[i], p[i + 1], nx, nz, y, -0.03, pz ? COPE : DECKE, pz ? r.pi : null); else wall(s, p[j], p[j + 1], p[i], p[i + 1], nx, nz, y, y, fo ? 0.004 : -0.03, null, SIDE, 0, null);
               if (fl && !kd) { ld += l; while (ld > 0.3) { ld -= 0.3; const t = 1 - ld / l; lamp([p[j] + dx * t - nx * 0.02, y + 0.03, p[j + 1] + dz * t - nz * 0.02, 1]); } } }
             continue; }
           // a line: a deck of its kind's width (a pier 9 m, a groyne 8), a breakwater a low rock ridge 14 m wide
@@ -389,11 +437,28 @@
         } }
       yield;
 
-      C.step = 'pack'; const n = kind.length, M = C._made = { n, lifts, liftW: Float32Array.from(liftW), kind: Uint8Array.from(kind), vp: Int16Array.from(vp), vs: Float32Array.from(vs), rem: { tile: Int32Array.from(rem.tile), fine: Int32Array.from(rem.fine) }, lake: { pos: Float32Array.from(lake.pos), idx: Uint32Array.from(lake.idx), by: lake.by }, lamps, wash: washL, sea: seaL, LS: LS.map(e => ({ x: e.x, z: e.z, s: e.s, f: Uint32Array.from(e.f), c: Uint32Array.from(e.c) })), roots: [...roots.values()].map(r => ({ x: r.x, z: r.z, v: Uint32Array.from(r.v), leaves: Int32Array.from(LS.map((e, q) => e.root === Math.round((r.x - 16) / 32) * 8192 + Math.round((r.z - 16) / 32) ? q : -1).filter(q => q >= 0)) })) }; yield;
-      M.P = new Float32Array(pos); yield; M.N = new Int8Array(n * 3); for (let k = 0; k < n * 3; k++) { if (!(k & 32767)) yield; M.N[k] = Math.round(clamp(nor[k], -1, 1) * 127); }
+      // the wash along the blocks' own outlines (env.rings): a soft band outside the data's reach, a thin dark line where a block's own wall stands in the water
+      C.step = 'wash'; const wash2 = [], bx = C.reach(), inR = (x, z) => bx && x > bx[0] && x < bx[2] && z > bx[1] && z < bx[3]; let wq = 0;
+      for (const pieces of env.rings || []) for (const rs of pieces) for (const r of rs) { let run = null; const n = r.length, end = () => { if (run && run.p.length > 1) wash2.push(run); run = null; }; if (!(wq++ & 15)) yield;
+        for (let q = 0; q <= n; q++) { const a = r[q % n], b2 = r[(q + 1) % n], mx = (a[0] + b2[0]) / 2, mz = (a[1] + b2[1]) / 2, l = Math.hypot(b2[0] - a[0], b2[1] - a[1]) || 1, ox = (b2[1] - a[1]) / l, oz = -(b2[0] - a[0]) / l, k = !inR(mx, mz) ? 1 : C.wet(mx + ox * 0.06, mz + oz * 0.06, 0) && !C.sunk(mx + ox * 0.06, mz + oz * 0.06) ? -1 : 0;
+          if (q === n || !k || (run && run.k !== k)) end(); if (q === n || !k) continue; if (!run) run = { p: [a], k }; run.p.push(b2); } end(); }
+      // the vertices in parts of at most PV, each cut where no triangle reaches across (a safe point): each part its own buffers, sent to the GPU in
+      // frames of their own (gl). Every list of triangles split by part, each part's run rebased to its first vertex: { a, o } (part p: a[o[p] .. o[p + 1]])
+      C.step = 'pack'; const n = kind.length, PV = 150000, parts = []; { safe.push(n); let a = 0, l = 0; for (const s of safe) { if (s - a > PV && l > a) { parts.push([a, l]); a = l; } l = s; } parts.push([a, n]); }
+      const NP = parts.length, PS = parts.map(p => p[0]), pOf = k => { let lo = 0, hi = NP - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (PS[m] <= k) lo = m; else hi = m - 1; } return lo; }; C.n.cross = 0;
+      function* split(l) { const c = new Int32Array(NP + 1), pk = new Uint8Array(l.length / 3); for (let t = 0; t < l.length; t += 3) { if (!(t & 32767) && t) yield; const p = pOf(l[t]); if (pOf(l[t + 1]) !== p || pOf(l[t + 2]) !== p) { pk[t / 3] = 255; C.n.cross++; continue; } pk[t / 3] = p; c[p + 1] += 3; }
+        for (let p = 0; p < NP; p++) c[p + 1] += c[p]; const a = new Uint32Array(c[NP]), w = c.slice(0, NP); for (let t = 0; t < l.length; t += 3) { const p = pk[t / 3]; if (p === 255) continue; const b = PS[p]; a[w[p]++] = l[t] - b; a[w[p]++] = l[t + 1] - b; a[w[p]++] = l[t + 2] - b; } return { a, o: c }; }
+      const typed = function* (T, src, m) { const o = new T(src.length); for (let k = 0; k < src.length; k++) { if (!(k & 65535) && k) yield; o[k] = m ? m(src[k]) : src[k]; } return o; };
+      const M = C._made = { n, parts, lifts, lamps, wash: washL, wash2, sea: seaL, rem: { tile: Int32Array.from(rem.tile), fine: Int32Array.from(rem.fine) }, lake: { pos: Float32Array.from(lake.pos), idx: Uint32Array.from(lake.idx), by: lake.by } }; yield;
+      M.P = yield* typed(Float32Array, pos); M.N = yield* typed(Int8Array, nor, x => Math.round(clamp(x, -1, 1) * 127)); M.liftW = yield* typed(Float32Array, liftW); M.kind = yield* typed(Uint8Array, kind); M.vp = yield* typed(Int16Array, vp); M.vs = yield* typed(Float32Array, vs);
       { const byP = new Map(); for (let k = 0; k < n; k++) { const p = vp[k]; if (!(k & 32767)) yield; if (p < 0) continue; let l = byP.get(p); if (!l) byP.set(p, l = []); l.push(k); } M.byP = new Map([...byP].map(([p, l]) => [p, Int32Array.from(l)])); }
-      M.base = Uint32Array.from(base); yield; M.squares = []; const nd = [0, 0, 0], E0 = new Uint32Array(0); let q = 0; for (const k of new Set([...det[0].keys(), ...det[1].keys(), ...det[2].keys()])) { if (!(q++ & 15)) yield; const t = det.map((D, m) => { const a = D.get(k); if (a) nd[m] += a.length / 3; return a ? Uint32Array.from(a) : E0; }); M.squares.push({ x: (Math.floor(k / 8192) + 0.5) * CH, z: (k % 8192 + 0.5) * CH, idx: t[0], fine: t[1], top: t[2] }); }
-      C.step = 'done'; C.done = true; C.n.verts = n; C.n.base = base.length / 3; C.n.flat = nd[0]; C.n.fine = nd[1]; C.n.onBlocks = nd[2]; C.n.squares = M.squares.length; C.n.removed = [rem.tile.length, rem.fine.length]; C.n.lamps = lamps.length; C.n.lakeTris = lake.idx.length / 3; C.n.chan = chan.size; C.n.lsFine = LS.reduce((a, e) => a + e.f.length / 3, 0); C.n.lsCoarse = LS.reduce((a, e) => a + e.c.length / 3, 0); C.n.lsFar = [...roots.values()].reduce((a, r) => a + r.v.length / 3, 0);
+      M.base = yield* split(base); M.LS = []; const lv = new Map(); for (let q = 0; q < LS.length; q++) { const e = LS[q]; if (!(q & 31)) yield; M.LS.push({ x: e.x, z: e.z, s: e.s, f: yield* split(e.f), c: yield* split(e.c) }); let l = lv.get(e.root); if (!l) lv.set(e.root, l = []); l.push(q); }
+      M.roots = []; for (const [k, r] of roots) { M.roots.push({ x: r.x, z: r.z, v: yield* split(r.v), leaves: Int32Array.from(lv.get(k) || []) }); yield; }
+      M.squares = []; const nd = [0, 0], E0 = []; let q = 0; for (const k of new Set([...det[0].keys(), ...det[1].keys()])) { if (!(q++ & 15)) yield; const t = []; for (let m = 0; m < 2; m++) { const a = det[m].get(k) || E0; nd[m] += a.length / 3; t.push(yield* split(a)); } M.squares.push({ x: (Math.floor(k / 8192) - 4096 + 0.5) * CH, z: (k % 8192 - 4096 + 0.5) * CH, idx: t[0], fine: t[1] }); }
+      Object.assign(C.n, { verts: n, parts: NP, base: base.length / 3, flat: nd[0], fine: nd[1], squares: M.squares.length, removed: [rem.tile.length, rem.fine.length], lamps: lamps.length, lakeTris: lake.idx.length / 3, chan: chan.size, lsFine: LS.reduce((a, e) => a + e.f.length / 3, 0), lsCoarse: LS.reduce((a, e) => a + e.c.length / 3, 0), lsFar: [...roots.values()].reduce((a, r) => a + r.v.length / 3, 0) });
+      // (what was built with, let go: the questions keep only their own files and caches)
+      for (const l of [pos, nor, kind, vp, vs, liftW, base, LS, safe, rem.tile, rem.fine, lake.pos, lake.idx]) l.length = 0; det.forEach(d => d.clear()); roots.clear(); RC.clear(); chan.forEach(c => { c.land = null; });
+      C.step = 'done'; C.done = true;
     };
 
     // a yard: the paved ground (on the low land; on a block, place lays it), lanes, and rows of container stacks along its long side
@@ -423,7 +488,7 @@
         id = v(x, y + e, z, nx, ny, nz, k, 1, tinted ? i : null); ids.set(key, id); } return id; };
       const put = (ax, az, bx, bz, cx, cz, d) => {
         if (Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) < 1e-8) return;
-        if (skip && d < 6) { const l = Math.max(Math.abs(bx - ax) + Math.abs(bz - az), Math.abs(cx - ax) + Math.abs(cz - az), Math.abs(cx - bx) + Math.abs(cz - bz)), s0 = skip((ax + bx + cx) / 3, (az + bz + cz) / 3);
+        if (skip && d < 4) { const l = Math.max(Math.abs(bx - ax) + Math.abs(bz - az), Math.abs(cx - ax) + Math.abs(cz - az), Math.abs(cx - bx) + Math.abs(cz - bz)), s0 = skip((ax + bx + cx) / 3, (az + bz + cz) / 3);
           if (l > 0.05 && (s0 !== skip(ax, az) || s0 !== skip(bx, bz) || s0 !== skip(cx, cz) || s0 !== skip((ax + bx) / 2, (az + bz) / 2))) { const abx = (ax + bx) / 2, abz = (az + bz) / 2, bcx = (bx + cx) / 2, bcz = (bz + cz) / 2, cax = (cx + ax) / 2, caz = (cz + az) / 2; put(ax, az, abx, abz, cax, caz, d + 1); put(abx, abz, bx, bz, bcx, bcz, d + 1); put(cax, caz, bcx, bcz, cx, cz, d + 1); put(abx, abz, bcx, bcz, cax, caz, d + 1); return; }
           if (s0) return; }
         if (d < 3) { const ya = env.hAt(i, ax, az), yb = env.hAt(i, bx, bz), yc = env.hAt(i, cx, cz), ym = env.hAt(i, (ax + bx + cx) / 3, (az + bz + cz) / 3), l = Math.max(Math.abs(bx - ax) + Math.abs(bz - az), Math.abs(cx - ax) + Math.abs(cz - az)), tol = Math.max(e * 0.4, 0.002);
@@ -435,11 +500,11 @@
     const chan = new Map();
     const waterAt = (x, z) => inWater(x, z) || (reach(x, z) && !landAt(x, z));
     // is the water at a point cut out of a block (js/map3d.js: the blocks' hairline rims over it are taken away)
-    C.sunk = (x, z) => SINK > 0 && chan.has(sk(ci(x), ci(z))) && waterAt(x, z);
+    C.sunk = (x, z) => SINK0 > 0 && chan.has(sk(ci(x), ci(z))) && waterAt(x, z);
     const SINK_R = 140;   // (the water a block covers is cut out of it within about 20 km of the city; further off, where whole salt ponds and bays lie inside a town's outline, it is laid on the block's ground as before)
     function* place(i, meshes) {
       const bb = env.BB[i], tops = env.tops(i); if (!tops || !tops.length) return;
-      const SINK = SINK0 && Math.hypot((bb[0] + bb[2]) / 2 - SFC[0], (bb[1] + bb[3]) / 2 - SFC[1]) < SINK_R ? SINK0 : 0;
+      const far = rings.some(g => g.far && g.box[0] < bb[2] && g.box[2] > bb[0] && g.box[1] < bb[3] && g.box[3] > bb[1]), SINK = SINK0 && (far || Math.hypot((bb[0] + bb[2]) / 2 - SFC[0], (bb[1] + bb[3]) / 2 - SFC[1]) < SINK_R) ? SINK0 : 0;   // (far: a lake of the Strip's on it)
       const bay = hasShore && !!TP[i] && bb[0] < xE - 1 && bb[2] > xW && bb[3] > zN && bb[1] < zS;
       // the place's top: its rings as flat arrays, and which cells its outline passes through
       const T = []; for (const piece of tops) for (let q = 0; q < piece.length; q++) { const r = piece[q], p = []; for (const pt of r) p.push(pt[0], pt[1]); if (p.length >= 6) T.push({ p, hole: q > 0, box: boxOf(p) }); }
@@ -463,77 +528,85 @@
       const cx0 = ci(bb[0]), cx1 = ci(bb[2]), cz0 = ci(bb[1]), cz1 = ci(bb[3]);
       // the cells where the water this block covers is cut out of it: lake water in the top, or sea more than W0 from the shore (sampled along rows)
       const mine = [];
-      if (bay && SINK) {
+      C.step = 'places: water'; if ((bay || far) && SINK) {
         const NS = 20, crossings = z => { const xs = []; for (const t of T) for (let a = 0, m = t.p.length, b = m - 2; a < m; b = a, a += 2) { const za = t.p[b + 1], zb = t.p[a + 1]; if ((za > z) !== (zb > z)) xs.push(t.p[b] + (z - za) * (t.p[a] - t.p[b]) / (zb - za)); } return xs.sort((u, q) => u - q); };
         for (let cz = cz0; cz <= cz1; cz++) { const z0 = cz * G + O; let rows = null;
           for (let cx = cx0; cx <= cx1; cx++) { const key = sk(cx, cz), x0 = cx * G + O;
             if (!SI.has(key) && !(edge.has(key) && reach(x0 + G / 2, z0 + G / 2)) && !(reach(x0 + G / 2, z0 + G / 2) && !landAt(x0 + G / 2, z0 + G / 2)) && !inWater(x0 + G / 2, z0 + G / 2)) continue;
-            if (!rows) { rows = []; for (let j = 0; j < NS; j++) rows.push(crossings(z0 + (j + 0.5) * G / NS)); yield; }
+            if (!rows) { rows = []; for (let j = 0; j < NS; j++) { rows.push(crossings(z0 + (j + 0.5) * G / NS)); if (j % 5 === 4) yield; } }
             let hit = false; for (let j = 0; j < NS && !hit; j++) { const xs = rows[j], z = z0 + (j + 0.5) * G / NS; for (let q = 0; q < NS; q++) { const x = x0 + (q + 0.5) * G / NS; let c = false; for (const u of xs) { if (u > x) break; c = !c; } if (!c || !waterAt(x, z) || onDeck(x, z)) continue; if (inWater(x, z) || (shoreD2(x, z) >= W0 * W0 && !nearList('beach', x, z, 0.4))) { hit = true; break; } } }
-            if (hit) { let c = chan.get(key); if (!c) chan.set(key, c = { land: null, x0, z0, ps: new Set() }); c.ps.add(i); mine.push(key); } } }
+            yield; if (hit) { let c = chan.get(key); if (!c) chan.set(key, c = { land: null, x0, z0, ps: new Set() }); c.ps.add(i); mine.push(key); } } }
       }
       const landIn = c => c.land || (c.land = cut(c.x0, c.z0, c.x0 + G, c.z0 + G, false));
-      if (mine.length) {
+      C.step = 'places: cut'; if (mine.length) {
+        for (const key of mine) { const c = chan.get(key); if (!c.land) { landIn(c); yield; } } C.step = 'places: cut, triangles';   // (each cell's land cut out of the shore, a step each)
         const mset = new Set(mine);
         // the block's triangles over the water out of its index, the rest of each laid again in its colours (once: the close relief's when it has one); its
         // rounded edge and wall where they stand in the cut water (a channel's mouth; with SINK 2 a lake's only)
         let fineHas = false;
         for (const [name, M] of meshes) { const rg = M.range(i); if (!rg) continue; const [i0, i1] = rg, I = M.idx, Pq = M.pos, Kd = M.kind, Nr = M.nor, out = rem[name], layIt = !(name === 'tile' && fineHas); if (name === 'fine') fineHas = true; let w = 0;
-          for (let t = i0; t + 2 < i1; t += 3) { if (++w > 60) { w = 0; yield; } const a = I[t], b = I[t + 1], c = I[t + 2]; if (a === b && b === c) continue;
+          for (let t = i0; t + 2 < i1; t += 3) { if (++w > 16) { w = 0; yield; } const a = I[t], b = I[t + 1], c = I[t + 2]; if (a === b && b === c) continue;
             const ax = Pq[a * 3], az = Pq[a * 3 + 2], bx = Pq[b * 3], bz = Pq[b * 3 + 2], cx = Pq[c * 3], cz = Pq[c * 3 + 2];
             const X0 = ci(Math.min(ax, bx, cx)), X1 = ci(Math.max(ax, bx, cx)), Z0 = ci(Math.min(az, bz, cz)), Z1 = ci(Math.max(az, bz, cz)); let any = false;
             for (let x = X0; x <= X1 && !any; x++) for (let z = Z0; z <= Z1; z++) if (mset.has(sk(x, z))) { any = true; break; } if (!any) continue;
             if (Kd[a] === 0 && Kd[b] === 0 && Kd[c] === 0) {   // a triangle of the top
               const Tq = [ax, az, bx, bz, cx, cz], keep = []; let wa = 0;
-              for (let x = X0; x <= X1; x++) for (let z = Z0; z <= Z1; z++) { const x0 = x * G + O, z0 = z * G + O, P = inBox(Tq, x0, z0, x0 + G, z0 + G); if (P.length < 6) continue; const pa = Math.abs(area2(P));
+              for (let x = X0; x <= X1; x++) for (let z = Z0; z <= Z1; z++) { if (++w > 16) { w = 0; yield; } const x0 = x * G + O, z0 = z * G + O, P = inBox(Tq, x0, z0, x0 + G, z0 + G); if (P.length < 6) continue; const pa = Math.abs(area2(P));
                 if (!mset.has(sk(x, z))) { keep.push(P); continue; } let la = 0;
-                for (const o of landIn(chan.get(sk(x, z)))) { if (o.holes.length) { let f; try { f = ears(o.p, o.holes); } catch (e) { continue; } const all = [].concat(o.p, ...o.holes); for (let q = 0; q < f.length; q += 3) { const s = inConvex([all[f[q] * 2], all[f[q] * 2 + 1], all[f[q + 1] * 2], all[f[q + 1] * 2 + 1], all[f[q + 2] * 2], all[f[q + 2] * 2 + 1]], P); if (s.length >= 6) { la += Math.abs(area2(s)); keep.push(s); } } continue; }
+                for (const o of landIn(chan.get(sk(x, z)))) { if (o.holes.length) { if (!o.f) { try { o.f = ears(o.p, o.holes); } catch (e) { o.f = []; } o.all = [].concat(o.p, ...o.holes); } const f = o.f, all = o.all; for (let q = 0; q < f.length; q += 3) { const s = inConvex([all[f[q] * 2], all[f[q] * 2 + 1], all[f[q + 1] * 2], all[f[q + 1] * 2 + 1], all[f[q + 2] * 2], all[f[q + 2] * 2 + 1]], P); if (s.length >= 6) { la += Math.abs(area2(s)); keep.push(s); } } continue; }   // (a piece's triangles: once)
                   const s = inConvex(o.p, P); if (s.length >= 6) { la += Math.abs(area2(s)); keep.push(s); } }
                 wa += pa - la; }
-              if (wa < 2e-5) continue; out.push(t); if (layIt) for (const s of keep) if (Math.abs(area2(s)) > 1e-7) lay(i, s, TOPF, sinkAt(s[0], s[1], 0), null, true, (x, z) => landAt(x, z) && thinAt(x, z));
+              if (wa < 2e-5) continue; out.push(t); if (layIt) { const A = [ax, env.hAt(i, ax, az), az], Bv = [bx, env.hAt(i, bx, bz), bz], Cv = [cx, env.hAt(i, cx, cz), cz], d = (bx - ax) * (cz - az) - (cx - ax) * (bz - az), ux = bx - ax, uy = Bv[1] - A[1], uz = bz - az, wx = cx - ax, wy = Cv[1] - A[1], wz = cz - az; let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; const nl = Math.hypot(nx, ny, nz) * (ny < 0 ? -1 : 1) || 1; nx /= nl; ny /= nl; nz /= nl;
+                for (const s of keep) { if (Math.abs(area2(s)) < 1e-7 || Math.abs(d) < 1e-12) continue; if (++w > 16) { w = 0; yield; } let gx = 0, gz = 0; for (let q = 0; q < s.length; q += 2) { gx += s[q]; gz += s[q + 1]; } gx /= s.length / 2; gz /= s.length / 2; if (landAt(gx, gz) && thinAt(gx, gz)) continue;   // (a dock the shoreline takes in: left to the water)
+                  let f; if (s.length === 6) f = [0, 1, 2]; else try { f = ears(s); } catch (e) { continue; } const ids = [], sink = bay ? base : sinkAt(gx, gz);
+                  for (let q = 0; q < s.length; q += 2) { const x = s[q], z = s[q + 1], u = ((x - ax) * wz - wx * (z - az)) / d, t2 = (ux * (z - az) - (x - ax) * uz) / d; ids.push(v(x, A[1] + uy * u + wy * t2 + 0.0015, z, nx, ny, nz, TOPF, 1, i)); }
+                  for (let q = 0; q < f.length; q += 3) tri(sink, ids[f[q]], ids[f[q + 1]], ids[f[q + 2]]); } }   // (the rest of the triangle on its own plane, always drawn as the block it stands for is: also in place of the far mesh's cut triangles while the close relief is off)
             } else {
               const gx = (ax + bx + cx) / 3, gz = (az + bz + cz) / 3; if (!mset.has(sk(ci(gx), ci(gz))) || !waterAt(gx, gz) || onDeck(gx, gz)) continue; if (SINK === 2 && !inWater(gx, gz)) continue;
               const nx = Nr[a * 3] + Nr[b * 3] + Nr[c * 3], nz = Nr[a * 3 + 2] + Nr[b * 3 + 2] + Nr[c * 3 + 2], nl = Math.hypot(nx, nz) || 1, qx = gx - nx / nl * (BEV + 0.06), qz = gz - nz / nl * (BEV + 0.06);
               if (inT(qx, qz) && waterAt(qx, qz)) out.push(t);
             } } }
+        C.step = 'places: walls';
         // the quay walls: along every stretch of shore in those cells whose land is on this top (or its rounded edge) and whose water is cut out, down to the water
         let chLv = Infinity; if (SINK === 2) { for (const key of mine) { const c = chan.get(key); for (let q = 0; q < 9; q++) { const x = c.x0 + (q % 3 + 0.5) * G / 3, z = c.z0 + (Math.floor(q / 3) + 0.5) * G / 3; if (inT(x, z)) chLv = Math.min(chLv, env.hAt(i, x, z)); } } chLv = (chLv < Infinity ? chLv : land.TOP0) - CH_D; }
         const chWater = [];   // (SINK 2: the channel's surface, its pieces in the top)
         for (const key of mine) { const c = chan.get(key), x0 = c.x0, z0 = c.z0, l = SI.get(key); let w = 0;
           const s0 = sinkAt(x0 + G / 2, z0 + G / 2, 0);
-          if (l) for (let q = 0; q < l.length; q += 2) { const r = rings[l[q]], k = l[q + 1]; if (isArt(r, k)) continue; if (++w > 24) { w = 0; yield; } const k2 = (k + 1) % r.n; let ax = r.p[k * 2], az = r.p[k * 2 + 1], bx = r.p[k2 * 2], bz = r.p[k2 * 2 + 1]; const tt = seg(ax, az, bx, bz, x0, z0, x0 + G, z0 + G); if (!tt) continue;
+          if (l) for (let q = 0; q < l.length; q += 2) { const r = rings[l[q]], k = l[q + 1]; if (isArt(r, k)) continue; if (++w > 8) { w = 0; yield; } const k2 = (k + 1) % r.n; let ax = r.p[k * 2], az = r.p[k * 2 + 1], bx = r.p[k2 * 2], bz = r.p[k2 * 2 + 1]; const tt = seg(ax, az, bx, bz, x0, z0, x0 + G, z0 + G); if (!tt) continue;
             const ex = ax + (bx - ax) * tt[1], ez = az + (bz - az) * tt[1]; ax += (bx - ax) * tt[0]; az += (bz - az) * tt[0]; bx = ex; bz = ez; const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < 1e-5) continue;
             let nx = dz / L, nz = -dx / L; const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (landAt(mx + nx * 0.02, mz + nz * 0.02)) { nx = -nx; nz = -nz; }   // (out, towards the water)
             const li = inT(mx - nx * 0.03, mz - nz * 0.03) ? 0 : inT(mx - nx * (BEV + 0.05), mz - nz * (BEV + 0.05)) ? 1 : -1; if (li < 0 || onDeck(mx + nx * 0.03, mz + nz * 0.03)) continue;
             if (!r.lake && thinAt(mx - nx * 0.03, mz - nz * 0.03)) continue;   // (a dock the shoreline takes in: left to the water, its pier drawn afloat)
             const yf = r.lake ? r.lv : SINK === 2 ? chLv : -0.03, dr = li ? BEV * 0.6 : 0, ya = env.hAt(i, ax, az) - dr + 0.0015, yb = env.hAt(i, bx, bz) - dr + 0.0015, s = s0;
-            const rock = !r.lake && nearList('cliff', mx, mz, 0.6); wall(s, ax, az, bx, bz, nx, nz, ya, yb, yf, rock ? null : COPE, rock ? ROCK : QUAY, 1, rock ? null : i);
-            if (!r.lake && L > 0.02) { c.lampD = (c.lampD || 0) + L; if (c.lampD > 0.6) { c.lampD = 0; lamp([mx - nx * 0.025, Math.max(ya, yb) + 0.035, mz - nz * 0.025, 0.9]); } } }
+            if (!r.lake && nearList('cliff', mx, mz, 0.6)) crag(s, ax, az, bx, bz, nx, nz, ya, yb, yf, 1); else sea(s, ax, az, bx, bz, nx, nz, ya, yb, yf, COPE, 1, i);
+            if (!r.lake && L > 0.02) { c.lampD = (c.lampD || 0) + L; if (c.lampD > 0.6) { c.lampD = 0; lamp([mx - nx * 0.025, Math.max(ya, yb) + 0.035, mz - nz * 0.025, 0.9, i]); } } }   // (a quay's lamp on a block rises with it)
           // where the water goes on into a cell of the top where it is not cut out (a narrow strip along the block's edge): a wall across it
           for (const [dx, dz, ax, az, bx, bz] of [[0, -1, x0, z0, x0 + G, z0], [1, 0, x0 + G, z0, x0 + G, z0 + G], [0, 1, x0 + G, z0 + G, x0, z0 + G], [-1, 0, x0, z0 + G, x0, z0]]) {
             if (mset.has(sk(ci(x0 + G / 2) + dx, ci(z0 + G / 2) + dz))) continue; const NSm = 40; let s0 = -1; yield;
             for (let q = 0; q <= NSm; q++) { const t = (q + 0.5) / NSm, x = ax + (bx - ax) * t, z = az + (bz - az) * t, on = q < NSm && inT(x - dx * 0.01, z - dz * 0.01) && waterAt(x, z) && !onDeck(x, z);
-              if (on && s0 < 0) s0 = q; if (!on && s0 >= 0) { const t0 = s0 / NSm, t1 = q / NSm, px = ax + (bx - ax) * t0, pz = az + (bz - az) * t0, qx = ax + (bx - ax) * t1, qz = az + (bz - az) * t1; wall(sinkAt(px, pz, 0), px, pz, qx, qz, -dx, -dz, env.hAt(i, px, pz) + 0.0015, env.hAt(i, qx, qz) + 0.0015, SINK === 2 ? chLv : -0.03, COPE, QUAY, 1, i); s0 = -1; } } }
+              if (on && s0 < 0) s0 = q; if (!on && s0 >= 0) { const t0 = s0 / NSm, t1 = q / NSm, px = ax + (bx - ax) * t0, pz = az + (bz - az) * t0, qx = ax + (bx - ax) * t1, qz = az + (bz - az) * t1; sea(sinkAt(px, pz, 0), px, pz, qx, qz, -dx, -dz, env.hAt(i, px, pz) + 0.0015, env.hAt(i, qx, qz) + 0.0015, SINK === 2 ? chLv : -0.03, COPE, 1, i); s0 = -1; } } }
           if (SINK === 2) for (const o of cut(x0, z0, x0 + G, z0 + G, true)) for (const s of onTop(o.p, x0, z0, x0 + G, z0 + G, key)) if (!inWater(s[0] * 0.5 + s[2] * 0.25 + s[4] * 0.25, s[1] * 0.5 + s[3] * 0.25 + s[5] * 0.25)) chWater.push(s);
         }
         if (SINK === 2 && chWater.length) { const b0 = lake.pos.length / 3, ix0 = lake.idx.length; for (const s of chWater) { let f; try { f = ears(s); } catch (e) { continue; } const b = lake.pos.length / 3; for (let q = 0; q < s.length; q += 2) lake.pos.push(s[q], chLv, s[q + 1]); for (let q = 0; q < f.length; q += 3) lake.idx.push(b + f[q], b + f[q + 2], b + f[q + 1]); } const bb2 = env.BB[i]; lake.by.push([i, b0, lake.pos.length / 3, chLv, ix0, lake.idx.length - ix0, (bb2[0] + bb2[2]) / 2, (bb2[1] + bb2[3]) / 2, Math.hypot(bb2[2] - bb2[0], bb2[3] - bb2[1]) / 2]); }
       }
 
-      if (bay || wb.length || bl.length || soft.length || dk.length || yd.length) {
+      C.step = 'places: lay'; if (bay || wb.length || bl.length || soft.length || dk.length || yd.length) {
         const rows = Array.from({ length: cz1 - cz0 + 1 }, () => []);
         for (const t of T) for (let a = 0, n = t.p.length, b = n - 2; a < n; b = a, a += 2) { const za = t.p[b + 1], zb = t.p[a + 1]; if (za === zb) continue; const lo = Math.min(za, zb), hi = Math.max(za, zb);
           for (let j = Math.max(cz0, Math.ceil((lo - O) / G - 0.5)); j <= cz1; j++) { const z = j * G + O + G / 2; if (z >= hi) break; if (z < lo) continue; rows[j - cz0].push(t.p[b] + (z - za) * (t.p[a] - t.p[b]) / (zb - za)); } }
         const feats = [[yd, PAVED], [wb, WATER], [bl, SAND], [soft, -1], [dk, DECK]].filter(f => f[0].length), ins = new Uint8Array(cx1 - cx0 + 1); let w = 0;
         for (let z = cz0; z <= cz1; z++) { const xs = rows[z - cz0].sort((u, q) => u - q), z0 = z * G + O, z1 = z0 + G, mz = z0 + G / 2; ins.fill(0);
           for (let m = 0; m + 1 < xs.length; m += 2) for (let x = Math.max(cx0, Math.ceil((xs[m] - O) / G - 0.5)); x <= cx1 && x * G + O + G / 2 < xs[m + 1]; x++) ins[x - cx0] = 1;
-          for (let x = cx0; x <= cx1; x++) { const key = sk(x, z), has = edge.has(key); if (!has && !ins[x - cx0]) continue; if (++w > 12) { w = 0; yield; }
+          for (let x = cx0; x <= cx1; x++) { const key = sk(x, z), has = edge.has(key); if (!has && !ins[x - cx0]) continue; if (++w > 3) { w = 0; yield; }
             const x0 = x * G + O, x1 = x0 + G, mx = x0 + G / 2, sink = sinkAt(mx, mz); let any = false;
             for (const [list] of feats) for (const r of list) { const b = r.box; if (!(b[0] > x1 || b[2] < x0 || b[1] > z1 || b[3] < z0)) any = true; }
-            // the sea laid on the block's ground (only with ?m3d-sink=off: else it is cut out, above, or a strip too narrow to show)
-            if (!SINK && bay && reach(mx, mz)) { const ns = SI.has(key);
+            // the sea laid on the block's ground (only with ?m3d-sink=off: else it is cut out, above, or a strip too narrow to show); beside a beach, where the
+            // block's edge stands out over the sea, wet sand laid on it down to its edge (wk)
+            const cc = chan.get(key), wk = SINK ? WET : WATER;
+            if (bay && reach(mx, mz) && (!SINK || (!(cc && cc.ps.has(i)) && nearList('beach', mx, mz, 1.2)))) { const ns = SI.has(key);
               if (ns || !landAt(mx, mz)) for (const o of ns ? cut(x0, z0, x1, z1, true) : [{ p: [x0, z0, x1, z0, x1, z1, x0, z1], holes: [] }]) {
                 const th = q => { let P = 0; for (let i2 = 0, n = q.length, j = n - 2; i2 < n; j = i2, i2 += 2) P += Math.hypot(q[i2] - q[j], q[i2 + 1] - q[j + 1]); return 2 * Math.abs(area2(q)) < THIN * 0.8 * P; };
-                if (ns && !o.holes.length && th(o.p)) continue; if (!has) lay(i, o.p, WATER, sink, o.holes); else for (const s of onTop(o.p, x0, z0, x1, z1, key)) if (!ns || !th(s)) lay(i, s, WATER, sink); } }
+                if (!SINK && ns && !o.holes.length && th(o.p)) continue; if (!has) lay(i, o.p, wk, sink, o.holes); else for (const s of onTop(o.p, x0, z0, x1, z1, key)) if (SINK || !ns || !th(s)) lay(i, s, wk, sink); } }
             // the lakes outside the index, the sand, the marsh, the piers' decks, the yards
             if (any) for (const [list, k] of feats) for (const r of list) { const b = r.box; if (b[0] > x1 || b[2] < x0 || b[1] > z1 || b[3] < z0) continue; const c = inBox(r.p, x0, z0, x1, z1); if (c.length < 6 || Math.abs(area2(c)) < 2e-5) continue;
               for (const s of has ? onTop(c, x0, z0, x1, z1, key) : [c]) lay(i, s, k < 0 ? (r.a === 0 ? MARSH : MUD) : k, sink); }
@@ -546,75 +619,93 @@
       // per kind of edge (1 sand, 2 rock): four points out from the outline [how far out, height, kind, lift share]; yt the top, yf the foot
       const rowsOfE = (g, yt, yf) => { const H = yt - yf;
         if (g === 1) return H > 0.62 ? [[BEV + 0.004, yf + 0.53, SAND, 0], [BEV + 0.014, yf + 0.5, SAND, 0], [BEV + SR * 0.42, yf + 0.2, SAND, 0], [BEV + SR, yf, WET, 0]] : [[-0.16, null, SAND, 1], [-0.04, yt, SAND, 1], [BEV + SR * 0.42, yf + H * 0.4, SAND, 0.4], [BEV + SR, yf, WET, 0]];
-        const run = 0.05 + 0.1 * H; return [[-0.1, null, ROCK, 1], [-0.02, yt, ROCK, 1], [BEV + run * 0.4, yf + H * 0.5, ROCK, 0.5], [BEV + run, yf, ROCKD, 0]]; };
-      let w2 = 0;
+        const run = 0.05 + 0.1 * H; return [[-0.1, null, ROCK, 1], [-0.02, yt, ROCK, 1], [BEV + run * 0.22, yf + H * 0.7, ROCK, 0.6], [BEV + run * 0.6, yf + H * 0.32, ROCKD, 0.3], [BEV + run, yf, ROCKD, 0]]; };
+      let w2 = 0; C.step = 'places: edge';
       for (const t of outer) { const p = t.p, n = p.length / 2, sg = area2(p) > 0 ? 1 : -1, tag = new Uint8Array(n), NX = new Float32Array(n), NZ = new Float32Array(n);
         if (!bay && !files.beach.size && !files.cliff.size) break;
-        for (let k = 0; k < n; k++) { if (++w2 > 40) { w2 = 0; yield; } const a = (k + n - 1) % n, c = (k + 1) % n; let dx = p[c * 2] - p[a * 2], dz = p[c * 2 + 1] - p[a * 2 + 1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const nx = NX[k] = sg * dz, nz = NZ[k] = -sg * dx, x = p[k * 2], z = p[k * 2 + 1]; if (!nearShore.has(sk(ci(x), ci(z))) && !(bay && reach(x, z) && !landAt(x, z))) continue;   // (far from every shore, and on land: neither)
-          const cc = chan.get(sk(ci(x), ci(z))); if (cc && cc.ps.has(i) && waterAt(x + nx * 0.05, z + nz * 0.05)) continue;   // (where the water is cut out: its quay wall)
+        for (let k = 0; k < n; k++) { if (++w2 > 16) { w2 = 0; yield; } const a = (k + n - 1) % n, c = (k + 1) % n; let dx = p[c * 2] - p[a * 2], dz = p[c * 2 + 1] - p[a * 2 + 1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const nx = NX[k] = sg * dz, nz = NZ[k] = -sg * dx, x = p[k * 2], z = p[k * 2 + 1]; if (!nearShore.has(sk(ci(x), ci(z))) && !(bay && reach(x, z) && !landAt(x, z))) continue;   // (far from every shore, and on land: neither)
+          const cc = chan.get(sk(ci(x), ci(z))); if (cc && cc.ps.has(i) && waterAt(x - nx * 0.03, z - nz * 0.03)) continue;   // (where the water is cut out of the block behind its edge: its quay wall)
           const sand = bch(x + nx * 0.2, z + nz * 0.2) || bch(x + nx * 0.5, z + nz * 0.5) || bch(x - nx * 0.05, z - nz * 0.05);
           // rock: a cliff of the data beside it; or (unless env.cliff is 'data') the edge stands high over the real sea: ground about 20 m up or more, the water within 170 m
           const rock = !sand && (cl(x, z) || (env.cliff !== 'data' && bay && reach(x, z) && env.hAt(i, x - nx * 0.04, z - nz * 0.04) > 0.74 && (!landAt(x + nx * 0.5, z + nz * 0.5) || !landAt(x + nx * 1.2, z + nz * 1.2))));
-          if (!sand && !rock) continue;
+          // (neither, and the block's own wall stands in the real sea: a seawall's face laid on that wall, under its rounded edge)
+          if (!sand && !rock) { const ox = x + nx * (BEV + 0.05), oz = z + nz * (BEV + 0.05); if (bay && SINK && reach(ox, oz) && !landAt(ox, oz) && !inWater(ox, oz) && !onDeck(ox, oz) && env.hoodAt(x + nx * 0.27, z + nz * 0.27) < 0) tag[k] = 3; continue; }
           const g2 = raised(x + nx * (BEV + 0.08), z + nz * (BEV + 0.08)); if (g2 && g2.i >= 0 && !g2.top) continue;   // (beside it the land is built up to this block, flush: no slope)
           tag[k] = env.hoodAt(x + nx * 0.27, z + nz * 0.27) >= 0 || env.hoodAt(x + nx * 0.5, z + nz * 0.5) >= 0 ? 0 : sand ? 1 : 2; }
         // (a short gap in a run of rock is rock; a run of sand under three points, of rock under four, is left out)
         for (let k = 0; k < n; k++) if (!tag[k] && tag[(k + n - 1) % n] === 2 && (tag[(k + 1) % n] === 2 || (!tag[(k + 1) % n] && tag[(k + 2) % n] === 2)) && env.hoodAt(p[k * 2] + NX[k] * 0.3, p[k * 2 + 1] + NZ[k] * 0.3) < 0) tag[k] = 2;
-        for (const [g, least] of [[1, 3], [2, 4]]) for (let k = 0; k < n; k++) if (tag[k] === g && tag[(k + n - 1) % n] !== g) { let m = 1; while (m < n && tag[(k + m) % n] === g) m++; if (m < least) for (let q = 0; q < m; q++) tag[(k + q) % n] = 0; }
+        for (const [g, least] of [[1, 3], [2, 4], [3, 2]]) for (let k = 0; k < n; k++) if (tag[k] === g && tag[(k + n - 1) % n] !== g) { let m = 1; while (m < n && tag[(k + m) % n] === g) m++; if (m < least) for (let q = 0; q < m; q++) tag[(k + q) % n] = 0; }
         for (let k = 0; k < n; k++) if (tag[k]) C.n.edge[tag[k]]++;
         const made = new Map(), rowOf = q => { let r = made.get(q); if (r) return r; const g = tag[q], nx = NX[q], nz = NZ[q], x = p[q * 2], z = p[q * 2 + 1], e = 0.012, yt = env.hAt(i, x - nx * 0.04, z - nz * 0.04) + e;
-          const fd = g === 1 ? BEV + SR : BEV + 0.3, fx = x + nx * fd, fz = z + nz * fd, yf = (reach(fx, fz) ? landAt(fx, fz) : true) ? LT + 0.022 : -0.03, Rw = rowsOfE(g, yt, yf), run = Rw[3][0] + 0.04, sl = Math.hypot(run, yt - yf) || 1, ux = nx * (yt - yf) / sl, uy = run / sl, uz = nz * (yt - yf) / sl;
-          r = Rw.map(([d, y, k2, lw], m) => { const qx = x + nx * d, qz = z + nz * d; return y == null ? v(qx, env.hAt(i, qx, qz) + e, qz, 0, 1, 0, k2, 1) : v(qx, y, qz, m === 1 ? ux * 0.5 : ux, m === 1 ? 0.5 + uy * 0.5 : uy, m === 1 ? uz * 0.5 : uz, k2, lw); }); made.set(q, r); return r; };
-        for (let k = 0; k < n; k++) { const c = (k + 1) % n; if (!tag[k] || tag[k] !== tag[c]) continue; const A = rowOf(k), B = rowOf(c), s = sinkAt(p[k * 2], p[k * 2 + 1]); for (let m = 0; m < 3; m++) { tri(s, A[m], A[m + 1], B[m]); tri(s, A[m + 1], B[m + 1], B[m]); } }
+          const fd = g === 1 ? BEV + SR : BEV + 0.3, fx = x + nx * fd, fz = z + nz * fd, yf = (reach(fx, fz) ? landAt(fx, fz) : true) ? LT + 0.022 : -0.03, Rw = rowsOfE(g, yt, yf), run = Rw[Rw.length - 1][0] + 0.04, sl = Math.hypot(run, yt - yf) || 1, ux = nx * (yt - yf) / sl, uy = run / sl, uz = nz * (yt - yf) / sl;
+          r = Rw.map(([d, y, k2, lw], m) => { const j = g === 2 && m > 1 ? hs(x, z, m) : 0, j2 = j && hs(x, z, m + 4), qx = x + nx * d * (1 + 0.45 * j), qz = z + nz * d * (1 + 0.45 * j);   // (rock: each point of its face pushed in or out, its facet turned, its shade its own)
+            return y == null ? v(qx, env.hAt(i, qx, qz) + e, qz, 0, 1, 0, k2, 1) : v(qx, y + (m === 2 || m === 3 ? 0.07 * (yt - yf) * j2 : 0), qz, (m === 1 ? ux * 0.5 : ux) + 0.7 * j2 * nz, m === 1 ? 0.5 + uy * 0.5 : uy, (m === 1 ? uz * 0.5 : uz) - 0.7 * j2 * nx, k2, lw, null, 1 + 0.22 * j); }); made.set(q, r); return r; };
+        for (let k = 0; k < n; k++) { const c = (k + 1) % n; if (!tag[k] || tag[k] !== tag[c]) continue; if (tag[k] === 3) { const o = BEV + 0.004, ax = p[k * 2] + NX[k] * o, az = p[k * 2 + 1] + NZ[k] * o, bx = p[c * 2] + NX[c] * o, bz = p[c * 2 + 1] + NZ[c] * o, l = Math.hypot(bx - ax, bz - az); if (l > 1e-4) sea(sinkAt(ax, az), ax, az, bx, bz, sg * (bz - az) / l, -sg * (bx - ax) / l, env.hAt(i, p[k * 2], p[k * 2 + 1]) - BEV, env.hAt(i, p[c * 2], p[c * 2 + 1]) - BEV, -0.03, COPE, 1, i); continue; } const A = rowOf(k), B = rowOf(c), s = sinkAt(p[k * 2], p[k * 2 + 1]); for (let m = 0; m < A.length - 1; m++) { tri(s, A[m], A[m + 1], B[m]); tri(s, A[m + 1], B[m + 1], B[m]); } }
       }
     }
-    C.dbg = { env, landAt: (x, z) => landAt(x, z), onDeck, inWater, reach: (x, z) => reach(x, z), shoreD2, R, raised, chan, rings: () => rings };   // (for the tests)
     return C;
   }
 
-  // ---- drawing: one mesh of the vertices, sent once, its index the always-drawn triangles, the land and the squares near the view; the lakes ----
+  // ---- drawing: a mesh per part of the vertices (make), each with its own buffers; each part's index: the always-drawn triangles, the land (exact
+  // near the view, simplified further off) and the squares near the view; the lakes, all of them, in the sea's material ----
   // alpha: 16-bit colours with the parks' flag in the alpha (js/map3d.js paintTile), else floats; water: the sea's material; wbox: its texture's box
   function gl(THREE, C, mat, alpha, water, wbox) {
-    const { P, N, kind, vs, base, squares, lifts, liftW, n, byP, LS } = C._made, CAP = 180000, CAPT = 3, FINE_R = 60, LSN = LS.reduce((a, e) => a + Math.max(e.f.length, e.c.length), 0) + C._made.roots.reduce((a, r) => a + r.v.length, 0), ROOTS = C._made.roots;   // CAP, CAPT: the most indices drawn by square in each mesh; FINE_R: the banks and the small piers are drawn while the view's radius is no more than this
-    const col = alpha ? new Uint16Array(n * 4) : new Float32Array(n * 3), I = new Uint32Array(base.length + LSN + CAP), IT = new Uint32Array(CAPT); I.set(base);
-    const baseY = new Float32Array(n); for (let k = 0; k < n; k++) baseY[k] = P[k * 3 + 1];
-    const pa = new THREE.BufferAttribute(P, 3), ia = new THREE.BufferAttribute(I, 1), it = new THREE.BufferAttribute(IT, 1), ca = new THREE.BufferAttribute(col, alpha ? 4 : 3, !!alpha), na = new THREE.BufferAttribute(N, 3, true);
-    // One mesh (drawn after the blocks, as the old low land was; top, of the same vertices, kept empty), sent over three frames (stage): the positions with
-    // a one-vertex normal and colour (the land's program from the start), then those two, then the index. The lakes: a mesh of the sea's material
-    const one = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', pa); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(3), 3, true)); g.setAttribute('color', new THREE.BufferAttribute(alpha ? new Uint16Array(4) : new Float32Array(3), alpha ? 4 : 3, !!alpha)); g.setDrawRange(0, 0);
-      const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false; return m; };
-    const mesh = one(), top = one(), g = mesh.geometry, gt = top.geometry; top.renderOrder = -1;
-    const L = C._made.lake, LP = L.pos, LI = new Uint32Array(L.idx.length); let lia = null, nli = 0; const lakeY = new Float32Array(LP.length / 3); for (let k = 0; k < lakeY.length; k++) lakeY[k] = LP[k * 3 + 1]; let lakes = null;
+    const M = C._made, { P, N, kind, vs, liftW, n, byP, LS, base, squares, lifts, parts } = M, ROOTS = M.roots, CAP = 180000, FINE_R = 60, cn = alpha ? 4 : 3;   // CAP: the most indices drawn by square, in all parts; FINE_R: the banks, the piles and the small piers are drawn while the view's radius is no more than this
+    const col = alpha ? new Uint16Array(n * 4) : new Float32Array(n * 3), baseY = new Float32Array(n); for (let k = 0; k < n; k++) baseY[k] = P[k * 3 + 1];
+    const run = (L, p) => L.a.subarray(L.o[p], L.o[p + 1]), pOf = k => { let p = 0; while (p + 1 < parts.length && parts[p + 1][0] <= k) p++; return p; };
+    // (ranges are only added: three.js uploads them and clears them; full: the whole buffer)
+    const range = (a, o, c) => { if (a.addUpdateRange) a.addUpdateRange(o, c); else a.updateRange = { offset: o, count: c }; a.needsUpdate = true; }, full = a => { if (a.clearUpdateRanges) a.clearUpdateRanges(); else a.updateRange = { offset: 0, count: -1 }; a.needsUpdate = true; };
+    const ph = (g, k, a) => g.setAttribute(k, new THREE.BufferAttribute(a, a.length === 3 ? 3 : 4, a instanceof Uint16Array || a instanceof Int8Array));   // (a one-vertex stand-in, so the part has the land's own program from the start)
+    const PT = parts.map(([v0, v1], p) => {
+      let ls = 0, sq = 0; for (const r of ROOTS) { let b = 0; for (const q of r.leaves) b += Math.max(run(LS[q].f, p).length, run(LS[q].c, p).length); ls += Math.max(run(r.v, p).length, b); } for (const s of squares) sq += run(s.idx, p).length + run(s.fine, p).length;
+      const nb = run(base, p).length, I = new Uint32Array(nb + ls + Math.min(CAP, sq)), g = new THREE.BufferGeometry(); I.set(run(base, p));
+      g.setAttribute('position', new THREE.BufferAttribute(P.subarray(v0 * 3, v1 * 3), 3)); ph(g, 'normal', new Int8Array(3)); ph(g, 'color', alpha ? new Uint16Array(4) : new Float32Array(3)); g.setDrawRange(0, 0);
+      const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false;
+      return { v0, v1, I, g, m, na: new THREE.BufferAttribute(N.subarray(v0 * 3, v1 * 3), 3, true), ca: new THREE.BufferAttribute(col.subarray(v0 * cn, v1 * cn), cn, !!alpha), ia: new THREE.BufferAttribute(I, 1), nb, segs: [], len: nb, b0: nb, on: false, bytes: (v1 - v0) * 12 };
+    });
+    const L = M.lake, LP = L.pos, LI = new Uint32Array(L.idx.length); let nBay = 0; { let o = 0; for (const f of [0, 1]) { for (const e of L.by) if ((e[9] || 0) === f) { LI.set(L.idx.subarray(e[4], e[4] + e[5]), o); o += e[5]; } if (!f) nBay = o; } }   // (the Bay's lakes first, then the Strip's: each area draws its own)
+    const lakeY = new Float32Array(LP.length / 3); for (let k = 0; k < lakeY.length; k++) lakeY[k] = LP[k * 3 + 1]; let lakes = null;
     if (water && L.idx.length) { const g2 = new THREE.BufferGeometry(), uv = new Float32Array(LP.length / 3 * 2), nn = new Float32Array(LP.length); for (let k = 0; k < LP.length / 3; k++) { uv[k * 2] = wbox[4]; uv[k * 2 + 1] = wbox[5]; /* (the lakes' own colour: a swatch in a corner of the sea's texture, js/map3d.js paintWater) */ nn[k * 3 + 1] = 1; }
-      g2.setAttribute('position', new THREE.BufferAttribute(LP, 3)); g2.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); g2.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g2.setIndex(lia = new THREE.BufferAttribute(LI, 1)); g2.setDrawRange(0, 0);
-      lakes = new THREE.Mesh(g2, water); lakes.frustumCulled = false; lakes.receiveShadow = true; lakes.matrixAutoUpdate = false; }
-    const range = (a, o, c) => { if (a.addUpdateRange) { a.clearUpdateRanges(); a.addUpdateRange(o, c); } else a.updateRange = { offset: o, count: c }; a.needsUpdate = true; };
+      g2.setAttribute('position', new THREE.BufferAttribute(LP, 3)); g2.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); g2.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g2.setIndex(new THREE.BufferAttribute(LI, 1)); g2.setDrawRange(0, 0);
+      lakes = new THREE.Mesh(g2, water); lakes.frustumCulled = false; lakes.receiveShadow = true; lakes.matrixAutoUpdate = false; lakes.visible = false; }
     const byPlace = new Map(); for (const l of lifts) byPlace.set(l[0], l);
-    const tints = new Map(); let painted = false;   // each place's colours as last painted (paintTile)
-    let key = -2, drawn = 0, drawnT = 0, staged = 0, wasBay = true, nl = 0;
-    const setCol = (k, c, a) => { const q = alpha ? 65535 : 1, m = alpha ? 4 : 3, s = vs[k]; col[k * m] = Math.min(q, c[0] * s * q); col[k * m + 1] = Math.min(q, c[1] * s * q); col[k * m + 2] = Math.min(q, c[2] * s * q); if (alpha) col[k * 4 + 3] = a; };
-    const tintOne = (p, t) => { const l = byP && byP.get(p); if (!l || !t) return false; const [top, bev, wall, al] = t; for (let q = 0; q < l.length; q++) { const k = l[q], kd = kind[k]; if (kd === TOPF) setCol(k, top, al); else if (kd === QUAY) setCol(k, wall, 0); else if (kd === COPE) setCol(k, bev, 0); } return true; };
-    return { mesh, top, lakes, stage() { if (staged === 0) for (const q of [g, gt]) { q.setAttribute('normal', na); q.setAttribute('color', ca); } else if (staged === 1) { g.setIndex(ia); gt.setIndex(it); key = -2; } /* (the ranges drawn: set by the next view()) */ return ++staged >= 2; },
-      tris: () => ((wasBay ? base.length + nl : 0) + drawn + drawnT + (lakes && staged >= 2 && wasBay ? nli : 0)) / 3, bytes: P.byteLength + N.byteLength + col.byteLength + I.byteLength + IT.byteLength + LP.byteLength * 2 + L.idx.byteLength,
+    // each place's tinted vertices as runs within a part: [part, first, last] (local)
+    const spans = new Map(); for (const [p, l] of byP) { const o = []; let q = -1, a = 0, b = 0; for (let j = 0; j < l.length; j++) { const k = l[j], t = pOf(k); if (t !== q || k - PT[t].v0 > b + 64) { if (q >= 0) o.push(q, a, b); q = t; a = k - PT[t].v0; } b = k - PT[t].v0; } if (q >= 0) o.push(q, a, b); spans.set(p, o); }
+    const tints = new Map(); let painted = false, P0 = null, key = -2, staged = 0, wasBay = true;   // tints: each place's colours as last painted (paintTile)
+    const setCol = (k, c, a, s = vs[k]) => { const q = alpha ? 65535 : 1; col[k * cn] = Math.min(q, c[0] * s * q); col[k * cn + 1] = Math.min(q, c[1] * s * q); col[k * cn + 2] = Math.min(q, c[2] * s * q); if (alpha) col[k * 4 + 3] = a; };
+    const tintOne = (p, t) => { const l = byP && byP.get(p); if (!l || !t) return false; const [top, bev, wall, al] = t, mx = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+      for (let q = 0; q < l.length; q++) { const k = l[q], kd = kind[k]; if (kd === TOPF) setCol(k, top, al); else if (kd === QUAY) setCol(k, mx(wall, P0[QUAY], 0.82), 0); else if (kd === COPE) setCol(k, bev, 0); else if (kd === LANDP) setCol(k, mx(P0[0], top, vs[k]), 65535, 1); } return true; };   // (a seawall: stone, towards the place's wall; low land towards its ground)
+    const lakeR = () => lakes.geometry.setDrawRange(wasBay ? 0 : nBay, wasBay ? nBay : LI.length - nBay);
+    const same = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+    const segOf = (Ls, p) => { const o = []; for (const l of Ls) if (l.o[p + 1] > l.o[p]) o.push(l); return o; };
+    return { lakes, meshes: PT.map(T => T.m).concat(lakes || []), parts: PT.map((T, p) => ({ m: p ? [T.m] : [T.m].concat(lakes || []), bytes: T.bytes + (p ? 0 : LP.byteLength * 2) })),
+      // a step a frame at rest: a part's normals and colours, then its index (its positions went as it joined); true when all are sent
+      stage() { const T = PT[staged >> 1]; if (T) { if (staged & 1) { if (T.ia.clearUpdateRanges) T.ia.clearUpdateRanges(); T.g.setIndex(T.ia); T.on = true; key = -2; } else { T.g.setAttribute('normal', T.na); T.g.setAttribute('color', T.ca); } staged++; }
+        if (staged < PT.length * 2) return false; if (lakes && !lakes.visible) { lakeR(); lakes.visible = true; } return true; },
+      tris: () => { let t = lakes && lakes.visible ? lakes.geometry.drawRange.count : 0; for (const T of PT) if (T.on) t += wasBay ? T.len : T.len - T.b0; return t / 3; },
+      bytes: P.byteLength + N.byteLength + col.byteLength + PT.reduce((a, T) => a + T.I.byteLength, 0) + LP.byteLength * 2 + L.idx.byteLength,
       // the colours: pal[kind] = [r, g, b] (linear); the parks' green only on the land; a place's own kinds as tint() last set them
-      paint(pal) { painted = true; for (let k = 0; k < n; k++) setCol(k, pal[kind[k]] || pal[0], kind[k] === LAND ? 65535 : 0); for (const [p, t] of tints) tintOne(p, t); ca.needsUpdate = true; },
-      // place p's colours as its block is painted (its top, rounded edge, wall; the alpha its top carries, 16-bit): what is drawn in them
-      tint(p, top, bev, wall, al) { if (!byP || !byP.has(p)) return false; const t = [top.slice(), bev.slice(), wall.slice(), al]; tints.set(p, t); if (!painted) return false; tintOne(p, t); ca.needsUpdate = true; return true; },
-      has: p => !!(byP && byP.has(p)),
+      paint(pal) { painted = true; P0 = pal; for (let k = 0; k < n; k++) { const kd = kind[k]; if (kd === LANDP) setCol(k, pal[0], 65535, 1); else setCol(k, pal[kd] || pal[0], kd === LAND ? 65535 : 0); } for (const [p, t] of tints) tintOne(p, t); for (const T of PT) full(T.ca); },
+      // place p's colours as its block is painted (its top, rounded edge, wall; the alpha its top carries, 16-bit): what is drawn in them (unchanged: nothing sent)
+      tint(p, top, bev, wall, al) { if (!byP || !byP.has(p)) return false; const o = tints.get(p); if (o && o[3] === al && same(o[0], top) && same(o[1], bev) && same(o[2], wall)) return true; const t = [top.slice(), bev.slice(), wall.slice(), al]; tints.set(p, t); if (!painted) return false; tintOne(p, t);
+        const sp = spans.get(p); for (let q = 0; q < sp.length; q += 3) range(PT[sp[q]].ca, sp[q + 1] * cn, (sp[q + 2] - sp[q + 1] + 1) * cn); return true; },
       // place i stands h higher: what lies on it with it
-      lift(i, h) { let any = false; const l = byPlace.get(i); if (l) { for (let k = l[1]; k < l[2]; k++) if (liftW[k]) P[k * 3 + 1] = baseY[k] + h * liftW[k]; range(pa, l[1] * 3, (l[2] - l[1]) * 3); any = true; }
-        if (lakes) for (const [p, a, b] of L.by) if (p === i) { for (let k = a; k < b; k++) LP[k * 3 + 1] = lakeY[k] + h; const at = lakes.geometry.attributes.position; if (at.addUpdateRange) { at.clearUpdateRanges(); at.addUpdateRange(a * 3, (b - a) * 3); } at.needsUpdate = true; any = true; } return any; },
-      // the squares within r of (x, z), the nearest first, up to the caps (the nearest squares whole, then none: no square half drawn; the banks and small piers only close in);
-      // on: none (from afar); bay: the always-drawn triangles too (away from the Bay, on the Strip, they are not drawn). True when the indices were filled again
-      // rl: the radius of the exact land
-      view(x, z, r, on, bay, rl) { if (bay !== wasBay) { wasBay = bay; key = -2; } const k = (on ? (Math.round(x / (CH / 2)) + 2048) * 16777216 + (Math.round(z / (CH / 2)) + 2048) * 4096 + Math.round(r / 4) : -1) * 64 + Math.min(63, Math.round(rl / 8)); if (k === key) return false; key = k; let m = 0, mt = 0;
-        nl = 0; const far = rl * 2.5 + 20; for (const r of ROOTS) { if (Math.hypot(r.x - x, r.z - z) - 23 > far) { I.set(r.v, base.length + nl); nl += r.v.length; continue; } for (let q = 0; q < r.leaves.length; q++) { const e = LS[r.leaves[q]], a = Math.hypot(e.x - x, e.z - z) - e.s * 0.71 < rl ? e.f : e.c; I.set(a, base.length + nl); nl += a.length; } } const b0 = base.length + nl;
-        if (lakes) { nli = 0; for (const e of L.by) if (e[5] && Math.hypot(e[6] - x, e[7] - z) - e[8] < rl) { LI.set(L.idx.subarray(e[4], e[4] + e[5]), nli); nli += e[5]; } if (nli) range(lia, 0, nli); }
+      lift(i, h) { let any = false; const l = byPlace.get(i); if (l) { for (let k = l[1]; k < l[2]; k++) if (liftW[k]) P[k * 3 + 1] = baseY[k] + h * liftW[k]; const T = PT[pOf(l[1])]; range(T.g.attributes.position, (l[1] - T.v0) * 3, (l[2] - l[1]) * 3); any = true; }
+        if (lakes) for (const [p, a, b] of L.by) if (p === i) { for (let k = a; k < b; k++) LP[k * 3 + 1] = lakeY[k] + h; range(lakes.geometry.attributes.position, a * 3, (b - a) * 3); any = true; } return any; },
+      // the squares within r of (x, z), the nearest first, up to the cap (the nearest squares whole, then none: no square half drawn; the banks, the piles
+      // and the small piers only close in); on: none (from afar); bay: the always-drawn triangles and the land too (away from the Bay, on the Strip, they are
+      // not drawn); rl: the radius of the exact land. Each part's index rewritten from the first list that differs from the last time. True when any was
+      view(x, z, r, on, bay, rl) { if (bay !== wasBay) { wasBay = bay; key = -2; if (lakes && lakes.visible) lakeR(); } const k = (on ? (Math.round(x / (CH / 2)) + 2048) * 16777216 + (Math.round(z / (CH / 2)) + 2048) * 4096 + Math.round(r / 4) : -1) * 64 + Math.min(63, Math.round(rl / 8)); if (k === key) return false; key = k;
+        const far = rl * 2.5 + 20, land = [], sq = []; let m = 0;
+        for (const rt of ROOTS) { if (Math.hypot(rt.x - x, rt.z - z) - 23 > far) { land.push(rt.v); continue; } for (let q = 0; q < rt.leaves.length; q++) { const e = LS[rt.leaves[q]]; land.push(Math.hypot(e.x - x, e.z - z) - e.s * 0.71 < rl ? e.f : e.c); } }
         if (on) { const near = []; for (const s of squares) { const d = Math.hypot(s.x - x, s.z - z); if (d < r + CH * 0.71) near.push([d, s]); } near.sort((a, b) => a[0] - b[0]);
-          for (const [, s] of near) { if (m + s.idx.length + s.top.length > CAP) break; I.set(s.idx, b0 + m); m += s.idx.length; I.set(s.top, b0 + m); m += s.top.length; }   // (what lies on the blocks' ground in the same mesh: one draw)
-          if (r <= FINE_R) for (const [, s] of near) { if (m + s.fine.length > CAP) break; I.set(s.fine, b0 + m); m += s.fine.length; } }
-        range(ia, base.length, nl + m); if (mt) range(it, 0, mt); drawn = m; drawnT = mt; if (staged >= 2) { g.setDrawRange(bay ? 0 : b0, bay ? b0 + m : m); gt.setDrawRange(0, mt); if (lakes) { lakes.visible = bay; lakes.geometry.setDrawRange(0, nli); } } return true; },
-      free() { g.dispose(); gt.dispose(); if (lakes) lakes.geometry.dispose(); } };
+          for (const [, s] of near) { if (m + s.idx.a.length > CAP) break; sq.push(s.idx); m += s.idx.a.length; }
+          if (r <= FINE_R) for (const [, s] of near) { if (m + s.fine.a.length > CAP) break; sq.push(s.fine); m += s.fine.a.length; } }
+        for (let p = 0; p < PT.length; p++) { const T = PT[p], ld = segOf(land, p), sg = ld.concat(segOf(sq, p)); let i = 0, o = T.nb; while (i < sg.length && i < T.segs.length && sg[i] === T.segs[i]) { o += sg[i].o[p + 1] - sg[i].o[p]; i++; }
+          const o0 = o; for (; i < sg.length; i++) { const a = run(sg[i], p); T.I.set(a, o); o += a.length; } if (o > o0) range(T.ia, o0, o - o0); T.segs = sg; T.len = o; T.b0 = T.nb; for (const l of ld) T.b0 += l.o[p + 1] - l.o[p];
+          if (T.on) T.g.setDrawRange(bay ? 0 : T.b0, bay ? T.len : T.len - T.b0); }
+        return true; },
+      free() { for (const T of PT) T.g.dispose(); if (lakes) lakes.geometry.dispose(); } };
   }
 
   // the old low land and flat water (land.js): their triangles wholly inside box taken out of a geometry's index; returns how to put them back
@@ -627,9 +718,9 @@
   function cutOut(geo, list) {
     const ix = geo.index, a = ix.array, keep = new Uint32Array(list.length * 3); let lo = Infinity, hi = -1;
     for (let q = 0; q < list.length; q++) { const t = list[q]; keep[q * 3] = a[t]; keep[q * 3 + 1] = a[t + 1]; keep[q * 3 + 2] = a[t + 2]; a[t + 1] = a[t + 2] = a[t]; if (t < lo) lo = t; if (t + 3 > hi) hi = t + 3; }
-    const up = () => { if (hi < 0) return; if (ix.addUpdateRange) { ix.clearUpdateRanges(); ix.addUpdateRange(lo, hi - lo); } else ix.updateRange = { offset: lo, count: hi - lo }; ix.needsUpdate = true; }; up();
+    const up = () => { if (hi < 0) return; if (ix.addUpdateRange) ix.addUpdateRange(lo, hi - lo); else ix.updateRange = { offset: lo, count: hi - lo }; ix.needsUpdate = true; }; up();
     return () => { for (let q = 0; q < list.length; q++) { const t = list[q]; a[t] = keep[q * 3]; a[t + 1] = keep[q * 3 + 1]; a[t + 2] = keep[q * 3 + 2]; } up(); };
   }
 
-  M3D.coast = { make: (data, env) => { const C = make(data, env); return C; }, gl, carve, cutOut, PAL, CH, KIND: { LAND, TOPF, QUAY, COPE, WATER } };
+  M3D.coast = { make, gl, carve, cutOut, PAL, WATER };
 })();

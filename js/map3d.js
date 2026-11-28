@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-27 close';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-27 night';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -71,7 +71,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-27 close';   // the build t
   // The app's tokens are left as they are (the flat map and the chrome do not change): the place colours, the water and the land are
   // given more colour and a little less light where this map takes them in (richRGB), and the light is set for deeper, cooler shade
   // under a warmer sun, the haze starting further out (its far edge, which taps also read, stays), a bluer sky, greener trees. Only
-  // colours and numbers change: no light, pass or texture is added. The night look is left as it is: it was never washed out.
+  // colours and numbers change: no light, pass or texture is added. The night look has its own strengths (NIGHTS below).
   const RICH = (() => { const m = /[?&]m3d-rich=([0-3])(?:&|$)/.exec(location.search); return m ? +m[1] : 3; })();
   // per strength: sat, val: the place colours' saturation (about their own grey) and value; green: more for the greens; water: [towards a fuller blue, sat, val]; land, built,
   // bridge: [sat, val] for the land around the places, the buildings' own colours, the bridges' tokens; deep: how far the open water deepens towards the coast colour; set: the look's
@@ -83,6 +83,16 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-27 close';   // the build t
   const richRGB = (c, s, v, gr) => { const y = c[0] * .3 + c[1] * .59 + c[2] * .11, k = s + (gr && c[1] > c[0] && c[1] > c[2] ? gr * Math.min(1, (c[1] - Math.max(c[0], c[2])) / 24) : 0); return [0, 1, 2].map(j => clamp((y + (c[j] - y) * k) * v, 0, 255)); }; // more colour about its own grey, then less light
   const richHex = (hex, sv) => '#' + richRGB(hex2rgb(hex), sv[0], sv[1]).map(x => Math.round(x).toString(16).padStart(2, '0')).join('');
   function richLook(L, R) { const o = Object.assign({}, L, R.set); o.key = Object.assign({}, L.key, R.set.key); o.hemi = Object.assign({}, L.hemi, R.set.hemi); return o; }
+  // ---- richer colour at night, the dark theme of the 3D map only (?m3d-night=0|1|2|3; 0 the night look as it was, 1 a notch richer, 2 rich, 3 bold) ----
+  // As the light theme's, on the 3D map's own copies of the tokens: more colour and a little more light (night colours are dark, so they gain light where
+  // the day's give it up); the lights keep theirs, so they still stand out. Per strength: sat, val, green as RICHES; built, land, water, bridge: [sat, val];
+  // set: the night look's own numbers (hero: [sat, val] for the named buildings' colours, js/map3d/heroes.js tone; roofK, wallK: less of the pale on the
+  // buildings, more of their place's colour; tree, treeK: greener trees, enough that a tree on a red or a purple place still reads as green, not grey)
+  const NIGHT = (() => { const m = /[?&]m3d-night=([0-3])(?:&|$)/.exec(location.search); return m ? +m[1] : 2; })();
+  const NIGHTS = [null,
+    { sat: 1.3, val: 1.06, green: 0.1, built: [1.15, 1.05], land: [1.1, 1.04], water: [1.15, 1.05], bridge: [1.08, 1.02], set: { hero: [1.25, 1.03], roofK: 0.185, wallK: 0.28, tree: '#30654a', treeK: 0.62 } },
+    { sat: 1.65, val: 1.14, green: 0.2, built: [1.3, 1.1], land: [1.2, 1.08], water: [1.3, 1.1], bridge: [1.15, 1.04], set: { hero: [1.5, 1.05], roofK: 0.17, wallK: 0.26, tree: '#2f7a4c', treeK: 0.85 } },
+    { sat: 2.0, val: 1.24, green: 0.3, built: [1.45, 1.16], land: [1.3, 1.12], water: [1.45, 1.16], bridge: [1.25, 1.06], set: { hero: [1.75, 1.08], roofK: 0.15, wallK: 0.24, tree: '#2f8a50', treeK: 0.9 } }];
   const LIGHTS = { warm: '#ffc27a', white: '#eaf2ff', red: '#ff4b3a', cool: '#9fd2ff', gold: '#ffcf6b', pink: '#ff6fb0', violet: '#9b7bff', sphere: '#5a72ff', beam: '#fff1c2' };
   // the CSS tokens read (the flat map's, the quiz's two inks, and the second ink for region names)
   const VARS = { water: '--water', paper: '--paper', ink: '--ink', ink2: '--ink-2', muted: '--muted', land: '--land', landOther: '--land-other', coast: '--coast', steel: '--steel', gg: '--gg', accent: '--accent', want: '--want', label: '--label', labelHalo: '--label-halo', subLine: '--sub-line', face: '--glyph-face', shade: '--glyph-shade', roof: '--glyph-roof', star: '--star', okInk: '--qz-ok-ink', noInk: '--qz-no-ink' };
@@ -163,11 +173,12 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-27 close';   // the build t
 
     // ---- palette ----
     const spotCol = new Map(), spotColor = c => { let v = spotCol.get(c); if (v === undefined) { v = cssColor(c); spotCol.set(c, v); } return v; }; // a spot's colour, looked up once (again after refreshPalette: the theme or the palette changed)
-    let RK = null; const placeCol = c => RK ? richRGB(c, RK.sat, RK.val, RK.green) : c; // a place's colour as this map paints it (the richer colour: more of it, a little less light)
+    let RK = null; const placeCol = c => RK ? richRGB(c, RK.sat, RK.val, RK.green) : c; // a place's colour as this map paints it (the richer colour: more of it, a little less light by day, a little more at night)
     function refreshPalette() {
       spotCol.clear(); const cs = getComputedStyle(document.documentElement); for (const k in VARS) P[k] = cs.getPropertyValue(VARS[k]).trim() || '#888888';
       const w = hex2rgb(P.water); dark = (w[0] * .3 + w[1] * .59 + w[2] * .11) < 110;
-      const R = dark ? null : RICHES[RICH], L = R ? richLook(LOOKS.paper, R) : LOOKS[dark ? 'night' : 'paper'], pal = Object.assign({}, BUILT[dark ? 'night' : 'paper']); RK = R;
+      const R = dark ? null : RICHES[RICH], N = dark ? NIGHTS[NIGHT] : null, L = R ? richLook(LOOKS.paper, R) : N ? richLook(LOOKS.night, N) : LOOKS[dark ? 'night' : 'paper'], pal = Object.assign({}, BUILT[dark ? 'night' : 'paper']); RK = R || N;
+      if (N) { for (const k in pal) if (!/^(lamp|clock|trim|boulevard|white\w*)$/.test(k)) pal[k] = richHex(pal[k], N.built); P.gg = richHex(P.gg, N.bridge); P.steel = richHex(P.steel, N.bridge); P.water = richHex(P.water, N.water); P.landOther = richHex(P.landOther, N.land); P.land = richHex(P.land, N.land); }
       if (R) { for (const k in pal) if (!/^(lamp|clock|trim|boulevard|white\w*)$/.test(k)) pal[k] = richHex(pal[k], R.built); P.gg = richHex(P.gg, R.bridge); P.steel = richHex(P.steel, R.bridge); P.water = richHex(mixHex(P.water, '#5b8fbd', R.water[0]), R.water.slice(1)); P.landOther = richHex(P.landOther, R.land); P.land = richHex(P.land, R.land); } // (the 3D map's own copies of the tokens: the page's stay as they are)
       Object.assign(pal, { gg: P.gg, ggShade: mixHex(P.gg, '#000000', .1), ggCable: mixHex(P.gg, '#000000', .05), steel: P.steel, steelShade: mixHex(P.steel, '#000000', .14), steelCable: mixHex(P.steel, '#000000', .07), flag: P.accent, ribbon: P.want });
       // the water deepens towards the open sea and lightens at the shore; the land around the places is the flat map's, a little
@@ -848,7 +859,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       u.value = RM.matches || Math.abs(t - u.value) < 0.01 ? t : u.value + (t - u.value) * (1 - Math.exp(-dt / 180)); return u.value !== t; }
     function pkStep(dt) {
       if (!pk || !pk.ready) return false; try { let anim = false; const U = pk.U, m = pk.gl.mesh;
-      if (pkDark !== dark) { pkDark = dark; const C2 = PK_COL[dark ? 'night' : 'paper'].map(h => RK ? '#' + richRGB(hex2rgb(h), RK.sat, RK.val, RK.green).map(v => Math.round(v).toString(16).padStart(2, '0')).join('') : h); pkU.uPkWater.value.set(LK.water); pkU.uPkLawn.value.set(C2[0]); pkU.uPkDeep.value.set(C2[1]); pkU.uPkPale.value.set(C2[2]); U.uTreeA.value.set(C2[3]); U.uTreeB.value.set(C2[4]); U.uPkWood.value.set(C2[5]); }   // (in the light theme the richer colour of ?m3d-rich, as the places take theirs: placeCol)
+      if (pkDark !== dark) { pkDark = dark; const C2 = PK_COL[dark ? 'night' : 'paper'].map(h => RK ? '#' + richRGB(hex2rgb(h), RK.sat, RK.val, RK.green).map(v => Math.round(v).toString(16).padStart(2, '0')).join('') : h); pkU.uPkWater.value.set(LK.water); pkU.uPkLawn.value.set(C2[0]); pkU.uPkDeep.value.set(C2[1]); pkU.uPkPale.value.set(C2[2]); U.uTreeA.value.set(C2[3]); U.uTreeB.value.set(C2[4]); U.uPkWood.value.set(C2[5]); }   // (the richer colour of ?m3d-rich by day and ?m3d-night at night, as the places take theirs: placeCol)
       const tg = quiz ? 0 : 1, k0 = pk.k0 || 0; if (k0 !== tg) { pk.k0 = RM.matches ? tg : k0 < tg ? Math.min(tg, k0 + dt / 600) : Math.max(tg, k0 - dt / 300); anim = true; }
       const kg = pk.k0 * lerp(1, PK_FAR, smooth(Math.log(C.d), Math.log(PK_D[0]), Math.log(PK_D[1]))); pkU.uPkK.value = pkUL.uPkK.value = pkUF.uPkK.value = kg < 0.05 ? 0 : kg; pkU.uPkKeep.value = pkLens || pkMood ? 0.5 : 0.28;   // (from the whole bay the parks are faint and the places' own colours lead; full from the city-wide view in; below 0.05, none: the work skipped)
       U.uPkNow.value = now() - pk.t0; if (U.uPkNow.value - pk.bornLast < 480) { anim = true; pk.late = true; }
@@ -1090,6 +1101,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (sky) { sky.U.uHorizon.value.set(L.haze); sky.U.uZenith.value.set(L.zenith); sky.U.uGlow.value.set(L.skyGlow).multiplyScalar(L.glowK); sky.U.uFlat.value = L.lights ? 1 : 0; }
       if (waterU) { waterU.uSunC.value.set(L.key.c); waterU.uGlint.value = L.glint; }
       fabU.uPale.value.set(L.pale); fabU.uRoofK.value = L.roofK; fabU.uWallK.value = L.wallK; fabU.uTree.value.set(L.tree); fabU.uTreeK.value = L.treeK; fabU.uWin.value.set(L.win); fabU.uGlass.value.set(mixHex(L.pal.glass, L.zenith, dark ? .1 : .35)); // (a glass face: the glass of the models, towards the sky's own colour)
+      if (M3D.heroes && M3D.heroes.tone) M3D.heroes.tone(L.hero ? L.hero[0] : 1, L.hero ? L.hero[1] : 1);   // (the named buildings' own colours: richer at night as the rest, ?m3d-night)
       applyAir();
       { const a = landMesh.geometry.attributes.color, c = L.land; for (let v = 0; v < landS.n; v++) { a.array[v * 3] = c[0] * landS.shade[v]; a.array[v * 3 + 1] = c[1] * landS.shade[v]; a.array[v * 3 + 2] = c[2] * landS.shade[v]; } a.needsUpdate = true; }
       farMat.color.set(L.landHex); inlandMat.color.set(L.water); rim.material.color.set(P.paper);

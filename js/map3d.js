@@ -98,8 +98,8 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-27 coast';   // the build t
     const LOOK = { v: /^[0bc]$/.test(qsv('look') || '') ? qsv('look') : 'a' }, ROADS = qsv('roads') !== 'off', RFLAT = qsv('roads') === 'flat', STREETS = qsv('streets') === 'on';
     // ?m3d-parks=off: no parks (js/map3d/parks.js); ?m3d-scale=big: every landmark as large as from afar at every distance (the rule before), else (true, the default) each eases to its true size as the camera comes close (LM_D, lmTrue below)
     const PARKS = qsv('parks') !== 'off', SCALE = qsv('scale') === 'big' ? 'big' : 'true';
-    // ?m3d-coast=off: no real coast (js/map3d/coast.js): the land, the water and the lake as they were; ?m3d-pier=big: only the larger piers; ?m3d-sand=strong: wider sand slopes; ?m3d-cliff=data: rock faces only where the data marks a cliff (else also where a block's edge stands high over the sea)
-    const COAST = qsv('coast') !== 'off', CS_PIERS = qsv('pier') === 'big' ? 'big' : 'all', CS_SAND = qsv('sand') === 'strong' ? 'strong' : 'soft', CS_CLIFF = qsv('cliff') === 'data' ? 'data' : 'all';
+    // ?m3d-coast=off: no real coast (js/map3d/coast.js): the land, the water and the lake as they were; ?m3d-pier=big: only the larger piers; ?m3d-pier=low: the waterfront and its wharves low (not flush with the city); ?m3d-sand=strong: wider sand slopes; ?m3d-cliff=data: rock faces only where the data marks a cliff (else also where a block's edge stands high over the sea); ?m3d-sink: below
+    const COAST = qsv('coast') !== 'off', CS_PIERS = qsv('pier') === 'big' ? 'big' : qsv('pier') === 'low' ? 'low' : 'all', CS_SAND = qsv('sand') === 'strong' ? 'strong' : 'soft', CS_CLIFF = qsv('cliff') === 'data' ? 'data' : 'all', CS_SINK = qsv('sink') === 'shallow' ? 'shallow' : qsv('sink') === 'off' ? 'off' : 'sea';   // ?m3d-sink=shallow: a channel cut out of a block lies a little below its banks (else at the sea's level); off: water laid on the block (the prototype)
     const glc = document.createElement('canvas'), lbl = document.createElement('canvas');
     let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: SW.aa, alpha: false, powerPreference: 'high-performance' }); } catch (e) { return null; } // no WebGL here: the flat map
     // the canvas is opaque: until the scene is ready it shows the theme's water, never black
@@ -510,7 +510,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         () => { // after the first frame: the real buildings' outlines (js/map3d/real.js, from js/map3d/buildings.js), unpacked and sorted by chunk; their shapes are made as the camera comes near. Without them (the file missing or cut short, ?m3d-real=off) the town is the made-up one it was
           const t0 = now(); if (RB && !/[?&]m3d-real=off(?:&|$)/.test(location.search)) try {
             const boxes = icons.map(ic => { const b = ic.geometry.boundingBox, k = lmClear(ic, 1.12); return [ic.x + b.min.x * k, ic.z + b.min.z * k, ic.x + b.max.x * k, ic.z + b.max.z * k]; }); // a landmark's plan, a little grown: no real outline stands in it
-            rb.gen = RB.make(M3D.buildingData, { inTop: (x, z) => { const i = hoodAt(x, z); return i >= 0 ? (inPolys(tiles[i].tops, x, z) ? i : -1) : csDry(x, z) ? HOODS.length : -1; }, inTopOf: (i, x, z) => i < HOODS.length ? inPolys(tiles[i].tops, x, z) : csDry(x, z) && hoodAt(x, z) < 0, nearTop: (i, x, z, d) => i < HOODS.length && tiles[i].tops.some(t => t.some(r => ringNear(r, x, z, d * d))), hAt: (i, x, z) => i < HOODS.length ? hAt(i, x, z) : land.LAND_TOP + 0.04, boxes,   // (a real building on the real land beyond every block, a pier's shed: on that low land, under the texel after the places': the land's colour, never lifted; csPaint)
+            rb.gen = RB.make(M3D.buildingData, { inTop: (x, z) => { const i = hoodAt(x, z); return i >= 0 && inPolys(tiles[i].tops, x, z) ? i : csDry(x, z) ? HOODS.length : -1; }, inTopOf: (i, x, z) => { if (i < HOODS.length) return inPolys(tiles[i].tops, x, z); const j = hoodAt(x, z); return csDry(x, z) && !(j >= 0 && inPolys(tiles[j].tops, x, z)); }, nearTop: (i, x, z, d) => i < HOODS.length && tiles[i].tops.some(t => t.some(r => ringNear(r, x, z, d * d))), hAt: (i, x, z) => i < HOODS.length ? hAt(i, x, z) : csY(x, z), boxes,   // (a real building on the real land beyond every block, a pier's shed: on that low land, under the texel after the places': the land's colour, never lifted; csPaint)
               get look() { return LOOK.v; }, road: (x, z, r) => rdNear(x, z, r) || (r > 0 && csWet(x, z, 0)) }); rb.gl = RB.gl(THREE, fabU, LOOK.v); if (pk) { pk.chunks.clear(); pk.key = ''; }   // (trees made before: again, clear of them)
             rb.tallU = Object.assign({}, fabU, { uGrow: { value: 0 }, uFocus: { value: new THREE.Vector4(0, 0, 1e6, 2e6) } }); rb.tallGl = RB.gl(THREE, rb.tallU, LOOK.v); // the tall ones: their own rise (from the city-wide view), everywhere in sight
             if (LOOK.v !== '0') { rb.plain = RB.gl(THREE, fabU, '0'); rb.plainTall = RB.gl(THREE, rb.tallU, '0'); }   // (the plain ones, should the look's shaders fail here: lookGiveUp; warmed by warmUp)
@@ -871,6 +871,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     let cs = null, csOff = false, csT = 0, inlandMesh = null;
     if (COAST && SCALE === 'true') { M3D.lmAt = M3D.lmAt || {}; if (!M3D.lmAt.portcranes) M3D.lmAt.portcranes = [-122.32051, 37.81201]; }   // the Port of Oakland's cranes: at the real wharf's edge, which the real shore now draws (the nearest point of the Outer Harbor's wharf face to where they stood, 100 m off; a model's place, read as the landmarks are stood: build)
     const csDry = (x, z) => { if (!cs || !cs.C.asked) return false; try { return cs.C.dry(x, z); } catch (e) { csGiveUp(e); return false; } };
+    M3D.dbg3d = () => ({ fab, rb, pk, CS, RCS, cs, scene, camera });   // (for the tests: what stands where, with the coast and without)
+    const csY = (x, z) => { if (!cs || !cs.C.asked) return land.LAND_TOP + 0.04; try { return cs.C.y(x, z); } catch (e) { csGiveUp(e); return land.LAND_TOP + 0.04; } };   // the ground of the real land or a pier beyond every block
     const csWet = (x, z, r, bare) => { if (!cs || !cs.C.asked) return false; try { return cs.C.wet(x, z, r, bare); } catch (e) { csGiveUp(e); return false; } };
     function csLoad() {
       if (window.M3D.coast && window.M3D.coastData) return void csMake();
@@ -887,37 +889,59 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     }
     function csGiveUp(e) {
       console.warn('3D map, the coast left out: ' + (e && e.stack || e)); csOff = true; clearTimeout(csT); csT = 0; const c = cs; cs = null; if (!c) return;
-      try { if (c.back) for (const f of c.back) f(); if (c.gl) { c.gl.mesh.removeFromParent(); c.gl.top.removeFromParent(); c.gl.free(); } } catch (err) {}
+      try { if (c.back) for (const f of c.back.reverse()) f(); if (c.gl) { c.gl.mesh.removeFromParent(); c.gl.top.removeFromParent(); if (c.gl.lakes) c.gl.lakes.removeFromParent(); c.gl.free(); } } catch (err) {}
       if (c.C.asked) csAgain(c.C); if (pk && pk.repaint && pk.ready) pk.repaint();   // (the lake the parks drew before the coast: painted again)
       shadowDirty = true; needs = true; kick();
     }
     function csMake() {
       const MC = window.M3D.coast; if (dead || cs || csOff || !MC || !tiles || !landS) return;
       try { let xe = -Infinity; for (let k = 0; k < landS.pos.length; k += 3) if (landS.pos[k] > xe) xe = landS.pos[k];
-        const C = MC.make(window.M3D.coastData, { n: HOODS.length, BB, hoodAt, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z), tops: i => tiles[i].tops, hAt, xe, farY: land.LAND_TOP - 0.03, piers: CS_PIERS, sand: CS_SAND, cliff: CS_CLIFF });
+        const C = MC.make(window.M3D.coastData, { n: HOODS.length, BB, hoodAt, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z), tops: i => tiles[i].tops, hAt, xe, farY: land.LAND_TOP - 0.03, piers: CS_PIERS, sand: CS_SAND, cliff: CS_CLIFF, sink: CS_SINK, fineBusy: () => fineBusy,
+          mesh: name => name === 'tile' ? tileMesh && { idx: tileMesh.geometry.index.array, pos: tileS.pos, nor: tileS.nor, kind: tileS.kind, range: i => [tiles[i].i0, tiles[i].i1] } : name === 'fine' ? fineMesh && fineS && { idx: fineMesh.geometry.index.array, pos: fineS.pos, nor: fineS.nor, kind: fineS.kind, range: i => tiles[i].fine ? [tiles[i].fine.i0, tiles[i].fine.i1] : null } : null });   // (mesh: the blocks' triangles the water a block covers is cut out of, csStep)
         cs = { C, job: C.job(), gl: null, back: null, on: false, t0: now(), ms: 0, worst: 0, worstAt: '', slices: 0, told: false, joined: false, seen: 0 };
       } catch (e) { return void csGiveUp(e); }
       if (!csT) csT = setTimeout(csPump, 16);
     }
     function csPump(end) {
-      if (!end) csT = 0; if (!cs || dead || (!cs.job && cs.on)) return;
+      if (!end) csT = 0; if (!cs || dead || (!cs.job && cs.on)) return; if (!end && document.hidden) { csT = setTimeout(csPump, 250); return; }   // (a hidden page: nothing made, no frame asked for)
       // (until its questions can be asked, a dozen milliseconds of work in all, its own turns go on beside the frames: what is built meanwhile would be built again)
-      if (cs.job && !(moving || ptrs.size || fly || gov.probing || (!end && byFrame() && cs.C.asked))) { const t0 = now(), stop = Math.min(end || Infinity, t0 + 3);
+      if (cs.job && !(moving || ptrs.size || fly || gov.probing || (!end && byFrame() && cs.C.asked))) { const t0 = now(), stop = Math.min(end || Infinity, t0 + (end ? 1.5 : 3));   /* (inside a frame that is drawn, as the ambient motion's: half as much, so it keeps its pace) */
         if (stop - t0 > 0.8) { try { while (cs && cs.job && now() < stop) { const t1 = now(), r = cs.job.next(), ms = now() - t1; if (ms > cs.worst) { cs.worst = ms; cs.worstAt = cs.C.step; } if (!cs.told && cs.C.asked) { cs.told = true; csPaint(); csAgain(cs.C); } if (r.done) { cs.job = null; csDone(); } } } catch (e) { return void csGiveUp(e); }
           if (cs) { cs.ms += now() - t0; cs.slices++; } if (EVa && !end) EVa.pumpTimers = (EVa.pumpTimers || 0) + now() - t0; } }
       if (cs && !cs.job && cs.joined && !cs.on && !moving) { needs = true; kick(); }   // (its buffers still on their way: a frame for the next)
-      if (cs && (cs.job || !cs.on) && !csT) csT = setTimeout(csPump, moving || ptrs.size || fly ? 60 : 16);
+      if (cs && (cs.job || !cs.on) && !csT) csT = setTimeout(csPump, moving || ptrs.size || fly ? 60 : 8);
     }
     function csDone() { // made: its two meshes (the land's own program), which join in a frame at rest
-      const MC = window.M3D.coast, c = cs; c.gl = MC.gl(THREE, c.C, csMat, PARKS); csPaint(); stat.build.coast = Math.round(now() - c.t0); stat.build.coastMs = Math.round(c.ms); stat.build.coastWorst = +c.worst.toFixed(1);
-      addLater([c.gl.mesh, c.gl.top], () => cs === c && (c.joined = true), c.gl.bytes >> 1, true);   // (its buffers go in three frames at rest: csStep)
+      const MC = window.M3D.coast, c = cs; c.gl = MC.gl(THREE, c.C, csMat, PARKS, waterMat, wbox.concat(4 / wcv.width, 1 - 4 / wcv.height)); paintAll = true; csPaint(); stat.build.coast = Math.round(now() - c.t0); stat.build.coastMs = Math.round(c.ms); stat.build.coastWorst = +c.worst.toFixed(1);
+      addLater([c.gl.mesh, c.gl.top].concat(c.gl.lakes || []), () => cs === c && (c.joined = true), c.gl.bytes >> 1, true);   // (its buffers go in three frames at rest: csStep)
       needs = true; kick();
     }
-    const CS_D = 620;   // the camera's distance from which the coast's detail (banks, piers, what lies on the blocks) is drawn; further off only the land and the larger flat shapes
-    function csPaint() { if (!cs || !LK) return; { const j = HOODS.length * 4; placeData[j] = LK.land[0]; placeData[j + 1] = LK.land[1]; placeData[j + 2] = LK.land[2]; placeData[j + 3] = 0; placeTex.needsUpdate = true; } if (!cs.gl) return; try { const k = dark ? 1 : 0, pal = window.M3D.coast.PAL.map((p, q) => p ? lin(RK ? richHex(p[k], RK.land) : p[k]) : q ? lin(LK.water) : LK.land); csMat.roughness = LK.tileRough; cs.gl.paint(pal); } catch (e) { csGiveUp(e); } }
+    const CS_D = 900;   // the camera's distance from which the coast's squares (all but its land and big flats) are drawn: those within clamp(d * 0.6, 14, 90) of the view's middle, the exact land within clamp(d * 0.5, 10, 60)
+    function csPaint() { if (!cs || !LK) return; { const j = HOODS.length * 4; placeData[j] = LK.land[0]; placeData[j + 1] = LK.land[1]; placeData[j + 2] = LK.land[2]; placeData[j + 3] = 0; placeTex.needsUpdate = true; } if (!cs.gl) return; try { const k = dark ? 1 : 0, MC = window.M3D.coast, pal = MC.PAL.map((p, q) => p ? lin(RK ? richHex(p[k], RK.land) : p[k]) : q === MC.KIND.WATER ? lin(LK.water) : LK.land); csMat.roughness = LK.tileRough; cs.gl.paint(pal); } catch (e) { csGiveUp(e); } }
+    // turned on, in csStep's last frame at rest: the blocks' triangles over the water a block covers out of their index (the coast draws the rest of them, and the quay walls),
+    // their hairline rims over it taken away; the wash and the sea's shallows along the real shore; the lights on the piers and quays for the night. Each with how to put it back
+    function csOn() { const MC = window.M3D.coast, M = cs.C._made, back = cs.back || (cs.back = []);
+      if (tileMesh && M.rem.tile.length) back.push(MC.cutOut(tileMesh.geometry, M.rem.tile)); if (fineMesh && M.rem.fine.length) back.push(MC.cutOut(fineMesh.geometry, M.rem.fine));
+      for (const [m, list] of [[rim, tiles], [rimF, tiles.map(t => t.fine)]]) { if (!m) continue; const a = m.geometry.attributes.position, o = m.geometry.attributes.aOff, A = a.array, F = o.array, saved = [];
+        for (const t of list) { if (!t || t.r0 == null) continue; for (let k = t.r0; k + 3 < t.r1; k += 4) { if (!cs.C.sunk((A[k * 3] + A[k * 3 + 6]) / 2, (A[k * 3 + 2] + A[k * 3 + 8]) / 2)) continue; saved.push(k, A.slice(k * 3, k * 3 + 12), F.slice(k * 3, k * 3 + 12)); for (let q = 0; q < 4; q++) { A[(k + q) * 3] = A[k * 3]; A[(k + q) * 3 + 2] = A[k * 3 + 2]; F[(k + q) * 3] = F[(k + q) * 3 + 2] = 0; } } }
+        if (saved.length) { a.needsUpdate = o.needsUpdate = true; back.push(() => { for (let q = 0; q < saved.length; q += 3) { A.set(saved[q + 1], saved[q] * 3); F.set(saved[q + 2], saved[q] * 3); } a.needsUpdate = o.needsUpdate = true; }); } }
+      const bx = cs.C.reach(), inR = (x, z) => bx && x > bx[0] && x < bx[2] && z > bx[1] && z < bx[3];
+      if (wash && AIR.washGeo) { const lines = [];   // the wash: the real shore's (a soft band along the low shore, a thin dark line at a quay's foot), the blocks' outside the data's reach, and inside it a dark line where a block's own wall stands in the water
+        for (const r of M.wash) { const p = []; for (let q = 0; q < r.p.length; q += 2) p.push([r.p[q], r.p[q + 1]]); if (r.s < 0) p.reverse(); lines.push({ p, k: r.k }); }
+        (blockRings || []).forEach(pieces => pieces.forEach(rs => rs.forEach(r => { let run = null; const n = r.length, end = () => { if (run && run.p.length > 1) lines.push(run); run = null; };
+          for (let q = 0; q <= n; q++) { const a = r[q % n], b = r[(q + 1) % n], mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ox = (b[1] - a[1]) / l, oz = -(b[0] - a[0]) / l, k = !inR(mx, mz) ? 1 : csWet(mx + ox * 0.06, mz + oz * 0.06, 0) && !cs.C.sunk(mx + ox * 0.06, mz + oz * 0.06) ? -1 : 0;
+            if (q === n || !k || (run && run.k !== k)) end(); if (q === n || !k) continue; if (!run) run = { p: [a], k }; run.p.push(b); } end(); })));
+        const g0 = wash.mesh.geometry, g1 = AIR.washGeo(THREE, lines); wash.mesh.geometry = g1; back.push(() => { if (wash.mesh.geometry === g1) { wash.mesh.geometry = g0; g1.dispose(); } }); }
+      if (wcv && M.sea.length) { const old = wcv.shore, lines = [];   // the sea's texture: its shallows along the real shore inside the data's reach
+        for (const l of old) { let run = []; for (const p of l) { if (inR(p[0], p[1])) { if (run.length > 1) lines.push(run); run = []; } else run.push(p); } if (run.length > 1) lines.push(run); }
+        wcv.shore = lines.concat(M.sea); wcv.sand = null; waterKey = ''; back.push(() => { wcv.shore = old; wcv.sand = null; waterKey = ''; if (LK) applyLook(); }); }
+      if (M.lamps.length) { const pts = pointsOf(M.lamps.map(q => ({ x: q[0], y: q[1], z: q[2], kind: '#ffd8a0', size: 0.26 * q[3] }))); if (pts) { cs.lamps = pts; back.push(() => { pts.removeFromParent(); pts.geometry.dispose(); const j = lightSets.indexOf(pts); if (j >= 0) lightSets.splice(j, 1); }); } }
+      paintAll = true; if (LK) applyLook();
+    }
     function csStep(c) { if (!cs || !cs.joined) return; try {
       if (!cs.on) { if (moving || ptrs.size || !cs.gl.mesh.parent || cs.seen++ < 1) return; needs = true; if (!cs.gl.stage()) return;   // (a frame at rest each: the normals and colours, then the index; with the index the old low land and flat water give way where the real shore reaches, and what lies on a lifted place rises)
-        const bx = cs.C.reach(); if (bx && landMesh && inlandMesh) cs.back = [window.M3D.coast.carve(THREE, landMesh.geometry, bx), window.M3D.coast.carve(THREE, inlandMesh.geometry, bx)]; cs.on = true; for (let i = 0; i < HOODS.length; i++) if (liftV[i]) cs.gl.lift(i, liftV[i]); shadowDirty = true; } if (cs.gl.view(cur.cx, cur.cz, clamp(c.d * 0.7, 24, 150), c.d < CS_D, area === AREAS[0])) shadowDirty = true; } catch (e) { csGiveUp(e); } }   // (each frame: one number compared; the index filled again when the view's middle has moved to other squares)
+        const bx = cs.C.reach(); if (bx && landMesh && inlandMesh) cs.back = [window.M3D.coast.carve(THREE, landMesh.geometry, bx), window.M3D.coast.carve(THREE, inlandMesh.geometry, bx)]; csOn(); cs.on = true; for (let i = 0; i < HOODS.length; i++) if (liftV[i]) cs.gl.lift(i, liftV[i]); shadowDirty = true; }
+      if ((!moving || !cs.viewed) && cs.gl.view(cur.cx, cur.cz, clamp(c.d * 0.6, 14, 90), c.d < CS_D, area === AREAS[0], clamp(c.d * 0.5, 10, 60))) { shadowDirty = true; cs.viewed = true; } } catch (e) { csGiveUp(e); } }   // (each frame at rest: one number compared; the index filled again when the view's middle has moved to other squares)
     // a look's shaders cannot be made here (a compile error, renderer.debug.onShaderError below): once, the plain buildings instead. What was
     // made with the look is taken away and made again plain (the two generators read LOOK.v), with the plain shaders
     const glFree = g => { if (g && g.mats) for (const k in g.mats) g.mats[k].dispose(); };
@@ -1111,6 +1135,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       // the open sea beyond the map: fade the shore glow out towards the edge of the sheet
       c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; const m = 120;
       for (const [x0, y0, x1, y1, r] of [[0, 0, 0, m, [0, 0, Wp, m]], [0, Hp, 0, Hp - m, [0, Hp - m, Wp, m]], [0, 0, m, 0, [0, 0, m, Hp]], [Wp, 0, Wp - m, 0, [Wp - m, 0, m, Hp]]]) { const g = c.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, L.deep); g.addColorStop(1, L.deep + '00'); c.fillStyle = g; c.fillRect(r[0], r[1], r[2], r[3]); }
+      c.globalAlpha = 1; c.fillStyle = L.water; c.fillRect(0, 0, 8, 8); c.globalAlpha = 0.6; c.fillStyle = L.shallow; c.fillRect(0, 0, 8, 8); c.globalAlpha = 1;   // (the lakes' colour, a swatch in the sheet's corner far off the map: js/map3d/coast.js)
       waterTex.needsUpdate = true;
     }
 
@@ -1130,6 +1155,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       const K = tileS.kind, S = tileS.shade, A = tileCol.array, N = tileCol.itemSize, Q = N === 4 ? 65535 : 1, al = Math.round((pkHas && !pkHas[i] ? a * 0.5 : 0.5 + a * 0.5) * 65535);   // (with the parks, 16-bit steps and an alpha: half the place's opacity, a half more where it holds a park: the parks' ground)
       for (let v = t.v0; v < t.v1; v++) { const k = K[v], c = k === 0 ? top : k === 1 ? bev : wall, s = S[v]; A[v * N] = Math.min(Q, c[0] * s * Q); A[v * N + 1] = Math.min(Q, c[1] * s * Q); A[v * N + 2] = Math.min(Q, c[2] * s * Q); if (N === 4) A[v * 4 + 3] = al; }
       if (t.fine && fineMesh) { const f = t.fine, K2 = fineS.kind, S2 = fineS.shade, A2 = fineCol.array; for (let v = f.v0; v < f.v1; v++) { const k = K2[v], c = k === 0 ? top : k === 1 ? bev : wall, s2 = S2[v]; A2[v * N] = Math.min(Q, c[0] * s2 * Q); A2[v * N + 1] = Math.min(Q, c[1] * s2 * Q); A2[v * N + 2] = Math.min(Q, c[2] * s2 * Q); if (N === 4) A2[v * 4 + 3] = al; } fineCol.needsUpdate = true; }
+      if (cs && cs.gl) try { cs.gl.tint(i, top, bev, wall, al); } catch (e) { csGiveUp(e); }   // (the coast's ground, quay walls and rims built up to this block or laid in its place: js/map3d/coast.js)
     }
     function paintBuilt() {
       for (const b of built) {
@@ -1780,7 +1806,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       hoodPx,
       restMs() { return ptrs.size || fly ? 0 : now() - stat.busyAt; }, // how long the map has rested: no finger, no flight, no frame that moved or animated (ambient motion alone aside); the app waits on it before making the street map
       // for tests and the console: the look of the buildings in use ('0': the plain ones), and what the roads are (null: none)
-      get coast() { return cs ? { ready: !!cs.on, busy: !cs.on, step: cs.C.step, n: cs.C.n, ms: Math.round(cs.ms), slices: cs.slices, worst: +cs.worst.toFixed(1), worstAt: cs.worstAt, tris: cs.gl ? cs.gl.tris() : 0 } : null; },
+      get coast() { return cs ? { C: cs.C, gl: cs.gl, ready: !!cs.on, busy: !cs.on, step: cs.C.step, n: cs.C.n, ms: Math.round(cs.ms), slices: cs.slices, worst: +cs.worst.toFixed(1), worstAt: cs.worstAt, tris: cs.gl ? cs.gl.tris() : 0 } : null; },
       get parks() { return pk ? { ready: pk.ready, shapes: pk.P && pk.P.parks ? pk.P.parks.length : 0, textures: pk.tex.length, chunks: pk.chunks.size, made: pk.made, worstMs: +pk.worst.toFixed(2), trees: pk.n, queue: pk.queue.length, busy: !pk.ready || pk.queue.length > 0 || !!pk.cj, lean: pk.lean, ground: +pkU.uPkK.value.toFixed(2) } : null; }, get scale() { return SCALE; }, get sizeBlend() { return +lmB.toFixed(3); },   // (the landmarks' size: 1 as from afar, 0 true)
       get landmarks() { return icons ? icons.filter(ic => ic.mesh.visible).map(ic => ({ id: ic.id, px: Math.round(ic.px), side: Math.round(ic.side || 0), plan: +(ic.sh || 1).toFixed(3), height: +(ic.sv || 0).toFixed(3), named: lblA.has('L' + ic.id), held: !!ic.held })) : []; },   // (for tests: the landmarks drawn, their size on screen and scale, and whether named)
       get look() { return LOOK.v; }, get roads() { const N = rd.net; return roads && N ? { lines: N.lines, metres: Math.round(N.metres), flat: RFLAT, streets: STREETS, structure: !RFLAT && !rd.off, chunks: [...rd.chunks.values()].filter(c => c.mesh).length, triangles: rd.tris, ribbons: rd.far.reduce((s, f) => s + f.tris, 0), ribbonMeshes: rd.far.length, lamps: rd.lamps.map(l => l ? l.n : 0), held: rdHold.children.length, piers: N.piers, portals: N.portals, frames: N.frames.length, busy: rdWork(), slow: +N.slow.toFixed(2), times: rd.t } : null; },

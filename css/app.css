@@ -53,6 +53,10 @@
   --sheet-y: 0px;          /* phone: how far the sheet is pushed down, set by script */
   --sheet-vis: 0px;        /* phone: visible sheet height, set by script */
   --ease: cubic-bezier(.22, 1, .36, 1);
+  /* motion (section "Motion" below, and js/motion.js reads them): leaving eases in; press, release, popover out, small, dialog, row and
+     quiz card, a screen's content, a dialog closing, the chrome at first paint, the long ones (the sheet's first rise, progress bars), the map canvas */
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --t-press: 100ms; --t-release: 180ms; --t-out: 110ms; --t-fast: 160ms; --t-dialog: 200ms; --t-row: 220ms; --t-page: 240ms; --t-close: 140ms; --t-boot: 300ms; --t-long: 420ms; --t-map: 400ms;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -651,7 +655,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
   #zoom-in, #zoom-out { display: none; }
   .sheet-full .ctl, .sheet-full .top { opacity: 0; pointer-events: none; transition: opacity .2s; }
   .searching.sheet-full .top { opacity: 1; pointer-events: auto; } .searching .ctl { opacity: 0; pointer-events: none; } /* search: card pinned, sheet full under it */
-  .sheet { left: 0; right: 0; top: auto; bottom: 0; width: auto; border-radius: 24px 24px 0 0; transform: translateY(var(--sheet-y)); will-change: transform; transition: transform .42s var(--ease); border: 0; background: var(--sheet-bg, var(--paper)); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--sheet-shadow); }
+  .sheet { left: 0; right: 0; top: auto; bottom: 0; width: auto; border-radius: 24px 24px 0 0; transform: translateY(var(--sheet-y)); will-change: transform; transition: transform var(--sheet-t, .42s) var(--ease); border: 0; background: var(--sheet-bg, var(--paper)); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--sheet-shadow); }
   .sheet.lifting { transition: none; }
   .grip { display: block; flex: none; height: 18px; position: relative; touch-action: none; }
   .grip::after { content: ""; position: absolute; left: 50%; top: 7px; width: 36px; height: 4px; border-radius: 2px; background: var(--line-2); transform: translateX(-50%); }
@@ -670,7 +674,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
   .tally { margin-left: auto; gap: clamp(10px, 3.85vw, 15px); }
   .panel { padding: 6px max(16px, env(safe-area-inset-left, 0px)) calc(32px + var(--kb, 0px) + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
   .sheet:not(.full) .panel { overflow: hidden; }
-  .toast { top: auto; bottom: calc(var(--sheet-vis) + 16px); transform: translateX(-50%) translateY(8px); transition: opacity .25s, transform .25s var(--ease), bottom .42s var(--ease); border-radius: 20px; padding: 10px 16px; background: var(--toast-bg, var(--ink)); color: var(--toast-ink, var(--paper)); box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow); width: max-content; max-width: calc(100% - 2 * max(var(--m), env(safe-area-inset-right, 0px)) - 16px); white-space: normal; text-align: center; text-overflow: clip; } /* just above the sheet; a long message wraps */
+  .toast { top: auto; bottom: calc(var(--sheet-vis) + 16px); transform: translateX(-50%) translateY(8px); transition: opacity .25s, transform .25s var(--ease), bottom var(--sheet-t, .42s) var(--ease); border-radius: 20px; padding: 10px 16px; background: var(--toast-bg, var(--ink)); color: var(--toast-ink, var(--paper)); box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow); width: max-content; max-width: calc(100% - 2 * max(var(--m), env(safe-area-inset-right, 0px)) - 16px); white-space: normal; text-align: center; text-overflow: clip; } /* just above the sheet; a long message wraps */
   .sheet-full .toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); top: auto; }
   .tip { display: none; }
   .cols2 { columns: 1; }
@@ -712,7 +716,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
      the sheet the containing block), so bottom: --sheet-y is the edge that shows at any detent, and --kb lifts it above the keyboard
      (0 whenever no text field is focused, js/sheet.js). Not sticky: its resting place hung on the panel's padding and --kb, and a stale
      --kb left it mid-sheet over the When field. The form ends with room for the bar, so the last field scrolls clear of it. */
-  #lf-actions { position: fixed; left: 0; right: 0; bottom: calc(var(--sheet-y) + var(--kb, 0px)); margin: 0; padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: var(--sheet-bg, var(--paper)); border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 2fr; gap: 10px; z-index: 3; transition: bottom .42s var(--ease); } /* the sheet's own easing: during a detent change the bar stays on the screen edge */
+  #lf-actions { position: fixed; left: 0; right: 0; bottom: calc(var(--sheet-y) + var(--kb, 0px)); margin: 0; padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: var(--sheet-bg, var(--paper)); border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 2fr; gap: 10px; z-index: 3; transition: bottom var(--sheet-t, .42s) var(--ease); } /* the sheet's own easing: during a detent change the bar stays on the screen edge */
   .kb #lf-actions { padding-bottom: 10px; } /* the keyboard covers the home indicator */
   @media (max-height: 500px) { .kb #lf-actions { visibility: hidden; } .kb .panel:has(#logform) { scroll-padding-bottom: var(--kb, 0px); } } /* a phone on its side with the keyboard up: no room for a field and the bar; it is back when the keyboard goes */
   .sheet.lifting #lf-actions { transition: none; }
@@ -742,6 +746,114 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
   .mapprev iframe, .smap-host { pointer-events: none; } /* phone: the preview is a picture, so a drag on it moves the sheet and a tap opens Maps */
   .chips button[aria-pressed="true"] { background: var(--seg-on, var(--ink)); color: var(--seg-on-ink, var(--paper)); border-color: var(--seg-on, var(--ink)); text-decoration: none; }
 }
+/* ===== Motion ===== */
+/* Short, quiet motion. Only opacity and transform move (the translate and scale properties, which compose with any transform a rule
+   already sets), plus background colour on press; keyframes fill backwards only, so nothing stays on an element once they end. Each
+   group (M1 to M14) stands alone and can be dropped; js/motion.js plays the scripted parts. The reduced-motion rule right after this
+   section stops all of it (and the script skips its own). */
+/* M1 a screen change: the panel's top-level children and the header's title and small line that the navigation drew enter (js/motion.js
+   puts the classes on those nodes only, so a refresh, which draws new ones, never replays it). m-dn deeper: rises 10px; m-up back or
+   up: comes down 8px; m-sm across a level: a 6px rise. m-fo opacity only (the log form, whose fixed Save bar needs the sheet as its
+   containing block; a title with its own button). Up to six children are staggered 18ms apart */
+#panel > .m-e { animation: m-in-dn var(--t-page) var(--ease) backwards; }
+#panel > .m-e.m-up { animation-name: m-in-up; } #panel > .m-e.m-sm { animation-name: m-in-sm; } #panel > .m-e.m-fo { animation-name: m-fade; }
+#panel > .m-e:nth-child(2) { animation-delay: 18ms; } #panel > .m-e:nth-child(3) { animation-delay: 36ms; } #panel > .m-e:nth-child(4) { animation-delay: 54ms; }
+#panel > .m-e:nth-child(5) { animation-delay: 72ms; } #panel > .m-e:nth-child(n+6) { animation-delay: 90ms; }
+#head .m-h { animation: m-h-dn var(--t-fast) var(--ease) backwards; } #head .m-h.m-up { animation-name: m-h-up; } #head .m-h.m-fo { animation-name: m-fade; }
+@keyframes m-fade { from { opacity: 0; } }
+@keyframes m-in-dn { from { opacity: 0; translate: 0 10px; } }
+@keyframes m-in-up { from { opacity: 0; translate: 0 -8px; } }
+@keyframes m-in-sm { from { opacity: 0; translate: 0 6px; } }
+@keyframes m-h-dn { from { opacity: 0; translate: 0 4px; } }
+@keyframes m-h-up { from { opacity: 0; translate: 0 -4px; } }
+/* M2 the sheet's settle: --sheet-t, set per settle by js/sheet.js, in the sheet, toast, "+" and Save bar rules above */
+/* M3 popovers: the map chip's menu and the layers menu grow out of the corner by their button (a scale about the centre plus a translate
+   of 2% of the box is a scale about that corner) and drop 4px; leaving is quicker. Without @starting-style or allow-discrete they show
+   and hide at once, as before */
+.amenu, .lenses { transition: opacity var(--t-out) var(--ease-in), scale var(--t-out) var(--ease-in), translate var(--t-out) var(--ease-in), display var(--t-out) allow-discrete; }
+.amenu:not([hidden]), .lenses.on { transition-duration: var(--t-fast); transition-timing-function: var(--ease); }
+.amenu[hidden] { opacity: 0; scale: .96; translate: -2% calc(-2% - 4px); pointer-events: none; } /* (no taps while it fades away) */
+.lenses:not(.on) { opacity: 0; scale: .96; translate: 2% calc(-2% - 4px); pointer-events: none; }
+@starting-style {
+  .amenu:not([hidden]) { opacity: 0; scale: .96; translate: -2% calc(-2% - 4px); }
+  .lenses.on { opacity: 0; scale: .96; translate: 2% calc(-2% - 4px); }
+}
+/* M4 the name and join dialogs: fade and rise 12px, the backdrop fades; closing fades only where the dialog can stay in the top layer
+   meanwhile (overlay), else it goes at once. Inline confirms and reveals made hidden (Delete's confirm, a visit's Remove, another day,
+   the form's suggestions, the photo's Delete card): fade and rise 4px as they show; hiding stays instant. (Those also drawn open by a
+   refresh, the moods, the form's rating and date, the visits list, would replay here: js/motion.js reveal() plays them on the tap) */
+dialog.who { transition: opacity var(--t-dialog) var(--ease), translate var(--t-dialog) var(--ease); }
+dialog.who::backdrop { transition: opacity var(--t-dialog) var(--ease); }
+@media (prefers-reduced-motion: reduce) { dialog.who::backdrop { transition: none; } } /* the rule after this section reaches elements only, not a backdrop */
+@starting-style { dialog.who[open] { opacity: 0; translate: 0 12px; } dialog.who[open]::backdrop { opacity: 0; } }
+@supports (overlay: auto) {
+  dialog.who:not([open]) { opacity: 0; translate: 0 12px; transition: opacity var(--t-close) var(--ease-in), translate var(--t-close) var(--ease-in), display var(--t-close) allow-discrete, overlay var(--t-close) allow-discrete; }
+  dialog.who:not([open])::backdrop { opacity: 0; transition: opacity var(--t-close) var(--ease-in), display var(--t-close) allow-discrete, overlay var(--t-close) allow-discrete; }
+}
+#del-confirm, .lk-rmq, #lk-add, #lf-sug, .lb-dlg .lb-card { transition: opacity var(--t-fast) var(--ease), translate var(--t-fast) var(--ease); }
+.lb-dlg { transition: opacity var(--t-fast) var(--ease); }
+@starting-style { #del-confirm, .lk-rmq, #lk-add, #lf-sug, .lb-dlg .lb-card { opacity: 0; translate: 0 4px; } .lb-dlg { opacity: 0; } }
+/* M5 press: buttons settle to .97 (round ones .94) in 100ms and back in 180ms; rows (phone) take the pressed paper at once and let it go
+   over 220ms; on a pointer that hovers, a row's chevron eases 2px right; the switch thumb glides */
+.ctl .stack button, .areas button, .hero-cta, .hero-add, .seg button, .head.first .tally button, .toast button, .qz-missed button { transition: scale var(--t-release) var(--ease); }
+.btn { transition: background .15s, border-color .15s, color .15s, scale var(--t-release) var(--ease); }
+.lb-btn { transition: background .15s, opacity .2s, scale var(--t-release) var(--ease); }
+@media (max-width: 880px) {
+  .row, .textlinks button, .head .up, .head .tools button, .suggest button, .gbm, .gbeen { transition: background-color var(--t-row) var(--ease); }
+  .row:active, .textlinks button:active, .head .up:active, .head .tools button:active, .suggest button:active, .gbm:active, .gbeen:active { transition-duration: 0s; }
+}
+.chips button { transition: scale var(--t-release) var(--ease), background-color var(--t-row) var(--ease); } /* a chip is a button and a row */
+:is(.btn, .areas button, .hero-cta, .hero-add, .seg button, .head.first .tally button, .toast button, .qz-missed button):not([disabled]):active { scale: .97; transition-duration: var(--t-press); }
+.chips button:not([disabled]):active { scale: .97; transition-duration: var(--t-press), 0s; }
+:is(.ctl .stack button, .lb-btn, .addfab):not([disabled]):active { scale: .94; transition-duration: var(--t-press); }
+@media (prefers-reduced-motion: reduce) { :is(.btn, .areas button, .hero-cta, .hero-add, .chips button, .seg button, .head.first .tally button, .toast button, .qz-missed button, .ctl .stack button, .lb-btn, .addfab):not([disabled]):active { scale: none; } }
+@media (hover: hover) {
+  .row .rt .chev { transition: translate var(--t-release) var(--ease); }
+  .row:hover .rt .chev, .panel .qlist .row:hover .rt svg { translate: 2px 0; }
+}
+.switch input::after { transition: transform var(--t-release) var(--ease); }
+/* M6 the toast: in over 240ms, out over 160ms, easing in */
+.toast { transition: opacity var(--t-fast) var(--ease-in), transform var(--t-fast) var(--ease-in); }
+.toast.on { transition: opacity var(--t-page) var(--ease), transform var(--t-page) var(--ease); }
+@media (max-width: 880px) {
+  .toast { transition: opacity var(--t-fast) var(--ease-in), transform var(--t-fast) var(--ease-in), bottom var(--sheet-t, .42s) var(--ease); }
+  .toast.on { transition: opacity var(--t-page) var(--ease), transform var(--t-page) var(--ease), bottom var(--sheet-t, .42s) var(--ease); }
+}
+/* M7 the lightbox: opens fading in, the photo settling from .97; closed by its X or Escape it fades out first (js/photos.js) */
+.lb { animation: m-fade var(--t-dialog) var(--ease) backwards; }
+.lb-stage { animation: m-lb-in var(--t-dialog) var(--ease) backwards; }
+@keyframes m-lb-in { from { scale: .97; } }
+.lb.m-out { opacity: 0; animation: none; transition: opacity var(--t-fast) var(--ease-in); }
+/* M8 the quiz card: drops 8px into place as the quiz starts, a right answer pulses it once (a new question's text fades in: js/app.js) */
+.qz-card { transition: opacity var(--t-row) var(--ease), translate var(--t-row) var(--ease); }
+@starting-style { .qz-card { opacity: 0; translate: 0 -8px; } }
+.qz-card.is-ok { animation: m-pulse var(--t-page) var(--ease) backwards; }
+@keyframes m-pulse { 50% { scale: 1.02; } }
+/* M9 the first paint: index.html starts #app with m-boot, which holds the map and the chrome at opacity 0 by an animation that ends by
+   itself after 2s (so nothing stays hidden if no script runs; reduced motion stops it at once). js/motion.js boot() swaps it for m-enter:
+   the top chrome comes down 6px a step apart, the sheet rises 28px (desktop: the logbook comes in 16px from the right), the "+" grows
+   from .8; m-enter-map (the flat map's first screen) fades the canvas in while js/app.js eases the camera in */
+@keyframes m-hold { from, to { opacity: 0; } }
+.m-boot :is(#map, .top, #areas, #ctl, .sheet, #addfab) { animation: m-hold 2s step-end; }
+.m-enter :is(.top, #areas, #ctl) { animation: m-b-top var(--t-boot) var(--ease) backwards; }
+.m-enter #areas { animation-delay: 60ms; } .m-enter #ctl { animation-delay: 120ms; }
+.m-enter .sheet { animation: m-b-side var(--t-long) var(--ease) backwards; }
+.m-enter #addfab { animation: m-b-fab var(--t-page) var(--ease) 200ms backwards; }
+.m-enter-map #map { animation: m-b-map var(--t-map) ease-out backwards; }
+@media (max-width: 880px) { .m-enter .sheet { animation-name: m-b-sheet; } }
+@keyframes m-b-top { from { opacity: 0; translate: 0 -6px; } }
+@keyframes m-b-side { from { opacity: 0; translate: 16px 0; } }
+@keyframes m-b-sheet { from { opacity: 0; translate: 0 28px; } }
+@keyframes m-b-fab { from { opacity: 0; scale: .8; } }
+@keyframes m-b-map { from { opacity: 0; } }
+/* M10 the flat map's selection outlines and a new spot's dot: js/map.js */
+/* M11 progress bars grow from the left on a screen's entrance only (js/motion.js adds m-bar with M1) */
+#panel .bar i.m-bar { transform-origin: left; animation: m-grow var(--t-long) var(--ease) 100ms backwards; }
+@keyframes m-grow { from { scale: 0 1; } }
+/* M12 a hero photo is held clear until it has loaded, then fades in (js/photos.js) */
+.hero-slide img.m-ph { opacity: 0; }
+/* M13 small swaps (search's place results, the timeline's year) fade in from script. M14 the theme's cross-fade (js/motion.js theme) */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--t-row); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 /* ---------- looking back (js/lookback.js): repeat visits, the timeline, on this day, the recap ---------- */
 .vrow:has(.pstamp.been) { flex-wrap: wrap; row-gap: 6px; } /* a long stamp ('Been 3 times · last Nov 10') takes its own line rather than run off the edge */
@@ -869,7 +981,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 .panel .qlist .row .nm small { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel .qlist .qi svg { width: 20px; height: 20px; margin-top: 1px; display: block; fill: none; stroke: var(--ink); color: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .panel .qlist svg .a { fill: var(--accent); stroke: var(--accent); } .panel .qlist svg .as { stroke: var(--accent); }
-.panel .qlist .rt { align-self: center; } .panel .qlist .rt svg { width: 14px; height: 14px; display: block; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s var(--ease); }
+.panel .qlist .rt { align-self: center; } .panel .qlist .rt svg { width: 14px; height: 14px; display: block; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s var(--ease), translate var(--t-release) var(--ease); }
 .panel .qlist [aria-expanded="true"] .rt svg { transform: rotate(90deg); } /* Find by mood open: the chevron points down */
 .panel .qlist .row.on .nm { color: var(--accent-deep, var(--accent)); } /* moods chosen: the title in accent, its line names them */
 .acts + #moods { margin: -4px 0 16px; } .acts + #moods h3:first-child { margin-top: 0; }
@@ -877,16 +989,15 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 
 /* the "+" on the map (a map's first screen): accent, centred under the control capsule, riding just above the sheet (desktop: the map's
    bottom right corner, beside the logbook). Hidden by js/app.js elsewhere, and here while searching or under the full sheet */
-.addfab { position: absolute; z-index: 3; right: calc(var(--side) + var(--m) + max(var(--m), env(safe-area-inset-right, 0px)) - 6px); bottom: calc(var(--m) + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 22px -10px rgba(120, 50, 10, .55), 0 1px 2px rgba(60, 45, 20, .18), inset 0 1px 0 rgba(255, 255, 255, .22); transition: bottom .42s var(--ease), transform .12s var(--ease); }
+.addfab { position: absolute; z-index: 3; right: calc(var(--side) + var(--m) + max(var(--m), env(safe-area-inset-right, 0px)) - 6px); bottom: calc(var(--m) + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 22px -10px rgba(120, 50, 10, .55), 0 1px 2px rgba(60, 45, 20, .18), inset 0 1px 0 rgba(255, 255, 255, .22); transition: bottom var(--sheet-t, .42s) var(--ease), scale var(--t-release) var(--ease); } /* scale: its press (Motion, M5) */
 .addfab[hidden] { display: none; }
 .addfab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; }
 .addfab:hover { background: color-mix(in srgb, var(--accent) 90%, #000); }
-.addfab:active { background: color-mix(in srgb, var(--accent) 82%, #000); transform: scale(.94); }
+.addfab:active { background: color-mix(in srgb, var(--accent) 82%, #000); } /* its press: Motion, M5 */
 .addfab:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .addfab:active { transform: none; } }
 @media (max-width: 880px) {
   .addfab { right: calc(max(var(--m), env(safe-area-inset-right, 0px)) - 4px); bottom: calc(var(--sheet-vis) + 12px); }
-  .app:has(.sheet.lifting) .addfab { transition: none; } /* a finger on the sheet: the button keeps to its edge */
+  .app:has(.sheet.lifting) .addfab { transition: scale var(--t-release) var(--ease); } /* a finger on the sheet: the button keeps to its edge (its press still eases: the sheet also counts as lifting after an instant set, as at first paint) */
   .searching .addfab, .sheet-full .addfab { visibility: hidden; }
 }
 /* the first screen's three counts: a row of their own under the title, large and centred, each a button that opens its list */

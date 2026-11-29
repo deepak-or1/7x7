@@ -425,7 +425,7 @@ window.Lookback = (() => {
     const b = ev.target.closest('[data-lk], [data-lk-go], [data-lk-year], [data-lk-recap], [data-lk-rm], [data-lk-yes], [data-lk-no]'); if (!b || !A.panel.contains(b) || b.disabled) return;
     const id = A.state.loc.spot, li = b.closest('li');
     if (b.dataset.lkGo) { let l = null; try { l = JSON.parse(b.dataset.lkGo); } catch (e) {} if (l) A.go(l, { tap: true }); return; }
-    if (b.dataset.lkYear) { year = b.dataset.lkYear; renderTimeline(); A.panel.scrollTop = 0; return; }
+    if (b.dataset.lkYear) { year = b.dataset.lkYear; renderTimeline(); A.panel.scrollTop = 0; if (window.Motion) Motion.swap(A.panel.children); return; } // the year's months fade in (js/motion.js)
     if (b.dataset.lkRecap) { openRecap(b.dataset.lkRecap); return; }
     if (b.dataset.lkRm) { li.querySelector('.lk-dv').hidden = true; li.querySelector('.lk-rmq').hidden = false; li.querySelector('[data-lk-no]').focus(); return; }
     if (b.hasAttribute('data-lk-no')) { li.querySelector('.lk-rmq').hidden = true; li.querySelector('.lk-dv').hidden = false; li.querySelector('[data-lk-rm]').focus(); return; }
@@ -435,7 +435,7 @@ window.Lookback = (() => {
     else if (k === 'other' && add) { add.hidden = !add.hidden; other.setAttribute('aria-expanded', String(!add.hidden)); if (!add.hidden) add.querySelector('input').focus(); }
     else if (k === 'cancel' && add) { add.hidden = true; other.setAttribute('aria-expanded', 'false'); other.focus(); }
     else if (k === 'add' && add) addVisit(id, add.querySelector('input').value);
-    else if (k === 'dates') { const l = A.panel.querySelector('#lk-dates'); if (!l) return; l.hidden = !l.hidden; datesOpen = l.hidden ? null : id; b.setAttribute('aria-expanded', String(!l.hidden)); }
+    else if (k === 'dates') { const l = A.panel.querySelector('#lk-dates'); if (!l) return; l.hidden = !l.hidden; datesOpen = l.hidden ? null : id; b.setAttribute('aria-expanded', String(!l.hidden)); if (!l.hidden && window.Motion) Motion.reveal(l); }
     else if (k === 'otd-off') { try { localStorage.setItem(DISMISS, today()); } catch (e) {} const c = A.panel.querySelector('#lk-otd'); if (c) c.remove(); A.toast('Hidden until tomorrow', 2200); }
     else if (k === 'share') share();
   }

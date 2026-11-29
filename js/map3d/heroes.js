@@ -28,6 +28,8 @@
     sv: [0.8, 0.86, 0.92, 2], ad: [1.04, 0.94, 0.72, 1], rg: [0.7, 0.4, 0.34, 0], gp: [0.62, 0.86, 0.74, 3], tg: [0.16, 0.42, 0.18, 0], bz: [0.42, 0.34, 0.27, 0] };
   const MI = {}, PAL = []; Object.keys(MAT).forEach((k, i) => { MI[k] = i; PAL.push(MAT[k][0], MAT[k][1], MAT[k][2], MAT[k][3]); });
   const NM = PAL.length / 4, U = { value: new Float32Array(PAL) };
+  // tone(s, v): the table's colours with more colour about their own grey (s) and more light (v), as js/map3d.js gives the night its richer colour; tone(1, 1): as above
+  function tone(s, v) { const a = U.value; for (let i = 0; i < NM; i++) { const r = PAL[i * 4], g = PAL[i * 4 + 1], bl = PAL[i * 4 + 2], y = r * 0.3 + g * 0.59 + bl * 0.11; a[i * 4] = Math.max(0, (y + (r - y) * s) * v); a[i * 4 + 1] = Math.max(0, (y + (g - y) * s) * v); a[i * 4 + 2] = Math.max(0, (y + (bl - y) * s) * v); } }
 
   // ---- rings: [[x, z], ...] in map units, the solid on the left as real.js winds its outlines ----
   const area = r => { let s = 0; for (let k = 0, j = r.length - 1; k < r.length; j = k++) s += r[j][0] * r[k][1] - r[k][0] * r[j][1]; return s / 2; };
@@ -236,5 +238,5 @@
       // (a building made here before this is known carries a material's number in its tint: where the text allows, the line that drops it, so it stands in the look's own colours)
       try { const v = s.vertexShader; if (v.indexOf('vFab = ') >= 0 && v.indexOf('float ft') >= 0) s.vertexShader = v.replace('vFab = ', 'if (ft >= 1.0) ft = fract(ft);\nvFab = '); } catch (e2) {} } }
 
-  M3D.heroes = { on: ON, match, put, shade, found, TABLE, MAT, F, pal: U, get ok() { return ok; } };
+  M3D.heroes = { on: ON, match, put, shade, tone, found, TABLE, MAT, F, pal: U, get ok() { return ok; } };
 })();

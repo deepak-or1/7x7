@@ -138,47 +138,62 @@
         for (let i = 0; i < 4; i++) for (let j = 0; j < w; j++) { const p = [a[0] + (d[0] - a[0]) * j / w, a[1] + (d[1] - a[1]) * j / w], q = [a[0] + (d[0] - a[0]) * (j + 1) / w, a[1] + (d[1] - a[1]) * (j + 1) / w]; B.beam(P(p, H * i / 4), P(q, H * (i + 1) / 4), 1.6, nr, 'bz'); B.beam(P(q, H * i / 4), P(p, H * (i + 1) / 4), 1.6, nr, 'bz'); } } },
     // a tower under a pointed roof (Hills Plaza)
     pyr(B, r, H, o) { B.skin({ m: o.m }); B.wall(r, H, H + o.up, o.r, { s: 0.03, kind: 2 }); },
-    // 201 Spear: red-brown stone in a waffle of deep square windows (rs). The outline's four corners a grid of bays about BAY square, each corner
-    // cut in a bay at a time (N steps), so that most of it is pleats: the pleats run diagonally round each corner (the bays the same number of
-    // bays in from the two nearest sides, together), every bay of one pleat the same height. The outermost DROP storeys below the top, each pleat
-    // in from it higher by whole storeys (ST), the PL-th and those inside it at the full height: the top a stair falling from a flat middle to
-    // every side and corner, as the photographs show it. The walls where a bay stands over its neighbour (or the street), and the roofs, bays of
-    // one height together. o.wing: the low wing at its foot, the waffle round the outline as it is and a planted roof
-    spear(B, r, H, o) { const sc = B.Y(1) - B.Y(0), hh = H * sc;
-      if (o && o.wing) { let u = 0; const n = r.length;
-        for (let k = 0; k < n; k++) { const a = r[k], c = r[(k + 1) % n], l = Math.hypot(c[0] - a[0], c[1] - a[1]) / K / BAY; if (l < 1e-4) continue;
-          B.face([[a[0], B.Y(B.bot), a[1]], [c[0], B.Y(B.bot), c[1]], [c[0], B.Y(H), c[1]], [a[0], B.Y(H), a[1]]], [c[1] - a[1], 0, a[0] - c[0]], 'rs', 1, hh, [u, u + l, u + l, u]); u += l; }
-        B.lid(r, H, 'gn'); const C = cen(r);
-        for (let k = 0; k < n; k++) { const p = [C[0] + (r[k][0] - C[0]) * 0.55, C[1] + (r[k][1] - C[1]) * 0.55]; if (Geom.pip(r, p[0], p[1])) B.wall(B.ngon(p, 1.8, 5, k), H, H + 2.6, 'tg', { s: 0.15, kind: 2 }); }
+    // 201 Spear: a slab of red-brown stone (rs, the waffle's deep square windows) along Spear Street, to its south-west, every wall saw-toothed:
+    // a tooth to each TW of wall, its point on the outline, its two faces each a bay (BAY) wide with a column of windows. A flat roof with a grey
+    // plant room over the middle third; the south-east end coming down in a stair of its last SE bays, STEP storeys a bay, the Howard Street end
+    // (north-west) in one of NW bays, a storey a bay. Bays across the slab, a tooth on each long side, each of one height: its teeth, a wall where
+    // it stands over its neighbour, the roofs of bays of one height together. o.terr: the planted terraces at its foot, TL storeys and shares of
+    // the outline's height stepping down away from the tower at o.to, their roofs green, their walls toothed where they are the outline's own
+    spear(B, r, H, o) { const sc = B.Y(1) - B.Y(0), hh = H * sc, TW = BAY * Math.SQRT2;
+      const wq = (p0, p1, m0, m1, out, u0, u1) => B.face([[p0[0], B.Y(m0), p0[1]], [p1[0], B.Y(m0), p1[1]], [p1[0], B.Y(m1), p1[1]], [p0[0], B.Y(m1), p0[1]]], [out[0], 0, out[1]], 'rs', 1, hh, [u0, u1, u1, u0]);
+      const dist = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]) / K, away = (p0, p1, c) => [(p0[0] + p1[0]) / 2 - c[0], (p0[1] + p1[1]) / 2 - c[1]];
+      // the points of a toothed edge from a towards c (c left out): a point, then a notch d metres in towards m, a tooth to each TW
+      const zig = (a, c, m, d) => { const l = dist(a, c), n = Math.max(1, Math.round(l / TW)), dx = c[0] - a[0], dz = c[1] - a[1], ll = Math.hypot(dx, dz) || 1; let ix = -dz / ll, iz = dx / ll; const mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2;
+        if (ix * (m[0] - mx) + iz * (m[1] - mz) < 0) { ix = -ix; iz = -iz; } const dd = Math.min(d, l / n / 2) * K, out = [];
+        for (let j = 0; j < n; j++) out.push([a[0] + dx * j / n, a[1] + dz * j / n], [a[0] + dx * (j + 0.5) / n + ix * dd, a[1] + dz * (j + 0.5) / n + iz * dd]); return out; };
+      // the walls of a run of toothed points from m0 up to m1, a bay of windows to each face
+      const teeth = (pts, last, m0, m1, c) => { const q = pts.concat([last]); for (let j = 0; j + 1 < q.length; j++) wq(q[j], q[j + 1], m0, m1, away(q[j], q[j + 1], c), 0, 1); };
+      if (o && o.terr) { const p = Geom.proj(o.to), f = B.fr(r), C = cen(r); let u = f.u; if ((C[0] - p[0]) * u[0] + (C[1] - p[1]) * u[1] < 0) u = [-u[0], -u[1]];
+        const tq = q => (q[0] - p[0]) * u[0] + (q[1] - p[1]) * u[1]; let t0 = Infinity, t1 = -Infinity; for (const q of r) { t0 = Math.min(t0, tq(q)); t1 = Math.max(t1, tq(q)); }
+        const TL = [1, 0.66, 0.36], nb = TL.length, ht = k => Math.max(ST / 2, Math.round(H * TL[k] / (ST / 2)) * ST / 2), near = K;   // (a metre)
+        for (let k = 0; k < nb; k++) { const a = t0 + (t1 - t0) * k / nb, e = t0 + (t1 - t0) * (k + 1) / nb, h = ht(k), lo = k + 1 < nb ? ht(k + 1) : B.bot;
+          // the band of the outline between a and e from the tower (Geom.clipHalf marks the points it cuts in)
+          let q = Geom.clipHalf(r.map(v => [v[0], v[1]]), p[0] + u[0] * e, p[1] + u[1] * e, u[0], u[1]); q = Geom.clipHalf(q, p[0] + u[0] * a, p[1] + u[1] * a, -u[0], -u[1]); if (q.length < 3) continue;
+          const c = cen(q), ring = [];
+          for (let j = 0; j < q.length; j++) { const s0 = q[j], s1 = q[(j + 1) % q.length], l = dist(s0, s1); if (l < 0.3) continue;
+            if (s0.cut && s1.cut) { ring.push(s0); if (Math.abs(tq(s0) - e) < near * 0.5 && k + 1 < nb) wq(s0, s1, lo, h, away(s0, s1, c), 0, l / BAY); continue; }   // (a cut: the wall down to the band beyond it; the band nearer stands over this one's other cut)
+            if (Math.abs(tq(s0) - t0) < near && Math.abs(tq(s1) - t0) < near || l < 3) { ring.push(s0); wq(s0, s1, B.bot, h, away(s0, s1, c), 0, l / BAY); continue; }   // (against the tower, or too short for a tooth)
+            const z = zig(s0, s1, c, TW / 2); teeth(z, s1, B.bot, h, c); ring.push(...z); }
+          B.lid(fix(ring), h, 'gn'); if (Geom.pip(ring, c[0], c[1])) B.wall(B.ngon(c, 1.8, 5, k), h, h + 2.6, 'tg', { s: 0.15, kind: 2 }); }
         return; }
       if (r.length !== 4) throw new Error('201 Spear: an outline of ' + r.length + ' corners');
-      const N = 6, PL = 4, DROP = 5, len = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]) / K, nx = Math.max(2 * N + 1, Math.round(len(r[0], r[1]) / BAY)), ny = Math.max(2 * N + 1, Math.round(len(r[0], r[3]) / BAY));
-      // a point of the grid (s bays along the first side, t along the last), and the height of bay (a, c): -1 where it is cut away or off the grid
-      const at = (s, t) => { const u = s / nx, v = t / ny, w = [(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v]; return [w[0] * r[0][0] + w[1] * r[1][0] + w[2] * r[2][0] + w[3] * r[3][0], w[0] * r[0][1] + w[1] * r[1][1] + w[2] * r[2][1] + w[3] * r[3][1]]; };
-      const hb = (a, c) => { if (a < 0 || c < 0 || a >= nx || c >= ny) return -1; const ca = Math.min(a, nx - 1 - a), cb = Math.min(c, ny - 1 - c);
-        return ca + cb < N ? -1 : H - ST * Math.round(DROP * Math.max(0, PL - (ca + cb - N)) / PL); };
-      // the walls: along each line of the grid, the runs of bays that stand over the same neighbour's height by the same, in one face each (u: the bays)
-      const wl = (p0, p1, out, m0, m1, u0, u1) => B.face([[p0[0], B.Y(m0), p0[1]], [p1[0], B.Y(m0), p1[1]], [p1[0], B.Y(m1), p1[1]], [p0[0], B.Y(m1), p0[1]]], [out[0], 0, out[1]], 'rs', 1, hh, [u0, u1, u1, u0]);
-      for (const [da, dc] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { const along = dc !== 0, nl = along ? ny : nx, nr = along ? nx : ny;
-        for (let i = 0; i < nl; i++) { let j0 = -1, key = '';
-          for (let j = 0; j <= nr; j++) { const a = along ? j : i, c = along ? i : j, h = j < nr ? hb(a, c) : -1, nh = j < nr ? hb(a + da, c + dc) : -1, lo = nh < 0 ? B.bot : nh, k = h >= 0 && h > lo + 1e-6 ? h + ',' + lo : '';
-            if (k !== key) { if (key) { const [h1, l1] = key.split(',').map(Number), e = along ? i + (dc > 0 ? 1 : 0) : i + (da > 0 ? 1 : 0), p0 = along ? at(j0, e) : at(e, j0), p1 = along ? at(j, e) : at(e, j), m = at(along ? (j0 + j) / 2 : e - da * 0.5, along ? e - dc * 0.5 : (j0 + j) / 2);
-                wl(p0, p1, [(p0[0] + p1[0]) / 2 - m[0], (p0[1] + p1[1]) / 2 - m[1]], l1, h1, j0, j); }
-              key = k; j0 = j; } } } }
-      // the roofs: bays of one height in rectangles, each grown along the first side and then the last as far as the bays allow
-      const done = new Uint8Array(nx * ny);
-      for (let c = 0; c < ny; c++) for (let a = 0; a < nx; a++) { const h = hb(a, c); if (h < 0 || done[c * nx + a]) continue; let a1 = a + 1, c1 = c + 1;
-        while (a1 < nx && !done[c * nx + a1] && hb(a1, c) === h) a1++;
-        for (let ok = true; ok && c1 < ny; ) { for (let q = a; q < a1; q++) if (done[c1 * nx + q] || hb(q, c1) !== h) { ok = false; break; } if (ok) c1++; }
-        for (let cc = c; cc < c1; cc++) for (let q = a; q < a1; q++) done[cc * nx + q] = 1;
-        const y = B.Y(h), p = [at(a, c), at(a1, c), at(a1, c1), at(a, c1)]; B.face(p.map(q => [q[0], y, q[1]]), UP, 'rs', 0, hh, [9, 9, 9, 9]); } },
+      // its corners: of the two long sides the one to the south-west (x east, z south: x - z the least) on Spear Street, D its north-west end (x + z the least), then A, B, C round
+      let best = null; for (let k = 0; k < 4; k++) { const a = r[k], c = r[(k + 1) % 4], l = dist(a, c), w = (a[0] + c[0]) / 2 - (a[1] + c[1]) / 2; if (dist(r[(k + 1) % 4], r[(k + 2) % 4]) < l && (!best || w < best.w)) best = { k, w }; }
+      if (!best) best = { k: 0 }; let iD = best.k, iA = (best.k + 1) % 4; if (r[iA][0] + r[iA][1] < r[iD][0] + r[iD][1]) [iD, iA] = [iA, iD];
+      const D = r[iD], A = r[iA], Bq = r[(iA + (iA === (iD + 1) % 4 ? 1 : 3)) % 4], Cq = r[(iD + (iA === (iD + 1) % 4 ? 3 : 1)) % 4];
+      const L = dist(D, A), W = dist(D, Cq), n = Math.max(4, Math.round(L / TW)), ne = Math.max(1, Math.round(W / TW)), NW = 2, SE = Math.min(5, n - 3), STEP = 2;
+      // a point of the slab: s along it from the north-west end, t across from Spear Street (shares)
+      const P = (s, t) => [(1 - s) * (1 - t) * D[0] + s * (1 - t) * A[0] + s * t * Bq[0] + (1 - s) * t * Cq[0], (1 - s) * (1 - t) * D[1] + s * (1 - t) * A[1] + s * t * Bq[1] + (1 - s) * t * Cq[1]];
+      const dt = TW / 2 / W, tS = i => P(i / n, 0), vS = i => P((i + 0.5) / n, dt), tN = i => P(i / n, 1), vN = i => P((i + 0.5) / n, 1 - dt), mid = i => P((i + 0.5) / n, 0.5);
+      const ht = i => H - ST * Math.max(i < NW ? NW - i : 0, i >= n - SE ? (i - (n - SE) + 1) * STEP : 0);
+      const endNW = zig(tN(0), tS(0), mid(0), TW / 2), endSE = zig(tS(n), tN(n), mid(n - 1), TW / 2);
+      for (let i = 0; i < n; i++) { const h = ht(i), c = mid(i); teeth([tS(i), vS(i)], tS(i + 1), B.bot, h, c); teeth([tN(i + 1), vN(i)], tN(i), B.bot, h, c);
+        if (i === 0) teeth(endNW, tS(0), B.bot, h, c); if (i === n - 1) teeth(endSE, tN(n), B.bot, h, c);
+        if (i > 0 && ht(i - 1) !== h) { const hi = Math.max(h, ht(i - 1)), up = h > ht(i - 1) ? c : mid(i - 1); wq(tS(i), tN(i), Math.min(h, ht(i - 1)), hi, away(tS(i), tN(i), up), 0, dist(tS(i), tN(i)) / BAY); } }
+      // the roofs: each run of bays of one height in one, the long run at the full height light, the steps stone; on the long run the plant room
+      for (let i0 = 0; i0 < n; ) { const h = ht(i0); let i1 = i0; while (i1 + 1 < n && ht(i1 + 1) === h) i1++; const ring = [];
+        for (let i = i0; i <= i1; i++) ring.push(tS(i), vS(i)); if (i1 === n - 1) ring.push(...endSE); else ring.push(tS(i1 + 1));
+        for (let i = i1; i >= i0; i--) ring.push(tN(i + 1), vN(i)); if (i0 === 0) ring.push(...endNW); else ring.push(tN(i0));
+        B.lid(fix(ring), h, h === H ? 'rf' : 'rs', { plain: 1 });
+        if (h === H && i1 > i0) { const s0 = (i0 + (i1 + 1 - i0) / 3) / n, s1 = (i0 + 2 * (i1 + 1 - i0) / 3) / n, bx = fix([P(s0, 1 / 3), P(s1, 1 / 3), P(s1, 2 / 3), P(s0, 2 / 3)]); B.wall(bx, H, H + 4.5, 'gy', { kind: 2 }); B.lid(bx, H + 4.5, 'gy', { plain: 1 }); }
+        i0 = i1 + 1; } },
     // the banking hall at the foot of One Sansome: stone walls and the glass roof put over it
     hall(B, r, H) { B.ext(r, B.bot, H, 'st'); const q = inset(r, 3 * K); B.wall(q, H, H + 5, 'gs', { s: 0.45, kind: 2 }); B.lid(scl(q, 0.45), H + 5, 'gs', { plain: 1 }); },
   };
 
   // ---- the table: [name, the outline or outlines that take the shape, the shape (a skin's options, or [a shape of F, options], or 0: not
   // drawn), and what else goes with it: [[outline or outlines, shape], ...]] ----
-  const T101 = [-122.39798, 37.79289];
+  const T101 = [-122.39798, 37.79289], T201 = [-122.392887, 37.79062];
   const TABLE = [
     ['181 Fremont', [-122.395376, 37.789748, 244, 6, 1288], ['f181']],
     ['Millennium Tower', [-122.396171, 37.790395, 197, 8, 1498], { m: 'gb', hull: 1, c: 5, st: [[0.955, 2.5]] }, [[[-122.395836, 37.790687, 44, 6, 2760], { m: 'gb' }]]],
@@ -208,7 +223,7 @@
     ['100 First Plaza', [-122.397597, 37.789304, 136, 10, 991], { m: 'sv', st: [[0.74, 2.5], [0.83, 5.5], [0.91, 9]] }],
     ['333 Bush', [-122.403091, 37.790606, 151, 20, 365], { m: 'gr', st: [[0.9, 2], [0.96, 4]] }],
     ['45 Fremont', [-122.397182, 37.791258, 149, 4, 1782], { m: 'gz', st: [[0.97, 3]] }],
-    ['201 Spear', [-122.392887, 37.790620, 85, 4, 2095], ['spear'], [[[[-122.392404, 37.790799, 13, 8, 690], [-122.392654, 37.790889, 16, 4, 1246]], ['spear', { wing: 1, H: 21 }]]]],   // (the wing: the data's 13 m and 16 m; in life about five storeys)
+    ['201 Spear', [-122.392887, 37.790620, 85, 4, 2095], ['spear'], [[[[-122.392404, 37.790799, 13, 8, 690], [-122.392654, 37.790889, 16, 4, 1246]], ['spear', { terr: 1, to: T201, H: 21 }]]]],   // (the terraces at its back: the data's 13 m and 16 m; in life about five storeys)
     // lower, or not asked for by name
     ['Salesforce Transit Center', [-122.396876, 37.789120, 13, 4, 19630], ['deck']],
     ['One Maritime Plaza', [-122.399279, 37.795763, 121, 4, 2098], ['xbrace'], [[[-122.399273, 37.795722, 121, 4, 558], 0]]],

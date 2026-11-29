@@ -829,6 +829,29 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 .head h2 .hact[disabled] { opacity: .5; cursor: default; }
 /* a bookmarked spot: a small blue bookmark after its name, and the header's bookmark filled */
 .row .nm .bmk { display: inline-block; width: .62em; height: .8em; margin-left: 6px; vertical-align: -.02em; background: var(--want); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); }
+/* a place's guide, "What to do": a row a thing to do (its kind's dot, the title, a label in the kind's colour and the whole line, never
+   cut), with a bookmark at the right that pins its spot as want to go, filled once it is bookmarked; a spot been to shows "been" there.
+   The rows themselves are not links. The label's colour is the kind's, deepened toward the ink on paper (the plain shop gold is 2:1) */
+.gd { --kmix: 45%; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .gd { --kmix: 0%; } }
+:root[data-theme="dark"] .gd { --kmix: 0%; }
+.gd .row { align-items: start; }
+.gd .row .ic { margin-top: 4px; }
+.gd .row .nm small { display: block; white-space: normal; overflow: visible; line-height: 1.4; margin-top: 2px; }
+.gd .row .nm em { font-style: normal; font-weight: 600; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: color-mix(in srgb, var(--c), var(--ink) var(--kmix)); margin-right: 6px; }
+.gd .row:hover .nm { color: inherit; }
+.gbm { display: grid; place-items: center; width: 36px; height: 36px; margin: -8px -4px -8px 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.gbm svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.gbm[aria-pressed="true"] { color: var(--want); } .gbm[aria-pressed="true"] svg { fill: currentColor; }
+.gbm[disabled] { opacity: .5; cursor: default; }
+.gbeen { border: 0; background: none; padding: 6px 4px; margin: -4px -4px 0 0; border-radius: 8px; font: 600 12px/1 var(--sans); color: var(--accent-deep, var(--accent)); cursor: pointer; }
+@media (hover: hover) { .gbm:not([disabled]):hover, .gbeen:hover { background: var(--paper-2); } }
+.gnote { font-size: 13.5px; line-height: 1.5; color: var(--muted); margin: 10px 0 0; }
+@media (max-width: 880px) { /* 44pt targets that do not make the rows taller */
+  .gd .row .ic { margin-top: 5px; }
+  .gbm { width: 44px; height: 44px; margin: -11px -8px -11px 0; } .gbeen { min-width: 44px; min-height: 44px; margin: -12px -8px -12px 0; }
+  .gd .row:active { background: none; } .gbm:not([disabled]):active, .gbeen:active { background: var(--paper-2); }
+}
 /* the map filter in the layers menu, and a dot on the layers button while it is on */
 .lenses .bmonly { margin: 4px 4px 0; padding: 9px 6px 5px; border-top: 1px solid var(--glass-edge); border-bottom: 0; display: grid; grid-template-columns: auto 1fr auto; gap: 10px; font-size: 13.5px; }
 .lenses .bmonly b { font-weight: 600; display: block; }

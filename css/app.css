@@ -859,11 +859,36 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 #lens-btn { position: relative; }
 #lens-btn.filtering::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--want); box-shadow: 0 0 0 2px var(--glass-strong); }
 
-/* the first screen's actions: a row of text links at the top */
-.textlinks.acts { margin: 2px 0 16px; }
-.textlinks button[aria-expanded="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+/* the first screen's actions: a two-by-two list at the top (a small line icon with one accent detail, a title, one muted line, a
+   chevron), a hairline under the first row. Three actions (a region, an away map: no Timeline) read down one column */
+.panel .qlist { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 18px; margin: -4px 0 12px; }
+.panel .qlist li:nth-child(-n+2) { border-bottom: 1px solid var(--line); } .panel .qlist li:nth-child(n+3) { border-bottom: 0; }
+.panel .qlist.three { grid-template-columns: minmax(0, 1fr); } .panel .qlist.three li { border-bottom: 1px solid var(--line); } .panel .qlist.three li:last-child { border-bottom: 0; }
+.panel .qlist .row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 9px; align-items: start; min-height: 58px; padding: 9px 0; }
+.panel .qlist .row .nm { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line each, an ellipsis on a narrow phone */
+.panel .qlist .row .nm small { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel .qlist .qi svg { width: 20px; height: 20px; margin-top: 1px; display: block; fill: none; stroke: var(--ink); color: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.panel .qlist svg .a { fill: var(--accent); stroke: var(--accent); } .panel .qlist svg .as { stroke: var(--accent); }
+.panel .qlist .rt { align-self: center; } .panel .qlist .rt svg { width: 14px; height: 14px; display: block; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s var(--ease); }
+.panel .qlist [aria-expanded="true"] .rt svg { transform: rotate(90deg); } /* Find by mood open: the chevron points down */
+.panel .qlist .row.on .nm { color: var(--accent-deep, var(--accent)); } /* moods chosen: the title in accent, its line names them */
 .acts + #moods { margin: -4px 0 16px; } .acts + #moods h3:first-child { margin-top: 0; }
-@media (max-width: 880px) { .textlinks.acts { justify-content: space-between; gap: 0 10px; margin: -12px 0 2px; } .news h3 { margin-top: 10px; } } /* the four fit one line of a 390px phone */
+@media (max-width: 880px) { .panel .qlist { margin: -10px 0 4px; } .news h3 { margin-top: 10px; } }
+
+/* the "+" on the map (a map's first screen): accent, centred under the control capsule, riding just above the sheet (desktop: the map's
+   bottom right corner, beside the logbook). Hidden by js/app.js elsewhere, and here while searching or under the full sheet */
+.addfab { position: absolute; z-index: 3; right: calc(var(--side) + var(--m) + max(var(--m), env(safe-area-inset-right, 0px)) - 6px); bottom: calc(var(--m) + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 22px -10px rgba(120, 50, 10, .55), 0 1px 2px rgba(60, 45, 20, .18), inset 0 1px 0 rgba(255, 255, 255, .22); transition: bottom .42s var(--ease), transform .12s var(--ease); }
+.addfab[hidden] { display: none; }
+.addfab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; }
+.addfab:hover { background: color-mix(in srgb, var(--accent) 90%, #000); }
+.addfab:active { background: color-mix(in srgb, var(--accent) 82%, #000); transform: scale(.94); }
+.addfab:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .addfab:active { transform: none; } }
+@media (max-width: 880px) {
+  .addfab { right: calc(max(var(--m), env(safe-area-inset-right, 0px)) - 4px); bottom: calc(var(--sheet-vis) + 12px); }
+  .app:has(.sheet.lifting) .addfab { transition: none; } /* a finger on the sheet: the button keeps to its edge */
+  .searching .addfab, .sheet-full .addfab { visibility: hidden; }
+}
 /* the first screen's three counts: a row of their own under the title, large and centred, each a button that opens its list */
 .head.first { flex-wrap: wrap; row-gap: 8px; }
 /* the counts read as one line under the title: "16 neighborhoods · 21 spots · 0 bookmarked", each still a button that opens its list.

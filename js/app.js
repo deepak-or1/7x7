@@ -50,6 +50,12 @@
     bookmark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>', // want to go: a bookmark (the gold star is a friend's pick)
     pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>',
     close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    chev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg>',
+    // the first screen's actions: line icons, each with one accent detail (.a filled, .as stroked)
+    timeline: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><rect class="a" x="13.6" y="13.2" width="3.4" height="3.4" rx=".8"/></svg>',
+    suggest: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path class="a" d="M15.6 8.4l-2.1 5.1-3-3z"/><path d="M8.4 15.6l2.1-5.1 3 3z"/></svg>',
+    quiz: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4"/><circle class="a" cx="12" cy="17" r="1.1"/></svg>',
+    mood: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path class="as" d="M8.6 14.3c.8 1.2 2 1.9 3.4 1.9s2.6-.7 3.4-1.9"/><circle cx="9" cy="9.8" r=".6" fill="currentColor"/><circle cx="15" cy="9.8" r=".6" fill="currentColor"/></svg>',
   };
 
   // ---------- state ----------
@@ -112,8 +118,8 @@
     spots: spotList, marks: marksFor, selectedSpot: () => state.loc.spot, spotPhoto,
     alphaFor(i) { if (state.quiz) return 1; const filtered = (state.filters.size > 0 && !matches(i)) || (state.bmOnly && !isWant(i)) ? .25 : 1; const veil = !state.showAll && state.lens !== 'done' && !isDone(i) ? .35 : 1; return filtered * veil; },
     onTap, onHover, onGestureStart() { fingerOn = true; mapBusyT = fingerT = performance.now(); closeLenses(); openAreas(false); }, onGestureEnd() { fingerOn = false; mapBusyT = performance.now(); }, onMove() { mapBusyT = fingerT = performance.now(); }, // (the map in use: the street map waits, streetGate)
-    // the floating chrome (the control capsule; the search field, which on the phone sits in the capsule's top slot) reserves its footprint so map labels avoid it
-    occluders() { if (isPhone() && document.documentElement.classList.contains('sheet-full')) return []; return ['.top .search', '#ctl .stack', '#areas'].map(s => document.querySelector(s)).filter(el => el && el.offsetParent !== null && getComputedStyle(el).opacity !== '0').map(el => el.getBoundingClientRect()).filter(b => b.height > 0).map(b => [b.left - 4, b.top - 4, b.right + 4, b.bottom + 4]); },
+    // the floating chrome (the control capsule; the search field, which on the phone sits in the capsule's top slot; the map chip; the "+") reserves its footprint so map labels avoid it
+    occluders() { if (isPhone() && document.documentElement.classList.contains('sheet-full')) return []; return ['.top .search', '#ctl .stack', '#areas', '#addfab'].map(s => document.querySelector(s)).filter(el => el && el.offsetParent !== null && getComputedStyle(el).opacity !== '0').map(el => el.getBoundingClientRect()).filter(b => b.height > 0).map(b => [b.left - 4, b.top - 4, b.right + 4, b.bottom + 4]); },
   });
 
   // each area's lon/lat box (the Bay canvas; an away area's camera box, which is its places plus a margin), for "am I on the map"
@@ -341,7 +347,7 @@
   $('zoom-in').addEventListener('click', () => map.zoom(1 / 1.6)); $('zoom-out').addEventListener('click', () => map.zoom(1.6));
   document.addEventListener('keydown', e => { if (dialogOpen()) return; if (e.key === 'Escape' && areasOpen()) { openAreas(false, true); return; } if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { if (state.view || level(state.loc) > 0) up(); } else if (e.key === '+' || e.key === '=') map.zoom(1 / 1.6); else if (e.key === '-') map.zoom(1.6); });
   const q = $('q');
-  q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) renderSearch(); else { dropMore(); render(); } });
+  q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); render(); } }); // (results in the panel: the "+" goes, as in render)
   // Enter: the first result, as before; with none, the explicit place search (js/places.js: Nominatim when Photon is down), as the
   // log form does. A "More places" row only when nothing local matched
   q.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const first = panel.querySelector('[data-first]') || panel.querySelector('[data-more]'); if (first) first.click(); else if (searchCtx && searchCtx.term.length >= 2 && !searchCtx.only && !searchCtx.link) { askMore(searchCtx, true); fillMore(); } });
@@ -395,8 +401,12 @@
   if (areasEl) areasEl.addEventListener('click', e => { if (e.target.closest('button')) openAreas(!areasOpen()); });
   if (amenu) amenu.addEventListener('click', e => { const b = e.target.closest('[data-area]'); if (!b) return; const kb = e.detail === 0; openAreas(false); go({ region: areaRegion(b.dataset.area) }, { tap: true }); if (kb) { const c = areasEl.querySelector('button'); if (c) c.focus(); } }); // chosen by keyboard: the focus goes back to the chip
   new MutationObserver(() => { const c = document.documentElement.classList; if (c.contains('searching') || (isPhone() && c.contains('sheet-full'))) openAreas(false); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); // search or the full sheet hides the chip
+  // the "+" on the map: the add-a-spot form with no place chosen (where you stand, a search or a pin)
+  $('addfab').addEventListener('click', () => startLog({}));
   function render() {
     reflag(); renderLegend(); renderAreas(); $('settings-btn').setAttribute('aria-pressed', String(state.view === 'settings'));
+    // the "+" shows on a map's first screen only (a place has its own Add a spot), never in search, the quiz or the form, and only when the log can be written
+    const l0 = state.loc; $('addfab').hidden = !(state.canWrite && !state.query && !state.quiz && !state.view && !state.placing && !l0.hood && !l0.spot && (l0.region === 'all' || AWAY.includes(l0.region)));
     if (state.query) renderSearch();
     else if (state.quiz) renderQuiz();
     else {
@@ -519,11 +529,13 @@
     // the phone puts the tappable list right under the progress bar, so the half sheet shows rows, not instructions
     const progress = `<div class="progress"><div class="bar"><i style="width:${(n / total * 100).toFixed(1)}%"></i></div><small>${n === 0 ? (state.store === 'sync' && !Object.keys(state.spots).length ? 'Nothing walked yet · <button type="button" class="act" id="join-log-hint">Already have a log? Join it</button>' : 'Nothing walked yet') : `<b>${n}</b> of ${total} walked · ${Math.round(areaPct() * 100)}% by area · ${climbedFt().toLocaleString()} ft climbed`}</small></div>`;
     const lead = `<p class="lead">${n === 0 ? `Tap a place on the map${r === 'all' ? '' : `, or pick one ${isPhone() ? 'above' : 'below'}`}. Log a spot there and it gets a flag.` : n === total ? `All ${total}. You have been all over ${REGIONS[r].the}.` : `${total - n} to go.${next ? ' Next stamp: ' + next.label + '.' : ''}`}</p>`;
-    const links = `<div class="textlinks acts">${r === 'all' && window.Lookback ? '<button type="button" data-view="timeline">Timeline</button>' : ''}<button type="button" id="surprise">Suggest a place</button><button type="button" id="quiz">Quiz me</button><button type="button" data-mood-toggle aria-expanded="${active}">Find by mood${active ? ' (' + state.filters.size + ')' : ''}</button></div>
+    // the actions: icon, title, one muted line and a chevron each (Timeline only on the Bay Area's first screen); Find by mood names the chosen moods
+    const acts = [r === 'all' && window.Lookback && ['timeline', 'data-view="timeline"', 'Timeline', 'your year, day by day'], ['suggest', 'id="surprise"', 'Suggest a place', 'one pick for now'], ['quiz', 'id="quiz"', 'Quiz me', 'name ten places'], ['mood', `data-mood-toggle aria-expanded="${active}"`, 'Find by mood', active ? MOODS.filter(t => state.filters.has(t)).join(', ') : 'sunny, quiet, food…']].filter(Boolean);
+    const links = `<ul class="rows qlist acts${acts.length === 3 ? ' three' : ''}">${acts.map(([k, a, t, d]) => `<li><button type="button" class="row${k === 'mood' && active ? ' on' : ''}" ${a}><span class="qi">${ICON[k]}</span><span class="nm">${t}<small>${esc(d)}</small></span><span class="rt">${ICON.chev}</span></button></li>`).join('')}</ul>
       <div id="moods" ${active ? '' : 'hidden'}><h3>Mood</h3><div class="textlinks">${MOODS.map(t => `<button type="button" data-mood="${t}" aria-pressed="${state.filters.has(t)}">${t}</button>`).join('')}</div>
         ${active ? `<h3>${hits.length ? hits.length + ' match' + (hits.length === 1 ? '' : 'es') : 'No matches'}</h3><div class="textlinks">${hits.map(a => `<button type="button" class="${isDone(IDX[a]) ? 'done' : isWant(IDX[a]) ? 'want' : ''}" data-go='${attr({ hood: a })}'>${esc(a)}</button>`).join('')}</div>` : ''}</div>`;
     const list = r === 'all' ? '' : `<h3>${r === 'all' ? 'Regions' : 'Places'} <span class="n">${r === 'all' ? '' : total}</span></h3><ul class="rows ${r === 'all' || REGIONS[r].ordered ? '' : 'cols2'}">${places}</ul>`; // an ordered region (the Strip, north to south) reads down one column
-    // the actions first, as a row of text links (Find by mood opens its tags just under them)
+    // the actions first, as a two-column list (Find by mood opens its tags just under it)
     const newsAt = (panel.querySelector('.news-scroll') || {}).scrollTop || 0; // the open news list keeps its place through a redraw
     panel.innerHTML = links + (r === 'all' ? newsBlock() : '') + (r === 'all' && window.Lookback ? Lookback.card() : '') + progress + (isPhone() ? list + lead : lead + list) + `
       ${first ? '' : `
@@ -536,7 +548,7 @@
     panel.querySelector('#surprise').addEventListener('click', surprise);
     panel.querySelector('#quiz').addEventListener('click', startQuiz);
     panel.querySelector('[data-mood-toggle]').addEventListener('click', e => { const m = panel.querySelector('#moods'); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); });
-    panel.querySelectorAll('[data-mood]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.mood; state.filters.has(t) ? state.filters.delete(t) : state.filters.add(t); map.invalidate(); render(); panel.querySelector('#moods').hidden = false; }));
+    panel.querySelectorAll('[data-mood]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.mood; state.filters.has(t) ? state.filters.delete(t) : state.filters.add(t); map.invalidate(); render(); panel.querySelector('#moods').hidden = false; panel.querySelector('[data-mood-toggle]').setAttribute('aria-expanded', 'true'); })); // (open after the redraw, its chevron down)
     { const j = panel.querySelector('#join-log-hint'); if (j) j.addEventListener('click', joinLog); }
     wireNews(newsAt);
   }

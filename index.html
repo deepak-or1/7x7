@@ -67,6 +67,10 @@
     <div class="lenses surface" id="lenses" role="group" aria-label="Color the map by"></div>
   </div>
 
+  <!-- add a spot: a round button on the map, just above the sheet under the control capsule (desktop: the map's bottom right corner).
+       Shown by js/app.js on a map's first screen only, when the log can be written -->
+  <button type="button" class="addfab" id="addfab" aria-label="Add a spot" title="Add a spot" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"></path></svg></button>
+
   <aside class="sheet surface" id="sheet">
     <div class="grip" id="grip" aria-hidden="true"></div>
     <div class="head" id="head"></div>

@@ -11,8 +11,8 @@
 // height in metres, its count of points, its area in square metres]. An outline that is not found (the data changed), or a
 // building whose shape fails as it is made, stands as the plain outline it was. ?m3d-heroes=off: none of this.
 // Heights: the data's own (H below), unless the entry's options give the height of its tallest outline in life (H: metres; every
-// outline of the entry's own list is drawn that share taller, the outlines that go with it as they are); a spire or a mast may stand
-// above it. Drawn as real.js draws every height: times the factor it hands over (put's s). Shapes: from memory of each building, no survey.
+// outline of the entry's own list is drawn that share taller, the outlines that go with it as they are, unless their own options give
+// theirs the same way); a spire or a mast may stand above it. Drawn as real.js draws every height: times the factor it hands over (put's s). Shapes: from memory of each building, no survey.
 // Defines window.M3D.heroes.
 (function () {
   'use strict';
@@ -29,7 +29,7 @@
     sv: [0.8, 0.86, 0.92, 2], ad: [1.04, 0.94, 0.72, 1], rg: [0.7, 0.4, 0.34, 0], gp: [0.62, 0.86, 0.74, 3], tg: [0.16, 0.42, 0.18, 0], bz: [0.42, 0.34, 0.27, 0] };
   const MI = {}, PAL = []; Object.keys(MAT).forEach((k, i) => { MI[k] = i; PAL.push(MAT[k][0], MAT[k][1], MAT[k][2], MAT[k][3]); });
   const NM = PAL.length / 4, U = { value: new Float32Array(PAL) };
-  const ST = 4.72, BAY = 2.95;   // the waffle's storey, in metres (the look's shader reads its walls by it: js/map3d/real.js WV), and 201 Spear's bay
+  const ST = 4.72, BAY = 2.95;   // the waffle's storey and 201 Spear's bay, in metres (the look's shader reads its walls by them: js/map3d/real.js WV, WG)
   // tone(s, v): the table's colours with more colour about their own grey (s) and more light (v), as js/map3d.js gives the night its richer colour; tone(1, 1): as above
   function tone(s, v) { const a = U.value; for (let i = 0; i < NM; i++) { const r = PAL[i * 4], g = PAL[i * 4 + 1], bl = PAL[i * 4 + 2], y = r * 0.3 + g * 0.59 + bl * 0.11; a[i * 4] = Math.max(0, (y + (r - y) * s) * v); a[i * 4 + 1] = Math.max(0, (y + (g - y) * s) * v); a[i * 4 + 2] = Math.max(0, (y + (bl - y) * s) * v); } }
 
@@ -139,10 +139,11 @@
     // a tower under a pointed roof (Hills Plaza)
     pyr(B, r, H, o) { B.skin({ m: o.m }); B.wall(r, H, H + o.up, o.r, { s: 0.03, kind: 2 }); },
     // 201 Spear: red-brown stone in a waffle of deep square windows (rs). The outline's four corners a grid of bays about BAY square, each corner
-    // cut in a bay at a time (N steps); the bays across the middle of each face at the full height, a bay within P bays of a corner both ways a
-    // storey (ST) lower for each bay it is in by the lesser, so the top steps down to every corner from the middle of each face and is flat over
-    // the middle; the walls where a bay stands over its neighbour (or the street), and the roofs, bays of one height together. o.wing: the low
-    // wing at its foot, the waffle round the outline as it is and a planted roof
+    // cut in a bay at a time (N steps), so that most of it is pleats: the pleats run diagonally round each corner (the bays the same number of
+    // bays in from the two nearest sides, together), every bay of one pleat the same height. The outermost DROP storeys below the top, each pleat
+    // in from it higher by whole storeys (ST), the PL-th and those inside it at the full height: the top a stair falling from a flat middle to
+    // every side and corner, as the photographs show it. The walls where a bay stands over its neighbour (or the street), and the roofs, bays of
+    // one height together. o.wing: the low wing at its foot, the waffle round the outline as it is and a planted roof
     spear(B, r, H, o) { const sc = B.Y(1) - B.Y(0), hh = H * sc;
       if (o && o.wing) { let u = 0; const n = r.length;
         for (let k = 0; k < n; k++) { const a = r[k], c = r[(k + 1) % n], l = Math.hypot(c[0] - a[0], c[1] - a[1]) / K / BAY; if (l < 1e-4) continue;
@@ -151,10 +152,11 @@
         for (let k = 0; k < n; k++) { const p = [C[0] + (r[k][0] - C[0]) * 0.55, C[1] + (r[k][1] - C[1]) * 0.55]; if (Geom.pip(r, p[0], p[1])) B.wall(B.ngon(p, 1.8, 5, k), H, H + 2.6, 'tg', { s: 0.15, kind: 2 }); }
         return; }
       if (r.length !== 4) throw new Error('201 Spear: an outline of ' + r.length + ' corners');
-      const N = 6, P = 6, len = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]) / K, nx = Math.max(2 * N + 1, Math.round(len(r[0], r[1]) / BAY)), ny = Math.max(2 * N + 1, Math.round(len(r[0], r[3]) / BAY));
+      const N = 6, PL = 4, DROP = 5, len = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]) / K, nx = Math.max(2 * N + 1, Math.round(len(r[0], r[1]) / BAY)), ny = Math.max(2 * N + 1, Math.round(len(r[0], r[3]) / BAY));
       // a point of the grid (s bays along the first side, t along the last), and the height of bay (a, c): -1 where it is cut away or off the grid
       const at = (s, t) => { const u = s / nx, v = t / ny, w = [(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v]; return [w[0] * r[0][0] + w[1] * r[1][0] + w[2] * r[2][0] + w[3] * r[3][0], w[0] * r[0][1] + w[1] * r[1][1] + w[2] * r[2][1] + w[3] * r[3][1]]; };
-      const hb = (a, c) => { if (a < 0 || c < 0 || a >= nx || c >= ny) return -1; const ca = Math.min(a, nx - 1 - a), cb = Math.min(c, ny - 1 - c); return ca + cb < N ? -1 : H - ST * Math.min(Math.max(0, P - ca), Math.max(0, P - cb)); };
+      const hb = (a, c) => { if (a < 0 || c < 0 || a >= nx || c >= ny) return -1; const ca = Math.min(a, nx - 1 - a), cb = Math.min(c, ny - 1 - c);
+        return ca + cb < N ? -1 : H - ST * Math.round(DROP * Math.max(0, PL - (ca + cb - N)) / PL); };
       // the walls: along each line of the grid, the runs of bays that stand over the same neighbour's height by the same, in one face each (u: the bays)
       const wl = (p0, p1, out, m0, m1, u0, u1) => B.face([[p0[0], B.Y(m0), p0[1]], [p1[0], B.Y(m0), p1[1]], [p1[0], B.Y(m1), p1[1]], [p0[0], B.Y(m1), p0[1]]], [out[0], 0, out[1]], 'rs', 1, hh, [u0, u1, u1, u0]);
       for (const [da, dc] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { const along = dc !== 0, nl = along ? ny : nx, nr = along ? nx : ny;
@@ -206,7 +208,7 @@
     ['100 First Plaza', K(6019), { m: 'sv', st: [[0.74, 2.5], [0.83, 5.5], [0.91, 9]] }],
     ['333 Bush', K(6190), { m: 'gr', st: [[0.9, 2], [0.96, 4]] }],
     ['45 Fremont', K(5887), { m: 'gz', st: [[0.97, 3]] }],
-    ['201 Spear', K(6374), ['spear'], [[KS(6449, 6450), ['spear', { wing: 1 }]]]],
+    ['201 Spear', K(6374), ['spear'], [[KS(6449, 6450), ['spear', { wing: 1, H: 21 }]]]],   // (the wing: the data's 13 m and 16 m; in life about five storeys)
     // lower, or not asked for by name
     ['Salesforce Transit Center', K(6805), ['deck']],
     ['One Maritime Plaza', K(5817), ['xbrace'], [[K(5818), 0]]],
@@ -245,7 +247,7 @@
       for (const b of l) { if (b.h !== k[2] || b.n !== k[3] || b.hero !== undefined || !inRing(b.p, b.n, p[0], p[1])) continue; const d = Math.abs(b.area / (K * K) / k[4] - 1); if (d < bd) { bd = d; best = b; } }
       if (best) { best.hero = shape; row.got++; } };
     const all = (ks, shape, row) => { if (typeof ks[0] === 'number') one(ks, shape, row); else for (const k of ks) one(k, shape, row); };
-    try { for (const e of TABLE) { const row = { name: e[0], want: 0, got: 0 }; try { all(e[1], own(e), row); for (const x of e[3] || []) all(x[0], x[1], row); } catch (err) { row.err = String(err && err.message || err); } found.push(row); } }
+    try { for (const e of TABLE) { const row = { name: e[0], want: 0, got: 0 }; try { all(e[1], own(e), row); for (const x of e[3] || []) all(x[0], own([0, x[0], x[1]]), row); } catch (err) { row.err = String(err && err.message || err); } found.push(row); } }
     catch (e) { ok = false; for (const l of grid.values()) for (const b of l) b.hero = undefined; console.warn('3D map, the named buildings left out: ' + (e && e.message || e)); }
   }
   // put(b, …): as real.js makes the shape of outline b (b.hero set): true when the building is made here (or is not drawn), false to have the outline as the look

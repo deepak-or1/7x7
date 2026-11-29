@@ -6,6 +6,7 @@
   // lookup tables and the log's maps have no prototype: a name from a link or from the shared log ('constructor', '__proto__') finds nothing
   const bare = o => { const out = Object.create(null); if (o && typeof o === 'object') for (const k of Object.keys(o)) if (k !== '__proto__') out[k] = o[k]; return out; };
   const G = window.GEO, HOODS = G.hoods, INFO = window.INFO, VIBES = window.VIBES, REGIONS = bare(window.REGIONS), SHORT = window.SHORT, MOODS = window.MOODS, FOG_WORDS = window.FOG_WORDS;
+  const GUIDE = bare(window.GUIDE); // the guide per place (data/guide.js): an introduction, things to do, a tip. Empty when the file did not load
   const NX = G.nx, NY = G.ny, Geom = window.Geom, U = 400; // U: zoom limits are tuned in map units, where the first (SF-and-close-Bay) canvas was 400 wide
   const IDX = bare(Object.fromEntries(HOODS.map((h, i) => [h.name, i])));
   const NAMES = HOODS.map(h => h.name).sort((a, b) => a.localeCompare(b));
@@ -84,6 +85,20 @@
   // ---------- map ----------
   const stage = $('stage'), canvas = $('map'), panel = $('panel'), head = $('head'), sheetEl = $('sheet'), tip = $('tip');
   const spotList = () => { const out = []; for (const id in state.spots) { const sp = state.spots[id]; if (state.bmOnly && !isBm(sp) && id !== state.loc.spot) continue; if (!sp._xy) sp._xy = Geom.proj([sp.lon, sp.lat]); out.push({ id, x: sp._xy[0], y: sp._xy[1], c: (KINDS[sp.kind] || KINDS.other).c, name: sp.name, status: sp.status || 'been', hood: sp.hood }); } if (state.pending) out.push({ id: 'pending', x: state.pending.x, y: state.pending.y, c: 'var(--accent)', name: '', status: 'pending' }); return out; };
+  // the map's prints (js/map.js, past k 16): a spot's first photo in its page's order, across the entries folded into it, read from the
+  // photo cache and kept until the cache changes. A spot in view on the hosted log asks for its photo list once (again 30 s after a failure), four at a time, and
+  // one that left the view before its turn is dropped; each list that lands redraws the map.
+  const prMemo = new Map(), prWant = new Map(), prQ = []; let prRev = -1, prBusy = 0;
+  const prPump = () => { while (prBusy < 4 && prQ.length) { const o = prQ.shift(); if (performance.now() - prWant.get(o) > 1500) { prWant.delete(o); continue; } prWant.set(o, true); prBusy++; Promise.resolve().then(() => Photos.list(o)).catch(() => { prWant.set(o, { retry: performance.now() + 30000 }); }).then(() => { prBusy--; map.redraw(); prPump(); }); } }; // a list that failed is asked for again once 30 s have passed
+  const spotPhoto = (id, inView) => {
+    if (!window.Photos || !Photos.first || !Object.hasOwn(state.spots, id)) return null;
+    if (Photos.rev !== prRev) { prMemo.clear(); prRev = Photos.rev; }
+    const al = alsoOf(id).join(','); let m = prMemo.get(id);
+    if (!m || m.al !== al) { const owners = spotSrcs(id).map(s => s.owner); m = { al, owners, p: Photos.first(owners) }; prMemo.set(id, m); }
+    if (inView && state.store === 'sync') for (const o of m.owners) { const w = prWant.get(o); if (w === true || (w && w.retry > performance.now())) continue; if (w === undefined || w.retry) prQ.push(o); prWant.set(o, performance.now()); }
+    if (prQ.length) prPump();
+    return m.p;
+  };
   const marksFor = () => HOODS.map((h, i) => isDone(i) ? 'flag' : isWant(i) ? 'star' : null);
   const matches = i => { if (!inRegion(i)) return false; const info = INFO[HOODS[i].name]; for (const t of state.filters) if (!info.tags.includes(t)) return false; return true; };
   // the 3D map (beta) when it was asked for (index.html) and can run here (js/map3d.js: three.js loaded, WebGL), else the flat map
@@ -94,7 +109,7 @@
     // logbook). The phone frames across the full width, and in the column left of its capsule only when the shape would run under
     // it (insetClear, set by frame())
     insets() { const c = document.querySelector('#ctl .stack').getBoundingClientRect(), right = Math.max(0, window.innerWidth - c.left) + 8; if (isPhone()) return { top: sheet && sheet.detent === 'full' ? 0 : Math.max(c.top + 4, insetPill ? $('areas').getBoundingClientRect().bottom + 8 : 0), right: insetClear ? right : 0, bottom: (sheet ? sheet.visible : 0) + 12, left: 0 }; return { top: document.querySelector('.top .search').getBoundingClientRect().bottom + 10, right, bottom: 12, left: 0 }; },
-    spots: spotList, marks: marksFor, selectedSpot: () => state.loc.spot,
+    spots: spotList, marks: marksFor, selectedSpot: () => state.loc.spot, spotPhoto,
     alphaFor(i) { if (state.quiz) return 1; const filtered = (state.filters.size > 0 && !matches(i)) || (state.bmOnly && !isWant(i)) ? .25 : 1; const veil = !state.showAll && state.lens !== 'done' && !isDone(i) ? .35 : 1; return filtered * veil; },
     onTap, onHover, onGestureStart() { fingerOn = true; mapBusyT = fingerT = performance.now(); closeLenses(); openAreas(false); }, onGestureEnd() { fingerOn = false; mapBusyT = performance.now(); }, onMove() { mapBusyT = fingerT = performance.now(); }, // (the map in use: the street map waits, streetGate)
     // the floating chrome (the control capsule; the search field, which on the phone sits in the capsule's top slot) reserves its footprint so map labels avoid it
@@ -526,29 +541,79 @@
     wireNews(newsAt);
   }
 
+  // ---- a place's guide (data/guide.js): things to do, each with a bookmark that pins its spot in the log as want to go ----
+  const GUIDE_K = { eat: 'Eat', drink: 'Drink', see: 'See', do: 'Do', walk: 'Walk', shop: 'Shop' }; // the label (k) of a thing to do
+  const guideOf = name => { const g = GUIDE[name]; return g && typeof g === 'object' && Array.isArray(g.todo) ? g : null; };
+  const todoOf = g => g.todo.filter(it => it && typeof it === 'object' && typeof it.t === 'string');
+  const pinOK = it => typeof it.pin === 'string' && !!nameKey(it.pin) && okLL(it.lat, it.lon); // a thing to do with a place to pin
+  // the spot already in the log for a thing to do: the same name (nameKey), in this place or within 150 m of it; one in the place first, then the nearest
+  function guideMatch(hood, it) {
+    const key = nameKey(it.pin); let best = null, bs = Infinity;
+    for (const id in state.spots) { const sp = state.spots[id]; if (!sp || nameKey(sp.name) !== key) continue; const m = okLL(sp.lat, sp.lon) ? metres(sp, it) : Infinity, here = sp.hood === hood; if (!here && !(m <= SAME_M)) continue; const sc = (here ? 0 : 1e7) + (isFinite(m) ? m : 1e6); if (sc < bs) { bs = sc; best = id; } }
+    return best;
+  }
+  // a row: the kind's dot, the title, the label in the kind's colour and the line; at the right the bookmark (filled when the spot is
+  // bookmarked) or, for a spot been to, a small 'been' that opens it
+  function rowGuide(hood, it, j) {
+    const k = KINDS[it.kind] || KINDS.other, lab = Object.hasOwn(GUIDE_K, it.k) ? GUIDE_K[it.k] : '', m = pinOK(it) ? guideMatch(hood, it) : null, sp = m && state.spots[m];
+    const rt = !pinOK(it) ? '' : sp && sp.status === 'been' ? `<button type="button" class="gbeen" data-gd="${j}" aria-label="Been: open ${esc(it.pin)}">been</button>` : `<button type="button" class="gbm" data-gd="${j}" aria-label="Bookmark ${esc(it.pin)}" aria-pressed="${isBm(sp)}" ${state.canWrite ? '' : 'disabled'}>${ICON.bookmark}</button>`;
+    return `<li><div class="row"><span class="ic" style="--c:${k.c}"></span><span class="nm">${esc(it.t)}<small>${lab ? `<em style="--c:${k.c}">${lab}</em>` : ''}${esc(it.d)}</small></span><span class="rt">${rt}</span></div></li>`;
+  }
+  // the spot as it was saved, to tell whether it changed since (the map's cached position, and empty fields a sync drops, left out)
+  const spotSnap = s => JSON.stringify(Object.keys(s).sort().filter(k => k !== '_xy' && s[k] != null).map(k => [k, s[k]]));
+  let guiding = false; // a bookmark on its way: a second tap waits
+  let guideNew = null; // the bookmark made last ({ hood, j, t })
+  // a tap on a thing to do's bookmark: a spot in the log opens (been to, or bookmarked), or takes its bookmark back (unbookmarked);
+  // otherwise a new want-to-go spot is saved as the log form saves one, and the panel stays where it is, with Undo in the toast
+  async function guideTap(hood, j) {
+    const g = guideOf(hood), it = g && todoOf(g)[j]; if (!it || !pinOK(it)) return;
+    const a = document.activeElement, refocus = !!(a && a.dataset && a.dataset.gd === String(j)); // the keyboard keeps its place on the redrawn button
+    const back = () => { if (!refocus) return; const b = panel.querySelector(`[data-gd="${j}"]`); if (b && b !== document.activeElement) b.focus({ preventScroll: true }); };
+    const m = guideMatch(hood, it), sp = m && state.spots[m];
+    if (guideNew && guideNew.hood === hood && guideNew.j === j && performance.now() - guideNew.t < 700) return; // the second click of a double click on a bookmark just made
+    if (sp && (sp.status === 'been' || isBm(sp))) { go({ spot: m }, { tap: true }); return; }
+    if (!state.canWrite || guiding) return;
+    guiding = true;
+    try {
+      if (sp) { const p = toggleBm(m); back(); await p; return; }
+      if (needsName()) { await beforeWrite(); const l = state.loc; if (!state.canWrite || l.hood !== hood || l.sub || l.spot || state.view) return; const m2 = guideMatch(hood, it), s2 = m2 && state.spots[m2]; if (s2) { if (s2.status === 'been' || isBm(s2)) render(); else await toggleBm(m2); return; } } // the name first; a sync meanwhile may have brought the spot
+      const [x, y] = Geom.proj([it.lon, it.lat]), w = locateXY(x, y), name = it.pin.trim();
+      const d = { id: null, name, kind: KINDS[it.kind] ? it.kind : 'other', status: 'want', rating: 0, note: '', at: today(), lon: it.lon, lat: it.lat, x, y, hood, sub: w.hood === hood ? w.sub : null, src: 'search', where: '' };
+      const p = commitSpot(d, name, { stay: true, say: r => {
+        if (r.into || !state.spots[r.sid]) { toast(r.line); return; }
+        const now = spotSnap(state.spots[r.sid]);
+        // Undo takes the spot out again, unless it changed since (a visit, an edit, a sync) or the log went read-only
+        toast(`Bookmarked ${name}`, 9000, { label: 'Undo', run: () => { const s = state.spots[r.sid]; if (s && state.canWrite && spotSnap(s) === now) removeSpot(r.sid, { stay: state.loc.spot !== r.sid }); } });
+      } });
+      guiding = false; guideNew = { hood, j, t: performance.now() }; back(); await p; // the spot is in the log already: the next bookmark need not wait for the save
+    } finally { guiding = false; if (!panel.contains(document.activeElement)) back(); }
+  }
+
   // ---- a neighborhood ----
   function renderHood(name) {
     const i = IDX[name], info = INFO[name], h = HOODS[i], k = slug(name), done = state.done[k], secs = subs(name), mine = spotsIn(name), beenN = mine.filter(id => (state.spots[id].status || 'been') === 'been').length, bmN = mine.filter(id => isBm(state.spots[id])).length;
     const roof = h.max === Math.max(...HOODS.filter(x => x.region === h.region).map(x => x.max)), dis = state.canWrite ? '' : 'disabled';
+    const g = guideOf(name), todo = g ? todoOf(g) : []; // the guide: its introduction stands in for the one-liner, its things to do for Known for
     const keepNote = panel.dataset.name === name && panel.querySelector('#note') ? panel.querySelector('#note').value : null; panel.dataset.name = name;
     setHead({ path: { crumbs: crumbsOf(state.loc) }, title: esc(name) }); // the vibe is the first of the facts
     const extras = mine.flatMap(spotSrcs).concat(secs.slice().sort((a, b) => !!b.star - !!a.star).map(s => ({ owner: ownerKey.section(name, s.name), label: s.name }))); // spots first, newest first (photos mostly live there and the hero caps its sources), then sections in list order
     panel.innerHTML = `
       <div class="pstats" role="group" aria-label="Spots in ${esc(name)}"><span><b>${beenN}</b><small>Been</small></span><span class="bm"><b>${bmN}</b><small>Bookmarked</small></span><button type="button" class="btn" id="add-spot" aria-label="Add a spot in ${esc(name)}" ${dis}>${ICON.plus}Add a spot</button></div>
       ${hero(ownerKey.place(name), name, Object.assign(vibeLook(name), { extras }))}
-      <p class="lead">${esc(info.line)}</p>
+      <p class="lead">${esc(g && typeof g.intro === 'string' && g.intro ? g.intro : info.line)}</p>
       ${done && !beenN ? `<p class="handflag">Flagged by hand${niceDate(done.at) ? ' · ' + niceDate(done.at) : ''}${state.canWrite ? ' · <button type="button" id="explore">Remove flag</button>' : ''}</p>` : ''}
-      ${done ? `<textarea class="note" id="note" placeholder="What did you eat, see, or climb?" aria-label="Notes for ${esc(name)}">${esc(keepNote ?? done.note ?? '')}</textarea>` : ''}<div class="savestate" id="savestate">${state.canWrite ? '' : 'Sign in to keep a list'}</div>
+      ${done ? `<textarea class="note" id="note" placeholder="What did you eat, see, or climb?" aria-label="Notes for ${esc(name)}">${esc(keepNote ?? done.note ?? '')}</textarea>` : ''}<div class="savestate" id="savestate">${state.canWrite ? '' : 'Sign in to keep a list'}</div>${todo.length ? `<h3>What to do <span class="n">${todo.length}</span></h3><ul class="rows gd">${todo.map((it, j) => rowGuide(name, it, j)).join('')}</ul>` : ''}${g && typeof g.tip === 'string' && g.tip ? `<p class="gnote"><b>Good to know.</b> ${esc(g.tip)}</p>` : ''}
       ${secs.length ? `<h3>Sections <span class="n">${secs.length}</span></h3><ul class="rows">${secs.map((s, j) => [s, j]).sort((a, b) => !!b[0].star - !!a[0].star).map(([s, j]) => rowSub(name, s, j)).join('')}</ul>` : ''}
       <div class="facts"><span class="vibe"><i style="--c:var(--${toneOf(name)})"></i><b>${VIBES[info.vibe].label}</b></span><span><b>${ft(h.max).toLocaleString()} ft</b> high point${roof ? ' · ' + REGIONS[h.region].roof : ''}</span><span><b>Fog</b> <span class="dots">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= info.fog ? 'on' : ''}"></i>`).join('')}</span> ${FOG_WORDS[info.fog - 1]}</span></div>
       ${mapBtns(areaQuery(name), areaApple(name))}
       <h3>Spots <span class="n">${mine.length || ''}</span></h3>
       ${mine.length ? `<ul class="rows">${mine.map(id => rowSpot(id, false)).join('')}</ul>` : `<p class="empty">Nothing logged here yet.</p>`}
-      <h3>Known for</h3><ul class="plain">${info.known.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      ${g ? '' : `<h3>Known for</h3><ul class="plain">${info.known.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`}
       <h3>One thing to know</h3><p class="fact">${esc(info.fact)}</p>
       <h3>Next door</h3>${h.adj.length ? `<div class="textlinks">${h.adj.map(a => `<button type="button" class="${isDone(IDX[a]) ? 'done' : isWant(IDX[a]) ? 'want' : ''}" data-go='${attr({ hood: a })}'>${esc(a)}</button>`).join('')}</div>` : '<p class="empty">Nobody. It is an island.</p>'}`;
     { const b = panel.querySelector('#explore'); if (b) b.addEventListener('click', () => toggleDone(name)); }
     panel.querySelector('#add-spot').addEventListener('click', () => startLog({ hood: name }));
+    panel.querySelectorAll('[data-gd]').forEach(b => b.addEventListener('click', () => guideTap(name, +b.dataset.gd)));
     const n = panel.querySelector('#note'); if (n) n.addEventListener('input', e => noteInput(name, e.target.value));
   }
   // ---- a section of a neighborhood ----
@@ -1248,6 +1313,13 @@
       let x, y; if (d.hood && d.sub && subByName(d.hood, d.sub)) [x, y] = subByName(d.hood, d.sub).c; else if (d.hood) { const h = HOODS[IDX[d.hood]]; x = h.cx; y = h.cy; } else { const c = map.cam; x = c.x + c.w / 2; y = c.y + c.w * map.H / map.W / 2; }
       x += (Math.random() - .5) * 0.6; y += (Math.random() - .5) * 0.6; const [lon, lat] = Geom.unproj(x, y); const w = locateXY(x, y); Object.assign(d, { lon, lat, x, y, hood: w.hood || d.hood, sub: w.sub || d.sub, src: 'approx' });
     }
+    state.draft = null; state.pending = null; state.placing = false; stage.classList.remove('placing');
+    await commitSpot(d, name);
+  }
+  // the save itself, from the log form and from a place's guide (d: a draft with its place and position, name: its name, trimmed).
+  // o.stay: the panel stays where it is, redrawn at once rather than after the save, and o.say(r) says what happened in place of the
+  // usual toast (r: { sid, into, line }; not for a save that flags a place). Returns the id that stays (sid)
+  async function commitSpot(d, name, o = {}) {
     const id = d.id || ('s' + Date.now().toString(36)), prev = d.id ? state.spots[d.id] : null;
     const by = prev ? cleanName(prev.by) : who(), was = prev ? prev.status : null; // by: who first logged it, kept through every edit
     const before = stampState();
@@ -1257,19 +1329,23 @@
     // the same spot logged already (or an edit that made it the same as another): one entry, the first logged; sid is the one that stays
     const folded = mergeSpots(), fd = folded.find(f => f.gone.includes(id)), sid = fd ? fd.keep : id, s0 = state.spots[sid], into = sid !== id;
     const hood = s0.hood, hi = IDX[hood], fresh = hi != null && !isDone(hi); // fresh: this spot may be the one that flags its place (the flags are still those from before the save)
-    state.draft = null; state.pending = null; state.placing = false; stage.classList.remove('placing');
     reflag(); const flagged = fresh && isDone(hi), stamp = flagged ? STAMPS.find(s => !s.test(before) && s.test(stampState())) : null;
     if (flagged) { map.pop(hi); if (state.lens === 'done') recolor(true); }
     const line = into ? (s0.status === 'been' && d.status !== 'want' ? `${s0.name} was already in the log: your visit was added` : `${s0.name} is already in the log`) : folded.length ? foldLine(folded) : said || (d.id ? 'Saved' : `${name} logged`);
-    toast(stamp ? `${hood} explored. Stamp earned: ${stamp.label}` : flagged ? `${hood} explored. +${ft(HOODS[hi].max).toLocaleString()} ft` : line, folded.length ? 3200 : undefined); setSaveState('Saving…'); const ok = await persist(); go({ spot: sid }, { replace: true }); if (ok !== false) setSaveState('Saved');
+    if (o.say && !stamp && !flagged) o.say({ sid, into, line }); else toast(stamp ? `${hood} explored. Stamp earned: ${stamp.label}` : flagged ? `${hood} explored. +${ft(HOODS[hi].max).toLocaleString()} ft` : line, folded.length ? 3200 : undefined);
+    if (o.stay) { map.redraw(); render(); if (state.bmOnly) map.invalidate(); } // no 'Saving…' line here: it would push the panel down under the finger
+    else setSaveState('Saving…');
+    const ok = await persist(); if (!o.stay) { go({ spot: sid }, { replace: true }); if (ok !== false) setSaveState('Saved'); }
     if (ok !== false && state.spots[sid]) { const s = state.spots[sid], k = !prev ? 'spot' : was === 'want' && s.status === 'been' ? 'been' : null; if (k) logEvent(k, { id: sid, name: s.name, hood: s.hood }); }
+    return sid;
   }
   async function toggleBm(id) {
     if (!state.canWrite || !state.spots[id]) return; if (needsName()) { await beforeWrite(); if (!state.spots[id]) return; }
     const s = state.spots[id], on = !isBm(s); s.bm = on; map.redraw(); render(); if (state.bmOnly) map.invalidate();
     toast(on ? `${s.name} bookmarked` : 'Bookmark removed'); await persist();
   }
-  async function removeSpot(id) { const sp = state.spots[id]; if (!sp) return; const olds = [id].concat(alsoOf(id)); delete state.spots[id]; go({ hood: sp.hood, sub: sp.sub }, { replace: true, fly: false }); map.redraw(); const ok = await persist(); if (ok !== false && state.store === 'sync' && window.Photos) { for (const o of olds) if (!Object.hasOwn(state.spots, o) && !keptIn(o)) { try { Photos.removeAll(ownerKey.spot(o)); } catch (e) {} } } toast(`${sp.name} removed`); } // its photos go too (and those of the entries folded into it, unless one is a live entry again), best effort, once the delete is saved
+  // o.stay: the panel stays where it is (the guide's Undo), redrawn
+  async function removeSpot(id, o = {}) { const sp = state.spots[id]; if (!sp) return; const olds = [id].concat(alsoOf(id)); delete state.spots[id]; if (o.stay) { render(); if (state.bmOnly) map.invalidate(); } else go({ hood: sp.hood, sub: sp.sub }, { replace: true, fly: false }); map.redraw(); const ok = await persist(); if (ok !== false && state.store === 'sync' && window.Photos) { for (const o of olds) if (!Object.hasOwn(state.spots, o) && !keptIn(o)) { try { Photos.removeAll(ownerKey.spot(o)); } catch (e) {} } } toast(`${sp.name} removed`); } // its photos go too (and those of the entries folded into it, unless one is a live entry again), best effort, once the delete is saved
 
   // ---------- where am I ----------
   // o.quiet: no message on failure, o.fail() instead (the log form's own lookup)

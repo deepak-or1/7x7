@@ -405,7 +405,8 @@ window.Photos = (() => {
       .then(() => { n.onload = n.onerror = null; if (img.isConnected && img.dataset.k === k) { n.alt = img.alt; img.replaceWith(n); } else if (img._up === k) img._up = 0; }, () => {}); // a full copy that is not an image: the thumb stays
   }
   function fill(el, list) { el.querySelectorAll('.hero-slide').forEach((b, i) => { const p = list[i]; if (!p) return; b.classList.toggle('wait', !p.q); show(b.querySelector('img'), p); }); const t = el.querySelector('.hero-track'); if (t) need(list, Math.max(0, Math.min(list.length - 1, slideAt(t)))); } // and the slide in view asks again for a full photo that failed
-  function refresh(owner) { heroes(owner).forEach(el => { if (el._raf) return; el._raf = requestAnimationFrame(() => { el._raf = 0; if (el.isConnected) draw(el); }); }); if (lb && lb.srcs.some(s => s.owner === owner)) showLb(true); }
+  let rev = 0; // bumps on every cache change: the map's prints (app.js) re-read their photos then
+  function refresh(owner) { rev++; heroes(owner).forEach(el => { if (el._raf) return; el._raf = requestAnimationFrame(() => { el._raf = 0; if (el.isConnected) draw(el); }); }); if (lb && lb.srcs.some(s => s.owner === owner)) showLb(true); }
   function mount(root) { root.querySelectorAll('.hero[data-owner]').forEach(el => { draw(el); if (api) sourcesOf(el).forEach(s => load(s.owner).catch(() => {})); }); } // every source at once, each through its own cache
 
   // ---------- lightbox ----------
@@ -763,6 +764,11 @@ window.Photos = (() => {
       for (const id in thumbs || {}) { const t = okRec(thumbs[id]); if (t) { e.th[id] = t; e.ids[id] = true; } }
       refresh(owner);
     },
+    get rev() { return rev; },
+    // the map's prints: the first photo of these owners taken together, in the hero's order (a spot, then the entries folded into it),
+    // with the copy in memory to show (its thumb, else its full photo; '' while neither is in) and how many photos there are; null when
+    // none is known. Reads the cache only: no entry is made, nothing is fetched (list() does that).
+    first(owners) { let top = null, n = 0; for (const o of new Set(owners)) { const l = ordered(o); if (!top && l.length) top = { d: l[0].t || (l[0].q === 'f' ? l[0].d : '') }; n += l.length; } return top && Object.assign(top, { n }); },
     takenOf, // tests: the capture date of a File or Blob, 'YYYY-MM-DD' or undefined
     lightbox: () => lb && { i: lb.i, owner: lb.o, id: lb.id, zoom: Object.assign({}, lb.z), editing: !!lb.ed, confirming: !lb.el.querySelector('.lb-dlg').hidden }, // tests
   };

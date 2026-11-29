@@ -85,6 +85,20 @@
   // ---------- map ----------
   const stage = $('stage'), canvas = $('map'), panel = $('panel'), head = $('head'), sheetEl = $('sheet'), tip = $('tip');
   const spotList = () => { const out = []; for (const id in state.spots) { const sp = state.spots[id]; if (state.bmOnly && !isBm(sp) && id !== state.loc.spot) continue; if (!sp._xy) sp._xy = Geom.proj([sp.lon, sp.lat]); out.push({ id, x: sp._xy[0], y: sp._xy[1], c: (KINDS[sp.kind] || KINDS.other).c, name: sp.name, status: sp.status || 'been', hood: sp.hood }); } if (state.pending) out.push({ id: 'pending', x: state.pending.x, y: state.pending.y, c: 'var(--accent)', name: '', status: 'pending' }); return out; };
+  // the map's prints (js/map.js, past k 16): a spot's first photo in its page's order, across the entries folded into it, read from the
+  // photo cache and kept until the cache changes. A spot in view on the hosted log asks for its photo list once (again 30 s after a failure), four at a time, and
+  // one that left the view before its turn is dropped; each list that lands redraws the map.
+  const prMemo = new Map(), prWant = new Map(), prQ = []; let prRev = -1, prBusy = 0;
+  const prPump = () => { while (prBusy < 4 && prQ.length) { const o = prQ.shift(); if (performance.now() - prWant.get(o) > 1500) { prWant.delete(o); continue; } prWant.set(o, true); prBusy++; Promise.resolve().then(() => Photos.list(o)).catch(() => { prWant.set(o, { retry: performance.now() + 30000 }); }).then(() => { prBusy--; map.redraw(); prPump(); }); } }; // a list that failed is asked for again once 30 s have passed
+  const spotPhoto = (id, inView) => {
+    if (!window.Photos || !Photos.first || !Object.hasOwn(state.spots, id)) return null;
+    if (Photos.rev !== prRev) { prMemo.clear(); prRev = Photos.rev; }
+    const al = alsoOf(id).join(','); let m = prMemo.get(id);
+    if (!m || m.al !== al) { const owners = spotSrcs(id).map(s => s.owner); m = { al, owners, p: Photos.first(owners) }; prMemo.set(id, m); }
+    if (inView && state.store === 'sync') for (const o of m.owners) { const w = prWant.get(o); if (w === true || (w && w.retry > performance.now())) continue; if (w === undefined || w.retry) prQ.push(o); prWant.set(o, performance.now()); }
+    if (prQ.length) prPump();
+    return m.p;
+  };
   const marksFor = () => HOODS.map((h, i) => isDone(i) ? 'flag' : isWant(i) ? 'star' : null);
   const matches = i => { if (!inRegion(i)) return false; const info = INFO[HOODS[i].name]; for (const t of state.filters) if (!info.tags.includes(t)) return false; return true; };
   // the 3D map (beta) when it was asked for (index.html) and can run here (js/map3d.js: three.js loaded, WebGL), else the flat map
@@ -95,7 +109,7 @@
     // logbook). The phone frames across the full width, and in the column left of its capsule only when the shape would run under
     // it (insetClear, set by frame())
     insets() { const c = document.querySelector('#ctl .stack').getBoundingClientRect(), right = Math.max(0, window.innerWidth - c.left) + 8; if (isPhone()) return { top: sheet && sheet.detent === 'full' ? 0 : Math.max(c.top + 4, insetPill ? $('areas').getBoundingClientRect().bottom + 8 : 0), right: insetClear ? right : 0, bottom: (sheet ? sheet.visible : 0) + 12, left: 0 }; return { top: document.querySelector('.top .search').getBoundingClientRect().bottom + 10, right, bottom: 12, left: 0 }; },
-    spots: spotList, marks: marksFor, selectedSpot: () => state.loc.spot,
+    spots: spotList, marks: marksFor, selectedSpot: () => state.loc.spot, spotPhoto,
     alphaFor(i) { if (state.quiz) return 1; const filtered = (state.filters.size > 0 && !matches(i)) || (state.bmOnly && !isWant(i)) ? .25 : 1; const veil = !state.showAll && state.lens !== 'done' && !isDone(i) ? .35 : 1; return filtered * veil; },
     onTap, onHover, onGestureStart() { fingerOn = true; mapBusyT = fingerT = performance.now(); closeLenses(); openAreas(false); }, onGestureEnd() { fingerOn = false; mapBusyT = performance.now(); }, onMove() { mapBusyT = fingerT = performance.now(); }, // (the map in use: the street map waits, streetGate)
     // the floating chrome (the control capsule; the search field, which on the phone sits in the capsule's top slot) reserves its footprint so map labels avoid it

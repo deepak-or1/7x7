@@ -259,6 +259,82 @@
       }
       tick('t-bridges'); Object.assign(cache, { valid: true, k, x, y, mw, mh, cd, t: now() }); dirty = false;
     }
+    // ---- prints: past k 16 a spot with a photo shows its first photo as a small print (a white edge, a soft shadow, a tilt from its
+    // id) in place of its dot. o.spotPhoto(id, inView) gives { d, n }: d the photo as a data URL js/photos.js already checked ('' while
+    // it loads), n how many photos; inView lets the app ask for the list. A print whose box would overlap one already placed (the open
+    // or hovered spot first, then by id) stays a dot; spots just off screen take part, so a pan never reshuffles what is in view. Each
+    // photo is decoded once (one Image) into a cropped square, and drawn once into a sprite that every frame only copies.
+    const PR_EDGE = 3, PR_HOT = 1.12, PR_GAP = 4, PR_PAPER = '#fdfbf6', DEG = Math.PI / 180;
+    const prSide = () => isPhone() ? 42 : 50; // the photo's side, inside its edge
+    const isData = d => typeof d === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(d); // what js/photos.js keeps, checked again: never a remote URL
+    const tilts = new Map(), tiltOf = id => { let t = tilts.get(id); if (t == null) { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); h >>>= 0; t = (h & 1 ? 1 : -1) * (1.5 + (h >>> 1) % 1000 / 999 * 4.5) * DEG; tilts.set(id, t); } return t; }; // 1.5 to 6 degrees either way, from the id: the same every frame and every session
+    const printA = Object.create(null), tex = new Map(); let texKey = '', prFrame = 0, hotTex = []; // printA: each print's own fade (a photo arriving, a print winning or losing its room); tex: spot id -> { d, st: 0 decoding | 1 ready | -1 not an image, sq, spr, hot, used }
+    function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+    function makePrint(sq, tilt, sc, two) { // the print in device pixels, centred on the canvas; two: a blank print behind it, turned a little further
+      const S = prSide() * sc, T = S / 2 + PR_EDGE * sc, back = tilt + Math.sign(tilt) * 6 * DEG, half = T * (Math.abs(Math.cos(back)) + Math.abs(Math.sin(back))) + 13 * sc; // room for the back print's offset and the shadow
+      const px = 2 * Math.ceil(half * dpr), c = document.createElement('canvas'); c.width = c.height = px;
+      const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, px / 2, px / 2); g.fillStyle = PR_PAPER;
+      if (two) { g.save(); g.translate(2 * sc * Math.sign(tilt), sc); g.rotate(back); g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 4 * sc * dpr; g.shadowOffsetY = sc * dpr; rrect(g, -T, -T, 2 * T, 2 * T, 3 * sc); g.fill(); g.restore(); }
+      g.rotate(tilt); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 7 * sc * dpr; g.shadowOffsetY = 2 * sc * dpr; rrect(g, -T, -T, 2 * T, 2 * T, 3 * sc); g.fill(); // shadow offsets ignore the rotation: it always falls down
+      g.shadowColor = 'transparent'; g.imageSmoothingQuality = 'high'; g.drawImage(sq, -S / 2, -S / 2, S, S);
+      return c;
+    }
+    function printTex(id, p) { // a spot's photo, decoded once into a centre-cropped square (st 1; st 0 while it decodes, then it asks for a frame): null when it is not an image
+      const key = prSide() + '|' + dpr; if (key !== texKey) { tex.clear(); hotTex = []; texKey = key; }
+      let t = tex.get(id);
+      if (!t || t.d !== p.d) {
+        if (!isData(p.d)) return null;
+        const me = t = { d: p.d, st: 0, sq: null, spr: null, two: false, hot: null, hotTwo: false, used: prFrame }, img = new Image(); tex.set(id, t);
+        img.src = p.d;
+        (img.decode ? img.decode() : new Promise((res, rej) => { img.onload = res; img.onerror = rej; })).then(() => {
+          if (tex.get(id) !== me) return; const w = img.naturalWidth, h = img.naturalHeight, m = Math.min(w, h); if (!m) { me.st = -1; return; }
+          const q = Math.ceil(prSide() * PR_HOT * dpr), c = document.createElement('canvas'); c.width = c.height = q; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+          g.drawImage(img, (w - m) / 2, (h - m) / 2, m, m, 0, 0, q, q); me.sq = c; me.st = 1; img.src = ''; kick();
+        }, () => { me.st = -1; });
+        if (tex.size > 150) { const old = [...tex].filter(([, v]) => v.used < prFrame).sort((a, b) => a[1].used - b[1].used); for (const [k] of old.slice(0, tex.size - 100)) tex.delete(k); } // the least recently drawn go
+      }
+      t.used = prFrame; return t.st === -1 ? null : t;
+    }
+    function spriteOf(t, tilt, two, hot) { // the hovered or open print's larger sprite is kept for the last few only
+      if (!hot) { if (!t.spr || t.two !== two) { t.spr = makePrint(t.sq, tilt, 1, two); t.two = two; } return t.spr; }
+      if (!t.hot || t.hotTwo !== two) { t.hot = makePrint(t.sq, tilt, PR_HOT, two); t.hotTwo = two; hotTex = hotTex.filter(x => x !== t); hotTex.push(t); if (hotTex.length > 4) hotTex.shift().hot = null; }
+      return t.hot;
+    }
+    function placePrints(spots, openSpot, f, placed, dt) { // sets sp._p on each print in view and reserves the box of each that won its room
+      const T = prSide() / 2 + PR_EDGE, m = 2 * (2 * T + PR_GAP) + 20, cand = [], live = new Set(), won = []; let anim = false; prFrame++;
+      for (const sp of spots) {
+        if (sp.status === 'pending') continue;
+        const [sx, sy] = toScreen(sp.x, sp.y); if (sx < -m || sx > W + m || sy < -m || sy > H + m) continue;
+        const near = sx >= -20 && sx <= W + 20 && sy >= -20 && sy <= H + 20; // in view, as the spots pass counts it
+        const p = o.spotPhoto(sp.id, near), t = p && p.d ? printTex(sp.id, p) : null; if (!t) continue;
+        const tilt = tiltOf(sp.id); cand.push({ sp, sx, sy, t, tilt, e: T * (Math.abs(Math.cos(tilt)) + Math.abs(Math.sin(tilt))), two: p.n > 1, near });
+      }
+      const rank = c => c.sp.id === openSpot ? 0 : c.sp.id === hoverSpot ? 1 : 2;
+      cand.sort((a, b) => rank(a) - rank(b) || (a.sp.id < b.sp.id ? -1 : a.sp.id > b.sp.id ? 1 : 0));
+      for (const c of cand) {
+        const id = c.sp.id, b = [c.sx - c.e, c.sy - c.e, c.sx + c.e, c.sy + c.e]; // the tilted print's bounds
+        const ok = !won.some(q => b[0] < q[2] + PR_GAP && b[2] > q[0] - PR_GAP && b[1] < q[3] + PR_GAP && b[3] > q[1] - PR_GAP); if (ok) won.push(b);
+        live.add(id); const ready = c.t.st === 1; anim = fade(printA, id, ok && ready ? 1 : 0, dt, 120) || anim; // one still decoding keeps its turn in the order (its room in won) but is not drawn and reserves no label room
+        const a = f * printA[id]; if (!ready || !c.near || (a < .01 && !ok)) continue;
+        const s = id === openSpot ? PR_HOT : 1, box = [c.sx - c.e * s, c.sy - c.e * s, c.sx + c.e * s, c.sy + c.e * s]; box.own = id; // the open print's box is its larger size; a hovered one's is not, so hovering never moves a label
+        const on = ok && a >= .3; // placed (its box reserved, in place of its dot and name) only once it is seen, as hit testing counts it; fainter, it is drawn over a dot that keeps its name
+        c.sp._p = { x: c.sx, y: c.sy, tilt: c.tilt, h: T, a, won: on, t: c.t, two: c.two, box, ny: c.sy + c.e * (id === openSpot || id === hoverSpot ? PR_HOT : 1) + 10 }; // ny: the middle of a name under it
+        if (on) placed.push(box);
+      }
+      for (const id in printA) if (!live.has(id)) delete printA[id];
+      return anim;
+    }
+    function drawPrints(spots, openSpot, font, size, tx, ty) { // above every dot; the hovered or open print last and larger, its name under it
+      const hot = sp => sp._p.won && (sp.id === hoverSpot || sp.id === openSpot), top = [];
+      ctx.setTransform(1, 0, 0, 1, 0, 0); // sprites land on whole device pixels: crisp
+      for (let pass = 0; pass < 2; pass++) for (const sp of spots) {
+        const p = sp._p; if (!p || !sp._s || hot(sp) !== (pass === 1)) continue; if (pass) top.push(sp);
+        const c = spriteOf(p.t, p.tilt, p.two, pass === 1); ctx.globalAlpha = p.a; ctx.drawImage(c, Math.round(p.x * dpr + tx) - c.width / 2, Math.round(p.y * dpr + ty) - c.height / 2);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, tx, ty); ctx.textAlign = 'center'; ctx.font = font;
+      for (const sp of top) if (sp.name) { ctx.globalAlpha = sp._p.a; haloText(sp.name, sp._p.x, sp._p.ny, size, P.label); }
+      ctx.globalAlpha = 1;
+    }
     function draw(dt) {
       const k = kNow(), I = insets(); let anim = false; pt0 = performance.now(); prof.frames = (prof.frames || 0) + 1;
       // the region fade follows the camera: a hand pan or zoom cross-fades it out, the next fly brings it back (the fills live in the terrain bitmap, so each step re-renders it)
@@ -340,6 +416,12 @@
       if (!quiz) for (const i of vis) if (marks[i]) { const [sx, sy] = toScreen(HOODS[i].cx, HOODS[i].cy); placed.push(marks[i] === 'flag' ? [sx - 4, sy - 19, sx + 14, sy + 3] : [sx - 6, sy - 10, sx + 6, sy + 5]); }
       // bridge decks: small boxes along each span, so place names do not sit on a bridge
       if (!quiz) for (const b of BRIDGES) { const [ax, ay] = toScreen(b.a[0], b.a[1]), [bx, by] = toScreen(b.b[0], b.b[1]), n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 10)); for (let q = 0; q <= n; q++) { const x = ax + (bx - ax) * q / n, y = ay + (by - ay) * q / n; if (x > -10 && x < W + 10 && y > -10 && y < H + 10) placed.push([x - 4, y - 4, x + 4, y + 4]); } }
+      const spots = drawnSpots = o.spots && !quiz ? o.spots() : [], openSpot = o.selectedSpot?.();
+      // prints: past k 16 a spot with a photo shows it as a small print in place of its dot (see placePrints), fading in to k 17.5; placed
+      // here, before the place names, so every name moves out of their way
+      const printF = o.spotPhoto && !quiz ? smooth(k, 16, 17.5) : 0;
+      if (printF > 0) anim = placePrints(spots, openSpot, printF, placed, dt) || anim;
+      tick('prints');
       // Bay Area view: one name for San Francisco, placed before the per-place labels
       const sfOn = !quiz && region === 'all' && sel < 0 && SF_LBL && (REGION_BB.sf[2] - REGION_BB.sf[0]) * k < 170;
       anim = fade(sfA, 0, sfOn ? 1 : 0, dt, 160) || anim;
@@ -397,10 +479,11 @@
       if (supportsLS) ctx.letterSpacing = '0px';
       ctx.globalAlpha = 1; tick('hoodlbl');
       // spots are fixed like flags: their dots (tagged, so spot names keep their old test) and the open spot's name are reserved before section labels, which move or hide around them
-      const spots = drawnSpots = o.spots && !quiz ? o.spots() : [], pinScale = clamp(k / 12, .75, 1.15), pinSize = isPhone() ? 10.5 : 11.5, openSpot = o.selectedSpot?.(), spotBoxes = [];
+      const pinScale = clamp(k / 12, .75, 1.15), pinSize = isPhone() ? 10.5 : 11.5, spotBoxes = [];
       for (const sp of spots) {
         const [sx, sy] = toScreen(sp.x, sp.y); if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) { sp._s = null; continue; }
         sp._s = [sx, sy];
+        const pp = sp._p; if (pp && pp.won) { spotBoxes.push(pp.box); if (sp.id === openSpot && sp.name) { const tw = measure(sp.name, 500, pinSize), y = pp.ny; spotBoxes.push([sx - tw / 2 - 2, y - 7, sx + tw / 2 + 2, y + 7]); } continue; } // a print: its box (placed already), and the open spot's name centred under it
         const r = 6.5 * pinScale * (sp.status === 'pending' && isPhone() ? 1.5 : 1) + 2, b = [sx - r, sy - r, sx + r, sy + r]; b.own = 'dot'; spotBoxes.push(b); // the hot radius for every dot: hovering a spot never reflows section labels
         if (sp.id === openSpot && k > 16 && sp.name && !quiz) { const x0 = sx + 6.5 * pinScale + 3; spotBoxes.push([x0, sy - 7, x0 + measure(sp.name, 500, pinSize) + 4, sy + 7]); }
       }
@@ -469,13 +552,16 @@
       const pinFont = `500 ${pinSize}px Figtree, system-ui, sans-serif`;
       for (const sp of spots) {
         if (!sp._s) continue; const [sx, sy] = sp._s; // positioned with the reservations above
+        const pa = sp._p ? sp._p.a : 0; if (pa > .99) continue; if (pa > 0) ctx.globalAlpha = 1 - pa; // a print covers its dot (and its name): the dot fades out as the print fades in
         const hot = sp.id === hoverSpot || sp.id === openSpot; const r = (hot ? 6.5 : 5) * pinScale;
         ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
         if (sp.status === 'pending' && isPhone()) { ctx.beginPath(); ctx.arc(sx, sy, r * 1.5, 0, Math.PI * 2); ctx.globalAlpha = .22; ctx.fillStyle = P.accent; ctx.fill(); ctx.globalAlpha = 1; ctx.setLineDash([3, 2]); ctx.strokeStyle = P.accent; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(sx, sy, r * .45, 0, Math.PI * 2); ctx.fillStyle = P.accent; ctx.fill(); } // phone: a dashed accent ring that reads in both themes
         else if (sp.status === 'pending') { ctx.fillStyle = P.paper; ctx.fill(); ctx.setLineDash([2, 1.5]); ctx.strokeStyle = P.accent; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
         else { ctx.fillStyle = P.paper; ctx.fill(); ctx.strokeStyle = hot ? P.ink : 'rgba(0,0,0,.25)'; ctx.lineWidth = hot ? 1.5 : 1; ctx.stroke(); ctx.beginPath(); ctx.arc(sx, sy, r * .55, 0, Math.PI * 2); const c = cssColor(sp.c); if (sp.status === 'want') { ctx.strokeStyle = c; ctx.lineWidth = 1.6; ctx.stroke(); } else { ctx.fillStyle = c; ctx.fill(); } }
         if (k > 16 && sp.name && !quiz) { const ps = pinSize, tw = measure(sp.name, 500, ps), box = [sx + r + 3, sy - 7, sx + r + 3 + tw + 4, sy + 7]; if (!clash(box, 'dot') || hot) { placed.push(box); ctx.textAlign = 'left'; ctx.font = pinFont; haloText(sp.name, sx + r + 5, sy, ps, P.label); } }
+        if (pa > 0) ctx.globalAlpha = 1;
       }
+      if (printF > 0) drawPrints(spots, openSpot, pinFont, pinSize, tx, ty);
       tick('spots');
       if (quiz) anim = quizBadges() || anim;
       // me
@@ -520,6 +606,11 @@
     // ---- hit testing ----
     function hitTest(sx, sy, touch) {
       const spots = drawnSpots; // the objects draw() positioned, not a fresh list
+      { // a print, anywhere on it, before any dot: the topmost drawn, the hovered or open one first
+        const open = o.selectedSpot?.(); let top = null, topHot = false;
+        for (const sp of spots) { const p = sp._p; if (!p || !sp._s || p.a < .3) continue; const hot = p.won && (sp.id === hoverSpot || sp.id === open), h = p.h * (hot ? PR_HOT : 1) + 1, dx = sx - p.x, dy = sy - p.y, c = Math.cos(p.tilt), s = Math.sin(p.tilt); if (Math.abs(dx * c + dy * s) <= h && Math.abs(dy * c - dx * s) <= h && (hot || !topHot)) { top = sp; topHot = hot; } } // drawn in list order, the hovered or open one last: the last match is on top
+        if (top) return { type: 'spot', id: top.id, hood: top.hood };
+      }
       if (touch) { // a fingertip covers a dot and its neighbours: a wider reach, and the nearest dot inside it (the top one on a tie)
         let best = null, bd = 20; for (let q = spots.length - 1; q >= 0; q--) { const sp = spots[q]; if (!sp._s || sp.status === 'pending') continue; const d = Math.hypot(sp._s[0] - sx, sp._s[1] - sy); if (d < bd) { best = sp; bd = d; } }
         if (best) return { type: 'spot', id: best.id, hood: best.hood };

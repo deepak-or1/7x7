@@ -27,11 +27,11 @@
   // what a vertex is (its colour: PAL below; TOPF, QUAY, COPE take the colours of the place they belong to, js/map3d.js paintTile)
   // (QUAY: a seawall's stone face, towards the place's wall colour; WLINE its waterline band; DECKE a pier's edge course and face; UNDER the
   // shadow under a deck; LANDP low land near a place, towards its ground by its weight (vs); CHAN a marsh's channels, PICK its pickleweed, STRAW its paler dry grass;
-  // WALLP a block's own wall laid again where the water cut out of it ends part way along; SHOAL the water a quay fades to, BANKP, BANKL a soft bank: ?m3d-shore)
-  const LAND = 0, BANK = 1, SAND = 2, WET = 3, ROCK = 4, ROCKD = 5, MARSH = 6, MUD = 7, DECK = 8, SIDE = 9, BREAK = 10, WATER = 11, PAVED = 12, TOPF = 13, QUAY = 14, COPE = 15, PILE = 16, BOX1 = 17, BOX2 = 18, BOX3 = 19, LANE = 20, WLINE = 21, DECKE = 22, UNDER = 23, LANDP = 24, CHAN = 25, PICK = 26, WALLP = 27, STRAW = 28, SHOAL = 29, BANKP = 30, BANKL = 31;
+  // WALLP a block's own wall laid again where the water cut out of it ends part way along; SHOAL the water a quay fades to, BANKP, BANKL a soft bank, BANKD its damp foot: the low land's colour by its shade; LAKEF the lakes' own water, as SHOAL)
+  const LAND = 0, BANK = 1, SAND = 2, WET = 3, ROCK = 4, ROCKD = 5, MARSH = 6, MUD = 7, DECK = 8, SIDE = 9, BREAK = 10, WATER = 11, PAVED = 12, TOPF = 13, QUAY = 14, COPE = 15, PILE = 16, BOX1 = 17, BOX2 = 18, BOX3 = 19, LANE = 20, WLINE = 21, DECKE = 22, UNDER = 23, LANDP = 24, CHAN = 25, PICK = 26, WALLP = 27, STRAW = 28, SHOAL = 29, BANKP = 30, BANKL = 31, BANKD = 32, LAKEF = 33;
   // the colours by kind, [light, dark]; null: the look's own (the land around the places, the water; a place's own)
   const PAL = [null, ['#b9ab8e', '#4b4a52'], ['#e6dcc0', '#625a4c'], ['#bfb08e', '#4c4740'], ['#9d9385', '#5e5c63'], ['#7a7166', '#43444c'], ['#9a9d76', '#3f5a44'], ['#aaa595', '#5c5a50'], ['#cfc9bd', '#7c7e8b'], ['#8d877b', '#585a66'], ['#aaa293', '#5d6068'], null, ['#cfccc4', '#62666f'],
-    null, ['#aba89f', '#5f626e'], ['#c9c3b6', '#767987'], ['#8a8378', '#474a54'], ['#b8907e', '#6a5452'], ['#8e9eab', '#525e6c'], ['#b5aa88', '#67625a'], ['#e9e6dc', '#80838b'], ['#6b6c5c', '#30373a'], ['#a39c8f', '#595c69'], ['#4f4c47', '#22252c'], null, ['#5f7a88', '#23415a'], ['#7d914f', '#34583a'], null, ['#aeaa83', '#5e6246'], null, null, null];
+    null, ['#aba89f', '#5f626e'], ['#c9c3b6', '#767987'], ['#8a8378', '#474a54'], ['#b8907e', '#6a5452'], ['#8e9eab', '#525e6c'], ['#b5aa88', '#67625a'], ['#e9e6dc', '#80838b'], ['#6b6c5c', '#30373a'], ['#a39c8f', '#595c69'], ['#4f4c47', '#22252c'], null, ['#5f7a88', '#23415a'], ['#7d914f', '#34583a'], null, ['#aeaa83', '#5e6246'], null, null, null, null, null];
   const hs = (x, z, s) => { const h = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453; return (h - Math.floor(h)) * 2 - 1; };   // a point's own number in -1..1 (the same wherever asked)
   const sn = (x, z, s) => { const u = x / 0.09, w = z / 0.09, i = Math.floor(u), j = Math.floor(w), fu = u - i, fw = w - j, a = fu * fu * (3 - 2 * fu), b = fw * fw * (3 - 2 * fw); return (hs(i, j, s) * (1 - a) + hs(i + 1, j, s) * a) * (1 - b) + (hs(i, j + 1, s) * (1 - a) + hs(i + 1, j + 1, s) * a) * b; };   // the same, smooth over 13 m (a rock face's facets broad, not streaks)
   const EPS = { [WATER]: 0.022, [SAND]: 0.026, [MARSH]: 0.019, [MUD]: 0.019, [DECK]: 0.03, [PAVED]: 0.017, [TOPF]: 0.0015 };   // how far above a block's ground a shape lies on it
@@ -51,6 +51,9 @@
   // Decks by hand under what stands beyond the data's pier (lon, lat): the Ferry Building's plan as placed (js/map3d/icons-sf.js), 6 m grown, so
   // no end of it hangs over the water
   const FEET = [[[-122.39456, 37.79478], [-122.39343, 37.79647], [-122.39284, 37.79622], [-122.39397, 37.79453]]];
+  // Pools with a built edge by hand (lon, lat: a point in each): the Palace of Fine Arts' lagoon. They, the data's reservoirs, ponds and basins,
+  // lagoons (Lake Merritt's wall, the bay's bulkheaded ones), pools and fountains and every lake on the Strip keep a quay's edge where the other lakes have soft banks
+  const FORMAL = [[-122.4476, 37.8028]];
 
   // ---- small geometry, on flat arrays [x, z, x, z, ...] ----
   const area2 = p => { let a = 0; for (let i = 0, n = p.length, j = n - 2; i < n; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return a / 2; };
@@ -129,7 +132,7 @@
     if (!data || !Array.isArray(data.areas) || !Array.isArray(data.names)) throw new Error('the coast data is not there');
     const C = { asked: false, done: false, step: 'read', n: { edge: [0, 0, 0, 0] } };
     const SINK0 = env.sink === 'off' ? 0 : env.sink === 'shallow' ? 2 : 1;   // 1: a channel at the sea's level; 2: a little below its banks; 0: the water laid on the block
-    const FADE = env.shore === 'b' || env.shore === 'c', SOFT = env.shore === 'c';   // ?m3d-shore=b: a quay's face fades into the water; c: and soft banks
+    const FADE = env.shore !== 'a', SOFT = env.shore !== 'a' && env.shore !== 'b';   // a quay's face fades into the water, the banks soft (?m3d-shore=a: neither; b: the fade only)
     const recs = [], R = {};                       // every record; by list: R.shore, R.water, ...
     // what is made: vertices (pos, nor, kind, vp the place a tinted one takes its colours from, vs its shade, liftW its lift share); triangles: base
     // (always drawn), det by square (0 most, 1 banks and small piers close in, 2 what lies on the blocks), LS and roots (the land: exact near, simplified far)
@@ -161,7 +164,7 @@
     function sea(sink, ax, az, bx, bz, nx, nz, ya, yb, yf, kc, lw, pl) {
       const bt = 0, K = [kc, QUAY, WLINE], row = (x, z, y) => SEA.map(([o, dy, k, no, up, sh], m) => { const f = m > 2; return v(x + nx * (f ? o * bt : o), f ? yf + dy : y + dy, z + nz * (f ? o * bt : o), nx * no, up, nz * no, K[k], f ? 0 : lw, pl, sh); });
       const rowF = (x, z, y) => { const r = SEA.slice(0, 3).map(([o, dy, k, no, up, sh]) => v(x, y + dy, z, nx * no, up, nz * no, K[k], lw, pl, sh)), t = v(x + nx * 0.3 * bt, y - 0.03 - (y - 0.03 - yf) / 3, z + nz * 0.3 * bt, nx * 0.96, 0.25, nz * 0.96, QUAY, lw * 0.6, pl, 0.86);
-        return r.concat(t, t, v(x + nx * bt, yf, z + nz * bt, nx * 0.6, 0.8, nz * 0.6, SHOAL)); };   // (FADE: stone a third down, then the water's colour)
+        return r.concat(t, t, v(x + nx * bt, yf, z + nz * bt, nx * 0.6, 0.8, nz * 0.6, yf > -0.02 ? LAKEF : SHOAL)); };   // (FADE: stone a third down, then the water's colour: a lake's own over its level)
       const A = rowAt(ax, az, ya, kc, FADE ? rowF : row), B = rowAt(bx, bz, yb, kc, FADE ? rowF : row); for (let m = 0; m < 5; m++) if (m !== 1 && m !== 3) { triN(sink, A[m], A[m + 1], B[m], nx, nz); triN(sink, B[m], A[m + 1], B[m + 1], nx, nz); }
     }
     const rowAt = (x, z, y, k, row) => { const key = Math.round(x * 8192) * 16777216 + Math.round(z * 8192) + '|' + k + '|' + Math.round(y * 2000); let r = pc.get(key); if (!r) pc.set(key, r = row(x, z, y)); return r; };
@@ -184,12 +187,18 @@
         return [R(-0.012, y, ROCK, 0.3, 0.95, 0, lw, 1.04), R((0.012 + 0.012 * j[0]) * ks, y - H * (0.3 + 0.08 * j[1]), ROCK, ks > 1 ? 0.6 : 0.85, ks > 1 ? 0.7 + 0.2 * j[2] : 0.4 + 0.25 * j[2], 0.35 * j[3], lw * 0.5, 0.9 + 0.12 * j[2]), R((0.05 + 0.02 * j[1]) * ks, yf + H * (0.18 + 0.06 * j[0]), ROCKD, ks > 1 ? 0.55 : 0.8, ks > 1 ? 0.8 : 0.5 + 0.2 * j[3], 0.3 * j[2], 0, 0.85 + 0.1 * j[0]), R(0.085 * ks, yf, ROCKD, 0.6, 0.8, 0, 0, 0.62)]; };   // (ks: a bank's slope, its points further out)
       const A = rowAt(ax, az, ya, -1, row), B = rowAt(bx, bz, yb, -1, row); for (let m = 0; m < 3; m++) { triN(sink, A[m], A[m + 1], B[m], nx, nz); triN(sink, B[m], A[m + 1], B[m + 1], nx, nz); }
     }
-    // (c) a natural bank: its place pl's ground a little darker (BANKP; pl null, BANKL, the low land's), out by run, smooth, to a mud rim at the water at ws
+    // (c) a natural bank: its place pl's ground (BANKP; pl null, BANKL, the low land's) out by run to a pale mud rim at the water at ws, its slope
+    // in a darker damp band (BANKD, or the place's ground shaded); each row's lines out by its own amount, its facets turned its own way (sn: smooth
+    // over 13 m, the lines wander, never in a pattern). On a block (a lake's, a far place's) a darkest foot too
     function bank(sink, ax, az, bx, bz, nx, nz, ya, yb, ws, run, lw, pl) {
-      const row = (x, z, y) => { const H = Math.max(0.01, y - ws), l = Math.hypot(H, run), ux = 0.6 * nx * H / l, uy = run / l, uz = 0.6 * nz * H / l, t = pl == null && TI.size ? topNear(x, z, RCH) : null, w = t ? 0.72 * (1 - t[1] / RCH) : 0, P = pl == null ? (t ? t[0] : null) : pl, K0 = pl == null ? BANKL : BANKP;
-        return [v(x, y, z, ux * 0.5, (1 + uy) * 0.5, uz * 0.5, K0, lw, P, pl == null ? w : 1), v(x + nx * run * 0.8, ws + 0.02, z + nz * run * 0.8, ux, uy, uz, K0, 0, P, pl == null ? w : 0.96), v(x + nx * run, ws - 0.014, z + nz * run, 0, 1, 0, MUD, 0, null, 1.12)]; };
-      const A = rowAt(ax, az, ya, -3, row), B = rowAt(bx, bz, yb, -3, row); for (let m = 0; m < 2; m++) { triN(sink, A[m], A[m + 1], B[m], nx, nz); triN(sink, B[m], A[m + 1], B[m + 1], nx, nz); }
+      const R5 = pl != null, row = (x, z, y) => { const H = Math.max(0.01, y - ws), t = pl == null && TI.size ? topNear(x, z, RCH) : null, w = t ? 0.72 * (1 - t[1] / RCH) : 0, P = pl == null ? (t ? t[0] : null) : pl, K0 = pl == null ? BANKL : BANKP, KD = pl == null ? BANKD : BANKP, j = [9, 10, 11, 12].map(q => sn(x, z, q));
+        const D = R5 ? [0, run * (0.42 + 0.2 * j[1]), run * (0.82 + 0.16 * j[2])] : [0, run * (0.62 + 0.12 * j[1])], Y = R5 ? [y, ws + H * (0.36 + 0.18 * j[2]), ws + 0.012] : [y, ws + H * (0.12 + 0.08 * j[2])]; D.push(D[D.length - 1] + 0.015 + run * (0.1 + 0.08 * j[3]) * (R5 ? 1 : 2.2)); Y.push(ws - 0.01);
+        const N = D.length - 1, nr = m => { const a = Math.max(0, m - 1), b = Math.min(N, m + 1), dy = Y[a] - Y[b], dd = D[b] - D[a], l = Math.hypot(dy, dd) || 1, tj = (R5 ? 0.4 : 0.25) * j[(m + 1) & 3], u = R5 ? 0.35 : 0.6; return [u * nx * dy / l + nz * tj, dd / l, u * nz * dy / l - nx * tj]; };   // (lit flatter than it lies on a block: the ground going down, its colour darkening)
+        const S = R5 ? [1, 0.9, 0.78, 1.14] : [w, 0.82, 1.14], Kq = R5 ? [K0, KD, KD, MUD] : [K0, KD, MUD];
+        return D.map((d, m) => { const q = nr(m); return v(x + nx * d, Y[m], z + nz * d, q[0], q[1], q[2], Kq[m], m ? 0 : lw, m === N || (m && pl == null) ? null : P, S[m]); }); };
+      const A = rowAt(ax, az, ya, -3, row), B = rowAt(bx, bz, yb, -3, row); for (let m = 0; m + 1 < A.length; m++) { triN(sink, A[m], A[m + 1], B[m], nx, nz); triN(sink, B[m], A[m + 1], B[m + 1], nx, nz); }
     }
+    const formal = w => w.formal != null ? w.formal : (w.formal = !!w.far || w.a === 1 || w.a === 4 || w.a === 5 || /pool|fountain/i.test(w.name) || FORMAL.some(q => { const m = Geom.proj(q); return pip(w.p, m[0], m[1]); }));
     const room = (x, z, nx, nz, m) => { let d = 0.04; while (d < m && waterAt(x + nx * d, z + nz * d)) d += 0.05; return d; };
 
     // ---- the shore and its lakes: their rings (land inside, wound to a positive area; a lake the other way), segments filed on a grid, the land's test ----
@@ -314,16 +323,18 @@
     // the real land's ground at a point: null water; { i: -1 } low; { i, y, top } built up to place i's ground (top: under its block)
     const RC = new Map(), LOWQ = { i: -1 }, SFC = Geom.proj([-122.44, 37.76]), NEAR_R = 150;   // (land is built up only within about 21 km of the city; further off, the prototype's low land)
     function raised(x, z) {
-      const key = Math.round(x * 256) * 1048576 + Math.round(z * 256); let q = RC.get(key); if (q !== undefined) return q;
-      q = null;
+      const key = Math.round(x * 256) * 1048576 + Math.round(z * 256); let q = RC.get(key); if (q !== undefined && !(q && q.mk)) return q;
+      const mk = q; if (mk) { x = mk.x; z = mk.z; } q = null;   // (a point only marked: answered now, for the point that marked it)
       if (reach(x, z) && landQ(x, z)) {
         const h = env.hoodAt(x, z);
         if (h >= 0 && TP[h] && inTopAt(h, x, z)) q = { i: h, y: env.hAt(h, x, z), top: true };
         else if (env.piers === 'low' || Math.hypot(x - SFC[0], z - SFC[1]) > NEAR_R || nearList('beach', x, z, 0.45) || nearList('soft', x, z, 0.16) || inYard(x, z) || shoreD2(x, z) > RAISE_S * RAISE_S || thinAt(x, z) || nearEnd(x, z)) q = LOWQ;
         else { const t = topNear(x, z, RAISE_D) || gapTop(x, z); q = t ? { i: t[0], y: env.hAt(t[0], x, z), top: false } : LOWQ; }
       }
-      if (RC.size > 400000) RC.clear(); RC.set(key, q); return q;
+      if (!mk && RC.size > 400000) RC.clear(); RC.set(key, q); return q;
     }
+    // (a point asked where the answer cannot be built-up land: its key taken as raised would, the answer left until asked)
+    const mark = (x, z) => { const key = Math.round(x * 256) * 1048576 + Math.round(z * 256); if (!RC.has(key)) { if (RC.size > 400000) RC.clear(); RC.set(key, { mk: 1, x, z }); } };
     const TW = 0.062, BW = 0.26, thinW = (x, z, t) => reach(x, z) && ((!landAt(x + t, z) && !landAt(x - t, z)) || (!landAt(x, z + t) && !landAt(x, z - t)) || (!landAt(x + t * 0.7, z + t * 0.7) && !landAt(x - t * 0.7, z - t * 0.7) && landAt(x + t * 0.7, z - t * 0.7) && landAt(x - t * 0.7, z + t * 0.7)) || (!landAt(x + t * 0.7, z - t * 0.7) && !landAt(x - t * 0.7, z + t * 0.7) && landAt(x + t * 0.7, z + t * 0.7) && landAt(x - t * 0.7, z - t * 0.7))), thinAt = (x, z) => thinW(x, z, TW);   // (a strip of land under about 17 m wide between two waters: a dock or pier the shoreline takes in, drawn low, not built up; diagonally only with land along it)
     let ENDS = null; const nearEnd = (x, z) => { if (!ENDS) ENDS = (env.ends || []).filter(e => { const h = env.hoodAt(e[0], e[1]); return !(h >= 0 && env.inTop(h, e[0], e[1])) || Math.hypot(e[0] - SFC[0], e[1] - SFC[1]) > 60; }); for (const e of ENDS) if ((x - e[0]) ** 2 + (z - e[1]) ** 2 < 6.25) return true; return false; };   // (within 360 m of a bridge's end off every block (a causeway, a toll plaza's fill) or on one 9 km out: none built up, no quay by the approach; its block keeps its wall)
     // (land beyond RAISE_D of every top, one place's within it on two opposite sides, 64 m off at most: built up, no low strip in a slip)
@@ -372,7 +383,7 @@
       if (hasShore) { C.step = 'land'; let nt = 0;
         const nearTop = (x, z, s) => { for (let i = ci(x - RAISE_D); i <= ci(x + s + RAISE_D); i++) for (let j = ci(z - RAISE_D); j <= ci(z + s + RAISE_D); j++) if (TI.has(sk(i, j))) return true; return false; };
         const stack = []; for (let x = Math.floor(xW / 32) * 32 + O; x < xE - 1; x += 32) for (let z = Math.floor(zN / 32) * 32 + O; z < zS; z += 32) stack.push([x, z, 32]);
-        const low = new Map(), lowV = (x, z) => { const key = Math.round(x * 65536) * 33554432 + Math.round(z * 65536); let id = low.get(key); if (id == null) { id = landV(x, LT, z); low.set(key, id); } return id; };
+        const low = new Map(), look = new Map(), lowV = (x, z) => { const key = Math.round(x * 65536) * 33554432 + Math.round(z * 65536); let id = low.get(key); if (id == null) { id = landV(x, LT, z); low.set(key, id); } return id; };
         const upV = (x, z, q) => { const key = (Math.round(x * 65536) * 33554432 + Math.round(z * 65536)) * 2 + (q.top ? 1 : 0); let id = low.get(key + 'u' + q.i); if (id == null) { const d = 0.03, gx = (env.hAt(q.i, x + d, z) - env.hAt(q.i, x - d, z)) / (2 * d), gz = (env.hAt(q.i, x, z + d) - env.hAt(q.i, x, z - d)) / (2 * d), l = Math.hypot(gx, 1, gz);
           id = v(x, q.top ? q.y - 0.012 : q.y, z, -gx / l, 1 / l, -gz / l, TOPF, 1, q.i); low.set(key + 'u' + q.i, id); } return id; };   // (a point of the built-up land, shared by its place's triangles: it rises with it, gl lift)
         while (stack.length) { cut0(); const [x, z, s] = stack.pop(), x1 = Math.min(x + s, xE - 1), c = nSeg(x, z, x1, z + s), fine = c > 0 && nearTop(x, z, s);
@@ -384,14 +395,14 @@
             if (roots.has(rk) && s < 32) { for (const o of pcs) nt += flat(o.p, LT, LAND, F, o.holes); if (F.length) LS.push({ x: x + s / 2, z: z + s / 2, s, f: F, c: F, root: rk }); yield; continue; }
             for (const o of pcs) nt += flat(o.p, LT, LAND, base, o.holes); yield; continue; }   // (a square the shore does not pass through: land or water; not a smaller piece of four points)
           if (!fine) { for (const o of pcs) nt += flat(o.p, LT, o.p.length <= 16 && Math.abs(area2(o.p)) < 0.06 ? ROCK : LAND, F, o.holes); yield; coarse(); LS.push({ x: x + s / 2, z: z + s / 2, s, f: F, c: Cq, root: rk }); yield; continue; }   // (a rock in the sea: rock)
-          low.clear(); let w = 0; const sq = sinkAt(x + s / 2, z + s / 2, 0);
+          low.clear(); look.clear(); let w = 0; const sq = sinkAt(x + s / 2, z + s / 2, 0);
           for (const o of cut(x, z, x1, z + s, false)) { let f; try { f = ears(o.p, o.holes); } catch (e) { continue; } const all = o.holes.length ? [].concat(o.p, ...o.holes) : o.p;
-            const at = (px, pz, gx, gz) => { const a = raised(px, pz); if (a && a.i >= 0) return a; if (shoreD2(px, pz) < 1e-4) for (let k = 0; k < 8; k++) { const c = raised(px + 0.03 * Math.cos(k * 0.785), pz + 0.03 * Math.sin(k * 0.785)); if (c && c.i >= 0 && !c.top) return c; } return a || raised(px + (gx - px) * 0.04, pz + (gz - pz) * 0.04) || LOWQ; };   // (a shore point read low, built-up land 4 m off: built up, alike in every triangle)
+            const at = (px, pz, gx, gz) => { const a = raised(px, pz); if (a && a.i >= 0) return a; const key = Math.round(px * 65536) * 33554432 + Math.round(pz * 65536); let u = look.get(key); if (u === undefined) { u = null; if (shoreD2(px, pz) < 1e-4) for (let k = 0; k < 8 && !u; k++) { const lx = px + 0.03 * Math.cos(k * 0.785), lz = pz + 0.03 * Math.sin(k * 0.785); if (Math.hypot(lx - SFC[0], lz - SFC[1]) > NEAR_R) { mark(lx, lz); continue; } const c = raised(lx, lz); if (c && c.i >= 0 && !c.top) u = c; } look.set(key, u); } return u || a || raised(px + (gx - px) * 0.04, pz + (gz - pz) * 0.04) || LOWQ; };   // (a shore point read low, built-up land 4 m off: built up, alike in every triangle; asked once a point)
             const put = (ax, az, bx, bz, cx, cz, d) => { if (Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) < 1e-9) return;
               const l1 = (bx - ax) ** 2 + (bz - az) ** 2, l2 = (cx - bx) ** 2 + (cz - bz) ** 2, l3 = (ax - cx) ** 2 + (az - cz) ** 2, m = Math.max(l1, l2, l3), gx = (ax + bx + cx) / 3, gz = (az + bz + cz) / 3;
               const P = [at(ax, az, gx, gz), at(bx, bz, gx, gz), at(cx, cz, gx, gz)];
               if (P[0].top && P[1].top && P[2].top) { if (m < 0.1 || d > 8) return; const g = raised(gx, gz); if (g && g.top) return; }   // (under a block: not drawn)
-              const ft = () => { const g = raised(gx, gz); return g && g.top && Math.hypot(gx - SFC[0], gz - SFC[1]) >= SINK_R; };   // (far off, its middle under a block: the block's ground or crest)
+              const ft = () => { if (Math.hypot(gx - SFC[0], gz - SFC[1]) < SINK_R) { mark(gx, gz); return false; } const g = raised(gx, gz); return g && g.top; };   // (far off, its middle under a block: the block's ground or crest)
               if (P[0].i < 0 && P[1].i < 0 && P[2].i < 0) { const g = raised(gx, gz); if (ft()) return; if (m < 0.03 || d > 8 || !g || g.i < 0) { if (!g || g.i < 0 || m < 0.03 || d > 8) { tri(F, lowV(ax, az), lowV(bx, bz), lowV(cx, cz)); nt++; return; } } }
               // (up: a point on built-up land; under a block beside low land it counts as low, the block's wall hides the step. A triangle with both,
               // finer, then cut at its edges' middles: the up part at the place's ground, the low part low, a retaining wall between: no ramp)
@@ -416,8 +427,8 @@
           const lv = r.lake ? r.lv : -0.03, bk = r.n <= 8 && Math.abs(area2(r.p)) < 0.06 ? ROCKD : BANK;   // (a rock in the sea)
           // (a point's vertices, shared by the segments meeting there: the bank's top and foot; on a beach (b) it starts at the sand's height, in wet
           // sand, a band of wet sand above it, darkest at the water)
-          const W = 0.11, pair = new Map(), yB = LT + FLAT.beach + 0.003, yM = LT + FLAT.soft + 0.002, at = (k, b) => { let q = pair.get(k * 3 + b); if (q) return q; const a = (k + r.n - 1) % r.n, c = (k + 1) % r.n; let dx = r.p[c * 2] - r.p[a * 2], dz = r.p[c * 2 + 1] - r.p[a * 2 + 1]; const l = Math.hypot(dx, dz) || 1, nx = sgn * dz / l, nz = -sgn * dx / l, x = r.p[k * 2], z = r.p[k * 2 + 1], y0 = b === 1 ? yB : b ? yM : LT, H = y0 - lv, il = 1 / Math.hypot(W, H), kk = b === 1 ? WET : b ? MUD : bk;
-            q = [v(x, y0, z, nx * H * il, 2 * W * il, nz * H * il, kk), v(x + nx * W, lv, z + nz * W, nx * H * il, 2 * W * il, nz * H * il, kk, 0, null, b ? 0.86 : 0.8), nx, nz]; if (b) q.push(v(x, y0, z, 0, 1, 0, kk), v(x - nx * (b === 1 ? 0.085 : 0.13), y0, z - nz * (b === 1 ? 0.085 : 0.13), 0, 1, 0, b === 1 ? SAND : MARSH)); pair.set(k * 3 + b, q); return q; };   // (a marsh's edge, b 2: pale mud at the water, into the marsh)
+          const W = 0.11, pair = new Map(), yB = LT + FLAT.beach + 0.003, yM = LT + FLAT.soft + 0.002, at = (k, b) => { let q = pair.get(k * 3 + b); if (q) return q; const a = (k + r.n - 1) % r.n, c = (k + 1) % r.n; let dx = r.p[c * 2] - r.p[a * 2], dz = r.p[c * 2 + 1] - r.p[a * 2 + 1]; const l = Math.hypot(dx, dz) || 1, nx = sgn * dz / l, nz = -sgn * dx / l, x = r.p[k * 2], z = r.p[k * 2 + 1], y0 = b === 1 ? yB : b ? yM : LT, H = y0 - lv, il = 1 / Math.hypot(W, H), kk = b === 1 ? WET : b ? MUD : bk, sb = SOFT && b === 1, ux = sb ? nx * 0.3 : nx * H * il, uy = sb ? 1 : 2 * W * il, uz = sb ? nz * 0.3 : nz * H * il, ks = sb ? SAND : kk;   // (c: a beach's bank dry sand down to the wet, lit as the beach: no dark face)
+            q = [v(x, y0, z, ux, uy, uz, ks), v(x + nx * W, lv, z + nz * W, ux, uy, uz, kk, 0, null, b ? 0.86 : 0.8), nx, nz]; if (b) q.push(v(x, y0, z, 0, 1, 0, ks), v(x - nx * (b === 1 ? 0.085 : 0.13), y0, z - nz * (b === 1 ? 0.085 : 0.13), 0, 1, 0, b === 1 ? SAND : MARSH)); pair.set(k * 3 + b, q); return q; };   // (a marsh's edge, b 2: pale mud at the water, into the marsh)
           let run = null; const endRun = () => { if (run && run.p.length >= 4 && !r.lake) washL.push(run); run = null; }, sl = [];
           for (let k = 0; k < r.n; k++) { if (!(k & 63)) yield; if (!(k & 1023)) { pair.clear(); cut0(); } if (isArt(r, k)) { endRun(); if (sl.length > 1) seaL.push(sl.splice(0)); else sl.length = 0; continue; } const j = (k + 1) % r.n, ax = r.p[k * 2], az = r.p[k * 2 + 1], bx = r.p[j * 2], bz = r.p[j * 2 + 1], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 1e-4) continue;
             if (!r.lake) { if (!sl.length) sl.push([ax, az]); sl.push([bx, bz]); }
@@ -427,7 +438,8 @@
             if (kd === 1) { const rock = nearList('cliff', mx, mz, 0.6), sm = (x, z) => rock ? [[0, 0], [0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]].reduce((a, d) => a + env.hAt(g.i, x + d[0], z + d[1]) / 5, 0) : env.hAt(g.i, x, z), ya = sm(ax, az), yb = sm(bx, bz); if (rock) crag(sinkAt(mx, mz, 0), ax, az, bx, bz, nx, nz, ya, yb, lv, 1, g.i); else sea(sinkAt(mx, mz, 0), ax, az, bx, bz, nx, nz, ya, yb, lv, COPE, 1, g.i);   // (its top rises with the place, its foot stays in water)
               if (!r.lake && !rock && l > 0.02) { r.lampD = (r.lampD || 0) + l; if (r.lampD > 0.6) { r.lampD = 0; lamp([mx - nx * 0.025, Math.max(ya, yb) + 0.035, mz - nz * 0.025, 0.9, g.i]); } } }
             else if (kd === 2) { const b = r.lake ? 0 : nearList('beach', mx - nx * 0.05, mz - nz * 0.05, 0.6) ? 1 : nearList('soft', mx - nx * 0.05, mz - nz * 0.05, 0.12) ? 2 : 0, s = sinkAt(mx, mz, b ? 0 : 1);
-              if (SOFT && !b && bk === BANK) { const ws = r.lake ? r.lv : 0, H = LT - ws; bank(s, ax, az, bx, bz, nx, nz, LT, LT, ws, Math.max(0.11, Math.min(0.36, H * 2.5, room(mx, mz, nx, nz, 0.9) * 0.4)), 0, null); }   
+              if (SOFT && !b && bk === BANK && !(r.lake && formal(r.lake)) && !thinW(mx - nx * 0.1, mz - nz * 0.1, 0.3)) {   // (a pier's strip keeps its short bank)
+                const ws = r.lake ? r.lv : 0, H = LT - ws; bank(s, ax, az, bx, bz, nx, nz, LT, LT, ws, Math.max(0.11, Math.min(0.36, H * 2.5, room(mx, mz, nx, nz, 0.9) * 0.4)), 0, null); }   
               else { const A = at(k, b), Bq = at(j, b); triN(s, A[0], A[1], Bq[0], A[2], A[3]); triN(s, Bq[0], A[1], Bq[1], A[2], A[3]); if (b) { tri(s, A[4], A[5], Bq[4]); tri(s, Bq[4], A[5], Bq[5]); } } }
             // the wash: a soft band along the low shore (1), a thin dark line at a quay's foot (-1); s says which way the water lies
             const wk = kd === 2 ? 1 : -1; if (!run || run.k !== wk) { endRun(); run = { k: wk, s: sgn, p: [ax, az] }; } run.p.push(bx, bz); }
@@ -447,12 +459,12 @@
           let ml = 1.2; for (let k = 0; k < n; k++) { if (!wetE[k]) continue; const j = (k + 1) % n, l = Math.hypot(p[j * 2] - p[k * 2], p[j * 2 + 1] - p[k * 2 + 1]); ml += l; if (ml > 2.5 && r.a === 0) { ml = 0; mouths.push([(p[k * 2] + p[j * 2]) / 2 - NX[k] * 0.12, (p[k * 2 + 1] + p[j * 2 + 1]) / 2 - NZ[k] * 0.12, Math.atan2(-NZ[k], -NX[k])]); } }
           for (let k = 0; k < n; k++) { if (!wetE[k]) continue; const A = at(k), B = at((k + 1) % n), sk2 = sinkAt(p[k * 2], p[k * 2 + 1], 0); tri(sk2, A[0], A[1], B[0]); tri(sk2, B[0], A[1], B[1]); triN(sk2, A[1], A[2], B[1], NX[k], NZ[k]); triN(sk2, B[1], A[2], B[2], NX[k], NZ[k]); if (!(k & 255)) yield; } }
         // its tidal creeks: winding, narrowing, branching, water between pale mud banks: from its mouths on open water in, and some within it
-        let seed = Math.round(b[0] * 977 + b[1] * 131) >>> 0; const fr = Math.min(5, (b[2] - b[0]) * (b[3] - b[1]) / ar), rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, ok = (x, z, h) => pip(r.p, x, z) && !inWater(x, z) && env.hoodAt(x, z) === h && (h < 0 || env.inTop(h, x, z));   // (on the low land, or the one block it starts on: a far town's outline holds its marsh)
+        let seed = Math.round(b[0] * 977 + b[1] * 131) >>> 0; const fr = Math.min(12, (b[2] - b[0]) * (b[3] - b[1]) / ar), rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, ok = (x, z, h) => pip(r.p, x, z) && !inWater(x, z) && env.hoodAt(x, z) === h && (h < 0 || env.inTop(h, x, z));   // (on the low land, or the one block it starts on: a far town's outline holds its marsh)
         const creek = (x, z, a, w, n, br) => { let pv = null; const h = env.hoodAt(x, z); for (let q = 0; q < n && w > 0.007; q++) { if (!ok(x, z, h)) break; const y = h < 0 ? LT + FLAT.soft + 0.002 : env.hAt(h, x, z) + EPS[MARSH] + 0.002, px = -Math.sin(a) * w, pz = Math.cos(a) * w, s = sinkAt(x, z, 0);
           const L = v(x + px, y, z + pz, 0, 1, 0, MUD, 0, null, 0.96), Cc = v(x, y, z, 0, 1, 0, CHAN), Rr = v(x - px, y, z - pz, 0, 1, 0, MUD, 0, null, 0.96); if (pv) { tri(s, pv[0], pv[1], L); tri(s, pv[1], Cc, L); tri(s, pv[1], pv[2], Cc); tri(s, pv[2], Rr, Cc); } pv = [L, Cc, Rr];
           if (br > 0 && (q === 4 || q === 10) && n - q > 5) creek(x, z, a + (rnd() < 0.5 ? 1 : -1) * (0.7 + 0.4 * rnd()), w * 0.68, Math.round((n - q) * 0.7), br - 1); a += (rnd() - 0.5) * 0.7; x += Math.cos(a) * 0.16; z += Math.sin(a) * 0.16; w *= 0.93; } };
         if (r.a === 0 && ar > 0.4) { for (let q = 0; q < Math.min(mouths.length, 400); q++) { const [x, z, a] = mouths[q]; creek(x, z, a, 0.08 + rnd() * 0.05, 18, 1); if (!(q & 7)) yield; }
-          for (let q = Math.min(800, Math.round(ar / 4.5)); q > 0; q--) { creek(b[0] + rnd() * (b[2] - b[0]), b[1] + rnd() * (b[3] - b[1]), rnd() * 6.283, 0.06 + rnd() * 0.05, 13, 1); if (!(q & 7)) yield; } }   // (within: one every 4.5 units², 9 hectares: several in sight at mid zoom)
+          for (let q = Math.round(Math.min(800, ar / 4.5) * fr), c = Math.max(Math.round(Math.min(800, ar / 4.5) / fr), Math.min(800, Math.round(ar / 15))); q > 0 && c > 0; q--) { const x = b[0] + rnd() * (b[2] - b[0]), z = b[1] + rnd() * (b[3] - b[1]), a = rnd() * 6.283, w = 0.06 + rnd() * 0.05; if (ok(x, z, env.hoodAt(x, z))) { c--; creek(x, z, a, w, 13, 1); } if (!(q & 7)) yield; } }   // (within: one every 4.5 units² of its box, 9 hectares, and at least one every 15 of its own: several in sight at mid zoom)
         // patches of greener pickleweed and paler dry grass on the marsh: ragged blobs wholly in it, a core fading to the marsh's colour at the rim
         // (no edge to see), none over another (a grid; a step of height each); drawn close in (fine)
         const PG = new Map(), pk = (x, z) => Math.floor(x / 2.2) * 65536 + Math.floor(z / 2.2);
@@ -576,6 +588,7 @@
     // the grid's cells where water is cut out of a block: key → { the land pieces (once asked), the places whose tops are cut there }
     const chan = new Map();
     const waterAt = (x, z) => inWater(x, z) || (reach(x, z) && !landAt(x, z));
+    const waterIn = (x0, z0) => { for (let i = Math.floor(x0 / FG); i <= Math.floor((x0 + G) / FG); i++) for (let j = Math.floor(z0 / FG); j <= Math.floor((z0 + G) / FG); j++) for (const r of files.water.get(sk(i, j)) || []) { const b = r.box; if (b[0] < x0 + G && b[2] > x0 && b[1] < z0 + G && b[3] > z0) return true; } return false; };   // (a lake's box meets a cell)
     // is the water at a point cut out of a block (js/map3d.js: the blocks' hairline rims over it go)
     C.sunk = (x, z) => SINK0 > 0 && chan.has(sk(ci(x), ci(z))) && waterAt(x, z);
     // (the water a block covers is cut out for good within about 20 km of the city, SINK_R; further off, where salt ponds and bays lie in a town's
@@ -613,6 +626,7 @@
         for (let cz = cz0; cz <= cz1; cz++) { const z0 = cz * G + O; let rows = null;
           for (let cx = cx0; cx <= cx1; cx++) { const key = sk(cx, cz), x0 = cx * G + O;
             if (!SI.has(key) && !(edge.has(key) && reach(x0 + G / 2, z0 + G / 2)) && !(reach(x0 + G / 2, z0 + G / 2) && !landAt(x0 + G / 2, z0 + G / 2)) && !inWater(x0 + G / 2, z0 + G / 2)) continue;
+            if (!SI.has(key) && x0 > xW + 1 && x0 + G < xE - 3 && z0 > zN && z0 + G < zS && landAt(x0 + G / 2, z0 + G / 2) && !waterIn(x0, z0)) continue;   // (land all through, no lake: no water to cut)
             if (!rows) { rows = []; for (let j = 0; j < NS; j++) { rows.push(crossings(z0 + (j + 0.5) * G / NS)); if (j % 5 === 4) yield; } }
             let hit = false; for (let j = 0; j < NS && !hit; j++) { const xs = rows[j], z = z0 + (j + 0.5) * G / NS; for (let q = 0; q < NS; q++) { const x = x0 + (q + 0.5) * G / NS; let c = false; for (const u of xs) { if (u > x) break; c = !c; } if (!c || !waterAt(x, z) || onDataDeck(x, z)) continue; if (inWater(x, z) || (shoreD2(x, z) >= W0 * W0 && !nearList('beach', x, z, 0.4))) { hit = true; break; } } }
             yield; if (hit) { let c = chan.get(key); if (!c) chan.set(key, c = { land: null, x0, z0, ps: new Set() }); c.ps.add(i); mine.push(key); } } }
@@ -672,7 +686,7 @@
             if (!r.lake && thinAt(mx - nx * 0.03, mz - nz * 0.03)) continue;   // (a dock the shoreline takes in: left to the water)
             const yf = r.lake ? r.lv : SINK === 2 ? chLv : -0.03, dr = li ? BEV * 0.6 : 0, ya = env.hAt(i, ax, az) - dr + 0.0015, yb = env.hAt(i, bx, bz) - dr + 0.0015, s = s0;
             const bw = lod && !r.lake && thinW(mx - nx * 0.05, mz - nz * 0.05, BW), rk = !r.lake && nearList('cliff', mx, mz, 0.6), bh = lod || (SOFT && r.lake) ? (() => { let d = 0.04; while (d < 0.6 && !waterAt(mx - nx * d, mz - nz * d)) d += 0.04; return d; })() : 0;
-            if (bw) crag(s, ax, az, bx, bz, nx, nz, 0.055, 0.055, yf, 0, null, 0.45, 0.085); else if (SOFT && !rk && (lod || r.lake)) { const ws = r.lake ? r.lv : 0, H = Math.max(ya, yb) - ws; bank(s, ax, az, bx, bz, nx, nz, ya, yb, ws, Math.max(lod ? Math.max(0.085, Math.min(0.05 + 0.45 * H, Math.max(0.085, bh * 0.35))) : 0.03, Math.min(0.42, H * 2.5, room(mx, mz, nx, nz, 1) * 0.4, bh * 0.5)), 1, i); }
+            if (bw) crag(s, ax, az, bx, bz, nx, nz, 0.055, 0.055, yf, 0, null, 0.45, 0.085); else if (SOFT && !rk && (lod || (r.lake && !formal(r.lake)))) { const ws = r.lake ? r.lv : 0, H = Math.max(ya, yb) - ws; bank(s, ax, az, bx, bz, nx, nz, ya, yb, ws, Math.max(lod ? Math.max(0.085, Math.min(0.05 + 0.45 * H, Math.max(0.085, bh * 0.35))) : 0.03, Math.min(0.42, H * 2.5, room(mx, mz, nx, nz, 1) * 0.4, bh * 0.5)), 1, i); }
             else if (!r.lake && (lod || rk)) crag(s, ax, az, bx, bz, nx, nz, ya, yb, yf, 1, null, lod ? 0.45 : 0, lod ? Math.max(0.085, bh * 0.35) : 0); else sea(s,   // (far off: a bank of rock, as a levee's)
               ax, az, bx, bz, nx, nz, ya, yb, yf, COPE, 1, i);
             if (!r.lake && L > 0.02 && !lod) { c.lampD = (c.lampD || 0) + L; if (c.lampD > 0.6) { c.lampD = 0; lamp([mx - nx * 0.025, Math.max(ya, yb) + 0.035, mz - nz * 0.025, 0.9, i]); } } }   // (a quay's lamp on a block rises with it)
@@ -716,7 +730,7 @@
       const rowsOfE = (g, yt, yf) => { const H = yt - yf;
         if (g === 1) return H > 0.62 ? [[BEV + 0.004, yf + 0.53, SAND, 0], [BEV + 0.014, yf + 0.5, SAND, 0], [BEV + SR * 0.42, yf + 0.2, SAND, 0], [BEV + SR, yf, WET, 0]] : [[-0.16, null, SAND, 1], [-0.04, yt, SAND, 1], [BEV + SR * 0.42, yf + H * 0.4, SAND, 0.4], [BEV + SR, yf, WET, 0]];
         const run = 0.05 + 0.1 * H; return [[-0.1, null, ROCK, 1], [-0.02, yt, ROCK, 1], [BEV + run * 0.22, yf + H * 0.7, ROCK, 0.6], [BEV + run * 0.6, yf + H * 0.32, ROCKD, 0.3], [BEV + run, yf, ROCKD, 0]]; };
-      let w2 = 0; C.step = 'places: edge';
+      let w2 = 0; C.step = 'places: edge'; const F3 = [];   // (the seawall faces laid on its wall: ends, out)
       for (const t of outer) { const p = t.p, n = p.length / 2, sg = area2(p) > 0 ? 1 : -1, tag = new Uint8Array(n), NX = new Float32Array(n), NZ = new Float32Array(n);
         if (!bay && !files.beach.size && !files.cliff.size) break;
         for (let k = 0; k < n; k++) { if (++w2 > 16) { w2 = 0; yield; } const a = (k + n - 1) % n, c = (k + 1) % n; let dx = p[c * 2] - p[a * 2], dz = p[c * 2 + 1] - p[a * 2 + 1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const nx = NX[k] = sg * dz, nz = NZ[k] = -sg * dx, x = p[k * 2], z = p[k * 2 + 1]; if (!nearShore.has(sk(ci(x), ci(z))) && !(bay && reach(x, z) && !landAt(x, z))) continue;   // (far from every shore, and on land: neither)
@@ -738,8 +752,15 @@
           const fd = g === 1 ? BEV + SR : BEV + 0.3, fx = x + nx * fd, fz = z + nz * fd, yf = (reach(fx, fz) ? landAt(fx, fz) : true) ? LT + 0.022 : -0.03, Rw = rowsOfE(g, yt, yf); if (g === 2) Rw[1] = [Rw[1][0], y0, Rw[1][2], Rw[1][3]]; const run = Rw[Rw.length - 1][0] + 0.04, sl = Math.hypot(run, yt - yf) || 1, ux = nx * (yt - yf) / sl, uy = run / sl, uz = nz * (yt - yf) / sl;
           r = Rw.map(([d, y, k2, lw], m) => { const j = g === 2 && m > 1 ? sn(x, z, m) : 0, j2 = j && sn(x, z, m + 4), qx = x + nx * d * (1 + 0.45 * j), qz = z + nz * d * (1 + 0.45 * j);   // (rock: each point pushed in or out, its facet turned, its shade its own)
             return y == null ? v(qx, env.hAt(i, qx, qz) + e, qz, 0, 1, 0, k2, 1) : v(qx, y + (m === 2 || m === 3 ? 0.07 * (yt - yf) * j2 : 0), qz, (m === 1 ? ux * 0.5 : ux) + 0.7 * j2 * nz, m === 1 ? 0.5 + uy * 0.5 : uy, (m === 1 ? uz * 0.5 : uz) - 0.7 * j2 * nx, k2, lw, null, 1 + 0.22 * j); }); made.set(q, r); return r; };
-        for (let k = 0; k < n; k++) { const c = (k + 1) % n; if (!tag[k] || tag[k] !== tag[c]) continue; if (tag[k] === 3) { const o = BEV + 0.004, ax = p[k * 2] + NX[k] * o, az = p[k * 2 + 1] + NZ[k] * o, bx = p[c * 2] + NX[c] * o, bz = p[c * 2 + 1] + NZ[c] * o, l = Math.hypot(bx - ax, bz - az); if (l > 1e-4) sea(sinkAt(ax, az), ax, az, bx, bz, sg * (bz - az) / l, -sg * (bx - ax) / l, env.hAt(i, p[k * 2], p[k * 2 + 1]) - BEV, env.hAt(i, p[c * 2], p[c * 2 + 1]) - BEV, -0.03, COPE, 1, i); continue; } const A = rowOf(k), B = rowOf(c), s = sinkAt(p[k * 2], p[k * 2 + 1]); for (let m = 0; m < A.length - 1; m++) { tri(s, A[m], A[m + 1], B[m]); tri(s, A[m + 1], B[m + 1], B[m]); } }
+        for (let k = 0; k < n; k++) { const c = (k + 1) % n; if (!tag[k] || tag[k] !== tag[c]) continue; if (tag[k] === 3) { const o = BEV + 0.004, ax = p[k * 2] + NX[k] * o, az = p[k * 2 + 1] + NZ[k] * o, bx = p[c * 2] + NX[c] * o, bz = p[c * 2 + 1] + NZ[c] * o, l = Math.hypot(bx - ax, bz - az); if (l > 1e-4) { sea(sinkAt(ax, az), ax, az, bx, bz, sg * (bz - az) / l, -sg * (bx - ax) / l, env.hAt(i, p[k * 2], p[k * 2 + 1]) - BEV, env.hAt(i, p[c * 2], p[c * 2 + 1]) - BEV, -0.03, COPE, 1, i); F3.push(ax, az, bx, bz, sg * (bz - az) / l, -sg * (bx - ax) / l); } continue; } const A = rowOf(k), B = rowOf(c), s = sinkAt(p[k * 2], p[k * 2 + 1]); for (let m = 0; m < A.length - 1; m++) { tri(s, A[m], A[m + 1], B[m]); tri(s, A[m + 1], B[m + 1], B[m]); } }
       }
+      // (where the block's own wall stands a hair in front of such a face, its outline holding a point the top's does not: that wall's triangles
+      // out, the face shows)
+      if (F3.length && !lod) for (const [name, M] of meshes) { const rg = M.range(i); if (!rg) continue; const I = M.idx, Pq = M.pos, Kd = M.kind, Nr = M.nor, mset = new Set(mine);
+        for (let t = rg[0]; t + 2 < rg[1]; t += 3) { if (!(t % 6000)) yield; const V3 = [I[t], I[t + 1], I[t + 2]]; if (V3[0] === V3[1] || V3.some(k => Kd[k] < 2)) continue;
+          if (V3.some(k => mset.has(sk(ci(Pq[k * 3]), ci(Pq[k * 3 + 2]))))) continue;   // (cut with the water already)
+          const near = k => { const x = Pq[k * 3], z = Pq[k * 3 + 2]; for (let q = 0; q < F3.length; q += 6) { const ox = F3[q + 4], oz = F3[q + 5], o = (x - F3[q]) * ox + (z - F3[q + 1]) * oz; if (o > -0.0005 && o < 0.012 && Nr[k * 3] * ox + Nr[k * 3 + 2] * oz > 0.5 && segD2(x, z, F3[q], F3[q + 1], F3[q + 2], F3[q + 3]) < 1.44e-4) return true; } return false; };
+          if (V3.every(near)) rem[name].push(t); } }
     }
     return C;
   }
@@ -778,7 +799,7 @@
     const tints = new Map(); let painted = false, P0 = null, key = -2, staged = 0, wasBay = true, used = 0;   // (used: the indices drawn by square at the last view, against CAP; tints: each place's colours as last painted, paintTile)
     const setCol = (k, c, a, s = vs[k]) => { const q = alpha ? 65535 : 1; col[k * cn] = Math.min(q, c[0] * s * q); col[k * cn + 1] = Math.min(q, c[1] * s * q); col[k * cn + 2] = Math.min(q, c[2] * s * q); if (alpha) col[k * 4 + 3] = a; };
     const tintOne = (p, t) => { const l = byP && byP.get(p); if (!l || !t) return false; const [top, bev, wall, al] = t, mx = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
-      for (let q = 0; q < l.length; q++) { const k = l[q], kd = kind[k]; if (kd === TOPF) setCol(k, top, al); else if (kd === QUAY) setCol(k, mx(wall, P0[QUAY], 0.93), 0); else if (kd === COPE) setCol(k, bev, 0); else if (kd === WALLP) setCol(k, wall, 0); else if (kd === LANDP) setCol(k, mx(P0[0], top, vs[k]), 65535, 1); else if (kd === BANKP) setCol(k, top, 0); else if (kd === BANKL) setCol(k, mx(P0[0], top, vs[k]), 0, 0.86); } return true; };   // (a seawall: grey stone, a touch towards the place's wall; low land towards its ground)
+      for (let q = 0; q < l.length; q++) { const k = l[q], kd = kind[k]; if (kd === TOPF) setCol(k, top, al); else if (kd === QUAY) setCol(k, mx(wall, P0[QUAY], 0.93), 0); else if (kd === COPE) setCol(k, bev, 0); else if (kd === WALLP) setCol(k, wall, 0); else if (kd === LANDP) setCol(k, mx(P0[0], top, vs[k]), 65535, 1); else if (kd === BANKP) setCol(k, top, al); else if (kd === BANKL) setCol(k, mx(P0[0], top, vs[k]), 65535, 0.86); } return true; };   // (a seawall: grey stone, a touch towards the place's wall; low land towards its ground; a bank green in a park as its ground)
     const lakeR = () => lakes.geometry.setDrawRange(wasBay ? 0 : nBay, wasBay ? nBay + nS : LI.length - nBay);
     const same = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
     const segOf = (Ls, p) => { const o = []; for (const l of Ls) if (l.o[p + 1] > l.o[p]) o.push(l); return o; };
@@ -798,7 +819,7 @@
       get used() { return used; }, CAP,
       bytes: P.byteLength + N.byteLength + col.byteLength + PT.reduce((a, T) => a + T.I.byteLength, 0) + LP.byteLength * 2 + L.idx.byteLength,
       // the colours: pal[kind] = [r, g, b] (linear); the parks' green only on the land; a place's kinds as tint() last set them
-      paint(pal, a = 0, b = n) { painted = true; P0 = pal; for (let k = a; k < Math.min(b, n); k++) { const kd = kind[k]; if (kd === LANDP) setCol(k, pal[0], 65535, 1); else if (kd === BANKL) setCol(k, pal[0], 0, 0.86); else setCol(k, pal[kd] || pal[0], kd === LAND ? 65535 : 0); } if (b < n) return false; for (const [p, t] of tints) tintOne(p, t); for (const T of PT) full(T.ca); return true; },   // (a, b: a run of the vertices, painted in slices; at the last: the places' own and the upload)
+      paint(pal, a = 0, b = n) { painted = true; P0 = pal; for (let k = a; k < Math.min(b, n); k++) { const kd = kind[k]; if (kd === LANDP) setCol(k, pal[0], 65535, 1); else if (kd === BANKL) setCol(k, pal[0], 65535, 0.86); else setCol(k, pal[kd] || pal[0], kd === LAND || kd === BANKD ? 65535 : 0); } if (b < n) return false; for (const [p, t] of tints) tintOne(p, t); for (const T of PT) full(T.ca); return true; },   // (a, b: a run of the vertices, painted in slices; at the last: the places' own and the upload)
       // place p's colours as its block is painted (its top, rounded edge, wall; its top's alpha, 16-bit): what is drawn in them (unchanged: nothing sent)
       tint(p, top, bev, wall, al) { if (!byP || !byP.has(p)) return false; const o = tints.get(p); if (o && o[3] === al && same(o[0], top) && same(o[1], bev) && same(o[2], wall)) return true; const t = [top.slice(), bev.slice(), wall.slice(), al]; tints.set(p, t); if (!painted) return false; tintOne(p, t);
         const sp = spans.get(p); for (let q = 0; q < sp.length; q += 3) range(PT[sp[q]].ca, sp[q + 1] * cn, (sp[q + 2] - sp[q + 1] + 1) * cn); return true; },
@@ -842,5 +863,5 @@
   }
 
   const gl = (...a) => { const g = glJob(...a); let r; while (!(r = g.next()).done); return r.value; };
-  M3D.coast = { make, gl, glJob, carve, cutOut, PAL, WATER, SHOAL };
+  M3D.coast = { make, gl, glJob, carve, cutOut, PAL, WATER, SHOAL, LAKEF };
 })();

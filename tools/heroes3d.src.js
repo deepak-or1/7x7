@@ -19,15 +19,17 @@
   const M3D = window.M3D = window.M3D || {}, Geom = window.Geom; if (!Geom || !Geom.UNIT_M) return;
   const ON = !/[?&]m3d-heroes=off(?:&|$)/.test(location.search), K = 1 / Geom.UNIT_M, UP = [0, 1, 0];
   // the materials: [red, green, blue as shares of the look's pale (1: as pale as the palest tower; the hour's light and the night
-  // colour them as they do the others), the kind of wall the look draws: 0 punched windows, 1 vertical ribs, 2 bands, 3 a glass face]
+  // colour them as they do the others), the kind of wall the look draws: 0 punched windows, 1 vertical ribs, 2 bands, 3 a glass face, 4 a waffle (a deep
+  // square window to each bay of each storey: walls of it give along the wall in bays, as spear below does)]
   const MAT = {
     rf: [0.6, 0.62, 0.65, 0], wh: [1.12, 1.12, 1.1, 0], gb: [0.4, 0.62, 0.92, 3], gd: [0.13, 0.24, 0.42, 3], gs: [0.66, 0.86, 1.04, 3], gg: [0.42, 0.76, 0.8, 2], gl: [0.44, 0.78, 0.86, 3],
     gz: [0.22, 0.16, 0.12, 3], gv: [0.76, 0.88, 0.84, 1], cc: [1.05, 1.04, 1.0, 1], cb: [1.03, 1.0, 0.93, 2], cp: [0.98, 0.94, 0.86, 0], pk: [1.02, 0.82, 0.73, 0], gr: [0.84, 0.84, 0.82, 0],
     tc: [1.04, 0.86, 0.58, 1], sp: [0.88, 0.7, 0.46, 1], pb: [0.98, 0.96, 0.9, 1], mk: [0.92, 0.92, 0.9, 1], dk: [0.36, 0.34, 0.33, 1], gy: [0.64, 0.64, 0.65, 1], bk: [0.62, 0.27, 0.19, 0], tn: [0.86, 0.64, 0.42, 0],
-    st: [0.86, 0.82, 0.7, 0], gn: [0.3, 0.6, 0.24, 0], cu: [0.36, 0.7, 0.56, 0], mm: [1.04, 0.84, 0.72, 2], mg: [0.3, 0.5, 0.72, 3], rs: [0.78, 0.48, 0.42, 2], fx: [0.42, 0.4, 0.38, 2],
+    st: [0.86, 0.82, 0.7, 0], gn: [0.3, 0.6, 0.24, 0], cu: [0.36, 0.7, 0.56, 0], mm: [1.04, 0.84, 0.72, 2], mg: [0.3, 0.5, 0.72, 3], rs: [0.6, 0.3, 0.22, 4], fx: [0.42, 0.4, 0.38, 2],
     sv: [0.8, 0.86, 0.92, 2], ad: [1.04, 0.94, 0.72, 1], rg: [0.7, 0.4, 0.34, 0], gp: [0.62, 0.86, 0.74, 3], tg: [0.16, 0.42, 0.18, 0], bz: [0.42, 0.34, 0.27, 0] };
   const MI = {}, PAL = []; Object.keys(MAT).forEach((k, i) => { MI[k] = i; PAL.push(MAT[k][0], MAT[k][1], MAT[k][2], MAT[k][3]); });
   const NM = PAL.length / 4, U = { value: new Float32Array(PAL) };
+  const ST = 4.72, BAY = 2.95;   // the waffle's storey, in metres (the look's shader reads its walls by it: js/map3d/real.js WV), and 201 Spear's bay
   // tone(s, v): the table's colours with more colour about their own grey (s) and more light (v), as js/map3d.js gives the night its richer colour; tone(1, 1): as above
   function tone(s, v) { const a = U.value; for (let i = 0; i < NM; i++) { const r = PAL[i * 4], g = PAL[i * 4 + 1], bl = PAL[i * 4 + 2], y = r * 0.3 + g * 0.59 + bl * 0.11; a[i * 4] = Math.max(0, (y + (r - y) * s) * v); a[i * 4 + 1] = Math.max(0, (y + (g - y) * s) * v); a[i * 4 + 2] = Math.max(0, (y + (bl - y) * s) * v); } }
 
@@ -136,6 +138,38 @@
         for (let i = 0; i < 4; i++) for (let j = 0; j < w; j++) { const p = [a[0] + (d[0] - a[0]) * j / w, a[1] + (d[1] - a[1]) * j / w], q = [a[0] + (d[0] - a[0]) * (j + 1) / w, a[1] + (d[1] - a[1]) * (j + 1) / w]; B.beam(P(p, H * i / 4), P(q, H * (i + 1) / 4), 1.6, nr, 'bz'); B.beam(P(q, H * i / 4), P(p, H * (i + 1) / 4), 1.6, nr, 'bz'); } } },
     // a tower under a pointed roof (Hills Plaza)
     pyr(B, r, H, o) { B.skin({ m: o.m }); B.wall(r, H, H + o.up, o.r, { s: 0.03, kind: 2 }); },
+    // 201 Spear: red-brown stone in a waffle of deep square windows (rs). The outline's four corners a grid of bays about BAY square, each corner
+    // cut in a bay at a time (N steps); the bays across the middle of each face at the full height, a bay within P bays of a corner both ways a
+    // storey (ST) lower for each bay it is in by the lesser, so the top steps down to every corner from the middle of each face and is flat over
+    // the middle; the walls where a bay stands over its neighbour (or the street), and the roofs, bays of one height together. o.wing: the low
+    // wing at its foot, the waffle round the outline as it is and a planted roof
+    spear(B, r, H, o) { const sc = B.Y(1) - B.Y(0), hh = H * sc;
+      if (o && o.wing) { let u = 0; const n = r.length;
+        for (let k = 0; k < n; k++) { const a = r[k], c = r[(k + 1) % n], l = Math.hypot(c[0] - a[0], c[1] - a[1]) / K / BAY; if (l < 1e-4) continue;
+          B.face([[a[0], B.Y(B.bot), a[1]], [c[0], B.Y(B.bot), c[1]], [c[0], B.Y(H), c[1]], [a[0], B.Y(H), a[1]]], [c[1] - a[1], 0, a[0] - c[0]], 'rs', 1, hh, [u, u + l, u + l, u]); u += l; }
+        B.lid(r, H, 'gn'); const C = cen(r);
+        for (let k = 0; k < n; k++) { const p = [C[0] + (r[k][0] - C[0]) * 0.55, C[1] + (r[k][1] - C[1]) * 0.55]; if (Geom.pip(r, p[0], p[1])) B.wall(B.ngon(p, 1.8, 5, k), H, H + 2.6, 'tg', { s: 0.15, kind: 2 }); }
+        return; }
+      if (r.length !== 4) throw new Error('201 Spear: an outline of ' + r.length + ' corners');
+      const N = 6, P = 6, len = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]) / K, nx = Math.max(2 * N + 1, Math.round(len(r[0], r[1]) / BAY)), ny = Math.max(2 * N + 1, Math.round(len(r[0], r[3]) / BAY));
+      // a point of the grid (s bays along the first side, t along the last), and the height of bay (a, c): -1 where it is cut away or off the grid
+      const at = (s, t) => { const u = s / nx, v = t / ny, w = [(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v]; return [w[0] * r[0][0] + w[1] * r[1][0] + w[2] * r[2][0] + w[3] * r[3][0], w[0] * r[0][1] + w[1] * r[1][1] + w[2] * r[2][1] + w[3] * r[3][1]]; };
+      const hb = (a, c) => { if (a < 0 || c < 0 || a >= nx || c >= ny) return -1; const ca = Math.min(a, nx - 1 - a), cb = Math.min(c, ny - 1 - c); return ca + cb < N ? -1 : H - ST * Math.min(Math.max(0, P - ca), Math.max(0, P - cb)); };
+      // the walls: along each line of the grid, the runs of bays that stand over the same neighbour's height by the same, in one face each (u: the bays)
+      const wl = (p0, p1, out, m0, m1, u0, u1) => B.face([[p0[0], B.Y(m0), p0[1]], [p1[0], B.Y(m0), p1[1]], [p1[0], B.Y(m1), p1[1]], [p0[0], B.Y(m1), p0[1]]], [out[0], 0, out[1]], 'rs', 1, hh, [u0, u1, u1, u0]);
+      for (const [da, dc] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { const along = dc !== 0, nl = along ? ny : nx, nr = along ? nx : ny;
+        for (let i = 0; i < nl; i++) { let j0 = -1, key = '';
+          for (let j = 0; j <= nr; j++) { const a = along ? j : i, c = along ? i : j, h = j < nr ? hb(a, c) : -1, nh = j < nr ? hb(a + da, c + dc) : -1, lo = nh < 0 ? B.bot : nh, k = h >= 0 && h > lo + 1e-6 ? h + ',' + lo : '';
+            if (k !== key) { if (key) { const [h1, l1] = key.split(',').map(Number), e = along ? i + (dc > 0 ? 1 : 0) : i + (da > 0 ? 1 : 0), p0 = along ? at(j0, e) : at(e, j0), p1 = along ? at(j, e) : at(e, j), m = at(along ? (j0 + j) / 2 : e - da * 0.5, along ? e - dc * 0.5 : (j0 + j) / 2);
+                wl(p0, p1, [(p0[0] + p1[0]) / 2 - m[0], (p0[1] + p1[1]) / 2 - m[1]], l1, h1, j0, j); }
+              key = k; j0 = j; } } } }
+      // the roofs: bays of one height in rectangles, each grown along the first side and then the last as far as the bays allow
+      const done = new Uint8Array(nx * ny);
+      for (let c = 0; c < ny; c++) for (let a = 0; a < nx; a++) { const h = hb(a, c); if (h < 0 || done[c * nx + a]) continue; let a1 = a + 1, c1 = c + 1;
+        while (a1 < nx && !done[c * nx + a1] && hb(a1, c) === h) a1++;
+        for (let ok = true; ok && c1 < ny; ) { for (let q = a; q < a1; q++) if (done[c1 * nx + q] || hb(q, c1) !== h) { ok = false; break; } if (ok) c1++; }
+        for (let cc = c; cc < c1; cc++) for (let q = a; q < a1; q++) done[cc * nx + q] = 1;
+        const y = B.Y(h), p = [at(a, c), at(a1, c), at(a1, c1), at(a, c1)]; B.face(p.map(q => [q[0], y, q[1]]), UP, 'rs', 0, hh, [9, 9, 9, 9]); } },
     // the banking hall at the foot of One Sansome: stone walls and the glass roof put over it
     hall(B, r, H) { B.ext(r, B.bot, H, 'st'); const q = inset(r, 3 * K); B.wall(q, H, H + 5, 'gs', { s: 0.45, kind: 2 }); B.lid(scl(q, 0.45), H + 5, 'gs', { plain: 1 }); },
   };
@@ -172,7 +206,7 @@
     ['100 First Plaza', K(6019), { m: 'sv', st: [[0.74, 2.5], [0.83, 5.5], [0.91, 9]] }],
     ['333 Bush', K(6190), { m: 'gr', st: [[0.9, 2], [0.96, 4]] }],
     ['45 Fremont', K(5887), { m: 'gz', st: [[0.97, 3]] }],
-    ['201 Spear', K(6374), { m: 'rs', c: 5, st: [[0.86, 2.5], [0.93, 5.5]] }],
+    ['201 Spear', K(6374), ['spear'], [[KS(6449, 6450), ['spear', { wing: 1 }]]]],
     // lower, or not asked for by name
     ['Salesforce Transit Center', K(6805), ['deck']],
     ['One Maritime Plaza', K(5817), ['xbrace'], [[K(5818), 0]]],

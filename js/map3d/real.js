@@ -264,6 +264,8 @@ vec3 transformed = step(0.02, fg) * vec3(position.x, aB.x + (position.y - aB.x) 
     // the looks. K: how strongly the windows are drawn; G: how far a glass face goes to the glass colour; R: how dark the line
     // inside a roof's coping; c keeps the plain walls' faint floors and takes the roofs only
     const LK = { a: { K: 1, G: 0.5, R: 0.13 }, b: { K: 1.7, G: 0.8, R: 0.2 }, c: { K: 0, G: 0, R: 0.13 } }[look] || {}, fl = v => v.toFixed(3);
+    // the waffle (kind 4, a named building's own: js/map3d/heroes.js, whose walls give along the wall in bays): a storey of 4.72 m (heroes.js ST), in heights at 2.5
+    const WV = (2.5 * 4.72 * K).toFixed(5);
     const styled = s => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nuniform vec3 uPale; uniform float uRoofK; uniform float uWallK; uniform vec3 uGlass;\nvarying vec4 vFab; varying vec4 vWin;')
         .replace('#include <begin_vertex>', POS + `
@@ -285,7 +287,11 @@ diffuseColor.rgb = vFab.rgb;
   if (m3dKd < 0.5) { // a roof: the coping round its edge, a line of shade inside it, the top itself a little inset
     float d = vWin.x, e = fwidth(d) + 0.00001, see = 1.0 - clamp(e / 0.011 - 0.5, 0.0, 1.0), cop = 1.0 - smoothstep(0.011 - e, 0.011 + e, d), ln = (1.0 - cop) * (1.0 - smoothstep(0.019 - e, 0.019 + e, d));
     diffuseColor.rgb *= 1.0 + see * (0.06 * cop - ${fl(LK.R)} * ln - 0.035 * (1.0 - cop) * (1.0 - ln));
-  } else if (m3dKd < 1.5) { // a wall: the street's band, the cornice, and between them the windows of its kind
+  }${LK.K > 0 ? ` else if (m3dKd < 1.5 && st > 3.5) { // a waffle: in each bay of each storey a square of blue-grey glass set deep in a thick frame of stone, the frame's shadow over its top; no band, no cornice
+    vec2 wc = vec2(vWin.x, y / ${WV}), fw = vec2(fwidth(wc.x), fwidth(wc.y)), wf = fract(wc); float wv = step(0.01, y) * (1.0 - clamp(max(fw.x, fw.y) * 1.7 - 0.9, 0.0, 1.0));
+    if (wv > 0.0) { float gx = m3dBox(wf.x, 0.15, 0.85, fw.x), gw = gx * m3dBox(wf.y, 0.2, 0.8, fw.y), sh = gx * m3dBox(wf.y, 0.58, 0.8, fw.y);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.19, 0.28), 0.85 * gw * wv) * (1.0 - 0.35 * sh * wv); }
+  }` : ''} else if (m3dKd < 1.5) { // a wall: the street's band, the cornice, and between them the windows of its kind
     float big = step(0.2, hh), base = big * (1.0 - smoothstep(0.062 - fy, 0.062 + fy, y)), belt = big * (1.0 - base) * (1.0 - smoothstep(0.072 - fy, 0.072 + fy, y)), crown = smoothstep(hh - 0.022 - fy, hh - 0.022 + fy, y), mid = (1.0 - base) * (1.0 - belt) * (1.0 - crown);
     float seeY = 1.0 - clamp(fy / 0.012 - 0.6, 0.0, 1.0);
     diffuseColor.rgb *= 1.0 + seeY * (0.05 * belt - 0.1 * base + (st > 2.5 ? -0.06 : 0.045) * crown * step(0.12, hh));
@@ -301,9 +307,10 @@ ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2
   } }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = ${LK.K > 0 ? 'm3dSt' : '0.0'}, hh = m3dHh, y = vWin.y, cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075;
-  vec2 wc = vec2(vWin.x / cw, y / 0.058), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi; float thr = 0.6 - 0.12 * m3dTall; vec3 wcol = uWin;
-  // each kind lit in its own way: single windows; slim strips three floors high; runs of three bays along a floor; a glass face, a little more of it lit, cooler
-  if (st > 2.5) { lo = vec2(0.14, 0.28); hi = vec2(0.86, 0.74); hk = vec2(floor(wi.x / 2.0), wi.y); thr -= 0.04; wcol = uWin * vec3(0.8, 0.94, 1.16); }
+  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WV}) : vec2(vWin.x / cw, y / 0.058), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi; float thr = 0.6 - 0.12 * m3dTall; vec3 wcol = uWin;
+  // each kind lit in its own way: single windows; slim strips three floors high; runs of three bays along a floor; a glass face, a little more of it lit, cooler; the waffle's squares, one by one
+  if (st > 3.5) { lo = vec2(0.2, 0.25); hi = vec2(0.8, 0.75); thr += 0.12; }
+  else if (st > 2.5) { lo = vec2(0.14, 0.28); hi = vec2(0.86, 0.74); hk = vec2(floor(wi.x / 2.0), wi.y); thr -= 0.04; wcol = uWin * vec3(0.8, 0.94, 1.16); }
   else if (st > 1.5) { lo = vec2(0.1, 0.36); hi = vec2(0.9, 0.7); hk = vec2(floor(wi.x / 3.0), wi.y); thr += 0.1; }
   else if (st > 0.5) { lo = vec2(0.34, 0.1); hi = vec2(0.66, 0.9); hk = vec2(wi.x, floor(wi.y / 3.0)); thr += 0.08; }
   float mid = step(0.2, hh) > 0.5 ? step(0.074, y) * step(y, hh - 0.022) : 1.0;

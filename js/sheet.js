@@ -25,9 +25,13 @@
       el.classList.toggle('lifting', !animate);
       root.style.setProperty('--sheet-y', y.toFixed(1) + 'px'); root.style.setProperty('--sheet-vis', v.toFixed(1) + 'px');
     }
+    // how long a settle takes (--sheet-t, css/app.css: the sheet, the toast, the "+" and the form's Save bar ride on it): by the distance
+    // travelled, a little quicker after a flick. Unset it is the old .42s
+    const settleMs = (px, flick) => Math.round(clamp(220 + .45 * px, 260, 460) * (flick ? .8 : 1));
     function set(d, o = {}) {
       if (!isPhone()) { detent = d; el.classList.add('full'); root.classList.remove('sheet-full'); root.style.setProperty('--sheet-vis', '0px'); root.style.setProperty('--sheet-y', '0px'); el.style.height = ''; if (opt.onChange) opt.onChange(detent, 0, o); return; }
       const h = heights(); fullPx = h.full; el.style.height = fullPx + 'px';
+      if (!o.instant) root.style.setProperty('--sheet-t', settleMs(Math.abs(h[d] - vis), o.flick) + 'ms');
       detent = d; apply(h[d], !o.instant);
       el.classList.toggle('full', d === 'full'); root.classList.toggle('sheet-full', d === 'full');
       if (d !== 'full') panel.scrollTop = 0;
@@ -37,7 +41,7 @@
       const h = heights(), order = ['peek', 'half', 'full'], proj = y + v * 180;
       let best = order[0], bd = 1e9; for (const d of order) { const dd = Math.abs(h[d] - proj); if (dd < bd) { bd = dd; best = d; } }
       if (Math.abs(v) > 0.9) { const cur = order.indexOf(detent); best = order[clamp(cur + (v > 0 ? 1 : -1), 0, 2)]; }
-      set(best);
+      set(best, { flick: Math.abs(v) > 0.9 });
     }
     // handle + header: pointer events
     function startDrag(y) { dragging = { y0: y, y: y, v0: vis, t: performance.now(), v: 0, moved: 0, from: detent }; }
@@ -50,7 +54,8 @@
       const v = performance.now() - d.t > 80 ? 0 : d.v, down = d.v0 - vis;
       if (down > 0 && opt.canDismiss && opt.canDismiss()) {
         const far = down > 80 || (v < -0.6 && down > 24);
-        if (d.from === 'full') set(far ? 'half' : 'full'); else if (far && d.from === 'half') opt.onDismiss(); else set(d.from); // from the peek: nothing to close, it springs back
+        const fo = { flick: Math.abs(v) > 0.9 };
+        if (d.from === 'full') set(far ? 'half' : 'full', fo); else if (far && d.from === 'half') opt.onDismiss(); else set(d.from, fo); // from the peek: nothing to close, it springs back
         return;
       }
       settle(vis, v);

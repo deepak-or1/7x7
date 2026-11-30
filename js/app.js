@@ -180,8 +180,11 @@
   // came from, and only when that screen is this app's (a deep link or a reload has nothing of ours behind it: one level up instead)
   const SESSION = Math.random().toString(36).slice(2), hDepth = () => history.state && history.state.s === SESSION ? history.state.n | 0 : 0;
   let goFly = false; // inside go(), before its camera fly: a street map mounts once the fly has landed
+  // the way a screen change moves in (js/motion.js): deeper (a level down, a view opened, the quiz) rises from below; back or up (a level
+  // up, a view closed, the quiz left) comes down from above; across (another place at the same level, another map) a small rise
+  const motionDir = (p, n, pv, o, quiz) => { const nv = o.view || null; if (o.keepQuiz) return 'down'; if (quiz) return 'up'; if (nv !== pv) return !pv || nv === 'recap' ? 'down' : !nv || pv === 'recap' ? 'up' : 'same'; if (hashOf(n) === hashOf(p)) return null; if (areaKey(n.region) !== areaKey(p.region)) return 'same'; const a = level(p), b = level(n); return b > a ? 'down' : b < a ? 'up' : 'same'; };
   function go(l, opts = {}) {
-    const next = normalize(l), prev = state.loc;
+    const next = normalize(l), prev = state.loc, mdir = window.Motion ? motionDir(prev, next, state.view, opts, !!state.quiz) : null;
     if (state.quiz && !opts.keepQuiz) endQuiz(true);
     if (state.placing && !opts.keepPlacing) stopPlacing();
     if (state.pending && opts.view !== 'log') { state.pending = null; map.redraw(); } // off the log form: its picked place's dot goes too
@@ -190,6 +193,7 @@
     if (opts.push !== false) { try { const url = location.pathname + location.search + hashOf(next), n = hDepth(); if (opts.replace || level(next) === level(prev) && next.hood === prev.hood && next.sub === prev.sub) history.replaceState({ loc: next, s: SESSION, n }, '', url); else history.pushState({ loc: next, s: SESSION, n: n + 1 }, '', url); } catch (e) {} }
     map.setState({ region: next.region, sel: next.hood ? IDX[next.hood] : -1, selSub: next.sub ? subIndex(next.hood, next.sub) : -1 });
     if (state.lens === 'done' || state.quiz) recolor(false);
+    if (mdir) Motion.arm(mdir); // render() plays it once painted
     goFly = opts.fly !== false; render(); goFly = false;
     // settle the sheet first so the camera frames the place in the space that is left
     if (isPhone()) { const lv = level(next); if (opts.sheet) sheet.set(opts.sheet, { quiet: true }); else if (lv >= 2) { if (!opts.fromMap || sheet.detent === 'peek') sheet.set('half', { quiet: true }); } else if (opts.fromMap || lv < level(prev)) sheet.set('peek', { quiet: true }); } // up to a region or the whole map: back to map-first
@@ -347,7 +351,7 @@
   $('zoom-in').addEventListener('click', () => map.zoom(1 / 1.6)); $('zoom-out').addEventListener('click', () => map.zoom(1.6));
   document.addEventListener('keydown', e => { if (dialogOpen()) return; if (e.key === 'Escape' && areasOpen()) { openAreas(false, true); return; } if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { if (state.view || level(state.loc) > 0) up(); } else if (e.key === '+' || e.key === '=') map.zoom(1 / 1.6); else if (e.key === '-') map.zoom(1.6); });
   const q = $('q');
-  q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); render(); } }); // (results in the panel: the "+" goes, as in render)
+  q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); if (shownSearch && window.Motion) Motion.arm('up'); render(); } }); // (results in the panel: the "+" goes, as in render)
   // Enter: the first result, as before; with none, the explicit place search (js/places.js: Nominatim when Photon is down), as the
   // log form does. A "More places" row only when nothing local matched
   q.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const first = panel.querySelector('[data-first]') || panel.querySelector('[data-more]'); if (first) first.click(); else if (searchCtx && searchCtx.term.length >= 2 && !searchCtx.only && !searchCtx.link) { askMore(searchCtx, true); fillMore(); } });
@@ -404,13 +408,13 @@
   // the "+" on the map: the add-a-spot form with no place chosen (where you stand, a search or a pin)
   $('addfab').addEventListener('click', () => startLog({}));
   function render() {
-    reflag(); renderLegend(); renderAreas(); $('settings-btn').setAttribute('aria-pressed', String(state.view === 'settings'));
+    let fresh = true; reflag(); renderLegend(); renderAreas(); $('settings-btn').setAttribute('aria-pressed', String(state.view === 'settings'));
     // the "+" shows on a map's first screen only (a place has its own Add a spot), never in search, the quiz or the form, and only when the log can be written
     const l0 = state.loc; $('addfab').hidden = !(state.canWrite && !state.query && !state.quiz && !state.view && !state.placing && !l0.hood && !l0.spot && (l0.region === 'all' || AWAY.includes(l0.region)));
-    if (state.query) renderSearch();
-    else if (state.quiz) renderQuiz();
+    if (state.query) { renderSearch(); fresh = false; } // (the results screen's own entrance is searchIn's: a navigation behind it replays nothing)
+    else if (state.quiz) { shownSearch = false; renderQuiz(); }
     else {
-      const l = state.loc, v = state.view; let fresh = true;
+      const l = state.loc, v = state.view; shownSearch = false;
       if (!l.spot) stamped = null; // back on this spot later, the stamp lands again
       if (v === 'log') renderLogForm(); else if (v === 'spots') renderSpots(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
       if (fresh !== false) { wire(panel); if (window.Photos) Photos.mount(panel); } // fresh false: the panel was left as it was, listeners and all
@@ -419,6 +423,7 @@
     streetOff(); fitHead();
     // the peek is the header's height: when that changes (the first screen's one-row header, a two-line title) the peek follows
     const hh = head.offsetHeight; if (hh !== headH) { headH = hh; if (isPhone() && sheet.detent === 'peek') sheet.set('peek', { quiet: true }); }
+    if (window.Motion) Motion.take(fresh); // a navigation's entrance (armed by go()), never a refresh's
   }
   function wire(root) {
     root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(JSON.parse(b.dataset.go), { tap: true })));
@@ -547,7 +552,7 @@
       <h3>Stamps <span class="n">${earned.length} of ${STAMPS.length}</span></h3><div class="stamps">${STAMPS.map(st => `<div class="stamp ${st.test(s) ? 'got' : ''}"><b>${st.icon}</b>${st.label}</div>`).join('')}</div>`;
     panel.querySelector('#surprise').addEventListener('click', surprise);
     panel.querySelector('#quiz').addEventListener('click', startQuiz);
-    panel.querySelector('[data-mood-toggle]').addEventListener('click', e => { const m = panel.querySelector('#moods'); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); });
+    panel.querySelector('[data-mood-toggle]').addEventListener('click', e => { const m = panel.querySelector('#moods'); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden && window.Motion) Motion.reveal(m); });
     panel.querySelectorAll('[data-mood]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.mood; state.filters.has(t) ? state.filters.delete(t) : state.filters.add(t); map.invalidate(); render(); panel.querySelector('#moods').hidden = false; panel.querySelector('[data-mood-toggle]').setAttribute('aria-expanded', 'true'); })); // (open after the redraw, its chevron down)
     { const j = panel.querySelector('#join-log-hint'); if (j) j.addEventListener('click', joinLog); }
     wireNews(newsAt);
@@ -683,7 +688,7 @@
         <p class="fine">${state.store === 'db' ? 'Your log, list, spots and notes are saved with this artifact and shared with everyone it is shared with.' : state.store === 'sync' ? 'This log is shared: everyone who opens your link sees it and adds to it, live. Keep the link private, and bookmark it on each phone. Photos are shared with the log the same way, but Export log does not include them.' : 'Your log is saved in this browser. Export it now and then to keep a copy, or to move it to another device.'} San Francisco boundaries from the SF Planning Department, high points from Mapzen elevation data. Boundaries everywhere else in the Bay Area from the US Census; their high points are approximate. The Las Vegas Strip is drawn between I-15 and Paradise Road, cut at its cross streets. Place search by Photon, © OpenStreetMap contributors.</p>
         ${window.MapView3D ? '<p class="fine m3d-credit">3D map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.</p>' : ''}
       </div>`;
-    panel.querySelectorAll('[data-theme-pick]').forEach(b => b.addEventListener('click', () => { state.theme = b.dataset.themePick; savePrefs(); applyTheme(); map.refreshPalette(); recolor(false); render(); }));
+    panel.querySelectorAll('[data-theme-pick]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.themePick, set = () => { state.theme = t; savePrefs(); applyTheme(); map.refreshPalette(); recolor(false); render(); }; if (window.Motion) Motion.theme(set); else set(); })); // a cross-fade where the browser has one
     panel.querySelector('#show-all').addEventListener('change', e => { state.showAll = e.target.checked; savePrefs(); map.invalidate(); });
     panel.querySelector('#map3d').addEventListener('change', e => { // the other map engine: kept with the prefs, and the page loads again with it (an engine named in the address is dropped, or it would win)
       state.map3d = e.target.checked; savePrefs(); try { sessionStorage.removeItem('sbs-map3d-off'); sessionStorage.removeItem('sbs-map3d-q2'); } catch (err) {}
@@ -790,7 +795,7 @@
   }
   function fillMore() {
     const c = searchCtx, slot = panel.querySelector('#more'); if (!c || !slot || !state.query) return;
-    const html = moreHtml(c); if (slot._html === html) return; slot._html = html; slot.innerHTML = html; wireMore(slot, c);
+    const html = moreHtml(c); if (slot._html === html) return; slot._html = html; slot.innerHTML = html; wireMore(slot, c); if (window.Motion) Motion.swap(slot); // (the answer lands after the typing: never on a keystroke)
     const eb = head.querySelector('.eyebrow'), t = c.n + (more.key === c.key && more.st === 'done' ? more.res.length : 0); if (eb) eb.textContent = t ? `Search · ${t} ${t === 1 ? 'result' : 'results'}` : 'Search';
   }
   function wireMore(slot, c) {
@@ -827,11 +832,17 @@
     } else if (pl) body = '<p class="empty">That place is outside your maps.</p>';
     else if (lk.t === 'short' && lnk.st === 'busy') body = '<p class="empty">Reading the link…</p>';
     else body = `<p class="empty">Could not read that link. Open it, then copy the full link from the address bar and paste that.</p>${lk.name ? missBtns(lk.name, here) : ''}`;
-    setHead({ eyebrow: n ? 'Search · 1 result' : 'Search', title: 'Search results', compact: true, onBack: () => { clearQ('peek'); render(); } });
+    setHead({ eyebrow: n ? 'Search · 1 result' : 'Search', title: 'Search results', compact: true, onBack: searchOut });
     panel.innerHTML = `<h3>From your link</h3>${body}`;
     const b = panel.querySelector('[data-link]'); if (b) b.addEventListener('click', () => addFound(Object.assign(pl, { src: pl.name ? 'search' : 'pin' }), box.area));
     const p = panel.querySelector('[data-pin]'); if (p) p.addEventListener('click', () => pinFor(lk.name, here));
+    searchIn();
   }
+  // the search results' screen: its first paint after another screen enters as a screen does (a keystroke's repaint does not), and
+  // its Back goes up
+  let shownSearch = false;
+  const searchIn = () => { if (shownSearch) return; shownSearch = true; if (window.Motion) Motion.play('down'); };
+  const searchOut = () => { clearQ('peek'); if (window.Motion) Motion.arm('up'); render(); };
   function renderSearch() {
     if (streetW) streetW.stop(); // (no street map in search: its watcher goes)
     const pasted = q.value.trim(), lk = window.Link ? Link.parse(pasted) : { t: 'other' };
@@ -847,7 +858,7 @@
     if (!c.only && !c.link && term.length >= 3) askMore(c); else if (more.key !== c.key) { clearTimeout(more.timer); more.n++; more.key = more.st = ''; }
     const total = c.n + (more.key === c.key && more.st === 'done' ? more.res.length : 0);
     // the query is already in the field above: the header says how many, and its heading names the panel for assistive tech
-    setHead({ eyebrow: total ? `Search · ${total} ${total === 1 ? 'result' : 'results'}` : 'Search', title: 'Search results', compact: true, onBack: () => { clearQ('peek'); render(); } });
+    setHead({ eyebrow: total ? `Search · ${total} ${total === 1 ? 'result' : 'results'}` : 'Search', title: 'Search results', compact: true, onBack: searchOut });
     let first = true; const F = () => { const f = first ? 'data-first' : ''; first = false; return f; };
     const slot = moreHtml(c);
     panel.innerHTML = `
@@ -859,7 +870,7 @@
       <div id="more">${slot}</div>`;
     const sl = panel.querySelector('#more'); sl._html = slot; wireMore(sl, c);
     panel.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => clearQ('half'))); // before wire(): go() must see the query cleared
-    wire(panel);
+    wire(panel); searchIn();
   }
 
   // ---------- tracker ----------
@@ -1280,7 +1291,7 @@
     qi.addEventListener('input', () => { d.name = qi.value; if (placed && d.src === 'search') return; clearTimeout(sugTimer); const v = qi.value.trim(); if (v.length < 2) { sug.hidden = true; return; } sugTimer = setTimeout(() => suggest(v, sug, qi, false), 280); });
     qi.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(sugTimer); const first = sug.querySelector('[data-i]'); if (first && !sug.hidden) first.click(); else if (qi.value.trim().length >= 2 && !(placed && d.src === 'search')) suggest(qi.value.trim(), sug, qi, true); } });
     panel.querySelectorAll('#lf-kind [data-k]').forEach(b => b.addEventListener('click', () => { d.kind = b.dataset.k; panel.querySelectorAll('#lf-kind [data-k]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }));
-    panel.querySelectorAll('#lf-status [data-s]').forEach(b => b.addEventListener('click', () => { d.status = b.dataset.s; panel.querySelectorAll('#lf-status [data-s]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); panel.querySelector('#lf-been').hidden = d.status !== 'been'; }));
+    panel.querySelectorAll('#lf-status [data-s]').forEach(b => b.addEventListener('click', () => { d.status = b.dataset.s; panel.querySelectorAll('#lf-status [data-s]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); const bn = panel.querySelector('#lf-been'), was = bn.hidden; bn.hidden = d.status !== 'been'; if (was && !bn.hidden && window.Motion) Motion.reveal(bn); }));
     panel.querySelectorAll('#lf-rate [data-r]').forEach(b => b.addEventListener('click', () => { d.rating = d.rating === +b.dataset.r ? 0 : +b.dataset.r; panel.querAll = null; panel.querySelectorAll('#lf-rate [data-r]').forEach(x => x.classList.toggle('on', +x.dataset.r <= d.rating)); }));
     panel.querySelector('#lf-date').addEventListener('change', e => d.at = e.target.value || today());
     panel.querySelector('#lf-note').addEventListener('input', e => d.note = e.target.value);
@@ -1340,6 +1351,7 @@
     const said = window.Lookback ? Lookback.carry(prev, state.spots[id]) : ''; // the date edits the latest visit (js/lookback.js keeps spot.visits)
     // the same spot logged already (or an edit that made it the same as another): one entry, the first logged; sid is the one that stays
     const folded = mergeSpots(), fd = folded.find(f => f.gone.includes(id)), sid = fd ? fd.keep : id, s0 = state.spots[sid], into = sid !== id;
+    if (!prev && !into && map.popSpot) map.popSpot(sid); // a new dot on the map pops in (the flat map; spots from storage or a sync do not)
     const hood = s0.hood, hi = IDX[hood], fresh = hi != null && !isDone(hi); // fresh: this spot may be the one that flags its place (the flags are still those from before the save)
     reflag(); const flagged = fresh && isDone(hi), stamp = flagged ? STAMPS.find(s => !s.test(before) && s.test(stampState())) : null;
     if (flagged) { map.pop(hi); if (state.lens === 'done') recolor(true); }
@@ -1430,10 +1442,10 @@
     const t = qz.order[qz.round], done = qz.round + (qz.locked ? 1 : 0);
     const q = !qz.locked ? `<span class="qz-find">Find</span> <b>${esc(t)}</b>` : !qz.miss ? `<span class="qz-ico ok">${QZ_OK}</span>Yes, <b>${esc(t)}</b>` : `<span class="qz-ico no">${QZ_NO}</span><span class="qz-miss">That was <b class="no">${esc(qz.picked)}</b>. <b class="ok">${esc(t)}</b> is in green.</span>`;
     const dots = qz.order.map((n, r) => `<i class="${r < done ? (qz.results[r] ? 'ok' : 'no') : r === qz.round ? 'now' : ''}"></i>`).join('');
-    qzEl.hidden = false;
+    const shown = !qzEl.hidden; qzEl.hidden = false; // shown: the card was up already (a new question), not entering
     const card = qzEl.firstChild, st = card.firstChild, rest = `<div class="qz-sub"><span class="qz-dots" aria-hidden="true">${dots}</span><span>${qz.round + 1} of ${qz.rounds} · ${qz.score} right</span></div>${qz.miss ? '<button type="button" class="btn primary qz-next" id="next">Next</button>' : ''}`;
     card.className = `qz-card ${!qz.locked ? '' : qz.miss ? 'is-no' : 'is-ok'}`;
-    if (st._q !== q) { st._q = q; st.innerHTML = q; }
+    if (st._q !== q) { const was = st._q; st._q = q; st.innerHTML = q; if (shown && was && window.Motion) Motion.swap(st); } // (a card just made, or coming back, enters as a whole)
     if (card._rest !== rest) { card._rest = rest; while (st.nextSibling) st.nextSibling.remove(); st.insertAdjacentHTML('afterend', rest); const nx = qzEl.querySelector('#next'); if (nx) nx.addEventListener('click', nextClick); } // unchanged (a sync's re-render): left alone, focus and all
     const nx = qzEl.querySelector('#next'); if (nx && answered && !isPhone()) nx.focus({ preventScroll: true });
   }
@@ -1448,7 +1460,7 @@
     map.setState({ quiz: quizMap, sel: -1, selSub: -1 }); recolor(true); go({ region: state.loc.region }, { keepQuiz: true, replace: true, sheet: isPhone() ? 'peek' : undefined });
     quizFit(map.regionBBox(state.quiz.region));
   }
-  function endQuiz(silent) { if (state.quiz) clearTimeout(state.quiz.timer); if (window.Confetti) Confetti.stop(); state.quiz = null; quizPrompt(); map.setState({ quiz: false }); map.setHover(-1, -1, null); recolor(true); if (!silent) go({ region: state.loc.region }, { replace: true }); }
+  function endQuiz(silent) { if (state.quiz) clearTimeout(state.quiz.timer); if (window.Confetti) Confetti.stop(); state.quiz = null; quizPrompt(); map.setState({ quiz: false }); map.setHover(-1, -1, null); recolor(true); if (!silent) { if (window.Motion) Motion.arm('up'); go({ region: state.loc.region }, { replace: true }); } } // (the quiz is over by the time go() looks: its screen comes down as any step back does)
   function renderQuiz(answered) {
     const qz = state.quiz; if (!qz) return; if (streetW) streetW.stop(); // (nor in the quiz)
     quizPrompt(answered); if (state.query) return; // search open: the card keeps up, the panel and header stay the search's (render() rebuilds them when it closes)
@@ -1512,8 +1524,11 @@
     try { if (!state.bootLoc) history.replaceState({ loc: state.loc, s: SESSION, n: 0 }, '', location.pathname + location.search + hashOf(state.loc)); } catch (e) {}
     goFly = level(state.loc) >= 2; render(); goFly = false; // a deep link flies in below: its street map waits for that
     if (isPhone()) sheet.set(sheet.detent, { instant: true, quiet: true }); // the peek is the header's height, known only now
-    { // synchronously, so the very first frame is already the fitted view
-      const l = state.loc; const v = l.hood ? null : fitClear(map.regionBBox(l.region), 1.06, 0, regionPolys(l.region)); if (v) { map.jumpTo(v); } else { const bb = map.regionBBox(l.region); map.jumpTo(map.fitView(bb[0], bb[1], bb[2], bb[3], 1.06, 0)); flyToLoc(900); }
+    { // synchronously, so the very first frame is already the fitted view (or, with motion, 6% wider round the same centre, easing in)
+      const l = state.loc; const v = l.hood ? null : fitClear(map.regionBBox(l.region), 1.06, 0, regionPolys(l.region)); const ease = !!v && !l.spot && !map.is3d && !!window.Motion && !Motion.reduced();
+      if (v && ease) { const f = 1.06, ar = map.H / map.W; map.jumpTo({ x: v.x - v.w * (f - 1) / 2, y: v.y - v.w * ar * (f - 1) / 2, w: v.w * f }); map.flyToView(v, 700); } // flyToView: not a move by hand (userMoved stays false), and no arc (same centre)
+      else if (v) { map.jumpTo(v); } else { const bb = map.regionBBox(l.region); map.jumpTo(map.fitView(bb[0], bb[1], bb[2], bb[3], 1.06, 0)); flyToLoc(900); }
+      if (window.Motion) Motion.boot({ map: ease }); else $('app').classList.remove('m-boot'); // the first paint's entrance (css/app.css, Motion M9)
     }
     connectStore();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { map.redraw(); fitHead(); }); // the path folds by measured width: measure again in the real font

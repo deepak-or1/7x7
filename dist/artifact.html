@@ -83,6 +83,10 @@
   --sheet-y: 0px;          /* phone: how far the sheet is pushed down, set by script */
   --sheet-vis: 0px;        /* phone: visible sheet height, set by script */
   --ease: cubic-bezier(.22, 1, .36, 1);
+  /* motion (section "Motion" below, and js/motion.js reads them): leaving eases in; press, release, popover out, small, dialog, row and
+     quiz card, a screen's content, a dialog closing, the chrome at first paint, the long ones (the sheet's first rise, progress bars), the map canvas */
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --t-press: 100ms; --t-release: 180ms; --t-out: 110ms; --t-fast: 160ms; --t-dialog: 200ms; --t-row: 220ms; --t-page: 240ms; --t-close: 140ms; --t-boot: 300ms; --t-long: 420ms; --t-map: 400ms;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -681,7 +685,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
   #zoom-in, #zoom-out { display: none; }
   .sheet-full .ctl, .sheet-full .top { opacity: 0; pointer-events: none; transition: opacity .2s; }
   .searching.sheet-full .top { opacity: 1; pointer-events: auto; } .searching .ctl { opacity: 0; pointer-events: none; } /* search: card pinned, sheet full under it */
-  .sheet { left: 0; right: 0; top: auto; bottom: 0; width: auto; border-radius: 24px 24px 0 0; transform: translateY(var(--sheet-y)); will-change: transform; transition: transform .42s var(--ease); border: 0; background: var(--sheet-bg, var(--paper)); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--sheet-shadow); }
+  .sheet { left: 0; right: 0; top: auto; bottom: 0; width: auto; border-radius: 24px 24px 0 0; transform: translateY(var(--sheet-y)); will-change: transform; transition: transform var(--sheet-t, .42s) var(--ease); border: 0; background: var(--sheet-bg, var(--paper)); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--sheet-shadow); }
   .sheet.lifting { transition: none; }
   .grip { display: block; flex: none; height: 18px; position: relative; touch-action: none; }
   .grip::after { content: ""; position: absolute; left: 50%; top: 7px; width: 36px; height: 4px; border-radius: 2px; background: var(--line-2); transform: translateX(-50%); }
@@ -700,7 +704,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
   .tally { margin-left: auto; gap: clamp(10px, 3.85vw, 15px); }
   .panel { padding: 6px max(16px, env(safe-area-inset-left, 0px)) calc(32px + var(--kb, 0px) + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
   .sheet:not(.full) .panel { overflow: hidden; }
-  .toast { top: auto; bottom: calc(var(--sheet-vis) + 16px); transform: translateX(-50%) translateY(8px); transition: opacity .25s, transform .25s var(--ease), bottom .42s var(--ease); border-radius: 20px; padding: 10px 16px; background: var(--toast-bg, var(--ink)); color: var(--toast-ink, var(--paper)); box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow); width: max-content; max-width: calc(100% - 2 * max(var(--m), env(safe-area-inset-right, 0px)) - 16px); white-space: normal; text-align: center; text-overflow: clip; } /* just above the sheet; a long message wraps */
+  .toast { top: auto; bottom: calc(var(--sheet-vis) + 16px); transform: translateX(-50%) translateY(8px); transition: opacity .25s, transform .25s var(--ease), bottom var(--sheet-t, .42s) var(--ease); border-radius: 20px; padding: 10px 16px; background: var(--toast-bg, var(--ink)); color: var(--toast-ink, var(--paper)); box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow); width: max-content; max-width: calc(100% - 2 * max(var(--m), env(safe-area-inset-right, 0px)) - 16px); white-space: normal; text-align: center; text-overflow: clip; } /* just above the sheet; a long message wraps */
   .sheet-full .toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); top: auto; }
   .tip { display: none; }
   .cols2 { columns: 1; }
@@ -742,7 +746,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
      the sheet the containing block), so bottom: --sheet-y is the edge that shows at any detent, and --kb lifts it above the keyboard
      (0 whenever no text field is focused, js/sheet.js). Not sticky: its resting place hung on the panel's padding and --kb, and a stale
      --kb left it mid-sheet over the When field. The form ends with room for the bar, so the last field scrolls clear of it. */
-  #lf-actions { position: fixed; left: 0; right: 0; bottom: calc(var(--sheet-y) + var(--kb, 0px)); margin: 0; padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: var(--sheet-bg, var(--paper)); border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 2fr; gap: 10px; z-index: 3; transition: bottom .42s var(--ease); } /* the sheet's own easing: during a detent change the bar stays on the screen edge */
+  #lf-actions { position: fixed; left: 0; right: 0; bottom: calc(var(--sheet-y) + var(--kb, 0px)); margin: 0; padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: var(--sheet-bg, var(--paper)); border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 2fr; gap: 10px; z-index: 3; transition: bottom var(--sheet-t, .42s) var(--ease); } /* the sheet's own easing: during a detent change the bar stays on the screen edge */
   .kb #lf-actions { padding-bottom: 10px; } /* the keyboard covers the home indicator */
   @media (max-height: 500px) { .kb #lf-actions { visibility: hidden; } .kb .panel:has(#logform) { scroll-padding-bottom: var(--kb, 0px); } } /* a phone on its side with the keyboard up: no room for a field and the bar; it is back when the keyboard goes */
   .sheet.lifting #lf-actions { transition: none; }
@@ -772,6 +776,114 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
   .mapprev iframe, .smap-host { pointer-events: none; } /* phone: the preview is a picture, so a drag on it moves the sheet and a tap opens Maps */
   .chips button[aria-pressed="true"] { background: var(--seg-on, var(--ink)); color: var(--seg-on-ink, var(--paper)); border-color: var(--seg-on, var(--ink)); text-decoration: none; }
 }
+/* ===== Motion ===== */
+/* Short, quiet motion. Only opacity and transform move (the translate and scale properties, which compose with any transform a rule
+   already sets), plus background colour on press; keyframes fill backwards only, so nothing stays on an element once they end. Each
+   group (M1 to M14) stands alone and can be dropped; js/motion.js plays the scripted parts. The reduced-motion rule right after this
+   section stops all of it (and the script skips its own). */
+/* M1 a screen change: the panel's top-level children and the header's title and small line that the navigation drew enter (js/motion.js
+   puts the classes on those nodes only, so a refresh, which draws new ones, never replays it). m-dn deeper: rises 10px; m-up back or
+   up: comes down 8px; m-sm across a level: a 6px rise. m-fo opacity only (the log form, whose fixed Save bar needs the sheet as its
+   containing block; a title with its own button). Up to six children are staggered 18ms apart */
+#panel > .m-e { animation: m-in-dn var(--t-page) var(--ease) backwards; }
+#panel > .m-e.m-up { animation-name: m-in-up; } #panel > .m-e.m-sm { animation-name: m-in-sm; } #panel > .m-e.m-fo { animation-name: m-fade; }
+#panel > .m-e:nth-child(2) { animation-delay: 18ms; } #panel > .m-e:nth-child(3) { animation-delay: 36ms; } #panel > .m-e:nth-child(4) { animation-delay: 54ms; }
+#panel > .m-e:nth-child(5) { animation-delay: 72ms; } #panel > .m-e:nth-child(n+6) { animation-delay: 90ms; }
+#head .m-h { animation: m-h-dn var(--t-fast) var(--ease) backwards; } #head .m-h.m-up { animation-name: m-h-up; } #head .m-h.m-fo { animation-name: m-fade; }
+@keyframes m-fade { from { opacity: 0; } }
+@keyframes m-in-dn { from { opacity: 0; translate: 0 10px; } }
+@keyframes m-in-up { from { opacity: 0; translate: 0 -8px; } }
+@keyframes m-in-sm { from { opacity: 0; translate: 0 6px; } }
+@keyframes m-h-dn { from { opacity: 0; translate: 0 4px; } }
+@keyframes m-h-up { from { opacity: 0; translate: 0 -4px; } }
+/* M2 the sheet's settle: --sheet-t, set per settle by js/sheet.js, in the sheet, toast, "+" and Save bar rules above */
+/* M3 popovers: the map chip's menu and the layers menu grow out of the corner by their button (a scale about the centre plus a translate
+   of 2% of the box is a scale about that corner) and drop 4px; leaving is quicker. Without @starting-style or allow-discrete they show
+   and hide at once, as before */
+.amenu, .lenses { transition: opacity var(--t-out) var(--ease-in), scale var(--t-out) var(--ease-in), translate var(--t-out) var(--ease-in), display var(--t-out) allow-discrete; }
+.amenu:not([hidden]), .lenses.on { transition-duration: var(--t-fast); transition-timing-function: var(--ease); }
+.amenu[hidden] { opacity: 0; scale: .96; translate: -2% calc(-2% - 4px); pointer-events: none; } /* (no taps while it fades away) */
+.lenses:not(.on) { opacity: 0; scale: .96; translate: 2% calc(-2% - 4px); pointer-events: none; }
+@starting-style {
+  .amenu:not([hidden]) { opacity: 0; scale: .96; translate: -2% calc(-2% - 4px); }
+  .lenses.on { opacity: 0; scale: .96; translate: 2% calc(-2% - 4px); }
+}
+/* M4 the name and join dialogs: fade and rise 12px, the backdrop fades; closing fades only where the dialog can stay in the top layer
+   meanwhile (overlay), else it goes at once. Inline confirms and reveals made hidden (Delete's confirm, a visit's Remove, another day,
+   the form's suggestions, the photo's Delete card): fade and rise 4px as they show; hiding stays instant. (Those also drawn open by a
+   refresh, the moods, the form's rating and date, the visits list, would replay here: js/motion.js reveal() plays them on the tap) */
+dialog.who { transition: opacity var(--t-dialog) var(--ease), translate var(--t-dialog) var(--ease); }
+dialog.who::backdrop { transition: opacity var(--t-dialog) var(--ease); }
+@media (prefers-reduced-motion: reduce) { dialog.who::backdrop { transition: none; } } /* the rule after this section reaches elements only, not a backdrop */
+@starting-style { dialog.who[open] { opacity: 0; translate: 0 12px; } dialog.who[open]::backdrop { opacity: 0; } }
+@supports (overlay: auto) {
+  dialog.who:not([open]) { opacity: 0; translate: 0 12px; transition: opacity var(--t-close) var(--ease-in), translate var(--t-close) var(--ease-in), display var(--t-close) allow-discrete, overlay var(--t-close) allow-discrete; }
+  dialog.who:not([open])::backdrop { opacity: 0; transition: opacity var(--t-close) var(--ease-in), display var(--t-close) allow-discrete, overlay var(--t-close) allow-discrete; }
+}
+#del-confirm, .lk-rmq, #lk-add, #lf-sug, .lb-dlg .lb-card { transition: opacity var(--t-fast) var(--ease), translate var(--t-fast) var(--ease); }
+.lb-dlg { transition: opacity var(--t-fast) var(--ease); }
+@starting-style { #del-confirm, .lk-rmq, #lk-add, #lf-sug, .lb-dlg .lb-card { opacity: 0; translate: 0 4px; } .lb-dlg { opacity: 0; } }
+/* M5 press: buttons settle to .97 (round ones .94) in 100ms and back in 180ms; rows (phone) take the pressed paper at once and let it go
+   over 220ms; on a pointer that hovers, a row's chevron eases 2px right; the switch thumb glides */
+.ctl .stack button, .areas button, .hero-cta, .hero-add, .seg button, .head.first .tally button, .toast button, .qz-missed button { transition: scale var(--t-release) var(--ease); }
+.btn { transition: background .15s, border-color .15s, color .15s, scale var(--t-release) var(--ease); }
+.lb-btn { transition: background .15s, opacity .2s, scale var(--t-release) var(--ease); }
+@media (max-width: 880px) {
+  .row, .textlinks button, .head .up, .head .tools button, .suggest button, .gbm, .gbeen { transition: background-color var(--t-row) var(--ease); }
+  .row:active, .textlinks button:active, .head .up:active, .head .tools button:active, .suggest button:active, .gbm:active, .gbeen:active { transition-duration: 0s; }
+}
+.chips button { transition: scale var(--t-release) var(--ease), background-color var(--t-row) var(--ease); } /* a chip is a button and a row */
+:is(.btn, .areas button, .hero-cta, .hero-add, .seg button, .head.first .tally button, .toast button, .qz-missed button):not([disabled]):active { scale: .97; transition-duration: var(--t-press); }
+.chips button:not([disabled]):active { scale: .97; transition-duration: var(--t-press), 0s; }
+:is(.ctl .stack button, .lb-btn, .addfab):not([disabled]):active { scale: .94; transition-duration: var(--t-press); }
+@media (prefers-reduced-motion: reduce) { :is(.btn, .areas button, .hero-cta, .hero-add, .chips button, .seg button, .head.first .tally button, .toast button, .qz-missed button, .ctl .stack button, .lb-btn, .addfab):not([disabled]):active { scale: none; } }
+@media (hover: hover) {
+  .row .rt .chev { transition: translate var(--t-release) var(--ease); }
+  .row:hover .rt .chev, .panel .qlist .row:hover .rt svg { translate: 2px 0; }
+}
+.switch input::after { transition: transform var(--t-release) var(--ease); }
+/* M6 the toast: in over 240ms, out over 160ms, easing in */
+.toast { transition: opacity var(--t-fast) var(--ease-in), transform var(--t-fast) var(--ease-in); }
+.toast.on { transition: opacity var(--t-page) var(--ease), transform var(--t-page) var(--ease); }
+@media (max-width: 880px) {
+  .toast { transition: opacity var(--t-fast) var(--ease-in), transform var(--t-fast) var(--ease-in), bottom var(--sheet-t, .42s) var(--ease); }
+  .toast.on { transition: opacity var(--t-page) var(--ease), transform var(--t-page) var(--ease), bottom var(--sheet-t, .42s) var(--ease); }
+}
+/* M7 the lightbox: opens fading in, the photo settling from .97; closed by its X or Escape it fades out first (js/photos.js) */
+.lb { animation: m-fade var(--t-dialog) var(--ease) backwards; }
+.lb-stage { animation: m-lb-in var(--t-dialog) var(--ease) backwards; }
+@keyframes m-lb-in { from { scale: .97; } }
+.lb.m-out { opacity: 0; animation: none; transition: opacity var(--t-fast) var(--ease-in); }
+/* M8 the quiz card: drops 8px into place as the quiz starts, a right answer pulses it once (a new question's text fades in: js/app.js) */
+.qz-card { transition: opacity var(--t-row) var(--ease), translate var(--t-row) var(--ease); }
+@starting-style { .qz-card { opacity: 0; translate: 0 -8px; } }
+.qz-card.is-ok { animation: m-pulse var(--t-page) var(--ease) backwards; }
+@keyframes m-pulse { 50% { scale: 1.02; } }
+/* M9 the first paint: index.html starts #app with m-boot, which holds the map and the chrome at opacity 0 by an animation that ends by
+   itself after 2s (so nothing stays hidden if no script runs; reduced motion stops it at once). js/motion.js boot() swaps it for m-enter:
+   the top chrome comes down 6px a step apart, the sheet rises 28px (desktop: the logbook comes in 16px from the right), the "+" grows
+   from .8; m-enter-map (the flat map's first screen) fades the canvas in while js/app.js eases the camera in */
+@keyframes m-hold { from, to { opacity: 0; } }
+.m-boot :is(#map, .top, #areas, #ctl, .sheet, #addfab) { animation: m-hold 2s step-end; }
+.m-enter :is(.top, #areas, #ctl) { animation: m-b-top var(--t-boot) var(--ease) backwards; }
+.m-enter #areas { animation-delay: 60ms; } .m-enter #ctl { animation-delay: 120ms; }
+.m-enter .sheet { animation: m-b-side var(--t-long) var(--ease) backwards; }
+.m-enter #addfab { animation: m-b-fab var(--t-page) var(--ease) 200ms backwards; }
+.m-enter-map #map { animation: m-b-map var(--t-map) ease-out backwards; }
+@media (max-width: 880px) { .m-enter .sheet { animation-name: m-b-sheet; } }
+@keyframes m-b-top { from { opacity: 0; translate: 0 -6px; } }
+@keyframes m-b-side { from { opacity: 0; translate: 16px 0; } }
+@keyframes m-b-sheet { from { opacity: 0; translate: 0 28px; } }
+@keyframes m-b-fab { from { opacity: 0; scale: .8; } }
+@keyframes m-b-map { from { opacity: 0; } }
+/* M10 the flat map's selection outlines and a new spot's dot: js/map.js */
+/* M11 progress bars grow from the left on a screen's entrance only (js/motion.js adds m-bar with M1) */
+#panel .bar i.m-bar { transform-origin: left; animation: m-grow var(--t-long) var(--ease) 100ms backwards; }
+@keyframes m-grow { from { scale: 0 1; } }
+/* M12 a hero photo is held clear until it has loaded, then fades in (js/photos.js) */
+.hero-slide img.m-ph { opacity: 0; }
+/* M13 small swaps (search's place results, the timeline's year) fade in from script. M14 the theme's cross-fade (js/motion.js theme) */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--t-row); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 /* ---------- looking back (js/lookback.js): repeat visits, the timeline, on this day, the recap ---------- */
 .vrow:has(.pstamp.been) { flex-wrap: wrap; row-gap: 6px; } /* a long stamp ('Been 3 times · last Nov 10') takes its own line rather than run off the edge */
@@ -899,7 +1011,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 .panel .qlist .row .nm small { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel .qlist .qi svg { width: 20px; height: 20px; margin-top: 1px; display: block; fill: none; stroke: var(--ink); color: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .panel .qlist svg .a { fill: var(--accent); stroke: var(--accent); } .panel .qlist svg .as { stroke: var(--accent); }
-.panel .qlist .rt { align-self: center; } .panel .qlist .rt svg { width: 14px; height: 14px; display: block; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s var(--ease); }
+.panel .qlist .rt { align-self: center; } .panel .qlist .rt svg { width: 14px; height: 14px; display: block; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s var(--ease), translate var(--t-release) var(--ease); }
 .panel .qlist [aria-expanded="true"] .rt svg { transform: rotate(90deg); } /* Find by mood open: the chevron points down */
 .panel .qlist .row.on .nm { color: var(--accent-deep, var(--accent)); } /* moods chosen: the title in accent, its line names them */
 .acts + #moods { margin: -4px 0 16px; } .acts + #moods h3:first-child { margin-top: 0; }
@@ -907,16 +1019,15 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 
 /* the "+" on the map (a map's first screen): accent, centred under the control capsule, riding just above the sheet (desktop: the map's
    bottom right corner, beside the logbook). Hidden by js/app.js elsewhere, and here while searching or under the full sheet */
-.addfab { position: absolute; z-index: 3; right: calc(var(--side) + var(--m) + max(var(--m), env(safe-area-inset-right, 0px)) - 6px); bottom: calc(var(--m) + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 22px -10px rgba(120, 50, 10, .55), 0 1px 2px rgba(60, 45, 20, .18), inset 0 1px 0 rgba(255, 255, 255, .22); transition: bottom .42s var(--ease), transform .12s var(--ease); }
+.addfab { position: absolute; z-index: 3; right: calc(var(--side) + var(--m) + max(var(--m), env(safe-area-inset-right, 0px)) - 6px); bottom: calc(var(--m) + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 22px -10px rgba(120, 50, 10, .55), 0 1px 2px rgba(60, 45, 20, .18), inset 0 1px 0 rgba(255, 255, 255, .22); transition: bottom var(--sheet-t, .42s) var(--ease), scale var(--t-release) var(--ease); } /* scale: its press (Motion, M5) */
 .addfab[hidden] { display: none; }
 .addfab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; }
 .addfab:hover { background: color-mix(in srgb, var(--accent) 90%, #000); }
-.addfab:active { background: color-mix(in srgb, var(--accent) 82%, #000); transform: scale(.94); }
+.addfab:active { background: color-mix(in srgb, var(--accent) 82%, #000); } /* its press: Motion, M5 */
 .addfab:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .addfab:active { transform: none; } }
 @media (max-width: 880px) {
   .addfab { right: calc(max(var(--m), env(safe-area-inset-right, 0px)) - 4px); bottom: calc(var(--sheet-vis) + 12px); }
-  .app:has(.sheet.lifting) .addfab { transition: none; } /* a finger on the sheet: the button keeps to its edge */
+  .app:has(.sheet.lifting) .addfab { transition: scale var(--t-release) var(--ease); } /* a finger on the sheet: the button keeps to its edge (its press still eases: the sheet also counts as lifting after an instant set, as at first paint) */
   .searching .addfab, .sheet-full .addfab { visibility: hidden; }
 }
 /* the first screen's three counts: a row of their own under the title, large and centred, each a button that opens its list */
@@ -939,7 +1050,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 .ctl.lensing { z-index: 5; }
 
 </style>
-<div class="app" id="app">
+<div class="app m-boot" id="app"><!-- m-boot: the first paint's entrance starts from here (css/app.css, Motion M9; js/motion.js) -->
   <div class="stage" id="stage">
     <canvas id="map" aria-label="Map of the Bay Area and the Las Vegas Strip" role="img"></canvas>
     <div class="tip" id="tip"></div>
@@ -3719,6 +3830,7 @@ window.LANDMARKS = [
     const lblA = HOODS.map(() => 0), subA = {}, lmA = LANDS.map(() => 0), bridgeLblA = [0], waterLblA = [0], roadLblA = [0], sfA = [0], starA = {};
     const farA = [1]; // how strongly places outside the selected region fade: 1 while the camera is where the app put it, 0 once the user moves it by hand (else the map is grey exactly where they look)
     const markAnim = {}; let me = null, meT0 = 0;
+    const selA = {}, spotPop = {}; // selA: how drawn each selection outline is ('h' + place, 's' + place + ':' + section), easing in and out; spotPop: a new spot's dot, popping in
     const measureCache = new Map(); let drawnSpots = [];
     // widths measured before the webfont arrives belong to the fallback face: measure again once it loads
     if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { measureCache.clear(); dirty = true; kick(); });
@@ -3960,14 +4072,16 @@ window.LANDMARKS = [
           if (p < 1) { const ph = (p * 2) % 1; ctx.globalAlpha = .65 * (1 - ph); ctx.lineWidth = (3 + 18 * ph) / k; ctx.stroke(PATH[m.i]); ctx.globalAlpha = 1; anim = true; }
         }
       }
-      if (sel >= 0) {
-        const cells = subsOf(sel), sp = selSub >= 0 && cells ? cells[selSub] : null, ph = isPhone();
-        clipTo(ctx, sel, () => { if (sp && ph && !sp.star) { ctx.globalAlpha = .16; ctx.fillStyle = P.accent; ctx.fill(sp.path); ctx.globalAlpha = 1; } }); // phone: the selected section is tinted and outlined harder than its place (a starred one keeps its gold band instead)
-        ctx.strokeStyle = P.accent; ctx.lineWidth = (sp && ph ? 1.4 : 2.2) / k; ctx.stroke(PATH[sel]);
-        clipTo(ctx, sel, () => {
-          if (sp) { ctx.strokeStyle = P.accent; ctx.lineWidth = (ph ? 2.8 : 1.8) / k; ctx.stroke(sp.path); }
-          if (hoverSub >= 0 && hoverSub !== selSub && hover === sel && subsOf(sel)) { ctx.strokeStyle = P.ink; ctx.lineWidth = 1.2 / k; ctx.stroke(subsOf(sel)[hoverSub].path); }
-        });
+      { // the selection: the place's outline, and the section's (tinted on the phone), each fading in as it is chosen and out as it is left
+        const cells = sel >= 0 ? subsOf(sel) : null, sp = selSub >= 0 && cells ? cells[selSub] : null, ph = isPhone(), hk = sel >= 0 ? 'h' + sel : '', sk = sp ? 's' + sel + ':' + selSub : '';
+        for (const key of [hk, sk]) if (key && !(key in selA)) selA[key] = RM.matches ? 1 : 0;
+        for (const key in selA) { const on = key === hk || key === sk; if (RM.matches) { if (on) selA[key] = 1; else delete selA[key]; continue; } anim = fade(selA, key, on ? 1 : 0, dt, 55) || anim; if (!on && selA[key] <= 0.01) delete selA[key]; }
+        const drawn = []; for (const key in selA) { const a = selA[key], i = +key.slice(1).split(':')[0], j = key[0] === 's' ? +key.split(':')[1] : -1, c = j >= 0 && subsOf(i) ? subsOf(i)[j] : null; if (a > 0 && (j < 0 || c)) drawn.push({ a, i, c }); }
+        for (const o of drawn) if (o.c && ph && !o.c.star) clipTo(ctx, o.i, () => { ctx.globalAlpha = .16 * o.a; ctx.fillStyle = P.accent; ctx.fill(o.c.path); }); // phone: the selected section is tinted and outlined harder than its place (a starred one keeps its gold band instead)
+        for (const o of drawn) if (!o.c) { ctx.globalAlpha = o.a; ctx.strokeStyle = P.accent; ctx.lineWidth = (o.i === sel && sp && ph ? 1.4 : 2.2) / k; ctx.stroke(PATH[o.i]); }
+        for (const o of drawn) if (o.c) clipTo(ctx, o.i, () => { ctx.globalAlpha = o.a; ctx.strokeStyle = P.accent; ctx.lineWidth = (ph ? 2.8 : 1.8) / k; ctx.stroke(o.c.path); });
+        ctx.globalAlpha = 1;
+        if (sel >= 0) clipTo(ctx, sel, () => { if (hoverSub >= 0 && hoverSub !== selSub && hover === sel && subsOf(sel)) { ctx.strokeStyle = P.ink; ctx.lineWidth = 1.2 / k; ctx.stroke(subsOf(sel)[hoverSub].path); } });
       }
       const vis = [], subF = [];
       for (let i = 0; i < HOODS.length; i++) { if (!visible(BB[i], k, 40)) { subF[i] = 0; continue; } vis.push(i); subF[i] = subFactor(i); }
@@ -4143,7 +4257,8 @@ window.LANDMARKS = [
       for (const sp of spots) {
         if (!sp._s) continue; const [sx, sy] = sp._s; // positioned with the reservations above
         const pa = sp._p ? sp._p.a : 0; if (pa > .99) continue; if (pa > 0) ctx.globalAlpha = 1 - pa; // a print covers its dot (and its name): the dot fades out as the print fades in
-        const hot = sp.id === hoverSpot || sp.id === openSpot; const r = (hot ? 6.5 : 5) * pinScale;
+        let pop = 1; { const q = spotPop[sp.id]; if (q && !q.t0) q.t0 = t; if (q) { const p = (t - q.t0) / 320; if (p >= 1) delete spotPop[sp.id]; else { pop = p < .6 ? 1.15 * easeOut(p / .6) : 1.15 - .15 * easeOut((p - .6) / .4); anim = true; } } } // a new spot: 0 to 1.15 to 1
+        const hot = sp.id === hoverSpot || sp.id === openSpot; const r = (hot ? 6.5 : 5) * pinScale * pop;
         ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
         if (sp.status === 'pending' && isPhone()) { ctx.beginPath(); ctx.arc(sx, sy, r * 1.5, 0, Math.PI * 2); ctx.globalAlpha = .22; ctx.fillStyle = P.accent; ctx.fill(); ctx.globalAlpha = 1; ctx.setLineDash([3, 2]); ctx.strokeStyle = P.accent; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(sx, sy, r * .45, 0, Math.PI * 2); ctx.fillStyle = P.accent; ctx.fill(); } // phone: a dashed accent ring that reads in both themes
         else if (sp.status === 'pending') { ctx.fillStyle = P.paper; ctx.fill(); ctx.setLineDash([2, 1.5]); ctx.strokeStyle = P.accent; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
@@ -4306,6 +4421,7 @@ window.LANDMARKS = [
       setState(s) { if (s.region !== undefined) region = s.region; if (s.sel !== undefined) sel = s.sel; if (s.selSub !== undefined) selSub = s.selSub; if (s.quiz !== undefined) { quiz = s.quiz; press = -1; } dirty = true; kick(); },
       setHover(i, sub, spot) { if (i === hover && sub === hoverSub && spot === hoverSpot) return; hover = i; hoverSub = sub; hoverSpot = spot; kick(); },
       pop(i) { markAnim[i] = now(); kick(); },
+      popSpot(id) { if (RM.matches) return; const t = now(); for (const k in spotPop) if (t - spotPop[k].at > 3000) delete spotPop[k]; spotPop[id] = { at: t, t0: 0 }; kick(); }, // its clock starts the first time its dot is drawn (within 3 s)
       setMe(xy) { me = xy; meT0 = now(); kick(); },
       subsShowing(i) { return subsOf(i) && (hoodPx(i) > 560 || i === sel); },
       hoodPx,
@@ -4342,9 +4458,13 @@ window.LANDMARKS = [
       el.classList.toggle('lifting', !animate);
       root.style.setProperty('--sheet-y', y.toFixed(1) + 'px'); root.style.setProperty('--sheet-vis', v.toFixed(1) + 'px');
     }
+    // how long a settle takes (--sheet-t, css/app.css: the sheet, the toast, the "+" and the form's Save bar ride on it): by the distance
+    // travelled, a little quicker after a flick. Unset it is the old .42s
+    const settleMs = (px, flick) => Math.round(clamp(220 + .45 * px, 260, 460) * (flick ? .8 : 1));
     function set(d, o = {}) {
       if (!isPhone()) { detent = d; el.classList.add('full'); root.classList.remove('sheet-full'); root.style.setProperty('--sheet-vis', '0px'); root.style.setProperty('--sheet-y', '0px'); el.style.height = ''; if (opt.onChange) opt.onChange(detent, 0, o); return; }
       const h = heights(); fullPx = h.full; el.style.height = fullPx + 'px';
+      if (!o.instant) root.style.setProperty('--sheet-t', settleMs(Math.abs(h[d] - vis), o.flick) + 'ms');
       detent = d; apply(h[d], !o.instant);
       el.classList.toggle('full', d === 'full'); root.classList.toggle('sheet-full', d === 'full');
       if (d !== 'full') panel.scrollTop = 0;
@@ -4354,7 +4474,7 @@ window.LANDMARKS = [
       const h = heights(), order = ['peek', 'half', 'full'], proj = y + v * 180;
       let best = order[0], bd = 1e9; for (const d of order) { const dd = Math.abs(h[d] - proj); if (dd < bd) { bd = dd; best = d; } }
       if (Math.abs(v) > 0.9) { const cur = order.indexOf(detent); best = order[clamp(cur + (v > 0 ? 1 : -1), 0, 2)]; }
-      set(best);
+      set(best, { flick: Math.abs(v) > 0.9 });
     }
     // handle + header: pointer events
     function startDrag(y) { dragging = { y0: y, y: y, v0: vis, t: performance.now(), v: 0, moved: 0, from: detent }; }
@@ -4367,7 +4487,8 @@ window.LANDMARKS = [
       const v = performance.now() - d.t > 80 ? 0 : d.v, down = d.v0 - vis;
       if (down > 0 && opt.canDismiss && opt.canDismiss()) {
         const far = down > 80 || (v < -0.6 && down > 24);
-        if (d.from === 'full') set(far ? 'half' : 'full'); else if (far && d.from === 'half') opt.onDismiss(); else set(d.from); // from the peek: nothing to close, it springs back
+        const fo = { flick: Math.abs(v) > 0.9 };
+        if (d.from === 'full') set(far ? 'half' : 'full', fo); else if (far && d.from === 'half') opt.onDismiss(); else set(d.from, fo); // from the peek: nothing to close, it springs back
         return;
       }
       settle(vis, v);
@@ -5155,8 +5276,9 @@ window.Photos = (() => {
         + (write ? `<button type="button" class="hero-chip hero-add" data-ph-add ${addTxt ? 'disabled' : ''} aria-label="${esc(full ? `${MAX} of ${MAX} photos, the limit` : busy ? 'Adding photos' : 'Add photos of ' + own.label)}">${addTxt || '+ Photo'}</button>` : '');
     } else if (mode === 'empty') html = `<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
       + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? 'Adding…' : 'Add the first photo'}</button>` : '');
-    el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : '');
-    el.innerHTML = html;
+    const mk = [...el.classList].filter(c => /^m-/.test(c)); // a screen's entrance still playing on the hero (js/motion.js) carries on through this redraw
+    el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : ''); if (mk.length) el.classList.add(...mk);
+    el.innerHTML = html; if (mode === 'photos') fadeIn(el);
     if (write) el.querySelectorAll('[data-ph-add]').forEach(b => b.addEventListener('click', () => pick(own.owner, own.label)));
     const track = el.querySelector('.hero-track');
     if (track) {
@@ -5178,6 +5300,17 @@ window.Photos = (() => {
     const f = focus === 'add' ? el.querySelector('[data-ph-add]:not([disabled])') : focus ? [...el.querySelectorAll('.hero-slide')].find(b => b.dataset.o + '/' + b.dataset.id === focus) : null;
     if (f) f.focus({ preventScroll: true });
   }
+  // a photo not shown yet this visit is held clear (css/app.css, Motion M12) until it has loaded, then fades in; a redraw of one
+  // already seen shows it at once
+  const faded = new Set();
+  function fadeIn(el) {
+    if (!window.Motion || still()) return;
+    el.querySelectorAll('.hero-slide img[src]').forEach(img => {
+      const k = img.dataset.k; if (img.complete || faded.has(k)) return; img.classList.add('m-ph');
+      let t = 0; const done = ok => { clearTimeout(t); img.removeEventListener('load', on); img.removeEventListener('error', off); if (!img.classList.contains('m-ph')) return; img.classList.remove('m-ph'); faded.add(k); if (ok) Motion.swap(img, '--t-dialog'); };
+      const on = () => done(true), off = () => done(false); img.addEventListener('load', on); img.addEventListener('error', off); t = setTimeout(off, 3000); // (a lazy slide that has not loaded by then simply shows when it does)
+    });
+  }
   // The slide in view gets its full photo, then the next one of the same source does: a section's or place's roll-up
   // sources stay thumbs until one of their own slides is in view.
   function need(list, i) { const p = list[i], nx = list[i + 1]; if (p) want(p.owner, p.id, nx && nx.owner === p.owner ? () => want(nx.owner, nx.id) : null); }
@@ -5187,7 +5320,7 @@ window.Photos = (() => {
     if (!img) return; const k = p.owner + '/' + p.id;
     if (img.dataset.k !== k || !img.dataset.q) { img.dataset.k = k; img.dataset.q = p.q; if (p.d) img.src = p.d; else img.removeAttribute('src'); return; }
     if (img.dataset.q !== 't' || p.q !== 'f' || img._up === k) return; // _up: the photo whose full copy is on its way into this <img>
-    img._up = k; const n = img.cloneNode(); n.removeAttribute('loading'); n.dataset.q = 'f';
+    img._up = k; const n = img.cloneNode(); n.removeAttribute('loading'); n.classList.remove('m-ph'); n.dataset.q = 'f';
     new Promise((res, rej) => { n.onload = res; n.onerror = rej; n.src = p.d; }).then(() => n.decode ? n.decode().catch(() => {}) : null)
       .then(() => { n.onload = n.onerror = null; if (img.isConnected && img.dataset.k === k) { n.alt = img.alt; img.replaceWith(n); } else if (img._up === k) img._up = 0; }, () => {}); // a full copy that is not an image: the thumb stays
   }
@@ -5224,7 +5357,7 @@ window.Photos = (() => {
       <div class="lb-dlg" hidden><div class="lb-card" role="alertdialog" aria-modal="true" aria-labelledby="lb-dlg-t" aria-describedby="lb-dlg-d"><h2 id="lb-dlg-t">Delete this photo?</h2><p id="lb-dlg-d">It goes for everyone who has the link.</p><div class="lb-acts"><button type="button" class="lb-no">Keep</button><button type="button" class="lb-yes">Delete</button></div></div></div>`;
     (document.getElementById('app') || document.body).appendChild(el);
     lb = { el, srcs, i, rail: el.querySelector('.lb-rail'), stage: el.querySelector('.lb-stage'), z: { s: 1, x: 0, y: 0 } };
-    el.querySelector('.lb-x').addEventListener('click', () => close());
+    el.querySelector('.lb-x').addEventListener('click', () => fadeClose());
     el.querySelector('.lb-prev').addEventListener('click', () => step(-1));
     el.querySelector('.lb-next').addEventListener('click', () => step(1));
     el.querySelector('.lb-del').addEventListener('click', () => confirmDel(true));
@@ -5520,8 +5653,9 @@ window.Photos = (() => {
   function onKey(e) {
     if (!lb) return;
     e.stopPropagation(); // the app's own keys (Escape goes up a level, +/- zoom) wait until the lightbox is closed
+    if (lb.closing) { e.preventDefault(); return; } // fading out: nothing more
     const dlg = !lb.el.querySelector('.lb-dlg').hidden;
-    if (e.key === 'Escape') { e.preventDefault(); if (lb.ed) edClose(); else if (dlg) confirmDel(false); else close(); }
+    if (e.key === 'Escape') { e.preventDefault(); if (lb.ed) edClose(); else if (dlg) confirmDel(false); else fadeClose(); }
     else if (e.key === 'ArrowLeft' && !lb.ed && !dlg) { e.preventDefault(); step(-1); }
     else if (e.key === 'ArrowRight' && !lb.ed && !dlg) { e.preventDefault(); step(1); }
     else if (e.key === 'Tab') { // keep focus inside the dialog (and inside the editor or the confirmation while one is up)
@@ -5529,6 +5663,12 @@ window.Photos = (() => {
       const f = [...scope.querySelectorAll('button')].filter(b => !b.disabled && b.offsetParent !== null && (scope !== lb.el || !b.closest('.lb-dlg, .lb-ed'))); if (!f.length) return;
       const i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1 || i < 0) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
     }
+  }
+  // the X and Escape: the lightbox fades out (css/app.css, Motion M7), then closes. close() itself, and every other way out (a tap beside
+  // the photo, a swipe down, the last photo deleted), stays as it was; opening again meanwhile closes it at once (open's close(true))
+  function fadeClose() {
+    if (!lb || lb.closing) return; if (!window.Motion || still()) { close(); return; }
+    const me = lb; me.closing = true; me.el.classList.add('m-out'); setTimeout(() => { if (lb === me) close(); }, Motion.ms('--t-fast', 160));
   }
   function close(quiet) {
     if (!lb) return; const { el, srcs, o, id } = lb; lb = null;
@@ -6309,7 +6449,7 @@ window.Lookback = (() => {
     const b = ev.target.closest('[data-lk], [data-lk-go], [data-lk-year], [data-lk-recap], [data-lk-rm], [data-lk-yes], [data-lk-no]'); if (!b || !A.panel.contains(b) || b.disabled) return;
     const id = A.state.loc.spot, li = b.closest('li');
     if (b.dataset.lkGo) { let l = null; try { l = JSON.parse(b.dataset.lkGo); } catch (e) {} if (l) A.go(l, { tap: true }); return; }
-    if (b.dataset.lkYear) { year = b.dataset.lkYear; renderTimeline(); A.panel.scrollTop = 0; return; }
+    if (b.dataset.lkYear) { year = b.dataset.lkYear; renderTimeline(); A.panel.scrollTop = 0; if (window.Motion) Motion.swap(A.panel.children); return; } // the year's months fade in (js/motion.js)
     if (b.dataset.lkRecap) { openRecap(b.dataset.lkRecap); return; }
     if (b.dataset.lkRm) { li.querySelector('.lk-dv').hidden = true; li.querySelector('.lk-rmq').hidden = false; li.querySelector('[data-lk-no]').focus(); return; }
     if (b.hasAttribute('data-lk-no')) { li.querySelector('.lk-rmq').hidden = true; li.querySelector('.lk-dv').hidden = false; li.querySelector('[data-lk-rm]').focus(); return; }
@@ -6319,7 +6459,7 @@ window.Lookback = (() => {
     else if (k === 'other' && add) { add.hidden = !add.hidden; other.setAttribute('aria-expanded', String(!add.hidden)); if (!add.hidden) add.querySelector('input').focus(); }
     else if (k === 'cancel' && add) { add.hidden = true; other.setAttribute('aria-expanded', 'false'); other.focus(); }
     else if (k === 'add' && add) addVisit(id, add.querySelector('input').value);
-    else if (k === 'dates') { const l = A.panel.querySelector('#lk-dates'); if (!l) return; l.hidden = !l.hidden; datesOpen = l.hidden ? null : id; b.setAttribute('aria-expanded', String(!l.hidden)); }
+    else if (k === 'dates') { const l = A.panel.querySelector('#lk-dates'); if (!l) return; l.hidden = !l.hidden; datesOpen = l.hidden ? null : id; b.setAttribute('aria-expanded', String(!l.hidden)); if (!l.hidden && window.Motion) Motion.reveal(l); }
     else if (k === 'otd-off') { try { localStorage.setItem(DISMISS, today()); } catch (e) {} const c = A.panel.querySelector('#lk-otd'); if (c) c.remove(); A.toast('Hidden until tomorrow', 2200); }
     else if (k === 'share') share();
   }
@@ -6350,6 +6490,62 @@ window.Lookback = (() => {
     return false;
   }
   return { init, view, card, stamp, spotBlock, carry, join, markBeen, setLatest, photoOffer, photoDate, visitsOf, today, debug: { clean, okDay, okRead, entries, matches, stats, prepare, open: openRecap, get ready() { return isReady(); }, image: () => isReady() ? ready.r : null, queue: () => ({ busy, waiting: waiting.length, known: known.size }), fit, io: () => !!io } };
+})();
+
+</script>
+<script>
+// Motion: the small animations that are played from script (css/app.css, section "Motion", holds how each one looks).
+// A screen's entrance is a class on the nodes that navigation itself drew: a refresh draws new nodes, so it never plays one again.
+// The classes go on animationend, else by a timer. Everything here is skipped under prefers-reduced-motion, state applied at once.
+(function () {
+  const mq = matchMedia('(prefers-reduced-motion: reduce)'), reduced = () => mq.matches;
+  const $ = id => document.getElementById(id);
+  // a duration token from css/app.css (--t-fast ...), in ms: one source for the CSS and the script
+  const ms = (name, d) => { const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)); return isFinite(v) ? v : d; };
+  const DIR = { down: 'm-dn', up: 'm-up', same: 'm-sm' }, ENTER = ['m-e', 'm-h', 'm-dn', 'm-up', 'm-sm', 'm-fo'];
+  const ours = el => el.classList.contains('m-e') || el.classList.contains('m-h') || el.classList.contains('m-bar');
+  const drop = el => el.classList.remove(...ENTER, 'm-bar');
+  const live = el => !!el.getAnimations && el.getAnimations().some(a => a.playState === 'running' && /^m-/.test(a.animationName || ''));
+  let armed = null, tm = 0, wired = false;
+  // ---- M1 a screen change: the panel's top-level children and the header's title and small line (M11: progress bars grow) ----
+  function sweep(force) { // the timer's half of the clean-up: whatever never sent animationend (hidden, cut short) loses its class
+    tm = 0; let left = false;
+    for (const el of document.querySelectorAll('#panel .m-e, #panel .m-bar, #head .m-h')) { if (!force && live(el)) left = true; else drop(el); }
+    if (left) tm = setTimeout(() => sweep(true), 240);
+  }
+  function play(dir) {
+    const panel = $('panel'), head = $('head'); if (!panel || !head) return;
+    if (!wired) { wired = true; for (const r of [panel, head]) r.addEventListener('animationend', e => { if (ours(e.target) && /^m-/.test(e.animationName)) drop(e.target); }); }
+    for (const el of document.querySelectorAll('#panel .m-e, #panel .m-bar, #head .m-h')) drop(el); // a fast second step: the old ones go first
+    clearTimeout(tm); tm = 0; if (reduced()) return;
+    const d = DIR[dir] || DIR.same;
+    for (const el of panel.children) { if (el.hidden) continue; el.classList.add('m-e', d); if (el.id === 'lf-actions' || el.querySelector('#lf-actions')) el.classList.add('m-fo'); } // the form's fixed Save bar: no transform above it, or the sheet stops being its containing block
+    for (const el of head.querySelectorAll('.eyebrow, h2:not(.sr)')) { el.classList.add('m-h', d); if (el.querySelector('.hact')) el.classList.add('m-fo'); } // the title's own button does not move
+    panel.querySelectorAll('.bar i').forEach(el => el.classList.add('m-bar'));
+    tm = setTimeout(sweep, ms('--t-page', 240) + 100); // (the last child starts 90ms in: by then only a progress bar, M11, is still growing)
+  }
+  // navigation arms the next render, which takes it after painting (fresh false: the panel was left as it was, so nothing plays)
+  const arm = dir => { armed = dir; };
+  const take = fresh => { const d = armed; armed = null; if (d && fresh !== false) play(d); };
+  // ---- M13, M8, M12 a small swap: the new content fades in (no travel), and M4 a reveal rises 4px as it fades ----
+  function swap(els, token) {
+    if (reduced()) return; const t = ms(token || '--t-fast', 160);
+    for (const el of els instanceof Element ? [els] : [...els]) if (el.animate) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: t, easing: 'ease-out' });
+  }
+  function reveal(el) { if (!el || reduced() || !el.animate) return; el.animate([{ opacity: 0, translate: '0 4px' }, { opacity: 1, translate: '0 0' }], { duration: ms('--t-fast', 160), easing: 'cubic-bezier(.22, 1, .36, 1)' }); }
+  // ---- M9 the first paint: index.html starts #app with m-boot (everything held at opacity 0 by a 2 s CSS animation that ends by
+  // itself, so a script that never runs leaves nothing hidden); this swaps it for the entrance. map: the canvas fades in too
+  function boot(o) {
+    const app = $('app'); if (!app) return;
+    if (reduced() || performance.now() > 1800) { app.classList.remove('m-boot'); return; } // a slow load: the 2 s hold is about to end or has, so no entrance over a page already showing
+    app.classList.add('m-enter'); if (o && o.map) app.classList.add('m-enter-map'); app.classList.remove('m-boot');
+    let t = 0; const done = () => { clearTimeout(t); app.classList.remove('m-enter', 'm-enter-map'); app.removeEventListener('animationend', end); };
+    const end = e => { if (/^m-b-/.test(e.animationName) && !document.getAnimations().some(a => /^m-b-/.test(a.animationName || '') && a.playState === 'running')) done(); };
+    app.addEventListener('animationend', end); t = setTimeout(done, 1500);
+  }
+  // ---- M14 the theme: the page cross-fades (a view transition) where the browser has one and motion is allowed ----
+  function theme(fn) { if (reduced() || !document.startViewTransition) { fn(); return; } try { document.startViewTransition(fn); } catch (e) { fn(); } }
+  window.Motion = { reduced, ms, arm, take, play, swap, reveal, boot, theme };
 })();
 
 </script>
@@ -6536,8 +6732,11 @@ window.Lookback = (() => {
   // came from, and only when that screen is this app's (a deep link or a reload has nothing of ours behind it: one level up instead)
   const SESSION = Math.random().toString(36).slice(2), hDepth = () => history.state && history.state.s === SESSION ? history.state.n | 0 : 0;
   let goFly = false; // inside go(), before its camera fly: a street map mounts once the fly has landed
+  // the way a screen change moves in (js/motion.js): deeper (a level down, a view opened, the quiz) rises from below; back or up (a level
+  // up, a view closed, the quiz left) comes down from above; across (another place at the same level, another map) a small rise
+  const motionDir = (p, n, pv, o, quiz) => { const nv = o.view || null; if (o.keepQuiz) return 'down'; if (quiz) return 'up'; if (nv !== pv) return !pv || nv === 'recap' ? 'down' : !nv || pv === 'recap' ? 'up' : 'same'; if (hashOf(n) === hashOf(p)) return null; if (areaKey(n.region) !== areaKey(p.region)) return 'same'; const a = level(p), b = level(n); return b > a ? 'down' : b < a ? 'up' : 'same'; };
   function go(l, opts = {}) {
-    const next = normalize(l), prev = state.loc;
+    const next = normalize(l), prev = state.loc, mdir = window.Motion ? motionDir(prev, next, state.view, opts, !!state.quiz) : null;
     if (state.quiz && !opts.keepQuiz) endQuiz(true);
     if (state.placing && !opts.keepPlacing) stopPlacing();
     if (state.pending && opts.view !== 'log') { state.pending = null; map.redraw(); } // off the log form: its picked place's dot goes too
@@ -6546,6 +6745,7 @@ window.Lookback = (() => {
     if (opts.push !== false) { try { const url = location.pathname + location.search + hashOf(next), n = hDepth(); if (opts.replace || level(next) === level(prev) && next.hood === prev.hood && next.sub === prev.sub) history.replaceState({ loc: next, s: SESSION, n }, '', url); else history.pushState({ loc: next, s: SESSION, n: n + 1 }, '', url); } catch (e) {} }
     map.setState({ region: next.region, sel: next.hood ? IDX[next.hood] : -1, selSub: next.sub ? subIndex(next.hood, next.sub) : -1 });
     if (state.lens === 'done' || state.quiz) recolor(false);
+    if (mdir) Motion.arm(mdir); // render() plays it once painted
     goFly = opts.fly !== false; render(); goFly = false;
     // settle the sheet first so the camera frames the place in the space that is left
     if (isPhone()) { const lv = level(next); if (opts.sheet) sheet.set(opts.sheet, { quiet: true }); else if (lv >= 2) { if (!opts.fromMap || sheet.detent === 'peek') sheet.set('half', { quiet: true }); } else if (opts.fromMap || lv < level(prev)) sheet.set('peek', { quiet: true }); } // up to a region or the whole map: back to map-first
@@ -6703,7 +6903,7 @@ window.Lookback = (() => {
   $('zoom-in').addEventListener('click', () => map.zoom(1 / 1.6)); $('zoom-out').addEventListener('click', () => map.zoom(1.6));
   document.addEventListener('keydown', e => { if (dialogOpen()) return; if (e.key === 'Escape' && areasOpen()) { openAreas(false, true); return; } if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { if (state.view || level(state.loc) > 0) up(); } else if (e.key === '+' || e.key === '=') map.zoom(1 / 1.6); else if (e.key === '-') map.zoom(1.6); });
   const q = $('q');
-  q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); render(); } }); // (results in the panel: the "+" goes, as in render)
+  q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); if (shownSearch && window.Motion) Motion.arm('up'); render(); } }); // (results in the panel: the "+" goes, as in render)
   // Enter: the first result, as before; with none, the explicit place search (js/places.js: Nominatim when Photon is down), as the
   // log form does. A "More places" row only when nothing local matched
   q.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const first = panel.querySelector('[data-first]') || panel.querySelector('[data-more]'); if (first) first.click(); else if (searchCtx && searchCtx.term.length >= 2 && !searchCtx.only && !searchCtx.link) { askMore(searchCtx, true); fillMore(); } });
@@ -6760,13 +6960,13 @@ window.Lookback = (() => {
   // the "+" on the map: the add-a-spot form with no place chosen (where you stand, a search or a pin)
   $('addfab').addEventListener('click', () => startLog({}));
   function render() {
-    reflag(); renderLegend(); renderAreas(); $('settings-btn').setAttribute('aria-pressed', String(state.view === 'settings'));
+    let fresh = true; reflag(); renderLegend(); renderAreas(); $('settings-btn').setAttribute('aria-pressed', String(state.view === 'settings'));
     // the "+" shows on a map's first screen only (a place has its own Add a spot), never in search, the quiz or the form, and only when the log can be written
     const l0 = state.loc; $('addfab').hidden = !(state.canWrite && !state.query && !state.quiz && !state.view && !state.placing && !l0.hood && !l0.spot && (l0.region === 'all' || AWAY.includes(l0.region)));
-    if (state.query) renderSearch();
-    else if (state.quiz) renderQuiz();
+    if (state.query) { renderSearch(); fresh = false; } // (the results screen's own entrance is searchIn's: a navigation behind it replays nothing)
+    else if (state.quiz) { shownSearch = false; renderQuiz(); }
     else {
-      const l = state.loc, v = state.view; let fresh = true;
+      const l = state.loc, v = state.view; shownSearch = false;
       if (!l.spot) stamped = null; // back on this spot later, the stamp lands again
       if (v === 'log') renderLogForm(); else if (v === 'spots') renderSpots(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
       if (fresh !== false) { wire(panel); if (window.Photos) Photos.mount(panel); } // fresh false: the panel was left as it was, listeners and all
@@ -6775,6 +6975,7 @@ window.Lookback = (() => {
     streetOff(); fitHead();
     // the peek is the header's height: when that changes (the first screen's one-row header, a two-line title) the peek follows
     const hh = head.offsetHeight; if (hh !== headH) { headH = hh; if (isPhone() && sheet.detent === 'peek') sheet.set('peek', { quiet: true }); }
+    if (window.Motion) Motion.take(fresh); // a navigation's entrance (armed by go()), never a refresh's
   }
   function wire(root) {
     root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(JSON.parse(b.dataset.go), { tap: true })));
@@ -6903,7 +7104,7 @@ window.Lookback = (() => {
       <h3>Stamps <span class="n">${earned.length} of ${STAMPS.length}</span></h3><div class="stamps">${STAMPS.map(st => `<div class="stamp ${st.test(s) ? 'got' : ''}"><b>${st.icon}</b>${st.label}</div>`).join('')}</div>`;
     panel.querySelector('#surprise').addEventListener('click', surprise);
     panel.querySelector('#quiz').addEventListener('click', startQuiz);
-    panel.querySelector('[data-mood-toggle]').addEventListener('click', e => { const m = panel.querySelector('#moods'); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); });
+    panel.querySelector('[data-mood-toggle]').addEventListener('click', e => { const m = panel.querySelector('#moods'); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden && window.Motion) Motion.reveal(m); });
     panel.querySelectorAll('[data-mood]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.mood; state.filters.has(t) ? state.filters.delete(t) : state.filters.add(t); map.invalidate(); render(); panel.querySelector('#moods').hidden = false; panel.querySelector('[data-mood-toggle]').setAttribute('aria-expanded', 'true'); })); // (open after the redraw, its chevron down)
     { const j = panel.querySelector('#join-log-hint'); if (j) j.addEventListener('click', joinLog); }
     wireNews(newsAt);
@@ -7039,7 +7240,7 @@ window.Lookback = (() => {
         <p class="fine">${state.store === 'db' ? 'Your log, list, spots and notes are saved with this artifact and shared with everyone it is shared with.' : state.store === 'sync' ? 'This log is shared: everyone who opens your link sees it and adds to it, live. Keep the link private, and bookmark it on each phone. Photos are shared with the log the same way, but Export log does not include them.' : 'Your log is saved in this browser. Export it now and then to keep a copy, or to move it to another device.'} San Francisco boundaries from the SF Planning Department, high points from Mapzen elevation data. Boundaries everywhere else in the Bay Area from the US Census; their high points are approximate. The Las Vegas Strip is drawn between I-15 and Paradise Road, cut at its cross streets. Place search by Photon, © OpenStreetMap contributors.</p>
         ${window.MapView3D ? '<p class="fine m3d-credit">3D map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.</p>' : ''}
       </div>`;
-    panel.querySelectorAll('[data-theme-pick]').forEach(b => b.addEventListener('click', () => { state.theme = b.dataset.themePick; savePrefs(); applyTheme(); map.refreshPalette(); recolor(false); render(); }));
+    panel.querySelectorAll('[data-theme-pick]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.themePick, set = () => { state.theme = t; savePrefs(); applyTheme(); map.refreshPalette(); recolor(false); render(); }; if (window.Motion) Motion.theme(set); else set(); })); // a cross-fade where the browser has one
     panel.querySelector('#show-all').addEventListener('change', e => { state.showAll = e.target.checked; savePrefs(); map.invalidate(); });
     panel.querySelector('#map3d').addEventListener('change', e => { // the other map engine: kept with the prefs, and the page loads again with it (an engine named in the address is dropped, or it would win)
       state.map3d = e.target.checked; savePrefs(); try { sessionStorage.removeItem('sbs-map3d-off'); sessionStorage.removeItem('sbs-map3d-q2'); } catch (err) {}
@@ -7146,7 +7347,7 @@ window.Lookback = (() => {
   }
   function fillMore() {
     const c = searchCtx, slot = panel.querySelector('#more'); if (!c || !slot || !state.query) return;
-    const html = moreHtml(c); if (slot._html === html) return; slot._html = html; slot.innerHTML = html; wireMore(slot, c);
+    const html = moreHtml(c); if (slot._html === html) return; slot._html = html; slot.innerHTML = html; wireMore(slot, c); if (window.Motion) Motion.swap(slot); // (the answer lands after the typing: never on a keystroke)
     const eb = head.querySelector('.eyebrow'), t = c.n + (more.key === c.key && more.st === 'done' ? more.res.length : 0); if (eb) eb.textContent = t ? `Search · ${t} ${t === 1 ? 'result' : 'results'}` : 'Search';
   }
   function wireMore(slot, c) {
@@ -7183,11 +7384,17 @@ window.Lookback = (() => {
     } else if (pl) body = '<p class="empty">That place is outside your maps.</p>';
     else if (lk.t === 'short' && lnk.st === 'busy') body = '<p class="empty">Reading the link…</p>';
     else body = `<p class="empty">Could not read that link. Open it, then copy the full link from the address bar and paste that.</p>${lk.name ? missBtns(lk.name, here) : ''}`;
-    setHead({ eyebrow: n ? 'Search · 1 result' : 'Search', title: 'Search results', compact: true, onBack: () => { clearQ('peek'); render(); } });
+    setHead({ eyebrow: n ? 'Search · 1 result' : 'Search', title: 'Search results', compact: true, onBack: searchOut });
     panel.innerHTML = `<h3>From your link</h3>${body}`;
     const b = panel.querySelector('[data-link]'); if (b) b.addEventListener('click', () => addFound(Object.assign(pl, { src: pl.name ? 'search' : 'pin' }), box.area));
     const p = panel.querySelector('[data-pin]'); if (p) p.addEventListener('click', () => pinFor(lk.name, here));
+    searchIn();
   }
+  // the search results' screen: its first paint after another screen enters as a screen does (a keystroke's repaint does not), and
+  // its Back goes up
+  let shownSearch = false;
+  const searchIn = () => { if (shownSearch) return; shownSearch = true; if (window.Motion) Motion.play('down'); };
+  const searchOut = () => { clearQ('peek'); if (window.Motion) Motion.arm('up'); render(); };
   function renderSearch() {
     if (streetW) streetW.stop(); // (no street map in search: its watcher goes)
     const pasted = q.value.trim(), lk = window.Link ? Link.parse(pasted) : { t: 'other' };
@@ -7203,7 +7410,7 @@ window.Lookback = (() => {
     if (!c.only && !c.link && term.length >= 3) askMore(c); else if (more.key !== c.key) { clearTimeout(more.timer); more.n++; more.key = more.st = ''; }
     const total = c.n + (more.key === c.key && more.st === 'done' ? more.res.length : 0);
     // the query is already in the field above: the header says how many, and its heading names the panel for assistive tech
-    setHead({ eyebrow: total ? `Search · ${total} ${total === 1 ? 'result' : 'results'}` : 'Search', title: 'Search results', compact: true, onBack: () => { clearQ('peek'); render(); } });
+    setHead({ eyebrow: total ? `Search · ${total} ${total === 1 ? 'result' : 'results'}` : 'Search', title: 'Search results', compact: true, onBack: searchOut });
     let first = true; const F = () => { const f = first ? 'data-first' : ''; first = false; return f; };
     const slot = moreHtml(c);
     panel.innerHTML = `
@@ -7215,7 +7422,7 @@ window.Lookback = (() => {
       <div id="more">${slot}</div>`;
     const sl = panel.querySelector('#more'); sl._html = slot; wireMore(sl, c);
     panel.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => clearQ('half'))); // before wire(): go() must see the query cleared
-    wire(panel);
+    wire(panel); searchIn();
   }
 
   // ---------- tracker ----------
@@ -7636,7 +7843,7 @@ window.Lookback = (() => {
     qi.addEventListener('input', () => { d.name = qi.value; if (placed && d.src === 'search') return; clearTimeout(sugTimer); const v = qi.value.trim(); if (v.length < 2) { sug.hidden = true; return; } sugTimer = setTimeout(() => suggest(v, sug, qi, false), 280); });
     qi.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(sugTimer); const first = sug.querySelector('[data-i]'); if (first && !sug.hidden) first.click(); else if (qi.value.trim().length >= 2 && !(placed && d.src === 'search')) suggest(qi.value.trim(), sug, qi, true); } });
     panel.querySelectorAll('#lf-kind [data-k]').forEach(b => b.addEventListener('click', () => { d.kind = b.dataset.k; panel.querySelectorAll('#lf-kind [data-k]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }));
-    panel.querySelectorAll('#lf-status [data-s]').forEach(b => b.addEventListener('click', () => { d.status = b.dataset.s; panel.querySelectorAll('#lf-status [data-s]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); panel.querySelector('#lf-been').hidden = d.status !== 'been'; }));
+    panel.querySelectorAll('#lf-status [data-s]').forEach(b => b.addEventListener('click', () => { d.status = b.dataset.s; panel.querySelectorAll('#lf-status [data-s]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); const bn = panel.querySelector('#lf-been'), was = bn.hidden; bn.hidden = d.status !== 'been'; if (was && !bn.hidden && window.Motion) Motion.reveal(bn); }));
     panel.querySelectorAll('#lf-rate [data-r]').forEach(b => b.addEventListener('click', () => { d.rating = d.rating === +b.dataset.r ? 0 : +b.dataset.r; panel.querAll = null; panel.querySelectorAll('#lf-rate [data-r]').forEach(x => x.classList.toggle('on', +x.dataset.r <= d.rating)); }));
     panel.querySelector('#lf-date').addEventListener('change', e => d.at = e.target.value || today());
     panel.querySelector('#lf-note').addEventListener('input', e => d.note = e.target.value);
@@ -7696,6 +7903,7 @@ window.Lookback = (() => {
     const said = window.Lookback ? Lookback.carry(prev, state.spots[id]) : ''; // the date edits the latest visit (js/lookback.js keeps spot.visits)
     // the same spot logged already (or an edit that made it the same as another): one entry, the first logged; sid is the one that stays
     const folded = mergeSpots(), fd = folded.find(f => f.gone.includes(id)), sid = fd ? fd.keep : id, s0 = state.spots[sid], into = sid !== id;
+    if (!prev && !into && map.popSpot) map.popSpot(sid); // a new dot on the map pops in (the flat map; spots from storage or a sync do not)
     const hood = s0.hood, hi = IDX[hood], fresh = hi != null && !isDone(hi); // fresh: this spot may be the one that flags its place (the flags are still those from before the save)
     reflag(); const flagged = fresh && isDone(hi), stamp = flagged ? STAMPS.find(s => !s.test(before) && s.test(stampState())) : null;
     if (flagged) { map.pop(hi); if (state.lens === 'done') recolor(true); }
@@ -7786,10 +7994,10 @@ window.Lookback = (() => {
     const t = qz.order[qz.round], done = qz.round + (qz.locked ? 1 : 0);
     const q = !qz.locked ? `<span class="qz-find">Find</span> <b>${esc(t)}</b>` : !qz.miss ? `<span class="qz-ico ok">${QZ_OK}</span>Yes, <b>${esc(t)}</b>` : `<span class="qz-ico no">${QZ_NO}</span><span class="qz-miss">That was <b class="no">${esc(qz.picked)}</b>. <b class="ok">${esc(t)}</b> is in green.</span>`;
     const dots = qz.order.map((n, r) => `<i class="${r < done ? (qz.results[r] ? 'ok' : 'no') : r === qz.round ? 'now' : ''}"></i>`).join('');
-    qzEl.hidden = false;
+    const shown = !qzEl.hidden; qzEl.hidden = false; // shown: the card was up already (a new question), not entering
     const card = qzEl.firstChild, st = card.firstChild, rest = `<div class="qz-sub"><span class="qz-dots" aria-hidden="true">${dots}</span><span>${qz.round + 1} of ${qz.rounds} · ${qz.score} right</span></div>${qz.miss ? '<button type="button" class="btn primary qz-next" id="next">Next</button>' : ''}`;
     card.className = `qz-card ${!qz.locked ? '' : qz.miss ? 'is-no' : 'is-ok'}`;
-    if (st._q !== q) { st._q = q; st.innerHTML = q; }
+    if (st._q !== q) { const was = st._q; st._q = q; st.innerHTML = q; if (shown && was && window.Motion) Motion.swap(st); } // (a card just made, or coming back, enters as a whole)
     if (card._rest !== rest) { card._rest = rest; while (st.nextSibling) st.nextSibling.remove(); st.insertAdjacentHTML('afterend', rest); const nx = qzEl.querySelector('#next'); if (nx) nx.addEventListener('click', nextClick); } // unchanged (a sync's re-render): left alone, focus and all
     const nx = qzEl.querySelector('#next'); if (nx && answered && !isPhone()) nx.focus({ preventScroll: true });
   }
@@ -7804,7 +8012,7 @@ window.Lookback = (() => {
     map.setState({ quiz: quizMap, sel: -1, selSub: -1 }); recolor(true); go({ region: state.loc.region }, { keepQuiz: true, replace: true, sheet: isPhone() ? 'peek' : undefined });
     quizFit(map.regionBBox(state.quiz.region));
   }
-  function endQuiz(silent) { if (state.quiz) clearTimeout(state.quiz.timer); if (window.Confetti) Confetti.stop(); state.quiz = null; quizPrompt(); map.setState({ quiz: false }); map.setHover(-1, -1, null); recolor(true); if (!silent) go({ region: state.loc.region }, { replace: true }); }
+  function endQuiz(silent) { if (state.quiz) clearTimeout(state.quiz.timer); if (window.Confetti) Confetti.stop(); state.quiz = null; quizPrompt(); map.setState({ quiz: false }); map.setHover(-1, -1, null); recolor(true); if (!silent) { if (window.Motion) Motion.arm('up'); go({ region: state.loc.region }, { replace: true }); } } // (the quiz is over by the time go() looks: its screen comes down as any step back does)
   function renderQuiz(answered) {
     const qz = state.quiz; if (!qz) return; if (streetW) streetW.stop(); // (nor in the quiz)
     quizPrompt(answered); if (state.query) return; // search open: the card keeps up, the panel and header stay the search's (render() rebuilds them when it closes)
@@ -7868,8 +8076,11 @@ window.Lookback = (() => {
     try { if (!state.bootLoc) history.replaceState({ loc: state.loc, s: SESSION, n: 0 }, '', location.pathname + location.search + hashOf(state.loc)); } catch (e) {}
     goFly = level(state.loc) >= 2; render(); goFly = false; // a deep link flies in below: its street map waits for that
     if (isPhone()) sheet.set(sheet.detent, { instant: true, quiet: true }); // the peek is the header's height, known only now
-    { // synchronously, so the very first frame is already the fitted view
-      const l = state.loc; const v = l.hood ? null : fitClear(map.regionBBox(l.region), 1.06, 0, regionPolys(l.region)); if (v) { map.jumpTo(v); } else { const bb = map.regionBBox(l.region); map.jumpTo(map.fitView(bb[0], bb[1], bb[2], bb[3], 1.06, 0)); flyToLoc(900); }
+    { // synchronously, so the very first frame is already the fitted view (or, with motion, 6% wider round the same centre, easing in)
+      const l = state.loc; const v = l.hood ? null : fitClear(map.regionBBox(l.region), 1.06, 0, regionPolys(l.region)); const ease = !!v && !l.spot && !map.is3d && !!window.Motion && !Motion.reduced();
+      if (v && ease) { const f = 1.06, ar = map.H / map.W; map.jumpTo({ x: v.x - v.w * (f - 1) / 2, y: v.y - v.w * ar * (f - 1) / 2, w: v.w * f }); map.flyToView(v, 700); } // flyToView: not a move by hand (userMoved stays false), and no arc (same centre)
+      else if (v) { map.jumpTo(v); } else { const bb = map.regionBBox(l.region); map.jumpTo(map.fitView(bb[0], bb[1], bb[2], bb[3], 1.06, 0)); flyToLoc(900); }
+      if (window.Motion) Motion.boot({ map: ease }); else $('app').classList.remove('m-boot'); // the first paint's entrance (css/app.css, Motion M9)
     }
     connectStore();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { map.redraw(); fitHead(); }); // the path folds by measured width: measure again in the real font

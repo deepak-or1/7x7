@@ -7801,7 +7801,7 @@ window.Lookback = (() => {
     go(state.loc, { view: 'log', fly: false, replace: true, sheet: isPhone() ? (pl ? 'half' : ctx.pin ? 'peek' : 'full') : undefined });
     if (ctx.pin) startPin();
     else if (!sp && !pl) { const qi = panel.querySelector('#lf-q'); if (qi) qi.focus({ preventScroll: true }); } // the name first, still inside the tap (iOS opens the keyboard only for a focus in a tap)
-    if (d.locating) locate(pos => { d.locating = false; if (state.draft === d && d.lon == null) fillGps(d, pos); else gpsIdle(d); }, { quiet: true, fail: () => { d.locating = false; gpsIdle(d); } });
+    if (d.locating) locate(pos => { d.locating = false; const here = boxAt(pos[0], pos[1]); if (state.draft === d && d.lon == null && here && here.area === areaKey(state.loc.region)) fillGps(d, pos); else gpsIdle(d); }, { quiet: true, fail: () => { d.locating = false; gpsIdle(d); } }); // (a position on another map, home while looking at Las Vegas, is not this spot's: the form stays as it is; Use my location still takes it)
   }
   // a location that lands while the form is open changes the form in place, never by a rebuild: that would take what is being typed,
   // the focus (on iOS, the keyboard), the caret and the open suggestions with it. Once the form is saved or left it does nothing.
@@ -7836,7 +7836,7 @@ window.Lookback = (() => {
         <div class="field lf-when" style="margin:0"><label for="lf-date">When</label><input type="date" id="lf-date" value="${esc(d.at || today())}"></div>
       </div>
       <div class="field"><label for="lf-note">Note</label><textarea id="lf-note" rows="2" placeholder="What to order, who to bring, what to skip">${esc(d.note || '')}</textarea></div>
-      ${d.id || placed || !isPhone() ? '' : `<p class="empty" id="lf-hint" style="font-size:12.5px">Without a pin it lands in the middle of ${esc(d.sub || d.hood || 'the map')}.</p>`}
+      ${d.id || placed || !isPhone() ? '' : `<p class="empty" id="lf-hint" style="font-size:12.5px">${d.hood ? `Without a pin it lands in the middle of ${esc(d.sub || d.hood)}.` : 'Pick a result, drop a pin or use your location to place it.'}</p>`}
       <div class="actions" id="lf-actions"><button type="submit" class="btn primary">${d.id ? 'Save changes' : 'Save spot'}</button><button type="button" class="btn" id="lf-cancel">Cancel</button>${d.id || placed || isPhone() ? '' : `<span style="font-size:12.5px;color:var(--muted);align-self:center">Without a pin it lands in the middle of ${esc(d.sub || d.hood || 'the map')}.</span>`}</div>
     </form>`;
     const form = panel.querySelector('#logform'), qi = panel.querySelector('#lf-q'), sug = panel.querySelector('#lf-sug');
@@ -7883,6 +7883,7 @@ window.Lookback = (() => {
   async function saveDraft() {
     const d = state.draft; if (!d) return; const name = (d.name || '').trim(); if (!name) { panel.querySelector('#lf-q').focus(); return; }
     const di = panel.querySelector('#lf-date'); if (di) d.at = di.value || today(); // the field as it is now: iOS may not have fired change before the tap
+    if (!d.id && d.lon == null && !d.hood) { toast('Where is it? Pick a result, drop a pin or use your location', 4200); const b = panel.querySelector('#lf-pin'); if (b) b.focus(); return; } // no place at all (from the first screen, a region): asked for, never guessed into the middle of the map
     if (needsName()) { await beforeWrite(); if (state.draft !== d) return; }
     if (d.lon == null) { // no pin: the centre of the section, or the neighborhood
       let x, y; if (d.hood && d.sub && subByName(d.hood, d.sub)) [x, y] = subByName(d.hood, d.sub).c; else if (d.hood) { const h = HOODS[IDX[d.hood]]; x = h.cx; y = h.cy; } else { const c = map.cam; x = c.x + c.w / 2; y = c.y + c.w * map.H / map.W / 2; }

@@ -1,5 +1,6 @@
 // Place search for logging spots: Photon (OpenStreetMap data, komoot's free geocoder), limited to one lon/lat
 // box: opts.bbox (the area being logged in: the Bay Area, or an away region such as Las Vegas), else the Bay canvas. Falls back silently when the network is blocked; the app then offers "drop a pin" instead.
+// A result that is a street carries road: true (the app adds it as a road, js/roads.js).
 (function () {
   const G = window.GEO;
   const KIND_BY_OSM = {
@@ -10,6 +11,14 @@
     park: 'park', garden: 'park', nature_reserve: 'park', playground: 'park', dog_park: 'park', wood: 'park', peak: 'park', trailhead: 'park',
     books: 'shop', clothes: 'shop', gift: 'shop', mall: 'shop', department_store: 'shop', boutique: 'shop', second_hand: 'shop', music: 'shop', florist: 'shop', hardware: 'shop', convenience: 'shop',
   };
+  // a street, kept as a road (js/roads.js) rather than a place: only the highway kinds js/roads.js can build a road from. Footpaths,
+  // steps, trails and the points on a street (a bus stop, a crossing) stay ordinary place rows, so they can still be logged as spots
+  const CAR = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street'];
+  const ROAD_KINDS = new Set(CAR.concat(CAR.map(k => k + '_link'), ['pedestrian', 'service', 'track', 'cycleway']));
+  const isRoad = (key, value) => key === 'highway' && typeof value === 'string' && ROAD_KINDS.has(value);
+  // the map data has one result per stretch of a street: results of one name within 3 km of each other are one row (the first)
+  const metres = (a, b) => Math.hypot((a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180) * 111320, (a.lat - b.lat) * 110540);
+  const oneRoad = list => list.filter((r, i) => !r.road || !list.slice(0, i).some(o => o.road && o.name.trim().toLowerCase() === r.name.trim().toLowerCase() && metres(o, r) <= 3000));
   let ctrl = null;
   // Fallback for when Photon is unreachable: Nominatim, whose usage policy rules out per-keystroke
   // autocomplete, so it is only called for an explicit search (Enter), never while typing.
@@ -20,13 +29,14 @@
     const res = await fetch(u, { signal, headers: { Accept: 'application/json' } });
     if (!res.ok) throw new Error('search failed ' + res.status);
     const data = await res.json();
-    return (data || []).map(r => {
+    const out = (data || []).map(r => {
       const lon = +r.lon, lat = +r.lat, a = r.address || {}; if (!(lon >= LON0 && lon <= LON1 && lat >= LAT0 && lat <= LAT1)) return null;
       const name = r.name || (r.display_name || '').split(',')[0]; if (!name) return null;
       const where = [[a.house_number, a.road].filter(Boolean).join(' '), a.neighbourhood || a.suburb, a.city || a.town || a.village].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(' · ');
       const kind = KIND_BY_OSM[r.type] || (r.category === 'shop' ? 'shop' : r.category === 'leisure' ? 'park' : r.category === 'tourism' ? 'view' : null);
-      return { name, where, lon, lat, kind, osm: (r.type || '').replace(/_/g, ' ') };
+      return Object.assign({ name, where, lon, lat, kind, osm: (r.type || '').replace(/_/g, ' ') }, isRoad(r.category, r.type) ? { road: true } : null);
     }).filter(Boolean);
+    return oneRoad(out);
   }
   async function search(q, bias, opts = {}) {
     if (!q || q.trim().length < 2) return [];
@@ -46,14 +56,14 @@
     const res = await fetch(u, { signal });
     if (!res.ok) throw new Error('search failed ' + res.status);
     const data = await res.json();
-    return (data.features || []).map(f => {
+    return oneRoad((data.features || []).map(f => {
       const p = f.properties || {}, [lon, lat] = f.geometry.coordinates;
       if (lon < LON0 || lon > LON1 || lat < LAT0 || lat > LAT1) return null;
       const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city; if (!name) return null;
       const where = [p.street && !p.name ? null : (p.housenumber ? p.housenumber + ' ' + (p.street || '') : p.street), p.district || p.locality, p.city].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
       const osm = p.osm_value || p.osm_key, kind = KIND_BY_OSM[osm] || (p.osm_key === 'shop' ? 'shop' : p.osm_key === 'leisure' ? 'park' : p.osm_key === 'tourism' ? 'view' : null);
-      return { name, where, lon, lat, kind, osm: (p.osm_value || '').replace(/_/g, ' ') };
-    }).filter(Boolean);
+      return Object.assign({ name, where, lon, lat, kind, osm: (p.osm_value || '').replace(/_/g, ' ') }, isRoad(p.osm_key, p.osm_value) ? { road: true } : null);
+    }).filter(Boolean));
   }
   // what is at a position (js/fromphotos.js names an outing by it): the named places near it, nearest first, never a street or a bare
   // address. Only the position goes out, rounded to 4 decimals (about 11 m). Photon's reverse lookup; after two failures in a row
@@ -95,5 +105,5 @@
     const kind = KIND_BY_OSM[r.type] || (r.category === 'shop' ? 'shop' : r.category === 'leisure' ? 'park' : r.category === 'tourism' ? 'view' : null);
     return [{ name: str(r.name), where, lon: +r.lon, lat: +r.lat, kind, osm: str(r.type).replace(/_/g, ' ') }];
   }
-  window.Places = { search, reverse };
+  window.Places = { search, reverse, oneRoad }; // oneRoad: app.js applies it again to whatever a search gave (a stand-in in tests)
 })();

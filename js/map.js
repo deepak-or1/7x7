@@ -366,7 +366,7 @@
         const qc = quizColors(), pk = press >= 0 ? press : hover;
         if (pk >= 0 && quiz.pick(pk)) { ctx.globalAlpha = .2; ctx.fillStyle = P.ink; ctx.fill(PATH[pk]); ctx.globalAlpha = 1; ctx.strokeStyle = P.ink; ctx.lineWidth = 2.6 / k; ctx.stroke(PATH[pk]); }
         for (const m of quiz.marks()) {
-          if (m.dot && !m.name) continue; ctx.strokeStyle = m.ok ? qc.okInk : qc.noInk; ctx.lineWidth = 2.6 / k; ctx.stroke(PATH[m.i]);
+          if (m.dot && !m.name) continue; ctx.strokeStyle = m.go ? qc.goInk : m.ok ? qc.okInk : qc.noInk; ctx.lineWidth = 2.6 / k; ctx.stroke(PATH[m.i]);
           const p = m.ok && m.t0 && !RM.matches ? (now() - m.t0) / 1300 : 1;
           if (p < 1) { const ph = (p * 2) % 1; ctx.globalAlpha = .65 * (1 - ph); ctx.lineWidth = (3 + 18 * ph) / k; ctx.stroke(PATH[m.i]); ctx.globalAlpha = 1; anim = true; }
         }
@@ -577,17 +577,17 @@
     // quiz.marks(): [{ i, ok, name, dot, t0 }]. A named mark is a pill on its place (just below a place too thin or small to hold it):
     // the check or the cross, then the name, white on the deep green or red, kept on screen and below the prompt (quiz.top()); the
     // right place's pill first, a wrong one that would meet it moves up or down. A dot without a name (the end of a round) is a small
-    // round check or cross. t0: the pill pops in
+    // round check or cross. t0: the pill pops in. go: a third, neutral kind (a stamp's places still to go, js/stamps.js): the accent, a ring
     let qcKey = '', qcVal = null;
-    function quizColors() { if (!qcVal || qcKey !== P.paper) { qcKey = P.paper; qcVal = { okInk: cssColor('var(--qz-ok-ink)') || '#1b7340', noInk: cssColor('var(--qz-no-ink)') || '#b3203a' }; } return qcVal; }
-    function quizIcon(ok, x, y, r) { ctx.beginPath(); if (ok) { ctx.moveTo(x - r * .9, y + r * .05); ctx.lineTo(x - r * .25, y + r * .7); ctx.lineTo(x + r, y - r * .65); } else { ctx.moveTo(x - r * .7, y - r * .7); ctx.lineTo(x + r * .7, y + r * .7); ctx.moveTo(x + r * .7, y - r * .7); ctx.lineTo(x - r * .7, y + r * .7); } ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, r * .42); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); }
+    function quizColors() { if (!qcVal || qcKey !== P.paper) { qcKey = P.paper; qcVal = { okInk: cssColor('var(--qz-ok-ink)') || '#1b7340', noInk: cssColor('var(--qz-no-ink)') || '#b3203a', goInk: cssColor('var(--accent)') || '#e85a1f', goText: cssColor('var(--accent-ink)') || '#fff' }; } return qcVal; }
+    function quizIcon(ok, x, y, r, col = '#fff') { ctx.beginPath(); if (ok === 'go') ctx.arc(x, y, r * .62, 0, Math.PI * 2); else if (ok) { ctx.moveTo(x - r * .9, y + r * .05); ctx.lineTo(x - r * .25, y + r * .7); ctx.lineTo(x + r, y - r * .65); } else { ctx.moveTo(x - r * .7, y - r * .7); ctx.lineTo(x + r * .7, y + r * .7); ctx.moveTo(x + r * .7, y - r * .7); ctx.lineTo(x - r * .7, y + r * .7); } ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, r * .42); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); }
     function pill(x, y, w, h) { const r = h / 2; ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2); ctx.lineTo(x + r, y + h); ctx.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5); ctx.closePath(); }
     function quizBadges() {
       const qc = quizColors(), I = insets(), top = Math.max(I.top, quiz.top ? quiz.top() : 0) + 6, bot = H - I.bottom - 4, fs = isPhone() ? 15 : 15.5, t = now(), boxes = []; let anim = false;
       const ms = quiz.marks().slice().sort((a, b) => (b.ok ? 1 : 0) - (a.ok ? 1 : 0));
       ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       for (const m of ms) {
-        const h = HOODS[m.i], col = m.ok ? qc.okInk : qc.noInk; let [sx, sy] = toScreen(h.cx, h.cy);
+        const h = HOODS[m.i], col = m.go ? qc.goInk : m.ok ? qc.okInk : qc.noInk, ink = m.go ? qc.goText : '#fff'; let [sx, sy] = toScreen(h.cx, h.cy);
         if (m.dot && !m.name) { if (sx < -10 || sx > W + 10 || sy < -10 || sy > H + 10) continue; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = P.labelHalo; ctx.lineWidth = 2; ctx.stroke(); quizIcon(m.ok, sx, sy, 4.6); continue; }
         const tw = measure(h.name, 700, fs), iw = fs * .95, bw = tw + iw + 30, bh = fs + 16;
         const [bx0, by0] = toScreen(BB[m.i][0], BB[m.i][1]), [bx1, by1] = toScreen(BB[m.i][2], BB[m.i][3]);
@@ -600,8 +600,8 @@
         ctx.save(); ctx.translate((b[0] + b[2]) / 2, (b[1] + b[3]) / 2); ctx.scale(sc, sc);
         pill(-bw / 2, -bh / 2, bw, bh); ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2; ctx.fillStyle = col; ctx.fill(); ctx.shadowColor = 'transparent';
         ctx.strokeStyle = P.labelHalo; ctx.lineWidth = 2; ctx.stroke();
-        quizIcon(m.ok, -bw / 2 + 12 + iw / 2, 0, fs * .36);
-        ctx.font = `700 ${fs}px Figtree, system-ui, sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText(h.name, -bw / 2 + 18 + iw, 1);
+        quizIcon(m.go ? 'go' : m.ok, -bw / 2 + 12 + iw / 2, 0, fs * .36, ink);
+        ctx.font = `700 ${fs}px Figtree, system-ui, sans-serif`; ctx.fillStyle = ink; ctx.fillText(h.name, -bw / 2 + 18 + iw, 1);
         ctx.restore();
       }
       return anim;

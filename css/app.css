@@ -340,11 +340,75 @@ dialog.who .actions { justify-content: flex-end; margin-top: 4px; }
 .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .5s var(--ease); border-radius: 2px; min-width: 0; }
 .progress small { font-size: 12.5px; color: var(--muted); font-weight: 500; }
 
-/* stamps: a tight grid of small squares */
-.stamps { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
-.stamp { border: 1px solid var(--line); border-radius: 6px; padding: 8px 6px 7px; text-align: center; font-size: 11px; line-height: 1.2; color: var(--muted); }
-.stamp b { display: block; font-family: var(--display); font-size: 16px; font-weight: 700; color: var(--line-2); margin-bottom: 3px; }
-.stamp.got { border-color: var(--accent); color: var(--ink); } .stamp.got b { color: var(--accent); }
+/* ---------- stamps (js/stamps.js): the passport page on a map's first screen, the card a stamp raises, its page, its map ---------- */
+/* one ink per group; the ink's grain is one shared texture used as a mask (painted once, cached as an image), never a live filter */
+:root { --ink-a: #2f5a96; --ink-b: #d4512a; --ink-c: #2e7652; --ink-d: #9b3a62; --ink-e: #2a6c7c; --stamp-tex: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgCAQAAAAhxq+mAAAOUUlEQVR42s1dibEjOwgkn46HfCYe5zPxeGvtOXQgCRCa53L9/a/eYWtaXGoQEO3ZC8Sff8+vmTYiYnrTm4jw+f/94sbX7+w3Kfm3fAf9i9x/ueJ1I1YAmL/eFWCb6u01v4epB/DDiUDw/osYva7X+bUMIS4Z46YURr2QbACJP+cDCMq2CsP35WzFUIrD95O4gO9A7SW+2lL49y/uShY5t4xVn5WD91/oCuD+v1EfwlQ9ESp10erHTYNyfoeHgCL7XC7g60hgCuG74UJajyftJtSSFGnJoJI67v6cKvl7lQB+Ze7/rvQhfHegpB/zkr5N6js/CT6QANv3B2gCOLskPKTw5wowaQdrAPkQuP+vQ/K24wVRBjVhBSpF1kvAGGYafu4zsd/tPE68Lujub/FQiW3xGpqKke85deG+Q5dRlMlhutIG8Ba564tbBqkCEMNF1eaYDMu9oYuTqPKdEGIDFQBuhQr//419aI/gjrngsnaUAXS/I0ID+9x+fgHkEkAMADxlULebZDbN7060Fg2IZWW1udhFGfz8ChNdXmXLAuq488hqY0/DqG9mxdQIY45AuiV/J4Dp4nTWEJ0HI+ErrqL+3tmHjAAh0A/vV6CXnURk+F4qB+LhTWjgOeE2BdYocTP47vwk/A0Aq8gvRVe2f22ngemjF4uGnJcZiJ5moQMhLmHLiKxa/jjUApaOgjNJgIHzo6DYLv0dqNWY05BaAi7KgXhCFFLLNKvVVLsKHeVR8IGnv8Xx36nUNkaQXbZSS82y2nZ6raZmBSdhcjtWM6FKFV/MjuCCjHGa9A6tLI2VMdyGkEuGJWWlhchmf5CPjg6Uaw7PBqBWw5xJJemBV54VarlruwVqUhmxnGEJoQk+n5+bcTVwbFCL/Yk+CyUAcgLbGbic9NEc08xF1mx04GKHrey9iwz/eNuRnI36T1do9K5QJATEZ2tPzmgQtOS2y+2nLkDr701Pnchlf36HjLBacxyiZ5A8VkrTjFshUfG/jNFfF33kq7qciD5k5gDltIKLKbd1/y6Jq/Tz32f9UBJIjyDkIVuiDWqpS8iyGiKYTrrWgElLaxUBdPQ51P63MKokVEBGZpaL4o7NnMLkhWVFK7horUMab8RXnlP4mDIaVX94o2aJjzW9w4NEJgt5Ek28EC2X90pSAD9ZubygyObn+HokmTbAw6GIxivzlK3M4bvSmicTvU/s0GwBkVZmsSQG1JqGL4BfobsAtKuwzfrgR6zleJNYJYF7LoGSH5arOPkHHIZAKF0EJy91PXKFwkccN0H+ZnkWNHZYL7Vb056doOU0yN5ImcZEfxABhBxI89LIShNQjHm4PgmXEqsUblTOeqEkkPbxz1qluStZZq857FWRt41FJ3fKi7JV8Kdi6PWl9Gfoe2tScE46ZfA0hfFQed3Rs1Kb0p+NsKjI7GJJVNeDLyIRqy90v1NLC7xUFAXaz8fKhclyNZnmBOXe4GejME04LoOJj9Xpwee35paaiPJsFQ6QpwgIg0sSp+GuAWzVk+1O+bdLorKo5p2QBHFqSW4S6XXUUNxVZWjK4PwVHghkRqLClJxjERLIrDi91AD2q2otFxx0UNJx026bs4ErXEt+rYrFM8jeKPL+3jBI7xbsSxwgtUKbeC9MnfKIMa3UuhfaBhAZn8TFicT3BPp7KdOlDlA4CCvDQ0LQsV9EkiSDm6DCSJJHvEyPCjsWxcmNHJGdJ7TbwDVlTShsosNaoVgGicBQQFBUXzLYk8vhuEDMr+tqCqN4uiidPU5En3DkrJ4wVc9NqDfs2aL0oe+yxrMYlIfHOWpWGcbUaXWONmSM3WiiIpS6tXnvRIl38QiXXxPn7HI/FKv0BTzoSSC7JJFUObPyIUgp/RKEXCVmU/lDgLuA9ixMyhvecSlqK3mb0vivpJ7b0uch/zw2OTIRQHRqT2OAg4PhhoKPrm+02E/BPK3I11GuV1DIgQ4m4kiHIhciwRdDk/CwoH5ZBR1ckjomIU7wSEgq7WqljGOhJtWqTRv0/eo2rTp1Vm6UwkSQM+HSBrKRhkL1+PPKS4UJmaED4o0JxTPSa+h+Dvf/GLzf/KUN15IpgOUj4e7vrWprA6peQO+0gT2x/7bA03w8hLZ30UYcIaXG2rIPjPMnPYtTnl15KBm0+NH6lvkrBq2SdFIVlsBoFoLNMxn2F8V9YQu4LIbBrKThtSvnuTCGpyViZQLU+h6UpcXQKVRmjw1cc2WQQwvMImgBDgtseC6MWStTvtskNKz/170TNUwDtSVQskrRgMkqTQ86m17IBrd2BIQatlZObTjJXP7IjvpCjUFBM2Mo3AkcKY/3YARFLQOaJnyU6yOl/HuING7eN04vjilsIKqquEZmVNkZAVPWElMSRiLzhw4zru2BE+4MSJE+t1mtlWV2AUfSWY8YebeDiqMgHDb5DJ37PDgmW+AmFdi+P1194UHb+s6aaF1QyDLPt7WtE7vCCi9MT/RvU1dn1TtGjgIQ72P8TUvl/r34lsQuWHDZsX4FBctLOEqLxMOvwrIswtDHCi53RMNtwwQcbHKT962X4V5QuLJC8RkyoSmdX3T2UZqFsg03R2PRF1EGcDmBkZTSIpsrfT4pNSSY0espke2QyMr23X/3UsaBULqD6CZf+isTtNhh9U/2D1GT7N5lXgjLe0o0UFdnWRUKasWno7tCHyzf4U0HzWyhW41As8SXXI1Eytgvjqmbr3zAVICkOMrBeSnlXl7ZknPNWaIlBbOsdFnPTwMLnNWCW/aCTTO0butHynRn47A0aQE5dMuaWTlSOQld2pmCPZ+3ukA7xsP+nElbs4Zz/iOCkqdU0Z9W8ttcN0X+xHVshLmRheG0ds+wDF4Eeeu/qYJw5LHwB4/Z6sIFgzk468ARGiM8utOt5ie+Hhr6n3CwzWYJQH0G1aaem8mrotsC3uefqdtib1oC8al41wYjODJeW8B5wVrsMS4e8Ud61LXe7YkOSRfftJiS/9w0p49DwqpqfYELOE8sml+s6HSeGkO5oh6ef8rHdiTvboM8P79hLcU510wURdZkC4FPmGjTA7A9BgWG63r11N718g23f+7B15gvnDZNwsXf5ZXM/gVwZct0BZE0xRPpM33UeKa8+WzewXc7J1yjI4W8VEFJ6UjmkpIIiCf33mA+qWGDdpRPzOBaSljFaE+awwHnfajWbXn3JC9pkBkLsRkHyiUV9+ms6oxuSN0b4yLLX9XFV9c0hFxzB/MiEhLLP6yKjMf8vNx0hSUAW/Q+LchVPJ3jxWQAI3WtSRonUTJXPZp/6XWJowkXxKr7bFEBtAAfiY2TUA1EecL/kiFN6j0jk5Du5OFWcwUg7iH1GhuYd/whpy+cS+5opLs1VQ7OVAEVMWCpwrgjwRvVZwbyrbjac7/3poLP8tlnq5W7S82lxJoOpHjAMWCh2+AgGyiGMdoWrv0CWL2l4kLN4BzaMzNRmB1x4zCQPuHTWTQ2LGVe1rjZ1zc2qXpuDXdlEJnXSE4i0QNJW/1V2eSpaXp6tX7SSb9IuW7AN6CzdIUc8ozguav/LMhWhLSxgyTbrxFoezXd+gBwP+ybJH0klN5yQQNh0sRHctg0DP2pYtvb9zR7UyMuALVs9KhaRqOuXJQcpe3NNtWWsIkSY2WsigTcE+Bd+UraJ7X2cE14sVVfQ4DDG4ZAKISDyXqrAUSzdT9+IjsX5bP1VvJOG3EVuAgA9pYOURq2Rtc9VijKio7BlsRSW0RQ2T1UDUbTNrffU9ub1Hun7UnEYUoeV9pmab+8DxuN5pJYuQ4qWtpt3UfDotaLcZNyaCCD5W+PppYg4+5BhtElFLbL4xqq1qdqOvLOSPt46EsphUFnD5gSnNo7SjC8f0TU0IMPWcPbBEBa0ptX+4CY3LTZq/u9w1rOu3A1+uXVk0CLXaNuqrAHdkt924oqe/EYK7xn8+Lu/NA9MWLrAWi5JpgDgNCg238pDNMAosH5tcYevHRj0fy3dDWqioBWAhYIMZBAUgDIl0LvZzNhz5Kw3KjPnTTQ7J3edyHUmFmCCzZKimGS8SUe1er3hMSU+vKxaGt+j5zSvA9mlihVGMbkD7q96WcH4cHIv8wEYCmApLKBR2XCLsKR+75tAdEQV5ixqa1k7x3aiaOWF/5vCx9JYtawtcIbarYkhtGJjA6huTBsg9ybBN/rpLO2xWBZbWCMZJJDhluBNDqHuWP+S3xym8RehLaD2fxU4lTKaNj19+uB81EbaHIyX0LriL0j9/Pd6EbOE6FHm6Wc0Qd5gjFXsWDNCmZkwlyNlY4TYRNkOqhpWRXWVwapo7yvmpEm1+SZZ1/f9UG5Mb4tJRWlVVH67DqNklmF+Ke2Q/7urh5FflH6LPbbwBRo+stYmLpNiU5Igyrnp/fKUhpdGj8UspM0EWBTkMuKCn929esdBaCPFSHlrME2lYYF9+q2rsSJw6/i6XssdyM8+fc96RvlgcuTm4Ei+pWuaRgQvKPzBjeNxJ6UrqG4OXMDV0x/8tmddT33n2QO83sCt/ylJ9/z/mAr2jVeyLIBQM4CTFsGTm5fT6acXgpgfnOBPwCW+W+UjXfaSRyvBJGqswYUjmXUit4f/ud/eSeUbgb61WVLMwnk7p7ioTDWd5h8i2VylqDnrHiRw+buijQfTYGTYOZtIRlsK5vCKdkLt1Z4tKtYUS6GR70yBaa3diEOfGsk8PdOqDDf5bSFWZoBvBq2fsrm6KoT6uyvprkUHhh5MILwXg31AYTT4sAwDoOXxHjkdFhxRuYHTxq/YVkdAJ6qSAsNus4ttfNxka1QyLw6cZTWL+8+qStL51aPCAl8is6nx96d3bIJG4CfKstPJJ7fVuKfAIWH1YR/u3lJRVL6lT813u8AN5vG1zGRI6+bahs3rjtI9lcIef4BXuj7TE/EZ30AAAAASUVORK5CYII="); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink-a: #82a8e6; --ink-b: #ff8550; --ink-c: #74c496; --ink-d: #e889ad; --ink-e: #74bfd0; } }
+:root[data-theme="dark"] { --ink-a: #82a8e6; --ink-b: #ff8550; --ink-c: #74c496; --ink-d: #e889ad; --ink-e: #74bfd0; }
+.stamps { margin-top: 26px; }
+.stamps h3 { margin-bottom: 4px; }
+.stg { display: flex; align-items: center; gap: 10px; margin: 16px 0 0; font: 600 11.5px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.stg i { flex: 1; height: 0; border-top: 1px dashed var(--line-2); }
+.stg .n { letter-spacing: 0; text-transform: none; font-weight: 500; font-variant-numeric: tabular-nums; }
+.stgrid { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 -6px; content-visibility: auto; contain-intrinsic-size: auto 250px; } /* a group off screen is not laid out or painted: the first screen's redraw stays as quick as before */
+.stp { display: grid; place-items: center; min-height: 44px; padding: 7px 4px; border: 0; border-radius: 16px; background: none; color: inherit; cursor: pointer; }
+.stp svg, .stc-art svg, .stpage-art svg { display: block; overflow: visible; }
+.stp svg { width: min(106px, 100%); height: auto; aspect-ratio: 1; }
+svg.st.inked { transform: rotate(var(--r, 0deg)); opacity: .9; -webkit-mask-image: var(--stamp-tex); mask-image: var(--stamp-tex); -webkit-mask-size: 80px 80px; mask-size: 80px 80px; -webkit-mask-position: var(--mx, 0 0); mask-position: var(--mx, 0 0); }
+.stp.thunk svg { animation: stamp-thunk .26s cubic-bezier(.3, 1.5, .5, 1) .12s both; } /* the spot stamp's thunk (.pstamp), for a stamp just earned, once */
+@keyframes stamp-thunk { from { opacity: 0; scale: 1.5; } to { opacity: .9; scale: 1; } }
+.stgrid.landing { content-visibility: visible; } /* while a stamp lands: its 1.5x start is not clipped by the grid's paint containment (the grid is on screen then, so nothing is lost) */
+.stdf { font-weight: 700; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.stdf-epic { color: var(--accent-deep, var(--accent)); } .stdf-hard { color: var(--ink); }
+.stprog { margin: 16px 0 4px; }
+.stprog p { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 15px; color: var(--muted); }
+.stprog p b { font: 700 30px/1 var(--display); letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.stprog p span { margin-left: auto; font-size: 13.5px; }
+.stprog .bar { height: 6px; border-radius: 3px; margin-top: 10px; background: var(--paper-3, var(--line)); }
+/* the card: rises over the dimmed grid */
+.stc-scrim { position: fixed; inset: 0; z-index: 20; background: rgba(21, 32, 43, .34); opacity: 0; transition: opacity .2s; }
+:root[data-theme="dark"] .stc-scrim { background: rgba(0, 0, 0, .5); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .stc-scrim { background: rgba(0, 0, 0, .5); } }
+.stc-scrim.on { opacity: 1; }
+.stc { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); z-index: 21; max-height: calc(100% - 24px); overflow: auto; overscroll-behavior: contain; padding: 10px 20px 18px; border-radius: 24px; background: var(--sheet-bg, var(--paper)); color: var(--ink); box-shadow: 0 -2px 30px rgba(0, 0, 0, .22); outline: none; transform: translateY(calc(100% + 16px)); transition: transform .24s var(--ease, ease-out); touch-action: pan-y; }
+.stc.on { transform: none; }
+.stc-grab { width: 36px; height: 4px; border-radius: 2px; background: var(--line-2); margin: 0 auto 10px; }
+.stc-x { position: absolute; right: 8px; top: 8px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted); display: grid; place-items: center; }
+.stc-x svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.stc-x:hover { color: var(--ink); background: var(--paper-2); }
+.stc-top { display: grid; grid-template-columns: 112px 1fr; gap: 14px; align-items: center; padding-right: 20px; }
+.stc-art svg { width: 112px; height: 112px; }
+.stc-top h4 { margin: 2px 0 0; font: 700 22px/1.08 var(--display); letter-spacing: -.02em; color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
+.stc-top p { margin: 5px 0 0; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
+.stc .stdf { display: block; }
+.stc .stprog { margin: 14px 0 0; }
+.stc-left { margin: 12px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.stc-left b { color: var(--ink); font-weight: 600; }
+.stc-acts { display: flex; align-items: center; gap: 18px; margin-top: 14px; }
+.stc-acts .btn { flex: 1; height: 46px; font-size: 15px; }
+.stc-acts .lnk { flex: none; min-height: 44px; border: 0; background: none; padding: 0 4px; font: 600 15px var(--sans); color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 5px; }
+@media (max-width: 359px) { .stc { padding: 10px 14px 14px; } .stc-top { grid-template-columns: 84px 1fr; gap: 10px; } .stc-art svg { width: 84px; height: 84px; } .stc-top h4 { font-size: 19px; } }
+/* the stamp's page */
+.head .eyebrow > .sep { opacity: .5; margin: 0 2px; } /* "Stamps › City classics" */
+.stpage-art { display: grid; place-items: center; padding: 14px 0 6px; }
+.stpage-art svg { width: min(168px, 50vw); height: auto; aspect-ratio: 1; }
+.stpage-goal { margin: 6px 0; font: 600 20px/1.3 var(--display); letter-spacing: -.01em; color: var(--ink); text-wrap: balance; }
+.stpage-meta { margin: 0 0 4px; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.stpage-earned, .stpage-note { margin: 12px 0 0; font-size: 14.5px; color: var(--ink-2); } .stpage-earned b, .stpage-note b { color: var(--ink); }
+.stpage-map { width: 100%; height: 44px; margin: 14px 0 6px; font-size: 14.5px; }
+.stpage .rows .ic.ring { background: transparent; box-shadow: inset 0 0 0 1.6px var(--line-2); }
+.stpage .rows .stmore .nm { color: var(--muted); font-size: 14px; } .stpage .rows .stmore .ic { background: none; }
+.stpage .rows .row { min-height: 44px; }
+.stpage .st5 { color: var(--star); font-size: 12px; letter-spacing: 1px; }
+/* the map while a stamp shows on it: its bar, where the search and the map chip were */
+.stmap { position: absolute; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 6px 4px 6px 12px; border-radius: 16px; background: var(--glass-strong, var(--paper)); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-ring); }
+.stmap .t { flex: 1; min-width: 0; } .stmap .t b { display: block; font: 700 15.5px/1.15 var(--display); letter-spacing: -.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .stmap .t small { display: block; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stmap button { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--ink); display: grid; place-items: center; }
+.stmap button:hover { background: var(--glass-hover); }
+.stmap button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.stamp-showing .top, .stamp-showing #areas { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .stc, .stc-scrim { transition: none; } .stp.thunk svg { animation: none; } }
+/* ---------- end stamps ---------- */
 
 /* forms */
 .field { display: grid; gap: 4px; margin: 0 0 10px; }

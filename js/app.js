@@ -358,6 +358,7 @@
   const showX = () => !state.query && !state.quiz && !state.placing && state.view !== 'log' && (!!state.view || !!state.loc.hood || !!state.loc.spot || state.loc.region !== homeOf(state.loc));
   const toFirst = () => { const f = () => go({ region: homeOf(state.loc) }, { sheet: isPhone() ? 'peek' : undefined }); if (state.view === 'pick' && window.Pick && Pick.close(state.loc.region !== homeOf(state.loc) && f)) return; f(); }; // a new history entry: Back returns to where the X was tapped (from the pick card: its entry is stepped back through first)
   function setHead(o) {
+    if (window.FromPhotos) FromPhotos.away(); // any screen but its list: js/fromphotos.js lets go of its thumbnails and observer
     head._path = o.path || null;
     o = Object.assign({}, o, { tools: (o.tools || []).concat(showX() ? [{ id: 'home', label: 'Back to the map', icon: ICON.x, run: toFirst }] : []) });
     const tally = o.tally ? `<div class="tally">${o.tally.map((t, i) => `<button type="button" data-tally="${i}" aria-label="${esc(t[2])}"><b>${t[0].toLocaleString('en-US')}</b><small>${t[1]}</small></button>`).join('')}</div>` : ''; // each count opens its list (t[3])
@@ -404,7 +405,7 @@
     else {
       const l = state.loc, v = state.view; shownSearch = false;
       if (!l.spot) stamped = null; // back on this spot later, the stamp lands again
-      if (v === 'log') renderLogForm(); else if (v === 'spots') renderSpots(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (window.Pick && Pick.view(v)) {} else if (window.Stamps && Stamps.view(v)) {} else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
+      if (v === 'log') renderLogForm(); else if (v === 'spots') renderSpots(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (window.Pick && Pick.view(v)) {} else if (window.Stamps && Stamps.view(v)) {} else if (window.FromPhotos && FromPhotos.view(v)) {} else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
       if (fresh !== false) { wire(panel); if (window.Photos) Photos.mount(panel); } // fresh false: the panel was left as it was, listeners and all
       if (!v && level(l) >= 2) streetSoon();
     }
@@ -644,11 +645,11 @@
     setHead({ path: { crumbs: crumbsOf(state.loc), tag: `<i style="--c:${k.c}"></i>${k.label}` }, title: esc(sp.name), act: { cls: 'bmb', label: isBm(sp) ? 'Remove bookmark' : 'Bookmark', pressed: isBm(sp), html: ICON.bookmark, off: !state.canWrite, run: () => toggleBm(id) }, tools: [{ id: 'edit', label: 'Edit', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16v4z"/><path d="M13 7l4 4"/></svg>', run: () => { const s = state.spots[id]; if (s) startLog({ hood: s.hood, sub: s.sub, edit: id }); } }] });
     const mq = spotQuery(sp), aq = spotApple(sp), want = sp.status === 'want', r = want ? 0 : Math.max(0, Math.min(5, sp.rating | 0)), by = cleanName(sp.by);
     const sv = { key: 'spot:' + id + '@' + ll(sp.lat, sp.lon), name: sp.name, href: tapLink(mq, aq), q: mq, z: 17, lat: sp.lat, lon: sp.lon, zoom: 16, pin: { c: k.c, e: k.e } };
-    if (!paint(`
+    if (!paint(`${window.FromPhotos ? FromPhotos.bar(id) : ''}
       ${hero(ownerKey.spot(id), sp.name, { c: k.c, e: k.e, badge: { e: k.e, t: k.label }, extras: foldSrc(id) })}
       ${sp.where ? `<p class="lead"><span class="kbody" hidden><i style="--c:${k.c}"></i>${esc(k.label)} · </span>${esc(sp.where)}</p>` : `<p class="lead kbody" hidden><i style="--c:${k.c}"></i>${esc(k.label)}</p>`}
       <div class="vrow">${r ? `<span class="vstars" role="img" aria-label="${r} of 5 stars"><span aria-hidden="true">${'★'.repeat(r)}<i>${'★'.repeat(5 - r)}</i></span></span><b class="vword">${VERDICT[r]}</b>` : ''}<span class="pstamp ${want ? 'want' : 'been'}">${want ? 'Not been yet' : window.Lookback ? esc(Lookback.stamp(sp)) : `Been${niceDate(sp.at) ? ' · ' + esc(niceDate(sp.at)) : ''}`}</span></div>
-      ${by ? `<p class="vby">Logged by ${esc(by)}</p>` : ''}${window.Lookback ? Lookback.spotBlock(id) : ''}
+      ${window.FromPhotos ? FromPhotos.stars(id) : ''}${by ? `<p class="vby">Logged by ${esc(by)}</p>` : ''}${window.Lookback ? Lookback.spotBlock(id) : ''}
       ${sp.note ? `<p class="pull">${esc(sp.note)}</p>` : ''}
       ${okLL(sp.lat, sp.lon) ? streetMap(sv) : ''}${mapBtns(mq, aq)}
       <div class="actions" style="margin-top:18px">${sp.status === 'want' ? `<button type="button" class="btn primary" id="been-now">Mark as been</button>` : ''}<button type="button" class="btn quiet" id="del" style="color:var(--bad)">Delete</button></div>
@@ -1266,6 +1267,7 @@
       <ul class="suggest" id="lf-sug" hidden></ul>
       <p class="empty" id="lf-nosearch" style="font-size:12.5px;margin:-4px 0 10px" ${state.searchDown ? '' : 'hidden'}>Live suggestions are not available here. Press Enter to search, or type the name and drop a pin.</p>
       ${placed ? '' : `<div class="actions" style="margin:0 0 14px"><button type="button" class="btn sm" id="lf-pin">${ICON.pin} Drop a pin on the map</button><button type="button" class="btn sm" id="lf-gps" ${d.locating ? 'disabled aria-busy="true"' : ''}>${d.locating ? 'Finding your location…' : 'Use my location'}</button></div>`}
+      ${!d.id && !placed && window.FromPhotos ? FromPhotos.row() : ''}
       <div class="field"><label>Kind</label><div class="seg" id="lf-kind">${Object.entries(KINDS).filter(([k]) => k !== 'other').map(([k, v]) => `<button type="button" data-k="${k}" aria-pressed="${d.kind === k}">${v.label}</button>`).join('')}</div></div>
       <div class="field"><label>Status</label><div class="seg" id="lf-status"><button type="button" data-s="been" aria-pressed="${d.status === 'been'}">Been</button><button type="button" data-s="want" aria-pressed="${d.status === 'want'}">Bookmark for later</button></div></div>
       <div class="two lf-been" id="lf-been" ${d.status === 'been' ? '' : 'hidden'}>
@@ -1306,6 +1308,7 @@
     sug.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => { pickPlace(d, res[+b.dataset.i]); renderLogForm(); }));
   }
   function placePending(xy) {
+    if (window.FromPhotos && FromPhotos.placed(xy)) return; // a pin for an outing from your photos (js/fromphotos.js)
     const tEl = $('toast'); tEl.classList.remove('on'); clearTimeout(toastTimer); // the 'tap the map' hint is done
     const [x, y] = xy, [lon, lat] = Geom.unproj(x, y), w = locateXY(x, y), d = state.draft;
     state.placing = false; stage.classList.remove('placing');
@@ -1531,6 +1534,7 @@
   if (window.Lookback) Lookback.init({ state, panel, go, render, persist, beforeWrite, toast, setHead, esc, attr, KINDS, IDX, BY_SLUG, ownerKey, cleanName, niceDate, isPhone, look: vibeLook, VERDICT });
   if (window.Pick) Pick.init({ state, panel, go, render, setHead, toast, esc, KINDS, GUIDE_K, IDX, HOODS, INFO, GUIDE, AWAY, Geom, map, sheet, isPhone, inPlay, isDone, isBm, guideMatch, nameKey, okLL, metres, niceDate, flagOf, commitSpot, toggleBm, removeSpot, spotSnap, needsName, beforeWrite, locateXY, locate, spotPhoto, spotQuery, spotApple, mapsLink, APPLE, today, ICON, who, cleanName,
     nextStamp: hood => window.Stamps ? Stamps.nextFor(hood) : null }); // the stamp a first visit to this place brings closest, and how many more it takes (js/stamps.js); null when it moves none
+  if (window.FromPhotos) FromPhotos.init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone, commitSpot, removeSpot, stopPlacing, locate: (lon, lat) => { const [x, y] = Geom.proj([lon, lat]); return locateXY(x, y); }, onMap: (lon, lat) => !!boxAt(lon, lat), ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn: () => state.store === 'sync' && !!photoOpts, photoOpts: () => photoOpts });
   window.__sbs = { map, state, go, sheet, maps: { spotQuery, areaQuery, mapsLink, appleLink, spotApple, areaApple }, photos: window.Photos ? Object.assign(Object.create(window.Photos), { ownerKey }) : null, get photoOpts() { return photoOpts; }, feed: { read: readFeed, get news() { return state.news; }, get hist() { return state.hist; } } }; // for tests and the console
   window.claude?.hot?.snapshot?.(() => ({ loc: state.loc }));
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});

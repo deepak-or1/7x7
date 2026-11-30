@@ -202,7 +202,7 @@
     // a tap on the map or a list that opens a starred section (never a hash load, back/forward, or a step up)
     if ((opts.fromMap || opts.tap) && !opts.view && next.sub && !next.spot && !(prev.hood === next.hood && prev.sub === next.sub)) { const s = subByName(next.hood, next.sub); if (s && s.star) celebrate(s); }
   }
-  function up() { const l = state.loc; if (state.view) { go(l, { replace: true, fly: false }); return; } if (l.spot) go({ hood: l.hood, sub: l.sub }); else if (l.sub) go({ hood: l.hood }); else if (l.hood) go({ region: l.region }); else if (l.region !== 'all') go({ region: 'all' }); }
+  function up() { const l = state.loc; if (state.view) { if (state.view === 'pick' && window.Pick && Pick.close()) return; go(l, { replace: true, fly: false }); return; } if (l.spot) go({ hood: l.hood, sub: l.sub }); else if (l.sub) go({ hood: l.hood }); else if (l.hood) go({ region: l.region }); else if (l.region !== 'all') go({ region: 'all' }); } // (the pick card has its own history entry: closing it steps back through it, js/pick.js)
   // the phone's swipe down from half: back to the previous screen when it is ours, else one level up. go() then settles the sheet
   // where that screen wants it (the first screen and a region at the peek)
   // (a list opened from the same screen, like all spots, is not a step down: go() leaves the sheet as the drag left it, so it is set here)
@@ -241,14 +241,14 @@
   const frame = (bb, pad, minW, dur, polys) => map.flyToView(fitClear(bb, pad, minW, polys), dur);
   const regionPolys = r => AWAY.includes(r) ? HOODS.flatMap((h, i) => h.region === r ? window.HPP[i] : []) : null; // an away region is small enough to frame by its shape
   function flyToLoc(dur) {
-    const l = state.loc;
+    const l = state.loc; if (state.view === 'pick' && window.Pick && Pick.reframe()) return; // the pick card frames its own pick (a sheet settling at its height re-frames)
     if (l.spot && state.spots[l.spot]) { const sp = state.spots[l.spot], [x, y] = sp._xy || Geom.proj([sp.lon, sp.lat]); frame([x - .01, y - .01, x + .01, y + .01], 1, U * 0.028, dur, [[[[x, y]]]]); return; }
     if (l.sub) { const s = subByName(l.hood, l.sub); if (s) { const pb = map.hoodBBox(IDX[l.hood]); frame(s.bbox, isPhone() ? 1.3 : 1.5, Math.max(U * 0.03, (s.bbox[2] - s.bbox[0]) * 3, (pb[2] - pb[0]) * .5), dur, (s.rings || []).map(r => [r])); return; } } // keep the parent place in view around a small section
     if (l.hood) { const ph = isPhone(); frame(map.hoodBBox(IDX[l.hood]), ph ? 1.25 : 1.75, U * (ph ? 0.06 : 0.08), dur, window.HPP[IDX[l.hood]]); return; }
     const rp = regionPolys(l.region); if (rp) { map.userMoved = false; frame(map.regionBBox(l.region), 1.06, 0, dur, rp); return; }
     map.flyTo(map.regionBBox(l.region), 1.06, 0, dur); // 'all' is the bay core box, padded like a region
   }
-  window.addEventListener('popstate', e => { const b = backing; backing = null; if (b) { clearTimeout(b.t); if (b.late) return; } const l = (e.state && e.state.loc) || parseHash(location.hash); go(l, { push: false }); });
+  window.addEventListener('popstate', e => { const b = backing; backing = null; if (b) { clearTimeout(b.t); if (b.late) return; } const l = (e.state && e.state.loc) || parseHash(location.hash); if (e.state && e.state.pick && window.Pick && Pick.restore(l)) return; go(l, { push: false }); }); // (Back or Forward onto the pick card's entry opens the card)
 
   // ---------- map callbacks ----------
   // a spot's dot opens the spot only from inside its own place (the place, a section or a spot there open), and always for a spot in
@@ -368,7 +368,7 @@
   // (the Bay Area's; an away map's own). Never on the log form, a pin drop, search or the quiz: they keep their own way out
   const homeOf = l => { if (AWAY.includes(l.region)) return l.region; const sp = !l.hood && l.spot && state.spots[l.spot], b = sp && boxAt(sp.lon, sp.lat); return b ? areaRegion(b.area) : 'all'; }; // a spot in no place: the map its point is on
   const showX = () => !state.query && !state.quiz && !state.placing && state.view !== 'log' && (!!state.view || !!state.loc.hood || !!state.loc.spot || state.loc.region !== homeOf(state.loc));
-  const toFirst = () => go({ region: homeOf(state.loc) }, { sheet: isPhone() ? 'peek' : undefined }); // a new history entry: Back returns to where the X was tapped
+  const toFirst = () => { const f = () => go({ region: homeOf(state.loc) }, { sheet: isPhone() ? 'peek' : undefined }); if (state.view === 'pick' && window.Pick && Pick.close(state.loc.region !== homeOf(state.loc) && f)) return; f(); }; // a new history entry: Back returns to where the X was tapped (from the pick card: its entry is stepped back through first)
   function setHead(o) {
     head._path = o.path || null;
     o = Object.assign({}, o, { tools: (o.tools || []).concat(showX() ? [{ id: 'home', label: 'Back to the map', icon: ICON.x, run: toFirst }] : []) });
@@ -416,7 +416,7 @@
     else {
       const l = state.loc, v = state.view; shownSearch = false;
       if (!l.spot) stamped = null; // back on this spot later, the stamp lands again
-      if (v === 'log') renderLogForm(); else if (v === 'spots') renderSpots(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
+      if (v === 'log') renderLogForm(); else if (v === 'spots') renderSpots(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (window.Pick && Pick.view(v)) {} else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
       if (fresh !== false) { wire(panel); if (window.Photos) Photos.mount(panel); } // fresh false: the panel was left as it was, listeners and all
       if (!v && level(l) >= 2) streetSoon();
     }
@@ -685,7 +685,7 @@
         <div class="field" style="margin-top:12px"><label>Appearance</label><div class="seg">${['system', 'light', 'dark'].map(t => `<button type="button" data-theme-pick="${t}" aria-pressed="${state.theme === t}">${t === 'system' ? 'System' : t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div>
         ${state.store === 'sync' ? `<div class="field"><label for="who-in">Your name on this device</label><input id="who-in" maxlength="${WHO_MAX}" autocomplete="given-name" enterkeyhint="done" placeholder="Shown on what you add" value="${esc(who())}"></div>` : ''}
         <div class="actions" style="margin-top:4px"><button type="button" class="btn sm" id="export">Export log</button><button type="button" class="btn sm" id="import">Import</button><input type="file" id="import-file" accept="application/json" hidden>${state.store === 'sync' ? '<button type="button" class="btn sm primary" id="share-log">Share this log</button><button type="button" class="btn sm" id="join-log">Join a log</button>' + (prevKeys().length ? '<button type="button" class="btn sm quiet" id="back-log">Back to the previous log</button>' : '') : ''}</div>
-        <p class="fine">${state.store === 'db' ? 'Your log, list, spots and notes are saved with this artifact and shared with everyone it is shared with.' : state.store === 'sync' ? 'This log is shared: everyone who opens your link sees it and adds to it, live. Keep the link private, and bookmark it on each phone. Photos are shared with the log the same way, but Export log does not include them.' : 'Your log is saved in this browser. Export it now and then to keep a copy, or to move it to another device.'} San Francisco boundaries from the SF Planning Department, high points from Mapzen elevation data. Boundaries everywhere else in the Bay Area from the US Census; their high points are approximate. The Las Vegas Strip is drawn between I-15 and Paradise Road, cut at its cross streets. Place search by Photon, © OpenStreetMap contributors.</p>
+        <p class="fine">${state.store === 'db' ? 'Your log, list, spots and notes are saved with this artifact and shared with everyone it is shared with.' : state.store === 'sync' ? 'This log is shared: everyone who opens your link sees it and adds to it, live. Keep the link private, and bookmark it on each phone. Photos are shared with the log the same way, but Export log does not include them.' : 'Your log is saved in this browser. Export it now and then to keep a copy, or to move it to another device.'} San Francisco boundaries from the SF Planning Department, high points from Mapzen elevation data. Boundaries everywhere else in the Bay Area from the US Census; their high points are approximate. The Las Vegas Strip is drawn between I-15 and Paradise Road, cut at its cross streets. Place search by Photon, © OpenStreetMap contributors. Weather on the pick card by Open-Meteo.</p>
         ${window.MapView3D ? '<p class="fine m3d-credit">3D map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.</p>' : ''}
       </div>`;
     panel.querySelectorAll('[data-theme-pick]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.themePick, set = () => { state.theme = t; savePrefs(); applyTheme(); map.refreshPalette(); recolor(false); render(); }; if (window.Motion) Motion.theme(set); else set(); })); // a cross-fade where the browser has one
@@ -1381,7 +1381,7 @@
     navigator.geolocation.getCurrentPosition(pos => {
       btn.classList.remove('busy'); const lon = pos.coords.longitude, lat = pos.coords.latitude;
       if (!boxAt(lon, lat)) { if (o.quiet) { if (o.fail) o.fail(); } else toast('You are outside the map', 3000); return; }
-      const [x, y] = Geom.proj([lon, lat]); map.setMe([x, y]);
+      const [x, y] = Geom.proj([lon, lat]); map.setMe([x, y]); state.here = [lon, lat]; // the last position found, this session (js/pick.js measures from it)
       if (onPos) { onPos([lon, lat]); return; }
       const w = locateXY(x, y);
       if (w.hood) { toast('You are in ' + (w.sub ? w.sub + ', ' + w.hood : w.hood), 3000); go(w.sub ? { hood: w.hood, sub: w.sub } : { hood: w.hood }, { fromMap: true }); }
@@ -1397,6 +1397,7 @@
   // from the first screen both stay in the Bay Area: an away region's places are suggested, and asked, from that region's own screen
   const inPlay = i => inRegion(i) && (state.loc.region !== 'all' || !AWAY.includes(HOODS[i].region));
   function surprise() {
+    if (window.Pick) { Pick.open(); return; } // the pick card (js/pick.js); without it, a random place to explore
     let pool = HOODS.map((h, i) => i).filter(i => inPlay(i) && (state.filters.size ? matches(i) : true));
     const fresh = pool.filter(i => !isDone(i)); if (fresh.length) pool = fresh;
     pool = pool.filter(i => HOODS[i].name !== state.loc.hood); if (!pool.length) return;
@@ -1538,6 +1539,8 @@
   let wasPhone = isPhone();
   window.addEventListener('resize', () => { map.resize(); map.redraw(); if (isPhone() !== wasPhone) { wasPhone = isPhone(); if (state.quiz) renderQuiz(); else if (state.placing) fitHead(); else render(); } else fitHead(); }); // across the breakpoint the first screen reorders its panel, and the quiz's header and card change layout (not mid pin-drop, whose header a render replaces) // resize() also catches a devicePixelRatio change (browser zoom)
   if (window.Lookback) Lookback.init({ state, panel, go, render, persist, beforeWrite, toast, setHead, esc, attr, KINDS, IDX, BY_SLUG, ownerKey, cleanName, niceDate, isPhone, look: vibeLook, VERDICT });
+  if (window.Pick) Pick.init({ state, panel, go, render, setHead, toast, esc, KINDS, GUIDE_K, IDX, HOODS, INFO, GUIDE, AWAY, Geom, map, sheet, isPhone, inPlay, isDone, isBm, guideMatch, nameKey, okLL, metres, niceDate, flagOf, commitSpot, toggleBm, removeSpot, spotSnap, needsName, beforeWrite, locateXY, locate, spotPhoto, spotQuery, spotApple, mapsLink, APPLE, today, ICON, who, cleanName,
+    nextStamp: hood => { const s = stampState(), st = STAMPS.find(x => !x.test(s)), r = IDX[hood] != null && HOODS[IDX[hood]].region; if (!st || !r) return null; for (let k = 1; k <= 60; k++) if (st.test(Object.assign({}, s, { n: s.n + k, [r]: (s[r] || 0) + k }))) return { label: st.label, left: k }; return null; } }); // the next stamp (as the first screen names it) and how many more places like this one it takes; null when this place does not move it
   window.__sbs = { map, state, go, sheet, maps: { spotQuery, areaQuery, mapsLink, appleLink, spotApple, areaApple }, photos: window.Photos ? Object.assign(Object.create(window.Photos), { ownerKey }) : null, get photoOpts() { return photoOpts; }, feed: { read: readFeed, get news() { return state.news; }, get hist() { return state.hist; } } }; // for tests and the console
   window.claude?.hot?.snapshot?.(() => ({ loc: state.loc }));
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});

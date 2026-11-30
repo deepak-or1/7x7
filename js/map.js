@@ -100,9 +100,41 @@
   // San Francisco's 38 small hoods rarely win a label at Bay Area scale: the city gets one name of its own there
   const SF_LBL = (() => { let w = 0, x = 0, y = 0; HOODS.forEach(h => { if (h.region === 'sf') { w += h.cells; x += h.cx * h.cells; y += h.cy * h.cells; } }); return w ? [x / w, y / w] : null; })();
 
+  // ---- the log's own roads (js/app.js passes them, in map units): the quiet rules, by the map's zoom k (screen px per map unit).
+  // "Linear in log k": interpolated on log k between the points, clamped at both ends
+  const RD_W = [[0.7, 1.3], [6, 2.2], [20, 3.4], [80, 4.4]], RD_A = [[1, .9], [6, 1]]; // an explored road's width (px) and opacity
+  const RD_CASE = [12, 14], RD_ND = [13, 14.5], RD_NAME_K = 14, RD_HIT_K = 6;        // casing fades in over k 12-14; roads not explored yet over 13-14.5; names from 14; taps from 6
+  const RD_NAME = 10.5, RD_BEND = .9, RD_GAP = 4, RD_KNOCK = .4, RD_PAD = 2;          // name size, most bend over a name (rad), clearance (px); 40% under names (boxes padded 2)
+  const byLogK = (pts, k) => { if (!(k > pts[0][0])) return pts[0][1]; for (let i = 1; i < pts.length; i++) if (k <= pts[i][0]) { const a = Math.log(pts[i - 1][0]), t = (Math.log(k) - a) / (Math.log(pts[i][0]) - a); return pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t; } return pts[pts.length - 1][1]; };
+  const rampLog = (k, a, b) => k <= a ? 0 : k >= b ? 1 : Math.log(k / a) / Math.log(b / a);
+  // a road's lines as one Path2D (map units), each line's points and box, and the whole box: cached by the xy array, which the app
+  // keeps while the road's shape is unchanged (a new pin or a rename keeps the drawing)
+  const rdGeo = new WeakMap();
+  function rdGeoOf(xy) {
+    let g = rdGeo.get(xy); if (g) return g;
+    const path = new Path2D(), lines = [], box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const ln of xy) {
+      if (!Array.isArray(ln) || ln.length < 2) continue;
+      const p = new Float64Array(ln.length * 2), b = [Infinity, Infinity, -Infinity, -Infinity]; let n = 0;
+      for (const q of ln) { const x = q && +q[0], y = q && +q[1]; if (!isFinite(x) || !isFinite(y)) continue; p[n * 2] = x; p[n * 2 + 1] = y; if (n) path.lineTo(x, y); else path.moveTo(x, y); n++; if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; }
+      if (n < 2) continue; lines.push({ p, n, box: b }); for (let i = 0; i < 2; i++) { if (b[i] < box[i]) box[i] = b[i]; if (b[i + 2] > box[i + 2]) box[i + 2] = b[i + 2]; }
+    }
+    g = { path, lines, box }; rdGeo.set(xy, g); return g;
+  }
+  // the nearest point of segment a-b to p: squared distance
+  const segD2 = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy; let t = L ? ((px - ax) * dx + (py - ay) * dy) / L : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const x = ax + t * dx - px, y = ay + t * dy - py; return x * x + y * y; };
+  // does segment a-b touch box b (x0, y0, x1, y1)?
+  function segBox(ax, ay, bx, by, x0, y0, x1, y1) {
+    if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(ay, by) < y0 || Math.min(ay, by) > y1) return false;
+    if ((ax >= x0 && ax <= x1 && ay >= y0 && ay <= y1) || (bx >= x0 && bx <= x1 && by >= y0 && by <= y1)) return true;
+    const dx = bx - ax, dy = by - ay; let t0 = 0, t1 = 1; // Liang-Barsky
+    for (const [pp, qq] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) { if (pp === 0) { if (qq < 0) return false; } else { const r = qq / pp; if (pp < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } } }
+    return true;
+  }
+
   // ---- palette from CSS variables ----
   const P = {};
-  const VARS = { water: '--water', paper: '--paper', dot: '--dot', ink: '--ink', muted: '--muted', land: '--land', landOther: '--land-other', coast: '--coast', wlbl: '--wlbl', steel: '--steel', gg: '--gg', accent: '--accent', want: '--want', label: '--label', labelHalo: '--label-halo', subLine: '--sub-line', face: '--glyph-face', shade: '--glyph-shade', roof: '--glyph-roof', line2: '--line-2', star: '--star', starInk: '--star-ink' };
+  const VARS = { water: '--water', paper: '--paper', dot: '--dot', ink: '--ink', muted: '--muted', land: '--land', landOther: '--land-other', coast: '--coast', wlbl: '--wlbl', steel: '--steel', gg: '--gg', accent: '--accent', want: '--want', label: '--label', labelHalo: '--label-halo', subLine: '--sub-line', face: '--glyph-face', shade: '--glyph-shade', roof: '--glyph-roof', line2: '--line-2', star: '--star', starInk: '--star-ink', road: '--road' };
   function refreshPalette() { const cs = getComputedStyle(document.documentElement); for (const k in VARS) P[k] = cs.getPropertyValue(VARS[k]).trim() || '#888'; }
   const hex2rgb = h => { h = h.replace('#', ''); if (h.length === 3) h = h.split('').map(c => c + c).join(''); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
   const rgbStr = c => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
@@ -129,9 +161,10 @@
     const lblA = HOODS.map(() => 0), subA = {}, lmA = LANDS.map(() => 0), bridgeLblA = [0], waterLblA = [0], roadLblA = [0], sfA = [0], starA = {};
     const farA = [1]; // how strongly places outside the selected region fade: 1 while the camera is where the app put it, 0 once the user moves it by hand (else the map is grey exactly where they look)
     const markAnim = {}; let me = null, meT0 = 0;
+    let hoverPin = null, pinDrag = null, fontRev = 0; // hoverPin: the open road's print under the mouse; pinDrag: a press on one of its prints (see the gestures)
     const measureCache = new Map(); let drawnSpots = [];
     // widths measured before the webfont arrives belong to the fallback face: measure again once it loads
-    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { measureCache.clear(); dirty = true; kick(); });
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { measureCache.clear(); fontRev++; dirty = true; kick(); });
     // widths scale linearly with size for a given face, so measure once at 20px and scale
     function measure(text, weight, size) { const key = weight + '|' + text; let w = measureCache.get(key); if (w == null) { ctx.font = `${weight} 20px Figtree, system-ui, sans-serif`; w = ctx.measureText(text).width; if (!document.fonts || document.fonts.status !== 'loading') measureCache.set(key, w); } return w * size / 20; }
     function haloText(text, x, y, size, color) { if (!lite) { const r = Math.max(1, size * .11); ctx.fillStyle = P.labelHalo; for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3; ctx.fillText(text, x + Math.cos(a) * r, y + Math.sin(a) * r); } } ctx.fillStyle = color; ctx.fillText(text, x, y); }
@@ -335,6 +368,279 @@
       for (const sp of top) if (sp.name) { ctx.globalAlpha = sp._p.a; haloText(sp.name, sp._p.x, sp._p.ny, size, P.label); }
       ctx.globalAlpha = 1;
     }
+    // ---- roads: the log's own (o.roads(): [{ id, xy, been, name, len }], map units; the app keeps the array until a road changes) ----
+    // Drawn live in every frame, after the terrain and the live strokes, under every label, flag, landmark, dot and print, with the quiet
+    // rules (RD_*): explored roads at every zoom, a hairline far out and fuller close in, a paper casing from k 12; roads not explored
+    // yet only from k 13, thinner and lighter; the open road (o.selectedRoad()) always, explored style, bolder, with its casing, above
+    // the others. Inside every place, section and SAN FRANCISCO name (the boxes of the frame before, padded) a road shows at 40%: the
+    // terrain is drawn again there at 60% over it, then the live strokes. Each road is one cached Path2D, stroked under the map transform.
+    const NONE = [], rdSt = new WeakMap(), rdVis = []; let rdSel = null;
+    let lblPrev = [], lblNext = [], lblOn = false; // place, section and SAN FRANCISCO name boxes [x0, y0, x1, y1, ...] in screen px: the frame before's, this frame's
+    function roadsFrame(k) { // the roads drawn this frame: rdVis (by the zoom rules, on screen), rdSel (the open road); false when none
+      rdVis.length = 0; rdSel = null;
+      const roads = !quiz && o.roads ? o.roads() : NONE;
+      if (roads && roads.length) {
+        const sel = o.selectedRoad ? o.selectedRoad() : null, nd = rampLog(k, RD_ND[0], RD_ND[1]);
+        for (const r of roads) {
+          if (!r || !Array.isArray(r.xy)) continue;
+          let v = rdSt.get(r); if (!v) { v = { r, g: rdGeoOf(r.xy), runs: null }; rdSt.set(r, v); }
+          if (!v.g.lines.length || !visible(v.g.box, k, 12)) continue;
+          if (r.id != null && r.id === sel) rdSel = v; else if (r.been || nd > 0) rdVis.push(v);
+        }
+      }
+      lblOn = rdVis.length > 0 || !!rdSel; return lblOn;
+    }
+    const rdWidth = (v, k) => { const w = byLogK(RD_W, k); return v === rdSel ? Math.max(2.6, w * 1.25) : v.r.been ? w : w * .6; };
+    function strokeRoads(k, mul) { // in the map transform; mul: the knock-back
+      const w = byLogK(RD_W, k), a = byLogK(RD_A, k), cs = rampLog(k, RD_CASE[0], RD_CASE[1]), nd = rampLog(k, RD_ND[0], RD_ND[1]);
+      for (let grp = 0; grp < 2; grp++) { // not explored under explored; all casings, then all lines
+        const been = grp === 1, lw = been ? w : w * .6, la = been ? a : .6 * nd; let any = false;
+        for (const v of rdVis) if (!!v.r.been === been) { any = true; break; }
+        if (!any || la <= 0) continue;
+        if (cs > 0) { ctx.globalAlpha = mul * cs * (been ? .85 : .6 * nd); ctx.strokeStyle = P.paper; ctx.lineWidth = (lw + 2.5) / k; for (const v of rdVis) if (!!v.r.been === been) ctx.stroke(v.g.path); }
+        ctx.globalAlpha = mul * la; ctx.strokeStyle = P.road; ctx.lineWidth = lw / k; for (const v of rdVis) if (!!v.r.been === been) ctx.stroke(v.g.path);
+      }
+      if (rdSel) { const lw = Math.max(2.6, w * 1.25); ctx.globalAlpha = mul * .85; ctx.strokeStyle = P.paper; ctx.lineWidth = (lw + 2.5) / k; ctx.stroke(rdSel.g.path); ctx.globalAlpha = mul * a; ctx.strokeStyle = P.road; ctx.lineWidth = lw / k; ctx.stroke(rdSel.g.path); }
+      ctx.globalAlpha = 1;
+    }
+    function drawRoads(k, ox, oy, bw, bh, tx, ty) {
+      strokeRoads(k, 1);
+      const B = lblPrev; if (!B.length) return;
+      ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, tx, ty); ctx.beginPath(); for (let i = 0; i < B.length; i += 4) ctx.rect(B[i], B[i + 1], B[i + 2] - B[i], B[i + 3] - B[i + 1]); ctx.clip();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1 - RD_KNOCK; ctx.drawImage(tc, ox, oy, bw, bh); ctx.globalAlpha = 1; // the same pixels as the frame's own terrain: the roads there end at 40% exactly
+      liveStrokes(k, tx, ty); ctx.restore();
+    }
+    const lblBox = (b, a, dy = 0) => { if (lblOn && a > .3 && b) lblNext.push(b[0] - RD_PAD, b[1] + dy - RD_PAD, b[2] + RD_PAD, b[3] + dy + RD_PAD); };
+    const rnGhost = []; // the big faint watermark names (not reserved: other names may sit on them), which road names keep clear of too
+    function lblSettle() { // the boxes this frame's roads used against the ones drawn now: one more frame when they differ, so the picture at rest is right
+      let same = lblPrev.length === lblNext.length; for (let i = 0; same && i < lblNext.length; i++) if (Math.abs(lblPrev[i] - lblNext[i]) > .5) same = false;
+      const t = lblPrev; lblPrev = lblNext; lblNext = t; lblNext.length = 0; return !same;
+    }
+    // a road's lines on screen: the runs of consecutive segments that come near the screen, with their lengths ([] when far off)
+    function screenRuns(g, k) {
+      const runs = [], m = 40, X0 = -m, Y0 = -m, X1 = W + m, Y1 = H + m;
+      for (const ln of g.lines) {
+        if (!visible(ln.box, k, m)) continue;
+        const p = ln.p; let run = null;
+        for (let i = 1; i < ln.n; i++) {
+          const ax = (p[i * 2 - 2] - cam.x) * k, ay = (p[i * 2 - 1] - cam.y) * k, bx = (p[i * 2] - cam.x) * k, by = (p[i * 2 + 1] - cam.y) * k;
+          const near = !(Math.max(ax, bx) < X0 || Math.min(ax, bx) > X1 || Math.max(ay, by) < Y0 || Math.min(ay, by) > Y1);
+          if (!near) { run = null; continue; }
+          if (!run) { run = { xs: [ax], ys: [ay], on: 0 }; runs.push(run); }
+          run.xs.push(bx); run.ys.push(by);
+          if (!(Math.max(ax, bx) < 0 || Math.min(ax, bx) > W || Math.max(ay, by) < 0 || Math.min(ay, by) > H)) run.on += Math.hypot(bx - ax, by - ay);
+        }
+      }
+      for (const r of runs) { const n = r.xs.length, c = new Float64Array(n); for (let i = 1; i < n; i++) c[i] = c[i - 1] + Math.hypot(r.xs[i] - r.xs[i - 1], r.ys[i] - r.ys[i - 1]); r.c = c; r.L = c[n - 1]; }
+      return runs;
+    }
+    const runAt = (r, s, out) => { const c = r.c, n = c.length; s = s < 0 ? 0 : s > r.L ? r.L : s; let lo = 0, hi = n - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (c[mid] <= s) lo = mid; else hi = mid; } const t = c[hi] > c[lo] ? (s - c[lo]) / (c[hi] - c[lo]) : 0; out[0] = r.xs[lo] + (r.xs[hi] - r.xs[lo]) * t; out[1] = r.ys[lo] + (r.ys[hi] - r.ys[lo]) * t; return out; };
+    const RA = [0, 0], RB = [0, 0], RC = [0, 0], RD = [0, 0];
+    const runAng = (r, s) => { runAt(r, s - 5, RC); runAt(r, s + 5, RD); return Math.atan2(RD[1] - RC[1], RD[0] - RC[0]); };
+    const hitBoxes = (x0, y0, x1, y1, list, gap, from = 0) => { for (let i = from; i < list.length; i++) { const q = list[i]; if (x0 < q[2] + gap && x1 > q[0] - gap && y0 < q[3] + gap && y1 > q[1] - gap) return true; } return false; };
+
+    // ---- road names: from k 14, the explored roads' and the open road's, Figtree 600 10.5 px in the road colour on a 3 px paper halo, set
+    // along the line on a stretch that bends at most 0.9 rad over the name, upright, 4 px clear of every reserved box (placed) and of the
+    // other road names: the road's lines longest on screen first; failing that, level beside the road at the first clear point outward
+    // from the middle of its on-screen part, off every road; failing that, no name. Laid out again only when the camera, the roads or the
+    // reserved boxes change; each name reserves its glyphs' boxes
+    let rnList = NONE, rnFrom = 0; const rnK = [];
+    function roadNames(k, placed, tx, ty) {
+      rnFrom = placed.length;
+      if (k < RD_NAME_K || !lblOn) { rnList = NONE; return; }
+      let h = 0; for (const b of placed.concat(rnGhost)) h = (h * 31 + Math.round(b[0] * 2) * 7 + Math.round(b[1] * 2) * 13 + Math.round(b[2] * 2) * 3 + Math.round(b[3] * 2)) % 1000000007;
+      const roads = o.roads(), key = [cam.x, cam.y, cam.w, W, H, h, fontRev, rdSel ? rdSel.r : null, roads, rdVis.length];
+      let same = rnK.length === key.length; for (let i = 0; same && i < key.length; i++) if (rnK[i] !== key[i]) same = false;
+      if (!same) { rnK.length = 0; rnK.push(...key); rnList = layoutNames(k, placed); }
+      for (const rec of rnList) for (const b of rec.boxes) placed.push(b);
+      if (!rnList.length) return;
+      ctx.font = `600 ${RD_NAME}px Figtree, system-ui, sans-serif`; if (supportsLS) ctx.letterSpacing = '0px'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = P.paper; ctx.fillStyle = P.road;
+      for (const rec of rnList) {
+        if (rec.level) { ctx.setTransform(dpr, 0, 0, dpr, tx, ty); ctx.textAlign = rec.align; ctx.strokeText(rec.text, rec.x, rec.y); ctx.fillText(rec.text, rec.x, rec.y); continue; }
+        ctx.textAlign = 'center'; const q = rec.q;
+        for (let i = 0; i < rec.ch.length; i++) { const c = Math.cos(q[i * 3 + 2]), s = Math.sin(q[i * 3 + 2]); ctx.setTransform(dpr * c, dpr * s, -dpr * s, dpr * c, dpr * q[i * 3] + tx, dpr * q[i * 3 + 1] + ty); ctx.strokeText(rec.ch[i], 0, 0); ctx.fillText(rec.ch[i], 0, 0); }
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, tx, ty);
+    }
+    function layoutNames(k, placed) {
+      const out = [], nb = [], all = rdSel ? rdVis.concat([rdSel]) : rdVis.slice(), sz = RD_NAME, off = sz * .95, hh = sz * .6;
+      for (const v of all) v.runs = screenRuns(v.g, k);
+      const named = all.filter(v => (v === rdSel || v.r.been) && typeof v.r.name === 'string' && v.r.name).map(v => ({ v, on: v.runs.reduce((s, r) => s + r.on, 0) })).filter(x => x.on > 40).sort((a, b) => (b.v === rdSel) - (a.v === rdSel) || b.on - a.on);
+      const clear = (x0, y0, x1, y1) => x0 >= 2 && y0 >= 2 && x1 <= W - 2 && y1 <= H - 2 && !hitBoxes(x0, y0, x1, y1, placed, RD_GAP) && !hitBoxes(x0, y0, x1, y1, nb, RD_GAP) && !hitBoxes(x0, y0, x1, y1, rnGhost, RD_GAP);
+      for (const { v } of named) {
+        const text = v.r.name, ch = Array.from(text), cw = ch.map(c => measure(c, 600, sz) + sz * .02), tw = cw.reduce((s, x) => s + x, 0);
+        let rec = null;
+        // along the line: the straightest clear stretch of the longest on-screen run that has one. A glyph sits 0.95 of the size off
+        // the line (above it as read, else below), turned with it; rev: the stretch runs right to left, so the name is set from its far end
+        const glyphs = (r, s, rev, side, emit) => { let acc = 0; for (let i = 0; i < ch.length; i++) { const u = rev ? s + tw - (acc + cw[i] / 2) : s + acc + cw[i] / 2; acc += cw[i]; runAt(r, u, RA); const a = runAng(r, u) + (rev ? Math.PI : 0), sn = Math.sin(a), cs = Math.cos(a), x = RA[0] + sn * off * side, y = RA[1] - cs * off * side, ex = Math.abs(cs) * cw[i] / 2 + Math.abs(sn) * hh, ey = Math.abs(sn) * cw[i] / 2 + Math.abs(cs) * hh; if (emit(i, x, y, a, ex, ey) === false) return false; } return true; };
+        for (const r of v.runs.slice().sort((a, b) => b.on - a.on)) {
+          if (r.L < tw + 8 || r.on < 40) continue;
+          let best = Infinity, bs = -1, brev = false, bside = 1;
+          for (let s = 4; s + tw <= r.L - 4; s += 3) {
+            runAt(r, s + tw / 2, RA); if (RA[0] < 8 || RA[0] > W - 8 || RA[1] < 8 || RA[1] > H - 8) continue;
+            let bend = 0, prev = runAng(r, s); const lim = Math.min(best, RD_BEND);
+            for (let u = 6; u <= tw && bend <= lim; u += 6) { const a = runAng(r, s + u); let d = Math.abs(a - prev); if (d > Math.PI) d = 2 * Math.PI - d; bend += d; prev = a; }
+            if (bend > RD_BEND || bend >= best) continue;
+            runAt(r, s, RA); const xa = RA[0]; runAt(r, s + tw, RB); const rev = RB[0] < xa;
+            const side = [1, -1].find(sd => glyphs(r, s, rev, sd, (i, x, y, a, ex, ey) => clear(x - ex, y - ey, x + ex, y + ey))); if (!side) continue;
+            best = bend; bs = s; brev = rev; bside = side; if (best < .03) break;
+          }
+          if (bs < 0) continue;
+          const q = new Float64Array(ch.length * 3), boxes = [];
+          glyphs(r, bs, brev, bside, (i, x, y, a, ex, ey) => { q[i * 3] = x; q[i * 3 + 1] = y; q[i * 3 + 2] = a; boxes.push([x - ex, y - ey, x + ex, y + ey]); });
+          rec = { id: v.r.id, text, ch, q, boxes, level: false }; break;
+        }
+        if (!rec) { // level, beside the road, outward from the middle of its on-screen part, off every road
+          const lw = measure(text, 600, sz) + 2, lh = sz * 1.3, pts = [];
+          for (const r of v.runs) for (let i = 0; i < r.xs.length; i++) if (r.xs[i] > 20 && r.xs[i] < W - 20 && r.ys[i] > 20 && r.ys[i] < H - 20) pts.push([r.xs[i], r.ys[i]]);
+          if (pts.length) {
+            const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+            pts.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy));
+            const onRoad = (x0, y0, x1, y1) => { for (const u of all) for (const r of u.runs) for (let i = 1; i < r.xs.length; i++) if (segBox(r.xs[i - 1], r.ys[i - 1], r.xs[i], r.ys[i], x0 - 3, y0 - 3, x1 + 3, y1 + 3)) return true; return false; };
+            search: for (let i = 0; i < pts.length; i += 2) { const [x, y] = pts[i]; for (const al of ['left', 'right']) { const bx = al === 'left' ? x + 8 : x - 8, b = al === 'left' ? [bx, y - lh / 2, bx + lw, y + lh / 2] : [bx - lw, y - lh / 2, bx, y + lh / 2]; if (b[0] < 6 || b[2] > W - 6 || !clear(b[0], b[1], b[2], b[3]) || onRoad(b[0], b[1], b[2], b[3])) continue; rec = { id: v.r.id, text, level: true, align: al, x: bx, y, boxes: [b] }; break search; } }
+          }
+        }
+        if (rec) { out.push(rec); for (const b of rec.boxes) nb.push(b); }
+      }
+      return out;
+    }
+
+    // ---- the open road's photos as pinned prints (o.roadPins(): [{ pid, x, y, placed }], map units; o.roadPhoto(pid): { d }). Once
+    // the open road is at least 120 px long on screen, each pin is the map's small tilted print (printTex and makePrint, as a spot's),
+    // held off its point on a stem to an ink dot on the road at the exact point. Each print tries the positions round its point (either
+    // side of the road, square to it first) and takes the first that keeps off the road's own lines, the other prints and dots, and the
+    // floating chrome (o.occluders()); where every position touches the road it takes the one that touches least, and with no position
+    // at all only its dot shows. Prints and dots reserve their boxes before the names. A pin not placed yet (placed false: the middle of
+    // the measuring line) has a dashed accent edge and a slow pulse ring at its point. The hovered or dragged print draws last, larger.
+    let pinL = NONE; const plK = []; let rdSamp = new Float64Array(512), rdSampN = 0;
+    const pinTex = pid => { const p = o.roadPhoto ? o.roadPhoto(pid) : null; return p && p.d ? printTex('r:' + pid, p) : null; };
+    const pinHot = e => e.pid === hoverPin || !!(pinDrag && pinDrag.on && pinDrag.pid === e.pid);
+    function placePins(k, placed, nOcc, I) {
+      const pins = rdSel && o.roadPins ? o.roadPins() : NONE;
+      if (!pins || !pins.length) { pinL = NONE; return; }
+      let ready = 0; for (const p of pins) { const t = pinTex(p.pid); if (t && t.st === 1) ready++; }
+      let oh = 0; for (let i = 0; i < nOcc; i++) oh = (oh * 31 + Math.round(placed[i][0] + placed[i][1] * 3 + placed[i][2] * 5 + placed[i][3] * 7)) % 1000000007;
+      const key = [cam.x, cam.y, cam.w, W, H, I.bottom, ready, oh, pins, rdSel.r, pinDrag && pinDrag.on ? pinDrag.pid : null];
+      let same = plK.length === key.length; for (let i = 0; same && i < key.length; i++) if (plK[i] !== key[i]) same = false;
+      if (!same) { plK.length = 0; plK.push(...key); pinL = layoutPins(k, pins, placed, nOcc, I); }
+      for (const e of pinL) { if (e.drawn) placed.push(e.box); if (e.on) placed.push(e.dot); }
+    }
+    function layoutPins(k, pins, placed, nOcc, I) {
+      const g = rdSel.g, x0 = cam.x, y0 = cam.y, x1 = cam.x + W / k, y1 = cam.y + H / k; let onLen = 0;
+      for (const ln of g.lines) { const p = ln.p; for (let i = 1; i < ln.n; i++) { const ax = p[i * 2 - 2], ay = p[i * 2 - 1], bx = p[i * 2], by = p[i * 2 + 1]; if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(ay, by) < y0 || Math.min(ay, by) > y1) continue; onLen += Math.hypot(bx - ax, by - ay) * k; } }
+      if (onLen < 120) return NONE;
+      const whole = g.box[0] >= x0 && g.box[1] >= y0 && g.box[2] <= x1 && g.box[3] <= y1, n = pins.length;
+      const side = whole && n > 6 ? Math.max(34, Math.round(prSide() * Math.sqrt(6 / n))) : prSide(), sc = side / prSide(), T = side / 2 + PR_EDGE, D = T + Math.round(20 * side / 42);
+      const bot = H - Math.max(0, I.bottom - 12) - 4;
+      // the road's own lines, sampled every 4 px on screen (prints keep off them)
+      rdSampN = 0;
+      for (const ln of g.lines) { if (!visible(ln.box, k, 80)) continue; const p = ln.p; for (let i = 1; i < ln.n; i++) { const ax = (p[i * 2 - 2] - x0) * k, ay = (p[i * 2 - 1] - y0) * k, bx = (p[i * 2] - x0) * k, by = (p[i * 2 + 1] - y0) * k; if (Math.max(ax, bx) < -80 || Math.min(ax, bx) > W + 80 || Math.max(ay, by) < -80 || Math.min(ay, by) > H + 80) continue; const L = Math.hypot(bx - ax, by - ay), m = Math.max(1, Math.ceil(L / 4)); for (let j = 0; j <= m; j++) { if (rdSampN * 2 + 2 > rdSamp.length) { const nn = new Float64Array(rdSamp.length * 2); nn.set(rdSamp); rdSamp = nn; } rdSamp[rdSampN * 2] = ax + (bx - ax) * j / m; rdSamp[rdSampN * 2 + 1] = ay + (by - ay) * j / m; rdSampN++; } } }
+      const hits = (b0, b1, b2, b3) => { let c = 0; for (let i = 0; i < rdSampN; i++) { const x = rdSamp[i * 2], y = rdSamp[i * 2 + 1]; if (x > b0 - 3 && x < b2 + 3 && y > b1 - 3 && y < b3 + 3) c++; } return c; };
+      const L = pins.map(p => { const sx = (p.x - x0) * k, sy = (p.y - y0) * k; return { pid: p.pid, x0: p.x, y0: p.y, sx, sy, placed: p.placed !== false, on: sx > -10 && sx < W + 10 && sy > -10 && sy < H + 10, drawn: false, dot: [sx - 6, sy - 6, sx + 6, sy + 6] }; });
+      const dots = L.filter(e => e.on).map(e => e.dot), won = [], dragged = pinDrag && pinDrag.on ? pinDrag.pid : null;
+      const order = dragged ? L.filter(e => e.pid === dragged).concat(L.filter(e => e.pid !== dragged)) : L;
+      const l0 = g.lines[0];
+      for (const e of order) {
+        if (!e.on) continue; const t = pinTex(e.pid); if (!t || t.st !== 1) continue;
+        const tilt = tiltOf(e.pid), ex = T * (Math.abs(Math.cos(tilt)) + Math.abs(Math.sin(tilt)));
+        let best = null;
+        if (e.pid === dragged && pinDrag.angle != null) { const a = pinDrag.angle; best = { a, cx: e.sx + Math.cos(a) * D, cy: e.sy + Math.sin(a) * D }; } // lifted: it keeps the side it was picked up on
+        else {
+          // the road's direction at the point: the nearest segment of the measuring line
+          let bi = 1, bd = Infinity; const p = l0.p; for (let i = 1; i < l0.n; i++) { const d = segD2(e.x0, e.y0, p[i * 2 - 2], p[i * 2 - 1], p[i * 2], p[i * 2 + 1]); if (d < bd) { bd = d; bi = i; } }
+          const dx = p[bi * 2] - p[bi * 2 - 2], dy = p[bi * 2 + 1] - p[bi * 2 - 1], an = Math.atan2(dx, -dy); // square to the road
+          let fb = null;
+          for (const base of [an, an + Math.PI]) for (const da of [0, -30, 30, -55, 55, -80, 80]) {
+            const a = base + da * DEG, cx = e.sx + Math.cos(a) * D, cy = e.sy + Math.sin(a) * D, b0 = cx - ex, b1 = cy - ex, b2 = cx + ex, b3 = cy + ex;
+            if (b0 < 6 || b2 > W - 6 || b1 < 6 || b3 > bot) continue;
+            let bad = false; for (let i = 0; i < nOcc && !bad; i++) { const q = placed[i]; if (b0 < q[2] && b2 > q[0] && b1 < q[3] && b3 > q[1]) bad = true; }
+            if (bad || hitBoxes(b0, b1, b2, b3, won, 4) || hitBoxes(b0, b1, b2, b3, dots, 4)) continue;
+            const hc = hits(b0, b1, b2, b3); if (!hc) { best = { a, cx, cy }; break; } if (!fb || hc < fb.hc) fb = { a, cx, cy, hc };
+          }
+          if (!best) best = fb;
+        }
+        if (!best) continue;
+        Object.assign(e, { drawn: true, x: best.cx, y: best.cy, angle: best.a, tilt, T, ex, sc, box: [best.cx - ex, best.cy - ex, best.cx + ex, best.cy + ex] }); won.push(e.box);
+      }
+      return L;
+    }
+    function pinSprite(t, tilt, sc, hot) { // the open road's prints at their own size (smaller on a crowded road), and the lifted one
+      const s = hot ? sc * PR_HOT : sc;
+      if (hot) { if (!t.rh || t.rhS !== s) { t.rh = makePrint(t.sq, tilt, s, false); t.rhS = s; } return t.rh; }
+      if (!t.rs || t.rsS !== s) { t.rs = makePrint(t.sq, tilt, s, false); t.rsS = s; } return t.rs;
+    }
+    const DASH = [5, 4], NODASH = [];
+    function drawPins(tx, ty) {
+      if (!pinL.length) return false; let anim = false;
+      ctx.setTransform(dpr, 0, 0, dpr, tx, ty); ctx.lineCap = 'round';
+      ctx.strokeStyle = P.ink; ctx.lineWidth = 1.5; ctx.globalAlpha = .75; ctx.beginPath(); // stems: from the print's nearest edge to its dot
+      for (const e of pinL) {
+        if (!e.drawn) continue; const T = e.T * (pinHot(e) ? PR_HOT : 1), dx = e.sx - e.x, dy = e.sy - e.y, c = Math.cos(e.tilt), s = Math.sin(e.tilt), m = Math.max(Math.abs(dx * c + dy * s), Math.abs(dy * c - dx * s));
+        if (m <= T) continue; ctx.moveTo(e.x + dx * T / m, e.y + dy * T / m); ctx.lineTo(e.sx, e.sy);
+      }
+      ctx.stroke(); ctx.globalAlpha = 1;
+      const ph = RM.matches ? -1 : (now() % 1600) / 1600;
+      for (const e of pinL) { // a pin not placed yet: a ring pulses out from its point (a still ring with reduced motion)
+        if (!e.on || e.placed) continue; ctx.strokeStyle = P.accent; ctx.lineWidth = 1.5; ctx.beginPath();
+        if (ph < 0) { ctx.globalAlpha = .55; ctx.arc(e.sx, e.sy, 11, 0, Math.PI * 2); } else { ctx.globalAlpha = .65 * (1 - ph); ctx.arc(e.sx, e.sy, 6 + 14 * ph, 0, Math.PI * 2); anim = true; }
+        ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      for (const e of pinL) { if (!e.on) continue; ctx.fillStyle = P.paper; ctx.beginPath(); ctx.arc(e.sx, e.sy, 5, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = e.placed ? P.ink : P.accent; ctx.beginPath(); ctx.arc(e.sx, e.sy, 3.5, 0, Math.PI * 2); ctx.fill(); }
+      for (let pass = 0; pass < 2; pass++) for (const e of pinL) {
+        if (!e.drawn || pinHot(e) !== (pass === 1)) continue; const t = pinTex(e.pid); if (!t || t.st !== 1) continue;
+        const spr = pinSprite(t, e.tilt, e.sc, pass === 1); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(spr, Math.round(e.x * dpr + tx) - spr.width / 2, Math.round(e.y * dpr + ty) - spr.height / 2);
+        if (!e.placed) { const T = e.T * (pass ? PR_HOT : 1), c = Math.cos(e.tilt), s = Math.sin(e.tilt); ctx.setTransform(dpr * c, dpr * s, -dpr * s, dpr * c, e.x * dpr + tx, e.y * dpr + ty); ctx.setLineDash(DASH); ctx.strokeStyle = P.accent; ctx.lineWidth = 2; rrect(ctx, -T - 4, -T - 4, 2 * T + 8, 2 * T + 8, 6); ctx.stroke(); ctx.setLineDash(NODASH); }
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, tx, ty);
+      return anim;
+    }
+    function pinAt(sx, sy) { // the open road's print under a point: the topmost drawn (the hovered or dragged one first)
+      let top = null, topHot = false;
+      for (const e of pinL) { if (!e.drawn) continue; const hot = pinHot(e), h = e.T * (hot ? PR_HOT : 1) + 1, dx = sx - e.x, dy = sy - e.y, c = Math.cos(e.tilt), s = Math.sin(e.tilt); if (Math.abs(dx * c + dy * s) <= h && Math.abs(dy * c - dx * s) <= h && (hot || !topHot)) { top = e; topHot = hot; } }
+      return top;
+    }
+    function roadAt(sx, sy, touch) { // a road drawn at this zoom within 12 px (a finger) or 6 px (a mouse) of the point, the nearest
+      const k = kNow(); if (quiz || k < RD_HIT_K) return null;
+      const mx = cam.x + sx / k, my = cam.y + sy / k; let best = null, bd = Infinity;
+      for (const v of rdSel ? rdVis.concat([rdSel]) : rdVis) {
+        const tol = ((touch ? 12 : 6) + rdWidth(v, k) / 2) / k, b = v.g.box; if (mx < b[0] - tol || mx > b[2] + tol || my < b[1] - tol || my > b[3] + tol) continue;
+        for (const ln of v.g.lines) { const lb = ln.box, p = ln.p; if (mx < lb[0] - tol || mx > lb[2] + tol || my < lb[1] - tol || my > lb[3] + tol) continue; for (let i = 1; i < ln.n; i++) { const d = segD2(mx, my, p[i * 2 - 2], p[i * 2 - 1], p[i * 2], p[i * 2 + 1]); if (d <= tol * tol && d < bd) { bd = d; best = v; } } }
+      }
+      return best;
+    }
+    // for tests (window.__roadDebug set): what the last frame drew and reserved
+    let dbg = null;
+    function rdDebug(k, placed) {
+      const lbl = []; HOODS.forEach((h, i) => { if (lblA[i] > .5) lbl.push(h.name); }); for (const key in subA) if (subA[key] > .5) { const [i, j] = key.split(':').map(Number), c = subsOf(i); if (c && c[j]) lbl.push(HOODS[i].name + ' / ' + c[j].name); } if (sfA[0] > .5) lbl.push('SAN FRANCISCO');
+      dbg = { k, cd: cache.cd, lite, labels: lbl.sort(), reserved: placed.slice(0, rnFrom).map(b => [b[0], b[1], b[2], b[3]]), names: rnList.map(r => ({ id: r.id, text: r.text, level: r.level, boxes: r.boxes.map(b => b.slice()) })),
+        roads: rdVis.map(v => v.r.id), sel: rdSel ? rdSel.r.id : null, knock: lblPrev.length / 4, knockBoxes: Array.from({ length: lblPrev.length / 4 }, (_, i) => lblPrev.slice(i * 4, i * 4 + 4)),
+        pins: pinL.map(e => ({ pid: e.pid, dot: [e.sx, e.sy], at: e.drawn ? [e.x, e.y] : null, side: e.drawn ? e.T * 2 - 2 * PR_EDGE : 0, hot: pinHot(e), placed: e.placed, angle: e.angle })) };
+    }
+    // live strokes: hover and selection (drawn again inside the name boxes when roads are knocked back there)
+    function liveStrokes(k, tx, ty) {
+      let anim = false;
+      ctx.setTransform(k * dpr, 0, 0, k * dpr, -cam.x * k * dpr + tx, -cam.y * k * dpr + ty); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      if (hover >= 0 && hover !== sel && !quiz) { ctx.strokeStyle = P.ink; ctx.lineWidth = 1.4 / k; ctx.stroke(PATH[hover]); }
+      if (quiz) { // the place about to be picked (under the pointer, or under a held finger): tinted and outlined. An answer's places: outlined in their colour, the right one pulses
+        const qc = quizColors(), pk = press >= 0 ? press : hover;
+        if (pk >= 0 && quiz.pick(pk)) { ctx.globalAlpha = .2; ctx.fillStyle = P.ink; ctx.fill(PATH[pk]); ctx.globalAlpha = 1; ctx.strokeStyle = P.ink; ctx.lineWidth = 2.6 / k; ctx.stroke(PATH[pk]); }
+        for (const m of quiz.marks()) {
+          if (m.dot && !m.name) continue; ctx.strokeStyle = m.ok ? qc.okInk : qc.noInk; ctx.lineWidth = 2.6 / k; ctx.stroke(PATH[m.i]);
+          const p = m.ok && m.t0 && !RM.matches ? (now() - m.t0) / 1300 : 1;
+          if (p < 1) { const ph = (p * 2) % 1; ctx.globalAlpha = .65 * (1 - ph); ctx.lineWidth = (3 + 18 * ph) / k; ctx.stroke(PATH[m.i]); ctx.globalAlpha = 1; anim = true; }
+        }
+      }
+      if (sel >= 0) {
+        const cells = subsOf(sel), sp = selSub >= 0 && cells ? cells[selSub] : null, ph = isPhone();
+        clipTo(ctx, sel, () => { if (sp && ph && !sp.star) { ctx.globalAlpha = .16; ctx.fillStyle = P.accent; ctx.fill(sp.path); ctx.globalAlpha = 1; } }); // phone: the selected section is tinted and outlined harder than its place (a starred one keeps its gold band instead)
+        ctx.strokeStyle = P.accent; ctx.lineWidth = (sp && ph ? 1.4 : 2.2) / k; ctx.stroke(PATH[sel]);
+        clipTo(ctx, sel, () => {
+          if (sp) { ctx.strokeStyle = P.accent; ctx.lineWidth = (ph ? 2.8 : 1.8) / k; ctx.stroke(sp.path); }
+          if (hoverSub >= 0 && hoverSub !== selSub && hover === sel && subsOf(sel)) { ctx.strokeStyle = P.ink; ctx.lineWidth = 1.2 / k; ctx.stroke(subsOf(sel)[hoverSub].path); }
+        });
+      }
+      return anim;
+    }
     function draw(dt) {
       const k = kNow(), I = insets(); let anim = false; pt0 = performance.now(); prof.frames = (prof.frames || 0) + 1;
       // the region fade follows the camera: a hand pan or zoom cross-fades it out, the next fly brings it back (the fills live in the terrain bitmap, so each step re-renders it)
@@ -358,27 +664,10 @@
       ctx.drawImage(tc, ox, oy, bw, bh);
       if (need) { const cost = now() - t0; cache.cost = cache.cost * .6 + cost * .4; } // includes the flush of the offscreen raster
       tick('terrain');
-      // live strokes: hover and selection
-      ctx.setTransform(k * dpr, 0, 0, k * dpr, -cam.x * k * dpr + tx, -cam.y * k * dpr + ty); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      if (hover >= 0 && hover !== sel && !quiz) { ctx.strokeStyle = P.ink; ctx.lineWidth = 1.4 / k; ctx.stroke(PATH[hover]); }
-      if (quiz) { // the place about to be picked (under the pointer, or under a held finger): tinted and outlined. An answer's places: outlined in their colour, the right one pulses
-        const qc = quizColors(), pk = press >= 0 ? press : hover;
-        if (pk >= 0 && quiz.pick(pk)) { ctx.globalAlpha = .2; ctx.fillStyle = P.ink; ctx.fill(PATH[pk]); ctx.globalAlpha = 1; ctx.strokeStyle = P.ink; ctx.lineWidth = 2.6 / k; ctx.stroke(PATH[pk]); }
-        for (const m of quiz.marks()) {
-          if (m.dot && !m.name) continue; ctx.strokeStyle = m.ok ? qc.okInk : qc.noInk; ctx.lineWidth = 2.6 / k; ctx.stroke(PATH[m.i]);
-          const p = m.ok && m.t0 && !RM.matches ? (now() - m.t0) / 1300 : 1;
-          if (p < 1) { const ph = (p * 2) % 1; ctx.globalAlpha = .65 * (1 - ph); ctx.lineWidth = (3 + 18 * ph) / k; ctx.stroke(PATH[m.i]); ctx.globalAlpha = 1; anim = true; }
-        }
-      }
-      if (sel >= 0) {
-        const cells = subsOf(sel), sp = selSub >= 0 && cells ? cells[selSub] : null, ph = isPhone();
-        clipTo(ctx, sel, () => { if (sp && ph && !sp.star) { ctx.globalAlpha = .16; ctx.fillStyle = P.accent; ctx.fill(sp.path); ctx.globalAlpha = 1; } }); // phone: the selected section is tinted and outlined harder than its place (a starred one keeps its gold band instead)
-        ctx.strokeStyle = P.accent; ctx.lineWidth = (sp && ph ? 1.4 : 2.2) / k; ctx.stroke(PATH[sel]);
-        clipTo(ctx, sel, () => {
-          if (sp) { ctx.strokeStyle = P.accent; ctx.lineWidth = (ph ? 2.8 : 1.8) / k; ctx.stroke(sp.path); }
-          if (hoverSub >= 0 && hoverSub !== selSub && hover === sel && subsOf(sel)) { ctx.strokeStyle = P.ink; ctx.lineWidth = 1.2 / k; ctx.stroke(subsOf(sel)[hoverSub].path); }
-        });
-      }
+      // live strokes: hover and selection, then the roads above them
+      anim = liveStrokes(k, tx, ty) || anim;
+      const rdDraw = roadsFrame(k);
+      if (rdDraw) drawRoads(k, ox, oy, bw, bh, tx, ty);
       const vis = [], subF = [];
       for (let i = 0; i < HOODS.length; i++) { if (!visible(BB[i], k, 40)) { subF[i] = 0; continue; } vis.push(i); subF[i] = subFactor(i); }
       tick('live');
@@ -400,6 +689,7 @@
       const placed = [];
       const clash = (b, self) => placed.some(q => (q.own == null || q.own !== self) && b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
       if (o.occluders) for (const b of o.occluders()) placed.push(b); // floating chrome over the canvas (phone)
+      const nOcc = placed.length; // (the open road's prints keep off these)
       for (const b of waterBoxes) placed.push(b);
       const marks = o.marks && !quiz ? o.marks() : []; // the quiz hides flags and want marks: they are hints
       // landmark glyphs cannot move, so their footprints are reserved first (they are drawn later, above the fills)
@@ -421,6 +711,7 @@
       // here, before the place names, so every name moves out of their way
       const printF = o.spotPhoto && !quiz ? smooth(k, 16, 17.5) : 0;
       if (printF > 0) anim = placePrints(spots, openSpot, printF, placed, dt) || anim;
+      placePins(k, placed, nOcc, I); // the open road's photos, pinned to it: their prints and dots, before every name
       tick('prints');
       // Bay Area view: one name for San Francisco, placed before the per-place labels
       const sfOn = !quiz && region === 'all' && sel < 0 && SF_LBL && (REGION_BB.sf[2] - REGION_BB.sf[0]) * k < 170;
@@ -466,10 +757,13 @@
       // the star after a starred place's name: centred in the room the label box saved for it
       const placeStar = (s, dy = 0) => { if (!s.st) return; const ss = s.size * (s.ghost ? .75 : .85); haloStar(s.box[2] - s.gx - ss / 2, (s.box[1] + s.box[3]) / 2 + dy - s.size * .06, ss, !s.ghost); };
       let wm = null; // phone: the selected place's watermark is placed after its section labels, in a clear spot
-      if (sfBox && sfA[0] > 0.01) { ctx.globalAlpha = sfA[0]; ctx.textAlign = 'center'; ctx.font = labelFont(sfSize); if (supportsLS) ctx.letterSpacing = '0.05em'; haloText('SAN FRANCISCO', (sfBox[0] + sfBox[2]) / 2, (sfBox[1] + sfBox[3]) / 2, sfSize, P.label); if (supportsLS) ctx.letterSpacing = '0px'; ctx.globalAlpha = 1; }
+      if (sfBox && sfA[0] > 0.01) { ctx.globalAlpha = sfA[0]; ctx.textAlign = 'center'; ctx.font = labelFont(sfSize); if (supportsLS) ctx.letterSpacing = '0.05em'; haloText('SAN FRANCISCO', (sfBox[0] + sfBox[2]) / 2, (sfBox[1] + sfBox[3]) / 2, sfSize, P.label); if (supportsLS) ctx.letterSpacing = '0px'; ctx.globalAlpha = 1; lblBox(sfBox, sfA[0]); }
       for (const key in starA) { if (key[0] === 'b' || starA[key] <= 0.01 || !starA['b' + key]) continue; const b = starA['b' + key]; ctx.globalAlpha = starA[key]; haloStar((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, base * 1.1); ctx.globalAlpha = 1; }
+      rnGhost.length = 0;
       for (const s of show) {
+        if (s.ghost && lblOn && !(s.i === sel && isPhone())) rnGhost.push(s.box);
         if (s.ghost && s.i === sel && isPhone()) { wm = s; continue; }
+        lblBox(s.box, lblA[s.i]);
         const h = HOODS[s.i], text = (window.SHORT[h.name] || h.name).toUpperCase(), cx = (s.box[0] + s.box[2]) / 2 - s.st / 2, cy = (s.box[1] + s.box[3]) / 2;
         ctx.globalAlpha = lblA[s.i]; ctx.textAlign = 'center'; ctx.font = labelFont(s.size);
         if (supportsLS) ctx.letterSpacing = s.ghost ? '0.14em' : '0.05em';
@@ -514,6 +808,7 @@
           }
           anim = fade(subA, key, target, dt, 160) || anim;
           if (subA[key] > 0.01 && box) {
+            lblBox(box, subA[key]);
             const big = i === sel && j === selSub && isPhone(), ss = big ? hotSize : subSize, my = (box[1] + box[3]) / 2;
             ctx.globalAlpha = subA[key]; ctx.textAlign = 'center'; ctx.font = big ? hotFont : subFont;
             haloText(c.name, (box[0] + box[2]) / 2 + sw / 2, my, ss, (i === sel && j === selSub && !c.star) ? P.accent : P.label); // a selected starred section keeps ink text: accent on its gold reads poorly
@@ -524,9 +819,16 @@
         const text = (window.SHORT[HOODS[wm.i].name] || HOODS[wm.i].name).toUpperCase(), th = wm.size * 1.2, b = wm.box;
         const hit = q => placed.some(p => p.own !== 'dot' && q[0] < p[2] && q[2] > p[0] && q[1] < p[3] && q[3] > p[1]); // the watermark sits under the dots, so it does not dodge them
         const dy = [0, th * 1.4, -th * 1.4, th * 2.8, -th * 2.8, th * 4.2, -th * 4.2].find(d => !hit([b[0], b[1] + d, b[2], b[3] + d]));
-        if (dy != null) { ctx.globalAlpha = lblA[wm.i]; ctx.textAlign = 'center'; ctx.font = labelFont(wm.size); if (supportsLS) ctx.letterSpacing = '0.14em'; ctx.fillStyle = P.accent; ctx.fillText(text, (b[0] + b[2]) / 2 - wm.st / 2, (b[1] + b[3]) / 2 + dy); if (supportsLS) ctx.letterSpacing = '0px'; placeStar(wm, dy); }
+        if (dy != null) { ctx.globalAlpha = lblA[wm.i]; ctx.textAlign = 'center'; ctx.font = labelFont(wm.size); if (supportsLS) ctx.letterSpacing = '0.14em'; ctx.fillStyle = P.accent; ctx.fillText(text, (b[0] + b[2]) / 2 - wm.st / 2, (b[1] + b[3]) / 2 + dy); if (supportsLS) ctx.letterSpacing = '0px'; placeStar(wm, dy); lblBox(b, lblA[wm.i], dy); if (lblOn) rnGhost.push([b[0], b[1] + dy, b[2], b[3] + dy]); }
       }
       ctx.globalAlpha = 1; tick('sublbl');
+      // spot names (past k 16) take their room here, in the order they draw, so the road names after them keep clear of them too
+      for (const sp of spots) {
+        sp._nm = false; if (!sp._s || !(k > 16 && sp.name && !quiz)) continue; if ((sp._p ? sp._p.a : 0) > .99) continue;
+        const hot = sp.id === hoverSpot || sp.id === openSpot, r = (hot ? 6.5 : 5) * pinScale, [sx, sy] = sp._s, tw = measure(sp.name, 500, pinSize), box = [sx + r + 3, sy - 7, sx + r + 3 + tw + 4, sy + 7];
+        if (!clash(box, 'dot') || hot) { placed.push(box); sp._nm = true; }
+      }
+      roadNames(k, placed, tx, ty); tick('roadlbl');
 
       // flags & stars at centroids
       const t = now();
@@ -558,14 +860,17 @@
         if (sp.status === 'pending' && isPhone()) { ctx.beginPath(); ctx.arc(sx, sy, r * 1.5, 0, Math.PI * 2); ctx.globalAlpha = .22; ctx.fillStyle = P.accent; ctx.fill(); ctx.globalAlpha = 1; ctx.setLineDash([3, 2]); ctx.strokeStyle = P.accent; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(sx, sy, r * .45, 0, Math.PI * 2); ctx.fillStyle = P.accent; ctx.fill(); } // phone: a dashed accent ring that reads in both themes
         else if (sp.status === 'pending') { ctx.fillStyle = P.paper; ctx.fill(); ctx.setLineDash([2, 1.5]); ctx.strokeStyle = P.accent; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
         else { ctx.fillStyle = P.paper; ctx.fill(); ctx.strokeStyle = hot ? P.ink : 'rgba(0,0,0,.25)'; ctx.lineWidth = hot ? 1.5 : 1; ctx.stroke(); ctx.beginPath(); ctx.arc(sx, sy, r * .55, 0, Math.PI * 2); const c = cssColor(sp.c); if (sp.status === 'want') { ctx.strokeStyle = c; ctx.lineWidth = 1.6; ctx.stroke(); } else { ctx.fillStyle = c; ctx.fill(); } }
-        if (k > 16 && sp.name && !quiz) { const ps = pinSize, tw = measure(sp.name, 500, ps), box = [sx + r + 3, sy - 7, sx + r + 3 + tw + 4, sy + 7]; if (!clash(box, 'dot') || hot) { placed.push(box); ctx.textAlign = 'left'; ctx.font = pinFont; haloText(sp.name, sx + r + 5, sy, ps, P.label); } }
+        if (sp._nm) { ctx.textAlign = 'left'; ctx.font = pinFont; haloText(sp.name, sx + r + 5, sy, pinSize, P.label); } // its room taken above
         if (pa > 0) ctx.globalAlpha = 1;
       }
       if (printF > 0) drawPrints(spots, openSpot, pinFont, pinSize, tx, ty);
+      anim = drawPins(tx, ty) || anim; // the open road's prints above every spot
       tick('spots');
       if (quiz) anim = quizBadges() || anim;
       // me
       if (me) { const [sx, sy] = toScreen(me[0], me[1]); const p = ((t - meT0) % 1800) / 1800; ctx.globalAlpha = .4 * (1 - p); ctx.fillStyle = P.want; ctx.beginPath(); ctx.arc(sx, sy, 6 + 12 * p, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(sx, sy, 5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = P.paper; ctx.lineWidth = 2; ctx.stroke(); }
+      if (lblOn || lblPrev.length) anim = lblSettle() || anim; // roads under names: the boxes moved since the roads drew, so one more frame
+      if (window.__roadDebug) rdDebug(k, placed);
       return anim;
     }
 
@@ -606,6 +911,7 @@
     // ---- hit testing ----
     function hitTest(sx, sy, touch) {
       const spots = drawnSpots; // the objects draw() positioned, not a fresh list
+      { const pe = pinAt(sx, sy); if (pe) return { type: 'roadpin', id: rdSel ? rdSel.r.id : null, pid: pe.pid }; } // the open road's prints, above everything
       { // a print, anywhere on it, before any dot: the topmost drawn, the hovered or open one first
         const open = o.selectedSpot?.(); let top = null, topHot = false;
         for (const sp of spots) { const p = sp._p; if (!p || !sp._s || p.a < .3) continue; const hot = p.won && (sp.id === hoverSpot || sp.id === open), h = p.h * (hot ? PR_HOT : 1) + 1, dx = sx - p.x, dy = sy - p.y, c = Math.cos(p.tilt), s = Math.sin(p.tilt); if (Math.abs(dx * c + dy * s) <= h && Math.abs(dy * c - dx * s) <= h && (hot || !topHot)) { top = sp; topHot = hot; } } // drawn in list order, the hovered or open one last: the last match is on top
@@ -615,6 +921,7 @@
         let best = null, bd = 20; for (let q = spots.length - 1; q >= 0; q--) { const sp = spots[q]; if (!sp._s || sp.status === 'pending') continue; const d = Math.hypot(sp._s[0] - sx, sp._s[1] - sy); if (d < bd) { best = sp; bd = d; } }
         if (best) return { type: 'spot', id: best.id, hood: best.hood };
       } else for (let q = spots.length - 1; q >= 0; q--) { const sp = spots[q]; if (sp._s && Math.hypot(sp._s[0] - sx, sp._s[1] - sy) < 11 && sp.status !== 'pending') return { type: 'spot', id: sp.id, hood: sp.hood }; }
+      { const rv = roadAt(sx, sy, touch); if (rv) return { type: 'road', id: rv.r.id }; } // a road drawn here, from k 6 (further out a tap belongs to the places)
       for (let j = LANDS.length - 1; j >= 0; j--) { const b = LANDS[j]._box; if (b && lmA[j] > .5 && sx >= b[0] - 3 && sx <= b[2] + 3 && sy >= b[1] - 3 && sy <= b[3] + 3) return { type: 'landmark', landmark: LANDS[j], hood: LANDS[j].hood }; }
       const [mx, my] = toMap(sx, sy), k = kNow();
       for (let i = 0; i < HOODS.length; i++) {
@@ -626,6 +933,17 @@
 
     // ---- gestures ----
     const ptrs = new Map(); let drag = null, pinch = null, lastTap = null, hoverHit = null, downAt = 0; // downAt: the last pointerdown's time (onTap's fourth argument)
+    // A press on one of the open road's prints (pinDrag) holds the map still; past 4 px (a mouse) or 8 px (a finger) it drags the pin,
+    // if the app says so (o.onPinDrag(pid, 'start') not false): 'move' on every move, then 'end' on release, or 'cancel' on a pointer
+    // cancel, Escape or a second finger. x, y: the map position of the pointer less where on the print it was picked up (the pin's own
+    // point moves with the finger). A press that never passes the threshold is a tap. After any end the gesture is spent: no pan, no tap
+    function endPinDrag(phase, cx, cy) {
+      const pd = pinDrag; pinDrag = null; if (!pd || !pd.on) return;
+      let x = null, y = null; if (cx != null) { const r = stage.getBoundingClientRect(); [x, y] = toMap(cx - r.left - pd.gx, cy - r.top - pd.gy); }
+      try { o.onPinDrag(pd.pid, phase, x, y); } catch (err) { console.error(err); }
+      stage.classList.remove('dragging'); if (drag) { drag.moved = 99; drag.dead = true; } kick();
+    }
+    window.addEventListener('keydown', e => { if (e.key === 'Escape' && pinDrag && pinDrag.on) { e.stopPropagation(); e.preventDefault(); endPinDrag('cancel'); } }, true); // before the app's Escape (which would close the road)
     stage.addEventListener('pointerdown', e => {
       if (e.target !== canvas && e.target !== stage) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -634,6 +952,8 @@
       fly = null; if (mode === 'fly' || mode === 'smooth') Object.assign(goal, cam); mode = 'drag'; vel = { x: 0, y: 0 };
       if (ptrs.size === 1) drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: now(), moved: 0, pinched: false };
       else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; if (drag) drag.pinched = true; }
+      if (ptrs.size === 1 && !quiz && o.onPinDrag && pinL.length) { const r = stage.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, pe = pinAt(sx, sy); pinDrag = pe ? { pid: pe.pid, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, gx: sx - pe.sx, gy: sy - pe.sy, angle: pe.angle, on: false, touch: e.pointerType !== 'mouse' } : null; }
+      else if (ptrs.size > 1 && pinDrag) { if (pinDrag.on) endPinDrag('cancel'); else pinDrag = null; if (drag) drag.dead = false; } // a second finger: a pinch, never a drag
       if (quiz) { const r = stage.getBoundingClientRect(), h = ptrs.size === 1 && e.pointerType === 'touch' ? hitTest(e.clientX - r.left, e.clientY - r.top, false) : null; press = h && h.type === 'hood' && quiz.pick(h.i) ? h.i : -1; kick(); } // quiz: a finger down shows the place it would pick; the answer is taken on release
       o.onGestureStart && o.onGestureStart();
     });
@@ -641,12 +961,21 @@
       if (ptrs.has(e.pointerId)) {
         ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
         const r = stage.getBoundingClientRect();
+        if (pinDrag && pinDrag.pointerId === e.pointerId && ptrs.size === 1) {
+          const sx = e.clientX - r.left, sy = e.clientY - r.top;
+          if (!pinDrag.on) {
+            if (Math.hypot(e.clientX - pinDrag.x0, e.clientY - pinDrag.y0) <= (pinDrag.touch ? 8 : 4)) { if (drag) { drag.x = e.clientX; drag.y = e.clientY; drag.t = now(); } return; } // not a drag yet: the map holds still
+            const [mx, my] = toMap(sx - pinDrag.gx, sy - pinDrag.gy); let ok = false; try { ok = o.onPinDrag(pinDrag.pid, 'start', mx, my) !== false; } catch (err) { console.error(err); }
+            if (!ok) pinDrag = null; else { pinDrag.on = true; stage.classList.add('dragging'); if (o.onHover) o.onHover(null); } // refused (the log cannot be written): the finger pans as anywhere else
+          }
+          if (pinDrag) { if (drag) { drag.moved = 99; drag.x = e.clientX; drag.y = e.clientY; drag.t = now(); } const [mx, my] = toMap(sx - pinDrag.gx, sy - pinDrag.gy); try { o.onPinDrag(pinDrag.pid, 'move', mx, my); } catch (err) { console.error(err); } kick(); return; }
+        }
         if (ptrs.size >= 2 && pinch) {
           press = -1;
           const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
           if (d > 0 && pinch.d > 0) zoomAt(mx - r.left, my - r.top, pinch.d / d, true);
           panBy(mx - pinch.mx, my - pinch.my); pinch = { d, mx, my }; mode = 'drag'; kick();
-        } else if (drag && ptrs.size === 1) {
+        } else if (drag && !drag.dead && ptrs.size === 1) {
           const dx = e.clientX - drag.x, dy = e.clientY - drag.y, t = now(), dt = Math.max(1, t - drag.t);
           drag.moved += Math.abs(dx) + Math.abs(dy);
           if (drag.moved > 5) { press = -1; stage.classList.add('dragging'); panBy(dx, dy); const a = .35; vel.x = vel.x * (1 - a) + (dx / dt) * a; vel.y = vel.y * (1 - a) + (dy / dt) * a; if (o.onHover) o.onHover(null); kick(); }
@@ -654,11 +983,12 @@
         }
         return;
       }
-      if (e.pointerType !== 'touch' && o.onHover) { const r = stage.getBoundingClientRect(); const h = hitTest(e.clientX - r.left, e.clientY - r.top); o.onHover(h, e.clientX - r.left, e.clientY - r.top); }
+      if (e.pointerType !== 'touch' && o.onHover) { const r = stage.getBoundingClientRect(); const h = hitTest(e.clientX - r.left, e.clientY - r.top), hp = h.type === 'roadpin' ? h.pid : null; if (hp !== hoverPin) { hoverPin = hp; kick(); } o.onHover(h, e.clientX - r.left, e.clientY - r.top); }
     });
     const release = e => {
       if (!ptrs.has(e.pointerId)) return;
       ptrs.delete(e.pointerId);
+      if (pinDrag && pinDrag.pointerId === e.pointerId) { if (pinDrag.on) endPinDrag(e.type === 'pointerup' ? 'end' : 'cancel', e.clientX, e.clientY); else pinDrag = null; }
       const r = stage.getBoundingClientRect();
       if (ptrs.size === 1 && pinch) { pinch = null; const [p] = [...ptrs.values()]; drag = { x: p.x, y: p.y, x0: p.x, y0: p.y, t: now(), moved: 99, pinched: true }; mode = 'still'; kick(); return; }
       if (ptrs.size === 0) {
@@ -676,7 +1006,7 @@
       }
     };
     stage.addEventListener('pointerup', release); stage.addEventListener('pointercancel', release);
-    stage.addEventListener('pointerleave', e => { if (!ptrs.size && o.onHover) o.onHover(null); });
+    stage.addEventListener('pointerleave', e => { if (!ptrs.size && o.onHover) o.onHover(null); if (!ptrs.size && hoverPin) { hoverPin = null; kick(); } });
     stage.addEventListener('contextmenu', e => e.preventDefault());
     stage.addEventListener('wheel', e => {
       e.preventDefault(); const r = stage.getBoundingClientRect();
@@ -705,7 +1035,7 @@
       get cam() { return cam; }, get k() { return kNow(); }, get W() { return W; }, get H() { return H; },
       get userMoved() { return userMoved; }, set userMoved(v) { userMoved = v; },
       resize, redraw: kick, invalidate: () => { dirty = true; kick(); }, refreshPalette: () => { refreshPalette(); dirty = true; kick(); },
-      fitView, toScreen, toMap, hitTest, hoodBBox: i => BB[i], regionBBox: r => REGION_BB[r] || REGION_BB.all, subs: subsOf, subIndexAt,
+      fitView, toScreen, toMap, hitTest, roadDebug: () => dbg, get terrainCd() { return cache.cd; }, get lite() { return lite; }, hoodBBox: i => BB[i], regionBBox: r => REGION_BB[r] || REGION_BB.all, subs: subsOf, subIndexAt,
       landmarks: LANDS, bbox: BB,
       flyTo(bb, pad, minW, dur) { const v = fitView(bb[0], bb[1], bb[2], bb[3], pad, minW); userMoved = false; startFly(v, dur); },
       flyToView(v, dur) { userMoved = false; startFly(v, dur); },

@@ -1,7 +1,8 @@
 // Shared logbook for the hosted site. One JSON record per secret key at logs/<key> in a Firebase Realtime
 // Database, read live over its REST streaming endpoint (EventSource) and written with PUT. No SDK: the
 // database rules allow reads and writes only below a key, never a listing, and the key is a long random
-// string carried in the link people bookmark. Photos: Sync.photos(key), see js/photos.js. Config: js/sync-config.js.
+// string carried in the link people bookmark. Photos: Sync.photos(key), see js/photos.js. The feed: Sync.events(key).
+// Roads: Sync.roads(key), see js/roads.js. Config: js/sync-config.js.
 window.Sync = (() => {
   const base = ((window.SYNC_CONFIG && window.SYNC_CONFIG.databaseURL) || '').replace(/\/+$/, '');
   const url = key => `${base}/logs/${encodeURIComponent(key)}.json`;
@@ -79,5 +80,35 @@ window.Sync = (() => {
       watch,
     };
   }
-  return { ready, connect, url, photos, events };
+  // Roads, a third sibling: logs/<key>-rd/<roadId> = { name, l, st, at, by, note, hood, lon, lat, pins: { <photoId>: metres } }
+  // (js/roads.js packs l). all reads the whole node; watch streams it, so onChange() fires when any device changes a road, and
+  // the app reads all again. Anyone with the link can write it: app.js checks every field it reads.
+  function roads(key) {
+    const at = (...p) => `${base}/logs/${[key + '-rd', ...p].map(encodeURIComponent).join('/')}.json`;
+    const req = (u, o) => fetch(u, o).then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'roads request failed ' + r.status); return r; });
+    const put = (u, rec) => req(u, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }).then(() => {});
+    const del = u => req(u, { method: 'DELETE' }).then(() => {});
+    function watch(onChange) { // the same reopen-with-backoff as connect(); returns close
+      let es = null, closed = false, retry = 0;
+      function open() {
+        if (closed) return;
+        es = new EventSource(at());
+        es.addEventListener('put', () => { retry = 0; onChange(); });
+        es.addEventListener('patch', () => onChange());
+        es.addEventListener('auth_revoked', () => es.close()); es.addEventListener('cancel', () => es.close());
+        es.onerror = () => { if (es.readyState === EventSource.CLOSED && !closed) { es = null; setTimeout(open, Math.min(30000, 1000 * 2 ** retry++)); } };
+      }
+      open();
+      return () => { closed = true; if (es) es.close(); };
+    }
+    return {
+      key,
+      all: () => req(at()).then(r => r.json()).then(d => (d && typeof d === 'object' ? d : {})),
+      put: (id, rec) => put(at(id), rec),
+      del: id => del(at(id)),
+      pin: (id, photoId, m) => m === null ? del(at(id, 'pins', photoId)) : put(at(id, 'pins', photoId), m), // null removes that pin
+      watch,
+    };
+  }
+  return { ready, connect, url, photos, events, roads };
 })();

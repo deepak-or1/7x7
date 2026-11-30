@@ -51,6 +51,8 @@
     pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>',
     close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     chev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg>',
+    road: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.6 21.4 12 12 21.4 2.6 12Z"/><path d="M10.3 16.6c0-2.4 3.4-2.2 3.4-4.6s-3.4-2.2-3.4-4.6"/></svg>', // a road: a winding-road sign
+    edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16v4z"/><path d="M13 7l4 4"/></svg>',
     // the first screen's actions: line icons, each with one accent detail (.a filled, .as stroked)
     timeline: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><rect class="a" x="13.6" y="13.2" width="3.4" height="3.4" rx=".8"/></svg>',
     suggest: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path class="a" d="M15.6 8.4l-2.1 5.1-3-3z"/><path d="M8.4 15.6l2.1-5.1 3 3z"/></svg>',
@@ -59,7 +61,7 @@
   };
 
   // ---------- state ----------
-  const state = { loc: { region: 'all', hood: null, sub: null, spot: null }, view: null, lens: 'vibe', filters: new Set(), query: '', showAll: true, theme: 'system', done: bare(), want: bare(), spots: bare(), placing: false, pending: null, draft: null, canWrite: true, store: 'none', quiz: null, hover: -1 };
+  const state = { loc: { region: 'all', hood: null, sub: null, spot: null, road: null }, view: null, lens: 'vibe', filters: new Set(), query: '', showAll: true, theme: 'system', done: bare(), want: bare(), spots: bare(), placing: false, pending: null, draft: null, canWrite: true, store: 'none', quiz: null, hover: -1 };
   try { const s = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}'); if (LENSES[s.lens || s.mode]) state.lens = s.lens || s.mode; if (s.showAll === false) state.showAll = false; if (s.theme === 'light' || s.theme === 'dark') state.theme = s.theme; if (AWAY.includes(s.area)) state.lastArea = s.area; state.map3d = s.map3d === true; state.bmOnly = s.bmOnly === true; } catch (e) {}
   const savePrefs = () => { try { localStorage.setItem('sbs-prefs-v3', JSON.stringify(Object.assign({ lens: state.lens, showAll: state.showAll, theme: state.theme, area: areaKey(state.loc.region) }, state.map3d ? { map3d: true } : null, state.bmOnly ? { bmOnly: true } : null))); } catch (e) {} }; // area: the app opens in the area it was left in; map3d: the 3D map (beta), kept only while it is on
   function applyTheme() { if (state.theme === 'light' || state.theme === 'dark') document.documentElement.setAttribute('data-theme', state.theme); else document.documentElement.removeAttribute('data-theme'); syncThemeColor(); if (window.StreetMap) StreetMap.restyle(); }
@@ -116,6 +118,7 @@
     // it (insetClear, set by frame())
     insets() { const c = document.querySelector('#ctl .stack').getBoundingClientRect(), right = Math.max(0, window.innerWidth - c.left) + 8; if (isPhone()) return { top: sheet && sheet.detent === 'full' ? 0 : Math.max(c.top + 4, insetPill ? $('areas').getBoundingClientRect().bottom + 8 : 0), right: insetClear ? right : 0, bottom: (sheet ? sheet.visible : 0) + 12, left: 0 }; return { top: document.querySelector('.top .search').getBoundingClientRect().bottom + 10, right, bottom: 12, left: 0 }; },
     spots: spotList, marks: marksFor, selectedSpot: () => state.loc.spot, spotPhoto,
+    roads: roadList, selectedRoad: openRoadId, roadPins: roadPinList, roadPhoto, onPinDrag, // the log's roads and the open road's pinned photos (js/map.js; the 3D map ignores them)
     alphaFor(i) { if (state.quiz) return 1; const filtered = (state.filters.size > 0 && !matches(i)) || (state.bmOnly && !isWant(i)) ? .25 : 1; const veil = !state.showAll && state.lens !== 'done' && !isDone(i) ? .35 : 1; return filtered * veil; },
     onTap, onHover, onGestureStart() { fingerOn = true; mapBusyT = fingerT = performance.now(); closeLenses(); openAreas(false); }, onGestureEnd() { fingerOn = false; mapBusyT = performance.now(); }, onMove() { mapBusyT = fingerT = performance.now(); }, // (the map in use: the street map waits, streetGate)
     // the floating chrome (the control capsule; the search field, which on the phone sits in the capsule's top slot; the map chip; the "+") reserves its footprint so map labels avoid it
@@ -142,15 +145,17 @@
   // ---------- sheet ----------
   // canDismiss: something is open that a swipe down may close (never the log form, a pin drop, the name or join dialog, search or the quiz)
   const dialogOpen = () => !!document.querySelector('dialog[open]');
-  const canDismiss = () => isPhone() && !state.quiz && !state.query && !state.placing && state.view !== 'log' && !dialogOpen() && (!!state.view || level(state.loc) > 0);
+  const canDismiss = () => isPhone() && !state.quiz && !state.query && !state.placing && state.view !== 'log' && state.view !== 'roadedit' && !dialogOpen() && (!!state.view || level(state.loc) > 0);
   const sheet = window.Sheet(sheetEl, { grip: $('grip'), head, panel, canDismiss, onDismiss: () => dismiss(), onChange(detent, vis, o) { if (o && (o.resize || o.quiet)) return; if (isPhone() && detent !== 'full' && document.documentElement.classList.contains('searching')) { q.blur(); endSearch(); } if (isPhone() && detent !== 'full' && !map.userMoved && !state.quiz) flyToLoc(); } }); // dragging the sheet down leaves search mode so the controls come back
 
   // ---------- navigation ----------
   const hoodOfSpot = id => state.spots[id] ? state.spots[id].hood : null;
   function normalize(l) {
-    const out = { region: 'all', hood: null, sub: null, spot: null };
-    if (l.spot && !state.spots[l.spot]) { const k = keptIn(l.spot); if (k) l = { spot: k }; } // a link to an entry folded into another opens that one
-    if (l.spot && state.spots[l.spot]) { const sp = state.spots[l.spot]; out.spot = l.spot; out.hood = IDX[sp.hood] != null ? sp.hood : null; out.sub = out.hood && sp.sub || null; } // a hood name the map does not know (the log is anyone's to write) is no hood
+    const out = { region: 'all', hood: null, sub: null, spot: null, road: null };
+    const rd = l.road && roadsOn() && Object.hasOwn(state.roads, l.road) ? state.roads[l.road] : null; // a road no longer there (or no roads here): the place or region given with it
+    if (!rd && l.spot && !state.spots[l.spot]) { const k = keptIn(l.spot); if (k) l = { spot: k }; } // a link to an entry folded into another opens that one
+    if (rd) { out.road = l.road; out.hood = rd.hood; if (!rd.hood) { const b = boxAt(rd.lon, rd.lat); l = { region: b ? areaRegion(b.area) : 'all' }; } } // a road in no place: the map its middle is on
+    else if (l.spot && state.spots[l.spot]) { const sp = state.spots[l.spot]; out.spot = l.spot; out.hood = IDX[sp.hood] != null ? sp.hood : null; out.sub = out.hood && sp.sub || null; } // a hood name the map does not know (the log is anyone's to write) is no hood
     else if (l.hood && IDX[l.hood] != null) { out.hood = l.hood; out.sub = l.sub != null && subByName(l.hood, l.sub) ? l.sub : null; }
     if (out.hood) out.region = HOODS[IDX[out.hood]].region; else out.region = REGIONS[l.region] ? l.region : 'all';
     return out;
@@ -166,12 +171,13 @@
     if (window.Confetti) window.Confetti.burst();
     toast('★ ' + s.star, 2000);
   }
-  const level = l => l.spot ? 4 : l.sub ? 3 : l.hood ? 2 : l.region !== 'all' ? 1 : 0;
+  const level = l => l.spot || l.road ? 4 : l.sub ? 3 : l.hood ? 2 : l.region !== 'all' ? 1 : 0;
   // hashes use only letters, digits and hyphens; a double hyphen separates the levels
-  function hashOf(l) { if (l.spot) return '#spot--' + l.spot; if (l.sub) return '#' + slug(l.hood) + '--' + slug(l.sub); if (l.hood) return '#' + slug(l.hood); if (l.region !== 'all') return '#' + l.region; return ''; }
+  function hashOf(l) { if (l.road) return '#road--' + l.road; if (l.spot) return '#spot--' + l.spot; if (l.sub) return '#' + slug(l.hood) + '--' + slug(l.sub); if (l.hood) return '#' + slug(l.hood); if (l.region !== 'all') return '#' + l.region; return ''; }
   function parseHash(h) {
     const parts = (h || '').replace(/^#/, '').split(/--|\//).filter(Boolean); if (!parts.length) return { region: 'all' };
     if (parts[0] === 'spot') return { spot: parts[1] };
+    if (parts[0] === 'road') return { road: parts[1] };
     if (BY_SLUG[parts[0]]) { const hood = BY_SLUG[parts[0]]; const sub = parts[1] ? (subs(hood).find(s => slug(s.name) === parts[1]) || {}).name : null; return { hood, sub }; }
     if (REGIONS[parts[0]]) return { region: parts[0] };
     return { region: 'all' };
@@ -198,7 +204,7 @@
     // a tap on the map or a list that opens a starred section (never a hash load, back/forward, or a step up)
     if ((opts.fromMap || opts.tap) && !opts.view && next.sub && !next.spot && !(prev.hood === next.hood && prev.sub === next.sub)) { const s = subByName(next.hood, next.sub); if (s && s.star) celebrate(s); }
   }
-  function up() { const l = state.loc; if (state.view) { go(l, { replace: true, fly: false }); return; } if (l.spot) go({ hood: l.hood, sub: l.sub }); else if (l.sub) go({ hood: l.hood }); else if (l.hood) go({ region: l.region }); else if (l.region !== 'all') go({ region: 'all' }); }
+  function up() { const l = state.loc; if (state.view) { go(l, { replace: true, fly: false }); return; } if (l.road) go(l.hood ? { hood: l.hood } : { region: l.region }); else if (l.spot) go({ hood: l.hood, sub: l.sub }); else if (l.sub) go({ hood: l.hood }); else if (l.hood) go({ region: l.region }); else if (l.region !== 'all') go({ region: 'all' }); }
   // the phone's swipe down from half: back to the previous screen when it is ours, else one level up. go() then settles the sheet
   // where that screen wants it (the first screen and a region at the peek)
   // (a list opened from the same screen, like all spots, is not a step down: go() leaves the sheet as the drag left it, so it is set here)
@@ -238,6 +244,7 @@
   const regionPolys = r => AWAY.includes(r) ? HOODS.flatMap((h, i) => h.region === r ? window.HPP[i] : []) : null; // an away region is small enough to frame by its shape
   function flyToLoc(dur) {
     const l = state.loc;
+    if (l.road && Object.hasOwn(state.roads, l.road)) { const r = state.roads[l.road], ph = isPhone(); frame(r.xbox, ph ? 1.2 : 1.35, U * 0.02, dur, r.xy.map(ln => [ln])); return; } // the whole road, clear of the controls
     if (l.spot && state.spots[l.spot]) { const sp = state.spots[l.spot], [x, y] = sp._xy || Geom.proj([sp.lon, sp.lat]); frame([x - .01, y - .01, x + .01, y + .01], 1, U * 0.028, dur, [[[[x, y]]]]); return; }
     if (l.sub) { const s = subByName(l.hood, l.sub); if (s) { const pb = map.hoodBBox(IDX[l.hood]); frame(s.bbox, isPhone() ? 1.3 : 1.5, Math.max(U * 0.03, (s.bbox[2] - s.bbox[0]) * 3, (pb[2] - pb[0]) * .5), dur, (s.rings || []).map(r => [r])); return; } } // keep the parent place in view around a small section
     if (l.hood) { const ph = isPhone(); frame(map.hoodBBox(IDX[l.hood]), ph ? 1.25 : 1.75, U * (ph ? 0.06 : 0.08), dur, window.HPP[IDX[l.hood]]); return; }
@@ -256,16 +263,18 @@
   }
   function onTap(hit, sx, sy, downAt) {
     closeLenses();
-    if (state.placing) { if (hit.type === 'water' || hit.type === 'hood' || hit.type === 'landmark' || hit.type === 'spot') placePending(hit.x != null ? [hit.x, hit.y] : map.toMap(sx, sy)); return; }
+    if (state.placing) { if (hit.type === 'water' || hit.type === 'hood' || hit.type === 'landmark' || hit.type === 'spot' || hit.type === 'road' || hit.type === 'roadpin') placePending(hit.x != null ? [hit.x, hit.y] : map.toMap(sx, sy)); return; }
     if (state.quiz) { if (hit.type === 'hood' && !(downAt < state.quiz.askedAt)) answer(hit.hood); return; } // a tap that went down before this question was shown is not an answer to it
     const l = state.loc; hit = dotHit(hit);
+    if (hit.type === 'roadpin') { openPinPhoto(hit.id, hit.pid); return; }
+    if (hit.type === 'road') { if (roadsOn() && Object.hasOwn(state.roads, hit.id) && l.road !== hit.id) go({ road: hit.id }, { fromMap: true }); return; } // a road is only hit from k 6, close enough to aim at: it opens at once
     if (hit.type === 'spot') { go({ spot: hit.id }, { fromMap: true }); return; }
     if (hit.type === 'landmark') { toast(hit.landmark.name + ' · ' + hit.landmark.hood, 2600); if (l.hood !== hit.hood) go({ hood: hit.hood }, { fromMap: true, fly: false }); return; }
     if (hit.type === 'hood') {
       // phone, zoomed out: a place too small to aim at opens its region first
       if (isPhone() && !l.hood && map.hoodPx(hit.i) < 44 && l.region !== HOODS[hit.i].region) { go({ region: HOODS[hit.i].region }, { fromMap: true }); return; }
       const name = hit.hood, subName = hit.sub >= 0 ? subs(name)[hit.sub].name : null;
-      if (l.hood === name) { if (subName && subName !== l.sub) go({ hood: name, sub: subName }, { fromMap: true }); else if (!subName && l.sub) go({ hood: name }, { fromMap: true }); else if (l.spot) go({ hood: name, sub: l.sub }, { fromMap: true }); else flyToLoc(); return; }
+      if (l.hood === name) { if (subName && subName !== l.sub) go({ hood: name, sub: subName }, { fromMap: true }); else if (!subName && l.sub) go({ hood: name }, { fromMap: true }); else if (l.spot || l.road) go({ hood: name, sub: l.sub }, { fromMap: true }); else flyToLoc(); return; }
       go(subName && map.hoodPx(hit.i) > 420 ? { hood: name, sub: subName } : { hood: name }, { fromMap: true }); return;
     }
     if (hit.type === 'water') { if (level(l) > 0) up(); }
@@ -275,6 +284,8 @@
     const l = state.loc; if (!state.quiz && !state.placing) hit = dotHit(hit);
     if (hit.type === 'spot') { const sp = state.spots[hit.id]; map.setHover(-1, -1, hit.id); showTip(sx, sy, sp.name, (KINDS[sp.kind] || KINDS.other).label + ' · ' + (sp.sub || sp.hood)); stage.classList.add('pointing'); return; }
     if (hit.type === 'landmark') { map.setHover(-1, -1, null); showTip(sx, sy, hit.landmark.name, hit.landmark.hood); stage.classList.add('pointing'); return; }
+    if (hit.type === 'road' && roadsOn() && Object.hasOwn(state.roads, hit.id)) { const r = state.roads[hit.id]; map.setHover(-1, -1, null); showTip(sx, sy, r.name, 'Road · ' + Roads.miles(r.len)); stage.classList.add('pointing'); return; }
+    if (hit.type === 'roadpin') { map.setHover(-1, -1, null); tip.classList.remove('on'); stage.classList.add('pointing'); return; }
     if (hit.type === 'hood') {
       const i = hit.i, name = hit.hood, s = hit.sub >= 0 ? subs(name)[hit.sub] : null;
       map.setHover(i, hit.sub, null); stage.classList.add('pointing');
@@ -302,6 +313,7 @@
     if (l.hood) c.push({ label: l.hood, loc: { hood: l.hood } });
     if (l.sub) c.push({ label: l.sub, loc: { hood: l.hood, sub: l.sub } });
     if (l.spot && state.spots[l.spot]) c.push({ label: state.spots[l.spot].name, loc: { spot: l.spot } });
+    if (l.road && Object.hasOwn(state.roads, l.road)) c.push({ label: state.roads[l.road].name, loc: { road: l.road } });
     return c.slice(0, -1);
   }
   // the header's small line, built to fit by measuring: more than three crumbs keep the first and the last two; the kind tag after
@@ -362,8 +374,8 @@
   // assistive tech only) }
   // Every screen below the first screen of the map in play ends its tools with the X, which goes straight back to that first screen
   // (the Bay Area's; an away map's own). Never on the log form, a pin drop, search or the quiz: they keep their own way out
-  const homeOf = l => { if (AWAY.includes(l.region)) return l.region; const sp = !l.hood && l.spot && state.spots[l.spot], b = sp && boxAt(sp.lon, sp.lat); return b ? areaRegion(b.area) : 'all'; }; // a spot in no place: the map its point is on
-  const showX = () => !state.query && !state.quiz && !state.placing && state.view !== 'log' && (!!state.view || !!state.loc.hood || !!state.loc.spot || state.loc.region !== homeOf(state.loc));
+  const homeOf = l => { if (AWAY.includes(l.region)) return l.region; const sp = !l.hood && (l.spot && state.spots[l.spot] || l.road && state.roads[l.road]), b = sp && boxAt(sp.lon, sp.lat); return b ? areaRegion(b.area) : 'all'; }; // a spot in no place: the map its point is on
+  const showX = () => !state.query && !state.quiz && !state.placing && state.view !== 'log' && state.view !== 'roadedit' && (!!state.view || !!state.loc.hood || !!state.loc.spot || !!state.loc.road || state.loc.region !== homeOf(state.loc));
   const toFirst = () => go({ region: homeOf(state.loc) }, { sheet: isPhone() ? 'peek' : undefined }); // a new history entry: Back returns to where the X was tapped
   function setHead(o) {
     head._path = o.path || null;
@@ -411,8 +423,8 @@
     else if (state.quiz) renderQuiz();
     else {
       const l = state.loc, v = state.view; let fresh = true;
-      if (!l.spot) stamped = null; // back on this spot later, the stamp lands again
-      if (v === 'log') renderLogForm(); else if (v === 'spots') renderSpots(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
+      if (!l.spot && !l.road) stamped = null; // back on this spot later, the stamp lands again
+      if (v === 'log') renderLogForm(); else if (v === 'roadedit') fresh = renderRoadEdit(); else if (v === 'spots') renderSpots(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (l.road) fresh = renderRoad(l.road); else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
       if (fresh !== false) { wire(panel); if (window.Photos) Photos.mount(panel); } // fresh false: the panel was left as it was, listeners and all
       if (!v && level(l) >= 2) streetSoon();
     }
@@ -491,10 +503,11 @@
   const spotDots = skip => Object.keys(state.spots).filter(id => id !== skip && okLL(state.spots[id].lat, state.spots[id].lon)).map(id => { const s = state.spots[id]; return [s.lon, s.lat, KINDS[s.kind] ? s.kind : 'other']; });
   // a re-render (sync echo, a save) that would write the same HTML leaves the panel alone, so the street map stays as drawn
   let painted = null;
-  function paint(html) { if (painted && painted.html === html && panel.contains(painted.el)) return false; panel.innerHTML = html; const el = panel.querySelector('.mapprev'); painted = el ? { html, el } : null; return true; }
+  // keep: a page with no street map (a road) is left alone the same way, its first element standing in for the map
+  function paint(html, keep) { if (painted && painted.html === html && panel.contains(painted.el)) return false; panel.innerHTML = html; const el = panel.querySelector('.mapprev') || (keep ? panel.firstElementChild : null); painted = el ? { html, el } : null; return true; }
   // ---- photos (hosted shared log only): owner keys are Firebase-safe (no . $ # [ ] / or control characters)
   const okey = s => String(s).replace(/[.$#[\]/\x00-\x1f\x7f]/g, '_');
-  const ownerKey = { spot: id => okey(id), place: hood => okey('h-' + slug(hood)), section: (hood, sub) => okey('h-' + slug(hood) + '--' + slug(sub)) };
+  const ownerKey = { spot: id => okey(id), place: hood => okey('h-' + slug(hood)), section: (hood, sub) => okey('h-' + slug(hood) + '--' + slug(sub)), road: id => okey('r-' + id) }; // a road's photos may number 24 (js/photos.js)
   // the photo hero at the top of a spot, section or place; o: { c, e, badge, extras } (see js/photos.js). Without shared photos
   // (a local log, the artifact) it is the same coloured cover with the emoji, purely decorative, so every mode looks alike.
   const hero = (owner, label, o) => !window.Photos ? '' : state.store === 'sync' ? Photos.block(owner, label, state.canWrite, o) : Photos.cover(o);
@@ -606,6 +619,7 @@
     const i = IDX[name], info = INFO[name], h = HOODS[i], k = slug(name), done = state.done[k], secs = subs(name), mine = spotsIn(name), beenN = mine.filter(id => (state.spots[id].status || 'been') === 'been').length, bmN = mine.filter(id => isBm(state.spots[id])).length;
     const roof = h.max === Math.max(...HOODS.filter(x => x.region === h.region).map(x => x.max)), dis = state.canWrite ? '' : 'disabled';
     const g = guideOf(name), todo = g ? todoOf(g) : []; // the guide: its introduction stands in for the one-liner, its things to do for Known for
+    const rds = roadsIn(name), nTodo = todo.length + rds.length; // the roads in this place lead its things to do
     const keepNote = panel.dataset.name === name && panel.querySelector('#note') ? panel.querySelector('#note').value : null; panel.dataset.name = name;
     setHead({ path: { crumbs: crumbsOf(state.loc) }, title: esc(name) }); // the vibe is the first of the facts
     const extras = mine.flatMap(spotSrcs).concat(secs.slice().sort((a, b) => !!b.star - !!a.star).map(s => ({ owner: ownerKey.section(name, s.name), label: s.name }))); // spots first, newest first (photos mostly live there and the hero caps its sources), then sections in list order
@@ -614,7 +628,7 @@
       ${hero(ownerKey.place(name), name, Object.assign(vibeLook(name), { extras }))}
       <p class="lead">${esc(g && typeof g.intro === 'string' && g.intro ? g.intro : info.line)}</p>
       ${done && !beenN ? `<p class="handflag">Flagged by hand${niceDate(done.at) ? ' · ' + niceDate(done.at) : ''}${state.canWrite ? ' · <button type="button" id="explore">Remove flag</button>' : ''}</p>` : ''}
-      ${done ? `<textarea class="note" id="note" placeholder="What did you eat, see, or climb?" aria-label="Notes for ${esc(name)}">${esc(keepNote ?? done.note ?? '')}</textarea>` : ''}<div class="savestate" id="savestate">${state.canWrite ? '' : 'Sign in to keep a list'}</div>${todo.length ? `<h3>What to do <span class="n">${todo.length}</span></h3><ul class="rows gd">${todo.map((it, j) => rowGuide(name, it, j)).join('')}</ul>` : ''}${g && typeof g.tip === 'string' && g.tip ? `<p class="gnote"><b>Good to know.</b> ${esc(g.tip)}</p>` : ''}
+      ${done ? `<textarea class="note" id="note" placeholder="What did you eat, see, or climb?" aria-label="Notes for ${esc(name)}">${esc(keepNote ?? done.note ?? '')}</textarea>` : ''}<div class="savestate" id="savestate">${state.canWrite ? '' : 'Sign in to keep a list'}</div>${nTodo ? `<h3>What to do <span class="n">${nTodo}</span></h3><ul class="rows gd">${rds.map(id => rowRoad(id, false)).join('')}${todo.map((it, j) => rowGuide(name, it, j)).join('')}</ul>` : ''}${g && typeof g.tip === 'string' && g.tip ? `<p class="gnote"><b>Good to know.</b> ${esc(g.tip)}</p>` : ''}
       ${secs.length ? `<h3>Sections <span class="n">${secs.length}</span></h3><ul class="rows">${secs.map((s, j) => [s, j]).sort((a, b) => !!b[0].star - !!a[0].star).map(([s, j]) => rowSub(name, s, j)).join('')}</ul>` : ''}
       <div class="facts"><span class="vibe"><i style="--c:var(--${toneOf(name)})"></i><b>${VIBES[info.vibe].label}</b></span><span><b>${ft(h.max).toLocaleString()} ft</b> high point${roof ? ' · ' + REGIONS[h.region].roof : ''}</span><span><b>Fog</b> <span class="dots">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= info.fog ? 'on' : ''}"></i>`).join('')}</span> ${FOG_WORDS[info.fog - 1]}</span></div>
       ${mapBtns(areaQuery(name), areaApple(name))}
@@ -668,6 +682,107 @@
     panel.querySelector('#del-no').addEventListener('click', () => { panel.querySelector('#del-confirm').hidden = true; panel.querySelector('#del').hidden = false; });
     panel.querySelector('#del-yes').addEventListener('click', () => removeSpot(id));
     const bn = panel.querySelector('#been-now'); if (bn) bn.addEventListener('click', async () => { if (!state.spots[id]) return; await beforeWrite(); const s = state.spots[id]; if (!s || s.status === 'been') return; const hi = IDX[s.hood], fresh = hi != null && !isDone(hi); s.status = 'been'; delete s.bm; if (window.Lookback) Lookback.markBeen(s, today()); else s.at = today(); const ok = await persist(); render(); if (fresh && isDone(hi)) { map.pop(hi); if (state.lens === 'done') recolor(true); } map.redraw(); toast(fresh && isDone(hi) ? `${s.name}: been there. ${s.hood} explored.` : `${s.name}: been there.`); if (ok !== false) logEvent('been', { id, name: s.name, hood: s.hood }); });
+  }
+  // ---- a road: its photos, length and stamp, and the road as one line with each photo where it was taken ----
+  const RD_LOOK = { c: 'var(--k-view)', e: '🛣️' }; // the cover: a cool slate under the orange road, the motorway emoji
+  const tiltOf = id => { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); h >>>= 0; return +((h & 1 ? 1 : -1) * (1.5 + (h >>> 1) % 1000 / 999 * 4.5)).toFixed(2); }; // a print's tilt in degrees, the same for a photo every time (as on the map)
+  const capWord = s => s.charAt(0).toUpperCase() + s.slice(1);
+  function renderRoad(id) {
+    const r = state.roads[id], owner = ownerKey.road(id), list = roadPhotos(id) || [], been = r.st === 'been', n = list.length, [num, unit] = Roads.miles(r.len).split(' ');
+    setHead({ path: { crumbs: crumbsOf(state.loc), tag: `${ICON.road}Road` }, title: esc(r.name), tools: state.canWrite ? [{ id: 'edit', label: 'Edit', icon: ICON.edit, run: () => editRoad(id) }] : [] });
+    const mq = joinQ([r.name, regOf(r.hood, r).city || (isSF(r.hood) ? 'San Francisco' : r.hood), stOf(r.hood, r)]), aq = appleLink(r.name, { ll: ll(r.lat, r.lon), z: 15 }); // Apple: a pin at the road's middle, labelled with its name
+    if (!paint(`
+      ${hero(owner, r.name, { c: RD_LOOK.c, e: RD_LOOK.e, badge: { e: RD_LOOK.e, t: 'Road' } })}
+      ${r.note ? `<p class="pull">${esc(r.note)}</p>` : ''}
+      <div class="vrow rrow"><span class="rcount"><b>${esc(num)}</b>${esc(unit)}<span class="sep" aria-hidden="true">·</span><b>${n}</b>${n === 1 ? 'photo' : 'photos'}</span><span class="pstamp ${been ? 'been' : 'want'}">${been ? `Explored${niceDate(r.at) ? ' · ' + esc(niceDate(r.at)) : ''}` : 'Not explored yet'}</span></div>
+      <h3>Along the road <span class="n">${n || ''}</span></h3>
+      ${roadLine(r, list)}
+      ${mapBtns(mq, aq)}
+      ${state.canWrite ? `<div class="actions" style="margin-top:18px">${been ? '' : '<button type="button" class="btn primary" id="rd-been">Explored it</button>'}<button type="button" class="btn quiet" id="rd-del" style="color:var(--bad)">Delete</button></div>
+      <div class="actions" id="rd-confirm" hidden><span style="font-size:13.5px;align-self:center">Remove ${esc(r.name)} and its photos from your log?</span><button type="button" class="btn sm" id="rd-yes" style="color:var(--bad);border-color:var(--bad)">Delete</button><button type="button" class="btn sm quiet" id="rd-no">Keep</button></div>` : ''}`, true)) return false;
+    { const st = panel.querySelector('.pstamp'), key = 'road:' + id + ':' + r.st; if (st && stamped !== key) { st.classList.add('thunk'); st.addEventListener('animationend', () => st.classList.remove('thunk'), { once: true }); } stamped = key; } // the stamp lands on a fresh page, and when the road is explored
+    watchHero(id);
+    // listeners can outlive this render (an identical re-render keeps the panel), so they look the road up when used
+    panel.querySelectorAll('[data-ph]').forEach(b => b.addEventListener('click', () => { const rd = state.roads[id]; if (rd && window.Photos && Photos.open) Photos.open([{ owner, label: rd.name }], +b.dataset.ph); }));
+    const q = s => panel.querySelector(s);
+    if (q('#rd-been')) q('#rd-been').addEventListener('click', () => exploreRoad(id));
+    if (q('#rd-del')) {
+      q('#rd-del').addEventListener('click', () => { q('#rd-confirm').hidden = false; q('#rd-del').hidden = true; });
+      q('#rd-no').addEventListener('click', () => { q('#rd-confirm').hidden = true; q('#rd-del').hidden = false; });
+      q('#rd-yes').addEventListener('click', () => removeRoad(id));
+    }
+  }
+  // the hero redraws when the road's photos change (added, deleted here or elsewhere): the line follows
+  let heroObs = null;
+  function watchHero(id) { if (heroObs) heroObs.disconnect(); const h = panel.querySelector('.hero[data-owner]'); if (!h || !window.MutationObserver) return; heroObs = new MutationObserver(() => { if (state.loc.road === id) roadPhotos(id); }); heroObs.observe(h, { childList: true }); }
+  // the road straightened: a track with a tick every quarter mile (every mile past 6 mi, every 5 past 30), its two ends named, and
+  // above it each placed photo as a small tilted print on a stem over its dot, at m / len across. Prints that would overlap go to a
+  // second row or are nudged apart (their stems still end at their own dots), smaller past 8 photos. Positions are fractions of the
+  // track (6 px in from either side), so the line fits any width; the panel's width only decides who overlaps
+  function roadLine(r, list) {
+    const MI = 1609.344, len = r.len || 1, W = Math.max(220, (panel.clientWidth || 380) - 36), T = W - 12, X = f => `calc(6px + ${+f.toFixed(5)} * (100% - 12px))`;
+    const marks = list.map((p, i) => ({ p, i, m: Object.hasOwn(r.pins, p.id) ? r.pins[p.id] : null })).filter(k => k.m != null).sort((a, b) => a.m - b.m || a.i - b.i);
+    const loose = list.map((p, i) => ({ p, i })).filter(k => !Object.hasOwn(r.pins, k.p.id));
+    const s = marks.length > 16 ? 30 : marks.length > 8 ? 36 : 48, gap = 8, lo = s / 2 + 6, hi = W - s / 2 - 6; // (6: room for a tilted print's corner)
+    // rows: each print goes in the lower row unless it would touch the one before it there, then the upper; failing both, the row that ends first
+    // (a small overlap in the lower row is nudged rather than sent up: a short slant reads better than a long stem)
+    const last = [-Infinity, -Infinity], d = s + gap; marks.forEach(k => { k.c = 6 + k.m / len * T; const need = last.map(x => x + d - k.c); const row = need[0] <= s / 2 ? 0 : need[1] <= 0 ? 1 : need[0] <= need[1] ? 0 : 1; k.row = row; last[row] = Math.max(k.c, last[row] + d); });
+    const rows = marks.some(k => k.row === 1) ? 2 : marks.length ? 1 : 0;
+    for (let row = 0; row < 2; row++) { // nudge apart within a row, inside the line; too many for the row: spread evenly
+      const ks = marks.filter(k => k.row === row); if (!ks.length) continue;
+      ks.forEach((k, j) => { k.x = Math.max(k.c, lo, j ? ks[j - 1].x + d : -Infinity); });
+      for (let j = ks.length - 1; j >= 0; j--) ks[j].x = Math.min(ks[j].x, hi, j < ks.length - 1 ? ks[j + 1].x - d : Infinity);
+      if (ks[0].x < lo) ks.forEach((k, j) => { k.x = ks.length > 1 ? lo + (hi - lo) * j / (ks.length - 1) : (lo + hi) / 2; });
+    }
+    const top = row => rows === 2 && row === 0 ? 4 + s + 10 : 4, ty = rows ? 4 + rows * s + (rows - 1) * 10 + 22 : 12; // ty: the track's middle
+    const q = len > 30 * MI ? 5 * MI : len > 6 * MI ? MI : MI / 4, big = q * 4, ticks = [];
+    for (let m = q; m < len - q * .15; m += q) ticks.push(`<i class="rtk${Math.abs(m / big - Math.round(m / big)) < 1e-6 ? ' mile' : ''}" style="left:${X(m / len)};top:${ty + 4}px" data-m="${Math.round(m)}"></i>`);
+    let lastL = -Infinity, lastW = 0; const labels = marks.map(k => { const c = 6 + k.m / len * T, t = Roads.miles(k.m), lw = t.length * 7 + 4; if (c - lastL < (lw + lastW) / 2 + 8) return ''; lastL = c; lastW = lw; const lx = Math.max(lw / 2, Math.min(W - lw / 2, c)); return `<span class="rdl" style="left:${X((lx - 6) / T)};top:${ty + 10}px">${esc(t)}</span>`; }).join(''); // a label that would touch the one before is left out
+    const [e0, e1] = Roads.ends(r), name = r.name, n = list.length;
+    const line = `<div class="rline" style="height:${ty + 44}px">
+      ${marks.length ? `<svg class="rstem" style="height:${ty}px" aria-hidden="true">${marks.map(k => `<line x1="${+(k.m / len * 100).toFixed(3)}%" y1="${ty}" x2="${+((k.x - 6) / T * 100).toFixed(3)}%" y2="${top(k.row) + s - 2}"/>`).join('')}</svg>` : ''}
+      <i class="rtrk" style="top:${ty - 2}px"></i><i class="rcap l" style="top:${ty - 5}px"></i><i class="rcap r" style="top:${ty - 5}px"></i>${ticks.join('')}
+      ${marks.map(k => `<i class="rdot" style="left:${X(k.m / len)};top:${ty - 6}px" data-f="${+(k.m / len).toFixed(5)}"></i>`).join('')}${labels}
+      ${marks.map(k => `<button type="button" class="rmk" data-ph="${k.i}" style="left:${X((k.x - 6) / T)};top:${top(k.row)}px;--s:${s}px;--t:${tiltOf(k.p.id)}deg" aria-label="${esc(`Photo ${k.i + 1} of ${n}, ${Roads.miles(k.m)} along ${name}`)}">${k.p.t ? `<img src="${esc(k.p.t)}" alt="" decoding="async">` : ''}</button>`).join('')}
+      <span class="rend l" style="top:${ty + 26}px">${capWord(e0)} end</span><span class="rend r" style="top:${ty + 26}px">${capWord(e1)} end</span></div>`;
+    const none = !n ? '<p class="empty rnone">Add photos and each one lands where you took it.</p>' : '';
+    const k = loose.length, hint = k ? `<div class="rloose">${loose.map(x => `<button type="button" class="rlp" data-ph="${x.i}" style="--t:${tiltOf(x.p.id)}deg" aria-label="${esc(`Photo ${x.i + 1} of ${n}, not placed on the road yet`)}">${x.p.t ? `<img src="${esc(x.p.t)}" alt="" decoding="async">` : ''}</button>`).join('')}</div>
+      <p class="rhint"><i aria-hidden="true"></i><span>${k === 1 ? '1 photo has no location. Drag it on the map to where you took it.' : `${k} photos have no location. Drag them on the map to where you took them.`}</span></p>` : '';
+    return line + none + hint;
+  }
+  // Edit (the header's tool): name, note, and explored with its date, in the log form's markup. A rename changes the label only
+  let roadDraft = null;
+  function editRoad(id) { const r = state.roads[id]; if (!r || !state.canWrite) return; roadDraft = { id, name: r.name, note: r.note, been: r.st === 'been', at: r.st === 'been' && r.at ? r.at : today() }; go({ road: id }, { view: 'roadedit', fly: false, replace: true, sheet: isPhone() ? 'full' : undefined }); }
+  function cancelRoadEdit() { roadDraft = null; go({ road: state.loc.road }, { replace: true, fly: false }); }
+  function renderRoadEdit() {
+    const d = roadDraft, id = state.loc.road, r = id && roadsOn() && Object.hasOwn(state.roads, id) ? state.roads[id] : null;
+    if (!d || !r || d.id !== id) { roadDraft = null; state.view = null; render(); return false; }
+    setHead({ eyebrow: 'Edit road', title: esc(r.name), onBack: cancelRoadEdit, tools: [] });
+    { const f = panel.querySelector('#rdform'); if (f && f._d === d) return false; } // open already for this draft (a sync's re-render): left as it is, typing and all
+    panel.innerHTML = `<form id="rdform" autocomplete="off">
+      <div class="field"><label for="rf-name">Name</label><input id="rf-name" maxlength="80" value="${esc(d.name)}" enterkeyhint="done"></div>
+      <div class="field"><label for="rf-note">Note</label><textarea id="rf-note" rows="2" placeholder="When to go, where to stop, what to skip">${esc(d.note)}</textarea></div>
+      <label class="switch rf-been"><span>Explored</span><input type="checkbox" id="rf-been" ${d.been ? 'checked' : ''}></label>
+      <div class="field rf-when" id="rf-when" style="margin-top:10px" ${d.been ? '' : 'hidden'}><label for="rf-date">When</label><input type="date" id="rf-date" max="${today()}" value="${esc(d.at)}"></div>
+      <div class="actions" id="rf-actions"><button type="submit" class="btn primary">Save changes</button><button type="button" class="btn" id="rf-cancel">Cancel</button></div>
+    </form>`;
+    const f = panel.querySelector('#rdform'), q = s => f.querySelector(s); f._d = d;
+    q('#rf-name').addEventListener('input', e => { d.name = e.target.value; });
+    q('#rf-note').addEventListener('input', e => { d.note = e.target.value; });
+    q('#rf-been').addEventListener('change', e => { d.been = e.target.checked; q('#rf-when').hidden = !d.been; });
+    q('#rf-date').addEventListener('change', e => { d.at = e.target.value; });
+    q('#rf-cancel').addEventListener('click', cancelRoadEdit);
+    f.addEventListener('submit', e => { e.preventDefault(); saveRoadEdit(); });
+  }
+  async function saveRoadEdit() {
+    const d = roadDraft; if (!d || !Object.hasOwn(state.roads, d.id)) { cancelRoadEdit(); return; }
+    const ni = panel.querySelector('#rf-name'), di = panel.querySelector('#rf-date'), name = roadName(ni ? ni.value : d.name); if (!name) { if (ni) ni.focus(); return; }
+    let at = realDay(di ? di.value : d.at); if (!at || at > today()) at = today(); // (iOS may not have fired change before the tap)
+    if (needsName()) { await beforeWrite(); if (roadDraft !== d || !state.canWrite) return; }
+    const r = state.roads[d.id]; if (!r) { cancelRoadEdit(); return; }
+    const next = Object.assign({}, r, { name, note: roadNote(d.note), st: d.been ? 'been' : 'want', at: d.been ? at : r.at }), fresh = r.st !== 'been' && next.st === 'been';
+    roadDraft = null; go({ road: d.id }, { replace: true, fly: false }); toast('Saved');
+    if (await roadWrite(d.id, next, () => roadApi.put(d.id, rawOf(next)), 'Could not save the changes. Try again.') && fresh) logEvent('roadbeen', { id: d.id, name: next.name, hood: next.hood || '' });
   }
   // a count on the first screen opens its list: the neighborhoods explored (hoods), or the spots (all, or the bookmarked: f)
   function openList(view, f) { if (f) state.spotFilter = f; go(state.loc, { view, fly: false, replace: true, sheet: isPhone() ? 'full' : undefined }); }
@@ -746,7 +861,8 @@
     const secs = ranked(allSecs, x => [[x.sub]], x => x.sub, qq);
     const spots = ranked(Object.keys(state.spots).filter(id => !a || spotArea(state.spots[id]) === a), id => [[state.spots[id].name], [state.spots[id].note, 2]], id => state.spots[id].name, qq);
     const lms = ranked(map.landmarks.filter(l => inA(l.hood)), l => [[l.name]], l => l.name, qq);
-    return { hoods, secs, spots, lms, n: hoods.length + secs.length + spots.length + lms.length };
+    const roads = roadsOn() ? ranked(Object.keys(state.roads).filter(id => !a || roadArea(state.roads[id]) === a), id => [[state.roads[id].name], [state.roads[id].note, 2]], id => state.roads[id].name, qq) : [];
+    return { hoods, secs, spots, lms, roads, n: hoods.length + secs.length + spots.length + lms.length + roads.length };
   }
   // place search beside them (js/places.js, inside the box of the area in play): typing waits 350 ms, a newer query drops an older
   // answer, and the answer fills only its own slot (#more) at the end of the panel: nothing above it is redrawn, so no tap, focus or
@@ -766,7 +882,7 @@
       try { if (!window.Places) throw new Error('no place search'); res = await window.Places.search(c.term, bias, { explicit, bbox: b || null }); }
       catch (e) { if (my !== more.n) return; if (e.name === 'AbortError') { more.key = more.st = ''; return; } more.st = 'down'; fillMore(); return; } // aborted by the log form's search: asked again on the next render
       if (my !== more.n) return;
-      more.res = (res || []).filter(r => !isMine(r)).slice(0, 6); more.st = 'done'; fillMore();
+      more.res = (window.Places.oneRoad ? window.Places.oneRoad(res || []) : res || []).filter(r => !isMine(r)).slice(0, 6); more.st = 'done'; fillMore(); // (one row a street, whatever gave the results)
     }, explicit ? 0 : 350);
   }
   // a result's small line: kind · street · district, city
@@ -777,7 +893,7 @@
     if (c.link) return c.n ? '' : '<p class="empty">That is not a Maps link.</p>';
     const st = more.key === c.key ? more.st : '', res = st === 'done' ? more.res : [], al = esc(areaLabel(c.area)), label = c.kw ? 'In ' + al : 'More places · ' + al;
     const note = c.kw ? `<p class="fine" style="margin-top:18px">“${esc(c.kw)}” searched the ${al} map.${res.length && state.canWrite ? ' Tap a place to see it on the map and save it as been or want to go.' : ''}</p>` : '';
-    if (res.length) return `<h3>${label} <span class="n">${res.length}</span></h3><ul class="rows">${res.map((r, i) => `<li><button type="button" class="row" data-more="${i}"><span class="ic none"></span><span class="nm">${esc(r.name)}<small>${esc(placeLine(r))}</small></span><span class="rt">${state.canWrite ? '<span class="add" role="img" aria-label="Add"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>' : ''}</span></button></li>`).join('')}</ul>${note}`;
+    if (res.length) return `<h3>${label} <span class="n">${res.length}</span></h3><ul class="rows">${res.map((r, i) => `<li><button type="button" class="row${asRoad(r) ? ' rdrow' : ''}" data-more="${i}">${asRoad(r) ? `<span class="ic rd">${ICON.road}</span>` : '<span class="ic none"></span>'}<span class="nm">${esc(r.name)}<small>${asRoad(r) ? `<em>Road</em>${esc(placeLine(Object.assign({}, r, { osm: '' })))}` : esc(placeLine(r))}</small></span><span class="rt">${state.canWrite ? '<span class="add" role="img" aria-label="Add"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>' : ''}</span></button></li>`).join('')}</ul>${note}`;
     if (c.n) return note;
     if (st === 'busy') return '<p class="empty">Searching…</p>';
     return `${c.kw ? `<h3>${label} <span class="n">0</span></h3>` : ''}<p class="empty">Nothing called “${esc(c.shown)}” in the map data for ${al}.</p>
@@ -794,7 +910,7 @@
     const eb = head.querySelector('.eyebrow'), t = c.n + (more.key === c.key && more.st === 'done' ? more.res.length : 0); if (eb) eb.textContent = t ? `Search · ${t} ${t === 1 ? 'result' : 'results'}` : 'Search';
   }
   function wireMore(slot, c) {
-    const res = more.res; slot.querySelectorAll('[data-more]').forEach(b => b.addEventListener('click', () => { const r = res[+b.dataset.more]; if (r) addFound(r, c.area); }));
+    const res = more.res; slot.querySelectorAll('[data-more]').forEach(b => b.addEventListener('click', () => { const r = res[+b.dataset.more]; if (r) (asRoad(r) ? addRoad(r, c.area) : addFound(r, c.area)); })); // a street: added as a road
     const p = slot.querySelector('[data-pin]'); if (p) p.addEventListener('click', () => pinFor(c.shown, c.area));
   }
   // a "More places" row: off to its area, the map flies there, and the log form opens with the place picked exactly as from the form's
@@ -842,7 +958,7 @@
     const typed = got && got.t === 'name' ? got.name : pasted, qq = typed.toLowerCase(); let L = localHits(qq, null), kw = null;
     if (!L.n && (kw = mapWord(typed))) L = localHits(kw.rest.toLowerCase(), kw.area);
     const only = AWAY.length ? areaNamed(qq.replace(/[\s,]+/g, ' ')) : null, maps = only ? [only] : []; // just a map's name: a row that opens it
-    const { hoods, secs, spots, lms } = L, area = kw ? kw.area : areaKey(state.loc.region), term = kw ? kw.rest : typed;
+    const { hoods, secs, spots, lms, roads } = L, area = kw ? kw.area : areaKey(state.loc.region), term = kw ? kw.rest : typed;
     const c = searchCtx = { area, kw: kw && kw.word, term, shown: term, only: !!only, link: /https?:\/\//i.test(typed), n: L.n + maps.length, key: area + '|' + term.toLowerCase() }; // link: a link that is not a Maps link, never sent to place search
     if (!c.only && !c.link && term.length >= 3) askMore(c); else if (more.key !== c.key) { clearTimeout(more.timer); more.n++; more.key = more.st = ''; }
     const total = c.n + (more.key === c.key && more.st === 'done' ? more.res.length : 0);
@@ -856,10 +972,249 @@
       ${secs.length ? `<h3>Sections <span class="n">${secs.length}</span></h3><ul class="rows">${secs.map(x => `<li><button type="button" class="row" ${F()} data-go='${attr(x)}'><span class="ic sq"></span><span class="nm">${esc(x.sub)}<small>${esc(x.hood)}</small></span><span class="rt"><span class="chev"></span></span></button></li>`).join('')}</ul>` : ''}
       ${lms.length ? `<h3>Landmarks</h3><ul class="rows">${lms.map(l => `<li><button type="button" class="row" ${F()} data-go='${attr({ hood: l.hood })}'><span class="ic sq" style="--c:var(--ink)"></span><span class="nm">${esc(l.name)}<small>${esc(l.hood)}</small></span><span class="rt"><span class="chev"></span></span></button></li>`).join('')}</ul>` : ''}
       ${spots.length ? `<h3>Your spots <span class="n">${spots.length}</span></h3><ul class="rows">${spots.map(id => rowSpot(id, true).replace('class="row"', `class="row" ${F()}`)).join('')}</ul>` : ''}
+      ${roads.length ? `<h3>Your roads <span class="n">${roads.length}</span></h3><ul class="rows">${roads.map(id => rowRoad(id, true).replace('<button type="button"', `<button type="button" ${F()}`)).join('')}</ul>` : ''}
       <div id="more">${slot}</div>`;
     const sl = panel.querySelector('#more'); sl._html = slot; wireMore(sl, c);
     panel.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => clearQ('half'))); // before wire(): go() must see the query cleared
     wire(panel);
+  }
+
+  // ---------- roads (js/roads.js): a whole street, its shape fetched from OpenStreetMap once, when it is added ----------
+  // logs/<key>-rd/<id> = { name, l: [encoded polyline, ...], st: 'been' | 'want', at, by?, note?, hood?, lon, lat, pins?: { <photo id>: metres } }.
+  // A sibling record like the photos and the feed, never the log itself: every client saves the log whole (persist), so one on older
+  // code would drop a key it does not know. lon, lat: the middle of the measuring line; hood: the place there. A photo of the road with
+  // no pin is not placed yet. Roads exist on the hosted shared log only (state.store 'sync', as photos do); elsewhere there are none.
+  // Every write changes state.roads and the local copy (sbs-roads, for an instant next visit) first, then the database, and puts the
+  // old value back when that fails. Everything read (the database, the local copy, an import) goes through okRoad.
+  const ROAD_ID = /^r[0-9a-z]{1,12}$/, PHOTO_ID = /^p[0-9a-z]{4,16}$/, ROAD_MAX = 200, PIN_MAX = 64, NEAR_M = 150; // PHOTO_ID: js/photos.js newId(); NEAR_M: a photo taken this close to the road is pinned on it
+  let roadApi = null, roadKey = null, roadSig = '', roadBoot = null, roadUnwatch = null, roadTimer = 0, roadVer = 0, roadBusy = 0, roadAgain = false, roadAsk = null;
+  state.roads = bare();
+  const roadsOn = () => state.store === 'sync' && !!roadApi && !!window.Roads;
+  const realDay = s => { if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return ''; const [y, m, d] = s.split('-').map(Number), t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d ? s : ''; };
+  const roadName = v => typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+  const roadNote = v => typeof v === 'string' ? v.replace(/[\x00-\x09\x0b-\x1f\x7f]/g, '').trim().slice(0, NOTE_MAX) : '';
+  function okRoad(id, raw) { // a clean road, or null; nothing but the fields below is ever copied
+    if (typeof id !== 'string' || !ROAD_ID.test(id) || !raw || typeof raw !== 'object' || Array.isArray(raw) || !window.Roads) return null;
+    const own = k => Object.hasOwn(raw, k) ? raw[k] : undefined, name = roadName(own('name')), st = own('st'), l = own('l');
+    if (!name || (st !== 'been' && st !== 'want') || !Array.isArray(l)) return null;
+    const sh = Roads.unpack({ l }); if (!sh) return null;
+    let lon = own('lon'), lat = own('lat'); if (!okLL(lat, lon)) [lon, lat] = Roads.at(sh, sh.len / 2);
+    const h = own('hood'), pr = own('pins'), pins = bare(); let n = 0;
+    if (pr && typeof pr === 'object' && !Array.isArray(pr)) for (const k of Object.keys(pr).slice(0, 4 * PIN_MAX)) { const m = pr[k]; if (n < PIN_MAX && PHOTO_ID.test(k) && typeof m === 'number' && isFinite(m) && m >= 0 && m <= sh.len + 1) { pins[k] = Math.min(m, sh.len); n++; } } // (+1: the length is measured again on the stored points)
+    const xy = sh.lines.map(ln => ln.map(p => Geom.proj(p))), xbox = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const ln of xy) for (const [x, y] of ln) { if (x < xbox[0]) xbox[0] = x; if (y < xbox[1]) xbox[1] = y; if (x > xbox[2]) xbox[2] = x; if (y > xbox[3]) xbox[3] = y; }
+    return { id, name, st, at: realDay(own('at')), by: cleanName(own('by')), note: roadNote(own('note')), hood: typeof h === 'string' && IDX[h] != null ? h : null, lon, lat, pins, l: l.slice(), lines: sh.lines, len: sh.len, box: sh.box, xy, xbox }; // xy, xbox: in map units (the map draws these)
+  }
+  // the record as stored
+  const rawOf = r => Object.assign({ name: r.name, l: r.l, st: r.st, at: r.at || today(), lon: +(+r.lon).toFixed(5), lat: +(+r.lat).toFixed(5) }, r.by ? { by: r.by } : null, r.note ? { note: r.note } : null, r.hood ? { hood: r.hood } : null, Object.keys(r.pins).length ? { pins: Object.assign({}, r.pins) } : null);
+  const sigOf = rs => JSON.stringify(Object.keys(rs).map(id => { const r = rs[id]; return [id, r.name, r.st, r.at, r.by, r.note, r.hood, r.lon, r.lat, r.pins, r.l.map(s => s.length + s.slice(0, 16) + s.slice(-16))]; })); // cheap: the shapes by their ends and length
+  function takeRoads(d) { // the -rd node as read (or the local copy) -> state.roads; true when something changed
+    const next = bare(); let n = 0;
+    if (d && typeof d === 'object' && !Array.isArray(d)) for (const id of Object.keys(d).sort()) { if (n >= ROAD_MAX) break; const r = okRoad(id, d[id]); if (r) { next[id] = r; n++; } }
+    const sig = sigOf(next); if (sig === roadSig) return false;
+    state.roads = next; roadSig = sig; return true;
+  }
+  function keepRoads() { try { const r = {}; for (const id in state.roads) r[id] = rawOf(state.roads[id]); localStorage.setItem('sbs-roads', JSON.stringify({ k: roadKey, r })); } catch (e) {} } // with its log's key: another log's roads never show
+  function roadsLocal() { let o = null; try { o = JSON.parse(localStorage.getItem('sbs-roads') || 'null'); } catch (e) {} return o && typeof o === 'object' && o.k === roadKey ? o.r : null; }
+  function roadsChanged() { // what shows roads follows: the page (a road gone: up to its place), the lists, the map
+    const l = state.loc;
+    if (l.road && !(roadsOn() && Object.hasOwn(state.roads, l.road))) go(l.hood ? { hood: l.hood } : { region: l.region }, { replace: true, fly: false }); else render();
+    map.redraw();
+  }
+  // a #road-- link at boot: opened once its road is known; final: the roads are in and it is not one of them (the first screen stays)
+  function roadBootCheck(final) {
+    if (!roadBoot) return;
+    if (roadsOn() && Object.hasOwn(state.roads, roadBoot)) { const id = roadBoot; roadBoot = null; go({ road: id }, { replace: true }); return; }
+    if (!final) return; roadBoot = null;
+    try { if (/^#road--/.test(location.hash)) history.replaceState({ loc: state.loc, s: SESSION, n: hDepth() }, '', location.pathname + location.search + hashOf(state.loc)); } catch (e) {}
+  }
+  // the whole node again (on open, and whenever its stream says something changed). A read that overlaps a write of ours is read again
+  // once the writes are done, so an older copy never undoes what was just changed here
+  function readRoads() {
+    if (!roadApi) return; const api = roadApi, ver = roadVer;
+    api.all().then(d => {
+      if (api !== roadApi) return;
+      if (roadBusy || ver !== roadVer) { roadAgain = true; if (!roadBusy) { roadAgain = false; roadSoon(); } return; }
+      if (takeRoads(d)) { keepRoads(); roadsChanged(); }
+      roadBootCheck(true);
+    }, e => console.warn('roads unavailable', e));
+  }
+  const roadSoon = () => { clearTimeout(roadTimer); roadTimer = setTimeout(readRoads, 250); }; // one read for a burst of stream messages
+  // one write: state.roads and the local copy at once, then send(); when that fails the road as it was comes back (unless it has
+  // changed again since) and `failed` is toasted. next null: the road is deleted. Resolves true once saved
+  async function roadWrite(id, next, send, failed) {
+    const cur = () => Object.hasOwn(state.roads, id) ? state.roads[id] : null, was = cur();
+    if (next) state.roads[id] = next; else delete state.roads[id];
+    roadSig = sigOf(state.roads); roadVer++; roadBusy++; keepRoads(); roadsChanged();
+    try { await send(); return true; }
+    catch (e) {
+      console.warn('road save failed', e);
+      if (cur() === next) { if (was) state.roads[id] = was; else delete state.roads[id]; roadSig = sigOf(state.roads); keepRoads(); }
+      if (e && e.code === 'invalid_argument') state.canWrite = false;
+      roadsChanged(); toast(failed, 3200); return false;
+    } finally { roadBusy--; if (!roadBusy && roadAgain) { roadAgain = false; roadSoon(); } }
+  }
+  const newRoadId = () => { let t = Date.now(), id; do id = 'r' + (t++).toString(36); while (Object.hasOwn(state.roads, id)); return id; };
+  const roadsIn = hood => roadsOn() ? Object.keys(state.roads).filter(id => state.roads[id].hood === hood).sort((a, b) => state.roads[a].name.localeCompare(state.roads[b].name)) : [];
+  const roadArea = r => r.hood ? areaKey(HOODS[IDX[r.hood]].region) : (boxAt(r.lon, r.lat) || {}).area || null;
+  const asRoad = r => !!(r && r.road) && roadsOn(); // a place-search result that is a street, added as a road (only where roads exist)
+  // a row: the road sign, the name, "ROAD" and its length (and its note, on one line), "explored" or a chevron at the right
+  const rowRoad = (id, withPlace) => { const r = state.roads[id], meta = [Roads.miles(r.len), withPlace ? r.hood : '', r.note].filter(Boolean).join(' · ');
+    return `<li><button type="button" class="row rdrow" data-go='${attr({ road: id })}'><span class="ic rd">${ICON.road}</span><span class="nm">${esc(r.name)}<small><em>Road</em>${esc(meta)}</small></span><span class="rt">${r.st === 'been' ? '<span class="gbeen">explored</span>' : '<span class="chev"></span>'}</span></button></li>`; };
+  // a road's photos as js/photos.js last listed them (its cache), for the line on the page and pinsOf: null until listed. A change of
+  // the photo cache lists them again, and a list that differs redraws the page and the map
+  const rdPh = new Map();
+  function roadPhotos(id) {
+    const o = ownerKey.road(id); let m = rdPh.get(o);
+    if (window.Photos && Photos.list && state.store === 'sync' && (!m || m.rev !== Photos.rev)) {
+      if (!m) rdPh.set(o, m = { rev: -1, list: null }); m.rev = Photos.rev;
+      Promise.resolve().then(() => Photos.list(o)).then(list => {
+        const now = list.map(p => ({ id: p.id, t: p.t || (p.q === 'f' ? p.d : '') })), key = now.map(p => p.id + (p.t ? '+' : '')).join();
+        if (m.key === key) return; m.list = now; m.key = key;
+        if (state.loc.road === id && !state.view && !state.query && !state.quiz) render(); map.redraw();
+      }, () => {});
+    }
+    return m ? m.list : null;
+  }
+  const pidMs = pid => parseInt(pid.slice(1, -2), 36); // when a photo was added (js/photos.js ids: 'p' + Date.now() in base 36 + two random characters)
+  // pins whose photo is gone: dropped on the road's next pin write (never written for their own sake). Only photos missing from a
+  // list read more than five minutes after they were added, so another phone's photo just added is never taken for a deleted one
+  function stalePins(id, pins, keep) {
+    const list = roadPhotos(id); if (!list) return [];
+    const have = new Set(list.map(p => p.id).concat(keep));
+    return Object.keys(pins).filter(k => !have.has(k) && Date.now() - pidMs(k) > 300000);
+  }
+  // [{ pid, m, x, y, placed }] for each photo of the road, in map units; one not placed yet sits at the middle of the measuring line
+  function pinsOf(id) {
+    const r = roadsOn() && Object.hasOwn(state.roads, id) ? state.roads[id] : null; if (!r) return [];
+    const list = roadPhotos(id), mid = Geom.proj(Roads.at(r, r.len / 2));
+    return (list ? list.map(p => p.id) : Object.keys(r.pins)).map(pid => { const m = Object.hasOwn(r.pins, pid) ? r.pins[pid] : null, [x, y] = m == null ? mid : Geom.proj(Roads.at(r, m)); return { pid, m, x, y, placed: m != null }; });
+  }
+  // a photo put on the road (m metres along it) or taken off it (m null: not placed). Resolves true once saved
+  function setPin(id, pid, m) {
+    const r = roadsOn() && Object.hasOwn(state.roads, id) ? state.roads[id] : null;
+    if (!r || !state.canWrite || typeof pid !== 'string' || !PHOTO_ID.test(pid) || (m !== null && !isFinite(m = +m))) return Promise.resolve(false);
+    if (m !== null) m = Math.round(Math.max(0, Math.min(r.len, m)));
+    const pins = Object.assign(bare(), r.pins), stale = stalePins(id, pins, [pid]); stale.forEach(k => { delete pins[k]; });
+    if (m === null) delete pins[pid]; else { if (!Object.hasOwn(pins, pid) && Object.keys(pins).length >= PIN_MAX) return Promise.resolve(false); pins[pid] = m; }
+    return roadWrite(id, Object.assign({}, r, { pins }), () => Promise.all([roadApi.pin(id, pid, m)].concat(stale.map(k => roadApi.pin(id, k, null)))), 'Could not save where that photo goes. Try again.');
+  }
+  // ---- the map's side of roads (js/map.js): the roads in map units, the open road's pins and their thumbs, a pin dragged along its road.
+  // Each array is kept until what it is built from changes (roadSig, the open road, its photo list, a drag), so the map caches by identity
+  const NO_ROADS = Object.freeze([]), rlEls = new Map(); let rlKey = null, rlArr = NO_ROADS;
+  function roadList() {
+    if (!roadsOn()) return NO_ROADS; if (roadSig === rlKey) return rlArr;
+    const out = [];
+    for (const id of Object.keys(state.roads)) { const r = state.roads[id]; let c = rlEls.get(id); if (!c || c.src !== r) { c = { src: r, el: { id, xy: r.xy, been: r.st === 'been', name: r.name, len: r.len } }; rlEls.set(id, c); } out.push(c.el); }
+    for (const id of [...rlEls.keys()]) if (!Object.hasOwn(state.roads, id)) rlEls.delete(id);
+    rlKey = roadSig; rlArr = out; return out;
+  }
+  function openRoadId() { const id = state.loc.road; return id && roadsOn() && Object.hasOwn(state.roads, id) ? id : null; }
+  let rpDrag = null, rpRev = 0; const rpC = { id: null, sig: null, list: undefined, rev: -1, arr: NO_ROADS }, rphC = { list: undefined, m: new Map() };
+  function roadPinList() {
+    const id = openRoadId(); if (!id) return NO_ROADS;
+    const list = roadPhotos(id);
+    if (rpC.id === id && rpC.sig === roadSig && rpC.list === list && rpC.rev === rpRev) return rpC.arr;
+    const d = rpDrag && rpDrag.id === id && rpDrag.xy ? rpDrag : null;
+    const arr = pinsOf(id).map(p => d && p.pid === d.pid ? { pid: p.pid, x: d.xy[0], y: d.xy[1], placed: true } : { pid: p.pid, x: p.x, y: p.y, placed: p.placed });
+    Object.assign(rpC, { id, sig: roadSig, list, rev: rpRev, arr }); return arr;
+  }
+  function roadPhoto(pid) { // the thumb of one of the open road's photos (as js/photos.js listed it), or null while it loads
+    const id = openRoadId(), list = id ? roadPhotos(id) : null; if (!list) return null;
+    if (rphC.list !== list) { rphC.list = list; rphC.m = new Map(list.filter(p => p.t).map(p => [p.id, { d: p.t }])); }
+    return rphC.m.get(pid) || null;
+  }
+  function openPinPhoto(id, pid) { // a pin's print: the lightbox over the road's photos, at that one
+    const r = roadsOn() && Object.hasOwn(state.roads, id) ? state.roads[id] : null; if (!r || !window.Photos || !Photos.open) return;
+    const i = (roadPhotos(id) || []).findIndex(p => p.id === pid); Photos.open([{ owner: ownerKey.road(id), label: r.name }], Math.max(0, i));
+  }
+  // a pin dragged along its road: each move is snapped to the road (Roads.snap) and shown on the map only; the release saves it (setPin)
+  // with "Moved to 0.9 mi" and Undo (the old value, or not placed again); Escape or a cancel saves nothing
+  function onPinDrag(pid, phase, x, y) {
+    const id = openRoadId(), r = id ? state.roads[id] : null;
+    if (phase === 'start') {
+      if (!r || !state.canWrite || state.quiz || state.placing || typeof pid !== 'string' || !PHOTO_ID.test(pid)) return false;
+      rpDrag = { id, pid, old: Object.hasOwn(r.pins, pid) ? r.pins[pid] : null, m: null, xy: null }; return true;
+    }
+    const d = rpDrag; if (!d || d.pid !== pid) return false;
+    if (phase === 'move') {
+      if (!r || d.id !== id || !isFinite(x) || !isFinite(y)) return false;
+      const [lon, lat] = Geom.unproj(x, y), sn = Roads.snap(r, lon, lat); d.m = sn.m; d.xy = Geom.proj([sn.lon, sn.lat]); rpRev++; map.redraw(); return true;
+    }
+    rpDrag = null; rpRev++; map.redraw();
+    if (phase !== 'end' || !r || d.id !== id || d.m == null || !state.canWrite) return true;
+    const m = Math.round(Math.max(0, Math.min(r.len, d.m))); if (m === d.old) return true;
+    setPin(id, pid, m);
+    toast(`Moved to ${Roads.miles(m)}`, 9000, { label: 'Undo', run: () => { const rd = roadsOn() && Object.hasOwn(state.roads, id) ? state.roads[id] : null; if (rd && rd.pins[pid] === m) setPin(id, pid, d.old); } });
+    return true;
+  }
+  const RD_SHORT = { Boulevard: 'Blvd', Street: 'St', Avenue: 'Ave', Road: 'Rd', Drive: 'Dr', Highway: 'Hwy' };
+  const shortRoad = s => s.replace(/\b(Boulevard|Street|Avenue|Road|Drive|Highway)\b/g, w => RD_SHORT[w]); // for a toast only
+  // photos just added to a road: each one with a position within 150 m of the road is pinned where it was taken; one toast says how it went
+  function pinNew(id, ids, where) {
+    const r = roadsOn() && Object.hasOwn(state.roads, id) ? state.roads[id] : null; if (!r) return;
+    roadPhotos(id); const got = [];
+    for (const pid of ids) { if (typeof pid !== 'string' || !PHOTO_ID.test(pid)) continue; const p = Object.hasOwn(where, pid) ? where[pid] : null; if (!Array.isArray(p) || !okLL(p[1], p[0])) continue; const s = Roads.snap(r, p[0], p[1]); if (s.d <= NEAR_M) got.push([pid, Math.round(s.m)]); }
+    const n = ids.length, k = got.length, left = n - k, nm = shortRoad(r.name);
+    const say = !left ? `${k === 1 ? '1 photo' : k + ' photos'} pinned on ${nm}` : !k ? (n === 1 ? 'No location in this photo. Drag it to where you took it.' : 'No location in these photos. Drag them to where you took them.') : `${k} pinned on ${nm}. ${left} ${left === 1 ? 'has no location: drag it' : 'have no location: drag them'} into place.`;
+    const t = $('toast'), first = t.classList.contains('on') && /^First photo of /.test(t.textContent); // a road's first photo has its own small party: this follows it
+    if (first) setTimeout(() => toast(say, 4200), 2400); else toast(say, 4200);
+    if (!k || !state.canWrite) return;
+    const pins = Object.assign(bare(), r.pins), stale = stalePins(id, pins, got.map(g => g[0])); stale.forEach(q => { delete pins[q]; });
+    const put = got.filter(([pid]) => Object.hasOwn(pins, pid) || Object.keys(pins).length < PIN_MAX); put.forEach(([pid, m]) => { pins[pid] = m; });
+    roadWrite(id, Object.assign({}, r, { pins }), () => Promise.all(put.map(([pid, m]) => roadApi.pin(id, pid, m)).concat(stale.map(q => roadApi.pin(id, q, null)))), 'Could not pin the photos on the road. Try again.');
+  }
+  // two names for one road: the same but for case, punctuation and abbreviations (Blvd, St, Ave...)
+  const RD_ABBR = bare({ blvd: 'boulevard', st: 'street', ave: 'avenue', av: 'avenue', rd: 'road', dr: 'drive', hwy: 'highway', ln: 'lane', ct: 'court', pl: 'place', pkwy: 'parkway', ter: 'terrace', cir: 'circle', n: 'north', s: 'south', e: 'east', w: 'west' });
+  const roadNameKey = s => nameKey(s).split(' ').map(w => Object.hasOwn(RD_ABBR, w) ? RD_ABBR[w] : w).join(' ');
+  // a street from place search: a road of that name within 2 km is opened; otherwise its shape is looked up (js/roads.js) with the
+  // progress in a toast that stays (Cancel stops it), saved as not explored yet, and opened, with Undo in the toast. A second tap on
+  // a street while one is being looked up stops the first
+  async function addRoad(r, area) {
+    if (!roadsOn() || !r || typeof r.name !== 'string' || !okLL(r.lat, r.lon)) return;
+    const key = roadNameKey(r.name), have = Object.keys(state.roads).find(id => roadNameKey(state.roads[id].name) === key && Roads.snap(state.roads[id], r.lon, r.lat).d <= 2000);
+    if (have) { clearQ(isPhone() ? 'half' : null); go({ road: have }, { tap: true }); return; }
+    if (!state.canWrite) { addFound(r, area); return; } // a log that cannot be written: only the map goes there
+    if (needsName()) { await beforeWrite(); if (!state.canWrite || !roadsOn()) return; }
+    if (roadAsk) roadAsk.abort();
+    const ac = roadAsk = new AbortController(), cancel = { label: 'Cancel', run: () => ac.abort() };
+    clearQ(isPhone() ? 'peek' : null); if (areaKey(state.loc.region) !== area) go({ region: areaRegion(area) }, { tap: true, fly: false }); else render();
+    { const [x, y] = Geom.proj([r.lon, r.lat]); map.flyTo([x - .02, y - .02, x + .02, y + .02], 1, U * 0.06); }
+    toast(`Finding ${r.name}…`, 600000, cancel); // stays until the lookup ends (the slow path can take a minute or more)
+    let shape = null;
+    try { shape = await Roads.find(r.name, r.lon, r.lat, { signal: ac.signal, onTry: n => { if (n > 1 && roadAsk === ac) toast('Still looking, the map service is busy…', 600000, cancel); } }); }
+    catch (e) {
+      if (roadAsk !== ac) return; roadAsk = null; const code = e && e.code;
+      if (code === 'stopped') { $('toast').classList.remove('on'); clearTimeout(toastTimer); return; }
+      if (code === 'busy') toast('The map service is busy. Try again in a minute.', 9000, { label: 'Retry', run: () => addRoad(r, area) });
+      else if (code === 'offline') toast("You're offline.", 3200);
+      else toast("Couldn't find that road's shape.", 3200);
+      return;
+    }
+    if (roadAsk !== ac) return; roadAsk = null;
+    if (!roadsOn() || !state.canWrite) { $('toast').classList.remove('on'); return; }
+    const id = newRoadId(), pk = Roads.pack(shape), mid = Roads.at(shape, shape.len / 2), [mx, my] = Geom.proj(mid), w = locateXY(mx, my), by = who();
+    const name = shape.name && roadNameKey(shape.name) !== key ? shape.name : r.name; // the name searched, unless the map's names another road
+    const raw = Object.assign({ name, l: pk.l, st: 'want', at: today(), lon: +mid[0].toFixed(5), lat: +mid[1].toFixed(5) }, by ? { by } : null, w.hood ? { hood: w.hood } : null), road = okRoad(id, raw);
+    if (!road) { toast("Couldn't find that road's shape.", 3200); return; }
+    const p = roadWrite(id, road, () => roadApi.put(id, rawOf(road)), `Could not save ${road.name}. Try again.`);
+    go({ road: id }, { tap: true });
+    toast('Added', 9000, { label: 'Undo', run: () => { if (Object.hasOwn(state.roads, id)) removeRoad(id); } });
+    if (await p) logEvent('road', { id, name: road.name, hood: road.hood || '' });
+  }
+  async function exploreRoad(id) { // "Explored it": the stamp lands, and the feed hears of it once saved
+    if (!roadsOn() || !state.canWrite || !Object.hasOwn(state.roads, id)) return; await beforeWrite();
+    const r = Object.hasOwn(state.roads, id) ? state.roads[id] : null; if (!r || r.st === 'been' || !state.canWrite) return;
+    const next = Object.assign({}, r, { st: 'been', at: today() });
+    toast(`${r.name}: explored.`);
+    if (await roadWrite(id, next, () => roadApi.put(id, rawOf(next)), `Could not save. ${r.name} is not explored yet.`)) logEvent('roadbeen', { id, name: next.name, hood: next.hood || '' });
+  }
+  async function removeRoad(id) { // the road and all its photos (once the delete is saved), then up to its place
+    const r = roadsOn() && Object.hasOwn(state.roads, id) ? state.roads[id] : null; if (!r || !state.canWrite) return false;
+    if (state.loc.road === id) go(r.hood ? { hood: r.hood } : { region: state.loc.region }, { replace: true, fly: false });
+    const ok = await roadWrite(id, null, () => roadApi.del(id), `Could not delete ${r.name}. Try again.`);
+    if (ok) { if (window.Photos && Photos.removeAll) { try { Photos.removeAll(ownerKey.road(id)); } catch (e) {} } toast(`${r.name} removed`); }
+    return ok;
   }
 
   // ---------- tracker ----------
@@ -1076,7 +1431,7 @@
   let feed = null, feedKey = null, feedTimer = null, photoOpts = null, feedReq = 0, feedDone = false; const told = new Set(); // told: events already shown this session (block or toast)
   state.news = []; // unseen events by others, newest first
   state.hist = []; // every event read so far (anyone's), newest first: the history the block lists. One array for good: older pages are pushed onto it
-  const EV_KINDS = bare({ spot: 1, been: 1, photo: 1, place: 1 });
+  const EV_KINDS = bare({ spot: 1, been: 1, photo: 1, place: 1, road: 1, roadbeen: 1 }); // road: a road added; roadbeen: one explored
   const EV_KEY = /^-[A-Za-z0-9_-]{19}$/; // a database push id only: a hand-written key ('zzzz') would sort after every real one and hide them
   const evStr = (v, n) => typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f]/g, '').slice(0, n) : '';
   function cleanEv(key, e) {
@@ -1091,11 +1446,12 @@
   }
   const seenId = () => { let s = null; try { s = localStorage.getItem('sbs-seen-' + feedKey); } catch (e) {} return s === '' || EV_KEY.test(s) ? s : null; }; // '': before every event; anything else unknown: never seen
   const setSeen = id => { if (id !== '' && !EV_KEY.test(id)) return; try { localStorage.setItem('sbs-seen-' + feedKey, id); } catch (e) {} };
-  function evLine(e) { const by = e.by || 'Someone', nm = e.name || 'a spot'; return e.k === 'photo' ? `${by} added ${e.n === 1 ? 'a photo' : e.n + ' photos'} to ${nm}` : e.k === 'place' ? `${by} has been to ${nm}` : e.k === 'been' ? `${by} went to ${nm}` : `${by} logged ${nm}`; }
+  function evLine(e) { const by = e.by || 'Someone', nm = e.name || 'a spot'; if (e.k === 'road' || e.k === 'roadbeen') return `${by} ${evWhat(e)}`; return e.k === 'photo' ? `${by} added ${e.n === 1 ? 'a photo' : e.n + ' photos'} to ${nm}` : e.k === 'place' ? `${by} has been to ${nm}` : e.k === 'been' ? `${by} went to ${nm}` : `${by} logged ${nm}`; }
   function ago(t) { const d = Date.parse(t), m = (Date.now() - d) / 60000; if (!isFinite(m) || m < -5) return ''; return m < 1 ? 'just now' : m < 60 ? Math.round(m) + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : m < 10080 ? Math.round(m / 1440) + (Math.round(m / 1440) === 1 ? ' day ago' : ' days ago') : niceDate(new Date(d).toISOString().slice(0, 10)); }
   // where a photo owner key points: a spot, a place, or a section
   function ownerLoc(owner) {
     for (const id in state.spots) if (ownerKey.spot(id) === owner) return { spot: id };
+    for (const id in state.roads) if (ownerKey.road(id) === owner) return { road: id };
     for (const h of NAMES) { if (ownerKey.place(h) === owner) return { hood: h }; for (const s of subs(h)) if (ownerKey.section(h, s.name) === owner) return { hood: h, sub: s.name }; }
     const k = keptIn(owner); if (k) return { spot: k }; // an entry folded into another: its photos show there (an `also` id is its own owner key)
     return null;
@@ -1105,6 +1461,7 @@
     if (e.k === 'spot' || e.k === 'been') { const k = keptIn(e.id); if (k) return { spot: k }; } // logged before it was folded into another entry
     if (e.k === 'photo') { const l = ownerLoc(e.id); if (l) return l; }
     if (e.k === 'place' && Object.hasOwn(BY_SLUG, e.id)) return { hood: BY_SLUG[e.id] };
+    if ((e.k === 'road' || e.k === 'roadbeen') && roadsOn() && Object.hasOwn(state.roads, e.id)) return { road: e.id };
     return Object.hasOwn(IDX, e.hood) ? { hood: e.hood } : null;
   }
   function openEv(e) { const l = evLoc(e); if (l) go(l, { tap: true }); else toast('That is no longer in the log', 2600); }
@@ -1123,7 +1480,7 @@
     const topWas = state.hist.length ? state.hist[0].key : '', got = new Set(all.map(e => e.key)), older = state.hist.filter(e => !got.has(e.key));
     state.hist.length = 0; state.hist.push(...all, ...older); state.hist.sort((a, b) => a.key < b.key ? 1 : a.key > b.key ? -1 : 0); // this page joined to the older ones already read
     const changed = news.map(e => e.key).join() !== state.news.map(e => e.key).join() || (state.hist.length ? state.hist[0].key : '') !== topWas; state.news = news;
-    const busy = state.view === 'log' || !!($('who') && $('who').open); // a form or the name prompt is open: View would leave it and lose the draft
+    const busy = state.view === 'log' || state.view === 'roadedit' || !!($('who') && $('who').open); // a form or the name prompt is open: View would leave it and lose the draft
     if (live && arrived.length) { const e = arrived[0]; toast(evLine(e) + (arrived.length > 1 ? ` and ${arrived.length - 1} more` : ''), 6000, busy ? null : { label: 'View', run: () => openEv(e) }); }
     if (changed && atRoot() && !(document.activeElement && panel.contains(document.activeElement) && document.activeElement.matches('input, textarea'))) render(); // never under someone typing
   }
@@ -1166,12 +1523,14 @@
   }
   // "12m", "3h", "2d", then the date: the row's short time
   function agoShort(t) { const d = Date.parse(t), m = (Date.now() - d) / 60000; if (!isFinite(m) || m < -5) return ''; return m < 1 ? 'now' : m < 60 ? Math.round(m) + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : m < 10080 ? Math.round(m / 1440) + 'd' : niceDate(new Date(d).toISOString().slice(0, 10)); }
-  function evWhat(e) { const nm = e.name || 'a spot'; return e.k === 'photo' ? `added ${e.n === 1 ? 'a photo' : e.n + ' photos'} to ${nm}` : e.k === 'place' ? `explored ${nm}` : e.k === 'been' ? `went to ${nm}` : `logged ${nm}`; }
-  // photos.js: who adds a photo, what was added (an event), and the capture date of a photo on a been spot (applied at once; the toast offers Undo)
-  function photoAdded(owner, ids, label) {
+  function evWhat(e) { const nm = e.name || 'a spot'; if (e.k === 'road' || e.k === 'roadbeen') return `${e.k === 'road' ? 'added' : 'explored'} a road${e.name ? ': ' + e.name : ''}`; return e.k === 'photo' ? `added ${e.n === 1 ? 'a photo' : e.n + ' photos'} to ${nm}` : e.k === 'place' ? `explored ${nm}` : e.k === 'been' ? `went to ${nm}` : `logged ${nm}`; }
+  // photos.js: who adds a photo, what was added (an event), where photos of a road were taken (pinned on it), and the capture date of
+  // a photo on a been spot (applied at once; the toast offers Undo)
+  function photoAdded(owner, ids, label, where) {
     const n = Array.isArray(ids) ? ids.length : ids && typeof ids === 'object' ? Object.keys(ids).length : 0; if (!n) return;
-    const l = ownerLoc(owner), hood = l ? (l.spot ? state.spots[l.spot].hood : l.hood) : '';
-    logEvent('photo', { id: owner, name: label || (l && l.spot ? state.spots[l.spot].name : l ? l.sub || l.hood : ''), hood, n });
+    const l = ownerLoc(owner), rd = l && l.road ? state.roads[l.road] : null, hood = l ? (l.spot ? state.spots[l.spot].hood : rd ? rd.hood || '' : l.hood) : '';
+    logEvent('photo', { id: owner, name: label || (l && l.spot ? state.spots[l.spot].name : rd ? rd.name : l ? l.sub || l.hood : ''), hood, n });
+    if (rd) pinNew(l.road, Array.isArray(ids) ? ids : [], where && typeof where === 'object' ? where : {});
   }
   function photoTaken(owner, date, label) {
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date + 'T12:00:00')) || date > today()) return;
@@ -1192,6 +1551,12 @@
     if (Sync.events) { feed = Sync.events(key); feedKey = key; }
     if (window.Photos && Sync.photos) Photos.init(photoOpts = { api: Sync.photos(key), toast, canWrite: () => state.canWrite, who, onAdded: photoAdded, onTaken: photoTaken });
     { const sp = state.loc.spot || (state.bootLoc && state.bootLoc.spot); if (sp && window.Photos && Photos.preload) Photos.preload(ownerKey.spot(sp)); } // a #spot-- link: its photos set off now, beside the log, not after it
+    if (Sync.roads && window.Roads) { // the roads: the local copy at once (a #road-- link opens on it), then the database, then its stream
+      roadApi = Sync.roads(key); roadKey = key;
+      if (roadBoot && window.Photos && Photos.preload && ROAD_ID.test(roadBoot)) Photos.preload(ownerKey.road(roadBoot));
+      takeRoads(roadsLocal()); roadBootCheck(false); readRoads();
+      roadUnwatch = roadApi.watch ? roadApi.watch(roadSoon) : null;
+    }
     let seeded = false, fed = false;
     const unwatch = feed && feed.watch ? feed.watch(feedSoon) : null; // any device's new event (a photo too): read the feed again
     docRef = Sync.connect(key, data => {
@@ -1203,11 +1568,12 @@
       const boot = state.bootLoc; state.bootLoc = null;
       if (boot && normalize(boot).spot && !state.loc.spot) go(boot, { replace: true });
       else if (state.loc.spot && !state.spots[state.loc.spot]) go(normalize(state.loc).spot ? state.loc : { hood: state.loc.hood }, { replace: true }); else render();
-    }, e => { console.warn('sync ended', e); if (e && e.code === 'invalid_argument') { state.canWrite = false; if (unwatch) unwatch(); render(); } }); // the log stream closed: the feed's goes too
+    }, e => { console.warn('sync ended', e); if (e && e.code === 'invalid_argument') { state.canWrite = false; if (unwatch) unwatch(); if (roadUnwatch) roadUnwatch(); render(); } }); // the log stream closed: the feed's and the roads' go too
     render();
   }
   async function exportLog() {
     const payload = { app: 'seven-by-seven', exportedAt: new Date().toISOString(), hoods: state.done, want: state.want, spots: Object.fromEntries(Object.entries(state.spots).map(([id, sp]) => { const { _xy, ...rest } = sp; return [id, rest]; })) };
+    if (roadsOn()) payload.roads = Object.fromEntries(Object.keys(state.roads).map(id => [id, rawOf(state.roads[id])])); // as stored
     const text = JSON.stringify(payload, null, 1), filename = `seven-by-seven-${today()}.json`;
     if (window.claude && window.claude.use) { // inside claude.ai the page cannot start a download itself; the viewer offers the save
       try { const dl = await claude.use('downloads'); if (dl) { await dl.save({ filename, data: text }); toast('Exported'); return; } } catch (e) { if (e && e.code !== 'cancelled') toast('Export was not allowed here', 3000); return; }
@@ -1219,6 +1585,7 @@
     try {
       const body = JSON.parse(await file.text()); if (!body || typeof body !== 'object' || !(body.hoods || body.spots)) throw new Error('not a log');
       let n = 0; for (const k in body.hoods || {}) if (!state.done[k]) { state.done[k] = body.hoods[k]; n++; } for (const k in body.want || {}) if (!state.want[k] && !state.done[k]) { state.want[k] = body.want[k]; n++; } for (const id in body.spots || {}) if (!state.spots[id]) { state.spots[id] = body.spots[id]; n++; }
+      if (body.roads && typeof body.roads === 'object' && roadsOn() && state.canWrite) for (const id of Object.keys(body.roads)) { if (Object.hasOwn(state.roads, id) || Object.keys(state.roads).length >= ROAD_MAX) continue; const r = okRoad(id, body.roads[id]); if (r) { n++; roadWrite(id, r, () => roadApi.put(id, rawOf(r)), `Could not import ${r.name}. Try again.`); } } // each road through the same check as one read from the database
       const f = adopt({ hoods: state.done, want: state.want, spots: state.spots }); await persist(); if (state.lens === 'done') recolor(true); map.redraw(); render(); toast(`Imported ${n} ${n === 1 ? 'thing' : 'things'}${f.length && state.canWrite ? '. ' + foldLine(f) : ''}`, f.length ? 3600 : undefined); // the import's own save carries the folds: one save, one toast
     } catch (e) { toast('That file is not a Seven by Seven log', 3000); }
   }
@@ -1507,9 +1874,10 @@
     const fromHash = (saved && saved.loc) || (!location.hash && state.lastArea ? { region: state.lastArea } : parseHash(location.hash)); // no link to follow: the area the app was left in
     loadLocal(); // spots must be known before a #spot-- link can resolve
     state.loc = normalize(fromHash); state.bootLoc = fromHash.spot && !state.loc.spot ? fromHash : null;
+    roadBoot = typeof fromHash.road === 'string' && !state.loc.road ? fromHash.road : null; // a #road-- link: opened once the roads are in (connectSync)
     sheet.set(isPhone() ? (level(state.loc) >= 2 ? 'half' : 'peek') : 'full', { instant: true, quiet: true });
     map.setState({ region: state.loc.region, sel: state.loc.hood ? IDX[state.loc.hood] : -1, selSub: state.loc.sub ? subIndex(state.loc.hood, state.loc.sub) : -1 });
-    try { if (!state.bootLoc) history.replaceState({ loc: state.loc, s: SESSION, n: 0 }, '', location.pathname + location.search + hashOf(state.loc)); } catch (e) {}
+    try { if (!state.bootLoc && !roadBoot) history.replaceState({ loc: state.loc, s: SESSION, n: 0 }, '', location.pathname + location.search + hashOf(state.loc)); } catch (e) {}
     goFly = level(state.loc) >= 2; render(); goFly = false; // a deep link flies in below: its street map waits for that
     if (isPhone()) sheet.set(sheet.detent, { instant: true, quiet: true }); // the peek is the header's height, known only now
     { // synchronously, so the very first frame is already the fitted view
@@ -1522,7 +1890,7 @@
   let wasPhone = isPhone();
   window.addEventListener('resize', () => { map.resize(); map.redraw(); if (isPhone() !== wasPhone) { wasPhone = isPhone(); if (state.quiz) renderQuiz(); else if (state.placing) fitHead(); else render(); } else fitHead(); }); // across the breakpoint the first screen reorders its panel, and the quiz's header and card change layout (not mid pin-drop, whose header a render replaces) // resize() also catches a devicePixelRatio change (browser zoom)
   if (window.Lookback) Lookback.init({ state, panel, go, render, persist, beforeWrite, toast, setHead, esc, attr, KINDS, IDX, BY_SLUG, ownerKey, cleanName, niceDate, isPhone, look: vibeLook, VERDICT });
-  window.__sbs = { map, state, go, sheet, maps: { spotQuery, areaQuery, mapsLink, appleLink, spotApple, areaApple }, photos: window.Photos ? Object.assign(Object.create(window.Photos), { ownerKey }) : null, get photoOpts() { return photoOpts; }, feed: { read: readFeed, get news() { return state.news; }, get hist() { return state.hist; } } }; // for tests and the console
+  window.__sbs = { map, state, go, sheet, maps: { spotQuery, areaQuery, mapsLink, appleLink, spotApple, areaApple }, photos: window.Photos ? Object.assign(Object.create(window.Photos), { ownerKey }) : null, get photoOpts() { return photoOpts; }, roads: { get all() { return state.roads; }, add: r => addRoad(r, (r && okLL(r.lat, r.lon) && boxAt(r.lon, r.lat) || { area: 'bay' }).area), remove: id => removeRoad(id), pinsOf, setPin }, feed: { read: readFeed, get news() { return state.news; }, get hist() { return state.hist; } } }; // for tests and the console
   window.claude?.hot?.snapshot?.(() => ({ loc: state.loc }));
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 })();

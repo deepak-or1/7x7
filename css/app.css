@@ -28,6 +28,7 @@
   --wlbl: #7a8f9c;
   --steel: #6b6760;
   --gg: #e85a1f;
+  --road: #cf5320;         /* a road on the map (js/map.js): the accent, a little deeper, so it never competes with the flags */
   --grey-fill: #dcd5c4;
   --label: #15202b;
   --label-halo: #ebe5d6;
@@ -59,7 +60,7 @@
     color-scheme: dark;
     --water: #0e151d; --paper: #0c0d10; --paper-2: #15161a; --paper-3: #1e2025; --ink: #eceef2; --ink-2: #c4c8cf; --muted: #8b909a; --line: #202227; --line-2: #2e3138;
     --accent: #ff7a3d; --accent-soft: #3a2316; --accent-ink: #1a110b; --want: #6ea0e0; --want-soft: #1b2a3f; --star: #f0c04a; --star-ink: #f0c04a; --star-soft: #33290f; --good: #6fae7f; --bad: #e0675a;
-    --land: #2a333f; --land-other: #1f2733; --dot: #303b49; --coast: #4b6a8a; --wlbl: #5c7389; --steel: #a7a39b; --gg: #ff7a3d; --grey-fill: #343e4b;
+    --land: #2a333f; --land-other: #1f2733; --dot: #303b49; --coast: #4b6a8a; --wlbl: #5c7389; --steel: #a7a39b; --gg: #ff7a3d; --road: #fe8148; --grey-fill: #343e4b;
     --label: #eaeff3; --label-halo: #2a333f; --sub-line: #0c0d10;
     --v-fog: #6f88a6; --v-hills: #b8795a; --v-water: #5d9598; --v-sun: #c2a052; --v-buzz: #b0727d; --v-green: #86a075;
     --fog1:#28323c; --fog2:#334456; --fog3:#45607a; --fog4:#6f88a6; --fog5:#a6bdd3;
@@ -76,7 +77,7 @@
   color-scheme: dark;
   --water: #0e151d; --paper: #0c0d10; --paper-2: #15161a; --paper-3: #1e2025; --ink: #eceef2; --ink-2: #c4c8cf; --muted: #8b909a; --line: #202227; --line-2: #2e3138;
   --accent: #ff7a3d; --accent-soft: #3a2316; --accent-ink: #1a110b; --want: #6ea0e0; --want-soft: #1b2a3f; --star: #f0c04a; --star-ink: #f0c04a; --star-soft: #33290f; --good: #6fae7f; --bad: #e0675a;
-  --land: #2a333f; --land-other: #1f2733; --dot: #303b49; --coast: #4b6a8a; --wlbl: #5c7389; --steel: #a7a39b; --gg: #ff7a3d; --grey-fill: #343e4b;
+  --land: #2a333f; --land-other: #1f2733; --dot: #303b49; --coast: #4b6a8a; --wlbl: #5c7389; --steel: #a7a39b; --gg: #ff7a3d; --road: #fe8148; --grey-fill: #343e4b;
   --label: #eaeff3; --label-halo: #2a333f; --sub-line: #0c0d10;
   --v-fog: #6f88a6; --v-hills: #b8795a; --v-water: #5d9598; --v-sun: #c2a052; --v-buzz: #b0727d; --v-green: #86a075;
   --fog1:#28323c; --fog2:#334456; --fog3:#45607a; --fog4:#6f88a6; --fog5:#a6bdd3;
@@ -287,6 +288,41 @@ a.btn { text-decoration: none; }
 .pull::before { content: "\201C"; content: "\201C" / ""; position: absolute; left: -2px; top: -6px; font-size: 52px; line-height: 1; font-weight: 700; color: var(--accent); }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
 .tags span { font-size: 13px; line-height: 1.3; color: var(--ink-2); background: var(--pill, var(--paper-2)); border-radius: 999px; padding: 4px 10px; }
+/* a road: its sign (accent), the count row (display numbers, small words, the stamp at the right), the road as one line with each
+   photo as a tilted print on a stem over the dot where it was taken, the photos not placed yet (dashed), and its row in a list */
+.row .ic.rd { width: 16px; height: 16px; margin: 0 -3px; background: none; border-radius: 0; display: grid; place-items: center; color: var(--accent); }
+.row .ic.rd svg { width: 16px; height: 16px; display: block; }
+.gd .row .ic.rd { margin-top: 1px; }
+.eyebrow .ktag svg { width: 13px; height: 13px; flex: none; color: var(--accent); }
+.rrow { margin-top: 4px; flex-wrap: wrap; row-gap: 6px; } /* too narrow for both: the stamp takes its own line, at the right */
+.rcount { flex: none; font-size: 15px; color: var(--muted); white-space: nowrap; }
+.rcount b { font: 700 22px/1 var(--display); letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.rcount .sep { margin: 0 9px; color: var(--line-2); }
+.rline { position: relative; margin: 4px 0 0; }
+.rline .rtrk { position: absolute; left: 6px; right: 6px; height: 4px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 0 1.5px var(--paper); }
+.rline .rcap { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--paper); box-shadow: inset 0 0 0 2px var(--accent); }
+.rline .rcap.l { left: 1px; } .rline .rcap.r { right: 1px; }
+.rline .rtk { position: absolute; width: 1.5px; height: 4px; background: color-mix(in srgb, var(--muted) 55%, transparent); transform: translateX(-50%); }
+.rline .rtk.mile { height: 7px; background: var(--muted); }
+.rline .rstem { position: absolute; left: 6px; top: 0; width: calc(100% - 12px); overflow: visible; pointer-events: none; }
+.rline .rstem line { stroke: var(--ink); stroke-opacity: .7; stroke-width: 1.5; }
+.rline .rdot { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--paper); transform: translateX(-50%); }
+.rline .rdl { position: absolute; font-size: 11.5px; font-weight: 600; color: var(--ink-2); transform: translateX(-50%); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rline .rend { position: absolute; font-size: 11.5px; color: var(--muted); white-space: nowrap; } .rline .rend.l { left: 0; } .rline .rend.r { right: 0; }
+.rmk, .rlp { width: var(--s); height: var(--s); padding: 0; border: 3px solid #fdfbf6; border-radius: 3px; background: var(--paper-3); box-shadow: 0 2px 7px rgba(0, 0, 0, .3); cursor: zoom-in; }
+.rmk { position: absolute; transform: translateX(-50%) rotate(var(--t)); }
+.rmk::before, .rlp::before { content: ""; position: absolute; inset: calc((var(--s) - 44px) / 2 - 3px); } /* a 44 px target whatever the print's size */
+.rmk img, .rlp img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 1px; }
+.rmk:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.rloose { display: flex; flex-wrap: wrap; gap: 16px; margin: 12px 0 0; padding: 4px 7px 4px; } /* room for the dashed edge and the tilt */
+.rlp { --s: 40px; position: relative; flex: none; transform: rotate(var(--t)); outline: 2px dashed var(--accent); outline-offset: 3px; }
+.panel .rhint { display: flex; gap: 8px; align-items: baseline; margin: 16px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
+.rhint i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); transform: translateY(-1px); }
+.panel .rnone { margin: 6px 0 4px; }
+.rdrow .nm em, .gd .row.rdrow .nm em { font-style: normal; font-weight: 600; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-deep, var(--accent)); margin-right: 6px; }
+.gd .row.rdrow .nm small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line, the note cut short */
+.gd .row.rdrow:hover .nm { color: var(--accent); }
+.rows .rdrow .rt .gbeen { display: inline; min-width: 0; min-height: 0; margin: 0; padding: 0; cursor: inherit; background: none; }
 
 /* rows: sections, spots, entries */
 .rows { list-style: none; margin: 0; padding: 0; }

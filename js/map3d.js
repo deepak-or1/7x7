@@ -113,6 +113,9 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-29 coast11';   // the build
     const PARKS = qsv('parks') !== 'off', SCALE = qsv('scale') === 'big' ? 'big' : 'true';
     // ?m3d-coast=off: no real coast (js/map3d/coast.js): the land, the water and the lake as they were; ?m3d-pier=big: only the larger piers; ?m3d-pier=low: the waterfront and its wharves low (not flush with the city); ?m3d-sand=strong: wider sand slopes; ?m3d-cliff=data: rock faces only where the data marks a cliff (else also where a block's edge stands high over the sea); ?m3d-sink: below
     const COAST = qsv('coast') !== 'off', CS_PIERS = qsv('pier') === 'big' ? 'big' : qsv('pier') === 'low' ? 'low' : 'all', CS_SAND = qsv('sand') === 'strong' ? 'strong' : 'soft', CS_CLIFF = qsv('cliff') === 'data' ? 'data' : 'all', CS_SINK = qsv('sink') === 'shallow' ? 'shallow' : qsv('sink') === 'off' ? 'off' : 'sea', CS_SHORE = qsv('shore') === 'a' || qsv('shore') === 'b' ? qsv('shore') : 'c';   // ?m3d-sink=shallow: a channel cut out of a block lies a little below its banks (else at the sea's level); off: water laid on the block (the prototype); the shore: a quay's face fades into the water below its top third, the natural banks soft, a rim of mud at the water; ?m3d-shore=a the faces whole and the banks brown as before, b the faces faded, the banks as before (js/map3d/coast.js)
+    // ?m3d-motion=off: none of the four small motions (the map as before them): the first frame fading in (firstFade), the selection's outlines easing in
+    // (olFade), a landmark or a skyline rising from the ground (riseStep), a new spot's dot popping in (popSpot). Each ends by itself; none under reduced motion
+    const MOTION = qsv('motion') !== 'off'; let firstFade = MOTION;
     const glc = document.createElement('canvas'), lbl = document.createElement('canvas');
     let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: SW.aa, alpha: false, powerPreference: 'high-performance' }); } catch (e) { return null; } // no WebGL here: the flat map
     // the canvas is opaque: until the scene is ready it shows the theme's water, never black
@@ -1301,6 +1304,12 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       });
       return { segs, gold };
     }
+    // motion: the selection's outlines (the place's edge, the picked section's outline and, on the phone, its tint) ease in over 220 ms (a soft start, so it reads beside the lift) as they first appear: each
+    // ribbon's own opacity times the ease (lineMat gives each its own material: no new program). One made again for the same place or section (a width, the theme,
+    // the close relief) shows at once; going, they go at once. Ribbons cast no shadow. olStep (updateScene): a frame more while one eases
+    const olF = []; let olSS = '', olEdge = null, olEdgeI = -1;
+    const olFade = m => { if (MOTION && !RM.matches) { olF.push({ m, o: m.material.opacity, t0: 0 }); m.material.opacity = 0; } };
+    function olStep(t) { for (let j = olF.length - 1; j >= 0; j--) { const f = olF[j]; if (!f.t0) f.t0 = t; const p = RM.matches || !f.m.parent ? 1 : (t - f.t0) / 220; if (p >= 1) { f.m.material.opacity = f.o; olF.splice(j, 1); } else f.m.material.opacity = f.o * smooth(p, 0, 1); } return olF.length > 0; }
     function updateSections(subF) {
       ribN = 0; ribMore = false; const can = () => !CAP || ribN < 1;
       // the selected section: outlined in the accent (harder on the phone, and tinted there unless it is starred); the section under the pointer in ink.
@@ -1316,6 +1325,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
               let f = []; try { f = land.tri2(r, []); } catch (e) {} for (const p of r) Pp.push(p[0], HT[sel] + 0.008, p[1]); for (const t of f) I.push(b + t[0], b + t[1], b + t[2]); }
             const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(Pp), 3)); g.setAttribute('aOff', new THREE.BufferAttribute(new Float32Array(Pp.length), 3)); g.setIndex(I); g.computeBoundingSphere(); add(g, lineMat(P.accent, .16), 1); }
         }
+        if (MOTION) { const ss = sp ? sel + '|' + selSub : ''; if (ss !== olSS) { olSS = ss; if (ss) selMeshes.forEach(olFade); } }   // (motion: a newly picked section's outline and tint ease in, olFade; not the pointer's, below)
         if (hv) add(ribbonOn(sel, ringSegs(tc[hoverSub]), 0.015, 1.2), lineMat(P.ink, 1), 4);
         if (selMeshes.length) ribN++;
       }
@@ -1328,6 +1338,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         if (want && !edgeMeshes.has(i) && !free && !can()) ribMore = true; else if (want && !edgeMeshes.has(i)) { ribN++; const [hex, px] = want.split('|'), sg = [], hs = []; rimSegs(fineOn && tiles[i].fine ? tiles[i].fine.rim : tiles[i].rim, sg, hs); const m = new THREE.Mesh(ribbon(sg, 0.018, +px, hs), lineMat(hex, 1)); m.renderOrder = 5; secG.add(m); edgeMeshes.set(i, { mesh: m, key: want }); if (EVa) EVa.ribbons = (EVa.ribbons || 0) + 1; } // (the rim of the mesh that is drawn)
         if (want && edgeMeshes.has(i)) edgeMeshes.get(i).mesh.position.y = liftV[i]; };
       if (sel >= 0) edge(sel, true);
+      if (MOTION) { const e = sel >= 0 ? edgeMeshes.get(sel) : null, m = e && e.key.startsWith(P.accent) ? e.mesh : null; if (m !== olEdge) { const f = m && olEdgeI === sel && olEdge ? olF.find(x => x.m === olEdge) : null; if (m && olEdgeI !== sel) olFade(m); else if (f && !RM.matches) { olF.push({ m, o: m.material.opacity, t0: f.t0 }); m.material.opacity = 0; } olEdge = m; olEdgeI = m ? sel : -1; } }   // (motion: the selected place's edge eases in as it first appears, olFade; made again for the same place it shows at once, or, still easing in, carries on from where the one before was: olStep sets it this frame)
       for (const [i, m] of secMeshes) if (!(subF[i] > 0.01)) { m.lines.visible = false; if (m.gold) m.gold.visible = false; }
       for (let i = 0; i < HOODS.length; i++) {
         if (!(subF[i] > 0.01)) continue;
@@ -1345,6 +1356,17 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // ---- one frame of the scene ----
     const lightDir = new THREE.Vector3(), lightCam = new THREE.OrthographicCamera(), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), v3 = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0), q2 = new THREE.Quaternion();
     let C = null, viewBB = [0, 0, 0, 0], subF = [], lmShade = false;
+    // motion: a landmark's model that comes into sight (its size on screen past the threshold in updateScene, or the quiz over) rises from the ground over 320 ms, its
+    // height from 2% of what updateScene gave it; the skylines once, as they join (build step 7), over 450 ms as the chunks grow. Not at the first frame (it fades in:
+    // firstFade); going, at once. Transforms only (every model and skyline is a mesh of its own: addBuilt). The shadows are drawn again once, at the end (while the map
+    // moves: at the next rest, lmShade); flat ones (parks) stay as they are. A frame more while one rises (updateScene)
+    let riseC = null, riseCT = 0, riseSh = false; // riseSh: a rise has ended and the shadows are owed one redraw, asked for once the last one still rising has ended too
+    function riseStep(t) { let on = false; const go = !!stat.firstFrame && !RM.matches, done = () => { if (moving) lmShade = true; else shadowDirty = true; };
+      for (const ic of icons) { const v = ic.mesh.visible; if (!v) ic.riseT = 0; else if (!ic.shown && go && !ic.flat) ic.riseT = t; ic.shown = v; if (!ic.riseT) continue; const p = RM.matches ? 1 : Math.max(0, (t - ic.riseT) / 320); if (p >= 1) { ic.riseT = 0; riseSh = true; } else { ic.mesh.scale.y *= lerp(.02, 1, easeOut(p)); on = true; } }
+      if (cityParts !== riseC) { riseC = cityParts; riseCT = go && cityParts.length ? t : 0; }
+      if (riseCT) { const p = RM.matches ? 1 : Math.max(0, (t - riseCT) / 450); if (p >= 1) { riseCT = 0; riseSh = true; } else { const f = lerp(.02, 1, easeOut(p)); for (const q of cityParts) { const s = q.mesh.scale.y, b = q.hood >= 0 ? (q.g0 != null ? q.g0 : HT[q.hood]) : 0; q.mesh.scale.y = s * f; q.mesh.position.y += b * s * (1 - f); } on = true; } } // (scaled about the ground it stands on, as updateScene stretches it)
+      if (riseSh && !on) { riseSh = false; done(); }
+      return on; }
     function updateScene(t, vx, dt) {
       const c = C, L = LK;
       camera.position.set(c.px, c.py, c.pz); camera.up.set(0, 1, 0); camera.lookAt(cur.cx, FOCUS_Y, cur.cz);
@@ -1384,6 +1406,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       // sections
       if (fineMesh) { const kk = kNow(), want = fineOn ? kk > 2.2 : kk > 2.8; if (want !== fineOn && !(want && moving && upQ.includes(fineMesh))) setFine(want); }   // (not yet sent to the GPU: first shown once the map rests, upOne) the full relief from the scale of the city inwards (with some slack, so it does not flicker between the two)
       lineW.value = 1 / kNow(); updateSections(subF); rim.material.opacity = (dark ? .5 : .55) * smooth(kNow(), 1.5, 6); rim.visible = rim.material.opacity > .01; if (rimF) rimF.visible = rim.visible && fineOn;
+      if (MOTION) { const a = olStep(t), b = riseStep(t); if (a || b) pop = true; }   // motion: the outlines easing in, the landmarks and skylines rising: a frame more while one runs (through pop, as the flags')
       if (ferries.length) stepLife();
       const fabAnim = fabStep(dt || 16, c), pkAnim = pkStep(dt || 16), heroAnim = heroStep(dt || 16); rdStep(c); csStep(c);
       // the key light's shadow box is fitted to what the camera sees (the ground under the screen, out to a few view distances, and
@@ -1584,6 +1607,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       for (const sp of top) if (sp.name) { ctx.globalAlpha = sp._p.a; haloText(sp.name, sp._p.x, sp._p.ny, fsz, P.label); }
       ctx.globalAlpha = 1;
     }
+    const spotPop = {}; // motion: a new spot's dot popping in (popSpot, as js/map.js): drawn by the names' canvas alone, the scene not drawn again for it
     function drawOverlay(t, dt) {
       const c = C, k = kNow(), phone = isPhone(), fsz = phone ? 10.5 : 11.5, I = insets(), lmSkip = new Map(), lmPut = new Set(); let anim = false, sec = null;
       occCam = c.px + ',' + c.py + ',' + c.pz + ',' + c.vex; occSpent = 0;
@@ -1699,7 +1723,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       // spots: a filled dot for been, a ring for want to go, a dashed accent ring for the place being picked (js/map.js)
       ctx.textAlign = 'left'; ctx.font = `500 ${fsz}px Figtree, system-ui, sans-serif`;
       for (const sp of spots) {
-        if (!sp._s) continue; const [sx, sy] = sp._s, hot = sp.id === hoverSpot || sp.id === openSpot, r = (hot ? 6.5 : 5) * pinScale;
+        let pop = 1; { const q = sp._s && !(sp._p && sp._p.a > .99) && spotPop[sp.id]; if (q) { if (!q.t0) q.t0 = t; const p = Math.max(0, (t - q.t0) / 320); if (p >= 1) delete spotPop[sp.id]; else { pop = p < .6 ? 1.15 * easeOut(p / .6) : 1.15 - .15 * easeOut((p - .6) / .4); anim = true; } } } // motion: a new spot, 0 to 1.15 to 1 (its clock starts when its dot is first drawn, js/map.js)
+        if (!sp._s) continue; const [sx, sy] = sp._s, hot = sp.id === hoverSpot || sp.id === openSpot, r = (hot ? 6.5 : 5) * pinScale * pop;
         const pa = sp._p ? sp._p.a : 0; if (pa > .99) continue; if (pa > 0) ctx.globalAlpha = 1 - pa; // a print covers its dot (and its name): the dot fades out as the print fades in (js/map.js)
         ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
         if (sp.status === 'pending' && phone) { ctx.beginPath(); ctx.arc(sx, sy, r * 1.5, 0, Math.PI * 2); ctx.globalAlpha = .22; ctx.fillStyle = P.accent; ctx.fill(); ctx.globalAlpha = 1; ctx.setLineDash([3, 2]); ctx.strokeStyle = P.accent; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(sx, sy, r * .45, 0, Math.PI * 2); ctx.fillStyle = P.accent; ctx.fill(); }
@@ -1822,6 +1847,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       const only = tick && amb && !needs && !busy && !anim && !olAnim;      // a frame of ambient motion alone: the scene is drawn, the names stand as they are
       if (tm) tm[1] = tm[2] = tm[3] = now(); if (needs || (tick && amb)) { needs = false; if (gov.probing) gov.dirty = true; if (updateScene(t, vx, dt)) { anim = true; needs = true; why |= 16; } if (tm) tm[2] = now(); const up = upOne(), fr = fresh.length ? fresh.splice(0).map(offView) : null; renderer.render(scene, camera); if (up) up(); if (fr) fr.forEach(backView); if (tm) tm[3] = now(); stat.frames++; stat.drawn = now(); if (only) stat.amb++; if (!stat.firstFrame) stat.firstFrame = now(); }
       if (!only) { olAnim = drawOverlay(t, dt); anim = olAnim || anim; if (tm) EVa.names = lblA.size; } if (tm) tm[4] = now(); lastDraw = now(); if (byFrame()) { pumpTurn(); if (!direct && !moreT && stat.drawn < t0 && !moving && !needs && !ptrs.size && !fly && pumpWork()) moreT = setTimeout(moreTurn, 0); } if (tm) tm[5] = now(); stat.lastMs = now() - t0; stat.why = why | (olAnim ? 32 : 0) | (me ? 64 : 0) | (tick ? 128 : 0);
+      if (firstFade && stat.firstFrame) { firstFade = false; if (glc.animate && !RM.matches) for (const el of [glc, lbl]) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out', fill: 'backwards' }); } // motion: the first frame fades in from the stage's water, started in the task that drew it (so it never shows at full first); no fill after, so nothing stays faded
       if ((mv || anim) && !only) stat.busyAt = now(); // (restMs)
       if (!document.hidden && (busy || anim || needs || addQ.some(a => !a.rest || !moving) || (upQ.length && !moving) || (byFrame() && pumpWork()) || (coarse && ptrs.size && sawMv))) raf = requestAnimationFrame(frame); // (a finger at rest on the map: the pumps' turns go on while there is work; on a touch screen a finger that moved: the next frame, so the governor judges frames, not the finger's pauses)
       else { probe(); if (me && !meTimer) meTimer = setTimeout(() => { meTimer = 0; if (!dead) kick(); }, 33); if (amb && !ambTimer) ambArm(AMB_GAP - 5); } // the location dot's pulse alone: a frame every 33 ms at most, and the ambient motion goes on
@@ -1988,6 +2014,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       setState(s) { if (s.region !== undefined) region = s.region; if (s.sel !== undefined) sel = s.sel; if (s.selSub !== undefined) selSub = s.selSub; if (s.quiz !== undefined) { quiz = s.quiz; press = -1; } needs = true; kick(); },
       setHover(i, sub, spot) { if (i === hover && sub === hoverSub && spot === hoverSpot) return; hover = i; hoverSub = sub; hoverSpot = spot; needs = true; kick(); },
       pop(i) { markAnim[i] = now(); needs = true; kick(); },
+      popSpot(id) { if (!MOTION || RM.matches) return; const t = now(); for (const k in spotPop) if (t - spotPop[k].at > 3000) delete spotPop[k]; spotPop[id] = { at: t, t0: 0 }; kick(); }, // motion: a new spot's dot pops in (as js/map.js; ?m3d-motion=off: nothing, as before). Its clock starts the first time its dot is drawn (within 3 s)
       setMe(xy) { me = xy; meT0 = now(); kick(); },
       subsShowing(i) { return subsOf(i) && (hoodPx(i) > 560 || i === sel); },
       hoodPx,

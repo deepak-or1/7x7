@@ -186,7 +186,7 @@
     state.loc = next; state.view = opts.view || null;
     if (areaKey(next.region) !== areaKey(prev.region)) savePrefs();
     if (opts.push !== false) { try { const url = location.pathname + location.search + hashOf(next), n = hDepth(); if (opts.replace || level(next) === level(prev) && next.hood === prev.hood && next.sub === prev.sub) history.replaceState({ loc: next, s: SESSION, n }, '', url); else history.pushState({ loc: next, s: SESSION, n: n + 1 }, '', url); } catch (e) {} }
-    map.setState({ region: next.region, sel: next.hood ? IDX[next.hood] : -1, selSub: next.sub ? subIndex(next.hood, next.sub) : -1 });
+    map.setState({ region: next.region, sel: next.hood && !next.road ? IDX[next.hood] : -1, selSub: next.sub ? subIndex(next.hood, next.sub) : -1 }); // an open road is the selection: its place's outline, in the same orange, would read as another road
     if (state.lens === 'done' || state.quiz) recolor(false);
     if (mdir) Motion.arm(mdir); // render() plays it once painted
     goFly = opts.fly !== false; render(); goFly = false;
@@ -1920,7 +1920,7 @@
     state.loc = normalize(fromHash); state.bootLoc = fromHash.spot && !state.loc.spot ? fromHash : null;
     roadBoot = typeof fromHash.road === 'string' && !state.loc.road ? fromHash.road : null; // a #road-- link: opened once the roads are in (connectSync)
     sheet.set(isPhone() ? (level(state.loc) >= 2 ? 'half' : 'peek') : 'full', { instant: true, quiet: true });
-    map.setState({ region: state.loc.region, sel: state.loc.hood ? IDX[state.loc.hood] : -1, selSub: state.loc.sub ? subIndex(state.loc.hood, state.loc.sub) : -1 });
+    map.setState({ region: state.loc.region, sel: state.loc.hood && !state.loc.road ? IDX[state.loc.hood] : -1, selSub: state.loc.sub ? subIndex(state.loc.hood, state.loc.sub) : -1 });
     try { if (!state.bootLoc && !roadBoot) history.replaceState({ loc: state.loc, s: SESSION, n: 0 }, '', location.pathname + location.search + hashOf(state.loc)); } catch (e) {}
     goFly = level(state.loc) >= 2; render(); goFly = false; // a deep link flies in below: its street map waits for that
     if (isPhone()) sheet.set(sheet.detent, { instant: true, quiet: true }); // the peek is the header's height, known only now

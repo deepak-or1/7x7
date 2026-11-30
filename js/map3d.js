@@ -1382,9 +1382,44 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       }
       t.used = prFrame; return t.st === -1 ? null : t;
     }
-    function spriteOf(t, tilt, two, hot) { // the hovered or open print's larger sprite is kept for the last few only; made again when the names' pixel ratio grows past its own
-      if (!hot) { if (!t.spr || t.two !== two || t.spr._r < pr) { t.spr = makePrint(t.sq, tilt, 1, two, pr); t.two = two; } return t.spr; }
-      if (!t.hot || t.hotTwo !== two || t.hot._r < pr) { t.hot = makePrint(t.sq, tilt, PR_HOT, two, pr); t.hotTwo = two; hotTex = hotTex.filter(x => x !== t); hotTex.push(t); if (hotTex.length > 4) hotTex.shift().hot = null; }
+    // Each print is its own small canvas (its sprite) in a layer of its own over the names' canvas, at the screen's full pixel ratio
+    // whatever the names' canvas has (a touch screen keeps that at 2, or 1.5 at the lowest quality, and the browser stretches it to the
+    // screen's 3: a tilted photo goes soft and its edges rough). The layer is scaled by 1 / dpr, so a sprite and its place are whole
+    // device pixels (a CSS size of a third of a pixel would be rounded by the layout and the sprite stretched again); it lets every touch
+    // through to the scene's canvas (the hit test finds the print), and it is moved in the same frame as the names are drawn. Elements
+    // are the sprites themselves, made once per photo as before: a frame only moves, fades, orders or detaches them. ?m3d-prints=old:
+    // the prints drawn on the names' canvas at its pixel ratio, as before
+    const PR_OLD = qsv('prints') === 'old', prR = () => PR_OLD ? pr : dpr; let prL = null, prLKey = '', prOn = [];
+    function layerPut(list) { // list: [sprite, its print] in drawing order, the last on top
+      if (!list.length && !prOn.length) return;
+      if (!prL) { prL = document.createElement('div'); prL.className = 'm3d m3d-prints'; prL.setAttribute('aria-hidden', 'true'); Object.assign(prL.style, { position: 'absolute', left: '0', top: '0', overflow: 'hidden', pointerEvents: 'none', transformOrigin: '0 0' }); }
+      if (!prL.isConnected) north.after(prL); // above the names' canvas, below the north button and the app's chrome (their z-index)
+      const key = W + '|' + H + '|' + dpr; if (key !== prLKey) { prLKey = key; prL.style.width = Math.round(W * dpr) + 'px'; prL.style.height = Math.round(H * dpr) + 'px'; prL.style.transform = `scale(${1 / dpr})`; }
+      const on = []; let z = 0;
+      for (const [cv, p] of list) {
+        const s = cv.style; if (cv.parentNode !== prL) { s.position = 'absolute'; s.left = s.top = '0'; cv._tf = cv._op = cv._z = cv._wh = null; prL.appendChild(cv); }
+        const wh = cv.width + 'x' + cv.height; if (cv._wh !== wh) { s.width = cv.width + 'px'; s.height = cv.height + 'px'; cv._wh = wh; } // (one pixel of the canvas to one of the screen)
+        const tf = `translate(${Math.round(p.x * dpr - cv.width / 2)}px, ${Math.round(p.y * dpr - cv.height / 2)}px)`, op = Math.round(p.a * 1000) / 1000; z++;
+        if (cv._tf !== tf) { s.transform = tf; cv._tf = tf; } if (cv._op !== op) { s.opacity = op; cv._op = op; } if (cv._z !== z) { s.zIndex = z; cv._z = z; }
+        cv._f = prFrame; on.push(cv);
+      }
+      for (const cv of prOn) if (cv._f !== prFrame && cv.parentNode === prL) cv.remove(); prOn = on;
+    }
+    function layerOff() { if (prL && prL.isConnected) { for (const cv of prOn) cv.remove(); prOn = []; prL.remove(); } } // prints off (zoomed out, the quiz): no element left
+    const nameTags = new Map(); // the hovered or open print's name, on the layer above every print (on the names' canvas a print beside it would cover it): spot id -> its canvas, drawn again only when the name or its look changes
+    function nameTag(sp, fsz) {
+      const key = sp.name + '|' + fsz + '|' + dpr + '|' + P.label + '|' + P.labelHalo + '|' + (document.fonts ? document.fonts.status : ''); let cv = nameTags.get(sp.id); if (cv && cv._k === key) return cv; // (drawn again once the web font has come)
+      if (!cv) { if (nameTags.size >= 4) nameTags.delete(nameTags.keys().next().value); cv = document.createElement('canvas'); cv.className = 'm3d-name'; nameTags.set(sp.id, cv); } cv._k = key;
+      const g = cv.getContext('2d'), font = `500 ${fsz}px Figtree, system-ui, sans-serif`, r = Math.max(1, fsz * .11); g.font = font; const tw = g.measureText(sp.name).width;
+      cv.width = 2 * Math.ceil((tw / 2 + r + 2) * dpr); cv.height = 2 * Math.ceil((fsz * .75 + r + 2) * dpr); // (even: its middle on a whole pixel)
+      g.setTransform(dpr, 0, 0, dpr, cv.width / 2, cv.height / 2); g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = P.labelHalo; for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3; g.fillText(sp.name, Math.cos(a) * r, Math.sin(a) * r); } g.fillStyle = P.label; g.fillText(sp.name, 0, 0); // (as haloText)
+      return cv;
+    }
+    function spriteOf(t, tilt, two, hot) { // the hovered or open print's larger sprite is kept for the last few only; made again when the sprites' pixel ratio grows past its own
+      const R = prR();
+      if (!hot) { if (!t.spr || t.two !== two || t.spr._r < R) { t.spr = makePrint(t.sq, tilt, 1, two, R); t.two = two; } return t.spr; }
+      if (!t.hot || t.hotTwo !== two || t.hot._r < R) { t.hot = makePrint(t.sq, tilt, PR_HOT, two, R); t.hotTwo = two; hotTex = hotTex.filter(x => x !== t); hotTex.push(t); if (hotTex.length > 4) hotTex.shift().hot = null; }
       return t.hot;
     }
     function placePrints(spots, openSpot, f, placed, dt) { // sets sp._p on each print in view and reserves the box of each that won its room
@@ -1414,12 +1449,14 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       return anim;
     }
     function drawPrints(spots, openSpot, fsz) { // above every dot; the hovered or open print last and larger, its name under it
-      const hot = sp => sp._p.won && (sp.id === hoverSpot || sp.id === openSpot), top = [];
-      ctx.setTransform(1, 0, 0, 1, 0, 0); // sprites land on whole pixels: crisp
+      const hot = sp => sp._p.won && (sp.id === hoverSpot || sp.id === openSpot), top = [], list = PR_OLD ? null : [];
+      if (!list) ctx.setTransform(1, 0, 0, 1, 0, 0); // sprites land on whole pixels: crisp
       for (let pass = 0; pass < 2; pass++) for (const sp of spots) {
         const p = sp._p; if (!p || !sp._s || hot(sp) !== (pass === 1)) continue; if (pass) top.push(sp);
-        const cv = spriteOf(p.t, p.tilt, p.two, pass === 1), w = cv.width * pr / cv._r; ctx.globalAlpha = p.a; ctx.drawImage(cv, Math.round(p.x * pr - w / 2), Math.round(p.y * pr - w / 2), w, w); // (a sprite made at a larger ratio than this frame's, while the map moves: drawn smaller)
+        const cv = spriteOf(p.t, p.tilt, p.two, pass === 1); if (list) { list.push([cv, p]); continue; } // (the layer's)
+        const w = cv.width * pr / cv._r; ctx.globalAlpha = p.a; ctx.drawImage(cv, Math.round(p.x * pr - w / 2), Math.round(p.y * pr - w / 2), w, w); // (a sprite made at a larger ratio than this frame's, while the map moves: drawn smaller)
       }
+      if (list) { for (const sp of top) if (sp.name) list.push([nameTag(sp, fsz), { x: sp._p.x, y: sp._p.ny, a: sp._p.a }]); layerPut(list); return; } // (the names' canvas untouched)
       ctx.setTransform(pr, 0, 0, pr, 0, 0); ctx.textAlign = 'center'; ctx.font = `500 ${fsz}px Figtree, system-ui, sans-serif`;
       for (const sp of top) if (sp.name) { ctx.globalAlpha = sp._p.a; haloText(sp.name, sp._p.x, sp._p.ny, fsz, P.label); }
       ctx.globalAlpha = 1;
@@ -1548,7 +1585,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         if (k > 16 && sp.name) { const tw = measure(sp.name, 500, fsz), box = [sx + r + 3, sy - 7, sx + r + 3 + tw + 4, sy + 7]; if (!clash(box, 'dot') || hot) { placed.push(box); haloText(sp.name, sx + r + 5, sy, fsz, P.label); } }
         if (pa > 0) ctx.globalAlpha = 1;
       }
-      if (printF > 0) drawPrints(spots, openSpot, fsz);
+      if (printF > 0) drawPrints(spots, openSpot, fsz); else layerOff();
       if (quiz && ready) anim = quizBadges(I, t) || anim;
       if (me) { const hi = hoodOf(me[0], me[1]), q = at(me[0], me[1], hi >= 0 ? gAt(hi, me[0], me[1]) : 0); if (q[2] > 0) { const ph = ((t - meT0) % 1800) / 1800; ctx.globalAlpha = .4 * (1 - ph); ctx.fillStyle = P.want; ctx.beginPath(); ctx.arc(q[0], q[1], 6 + 12 * ph, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = P.paper; ctx.lineWidth = 2; ctx.stroke(); } }
       return anim;

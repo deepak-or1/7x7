@@ -216,7 +216,7 @@
     // settle the sheet, so it never stays mid-drag, and the popstate navigates when it comes. Either way one navigation.
     b.t = setTimeout(() => {
       if (state.loc !== was) return;
-      if (hDepth() < n) { b.late = true; go((history.state && history.state.loc) || parseHash(location.hash), { push: false }); setTimeout(() => { if (backing === b) backing = null; }, 5000); }
+      if (hDepth() < n) { b.late = true; if (!(window.Lookback && Lookback.popped(history.state))) go((history.state && history.state.loc) || parseHash(location.hash), { push: false }); setTimeout(() => { if (backing === b) backing = null; }, 5000); }
       else sheet.set('half', { quiet: true });
     }, 600);
   }
@@ -248,7 +248,7 @@
     const rp = regionPolys(l.region); if (rp) { map.userMoved = false; frame(map.regionBBox(l.region), 1.06, 0, dur, rp); return; }
     map.flyTo(map.regionBBox(l.region), 1.06, 0, dur); // 'all' is the bay core box, padded like a region
   }
-  window.addEventListener('popstate', e => { const b = backing; backing = null; if (b) { clearTimeout(b.t); if (b.late) return; } const l = (e.state && e.state.loc) || parseHash(location.hash); if (e.state && e.state.pick && window.Pick && Pick.restore(l)) return; go(l, { push: false }); }); // (Back or Forward onto the pick card's entry opens the card)
+  window.addEventListener('popstate', e => { const b = backing; backing = null; if (b) { clearTimeout(b.t); if (b.late) return; } if (window.Lookback && Lookback.popped(e.state)) return; const l = (e.state && e.state.loc) || parseHash(location.hash); if (e.state && e.state.pick && window.Pick && Pick.restore(l)) return; go(l, { push: false }); }); // (Back onto the Timeline's own entry is the Timeline's; Back or Forward onto the pick card's entry opens the card)
 
   // ---------- map callbacks ----------
   // a spot's dot opens the spot only from inside its own place (the place, a section or a spot there open), and always for a spot in

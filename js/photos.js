@@ -788,6 +788,9 @@ window.Photos = (() => {
     // with the copy in memory to show (its thumb, else its full photo; '' while neither is in) and how many photos there are; null when
     // none is known. Reads the cache only: no entry is made, nothing is fetched (list() does that).
     first(owners) { let top = null, n = 0; for (const o of new Set(owners)) { const l = ordered(o); if (!top && l.length) top = { d: l[0].t || (l[0].q === 'f' ? l[0].d : '') }; n += l.length; } return top && Object.assign(top, { n }); },
+    // the timeline's sharp tiles (js/lookback.js): one full photo by the viewer's own path (fullOf: the local copy, else the server, then kept on
+    // the device), not held in memory after it unless a hero or the lightbox on the page shows that owner
+    sharp(owner, id) { const e = entry(owner), had = !!e.full[id]; return fullOf(owner, id).then(f => { if (!had && !heroes(owner).length && !(lb && lb.srcs.some(s => s.owner === owner))) delete e.full[id]; return f; }); },
     takenOf, // tests: the capture date of a File or Blob, 'YYYY-MM-DD' or undefined
     lightbox: () => lb && { i: lb.i, owner: lb.o, id: lb.id, zoom: Object.assign({}, lb.z), editing: !!lb.ed, confirming: !lb.el.querySelector('.lb-dlg').hidden }, // tests
   };

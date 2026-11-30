@@ -129,6 +129,7 @@
     const lblA = HOODS.map(() => 0), subA = {}, lmA = LANDS.map(() => 0), bridgeLblA = [0], waterLblA = [0], roadLblA = [0], sfA = [0], starA = {};
     const farA = [1]; // how strongly places outside the selected region fade: 1 while the camera is where the app put it, 0 once the user moves it by hand (else the map is grey exactly where they look)
     const markAnim = {}; let me = null, meT0 = 0;
+    const selA = {}, spotPop = {}; // selA: how drawn each selection outline is ('h' + place, 's' + place + ':' + section), easing in and out; spotPop: a new spot's dot, popping in
     const measureCache = new Map(); let drawnSpots = [];
     // widths measured before the webfont arrives belong to the fallback face: measure again once it loads
     if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { measureCache.clear(); dirty = true; kick(); });
@@ -365,19 +366,21 @@
         const qc = quizColors(), pk = press >= 0 ? press : hover;
         if (pk >= 0 && quiz.pick(pk)) { ctx.globalAlpha = .2; ctx.fillStyle = P.ink; ctx.fill(PATH[pk]); ctx.globalAlpha = 1; ctx.strokeStyle = P.ink; ctx.lineWidth = 2.6 / k; ctx.stroke(PATH[pk]); }
         for (const m of quiz.marks()) {
-          if (m.dot && !m.name) continue; ctx.strokeStyle = m.ok ? qc.okInk : qc.noInk; ctx.lineWidth = 2.6 / k; ctx.stroke(PATH[m.i]);
+          if (m.dot && !m.name) continue; ctx.strokeStyle = m.go ? qc.goInk : m.ok ? qc.okInk : qc.noInk; ctx.lineWidth = 2.6 / k; ctx.stroke(PATH[m.i]);
           const p = m.ok && m.t0 && !RM.matches ? (now() - m.t0) / 1300 : 1;
           if (p < 1) { const ph = (p * 2) % 1; ctx.globalAlpha = .65 * (1 - ph); ctx.lineWidth = (3 + 18 * ph) / k; ctx.stroke(PATH[m.i]); ctx.globalAlpha = 1; anim = true; }
         }
       }
-      if (sel >= 0) {
-        const cells = subsOf(sel), sp = selSub >= 0 && cells ? cells[selSub] : null, ph = isPhone();
-        clipTo(ctx, sel, () => { if (sp && ph && !sp.star) { ctx.globalAlpha = .16; ctx.fillStyle = P.accent; ctx.fill(sp.path); ctx.globalAlpha = 1; } }); // phone: the selected section is tinted and outlined harder than its place (a starred one keeps its gold band instead)
-        ctx.strokeStyle = P.accent; ctx.lineWidth = (sp && ph ? 1.4 : 2.2) / k; ctx.stroke(PATH[sel]);
-        clipTo(ctx, sel, () => {
-          if (sp) { ctx.strokeStyle = P.accent; ctx.lineWidth = (ph ? 2.8 : 1.8) / k; ctx.stroke(sp.path); }
-          if (hoverSub >= 0 && hoverSub !== selSub && hover === sel && subsOf(sel)) { ctx.strokeStyle = P.ink; ctx.lineWidth = 1.2 / k; ctx.stroke(subsOf(sel)[hoverSub].path); }
-        });
+      { // the selection: the place's outline, and the section's (tinted on the phone), each fading in as it is chosen and out as it is left
+        const cells = sel >= 0 ? subsOf(sel) : null, sp = selSub >= 0 && cells ? cells[selSub] : null, ph = isPhone(), hk = sel >= 0 ? 'h' + sel : '', sk = sp ? 's' + sel + ':' + selSub : '';
+        for (const key of [hk, sk]) if (key && !(key in selA)) selA[key] = RM.matches ? 1 : 0;
+        for (const key in selA) { const on = key === hk || key === sk; if (RM.matches) { if (on) selA[key] = 1; else delete selA[key]; continue; } anim = fade(selA, key, on ? 1 : 0, dt, 55) || anim; if (!on && selA[key] <= 0.01) delete selA[key]; }
+        const drawn = []; for (const key in selA) { const a = selA[key], i = +key.slice(1).split(':')[0], j = key[0] === 's' ? +key.split(':')[1] : -1, c = j >= 0 && subsOf(i) ? subsOf(i)[j] : null; if (a > 0 && (j < 0 || c)) drawn.push({ a, i, c }); }
+        for (const o of drawn) if (o.c && ph && !o.c.star) clipTo(ctx, o.i, () => { ctx.globalAlpha = .16 * o.a; ctx.fillStyle = P.accent; ctx.fill(o.c.path); }); // phone: the selected section is tinted and outlined harder than its place (a starred one keeps its gold band instead)
+        for (const o of drawn) if (!o.c) { ctx.globalAlpha = o.a; ctx.strokeStyle = P.accent; ctx.lineWidth = (o.i === sel && sp && ph ? 1.4 : 2.2) / k; ctx.stroke(PATH[o.i]); }
+        for (const o of drawn) if (o.c) clipTo(ctx, o.i, () => { ctx.globalAlpha = o.a; ctx.strokeStyle = P.accent; ctx.lineWidth = (ph ? 2.8 : 1.8) / k; ctx.stroke(o.c.path); });
+        ctx.globalAlpha = 1;
+        if (sel >= 0) clipTo(ctx, sel, () => { if (hoverSub >= 0 && hoverSub !== selSub && hover === sel && subsOf(sel)) { ctx.strokeStyle = P.ink; ctx.lineWidth = 1.2 / k; ctx.stroke(subsOf(sel)[hoverSub].path); } });
       }
       const vis = [], subF = [];
       for (let i = 0; i < HOODS.length; i++) { if (!visible(BB[i], k, 40)) { subF[i] = 0; continue; } vis.push(i); subF[i] = subFactor(i); }
@@ -553,7 +556,8 @@
       for (const sp of spots) {
         if (!sp._s) continue; const [sx, sy] = sp._s; // positioned with the reservations above
         const pa = sp._p ? sp._p.a : 0; if (pa > .99) continue; if (pa > 0) ctx.globalAlpha = 1 - pa; // a print covers its dot (and its name): the dot fades out as the print fades in
-        const hot = sp.id === hoverSpot || sp.id === openSpot; const r = (hot ? 6.5 : 5) * pinScale;
+        let pop = 1; { const q = spotPop[sp.id]; if (q && !q.t0) q.t0 = t; if (q) { const p = (t - q.t0) / 320; if (p >= 1) delete spotPop[sp.id]; else { pop = p < .6 ? 1.15 * easeOut(p / .6) : 1.15 - .15 * easeOut((p - .6) / .4); anim = true; } } } // a new spot: 0 to 1.15 to 1
+        const hot = sp.id === hoverSpot || sp.id === openSpot; const r = (hot ? 6.5 : 5) * pinScale * pop;
         ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
         if (sp.status === 'pending' && isPhone()) { ctx.beginPath(); ctx.arc(sx, sy, r * 1.5, 0, Math.PI * 2); ctx.globalAlpha = .22; ctx.fillStyle = P.accent; ctx.fill(); ctx.globalAlpha = 1; ctx.setLineDash([3, 2]); ctx.strokeStyle = P.accent; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(sx, sy, r * .45, 0, Math.PI * 2); ctx.fillStyle = P.accent; ctx.fill(); } // phone: a dashed accent ring that reads in both themes
         else if (sp.status === 'pending') { ctx.fillStyle = P.paper; ctx.fill(); ctx.setLineDash([2, 1.5]); ctx.strokeStyle = P.accent; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
@@ -573,17 +577,17 @@
     // quiz.marks(): [{ i, ok, name, dot, t0 }]. A named mark is a pill on its place (just below a place too thin or small to hold it):
     // the check or the cross, then the name, white on the deep green or red, kept on screen and below the prompt (quiz.top()); the
     // right place's pill first, a wrong one that would meet it moves up or down. A dot without a name (the end of a round) is a small
-    // round check or cross. t0: the pill pops in
+    // round check or cross. t0: the pill pops in. go: a third, neutral kind (a stamp's places still to go, js/stamps.js): the accent, a ring
     let qcKey = '', qcVal = null;
-    function quizColors() { if (!qcVal || qcKey !== P.paper) { qcKey = P.paper; qcVal = { okInk: cssColor('var(--qz-ok-ink)') || '#1b7340', noInk: cssColor('var(--qz-no-ink)') || '#b3203a' }; } return qcVal; }
-    function quizIcon(ok, x, y, r) { ctx.beginPath(); if (ok) { ctx.moveTo(x - r * .9, y + r * .05); ctx.lineTo(x - r * .25, y + r * .7); ctx.lineTo(x + r, y - r * .65); } else { ctx.moveTo(x - r * .7, y - r * .7); ctx.lineTo(x + r * .7, y + r * .7); ctx.moveTo(x + r * .7, y - r * .7); ctx.lineTo(x - r * .7, y + r * .7); } ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, r * .42); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); }
+    function quizColors() { if (!qcVal || qcKey !== P.paper) { qcKey = P.paper; qcVal = { okInk: cssColor('var(--qz-ok-ink)') || '#1b7340', noInk: cssColor('var(--qz-no-ink)') || '#b3203a', goInk: cssColor('var(--accent)') || '#e85a1f', goText: cssColor('var(--accent-ink)') || '#fff' }; } return qcVal; }
+    function quizIcon(ok, x, y, r, col = '#fff') { ctx.beginPath(); if (ok === 'go') ctx.arc(x, y, r * .62, 0, Math.PI * 2); else if (ok) { ctx.moveTo(x - r * .9, y + r * .05); ctx.lineTo(x - r * .25, y + r * .7); ctx.lineTo(x + r, y - r * .65); } else { ctx.moveTo(x - r * .7, y - r * .7); ctx.lineTo(x + r * .7, y + r * .7); ctx.moveTo(x + r * .7, y - r * .7); ctx.lineTo(x - r * .7, y + r * .7); } ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, r * .42); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); }
     function pill(x, y, w, h) { const r = h / 2; ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2); ctx.lineTo(x + r, y + h); ctx.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5); ctx.closePath(); }
     function quizBadges() {
       const qc = quizColors(), I = insets(), top = Math.max(I.top, quiz.top ? quiz.top() : 0) + 6, bot = H - I.bottom - 4, fs = isPhone() ? 15 : 15.5, t = now(), boxes = []; let anim = false;
       const ms = quiz.marks().slice().sort((a, b) => (b.ok ? 1 : 0) - (a.ok ? 1 : 0));
       ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       for (const m of ms) {
-        const h = HOODS[m.i], col = m.ok ? qc.okInk : qc.noInk; let [sx, sy] = toScreen(h.cx, h.cy);
+        const h = HOODS[m.i], col = m.go ? qc.goInk : m.ok ? qc.okInk : qc.noInk, ink = m.go ? qc.goText : '#fff'; let [sx, sy] = toScreen(h.cx, h.cy);
         if (m.dot && !m.name) { if (sx < -10 || sx > W + 10 || sy < -10 || sy > H + 10) continue; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = P.labelHalo; ctx.lineWidth = 2; ctx.stroke(); quizIcon(m.ok, sx, sy, 4.6); continue; }
         const tw = measure(h.name, 700, fs), iw = fs * .95, bw = tw + iw + 30, bh = fs + 16;
         const [bx0, by0] = toScreen(BB[m.i][0], BB[m.i][1]), [bx1, by1] = toScreen(BB[m.i][2], BB[m.i][3]);
@@ -596,8 +600,8 @@
         ctx.save(); ctx.translate((b[0] + b[2]) / 2, (b[1] + b[3]) / 2); ctx.scale(sc, sc);
         pill(-bw / 2, -bh / 2, bw, bh); ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2; ctx.fillStyle = col; ctx.fill(); ctx.shadowColor = 'transparent';
         ctx.strokeStyle = P.labelHalo; ctx.lineWidth = 2; ctx.stroke();
-        quizIcon(m.ok, -bw / 2 + 12 + iw / 2, 0, fs * .36);
-        ctx.font = `700 ${fs}px Figtree, system-ui, sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText(h.name, -bw / 2 + 18 + iw, 1);
+        quizIcon(m.go ? 'go' : m.ok, -bw / 2 + 12 + iw / 2, 0, fs * .36, ink);
+        ctx.font = `700 ${fs}px Figtree, system-ui, sans-serif`; ctx.fillStyle = ink; ctx.fillText(h.name, -bw / 2 + 18 + iw, 1);
         ctx.restore();
       }
       return anim;
@@ -716,6 +720,7 @@
       setState(s) { if (s.region !== undefined) region = s.region; if (s.sel !== undefined) sel = s.sel; if (s.selSub !== undefined) selSub = s.selSub; if (s.quiz !== undefined) { quiz = s.quiz; press = -1; } dirty = true; kick(); },
       setHover(i, sub, spot) { if (i === hover && sub === hoverSub && spot === hoverSpot) return; hover = i; hoverSub = sub; hoverSpot = spot; kick(); },
       pop(i) { markAnim[i] = now(); kick(); },
+      popSpot(id) { if (RM.matches) return; const t = now(); for (const k in spotPop) if (t - spotPop[k].at > 3000) delete spotPop[k]; spotPop[id] = { at: t, t0: 0 }; kick(); }, // its clock starts the first time its dot is drawn (within 3 s)
       setMe(xy) { me = xy; meT0 = now(); kick(); },
       subsShowing(i) { return subsOf(i) && (hoodPx(i) > 560 || i === sel); },
       hoodPx,

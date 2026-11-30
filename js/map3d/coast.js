@@ -777,7 +777,7 @@
     const range = (a, o, c) => { if (a.addUpdateRange) a.addUpdateRange(o, c); else a.updateRange = { offset: o, count: c }; a.needsUpdate = true; }, full = a => { if (a.clearUpdateRanges) a.clearUpdateRanges(); else a.updateRange = { offset: 0, count: -1 }; a.needsUpdate = true; };
     const ph = (g, k, a) => g.setAttribute(k, new THREE.BufferAttribute(a, a.length === 3 ? 3 : 4, a instanceof Uint16Array || a instanceof Int8Array));   // (a one-vertex stand-in: the part has the land's program from the start)
     yield; const PT = []; for (let p = 0; p < parts.length; p++) { const [v0, v1] = parts[p]; PT.push((() => {
-      let ls = 0, sq = 0; for (const r of ROOTS) { let b = 0; for (const q of r.leaves) b += Math.max(run(LS[q].f, p).length, run(LS[q].c, p).length); ls += Math.max(run(r.v, p).length, b); } for (const s of squares) sq += run(s.idx, p).length + run(s.fine, p).length;
+      let ls = 0, sq = 0; for (const r of ROOTS) { let b = 0; for (const q of r.leaves) b += Math.max(run(LS[q].f, p).length, run(LS[q].c, p).length); ls += Math.max(run(r.v, p).length, b); } for (const s of squares) sq += run(s.idx, p).length + run(s.fine, p).length + (s.far ? run(s.far.idx, p).length : 0);   // (the far places' own too: view writes them once they are on)
       const nb = run(base, p).length, I = new Uint32Array(nb + ls + Math.min(CAP, sq)), g = new THREE.BufferGeometry(); I.set(run(base, p));
       g.setAttribute('position', new THREE.BufferAttribute(P.subarray(v0 * 3, v1 * 3), 3)); ph(g, 'normal', new Int8Array(3)); ph(g, 'color', alpha ? new Uint16Array(4) : new Float32Array(3)); g.setDrawRange(0, 0);
       const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false;

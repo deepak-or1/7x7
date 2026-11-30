@@ -1328,12 +1328,12 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       // the region fade follows the camera, as in the flat map: a hand pan or zoom fades it out, the next flight brings it back
       const farOn = !userMoved || !!quiz, f0 = farA[0], tgt = farOn ? 1 : 0;
       if (region === 'all' || RM.matches) farA[0] = tgt; else if (Math.abs(tgt - farA[0]) < 0.01) farA[0] = tgt; else { farA[0] += (tgt - farA[0]) * (1 - Math.exp(-dt / 160)); anim = true; }
-      let mood = false; const pk = quiz ? (press >= 0 ? press : hover) : -1, okM = new Set(), noM = new Set(); if (quiz) for (const m of quiz.marks()) { if (m.dot && !m.name) continue; (m.ok ? okM : noM).add(m.i); }
+      let mood = false; const pk = quiz ? (press >= 0 ? press : hover) : -1, okM = new Set(), noM = new Set(), goM = new Set(); if (quiz) for (const m of quiz.marks()) { if (m.dot && !m.name) continue; (m.go ? goM : m.ok ? okM : noM).add(m.i); } // goM: a stamp's places still to go (js/stamps.js), in the selection's accent
       for (let i = 0; i < HOODS.length; i++) {
         const bb = BB[i], vis = bb[2] > viewBB[0] && bb[0] < viewBB[2] && bb[3] > viewBB[1] && bb[1] < viewBB[3];
         const far = region !== 'all' && HOODS[i].region !== region && i !== sel, af = o.alphaFor ? o.alphaFor(i) : 1, a = af * (far ? lerp(1, .32, farA[0]) : 1); if (af < 0.999) mood = true;
         subF[i] = vis ? subFactor(i) * (far ? 1 - farA[0] : 1) : 0; // a place faded with its region keeps its sections to itself
-        const f = (i === sel ? 1 : 0) | (i === hover && i !== sel && !quiz ? 2 : 0) | (pk === i && quiz.pick(i) ? 4 : 0) | (okM.has(i) ? 8 : 0) | (noM.has(i) ? 16 : 0);
+        const f = (i === sel || goM.has(i) ? 1 : 0) | (i === hover && i !== sel && !quiz ? 2 : 0) | (pk === i && quiz.pick(i) ? 4 : 0) | (okM.has(i) ? 8 : 0) | (noM.has(i) ? 16 : 0);
         if (paintAll || f !== flagNow[i] || Math.abs(a - alphaNow[i]) > 0.002) { flagNow[i] = f; alphaNow[i] = a; if (tiles) { paintTile(i); tileCol.needsUpdate = true; } needs = true; }
       }
       if (tiles) paintAll = false; pkMood = mood;   // (a filter or the veil on: the parks' ground keeps more of the places' colours, pkStep)
@@ -1617,15 +1617,16 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     }
     // The quiz's answer badges, as js/map.js draws them: a named mark is a pill on its place (just below a place too thin or small
     // to hold it), the check or the cross, then the name, white on the deep green or red, kept on screen and below the prompt
-    // (quiz.top()); a dot without a name (the end of a round) is a small round check or cross
-    function quizIcon(ok, x, y, r) { ctx.beginPath(); if (ok) { ctx.moveTo(x - r * .9, y + r * .05); ctx.lineTo(x - r * .25, y + r * .7); ctx.lineTo(x + r, y - r * .65); } else { ctx.moveTo(x - r * .7, y - r * .7); ctx.lineTo(x + r * .7, y + r * .7); ctx.moveTo(x + r * .7, y - r * .7); ctx.lineTo(x - r * .7, y + r * .7); } ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, r * .42); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); }
+    // (quiz.top()); a dot without a name (the end of a round) is a small round check or cross. go: a stamp's place to go, the accent and a ring
+    let goKey = '', goText = '#fff'; const goInk = () => { if (goKey !== P.paper) { goKey = P.paper; goText = cssColor('var(--accent-ink)') || '#fff'; } return goText; };
+    function quizIcon(ok, x, y, r, col = '#fff') { ctx.beginPath(); if (ok === 'go') ctx.arc(x, y, r * .62, 0, Math.PI * 2); else if (ok) { ctx.moveTo(x - r * .9, y + r * .05); ctx.lineTo(x - r * .25, y + r * .7); ctx.lineTo(x + r, y - r * .65); } else { ctx.moveTo(x - r * .7, y - r * .7); ctx.lineTo(x + r * .7, y + r * .7); ctx.moveTo(x + r * .7, y - r * .7); ctx.lineTo(x - r * .7, y + r * .7); } ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, r * .42); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); }
     function pill(x, y, w, h) { const r = h / 2; ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2); ctx.lineTo(x + r, y + h); ctx.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5); ctx.closePath(); }
     function quizBadges(I, t) {
       const top = Math.max(I.top, quiz.top ? quiz.top() : 0) + 6, bot = H - I.bottom - 4, fs = isPhone() ? 15 : 15.5, boxes = []; let anim = false;
       const ms = quiz.marks().slice().sort((a, b) => (b.ok ? 1 : 0) - (a.ok ? 1 : 0));
       ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; if (supportsLS) ctx.letterSpacing = '0px';
       for (const m of ms) {
-        const h = HOODS[m.i], colr = m.ok ? P.okInk : P.noInk, p = at(h.cx, h.cy, anchY(m.i)); if (p[2] <= 0) continue; let sx = p[0], sy = p[1];
+        const h = HOODS[m.i], colr = m.go ? P.accent : m.ok ? P.okInk : P.noInk, ink = m.go ? goInk() : '#fff', p = at(h.cx, h.cy, anchY(m.i)); if (p[2] <= 0) continue; let sx = p[0], sy = p[1];
         if (m.dot && !m.name) { if (sx < -10 || sx > W + 10 || sy < -10 || sy > H + 10) continue; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.fillStyle = colr; ctx.fill(); ctx.strokeStyle = P.labelHalo; ctx.lineWidth = 2; ctx.stroke(); quizIcon(m.ok, sx, sy, 4.6); continue; }
         const tw = measure(h.name, 700, fs), iw = fs * .95, bw = tw + iw + 30, bh = fs + 16, bb = bboxOn(m.i);
         if (bb[3] - bb[1] < bh * 2.2 || bb[2] - bb[0] < bw * .9) sy = bb[3] + bh / 2 + 6 + bh / 2 <= bot ? bb[3] + bh / 2 + 6 : bb[1] - bh / 2 - 6;
@@ -1637,8 +1638,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         ctx.save(); ctx.translate((b[0] + b[2]) / 2, (b[1] + b[3]) / 2); ctx.scale(s, s);
         pill(-bw / 2, -bh / 2, bw, bh); ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2; ctx.fillStyle = colr; ctx.fill(); ctx.shadowColor = 'transparent';
         ctx.strokeStyle = P.labelHalo; ctx.lineWidth = 2; ctx.stroke();
-        quizIcon(m.ok, -bw / 2 + 12 + iw / 2, 0, fs * .36);
-        ctx.font = `700 ${fs}px Figtree, system-ui, sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText(h.name, -bw / 2 + 18 + iw, 1);
+        quizIcon(m.go ? 'go' : m.ok, -bw / 2 + 12 + iw / 2, 0, fs * .36, ink);
+        ctx.font = `700 ${fs}px Figtree, system-ui, sans-serif`; ctx.fillStyle = ink; ctx.fillText(h.name, -bw / 2 + 18 + iw, 1);
         ctx.restore();
       }
       return anim;

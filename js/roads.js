@@ -1,12 +1,12 @@
 // Roads: a road's shape from OpenStreetMap, one road at a time (no road database ships with the app). find() gathers the lines of
 // one name around a point, from (1) OpenFreeMap's vector tiles (the street map's own source, read at zoom 14 from the seed's tile
-// outwards; fast), or, when the tiles fail for any reason but an abort, (2) Overpass (the public servers; often slow or busy);
-// near() the same. build() turns Overpass-like way elements (the tiles' lines are converted to them) into a shape: { name, lines:
+// outwards; fast), or, when the tiles fail for any reason but an abort, (2) Overpass (the public servers; often slow or busy).
+// build() turns Overpass-like way elements (the tiles' lines are converted to them) into a shape: { name, lines:
 // [[[lon, lat], ...], ...], len, box: [w, s, e, n] }. lines[0] is the measuring line, one continuous path from one end of the road
 // to the other: distances "along the road" (snap, at, the photo pins) are measured on it, and len is its length in metres. The
 // other lines are drawn but not measured (the second loop of a figure-eight, a spur). pack() is the compact copy kept in the shared
-// log (encoded polylines); unpack() reads one back and trusts nothing in it. Everything but find() and near() is pure and
-// synchronous; no dependencies.
+// log (encoded polylines); unpack() reads one back and trusts nothing in it. Everything but find() is pure and synchronous; no
+// dependencies.
 (function () {
   'use strict';
   const R = 6371008.8, RAD = Math.PI / 180, MI = 1609.344, FT = 3.28084;
@@ -14,7 +14,7 @@
   // half is 'pedestrian'); the rest never (footways, steps and the like, and anything not named here)
   const TIER1 = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street']);
   const TIER2 = new Set(['pedestrian', 'service', 'cycleway', 'construction', 'track']);
-  const MAXWAYS = 6000, MAXPTS = 200000, MAXLEN = 400000; // refused past these many ways or points; a road stops at 400 km
+  const MAXWAYS = 6000, MAXPTS = 200000, MAXLEN = 400000, MAXSEG = 10000; // refused past these many ways or points; a road stops at 400 km; a way with one segment over 10 km is dropped (real road segments are short)
   const JOIN = 15, PREFER = 60; // JOIN: ends this close are joined; PREFER: a car road this much further from the seed than the nearest way still wins
   const STEP = 8, SIDE = 30, PAR = 35, SHORT = 30, MEND = 45; // divided roads: one-way ways resampled every 8 m; a second carriageway within 30 m and 35 deg is dropped; leftovers under 30 m too; MEND: how far a torn end reaches for the kept line
   const TURN = 150, CAP = 200000, TOL = 2; // TURN: no turning back sharper than this at a junction; CAP: path search steps; TOL: simplify to 2 m
@@ -53,6 +53,7 @@
       const pts = [];
       for (const q of g) if (q && okLL(q.lon, q.lat)) { const l = pts[pts.length - 1]; if (!l || l[0] !== q.lon || l[1] !== q.lat) pts.push([q.lon, q.lat]); }
       if (pts.length < 2) continue;
+      let long = false; for (let k = 1; k < pts.length && !long; k++) long = hav(pts[k - 1], pts[k]) > MAXSEG; if (long) continue;
       const ow = typeof t.oneway === 'string' ? t.oneway : ''; let one = ow === 'yes' || ow === '1' || ow === 'true' || t.junction === 'roundabout';
       if (ow === '-1') { pts.reverse(); one = true; } // one-way against the drawing direction
       // maybe: the direction is not known (map tiles carry no one-way flag), so the way may be one carriageway of a divided road
@@ -120,7 +121,10 @@
     const use = new Map(); pieces.forEach(l => l.forEach(p => { const k = key(p); use.set(k, (use.get(k) || 0) + 1); }));
     const ends = new Map(), segs = new Map(), gk = (x, y, c) => Math.floor(x / c) + ',' + Math.floor(y / c), ms = pieces.map(l => l.map(M));
     pieces.forEach((l, i) => [0, l.length - 1].forEach(j => { const k = gk(ms[i][j][0], ms[i][j][1], JOIN); if (!ends.has(k)) ends.set(k, []); ends.get(k).push([i, ms[i][j]]); }));
-    ms.forEach((m, i) => { for (let s = 1; s < m.length; s++) { const k0 = gk(Math.min(m[s - 1][0], m[s][0]), Math.min(m[s - 1][1], m[s][1]), MEND), k1 = gk(Math.max(m[s - 1][0], m[s][0]), Math.max(m[s - 1][1], m[s][1]), MEND); const [x0, y0] = k0.split(',').map(Number), [x1, y1] = k1.split(',').map(Number); for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = x + ',' + y; if (!segs.has(k)) segs.set(k, []); segs.get(k).push([i, s]); } } });
+    // each segment goes in the cells along it (a sample every MEND m, with its eight neighbours: a point within MEND m of the segment is
+    // within 1.5 MEND of a sample, so the 3 x 3 cells round it reach one), so the work grows with the length and never with a box
+    // round a segment; parse() has already dropped any way with a segment over MAXSEG
+    ms.forEach((m, i) => { for (let s = 1; s < m.length; s++) { const a = m[s - 1], b = m[s], n = Math.max(1, Math.ceil(Math.min(MAXSEG, Math.hypot(b[0] - a[0], b[1] - a[1])) / MEND)), seen = new Set(); for (let q = 0; q <= n; q++) { const x = a[0] + (b[0] - a[0]) * q / n, y = a[1] + (b[1] - a[1]) * q / n; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const k = gk(x + dx * MEND, y + dy * MEND, MEND); if (seen.has(k)) continue; seen.add(k); if (!segs.has(k)) segs.set(k, []); segs.get(k).push([i, s]); } } } });
     const ins = pieces.map(() => []), add = pieces.map(() => [null, null]);
     pieces.forEach((l, i) => [0, l.length - 1].forEach((j, side) => {
       const p = l[j], P = ms[i][j], k = key(p);
@@ -294,7 +298,6 @@
       const n = clean(name); if (!n.trim() || Array.from(n).length > NAME) return null;
       return `[out:json][timeout:25];way(around:40000,${deg6(lat)},${deg6(lon)})["highway"]["name"="${n.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"];out tags geom;`;
     },
-    near: (lon, lat) => okLL(lon, lat) ? `[out:json][timeout:25];way(around:30,${deg6(lat)},${deg6(lon)})["highway"]["name"];out tags center;` : null,
   };
   const fail = (code, msg) => Object.assign(new Error(msg || 'road ' + code), { code });
   const sleep = (ms, signal) => new Promise(res => setTimeout(res, ms, signal)); // the pause between rounds; stops via guard()
@@ -365,7 +368,7 @@
   // ---------- map tiles: OpenFreeMap vector tiles (the OpenMapTiles schema, the street map's own source), asked first ----------
   const TJ = 'https://tiles.openfreemap.org/planet', TJBASE = 'https://tiles.openfreemap.org/', Z = 14, NT = 2 ** Z;
   const TJWAIT = 8000, TJBODY = 65536, TJAGE = 1800000, TWAIT = 10000, TBODY = 4 * 1048576, POOL = 6, MAXT = 120; // TileJSON: 8 s, 64 KB, kept 30 min; a tile: 10 s, 4 MB; 6 at a time, 120 a road
-  const FEATS = 20000, LPTS = 20000, STR = 512, NEARBY = 30; // per tile: features read, points a line, bytes a string; near(): 30 m
+  const FEATS = 20000, LPTS = 20000, STR = 512; // per tile: features read, points a line, bytes a string
   const tpls = new WeakMap(); // fetch -> { tpl, at }: the tile URL template (versioned; the version changes weekly)
   const NOLINES = { ext: 4096, f: [] };
   // where a point is in tiles at zoom 14 (fractional: the whole part is the tile), and back
@@ -555,27 +558,6 @@
       return r.shape;
     } finally { S.close(); }
   }
-  // the named roads within 30 m from tiles: the point's tile, and the tiles beside it when the point is within 30 m of their edge
-  async function nearTiles(lon, lat, o) {
-    const S = open(o);
-    try {
-      const [gx, gy] = world(lon, lat), X = Math.floor(gx), Y = Math.floor(gy), fx = gx - X, fy = gy - Y, r = NEARBY / (2 * Math.PI * R * Math.cos(lat * RAD) / NT); // r: 30 m in tiles
-      const xs = [X].concat(fx < r ? [X - 1] : [], fx > 1 - r ? [X + 1] : []), ys = [Y].concat(fy < r ? [Y - 1] : [], fy > 1 - r ? [Y + 1] : []), queue = [];
-      for (const x of xs) for (const y of ys) if (x >= 0 && y >= 0 && x < NT && y < NT) queue.push([x, y]);
-      const M = frame(lat), P = M([lon, lat]), best = new Map();
-      S.tpl = await template(S, false);
-      await pool(S, queue, async ([x, y]) => {
-        const b = await tile(S, x, y), d = b ? decode(b, () => 1) : NOLINES, E = d.ext;
-        for (const f of d.f) {
-          const name = clean(f.name).trim(); if (!name || Array.from(name).length > NAME) continue;
-          let dd = Infinity; for (const l of f.lines) { const m = l.map(q => M(toLL(x + q[0] / E, y + q[1] / E))); for (let k = 1; k < m.length; k++) dd = Math.min(dd, foot(P, m[k - 1], m[k])[1]); }
-          dd = Math.sqrt(dd); const was = best.get(name); if (dd <= NEARBY && (!was || dd < was.d)) best.set(name, { name, kind: f.hw, d: dd });
-        }
-      });
-      return [...best.values()];
-    } finally { S.close(); }
-  }
-
   // Tiles first; when they fail for any reason but an abort (unreachable, an unusable TileJSON, no line of that name, no shape),
   // Overpass. opts: { signal, fetch, wait, onTry, source: 'tiles' | 'overpass' to use only one }. onTry(1) is the tile attempt and
   // the Overpass attempts count on from there, so n > 1 always means it is taking longer than usual.
@@ -595,24 +577,7 @@
       return r.shape;
     });
   }
-  // the named roads at a point: [{ name, kind (its highway class), d (metres) }], distinct names, nearest first, at most 8; only
-  // classes a road can be built from. From tiles d is to the line itself and only lines within 30 m count; from Overpass (the
-  // ways within 30 m) d is to the way's centre. An empty answer from tiles is an answer: no named road there.
-  async function near(lon, lat, opts) {
-    const ql = query.near(lon, lat), o = opts || {}; if (!ql) throw fail('bad');
-    const list = await either(o, () => nearTiles(lon, lat, o), async from => {
-      const j = await ask(ql, o, from), best = new Map();
-      for (const e of j.elements) {
-        if (!e || typeof e !== 'object' || e.type !== 'way' || !e.tags || typeof e.tags !== 'object' || !e.center || !okLL(e.center.lon, e.center.lat)) continue;
-        const name = clean(e.tags.name).trim(); if (!name || Array.from(name).length > NAME || !tier(e.tags.highway)) continue;
-        const d = hav([lon, lat], [e.center.lon, e.center.lat]), b = best.get(name); if (!b || d < b.d) best.set(name, { name, kind: e.tags.highway, d });
-      }
-      return [...best.values()];
-    });
-    return list.sort((a, b) => a.d - b.d || (a.name < b.name ? -1 : 1)).slice(0, 8).map(x => ({ name: x.name, kind: x.kind, d: Math.round(x.d) }));
-  }
-
-  const Roads = { build, pack, unpack, measure, snap, at, ends, miles, query, find, near };
+  const Roads = { build, pack, unpack, measure, snap, at, ends, miles, query, find };
   if (typeof window !== 'undefined') window.Roads = Roads;
   if (typeof module !== 'undefined' && module.exports) module.exports = Roads;
 })();

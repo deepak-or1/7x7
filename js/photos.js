@@ -386,8 +386,9 @@ window.Photos = (() => {
         + (write ? `<button type="button" class="hero-chip hero-add" data-ph-add ${addTxt ? 'disabled' : ''} aria-label="${esc(full ? `${cap} of ${cap} photos, the limit` : busy ? 'Adding photos' : 'Add photos of ' + own.label)}">${addTxt || '+ Photo'}</button>` : '');
     } else if (mode === 'empty') html = `<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
       + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? 'Adding…' : 'Add the first photo'}</button>` : '');
-    el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : '');
-    el.innerHTML = html;
+    const mk = [...el.classList].filter(c => /^m-/.test(c)); // a screen's entrance still playing on the hero (js/motion.js) carries on through this redraw
+    el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : ''); if (mk.length) el.classList.add(...mk);
+    el.innerHTML = html; if (mode === 'photos') fadeIn(el);
     if (write) el.querySelectorAll('[data-ph-add]').forEach(b => b.addEventListener('click', () => pick(own.owner, own.label)));
     const track = el.querySelector('.hero-track');
     if (track) {
@@ -409,6 +410,17 @@ window.Photos = (() => {
     const f = focus === 'add' ? el.querySelector('[data-ph-add]:not([disabled])') : focus ? [...el.querySelectorAll('.hero-slide')].find(b => b.dataset.o + '/' + b.dataset.id === focus) : null;
     if (f) f.focus({ preventScroll: true });
   }
+  // a photo not shown yet this visit is held clear (css/app.css, Motion M12) until it has loaded, then fades in; a redraw of one
+  // already seen shows it at once
+  const faded = new Set();
+  function fadeIn(el) {
+    if (!window.Motion || still()) return;
+    el.querySelectorAll('.hero-slide img[src]').forEach(img => {
+      const k = img.dataset.k; if (img.complete || faded.has(k)) return; img.classList.add('m-ph');
+      let t = 0; const done = ok => { clearTimeout(t); img.removeEventListener('load', on); img.removeEventListener('error', off); if (!img.classList.contains('m-ph')) return; img.classList.remove('m-ph'); faded.add(k); if (ok) Motion.swap(img, '--t-dialog'); };
+      const on = () => done(true), off = () => done(false); img.addEventListener('load', on); img.addEventListener('error', off); t = setTimeout(off, 3000); // (a lazy slide that has not loaded by then simply shows when it does)
+    });
+  }
   // The slide in view gets its full photo, then the next one of the same source does: a section's or place's roll-up
   // sources stay thumbs until one of their own slides is in view.
   function need(list, i) { const p = list[i], nx = list[i + 1]; if (p) want(p.owner, p.id, nx && nx.owner === p.owner ? () => want(nx.owner, nx.id) : null); }
@@ -418,7 +430,7 @@ window.Photos = (() => {
     if (!img) return; const k = p.owner + '/' + p.id;
     if (img.dataset.k !== k || !img.dataset.q) { img.dataset.k = k; img.dataset.q = p.q; if (p.d) img.src = p.d; else img.removeAttribute('src'); return; }
     if (img.dataset.q !== 't' || p.q !== 'f' || img._up === k) return; // _up: the photo whose full copy is on its way into this <img>
-    img._up = k; const n = img.cloneNode(); n.removeAttribute('loading'); n.dataset.q = 'f';
+    img._up = k; const n = img.cloneNode(); n.removeAttribute('loading'); n.classList.remove('m-ph'); n.dataset.q = 'f';
     new Promise((res, rej) => { n.onload = res; n.onerror = rej; n.src = p.d; }).then(() => n.decode ? n.decode().catch(() => {}) : null)
       .then(() => { n.onload = n.onerror = null; if (img.isConnected && img.dataset.k === k) { n.alt = img.alt; img.replaceWith(n); } else if (img._up === k) img._up = 0; }, () => {}); // a full copy that is not an image: the thumb stays
   }
@@ -455,7 +467,7 @@ window.Photos = (() => {
       <div class="lb-dlg" hidden><div class="lb-card" role="alertdialog" aria-modal="true" aria-labelledby="lb-dlg-t" aria-describedby="lb-dlg-d"><h2 id="lb-dlg-t">Delete this photo?</h2><p id="lb-dlg-d">It goes for everyone who has the link.</p><div class="lb-acts"><button type="button" class="lb-no">Keep</button><button type="button" class="lb-yes">Delete</button></div></div></div>`;
     (document.getElementById('app') || document.body).appendChild(el);
     lb = { el, srcs, i, rail: el.querySelector('.lb-rail'), stage: el.querySelector('.lb-stage'), z: { s: 1, x: 0, y: 0 } };
-    el.querySelector('.lb-x').addEventListener('click', () => close());
+    el.querySelector('.lb-x').addEventListener('click', () => fadeClose());
     el.querySelector('.lb-prev').addEventListener('click', () => step(-1));
     el.querySelector('.lb-next').addEventListener('click', () => step(1));
     el.querySelector('.lb-del').addEventListener('click', () => confirmDel(true));
@@ -751,8 +763,9 @@ window.Photos = (() => {
   function onKey(e) {
     if (!lb) return;
     e.stopPropagation(); // the app's own keys (Escape goes up a level, +/- zoom) wait until the lightbox is closed
+    if (lb.closing) { e.preventDefault(); return; } // fading out: nothing more
     const dlg = !lb.el.querySelector('.lb-dlg').hidden;
-    if (e.key === 'Escape') { e.preventDefault(); if (lb.ed) edClose(); else if (dlg) confirmDel(false); else close(); }
+    if (e.key === 'Escape') { e.preventDefault(); if (lb.ed) edClose(); else if (dlg) confirmDel(false); else fadeClose(); }
     else if (e.key === 'ArrowLeft' && !lb.ed && !dlg) { e.preventDefault(); step(-1); }
     else if (e.key === 'ArrowRight' && !lb.ed && !dlg) { e.preventDefault(); step(1); }
     else if (e.key === 'Tab') { // keep focus inside the dialog (and inside the editor or the confirmation while one is up)
@@ -760,6 +773,12 @@ window.Photos = (() => {
       const f = [...scope.querySelectorAll('button')].filter(b => !b.disabled && b.offsetParent !== null && (scope !== lb.el || !b.closest('.lb-dlg, .lb-ed'))); if (!f.length) return;
       const i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1 || i < 0) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
     }
+  }
+  // the X and Escape: the lightbox fades out (css/app.css, Motion M7), then closes. close() itself, and every other way out (a tap beside
+  // the photo, a swipe down, the last photo deleted), stays as it was; opening again meanwhile closes it at once (open's close(true))
+  function fadeClose() {
+    if (!lb || lb.closing) return; if (!window.Motion || still()) { close(); return; }
+    const me = lb; me.closing = true; me.el.classList.add('m-out'); setTimeout(() => { if (lb === me) close(); }, Motion.ms('--t-fast', 160));
   }
   function close(quiet) {
     if (!lb) return; const { el, srcs, o, id } = lb; lb = null;
@@ -787,6 +806,9 @@ window.Photos = (() => {
     // with the copy in memory to show (its thumb, else its full photo; '' while neither is in) and how many photos there are; null when
     // none is known. Reads the cache only: no entry is made, nothing is fetched (list() does that).
     first(owners) { let top = null, n = 0; for (const o of new Set(owners)) { const l = ordered(o); if (!top && l.length) top = { d: l[0].t || (l[0].q === 'f' ? l[0].d : '') }; n += l.length; } return top && Object.assign(top, { n }); },
+    // the timeline's sharp tiles (js/lookback.js): one full photo by the viewer's own path (fullOf: the local copy, else the server, then kept on
+    // the device), not held in memory after it unless a hero or the lightbox on the page shows that owner
+    sharp(owner, id) { const e = entry(owner), had = !!e.full[id]; return fullOf(owner, id).then(f => { if (!had && !heroes(owner).length && !(lb && lb.srcs.some(s => s.owner === owner))) delete e.full[id]; return f; }); },
     takenOf, // tests: the capture date of a File or Blob, 'YYYY-MM-DD' or undefined
     whereOf, // tests: where a File or Blob was taken, [lon, lat] from its EXIF GPS position, or undefined
     lightbox: () => lb && { i: lb.i, owner: lb.o, id: lb.id, zoom: Object.assign({}, lb.z), editing: !!lb.ed, confirming: !lb.el.querySelector('.lb-dlg').hidden }, // tests

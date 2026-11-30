@@ -18,26 +18,31 @@
       const pin = root.classList.contains('searching') && topEl ? topEl.getBoundingClientRect().bottom + 8 : 0;
       const top = Math.max(10, i.t + 6, pin), full = H - top;
       const peek = Math.min(full, (grip.offsetHeight || 18) + (head.offsetHeight || 54) + 2 + i.b), half = clamp(Math.round(H * 0.46), peek + 60, full - 40);
-      return { peek, half, full, H };
+      const tall = clamp(Math.round(H * 0.6), half, full - 40); // a taller half, asked for by a view (the pick card): the map still shows above it
+      return { peek, half, tall, full, H };
     }
     function apply(v, animate) {
       vis = v; const y = fullPx - v;
       el.classList.toggle('lifting', !animate);
       root.style.setProperty('--sheet-y', y.toFixed(1) + 'px'); root.style.setProperty('--sheet-vis', v.toFixed(1) + 'px');
     }
+    // how long a settle takes (--sheet-t, css/app.css: the sheet, the toast, the "+" and the form's Save bar ride on it): by the distance
+    // travelled, a little quicker after a flick. Unset it is the old .42s
+    const settleMs = (px, flick) => Math.round(clamp(220 + .45 * px, 260, 460) * (flick ? .8 : 1));
     function set(d, o = {}) {
       if (!isPhone()) { detent = d; el.classList.add('full'); root.classList.remove('sheet-full'); root.style.setProperty('--sheet-vis', '0px'); root.style.setProperty('--sheet-y', '0px'); el.style.height = ''; if (opt.onChange) opt.onChange(detent, 0, o); return; }
       const h = heights(); fullPx = h.full; el.style.height = fullPx + 'px';
+      if (!o.instant) root.style.setProperty('--sheet-t', settleMs(Math.abs(h[d] - vis), o.flick) + 'ms');
       detent = d; apply(h[d], !o.instant);
       el.classList.toggle('full', d === 'full'); root.classList.toggle('sheet-full', d === 'full');
       if (d !== 'full') panel.scrollTop = 0;
       if (opt.onChange) opt.onChange(detent, h[d], o);
     }
     function settle(y, v) { // y: current visible px, v: px/ms upward positive
-      const h = heights(), order = ['peek', 'half', 'full'], proj = y + v * 180;
+      const h = heights(), order = detent === 'tall' ? ['peek', 'tall', 'full'] : ['peek', 'half', 'full'], proj = y + v * 180; // from the tall height (the pick card) its middle stop is tall, not the lower half
       let best = order[0], bd = 1e9; for (const d of order) { const dd = Math.abs(h[d] - proj); if (dd < bd) { bd = dd; best = d; } }
       if (Math.abs(v) > 0.9) { const cur = order.indexOf(detent); best = order[clamp(cur + (v > 0 ? 1 : -1), 0, 2)]; }
-      set(best);
+      set(best, { flick: Math.abs(v) > 0.9 });
     }
     // handle + header: pointer events
     function startDrag(y) { dragging = { y0: y, y: y, v0: vis, t: performance.now(), v: 0, moved: 0, from: detent }; }
@@ -46,11 +51,12 @@
     // more map never closes anything
     function endDrag(tap) {
       if (!dragging) return; const d = dragging; dragging = null;
-      if (d.moved < 6) { if (tap !== false) set(detent === 'peek' ? 'half' : detent === 'half' ? 'full' : 'half'); else set(detent); return; }
+      if (d.moved < 6) { if (tap !== false) set(detent === 'peek' ? 'half' : detent === 'half' || detent === 'tall' ? 'full' : 'half'); else set(detent); return; }
       const v = performance.now() - d.t > 80 ? 0 : d.v, down = d.v0 - vis;
       if (down > 0 && opt.canDismiss && opt.canDismiss()) {
         const far = down > 80 || (v < -0.6 && down > 24);
-        if (d.from === 'full') set(far ? 'half' : 'full'); else if (far && d.from === 'half') opt.onDismiss(); else set(d.from); // from the peek: nothing to close, it springs back
+        const fo = { flick: Math.abs(v) > 0.9 };
+        if (d.from === 'full') set(far ? 'half' : 'full', fo); else if (far && (d.from === 'half' || d.from === 'tall')) opt.onDismiss(); else set(d.from, fo); // from the peek: nothing to close, it springs back
         return;
       }
       settle(vis, v);

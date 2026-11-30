@@ -11,9 +11,11 @@
     park: 'park', garden: 'park', nature_reserve: 'park', playground: 'park', dog_park: 'park', wood: 'park', peak: 'park', trailhead: 'park',
     books: 'shop', clothes: 'shop', gift: 'shop', mall: 'shop', department_store: 'shop', boutique: 'shop', second_hand: 'shop', music: 'shop', florist: 'shop', hardware: 'shop', convenience: 'shop',
   };
-  // a street, kept as a road (js/roads.js) rather than a place: highway features that are lines, not points on one
-  const NOT_ROAD = new Set(['bus_stop', 'crossing', 'traffic_signals', 'street_lamp', 'elevator', 'rest_area', 'services', 'stop', 'give_way', 'turning_circle', 'turning_loop', 'mini_roundabout', 'motorway_junction', 'milestone', 'speed_camera', 'emergency_access_point', 'passing_place', 'platform', 'trailhead']);
-  const isRoad = (key, value) => key === 'highway' && typeof value === 'string' && !NOT_ROAD.has(value);
+  // a street, kept as a road (js/roads.js) rather than a place: only the highway kinds js/roads.js can build a road from. Footpaths,
+  // steps, trails and the points on a street (a bus stop, a crossing) stay ordinary place rows, so they can still be logged as spots
+  const CAR = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street'];
+  const ROAD_KINDS = new Set(CAR.concat(CAR.map(k => k + '_link'), ['pedestrian', 'service', 'track', 'cycleway']));
+  const isRoad = (key, value) => key === 'highway' && typeof value === 'string' && ROAD_KINDS.has(value);
   // the map data has one result per stretch of a street: results of one name within 3 km of each other are one row (the first)
   const metres = (a, b) => Math.hypot((a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180) * 111320, (a.lat - b.lat) * 110540);
   const oneRoad = list => list.filter((r, i) => !r.road || !list.slice(0, i).some(o => o.road && o.name.trim().toLowerCase() === r.name.trim().toLowerCase() && metres(o, r) <= 3000));
@@ -63,5 +65,45 @@
       return Object.assign({ name, where, lon, lat, kind, osm: (p.osm_value || '').replace(/_/g, ' ') }, isRoad(p.osm_key, p.osm_value) ? { road: true } : null);
     }).filter(Boolean));
   }
-  window.Places = { search, oneRoad }; // oneRoad: app.js applies it again to whatever a search gave (a stand-in in tests)
+  // what is at a position (js/fromphotos.js names an outing by it): the named places near it, nearest first, never a street or a bare
+  // address. Only the position goes out, rounded to 4 decimals (about 11 m). Photon's reverse lookup; after two failures in a row
+  // (an error, a malformed reply, or one over 200 KB, which is not read), Nominatim's (one place) for the rest of the session, starting
+  // with that call. No retry: it throws on failure, and the caller gives up quietly
+  const NOT_A_PLACE = /^(highway|place|boundary|railway|landuse|waterway|route|power)$/, CAP = 204800;
+  async function json(res) { // the reply, read no further than CAP bytes
+    if (!res.ok) throw new Error('lookup failed ' + res.status);
+    if (+res.headers.get('content-length') > CAP) throw new Error('reply too large');
+    if (!res.body || !res.body.getReader) { const t = await res.text(); if (t.length > CAP) throw new Error('reply too large'); return JSON.parse(t); }
+    const rd = res.body.getReader(), parts = []; let n = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.byteLength; if (n > CAP) { rd.cancel().catch(() => {}); throw new Error('reply too large'); } parts.push(value); }
+    const all = new Uint8Array(n); let k = 0; for (const b of parts) { all.set(b, k); k += b.byteLength; }
+    return JSON.parse(new TextDecoder().decode(all));
+  }
+  async function reverse(lon, lat) {
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined;
+    const str = s => typeof s === 'string' ? s.slice(0, 120) : '', LON = lon.toFixed(4), LAT = lat.toFixed(4);
+    if (!reverse.photonDown) {
+      try {
+        const u = new URL('https://photon.komoot.io/reverse');
+        u.searchParams.set('lon', LON); u.searchParams.set('lat', LAT); u.searchParams.set('limit', '8'); u.searchParams.set('lang', 'en'); u.searchParams.set('radius', '0.15');
+        const data = await json(await fetch(u, { signal }));
+        if (!data || !Array.isArray(data.features)) throw new Error('lookup reply malformed');
+        const out = data.features.map(f => {
+          const p = (f && f.properties) || {}, c = f && f.geometry && f.geometry.coordinates; if (!str(p.name) || NOT_A_PLACE.test(p.osm_key || '') || !Array.isArray(c)) return null;
+          const osm = p.osm_value || p.osm_key, kind = KIND_BY_OSM[osm] || (p.osm_key === 'shop' ? 'shop' : p.osm_key === 'leisure' ? 'park' : p.osm_key === 'tourism' ? 'view' : null);
+          const where = [p.housenumber && p.street ? p.housenumber + ' ' + p.street : p.street, p.district || p.locality, p.city].map(str).filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
+          return { name: str(p.name), where, lon: +c[0], lat: +c[1], kind, osm: str(p.osm_value).replace(/_/g, ' ') };
+        }).filter(Boolean);
+        reverse.fails = 0; return out;
+      } catch (e) { if ((reverse.fails = (reverse.fails || 0) + 1) < 2) throw e; reverse.photonDown = true; } // the second in a row: Nominatim, now
+    }
+    const u = new URL('https://nominatim.openstreetmap.org/reverse');
+    u.searchParams.set('lon', LON); u.searchParams.set('lat', LAT); u.searchParams.set('format', 'jsonv2'); u.searchParams.set('zoom', '18'); u.searchParams.set('addressdetails', '1');
+    const r = await json(await fetch(u, { signal, headers: { Accept: 'application/json' } })), a = (r && r.address) || {};
+    if (!r || r.error || !str(r.name) || NOT_A_PLACE.test(r.category || '')) return [];
+    const where = [[a.house_number, a.road].filter(Boolean).join(' '), a.neighbourhood || a.suburb, a.city || a.town || a.village].map(str).filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(' · ');
+    const kind = KIND_BY_OSM[r.type] || (r.category === 'shop' ? 'shop' : r.category === 'leisure' ? 'park' : r.category === 'tourism' ? 'view' : null);
+    return [{ name: str(r.name), where, lon: +r.lon, lat: +r.lat, kind, osm: str(r.type).replace(/_/g, ' ') }];
+  }
+  window.Places = { search, reverse, oneRoad }; // oneRoad: app.js applies it again to whatever a search gave (a stand-in in tests)
 })();

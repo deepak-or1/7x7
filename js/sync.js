@@ -104,7 +104,8 @@ window.Sync = (() => {
     return {
       key,
       all: () => req(at()).then(r => r.json()).then(d => (d && typeof d === 'object' ? d : {})),
-      put: (id, rec) => put(at(id), rec),
+      put: (id, rec) => put(at(id), rec), // the whole record: a new road's first save
+      patch: (id, fields) => req(at(id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fields) }).then(() => {}), // only these fields (a null removes one), so a pin another phone just wrote stays
       del: id => del(at(id)),
       pin: (id, photoId, m) => m === null ? del(at(id, 'pins', photoId)) : put(at(id, 'pins', photoId), m), // null removes that pin
       watch,

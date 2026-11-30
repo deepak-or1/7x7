@@ -18,7 +18,8 @@
       const pin = root.classList.contains('searching') && topEl ? topEl.getBoundingClientRect().bottom + 8 : 0;
       const top = Math.max(10, i.t + 6, pin), full = H - top;
       const peek = Math.min(full, (grip.offsetHeight || 18) + (head.offsetHeight || 54) + 2 + i.b), half = clamp(Math.round(H * 0.46), peek + 60, full - 40);
-      return { peek, half, full, H };
+      const tall = clamp(Math.round(H * 0.6), half, full - 40); // a taller half, asked for by a view (the pick card): the map still shows above it
+      return { peek, half, tall, full, H };
     }
     function apply(v, animate) {
       vis = v; const y = fullPx - v;
@@ -38,7 +39,7 @@
       if (opt.onChange) opt.onChange(detent, h[d], o);
     }
     function settle(y, v) { // y: current visible px, v: px/ms upward positive
-      const h = heights(), order = ['peek', 'half', 'full'], proj = y + v * 180;
+      const h = heights(), order = detent === 'tall' ? ['peek', 'tall', 'full'] : ['peek', 'half', 'full'], proj = y + v * 180; // from the tall height (the pick card) its middle stop is tall, not the lower half
       let best = order[0], bd = 1e9; for (const d of order) { const dd = Math.abs(h[d] - proj); if (dd < bd) { bd = dd; best = d; } }
       if (Math.abs(v) > 0.9) { const cur = order.indexOf(detent); best = order[clamp(cur + (v > 0 ? 1 : -1), 0, 2)]; }
       set(best, { flick: Math.abs(v) > 0.9 });
@@ -50,12 +51,12 @@
     // more map never closes anything
     function endDrag(tap) {
       if (!dragging) return; const d = dragging; dragging = null;
-      if (d.moved < 6) { if (tap !== false) set(detent === 'peek' ? 'half' : detent === 'half' ? 'full' : 'half'); else set(detent); return; }
+      if (d.moved < 6) { if (tap !== false) set(detent === 'peek' ? 'half' : detent === 'half' || detent === 'tall' ? 'full' : 'half'); else set(detent); return; }
       const v = performance.now() - d.t > 80 ? 0 : d.v, down = d.v0 - vis;
       if (down > 0 && opt.canDismiss && opt.canDismiss()) {
         const far = down > 80 || (v < -0.6 && down > 24);
         const fo = { flick: Math.abs(v) > 0.9 };
-        if (d.from === 'full') set(far ? 'half' : 'full', fo); else if (far && d.from === 'half') opt.onDismiss(); else set(d.from, fo); // from the peek: nothing to close, it springs back
+        if (d.from === 'full') set(far ? 'half' : 'full', fo); else if (far && (d.from === 'half' || d.from === 'tall')) opt.onDismiss(); else set(d.from, fo); // from the peek: nothing to close, it springs back
         return;
       }
       settle(vis, v);

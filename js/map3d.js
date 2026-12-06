@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-29 coast11';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-05 sky';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -168,7 +168,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-29 coast11';   // the build
     const lblA = new Map(), lblLast = new Map(), lmA = LANDS.map(() => 0), measureCache = new Map(), hoodCache = new Map();
     const P = {}; let LK = null, dark = false;                             // the tokens, and the look made from them
     const stat = { t0: now(), firstFrame: 0, build: { relief: now() - tRelief }, blocks: '', frames: 0, lastMs: 0, amb: 0, shadowDraws: 0, shadowAt: 0, busyAt: 0 };
-    let ambUntil = 0, ambT = 0, ambLast = 0, ambTimer = 0, ambTick = false, olAnim = true, sunAt = 0, sunKey = '', fogLens = false; // ambient motion: until when it runs, its own seconds, the timer of its next frame
+    let ambUntil = 0, ambT = 0, ambLast = 0, ambTimer = 0, ambTick = false, olAnim = true, sunAt = 0, sunKey = '', fogLens = false, skyS = null, skyKey = '', skyDirty = false, skyTm = 0; // ambient motion: until when it runs, its own seconds, the timer of its next frame
     const poke = () => { ambUntil = now() + AMB_MS; };                    // a touch (or a move the app asked for): the ambient motion runs on from here
     const ambOn = () => AMBIENT && ready && Q.life && !RM.matches && !document.hidden && now() < ambUntil; // the governor's first step gives it up
     const insets = () => o.insets ? o.insets() : { top: 0, right: 0, bottom: 0, left: 0 };
@@ -191,17 +191,125 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-11-29 coast11';   // the build
       LK = Object.assign({}, L, { pal, water: P.water, deep: dark ? mixHex(P.water, '#000000', .38) : mixHex(P.water, P.coast, R ? R.deep : .43), shallow: dark ? mixHex(P.water, P.coast, .25) : mixHex(P.water, '#ffffff', .31), rim: dark ? P.coast : null,
         landHex: mixHex(P.landOther, P.land, dark ? 1.7 : .25), land: null, liftC: lin(L.lift), sideC: lin(L.side), accent: lin(P.accent), ink: lin(P.ink), okInk: lin(P.okInk), noInk: lin(P.noInk) });
       LK.land = lin(LK.landHex); LK.haze = L.bg;
+      // the Sky appearance (js/app.js, js/sky.js): the real sun and weather at the map's area, laid over the look below (skyLook); null in Light, Dark
+      // and System, where nothing here changes (its weather is asked for in applyLook)
+      const S = skyS = o.sky ? o.sky(area.id) : null; skyKey = ''; skyArm();
       // the light theme follows the day, gently (js/map3d/air.js sun): the light swings from the east to the west, low and warm at
-      // both ends; the hemisphere fills in what a low sun takes from the tops, so the places' colours read the same all day
+      // both ends; the hemisphere fills in what a low sun takes from the tops, so the places' colours read the same all day. In Sky, between
+      // the real sunrise and sunset of the place (?m3d-hour has no say there: ?sky-at is its clock)
       if (!dark && AIR) {
-        const d = new Date(), m = /[?&]m3d-hour=([\d.]+)/.exec(location.search), s = AIR.sun(m ? +m[1] : d.getHours() + d.getMinutes() / 60, Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5));
+        const d = new Date(), m = /[?&]m3d-hour=([\d.]+)/.exec(location.search), s = S && S.rise ? AIR.sun((S.at - S.rise) / 36e5, 0, [0, (S.set - S.rise) / 36e5]) : AIR.sun(m ? +m[1] : d.getHours() + d.getMinutes() / 60, Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5));
         const ki = L.key.i * (1 + 0.25 * s.low), top0 = L.key.i * Math.sin(L.key.el * Math.PI / 180);
         LK.key = { c: mixHex(L.key.c, '#ffc98a', s.warm * 0.8), i: ki, az: s.az, el: s.el };
         LK.hemi = { sky: mixHex(L.hemi.sky, '#f7ead6', s.warm * 0.7), ground: L.hemi.ground, i: L.hemi.i + 0.9 * Math.max(0, top0 - ki * Math.sin(s.el * Math.PI / 180)) };
         LK.haze = mixHex(L.bg, '#f3dcc0', s.warm * 0.55); LK.zenith = mixHex(L.zenith, '#b9bfd2', s.warm * 0.6); LK.glowK = L.glowK + s.warm * 0.5;
         sunKey = Math.round(s.az / 3) + '|' + Math.round(s.el / 2) + '|' + Math.round(s.warm * 20);
       }
+      if (S) skyLook(S);
     }
+    // ---- the Sky appearance: the real sky (js/sky.js state S) laid over the look just made (LK). Numbers and colours only: no new light, pass or
+    // texture. By day, golden hour from 8 degrees of sun down to the horizon: the light and the sky warm, a band low over the sun, while a strong
+    // cool fill keeps the places' own colours. By night (the page dark once the sun is a degree under): dusk, or dawn in the morning, cooler and
+    // lighter with pink-gold low in the east and dimmer windows, blending into the full night look by 8 degrees under. The band and the warm light
+    // sit where the sun really is. Over both: cloud, then rain, then fog, each by how much of it there is. SKY_GOLD..: the targets
+    const SKY_GOLD = { key: '#ffb06c', hemiSky: '#cddbf0', hemiGround: '#c2ae98', hemiI: 1.5, haze: '#f6d0b2', zenith: '#76a4de', skyGlow: '#ff9a5c', glowK: 0.6, span: 0.55, band: '#ffb67a', bandK: 0.75 },
+      SKY_MORN = { key: '#ffcb9c', hemiSky: '#d4e0f2', hemiGround: '#c4b4a4', hemiI: 1.5, haze: '#f2ddd2', zenith: '#82aee2', skyGlow: '#ffb08c', glowK: 0.4, span: 0.6, band: '#ffc6a4', bandK: 0.55 },
+      SKY_DUSK = { haze: '#2c3a6a', zenith: '#0a1a48', band: '#f47a45', bandK: 1.1, span: 0.35, skyGlow: '#4b4a66', glowK: 0.05, key: '#f2aab0', keyI: 0.5, hemiSky: '#8094cc', hemiGround: '#3b3c50', hemiK: 1.3, landK: 1.25, water: '#34558c', deep: 0.1, wash: '#9db6da', fogC: '#7f8fb5', pale: '#b3bfd6', win: 0 },
+      SKY_DAWN = { haze: '#7079a6', zenith: '#284a88', band: '#ffb08a', bandK: 1.5, span: 0.45, skyGlow: '#4b4a66', glowK: 0.05, key: '#ffcfb4', keyI: 0.85, hemiSky: '#a9b6dc', hemiGround: '#4a4858', hemiK: 1.75, landK: 1.6, water: '#4a6ea6', deep: 0.04, wash: '#b9cbe6', fogC: '#9aa8c8', pale: '#c3cde0', win: 0.55 };
+    const azMix = (a, b, t) => { const d = ((b - a) % 360 + 540) % 360 - 180; return (a + d * t + 360) % 360; };   // (the short way round)
+    function skyLook(S) {
+      const L = LK, lp = lerp, mx = mixHex, grey = (h, t) => mx(h, '#8f969c', t);
+      const reWater = w => { L.water = w; L.deep = dark ? mx(w, '#000000', .38) : mx(w, P.coast, RICHES[RICH] ? RICHES[RICH].deep : .43); L.shallow = dark ? mx(w, P.coast, .25) : mx(w, '#ffffff', .31); };
+      const tintLand = (k, tint, t) => { const q = lin(tint); L.land = [0, 1, 2].map(j => lerp(L.land[j], q[j], t) * k); L.landHex = mx(L.landHex, tint, t); };
+      L.fogK0 = L.fogK; L.fogAmt = 0; L.fogWide = false; L.band = '#000000'; L.bandK = 0; L.bandAz = S.az; L.span = 1; L.soft = 0;
+      if (!dark && S.gold > 0) { // golden hour (the morning's a little cooler and pinker)
+        const g = S.gold, T = S.dawn ? SKY_MORN : SKY_GOLD;
+        L.key = { c: mx(L.key.c, T.key, g), i: L.key.i * lp(1, 1.12, g), az: azMix(L.key.az, S.az, g), el: lp(L.key.el, 13, g) };
+        L.hemi = { sky: mx(L.hemi.sky, T.hemiSky, g), ground: mx(L.hemi.ground, T.hemiGround, g), i: lp(L.hemi.i, T.hemiI, g) };
+        L.haze = mx(L.haze, T.haze, g); L.zenith = mx(L.zenith, T.zenith, g); L.skyGlow = mx(L.skyGlow, T.skyGlow, g); L.glowK = lp(L.glowK, T.glowK, g); L.span = lp(1, T.span, g);
+        L.band = T.band; L.bandK = T.bandK * g; L.castA = lp(L.castA, 0.42, g); L.glint = lp(L.glint, 1.2, g); L.wash = mx(L.wash, '#fff3e4', g); L.pale = mx(L.pale, '#fffaf2', g);
+        L.fog = [lp(L.fog[0], 3.2, g), L.fog[1], lp(L.fog[2] || 0.75, 1.2, g)]; reWater(mx(L.water, '#6c8fbb', 0.12 * g));
+        if (RK) RK = Object.assign({}, RK, { sat: RK.sat * lp(1, 1.12, g) });   // (the low warm light greys the places' colours a little: a little more of each, so they stay apart)
+      } else if (dark && S.tw < 1) { // dusk or dawn: the night's lights on, the sky still holding light low on the sun's side, fading as the sun sinks
+        const k = 1 - S.tw, T = S.dawn ? SKY_DAWN : SKY_DUSK;
+        L.haze = mx(L.haze, T.haze, k); L.zenith = mx(L.zenith, T.zenith, k); L.band = T.band; L.bandK = T.bandK * Math.pow(k, 0.7); L.span = lp(1, T.span, k);
+        L.skyGlow = mx(L.skyGlow, T.skyGlow, k); L.glowK = lp(L.glowK, T.glowK, k); L.soft = Math.min(1, k * 4);   // (soft: the towns' glow eased in from the horizon, as long as there is dusk; the full night keeps its own look)
+        L.key = { c: mx(L.key.c, T.key, k), i: lp(L.key.i, T.keyI, k), az: azMix(L.key.az, S.az, k), el: lp(L.key.el, 16, k) };
+        L.hemi = { sky: mx(L.hemi.sky, T.hemiSky, k), ground: mx(L.hemi.ground, T.hemiGround, k), i: L.hemi.i * lp(1, T.hemiK, k) };
+        tintLand(lp(1, T.landK, k), '#4b5e8c', 0.25 * k); reWater(mx(L.water, T.water, 0.6 * k)); L.deep = mx(L.deep, mx(L.water, '#000000', T.deep), k);
+        L.glint = lp(L.glint, 0.45, k); L.wash = mx(L.wash, T.wash, k); L.fogC = mx(L.fogC, T.fogC, k); L.pale = mx(L.pale, T.pale, k); if (T.win) L.win = mx(L.win, '#000000', T.win * k);
+      }
+      const c = S.cloud, r = Math.min(1, S.rain / 0.7);   // (moderate rain has the whole rain look; heavier only more streaks)
+      if (c > 0) { // overcast: a flat grey-white sky, soft even light, faint shadows, a little cooler and less saturated; at night a closer, duller dark
+        if (!dark) {
+          L.key = { c: mx(L.key.c, '#f2f4f6', c), i: L.key.i * lp(1, 0.45, c), az: azMix(L.key.az, 300, c), el: lp(L.key.el, 62, c) };
+          L.hemi = { sky: mx(L.hemi.sky, '#e8ecef', c), ground: mx(L.hemi.ground, '#a9a69e', c), i: lp(L.hemi.i, 1.75, c) };
+          L.haze = mx(L.haze, '#d8dde1', c); L.zenith = mx(L.zenith, '#c5ccd3', c); L.glowK *= 1 - c; L.castA = lp(L.castA, 0.08, c); L.span = lp(L.span, 1, c);
+          tintLand(lp(1, 0.95, c), '#9aa3a8', 0.12 * c); L.pale = mx(L.pale, '#eceeef', c); L.wash = mx(L.wash, '#eef2f4', c); L.fogC = mx(L.fogC, '#f4f6f7', c);
+          if (RK) RK = Object.assign({}, RK, { sat: RK.sat * lp(1, 0.88, c), val: RK.val * lp(1, 0.95, c) });
+        } else { L.haze = mx(L.haze, '#161d27', c); L.zenith = mx(L.zenith, '#0e141c', c); L.glowK = lp(L.glowK, 0.2, c); L.skyGlow = mx(L.skyGlow, '#5a5560', c); L.hemi = Object.assign({}, L.hemi, { i: L.hemi.i * lp(1, 0.9, c) }); }
+        reWater(grey(L.water, 0.5 * c)); L.glint = lp(L.glint, 0.1, c); L.bandK *= 1 - 0.85 * c;
+      }
+      if (r > 0) { // rain: a step darker, the haze closer (the far land fades sooner), the water dull; at night the far shore darker
+        if (!dark) {
+          L.key = Object.assign({}, L.key, { c: mx(L.key.c, '#e4e9ee', r), i: L.key.i * lp(1, 0.8, r) });
+          L.hemi = { sky: mx(L.hemi.sky, '#d9e0e6', r), ground: mx(L.hemi.ground, '#9a9b98', r), i: lp(L.hemi.i, 1.55, r) };
+          L.haze = mx(L.haze, '#b0b8bf', r); L.zenith = mx(L.zenith, '#9aa4ae', r); L.castA = lp(L.castA, 0.05, r);
+          tintLand(lp(1, 0.905, r), '#9aa3a8', 0); L.pale = mx(L.pale, '#dfe2e4', r); L.wash = mx(L.wash, '#d4dadf', r); L.fogC = mx(L.fogC, '#e4e8eb', r);
+          if (RK) RK = Object.assign({}, RK, { sat: RK.sat * lp(1, 0.91, r), val: RK.val * lp(1, 0.926, r) });
+        } else L.landHex = mx(L.landHex, '#000000', 0.3 * r);
+        reWater(grey(L.water, 0.2 * r)); L.glint = lp(L.glint, 0, r); L.wave = lp(L.wave, 0.03, r);
+        L.fog = [lp(L.fog[0], dark ? 0.9 : 1.0, r), lp(L.fog[1], dark ? 4.6 : 4.8, r), lp(L.fog[2] || 0.75, dark ? 0.5 : 0.55, r)];
+        const st = smooth(S.rain, 0.75, 1); if (st > 0 && !dark) { L.haze = mx(L.haze, '#959ca4', st * 0.7); L.zenith = mx(L.zenith, '#838c96', st * 0.7); L.key = Object.assign({}, L.key, { i: L.key.i * lp(1, 0.85, st) }); L.hemi = Object.assign({}, L.hemi, { i: L.hemi.i * lp(1, 0.92, st) }); }   // (a storm: a step darker again)
+      }
+      const fa = Math.max(S.fog, S.wide ? 1 : 0);
+      if (fa > 0) { // fog: the bank (updateScene) as foggy as the west side is, wider and thicker when downtown is foggy too; then also the haze closer and whiter, no sun glow
+        L.fogAmt = fa; if (S.wide) { L.fogWide = true; L.fogK = dark ? 0.32 : 0.75; }
+        const a = S.wide ? 1 : 0.25 * fa;
+        if (!dark) { L.haze = mx(L.haze, '#e9ebeb', a); L.zenith = mx(L.zenith, '#dde2e5', a); L.key = Object.assign({}, L.key, { i: L.key.i * lp(1, 0.6, a), c: mx(L.key.c, '#f6f4f0', a) }); L.hemi = Object.assign({}, L.hemi, { i: L.hemi.i * lp(1, 1.2, a), sky: mx(L.hemi.sky, '#f1f3f4', a) }); L.castA = lp(L.castA, 0.1, a); L.fogC = mx(L.fogC, '#ffffff', a); reWater(grey(L.water, 0.25 * a)); }
+        L.glowK *= 1 - a; L.glint = lp(L.glint, 0.1, a); L.bandK *= 1 - a; if (S.wide) L.fog = [lp(L.fog[0], 0.9, a), lp(L.fog[1], 4.6, a), lp(L.fog[2] || 0.75, 0.5, a)];
+      }
+      skyKey = S.key;
+    }
+    // the look follows the sky while the map rests: once a minute (none while the page is hidden) the state is looked at again and, when its key
+    // changed, a frame is asked for (draw makes the new look there, never under a gesture); the weather is asked for again when js/sky.js's is old
+    function skyArm() {
+      clearTimeout(skyTm); skyTm = 0; if (!skyS || dead || document.hidden) return;
+      skyTm = setTimeout(() => { skyTm = 0; if (dead) return; const S = o.sky ? o.sky(area.id) : null; if (S && window.Sky) Sky.weather(area.id); if (!S || S.key !== skyKey) { skyDirty = true; kick(); } else skyArm(); }, 60000);
+    }
+    // ---- the rain (the Sky appearance): fine slanted streaks, two depths, on a canvas of their own laid over the scene and under the names. It
+    // moves on its own small loop, 24 frames a second at most, only while it rains, the map is in sight (not under the phone's full sheet) and the
+    // page is shown; under reduced motion one still frame. The scene is never drawn for it, so the map still sleeps at rest
+    const rain = { cv: null, g: null, k: 0, drops: [], W: 0, H: 0, dpr: 1, raf: 0, last: 0, seed: 1234567, mo: null };
+    const rainRnd = () => (rain.seed = (rain.seed * 48271) % 2147483647) / 2147483647, RAIN_SLANT = 0.2, RAIN_GAP = 1000 / 24;
+    const rainSeen = () => !dead && !document.hidden && !(isPhone() && document.documentElement.classList.contains('sheet-full'));
+    function rainSet(k) {
+      k = clamp(+k || 0, 0, 1);
+      if (!k) { if (rain.cv) { cancelAnimationFrame(rain.raf); rain.raf = 0; rain.cv.remove(); rain.cv = null; if (rain.mo) { rain.mo.disconnect(); rain.mo = null; } } rain.k = 0; return; }
+      if (!rain.cv) { rain.cv = document.createElement('canvas'); rain.cv.className = 'm3d m3d-rain'; rain.cv.setAttribute('aria-hidden', 'true'); glc.after(rain.cv); rain.g = rain.cv.getContext('2d'); rain.mo = new MutationObserver(rainGo); rain.mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); }
+      rain.k = k; rainSize(); rainDraw(0); rainGo();
+    }
+    function rainSize() { // the drops for the stage's size and the strength: far ones many, short, hair-thin and faint; near ones fewer, longer, a touch wider, faster
+      if (!rain.cv) return; rain.dpr = Math.min(3, window.devicePixelRatio || 1); rain.W = W; rain.H = H; rain.cv.width = Math.round(W * rain.dpr); rain.cv.height = Math.round(H * rain.dpr);
+      const n = W * H / 1e4 * (0.35 + 0.65 * rain.k); rain.seed = 1234567; rain.drops = [];
+      for (let i = 0; i < n * 4; i++) rain.drops.push({ x: rainRnd() * W, y: rainRnd() * H, len: 7 + rainRnd() * 7, w: 0.55, a: 0.12 + rainRnd() * 0.10, v: 900 + rainRnd() * 250 });
+      for (let i = 0; i < n * 0.8; i++) rain.drops.push({ x: rainRnd() * W, y: rainRnd() * H, len: 16 + rainRnd() * 14, w: 0.85, a: 0.14 + rainRnd() * 0.12, v: 1500 + rainRnd() * 400 });
+    }
+    function rainDraw(dt) {
+      const g = rain.g, Wd = rain.W, Hd = rain.H, col = dark ? '206,220,240' : '255,255,255', edge = dark ? '170,188,210' : '96,110,124', ak = 0.75 + 0.25 * rain.k;
+      g.setTransform(rain.dpr, 0, 0, rain.dpr, 0, 0); g.clearRect(0, 0, Wd, Hd); g.lineCap = 'round';
+      for (const d of rain.drops) {
+        d.y += d.v * dt; d.x += d.v * dt * RAIN_SLANT; if (d.y - d.len > Hd) { d.y -= Hd + d.len + rainRnd() * 40; d.x = rainRnd() * (Wd + Hd * RAIN_SLANT) - Hd * RAIN_SLANT; }
+        const x1 = d.x, y1 = d.y, x0 = x1 - d.len * RAIN_SLANT, y0 = y1 - d.len, gr = g.createLinearGradient(x0, y0, x1, y1), a = d.a * ak;
+        // a streak: clear at its tail, its colour towards the head; by day a hair of darker edge so it reads on the pale ground too
+        gr.addColorStop(0, `rgba(${col},0)`); gr.addColorStop(1, `rgba(${col},${Math.min(0.75, a * (dark ? 1.2 : 2.6)).toFixed(3)})`);
+        if (!dark) { g.strokeStyle = `rgba(${edge},${(a * 0.45).toFixed(3)})`; g.lineWidth = d.w + 0.6; g.beginPath(); g.moveTo(x0 + 0.4, y0 + 2); g.lineTo(x1 + 0.4, y1); g.stroke(); }
+        g.strokeStyle = gr; g.lineWidth = d.w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      }
+    }
+    function rainTick(t) { rain.raf = 0; if (!rain.cv || RM.matches || !rainSeen()) return; if (t - rain.last >= RAIN_GAP - 2) { const dt = rain.last ? Math.min(0.05, (t - rain.last) / 1000) : 0; rain.last = t; rainDraw(dt); stat.rainFrames = (stat.rainFrames || 0) + 1; } rain.raf = requestAnimationFrame(rainTick); }
+    function rainGo() { if (rain.cv && !rain.raf && !RM.matches && rainSeen()) { rain.last = 0; rain.raf = requestAnimationFrame(rainTick); } }
+    RM.addEventListener('change', () => { if (rain.cv) { rainDraw(0); rainGo(); } }, { signal: sig });
 
     // ---- the camera ----
     const dOf = w => w * F * H / (2 * W);                                 // how far the camera stands for a ground width w at the centre
@@ -425,7 +533,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     let rbWait = !!RB && !/[?&]m3d-real=off(?:&|$)/.test(location.search);   // (the real buildings' generator still to be made: the parks' trees wait for it, pkStep)
     const rb = { gen: null, gl: null, chunks: new Map(), queue: [], slots: fab.slots.splice(0, 72), timer: 0, live: 0, key: '', n: 0, tris: 0, tall: [], tallNext: 0, tallTimer: 0, tallGl: null, tallU: null }; // the real buildings (js/map3d/real.js): their chunks, as the fabric's, with slots of their own in the same texture; and the tall ones, in a few shapes of their own made once (tallPump)
     const sky = AIR ? AIR.sky(THREE) : null; if (sky) scene.add(sky.mesh);
-    const waterU = AIR ? AIR.water(THREE, waterMat) : null; let noise = null, wash = null, fogBank = null, ferries = [], traffic = null;
+    const waterU = AIR ? AIR.water(THREE, waterMat) : null; let noise = null, wash = null, fogBank = null, fogWide = null, ferries = [], traffic = null;
     function meshOf(S, mat, ca) { // ca: the colour with an alpha, in 16-bit steps (the blocks, with the parks: paintTile)
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(S.pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(S.nor), 3));
@@ -554,7 +662,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         extra('air', () => { // the air (js/map3d/air.js): the water's ripples, the wash round the blocks
           noise = AIR.noiseTex(THREE); waterU.uNoise.value = noise; const rings = []; (blockRings || []).forEach(pieces => pieces.forEach(rs => rs.forEach(r => rings.push(r)))); wash = AIR.wash(THREE, rings); scene.add(wash.mesh); applyAir();
         }),
-        extra('fog', () => { buildFog(); applyAir(); }),
+        extra('fog', () => { fogBank = buildFog(false); applyAir(); }),
         extra('life', () => { buildLife(); paintBuilt(); applyAir(); }),
         () => { // the relief's full meshes (js/map3d/relief.js): the places the fine grid covers, a place at a time, then one mesh of them all, drawn instead of their far ones when the map is close (setFine)
           if (!RL || !RL.fineList.length) return; const S2 = land.sink(), list = RL.fineList.slice(), t0 = now(); let q = 0, spent = 0; fineBusy = true;
@@ -635,13 +743,17 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       const lux = icons.find(i => i.id === 'luxor'); // the Luxor's sky beam
       if (lux) { const g = new THREE.CylinderGeometry(0.28, 0.05, 30, 10, 1, true); g.translate(0, lux.h + 15, 0); beam = new THREE.Mesh(g, beamMat); lux.mesh.add(beam); }
     }
-    // the fog bank: over the places the app calls foggy (data/info.js fog 4 and 5) and the Golden Gate, draped over their tops
-    function buildFog() {
-      if (!FOG_ON || !noise) return; const INFO = window.INFO || {}, places = [], box = [Infinity, Infinity, -Infinity, -Infinity];
-      HOODS.forEach((h, i) => { const f = (INFO[h.name] || {}).fog; if (!(f >= 4) || !PP[i] || areaObj(h.cx, h.cy) !== AREAS[0]) return; places.push({ polys: PP[i], k: f >= 5 ? 1 : 0.6 }); const b = BB[i]; box[0] = Math.min(box[0], b[0]); box[1] = Math.min(box[1], b[1]); box[2] = Math.max(box[2], b[2]); box[3] = Math.max(box[3], b[3]); });
-      if (!places.length) return; const gg = bridges.frames.gg, mid = gg.P(gg.L / 2, 0, 0);
+    // the fog bank: over the places the app calls foggy (data/info.js fog 4 and 5) and the Golden Gate, draped over their tops. wide (the Sky
+    // appearance, when downtown is foggy too, made when first needed): wider, over the places a step less foggy too, and thicker over the Golden
+    // Gate, Ocean Beach and Lands End, in four sheets
+    function buildFog(wide) {
+      if (!FOG_ON || !noise) return null; const INFO = window.INFO || {}, places = [], box = [Infinity, Infinity, -Infinity, -Infinity];
+      HOODS.forEach((h, i) => { const f = (INFO[h.name] || {}).fog; if (!(f >= (wide ? 3 : 4)) || !PP[i] || areaObj(h.cx, h.cy) !== AREAS[0]) return; places.push({ polys: PP[i], k: f >= 5 ? 1 : f >= 4 ? (wide ? 0.85 : 0.6) : 0.45 }); const b = BB[i]; box[0] = Math.min(box[0], b[0]); box[1] = Math.min(box[1], b[1]); box[2] = Math.max(box[2], b[2]); box[3] = Math.max(box[3], b[3]); });
+      if (!places.length) return null; const gg = bridges.frames.gg, mid = gg.P(gg.L / 2, 0, 0);
       box[0] -= 16; box[1] -= 12; box[2] += 12; box[3] += 12;
-      fogBank = AIR.fog(THREE, AIR.fogMask(THREE, box, places, [[mid[0], mid[2], 13, 8, 1], [mid[0] - 14, mid[2] + 1, 18, 12, 0.9]]), box, noise, ground, [0.45, 0.9, 1.4]); landG.add(fogBank.group);
+      const spots = [[mid[0], mid[2], 13, 8, 1], [mid[0] - 14, mid[2] + 1, 18, 12, 0.9]];
+      if (wide) { const ob = proj([-122.508, 37.755]), lands = proj([-122.505, 37.785]); spots.push([mid[0], mid[2] + 2, 22, 13, 1], [mid[0] + 6, mid[2] + 6, 16, 9, 0.8], [ob[0] - 4, ob[1], 16, 40, 1], [lands[0] - 2, lands[1], 14, 14, 1]); box[0] -= 10; }
+      const f = AIR.fog(THREE, AIR.fogMask(THREE, box, places, spots), box, noise, ground, wide ? [0.35, 0.75, 1.2, 1.7] : [0.45, 0.9, 1.4]); landG.add(f.group); return f;
     }
     // what moves: three ferries out of the Ferry Building, and at night the traffic on the three great bridges
     const FERRIES = [[[-122.3915, 37.7985], [-122.3990, 37.8125], [-122.4300, 37.8160], [-122.4560, 37.8350], [-122.4745, 37.8545]],
@@ -664,7 +776,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (traffic && traffic.pts) { traffic.pts.visible = Q.life && !quiz && !!LK.lights && (!!roads || area === AREAS[0]); if (traffic.pts.visible) { const a = traffic.pts.geometry.attributes.position; traffic.cars.forEach((c, i) => { const x = (((c.x0 + c.dir * ambT * c.v) % c.f.L) + c.f.L) % c.f.L, q = c.f.D(x, c.lat, 2.2); a.array[i * 3] = q[0]; a.array[i * 3 + 1] = q[1]; a.array[i * 3 + 2] = q[2]; }); a.needsUpdate = true; } }
     }
     // the look of the air's own pieces (made after the first look was applied)
-    function applyAir() { const L = LK; if (wash) wash.U.uCol.value.set(L.wash); if (fogBank) fogBank.U.uCol.value.set(L.fogC); for (const f of ferries) f.wake.material.uniforms.uCol.value.set(L.wash); }
+    function applyAir() { const L = LK; if (wash) wash.U.uCol.value.set(L.wash); if (fogBank) fogBank.U.uCol.value.set(L.fogC); if (L.fogWide && fogWide === null && fogBank) { try { fogWide = buildFog(true); } catch (e) { fogWide = false; console.warn('3D map, the wide fog bank left out: ' + (e && e.message || e)); } } if (fogWide) fogWide.U.uCol.value.set(L.fogC); for (const f of ferries) f.wake.material.uniforms.uCol.value.set(L.wash); }
 
     // ---- the city fabric: chunks of it made as the camera comes near, a few milliseconds at a time, kept while they are near ----
     const CS = FB ? FB.CS : 8, Q = { level: 0, life: true, fabShadow: true, shadows: SW.shadows, fab: 1, cap: [2, 3] }; // Q: what the frame rate allows (the governor below)
@@ -1223,7 +1335,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     let waterKey = '';
     function applyLook() {
       const L = LK; renderer.setClearColor(L.haze, 1); scene.fog.color.set(L.haze); paintAll = true;
-      if (sky) { sky.U.uHorizon.value.set(L.haze); sky.U.uZenith.value.set(L.zenith); sky.U.uGlow.value.set(L.skyGlow).multiplyScalar(L.glowK); sky.U.uFlat.value = L.lights ? 1 : 0; }
+      if (sky) { sky.U.uHorizon.value.set(L.haze); sky.U.uZenith.value.set(L.zenith); sky.U.uGlow.value.set(L.skyGlow).multiplyScalar(L.glowK); sky.U.uFlat.value = L.lights ? 1 : 0;
+        if (sky.U.uBand) { const ba = (L.bandAz || 0) * Math.PI / 180; sky.U.uBand.value.set(L.band || '#000000'); sky.U.uBandK.value = L.bandK || 0; sky.U.uBandDir.value.set(Math.sin(ba), -Math.cos(ba)); sky.U.uSpan.value = L.span || 1; sky.U.uSoft.value = L.soft || 0; sky.U.uDither.value = L.bandK > 0 || (L.span || 1) !== 1 ? 1 : 0; } } // (the Sky appearance's band, span and soft horizon, skyLook; outside it black, 1 and 0: nothing changes)
       if (waterU) { waterU.uSunC.value.set(L.key.c); waterU.uGlint.value = L.glint; }
       fabU.uPale.value.set(L.pale); fabU.uRoofK.value = L.roofK; fabU.uWallK.value = L.wallK; fabU.uTree.value.set(L.tree); fabU.uTreeK.value = L.treeK; fabU.uWin.value.set(L.win); fabU.uGlass.value.set(mixHex(L.pal.glass, L.zenith, dark ? .1 : .35)); // (a glass face: the glass of the models, towards the sky's own colour)
       if (M3D.heroes && M3D.heroes.tone) M3D.heroes.tone(L.hero ? L.hero[0] : 1, L.hero ? L.hero[1] : 1);   // (the named buildings' own colours: richer at night as the rest, ?m3d-night)
@@ -1236,6 +1349,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       paintBuilt(); for (const m of secMeshes.values()) m.dirty = true; selKey = ''; for (const e of edgeMeshes.values()) e.key = '~'; // (stale: kept until replaced, updateSections)
       if (L.lights) buildNight(); lightSets.forEach(p => { p.visible = L.lights; }); for (const l of rd.lamps) if (l) l.pts.visible = !quiz && !!L.lights; if (beam) beam.visible = L.lights;   // (the roads' lamps as the roads: hidden in the quiz)
       csPaint(); shadowDirty = true; needs = true;
+      rainSet(skyS ? skyS.rain : 0);   // (the Sky appearance's rain, over the scene)
+      if (skyS && window.Sky) Sky.weather(area.id);   // (and its weather asked for, for the area the map has settled on: js/sky.js keeps it 20 minutes; an answer that changes it sets skyDirty)
     }
 
     // ---- lifting the selected place ----
@@ -1376,7 +1491,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (sky) sky.set(c, W, H);
       if (waterU) { waterU.uT.value = ambT; waterU.uD.value = c.d; waterU.uWave.value = L.wave * lerp(1, 0.4, smooth(Math.log(c.d), Math.log(150), Math.log(900))); }
       if (wash) { wash.U.uT.value = ambT; wash.U.uK.value = L.washK * smooth(kNow(), 1.2, 5); wash.mesh.visible = wash.U.uK.value > 0.01; }
-      if (fogBank) { const U = fogBank.U; U.uT.value = ambT; U.uK.value = quiz ? 0 : L.fogK * (fogLens ? 1.7 : 1) * lerp(0.5, 1, smooth(kNow(), 0.8, 3.5)); U.uHaze.value.set(c.d * 2.4, c.d * 7); fogBank.group.visible = U.uK.value > 0; }
+      if (fogBank) { const wd = !!(fogWide && L.fogWide && !fogLens), F = wd ? fogWide : fogBank, U = F.U; U.uT.value = ambT; U.uK.value = quiz ? 0 : (fogLens || L.fogAmt == null ? L.fogK0 || L.fogK : L.fogK * L.fogAmt) * (fogLens ? 1.7 : 1) * lerp(0.5, 1, smooth(kNow(), 0.8, 3.5)); U.uHaze.value.set(c.d * 2.4, c.d * 7); F.group.visible = U.uK.value > 0; if (fogWide) (wd ? fogBank : fogWide).group.visible = false; } // (Sky: as foggy as the west side is, the wide bank when downtown is foggy too, skyLook; the Fog lens: as always)
       if (Math.abs(vx - vex) > 0.003) { vex = vx; landG.scale.y = vex; pkU.uPkVex.value = vex; shadowDirty = true; }
       c.vex = vex;
       // the landmarks grow a little as the map zooms out, so the skyline reads from across the bay; each stands on its block
@@ -1840,7 +1955,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       const t0 = now(); C = camOf(cur); const vx = C.vex; C.vex = vex; // names and hits use the stretch the scene was last drawn with
       // ambient motion has its own seconds, which stand still when it stops; the light theme's sun is looked up again every few minutes
       const amb = ambOn(), tick = ambTick; ambTick = false; if (amb) { if (ambLast) ambT += Math.min(0.1, (t - ambLast) / 1000); ambLast = t; } else ambLast = 0;
-      if (!dark && !busy && !ptrs.size && t - sunAt > 240000) { sunAt = t; const k0 = sunKey; refreshPalette(); if (sunKey !== k0) applyLook(); }
+      if (!busy && !ptrs.size && (skyS ? skyDirty || skyS.area !== area.id || t - sunAt > 240000 : !dark && t - sunAt > 240000)) { sunAt = t; skyDirty = false; const k0 = sunKey + '/' + skyKey; refreshPalette(); if (sunKey + '/' + skyKey !== k0) applyLook(); } // (Sky: in the dark too, and at once when the sky's state changed or the map went to another area)
       if (tm && paintAll && tiles) EVa.paint = 1; let anim = prepare(dt), why = (busy ? 1 : 0) | (anim ? 2 : 0) | (needs ? 4 : 0); if (stepLifts(t)) { anim = true; needs = true; why |= 8; if (EVa) EVa.lift = 1; }
       const mv = busy || ptrs.size > 0; govern(fgap, mv, asked); if (mv !== moving) { moving = mv; setPR(prOf()); if (!mv && (sh.loose || shadowDirty || upQ.length || (SW.hold && T.shadowHold !== false))) needs = true; if (!mv && !SW.pumpOld) pumpsGo(); } // a lighter frame while the map moves, the full one when it rests
       const nB = addQ.length ? addOne() : 0; if (upQ.length && !moving) needs = true; if (pk && pk.dirty && pk.ready && !pk.warming && moving && (!CAP || nB + PK_CAP * 32 <= 512000)) { pkFill(); needs = true; }   // (while the map moves the trees' buffer, PK_CAP trees of 32 bytes, is sent again only within the frame's cap on new bytes) // one newly made mesh joins the scene this frame (CAP); a big buffer made hidden goes to the GPU (upOne)
@@ -1971,7 +2086,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     }, { passive: false, signal: sig });
     north.addEventListener('click', () => { poke(); const to = Object.assign({}, goal, { th: 0, off: 0 }); let th = cur.th % (Math.PI * 2); if (th > Math.PI) th -= Math.PI * 2; if (th < -Math.PI) th += Math.PI * 2; cur.th = th; startFly(viewOf(to), 600); });
     // out of sight: the ambient motion stops at once; back in sight within its time, it picks up where it stood
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(ambTimer); ambTimer = 0; } else { if (ambOn()) ambTick = true; kick(); } }, { signal: sig });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(ambTimer); ambTimer = 0; clearTimeout(skyTm); skyTm = 0; } else { if (ambOn()) ambTick = true; if (skyS) skyDirty = true; kick(); } rainGo(); }, { signal: sig }); // (the Sky appearance: its look again on coming back, the rain's loop stopped while hidden)
+    if (window.Sky && o.sky) Sky.listen(() => { if (!dead && skyS) { skyDirty = true; kick(); } });   // (a weather answer that changes the sky: the look again at the next frame at rest)
     glc.addEventListener('webglcontextlost', e => e.preventDefault());
     glc.addEventListener('webglcontextrestored', () => { shadowDirty = true; shT = -1e9; if (pk && pk.lean && pk.repaint) pk.repaint(); needs = true; kick(); });   // (the parks' textures let go on a touch screen: painted again)
 
@@ -1984,7 +2100,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       // the tilt is nearly straight down from the distance of the first screen (the bay core, as the flat map lands on it)
       const all = base.regionBBox('all'); dFar = Math.max(400, dOf(Math.max(all[2] - all[0], (all[3] - all[1]) * W / H) * 1.06));
       if (!first) { const refit = s => { s.w = s.w * W / W0; return limit(s); }; refit(cur); refit(goal); if (fly) { refit(fly.from); refit(fly.to); } } // keep scale and centre through the new box
-      sync(); needs = true;
+      sync(); needs = true; if (rain.cv) { rainSize(); rainDraw(0); }
       // the new size has just cleared both canvases: draw them again in this task, not at the next animation frame, so a resize never
       // shows a black stage (before the scene is ready: its water)
       if (ready) { if (raf) { cancelAnimationFrame(raf); raf = 0; } lastT = now(); frame(lastT, true); } else { renderer.clear(); kick(); }
@@ -2027,7 +2143,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       // for tests and the console: what was built and how long it took, what a frame draws, and the cost of frames along a flight
       stats(lite) { const info = renderer.info; let tris = 0; const seen = q => { for (let p = q; p; p = p.parent) if (!p.visible) return false; return true; }; if (!lite) scene.traverse(q => { if ((q.isMesh || q.isPoints) && seen(q) && q.geometry) { const g = q.geometry, n = q.isPoints ? 0 : Math.min(g.drawRange.count, g.index ? g.index.count : g.attributes.position.count) / 3; tris += n * (q.isInstancedMesh ? q.count : g.isInstancedBufferGeometry ? g.instanceCount : 1); } });
         return { ready, blocks: stat.blocks, build: stat.build, firstFrame: stat.firstFrame ? Math.round(stat.firstFrame - stat.t0) : 0, sinceNav: stat.firstFrame ? Math.round(stat.firstFrame) : 0, frames: stat.frames, lastMs: +stat.lastMs.toFixed(2), sceneTriangles: Math.round(tris), calls: info.render.calls, triangles: info.render.triangles, pr, size: [W, H], dark, area: area.id, quality: Q.level, gov: { last: gov.last || 0, good: gov.good, fails: gov.fails.slice(), idle: +(gov.idle || 0).toFixed(1), cap: +(gov.cap || 0).toFixed(1), trial: gov.try ? gov.try.from : -1, min: gov.min === Infinity ? 0 : +gov.min.toFixed(1) }, fog: fogBank ? +fogBank.U.uK.value.toFixed(3) : 0, land: { relief: !!RL, close: fineOn, closeReady: !!fineMesh, closeWaits: !!fineMesh && upQ.includes(fineMesh), fineY: fineMesh ? fineMesh.position.y : null, parked, places: RL ? RL.fineList.length : 0 }, outline: { sel, sub: selSub, edge: sel >= 0 && edgeMeshes.has(sel) ? edgeMeshes.get(sel).key.split('|')[0] === P.accent : null, line: selKey.split('|').slice(0, 2).join('|'), lines: selMeshes.length }, real: { on: !!rb.gen, chunks: rb.live, buildings: rb.n, triangles: rb.tris, queue: rb.queue.length, tall: { groups: rb.tall.length, of: rb.gen ? rb.gen.tallCount : 0, buildings: rb.tall.reduce((s, t) => s + t.n, 0), triangles: rb.tall.reduce((s, t) => s + t.tris, 0), rise: rb.tallU ? +rb.tallU.uGrow.value.toFixed(2) : 0 } }, fabric: { chunks: fab.live, buildings: fab.nb, trees: fab.nt, grow: +fabU.uGrow.value.toFixed(2), queue: fab.queue.length + addQ.length, waiting: addQ.length }, why: stat.why, ambient: { on: ambOn(), t: +ambT.toFixed(2), frames: stat.amb, left: Math.max(0, Math.round(ambUntil - now())), ferry: ferries[0] ? [+ferries[0].mesh.position.x.toFixed(3), +ferries[0].mesh.position.z.toFixed(3)] : null }, view: Object.assign({ ph: +camOf(cur).ph.toFixed(3) }, cur),
-          shadows: Q.shadows, fab: Q.fab, dpr, gpu: gpuName(), moving, shadowDraws: stat.shadowDraws, tune: Object.assign({}, T, TQ) }; },
+          shadows: Q.shadows, fab: Q.fab, dpr, gpu: gpuName(), moving, shadowDraws: stat.shadowDraws, tune: Object.assign({}, T, TQ), sky: skyS ? skyKey : null, rain: rain.cv ? { k: rain.k, frames: stat.rainFrames || 0, running: !!rain.raf } : null }; }, // (sky: the Sky appearance's key in use; rain: its strength, the frames its loop drew, whether it runs)
       bench(n = 60) { // n frames spread along the flight in progress or, at rest, a small orbit; each forced to finish on the GPU
         const gl = renderer.getContext(), px = new Uint8Array(4), keep = Object.assign({}, cur), times = [], mv0 = moving; moving = true; // (drawn as moving frames: the shadow rule and the rest as under a finger)
         for (let i = 0; i < n; i++) { cur.th = keep.th + Math.sin(i / n * Math.PI * 2) * 0.12; cur.w = keep.w * (1 + 0.25 * Math.sin(i / n * Math.PI)); cur.cx = keep.cx + Math.sin(i * 0.2) * keep.w * 0.05; const t0 = now(); C = camOf(cur); const vx = C.vex; C.vex = vex; prepare(16); updateScene(t0, vx, 16); renderer.render(scene, camera); drawOverlay(t0, 16); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); times.push(now() - t0); }

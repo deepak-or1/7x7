@@ -110,7 +110,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 #map { display: block; width: 100%; height: 100%; }
 /* the 3D map (beta, js/map3d.js): its two canvases over the stage (the scene, and the names above it), and the button that faces north again */
 .stage canvas.m3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.stage canvas.m3d-labels { pointer-events: none; }
+.stage canvas.m3d-labels, .stage canvas.m3d-rain { pointer-events: none; } /* (m3d-rain: the Sky appearance's rain over the 3D map, js/map3d.js) */
 .m3d-north { position: absolute; z-index: 1; left: max(var(--m), env(safe-area-inset-left, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-ring); }
 .m3d-north svg { width: 20px; height: 20px; } .m3d-north .n { fill: var(--accent); } .m3d-north .s { fill: currentColor; opacity: .35; }
 @media (max-width: 880px) { .m3d-north { bottom: calc(var(--sheet-vis) + 12px); } }

@@ -11,8 +11,9 @@ window.Link = (() => {
   const okLL = (lat, lon) => typeof lat === 'number' && typeof lon === 'number' && isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0);
 
   // ---------- text in, { t: 'place' | 'name' | 'short' | 'hidden' | 'other', name, lat, lon, where, url } out ----------
-  // place: a position (and a name when the link has one); name: a name and no position; short: a link the helper must read; hidden:
-  // a Maps link with neither a position nor a name; other: not an Apple or Google Maps link
+  // place: a position (and a name when the link has one); name: a name and no position (with `addr`, its street address, when the
+  // link gave one: the app looks that up for the position); short: a link the helper must read; hidden: a Maps link with neither a
+  // position nor a name; other: not an Apple or Google Maps link
   const other = () => ({ t: 'other' }), hidden = () => ({ t: 'hidden', name: '' }); // a fresh object each time: a name written on one never shows up in the next
   const dec = s => String(s).replace(/\+/g, ' ').replace(/(%[0-9A-Fa-f]{2})+/g, m => { try { return decodeURIComponent(m); } catch (e) { return m; } }); // a stray % stays as it is
   const NUM = '(-?\\d{1,3}(?:\\.\\d+)?)';
@@ -37,6 +38,12 @@ window.Link = (() => {
     if (/^(united states( of america)?|usa|us)$/i.test(p[p.length - 1])) p.pop();
     const st = p.findIndex(s => /^[A-Z]{2}(\s+\d{5}(-\d{4})?)?$/.test(s)), city = st > 1 ? p[st - 1] : p.length > 1 ? p[p.length - 1] : '';
     return clean(city && city !== p[0] ? p[0] + ' · ' + city : p[0], WHERE);
+  }
+  // what the Google Maps app's Share gives ('Rice Roll Express, 1131 Stockton St, San Francisco, CA 94133': the name, then its
+  // address, and no position anywhere in the link): the name, and the address from its house number on. Only with a town after the street
+  function nameAddr(s) {
+    const p = clean(s, 300).split(',').map(x => x.trim()).filter(Boolean), i = p.findIndex((x, k) => k > 0 && /^\d{1,6}[A-Za-z]?\s+\S/.test(x));
+    return i > 0 && p.length > i + 1 ? { name: clean(p.slice(0, i).join(', ')), addr: clean(p.slice(i).join(', '), 200) } : null;
   }
   function parse(input) { try { return parse1(input); } catch (e) { return other(); } }
   function parse1(input) {
@@ -72,7 +79,8 @@ window.Link = (() => {
     const pick = [d && { lat: +d[1], lon: +d[2] }, coords(pl), coords(se), coords(q), coords(dd), llp && coords(llp), (pl || (!se && di < 0)) && at && { lat: +at[1], lon: +at[2] }].find(x => x && okLL(x.lat, x.lon)); // the place itself (!3d!4d) before the map's centre (@)
     const name = [pl, se, q].find(s => s && !coords(s)) || dirName || (pick && pick.label) || '', where = dirName && name === dirName ? clean(dn.slice(1).join(','), WHERE) : '';
     if (pick) return place(pick, name, 'google', where);
-    const n = named(name, 'google'); if (n) { if (where) n.where = where; return n; }
+    const na = where ? null : nameAddr(name), n = named(na ? na.name : name, 'google');
+    if (n) { if (where) n.where = where; if (na) { n.addr = na.addr; n.where = addrWhere(na.addr); } return n; }
     return hidden(); // a cid, ftid or place_id, or the bare map: a Maps link, but nothing in it says where
   }
   function apple(u) {

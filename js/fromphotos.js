@@ -335,7 +335,7 @@ window.FromPhotos = (() => {
   // ---------- actions ----------
   const card = id => B && B.cards.find(c => c.id === id);
   // js/photos.js add(), the app's own path; a file it cannot read is skipped and the rest go on; the ids added. Its capture-date hook
-  // (app.js photoTaken, which moves a one-visit spot's date to the photos' day) is held off meanwhile: the list offers that day as a
+  // (app.js photoTaken, which makes each of the photos' days a visit at once) is held off meanwhile: the list offers that day as a
   // visit itself. Held by a count: with two uploads at once it comes back only when the last one ends (or throws)
   async function attach(owner, files) {
     const ids = []; let rest = files.slice(), miss = 0;

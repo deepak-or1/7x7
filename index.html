@@ -29,19 +29,21 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#e3dccb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1f2733" media="(prefers-color-scheme: dark)">
+<script src="js/sky.js"></script>
+<script>
+// The Appearance, set before the first paint: the saved Light or Dark, or in Sky (the default; js/sky.js, js/app.js) dark while the sun is
+// down at the map's area (a link's, else the one the app was left in; js/app.js checks it again once it knows the area for sure, and keeps
+// it up to date). System (saved as 'os') is left to the phone. js/app.js sets it again at the end of the page, but by then a phone in Dark
+// Mode with the app showing light (or the reverse) has painted once in the phone's look, and the iPhone keeps the band behind the clock in
+// that first colour: a dark band over the light map.
+(function () { var s = {}; try { s = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}') || {}; } catch (e) {} try { var t = s.theme; if (t !== 'light' && t !== 'dark') t = t !== 'os' && window.Sky ? (Sky.state(location.hash.length > 1 ? location.hash.slice(1) : s.area).dark ? 'dark' : 'light') : ''; if (t) { document.documentElement.setAttribute('data-theme', t); var c = t === 'dark' ? '#1f2733' : '#e3dccb', ms = document.querySelectorAll('meta[name="theme-color"]'); for (var i = 0; i < ms.length; i++) ms[i].setAttribute('content', c); } } catch (e) {} })();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<script src="js/sky.js"></script>
-<script>
-// The Sky appearance (the default; js/app.js): the page is dark while the sun is down at the map's area. Set here, before anything is
-// drawn, so the first paint has the right theme (the area: a link's, else the one the app was left in; js/app.js checks it again
-// once it knows the area for sure, and keeps it up to date). Light, Dark and System (saved as 'os') leave it alone
-(function () { var s = {}; try { s = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}') || {}; } catch (e) {} try { var t = s.theme; if (t !== 'light' && t !== 'dark' && t !== 'os' && window.Sky) document.documentElement.setAttribute('data-theme', Sky.state(location.hash.length > 1 ? location.hash.slice(1) : s.area).dark ? 'dark' : 'light'); } catch (e) {} })();
-</script>
 <div class="app m-boot" id="app"><!-- m-boot: the first paint's entrance starts from here (css/app.css, Motion M9; js/motion.js) -->
   <div class="stage" id="stage">
     <canvas id="map" aria-label="Map of the Bay Area and the Las Vegas Strip" role="img"></canvas>
@@ -116,6 +118,7 @@
 <script src="js/confetti.js"></script>
 <script src="js/stamps.js"></script>
 <script src="js/photos.js"></script>
+<script src="js/roads.js"></script>
 <script src="js/fromphotos.js"></script>
 <script src="js/streetmap.js"></script>
 <script src="js/lookback.js"></script>

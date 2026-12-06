@@ -1172,23 +1172,30 @@
   // "12m", "3h", "2d", then the date: the row's short time
   function agoShort(t) { const d = Date.parse(t), m = (Date.now() - d) / 60000; if (!isFinite(m) || m < -5) return ''; return m < 1 ? 'now' : m < 60 ? Math.round(m) + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : m < 10080 ? Math.round(m / 1440) + 'd' : niceDate(new Date(d).toISOString().slice(0, 10)); }
   function evWhat(e) { const nm = e.name || 'a spot'; return e.k === 'photo' ? `added ${e.n === 1 ? 'a photo' : e.n + ' photos'} to ${nm}` : e.k === 'place' ? `explored ${nm}` : e.k === 'been' ? `went to ${nm}` : `logged ${nm}`; }
-  // photos.js: who adds a photo, what was added (an event), and the capture date of a photo on a been spot (applied at once; the toast offers Undo)
+  // photos.js: who adds a photo, what was added (an event), and the days the photos added to a been spot were taken on: each day
+  // that is not yet a visit becomes one (applied at once; the toast offers Undo)
   function photoAdded(owner, ids, label) {
     const n = Array.isArray(ids) ? ids.length : ids && typeof ids === 'object' ? Object.keys(ids).length : 0; if (!n) return;
     const l = ownerLoc(owner), hood = l ? (l.spot ? state.spots[l.spot].hood : l.hood) : '';
     logEvent('photo', { id: owner, name: label || (l && l.spot ? state.spots[l.spot].name : l ? l.sub || l.hood : ''), hood, n });
   }
-  function photoTaken(owner, date, label) {
-    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date + 'T12:00:00')) || date > today()) return;
-    const l = ownerLoc(owner), id = l && l.spot, sp = id && state.spots[id]; if (!sp || sp.status !== 'been' || sp.at === date || !state.canWrite) return;
-    const how = window.Lookback ? Lookback.photoOffer(sp, date) : 'set'; if (!how) return; // how: js/lookback.js (none when it is already a visit; 'add' one more visit on a spot visited more than once; 'set' the one visit moves)
+  function photoTaken(owner, dates, label) {
+    const t = today(), days = [...new Set([].concat(dates))].filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d + 'T12:00:00')) && d <= t).sort(); if (!days.length) return;
+    const l = ownerLoc(owner), id = l && l.spot, sp = id && state.spots[id]; if (!sp || sp.status !== 'been' || !state.canWrite) return;
     const was = { at: sp.at, visits: Array.isArray(sp.visits) ? sp.visits.slice() : null }, snap = s => JSON.stringify([s.at, s.visits || null]);
     const b0 = window.Stamps ? Stamps.snap() : null; // a visit date can earn a stamp (Year round, Weekend streak): js/stamps.js
-    const said = window.Lookback ? Lookback.photoDate(sp, date, how) : (sp.at = date, ''); if (said === null) return; // not kept (said there)
-    const st = b0 ? Stamps.toastLine(b0) : '';
+    // how: js/lookback.js (none when the day is already a visit; 'add' one more visit; 'set' a spot with no date takes the photo's). Older code without it moves the date to the earliest day
+    const got = []; let said = '';
+    for (const d of window.Lookback ? days : days.slice(0, 1)) {
+      const how = window.Lookback ? Lookback.photoOffer(sp, d) : sp.at === d ? null : 'set'; if (!how) continue;
+      const line = window.Lookback ? Lookback.photoDate(sp, d, how) : (sp.at = d, ''); if (line === null) continue; // not kept (said there)
+      got.push([d, how]); if (line) said = line;
+    }
+    if (!got.length) return;
+    const st = b0 ? Stamps.toastLine(b0) : '', [date, how] = got[0];
     const now = snap(sp); stamped = null; render(); map.redraw();
     // Undo puts back the dates as they were, unless they changed again since (an edit, a sync) or the log went read-only
-    toast((said || (how === 'add' ? `${sp.name}: ${niceDate(date)} added as a visit` : `${sp.name}: visit date set to ${niceDate(date)}, from the photo`)) + (st ? ' ' + st : ''), 9000, { label: 'Undo', run: async () => { const s = state.spots[id]; if (!s || !state.canWrite || snap(s) !== now) return; s.at = was.at; if (was.visits) s.visits = was.visits; else delete s.visits; stamped = null; render(); map.redraw(); if (await persist() !== false) toast(`${s.name}: back to ${niceDate(was.at)}`); } });
+    toast((said || (got.length > 1 ? `${sp.name}: ${got.length} visits added, from the photos` : how === 'add' ? `${sp.name}: ${niceDate(date)} added as a visit` : `${sp.name}: visit date set to ${niceDate(date)}, from the photo`)) + (st ? ' ' + st : ''), 9000, { label: 'Undo', run: async () => { const s = state.spots[id]; if (!s || !state.canWrite || snap(s) !== now) return; s.at = was.at; if (was.visits) s.visits = was.visits; else delete s.visits; stamped = null; render(); map.redraw(); if (await persist() !== false) toast(was.at ? `${s.name}: back to ${niceDate(was.at)}` : `${s.name}: the date is taken off`); } });
     persist();
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && feed) readFeed(true); }); // a home-screen app comes back without reloading

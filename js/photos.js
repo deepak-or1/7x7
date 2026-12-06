@@ -12,7 +12,8 @@
 // init({ api, toast, canWrite, who, onAdded, onTaken }): who() is this device's display name, stored as `by` on new photos;
 // onAdded(owner, ids, label, where) after an add batch that added any, where = { <photo id>: [lon, lat] } for the photos whose
 // file carried a GPS position (an empty object when none did; the position is handed over here once and never stored or sent);
-// onTaken(owner, 'YYYY-MM-DD', label) with the earliest capture date (EXIF DateTimeOriginal) in that batch, when one was found.
+// onTaken(owner, ['YYYY-MM-DD', ...], label) with every day a photo of that batch was taken on (EXIF DateTimeOriginal; each day
+// once, earliest first), when any was found.
 window.Photos = (() => {
   const MAX = 8, EDGE = 2560, TEDGE = 480, BIG = 1800000, FRESH = 60000; // EDGE: four times the pixels of a phone screen's width, so a photo holds up when zoomed; BIG: past this many characters it is saved a step lower in quality; FRESH: a panel opened again after a minute re-reads the list in the background
   const capOf = owner => /^r-/.test(owner) ? 24 : MAX; // a road (owner key 'r-…') holds 24 photos, everything else MAX
@@ -283,7 +284,7 @@ window.Photos = (() => {
     if (failed) toast('Could not add the photo. Try again.', 3000);
     else if (!had && added.length && label) { if (window.Confetti) window.Confetti.burst(); toast(`First photo of ${label}`, 2600); } // its very first photo: a small party
     else toast(`${plural(added.length)} added${take.length < files.length ? ` (${cap} is the limit)` : ''}`);
-    if (added.length) { call(onAdded, owner, added.slice(), label, where); if (days.length) call(onTaken, owner, days.sort()[0], label); }
+    if (added.length) { call(onAdded, owner, added.slice(), label, where); if (days.length) call(onTaken, owner, [...new Set(days)].sort(), label); }
     return added;
   }
   async function remove(owner, id) {

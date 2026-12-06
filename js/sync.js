@@ -43,6 +43,8 @@ window.Sync = (() => {
       key,
       ids: owner => get(ph(owner) + '?shallow=true').then(d => Object.fromEntries(Object.keys(obj(d)).filter(k => d[k] != null).map(k => [k, true]))), // whatever shape comes back (an array for number-like ids), {id: true}
       thumbs: owner => get(pt(owner)).then(obj),
+      owners: () => get(ph() + '?shallow=true').then(obj), // every owner that has a photo ({owner: true}), without the photos
+      taken: (owner, id) => get(ph(owner, id, 'taken')), // one photo's capture day and nothing else of it; null when it has none
       get: (owner, id) => get(ph(owner, id)), // null once deleted
       thumb: (owner, id) => get(pt(owner, id)),
       put: (owner, id, rec) => put(ph(owner, id), rec),

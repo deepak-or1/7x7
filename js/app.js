@@ -801,14 +801,20 @@
   // the miss's Drop a pin: the log form's own pin drop, in that area, with the name typed
   function pinFor(name, area) { clearQ(null); if (areaKey(state.loc.region) !== area) go({ region: areaRegion(area) }, { tap: true }); startLog({ name, pin: true }); }
   // a pasted Apple or Google Maps link (js/link.js): one group, "From your link", instead of the usual ones, and the link is never sent
-  // to the place search. A short link is read by the link helper, once per link (a change of link aborts it); a link that gives only
-  // a name searches that name as if it had been typed
+  // to the place search. A short link is read by the link helper, once per link (a change of link aborts it); a link that gives a name
+  // and its street address but no position (what the Google Maps app shares) has that address looked up, and is then that place under
+  // its own name; a link that gives only a name, or an address that is not found, searches the name as if it had been typed
   const PIN_NAME = 'Dropped pin'; // a place from a link without a name: the row's name (the form's name is left for the user to type)
-  const lnk = { url: '', st: '', got: null, ac: null }; // the short link being read: st 'busy', 'done' (got: a place or a name) or 'fail'
+  const lnk = { url: '', st: '', got: null, ac: null }; // the link being read (a short link, or a full one's name and address): st 'busy', 'done' (got: a place or a name) or 'fail'
   function dropLink() { if (lnk.ac) lnk.ac.abort(); lnk.url = lnk.st = ''; lnk.got = lnk.ac = null; }
-  function readLink(url) {
-    if (lnk.url === url) return; dropLink(); const ac = lnk.ac = new AbortController(); lnk.url = url; lnk.st = 'busy';
-    Link.read(url, ac.signal).then(got => { if (lnk.ac !== ac) return; lnk.ac = null; lnk.got = got; lnk.st = got ? 'done' : 'fail'; if (state.query) renderSearch(); });
+  const slowLink = lk => lk.t === 'short' ? lk.url : lk.t === 'name' && lk.addr && window.Places && Places.locate ? lk.name + '\n' + lk.addr : ''; // what readLink reads, or '' for a link that needs no reading
+  function readLink(key, lk) {
+    if (lnk.url === key) return; dropLink(); const ac = lnk.ac = new AbortController(); lnk.url = key; lnk.st = 'busy';
+    (async () => {
+      let got = lk.t === 'short' ? await Link.read(lk.url, ac.signal) : lk;
+      if (got && got.t === 'name' && got.addr && window.Places && Places.locate) { const ll = await Places.locate(got.addr, ac.signal).catch(() => null); if (ll) got = { t: 'place', name: got.name, lat: ll.lat, lon: ll.lon, where: got.where || '', from: got.from }; }
+      return got;
+    })().catch(() => null).then(got => { if (lnk.ac !== ac) return; lnk.ac = null; lnk.got = got; lnk.st = got ? 'done' : 'fail'; if (state.query) renderSearch(); });
   }
   function renderLink(lk, got) {
     clearTimeout(more.timer); more.n++; more.key = more.st = ''; searchCtx = null; // no place search for a link
@@ -818,7 +824,7 @@
       const [x, y] = Geom.proj([pl.lon, pl.lat]), w = locateXY(x, y), line = [areaLabel(box.area), w.hood, w.sub].filter(Boolean).join(' · '); n = 1;
       body = `<ul class="rows"><li><button type="button" class="row" data-first data-link><span class="ic none"></span><span class="nm">${esc(pl.name || PIN_NAME)}<small>${esc(line)}</small></span><span class="rt">${state.canWrite ? '<span class="add" role="img" aria-label="Add"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>' : ''}</span></button></li></ul>`;
     } else if (pl) body = '<p class="empty">That place is outside your maps.</p>';
-    else if (lk.t === 'short' && lnk.st === 'busy') body = '<p class="empty">Reading the link…</p>';
+    else if (lnk.st === 'busy') body = '<p class="empty">Reading the link…</p>';
     else body = `<p class="empty">Could not read that link. Open it, then copy the full link from the address bar and paste that.</p>${lk.name ? missBtns(lk.name, here) : ''}`;
     setHead({ eyebrow: n ? 'Search · 1 result' : 'Search', title: 'Search results', compact: true, onBack: searchOut });
     panel.innerHTML = `<h3>From your link</h3>${body}`;
@@ -834,8 +840,8 @@
   function renderSearch() {
     if (streetW) streetW.stop(); // (no street map in search: its watcher goes)
     const pasted = q.value.trim(), lk = window.Link ? Link.parse(pasted) : { t: 'other' };
-    if (lk.t === 'short') readLink(lk.url); else if (lnk.url) dropLink();
-    const got = lk.t === 'short' ? (lnk.st === 'done' ? lnk.got : null) : lk;
+    const slow = slowLink(lk); if (slow) readLink(slow, lk); else if (lnk.url) dropLink();
+    const got = slow ? (lnk.st === 'done' ? lnk.got : null) : lk;
     if (lk.t !== 'other' && !(got && got.t === 'name')) return renderLink(lk, got);
     // as typed first (a link's name: as if typed); with no local match, a map keyword at either end searches the rest in that area
     const typed = got && got.t === 'name' ? got.name : pasted, qq = typed.toLowerCase(); let L = localHits(qq, null), kw = null;

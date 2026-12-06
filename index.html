@@ -29,6 +29,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#e3dccb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1f2733" media="(prefers-color-scheme: dark)">
+<script>
+// The saved Appearance (Settings: Light or Dark), set before the first paint. js/app.js sets it again at the end of the page, but
+// by then a phone in Dark Mode with the app on Light (or the reverse) has painted once in the phone's look, and the iPhone keeps
+// the band behind the clock in that first colour: a dark band over the light map.
+try { var t = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}').theme; if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t); var c = t === 'dark' ? '#1f2733' : '#e3dccb', ms = document.querySelectorAll('meta[name="theme-color"]'); for (var i = 0; i < ms.length; i++) ms[i].setAttribute('content', c); } } catch (e) {}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&display=swap">
@@ -109,6 +115,7 @@
 <script src="js/confetti.js"></script>
 <script src="js/stamps.js"></script>
 <script src="js/photos.js"></script>
+<script src="js/roads.js"></script>
 <script src="js/fromphotos.js"></script>
 <script src="js/streetmap.js"></script>
 <script src="js/lookback.js"></script>

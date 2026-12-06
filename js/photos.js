@@ -10,10 +10,13 @@
 // caches, the photo hero at the top of a panel (a section or place also shows the photos of what is inside it), and the
 // lightbox (swipe, zoom, the thumbnail strip with reordering, delete, crop and rotate).
 // init({ api, toast, canWrite, who, onAdded, onTaken }): who() is this device's display name, stored as `by` on new photos;
-// onAdded(owner, ids, label) after an add batch that added any; onTaken(owner, ['YYYY-MM-DD', ...], label) with every day a
-// photo of that batch was taken on (EXIF DateTimeOriginal; each day once, earliest first), when any was found.
+// onAdded(owner, ids, label, where) after an add batch that added any, where = { <photo id>: [lon, lat] } for the photos whose
+// file carried a GPS position (an empty object when none did; the position is handed over here once and never stored or sent);
+// onTaken(owner, ['YYYY-MM-DD', ...], label) with every day a photo of that batch was taken on (EXIF DateTimeOriginal; each day
+// once, earliest first), when any was found.
 window.Photos = (() => {
   const MAX = 8, EDGE = 2560, TEDGE = 480, BIG = 1800000, FRESH = 60000; // EDGE: four times the pixels of a phone screen's width, so a photo holds up when zoomed; BIG: past this many characters it is saved a step lower in quality; FRESH: a panel opened again after a minute re-reads the list in the background
+  const capOf = owner => /^r-/.test(owner) ? 24 : MAX; // a road (owner key 'r-…') holds 24 photos, everything else MAX
   const XMAX = 12, DOTS = 8; // XMAX: extra sources rolled into one hero; DOTS: past this many photos the hero shows a counter instead of dots
   const LOCAL_MS = 500, RETRY = 5000; // LOCAL_MS: a local copy slower than this is skipped; RETRY: a failed photo is not asked for again sooner
   const NAME = 24, OMAX = 64, OKEY = '.order'; // NAME: longest `by`; OMAX: ids kept from an order record (anyone can write one); OKEY: the order's IndexedDB slot beside the thumbs (a Firebase key never holds a '.', so no photo id can be it)
@@ -175,18 +178,21 @@ window.Photos = (() => {
   }
   const downscale = file => shrink(file).then(r => r.rec);
 
-  // ---------- the capture date, read from the original file before it is downscaled (the canvas drops all metadata) ----------
-  // JPEG: the APP1 Exif segment; HEIC: its Exif item. Anything odd (a truncated file, an offset past the end) throws a
-  // RangeError out of the DataView and is no date.
-  async function takenOf(file) {
+  // ---------- the capture date and place, read from the original file before it is downscaled (the canvas drops all metadata) ----------
+  // JPEG: the APP1 Exif segment; HEIC: its Exif item. One read of the file's head serves both. Anything odd (a truncated file,
+  // an offset past the end) throws a RangeError out of the DataView and is no date or no place.
+  // exifOf(file) -> { taken: 'YYYY-MM-DD' | undefined, where: [lon, lat] | undefined }
+  async function exifOf(file) {
     try {
       const v = new DataView(await file.slice(0, 131072).arrayBuffer());
-      if (v.getUint16(0) === 0xFFD8) return jpegDate(v);
-      if (v.getUint32(4) === 0x66747970) return await heicDate(file, v); // 'ftyp'
+      if (v.getUint16(0) === 0xFFD8) return jpegExif(v) || {};
+      if (v.getUint32(4) === 0x66747970) return (await heicExif(file, v)) || {}; // 'ftyp'
     } catch (e) {}
-    return undefined;
+    return {};
   }
-  function jpegDate(v) {
+  const takenOf = file => exifOf(file).then(x => x.taken);
+  const whereOf = file => exifOf(file).then(x => x.where);
+  function jpegExif(v) {
     for (let p = 2; p + 4 <= v.byteLength;) {
       if (v.getUint8(p) !== 0xFF) return;
       const m = v.getUint8(p + 1);
@@ -194,22 +200,35 @@ window.Photos = (() => {
       if (m === 0x01 || (m >= 0xD0 && m <= 0xD8)) { p += 2; continue; } // markers with no length
       if (m === 0xDA || m === 0xD9) return; // the image data: no Exif before it
       const len = v.getUint16(p + 2);
-      if (m === 0xE1 && len > 16 && v.getUint32(p + 4) === 0x45786966 && v.getUint16(p + 8) === 0) return tiffDate(v, p + 10, Math.min(v.byteLength, p + 2 + len)); // 'Exif\0\0'
+      if (m === 0xE1 && len > 16 && v.getUint32(p + 4) === 0x45786966 && v.getUint16(p + 8) === 0) return tiffInfo(v, p + 10, Math.min(v.byteLength, p + 2 + len)); // 'Exif\0\0'
       p += 2 + len;
     }
   }
-  function tiffDate(v, t, end) { // t: where the TIFF header starts; both byte orders
+  function tiffInfo(v, t, end) { // t: where the TIFF header starts; both byte orders. { taken, where }, each read on its own, so a bad one never loses the other
     const bo = v.getUint16(t); if (bo !== 0x4949 && bo !== 0x4D4D) return;
     const le = bo === 0x4949, lim = end - t, u16 = o => v.getUint16(t + o, le), u32 = o => v.getUint32(t + o, le);
     if (u16(2) !== 42) return;
     const tag = (ifd, want) => { if (ifd < 8 || ifd + 2 > lim) return -1; const n = Math.min(u16(ifd), 400); for (let k = 0; k < n; k++) { const at = ifd + 2 + k * 12; if (at + 12 > lim) return -1; if (u16(at) === want) return at; } return -1; };
-    const ex = tag(u32(4), 0x8769); if (ex < 0) return; // the Exif IFD pointer in IFD0
-    const dt = tag(u32(ex + 8), 0x9003); if (dt < 0 || u16(dt + 2) !== 2 || u32(dt + 4) < 11) return; // DateTimeOriginal, ASCII 'YYYY:MM:DD HH:MM:SS'
-    const off = u32(dt + 8); if (off + 10 > lim) return;
-    let s = ''; for (let k = 0; k < 10; k++) s += String.fromCharCode(v.getUint8(t + off + k));
-    const m = /^(\d{4}):(\d\d):(\d\d)$/.exec(s); return m ? okDay(`${m[1]}-${m[2]}-${m[3]}`) : undefined;
+    const date = () => {
+      const ex = tag(u32(4), 0x8769); if (ex < 0) return; // the Exif IFD pointer in IFD0
+      const dt = tag(u32(ex + 8), 0x9003); if (dt < 0 || u16(dt + 2) !== 2 || u32(dt + 4) < 11) return; // DateTimeOriginal, ASCII 'YYYY:MM:DD HH:MM:SS'
+      const off = u32(dt + 8); if (off + 10 > lim) return;
+      let s = ''; for (let k = 0; k < 10; k++) s += String.fromCharCode(v.getUint8(t + off + k));
+      const m = /^(\d{4}):(\d\d):(\d\d)$/.exec(s); return m ? okDay(`${m[1]}-${m[2]}-${m[3]}`) : undefined;
+    };
+    const place = () => { // the GPS IFD pointer in IFD0; in it GPSLatitudeRef (1, 'N' or 'S'), GPSLatitude (2), GPSLongitudeRef (3, 'E' or 'W'), GPSLongitude (4): three RATIONALs each, degrees, minutes, seconds
+      const gp = tag(u32(4), 0x8825); if (gp < 0) return;
+      const g = u32(gp + 8);
+      const ref = k => { const a = tag(g, k); return a < 0 || u16(a + 2) !== 2 ? '' : String.fromCharCode(v.getUint8(t + a + 8)); };
+      const dms = k => { const a = tag(g, k); if (a < 0 || u16(a + 2) !== 5 || u32(a + 4) !== 3) return NaN; const off = u32(a + 8); if (off + 24 > lim) return NaN; let s = 0; for (let i = 0; i < 3; i++) { const d = u32(off + i * 8 + 4); if (!d) return NaN; s += u32(off + i * 8) / d / 60 ** i; } return s; };
+      const ns = ref(1), ew = ref(3), lat = dms(2) * (ns === 'S' ? -1 : 1), lon = dms(4) * (ew === 'W' ? -1 : 1);
+      if (!/^[NS]$/.test(ns) || !/^[EW]$/.test(ew) || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) return; // a zero denominator, out of range, or the 0,0 of an unset fix
+      return [lon, lat];
+    };
+    const out = {}; try { out.taken = date(); } catch (e) {} try { out.where = place(); } catch (e) {}
+    return out;
   }
-  async function heicDate(file, v) { // ISO BMFF: meta > iinf names the 'Exif' item, meta > iloc says where its bytes are
+  async function heicExif(file, v) { // ISO BMFF: meta > iinf names the 'Exif' item, meta > iloc says where its bytes are
     const n64 = o => Number(v.getBigUint64(o)), int = (o, sz) => sz === 4 ? v.getUint32(o) : sz === 8 ? n64(o) : sz === 2 ? v.getUint16(o) : 0;
     const boxes = (s, e, fn) => { for (let p = s; p + 8 <= e;) { let n = v.getUint32(p), h = 8; if (n === 1) { n = n64(p + 8); h = 16; } else if (n === 0) n = e - p; if (n < h || p + n > e) return; fn(v.getUint32(p + 4), p + h, p + n); p += n; } };
     let meta = null, iinf = null, iloc = null, item = -1;
@@ -234,7 +253,7 @@ window.Photos = (() => {
       if (method !== 0 || !ext) return; // only bytes in the file itself
       p += xs; const off = base + int(p, os); p += os; const len = int(p, ls) || 65536;
       const x = new DataView(await file.slice(off, off + Math.min(len, 65536)).arrayBuffer()), skip = x.getUint32(0); // the item starts with the offset of its TIFF header
-      return tiffDate(x, 4 + skip, x.byteLength);
+      return tiffInfo(x, 4 + skip, x.byteLength);
     }
   }
 
@@ -245,27 +264,27 @@ window.Photos = (() => {
     if (!api) { toast('Could not add the photo. Try again.', 3000); throw new Error('photos are not available'); }
     const e = entry(owner);
     try { await load(owner); } catch (err) {} // count what is there first; offline, the add itself fails below
-    const had = Object.keys(e.ids || {}).length, room = Math.max(0, MAX - had), take = files.slice(0, room);
-    if (!take.length) { toast(`${MAX} photos is the limit here`, 2600); return []; }
+    const cap = capOf(owner), had = Object.keys(e.ids || {}).length, room = Math.max(0, cap - had), take = files.slice(0, room);
+    if (!take.length) { toast(`${cap} photos is the limit here`, 2600); return []; }
     e.busy++; refresh(owner);
     toast(`Adding ${plural(take.length)}…`, 60000);
-    const added = [], days = [], by = myName(); let failed = null;
+    const added = [], days = [], where = {}, by = myName(); let failed = null;
     for (const f of take) { // one at a time, so ids (time-based) sort in upload order
       try {
-        const taken = await takenOf(f), { rec, th } = await shrink(f), id = newId();
+        const { taken, where: spot } = await exifOf(f), { rec, th } = await shrink(f), id = newId();
         if (by) rec.by = th.by = by; if (taken) rec.taken = th.taken = taken;
         await api.put(owner, id, rec);
         e.ver++; e.ids = Object.assign({}, e.ids, { [id]: true }); e.full[id] = rec; e.th[id] = th; e.fk.add(id); idb.put('f', owner, id, rec); idb.put('t', owner, id, th);
         api.putThumb(owner, id, th).catch(err => console.warn('thumb upload failed', err)); // right after its photo; without it, the first viewer who may write makes one
-        added.push(id); if (taken) days.push(taken); refresh(owner);
+        added.push(id); if (taken) days.push(taken); if (spot) where[id] = spot; refresh(owner);
       }
       catch (err) { failed = err; console.warn('photo upload failed', err); break; }
     }
     e.busy--; refresh(owner);
     if (failed) toast('Could not add the photo. Try again.', 3000);
     else if (!had && added.length && label) { if (window.Confetti) window.Confetti.burst(); toast(`First photo of ${label}`, 2600); } // its very first photo: a small party
-    else toast(`${plural(added.length)} added${take.length < files.length ? ` (${MAX} is the limit)` : ''}`);
-    if (added.length) { call(onAdded, owner, added.slice(), label); if (days.length) call(onTaken, owner, [...new Set(days)].sort(), label); }
+    else toast(`${plural(added.length)} added${take.length < files.length ? ` (${cap} is the limit)` : ''}`);
+    if (added.length) { call(onAdded, owner, added.slice(), label, where); if (days.length) call(onTaken, owner, [...new Set(days)].sort(), label); }
     return added;
   }
   async function remove(owner, id) {
@@ -349,7 +368,7 @@ window.Photos = (() => {
   }
   function draw(el) {
     const srcs = sourcesOf(el), own = srcs[0], e = entry(own.owner), list = combined(srcs), n = list.length;
-    const full = Object.keys(e.ids || {}).length >= MAX, write = el.dataset.w === '1' && canWrite() && !!api;
+    const cap = capOf(own.owner), full = Object.keys(e.ids || {}).length >= cap, write = el.dataset.w === '1' && canWrite() && !!api;
     const mode = n ? 'photos' : api && srcs.some(s => !entry(s.owner).ids) ? 'loading' : 'empty'; // no "No photos yet" flash before the first read
     const sig = JSON.stringify([mode, list.map(p => p.owner + '/' + p.id), write, full, e.busy > 0]);
     if (el._sig === sig) { fill(el, list); return; } // the same slides: keep the slide, the focus and the decoded images; only better copies move in
@@ -359,13 +378,13 @@ window.Photos = (() => {
     const busy = e.busy > 0;
     let html = '';
     if (mode === 'photos') {
-      const addTxt = full ? `${MAX} of ${MAX}` : busy ? 'Adding…' : '';
+      const addTxt = full ? `${cap} of ${cap}` : busy ? 'Adding…' : '';
       html = `<div class="hero-track" role="group" aria-label="${esc('Photos of ' + own.label)}">${list.map((p, i) => `<button type="button" class="hero-slide${p.q ? '' : ' wait'}" data-i="${i}" data-o="${esc(p.owner)}" data-id="${esc(p.id)}" aria-label="${esc(`Photo ${i + 1} of ${n}, ${p.label}`)}"><img${p.d ? ` src="${esc(p.d)}"` : ''} data-k="${esc(p.owner + '/' + p.id)}" data-q="${p.q}" alt="" decoding="async"${i > 1 ? ' loading="lazy"' : ''}></button>`).join('')}</div>`
         + (el.dataset.bt ? `<span class="hero-chip hero-badge"><span aria-hidden="true">${esc(el.dataset.be)}</span>${esc(el.dataset.bt)}</span>` : '')
         + '<span class="hero-chip hero-src" hidden></span>'
         + (n > 1 ? (n <= DOTS ? `<span class="hero-dots" aria-hidden="true">${list.map(() => '<i></i>').join('')}</span>` : '<span class="hero-chip hero-count" aria-hidden="true"></span>')
           + `<button type="button" class="hero-nav prev" aria-label="Previous photo">${CHEV('M15 5l-7 7 7 7')}</button><button type="button" class="hero-nav next" aria-label="Next photo">${CHEV('M9 5l7 7-7 7')}</button>` : '')
-        + (write ? `<button type="button" class="hero-chip hero-add" data-ph-add ${addTxt ? 'disabled' : ''} aria-label="${esc(full ? `${MAX} of ${MAX} photos, the limit` : busy ? 'Adding photos' : 'Add photos of ' + own.label)}">${addTxt || '+ Photo'}</button>` : '');
+        + (write ? `<button type="button" class="hero-chip hero-add" data-ph-add ${addTxt ? 'disabled' : ''} aria-label="${esc(full ? `${cap} of ${cap} photos, the limit` : busy ? 'Adding photos' : 'Add photos of ' + own.label)}">${addTxt || '+ Photo'}</button>` : '');
     } else if (mode === 'empty') html = `<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
       + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? 'Adding…' : 'Add the first photo'}</button>` : '');
     const mk = [...el.classList].filter(c => /^m-/.test(c)); // a screen's entrance still playing on the hero (js/motion.js) carries on through this redraw
@@ -792,6 +811,7 @@ window.Photos = (() => {
     // the device), not held in memory after it unless a hero or the lightbox on the page shows that owner
     sharp(owner, id) { const e = entry(owner), had = !!e.full[id]; return fullOf(owner, id).then(f => { if (!had && !heroes(owner).length && !(lb && lb.srcs.some(s => s.owner === owner))) delete e.full[id]; return f; }); },
     takenOf, // tests: the capture date of a File or Blob, 'YYYY-MM-DD' or undefined
+    whereOf, // tests: where a File or Blob was taken, [lon, lat] from its EXIF GPS position, or undefined
     lightbox: () => lb && { i: lb.i, owner: lb.o, id: lb.id, zoom: Object.assign({}, lb.z), editing: !!lb.ed, confirming: !lb.el.querySelector('.lb-dlg').hidden }, // tests
   };
 })();

@@ -47,10 +47,30 @@
   };
 
   // ---------- state ----------
-  const state = { loc: { region: 'all', hood: null, sub: null, spot: null, road: null }, view: null, lens: 'vibe', filters: new Set(), query: '', showAll: true, theme: 'system', done: bare(), want: bare(), spots: bare(), placing: false, pending: null, draft: null, canWrite: true, store: 'none', quiz: null, hover: -1 };
-  try { const s = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}'); if (LENSES[s.lens || s.mode]) state.lens = s.lens || s.mode; if (s.showAll === false) state.showAll = false; if (s.theme === 'light' || s.theme === 'dark') state.theme = s.theme; if (AWAY.includes(s.area)) state.lastArea = s.area; state.map3d = s.map3d === true; state.bmOnly = s.bmOnly === true; } catch (e) {}
-  const savePrefs = () => { try { localStorage.setItem('sbs-prefs-v3', JSON.stringify(Object.assign({ lens: state.lens, showAll: state.showAll, theme: state.theme, area: areaKey(state.loc.region) }, state.map3d ? { map3d: true } : null, state.bmOnly ? { bmOnly: true } : null))); } catch (e) {} }; // area: the app opens in the area it was left in; map3d: the 3D map (beta), kept only while it is on
-  function applyTheme() { if (state.theme === 'light' || state.theme === 'dark') document.documentElement.setAttribute('data-theme', state.theme); else document.documentElement.removeAttribute('data-theme'); syncThemeColor(); if (window.StreetMap) StreetMap.restyle(); }
+  const state = { loc: { region: 'all', hood: null, sub: null, spot: null, road: null }, view: null, lens: 'vibe', filters: new Set(), query: '', showAll: true, theme: 'sky', done: bare(), want: bare(), spots: bare(), placing: false, pending: null, draft: null, canWrite: true, store: 'none', quiz: null, hover: -1 };
+  try { const s = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}'); if (LENSES[s.lens || s.mode]) state.lens = s.lens || s.mode; if (s.showAll === false) state.showAll = false; if (s.theme === 'light' || s.theme === 'dark') state.theme = s.theme; else if (s.theme === 'os') state.theme = 'system'; if (AWAY.includes(s.area)) state.lastArea = s.area; state.map3d = s.map3d === true; state.bmOnly = s.bmOnly === true; } catch (e) {}
+  const savePrefs = () => { try { localStorage.setItem('sbs-prefs-v3', JSON.stringify(Object.assign({ lens: state.lens, showAll: state.showAll, theme: state.theme === 'system' ? 'os' : state.theme, area: areaKey(state.loc.region) }, state.map3d ? { map3d: true } : null, state.bmOnly ? { bmOnly: true } : null))); } catch (e) {} }; // area: the app opens in the area it was left in; map3d: the 3D map (beta), kept only while it is on
+  // the appearance: Sky (the default: the page is dark while the sun is down at the map's area, js/sky.js), System, Light or Dark. Saved as 'sky',
+  // 'os' (System picked: an older 'system' was the default, never a choice, and now opens in Sky), 'light' or 'dark'. Without js/sky.js, Sky is System
+  function applyTheme() { const t = state.theme === 'sky' ? (window.Sky ? (Sky.state(skyArea()).dark ? 'dark' : 'light') : 'system') : state.theme; if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme'); syncThemeColor(); if (window.StreetMap) StreetMap.restyle(); skyArm(); }
+  // Sky: the theme turns by itself while the app is open, at the next sunrise or sunset (a light timer set for it, looked at again within 30 minutes
+  // whatever the clock did; none while the page is hidden), and is looked at again when the page comes back and when the area changes. The area: the
+  // map's once the app has started; before that the link's, else the one it was left in (as index.html's first guess)
+  let skyT = 0, booted = false;
+  const skyArea = () => booted ? areaKey(state.loc.region) : location.hash.length > 1 ? (location.hash.slice(1) === 'vegas' ? 'vegas' : 'bay') : state.lastArea || 'bay';
+  function skyArm() {
+    clearTimeout(skyT); skyT = 0; if (state.theme !== 'sky' || !window.Sky || document.hidden) return;
+    const A = Sky.areas[skyArea()] || Sky.areas.bay, n = Sky.now(); let next = Infinity;
+    for (const d of [0, 1]) { const t = Sky.times(n + d * 864e5, A.at[1], A.at[0], -1); if (t) for (const x of [+t.rise, +t.set]) if (x > n && x - n < next) next = x - n; } // (-1: a degree down, where js/sky.js turns the page dark)
+    skyT = setTimeout(skyCheck, Math.max(1000, Math.min(next + 1000, 30 * 60e3)));
+  }
+  function skyCheck() { // the theme the sun says, cross-faded in (as a pick in Settings) when it changed; not under a finger on the map
+    clearTimeout(skyT); skyT = 0; if (state.theme !== 'sky' || !window.Sky) return;
+    if (document.documentElement.getAttribute('data-theme') === (Sky.state(skyArea()).dark ? 'dark' : 'light')) { skyArm(); return; }
+    if (fingerOn && performance.now() - fingerT < 5000) { skyT = setTimeout(skyCheck, 2000); return; }
+    const set = () => { applyTheme(); map.refreshPalette(); recolor(false); if (panel.querySelector('canvas[data-lk-drawn]')) render(); }; if (window.Motion) Motion.theme(set); else set(); // (the Timeline's month maps read their colours as they are drawn: drawn again)
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(skyT); skyT = 0; } else skyCheck(); });
   // the browser / PWA status band follows the theme the page actually shows: the paper tone at the top of the map
   function syncThemeColor() { const c = getComputedStyle(document.documentElement).getPropertyValue('--land-other').trim(); if (c) document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', c)); } // both metas (their media attributes only matter before this runs)
   applyTheme();
@@ -104,6 +124,7 @@
     // it (insetClear, set by frame())
     insets() { const c = document.querySelector('#ctl .stack').getBoundingClientRect(), right = Math.max(0, window.innerWidth - c.left) + 8; if (isPhone()) return { top: sheet && sheet.detent === 'full' ? 0 : Math.max(c.top + 4, insetPill ? $('areas').getBoundingClientRect().bottom + 8 : 0), right: insetClear ? right : 0, bottom: (sheet ? sheet.visible : 0) + 12, left: 0 }; return { top: document.querySelector('.top .search').getBoundingClientRect().bottom + 10, right, bottom: 12, left: 0 }; },
     spots: spotList, marks: marksFor, selectedSpot: () => state.loc.spot, spotPhoto,
+    sky: area => state.theme === 'sky' && window.Sky ? Sky.state(area) : null, // the Sky appearance: the real sun and weather at the map's area (js/sky.js; the 3D map builds its look from it), else null
     roads: roadList, selectedRoad: openRoadId, roadPins: roadPinList, roadPhoto, onPinDrag, // the log's roads and the open road's pinned photos (js/map.js; the 3D map ignores them)
     alphaFor(i) { if (state.quiz) return 1; const sa = window.Stamps ? Stamps.alpha(i) : null; if (sa != null) return sa; /* a stamp on the map (js/stamps.js): its places bright, the rest dim */ const filtered = (state.filters.size > 0 && !matches(i)) || (state.bmOnly && !isWant(i)) ? .25 : 1; const veil = !state.showAll && state.lens !== 'done' && !isDone(i) ? .35 : 1; return filtered * veil; },
     onTap, onHover, onGestureStart() { fingerOn = true; mapBusyT = fingerT = performance.now(); closeLenses(); openAreas(false); }, onGestureEnd() { fingerOn = false; mapBusyT = performance.now(); }, onMove() { mapBusyT = fingerT = performance.now(); }, // (the map in use: the street map waits, streetGate)
@@ -184,7 +205,7 @@
     if (state.placing && !opts.keepPlacing) stopPlacing();
     if (state.pending && opts.view !== 'log') { state.pending = null; map.redraw(); } // off the log form: its picked place's dot goes too
     state.loc = next; state.view = opts.view || null;
-    if (areaKey(next.region) !== areaKey(prev.region)) savePrefs();
+    if (areaKey(next.region) !== areaKey(prev.region)) { savePrefs(); skyCheck(); }
     if (opts.push !== false) { try { const url = location.pathname + location.search + hashOf(next), n = hDepth(); if (opts.replace || level(next) === level(prev) && next.hood === prev.hood && next.sub === prev.sub) history.replaceState({ loc: next, s: SESSION, n }, '', url); else history.pushState({ loc: next, s: SESSION, n: n + 1 }, '', url); } catch (e) {} }
     map.setState({ region: next.region, sel: next.hood && !next.road ? IDX[next.hood] : -1, selSub: next.sub ? subIndex(next.hood, next.sub) : -1 }); // an open road is the selection: its place's outline, in the same orange, would read as another road
     if (state.lens === 'done' || state.quiz) recolor(false);
@@ -796,10 +817,10 @@
     panel.innerHTML = `<div class="settings">
         <label class="switch"><span>Color every place, been or not</span><input type="checkbox" id="show-all" ${state.showAll ? 'checked' : ''}></label>
         <label class="switch"><span>3D map (beta)${!window.MapView3D || (window.SBS_MAP3D && !map.is3d) || map3dOff() ? '<small>Not available here</small>' : ''}</span><input type="checkbox" id="map3d" ${state.map3d || window.SBS_MAP3D ? 'checked' : ''} ${window.MapView3D ? '' : 'disabled'}></label>
-        <div class="field" style="margin-top:12px"><label>Appearance</label><div class="seg">${['system', 'light', 'dark'].map(t => `<button type="button" data-theme-pick="${t}" aria-pressed="${state.theme === t}">${t === 'system' ? 'System' : t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div>
+        <div class="field" style="margin-top:12px"><label>Appearance</label><div class="seg">${['sky', 'system', 'light', 'dark'].map(t => `<button type="button" data-theme-pick="${t}" aria-pressed="${state.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div>
         ${state.store === 'sync' ? `<div class="field"><label for="who-in">Your name on this device</label><input id="who-in" maxlength="${WHO_MAX}" autocomplete="given-name" enterkeyhint="done" placeholder="Shown on what you add" value="${esc(who())}"></div>` : ''}
         <div class="actions" style="margin-top:4px"><button type="button" class="btn sm" id="export">Export log</button><button type="button" class="btn sm" id="import">Import</button><input type="file" id="import-file" accept="application/json" hidden>${state.store === 'sync' ? '<button type="button" class="btn sm primary" id="share-log">Share this log</button><button type="button" class="btn sm" id="join-log">Join a log</button>' + (prevKeys().length ? '<button type="button" class="btn sm quiet" id="back-log">Back to the previous log</button>' : '') : ''}</div>
-        <p class="fine">${state.store === 'db' ? 'Your log, list, spots and notes are saved with this artifact and shared with everyone it is shared with.' : state.store === 'sync' ? 'This log is shared: everyone who opens your link sees it and adds to it, live. Keep the link private, and bookmark it on each phone. Photos are shared with the log the same way, but Export log does not include them.' : 'Your log is saved in this browser. Export it now and then to keep a copy, or to move it to another device.'} San Francisco boundaries from the SF Planning Department, high points from Mapzen elevation data. Boundaries everywhere else in the Bay Area from the US Census; their high points are approximate. The Las Vegas Strip is drawn between I-15 and Paradise Road, cut at its cross streets. Place search by Photon, © OpenStreetMap contributors. Weather on the pick card by Open-Meteo.</p>
+        <p class="fine">${state.store === 'db' ? 'Your log, list, spots and notes are saved with this artifact and shared with everyone it is shared with.' : state.store === 'sync' ? 'This log is shared: everyone who opens your link sees it and adds to it, live. Keep the link private, and bookmark it on each phone. Photos are shared with the log the same way, but Export log does not include them.' : 'Your log is saved in this browser. Export it now and then to keep a copy, or to move it to another device.'} San Francisco boundaries from the SF Planning Department, high points from Mapzen elevation data. Boundaries everywhere else in the Bay Area from the US Census; their high points are approximate. The Las Vegas Strip is drawn between I-15 and Paradise Road, cut at its cross streets. Place search by Photon, © OpenStreetMap contributors. Weather by Open-Meteo.</p>
         ${window.MapView3D ? '<p class="fine m3d-credit">3D map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.</p>' : ''}
       </div>`;
     panel.querySelectorAll('[data-theme-pick]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.themePick, set = () => { state.theme = t; savePrefs(); applyTheme(); map.refreshPalette(); recolor(false); render(); }; if (window.Motion) Motion.theme(set); else set(); })); // a cross-fade where the browser has one
@@ -1973,7 +1994,7 @@
     renderLenses(); recolor(false);
     const fromHash = (saved && saved.loc) || (!location.hash && state.lastArea ? { region: state.lastArea } : parseHash(location.hash)); // no link to follow: the area the app was left in
     loadLocal(); // spots must be known before a #spot-- link can resolve
-    state.loc = normalize(fromHash); state.bootLoc = fromHash.spot && !state.loc.spot ? fromHash : null;
+    state.loc = normalize(fromHash); state.bootLoc = fromHash.spot && !state.loc.spot ? fromHash : null; booted = true; skyCheck(); // (Sky: the area is known now)
     roadBoot = typeof fromHash.road === 'string' && !state.loc.road ? fromHash.road : null; // a #road-- link: opened once the roads are in (connectSync)
     sheet.set(isPhone() ? (level(state.loc) >= 2 ? 'half' : 'peek') : 'full', { instant: true, quiet: true });
     map.setState({ region: state.loc.region, sel: state.loc.hood && !state.loc.road ? IDX[state.loc.hood] : -1, selSub: state.loc.sub ? subIndex(state.loc.hood, state.loc.sub) : -1 });

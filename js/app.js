@@ -1264,7 +1264,7 @@
   const clone = o => JSON.parse(JSON.stringify(o || {}));
   function persist() {
     reflag(); const spots = {}; for (const id in state.spots) { const { _xy, ...rest } = state.spots[id]; spots[id] = rest; }
-    const payload = { hoods: { ...state.done }, want: { ...state.want }, spots, updatedAt: new Date().toISOString() };
+    const payload = { hoods: { ...state.done }, want: { ...state.want }, spots, ...(state.pv ? { pv: 1 } : {}), updatedAt: new Date().toISOString() }; // pv: the photos already in the log have been made visits (visitsFromPhotos)
     if (state.store !== 'db') { try { localStorage.setItem('sbs-explored', JSON.stringify(payload)); } catch (e) {} }
     if (docRef) { lastSent = payload.updatedAt; writing = writing.then(() => docRef.set(payload)).then(() => true, e => { if (e && e.code === 'invalid_argument') { state.canWrite = false; render(); } setSaveState('Could not save. Try again in a moment.'); console.warn('save failed', e); return false; }); return writing; }
     try { localStorage.setItem('sbs-explored', JSON.stringify(payload)); } catch (e) {}
@@ -1321,7 +1321,7 @@
   const foldLine = f => f.length === 1 ? `${f[0].name} was logged ${f[0].n > 2 ? 'more than once' : 'twice'}: now one entry` : `${f.length} double entries merged`;
   function saveFolded(f) { if (!f.length || !state.canWrite) return; persist(); toast(foldLine(f), 3200); } // a log that arrived with doubles: folded here, saved once
   function adopt(body) { // returns the folds made (see mergeSpots)
-    state.done = bare(clone(body.hoods)); state.want = bare(clone(body.want)); state.spots = bare(clone(body.spots));
+    state.done = bare(clone(body.hoods)); state.want = bare(clone(body.want)); state.spots = bare(clone(body.spots)); state.pv = body.pv === 1 || pvHere() ? 1 : 0; // (a device on older code saves the log without pv: this one writes it back)
     for (const id in state.spots) { const sp = state.spots[id]; if (!sp || typeof sp !== 'object' || Array.isArray(sp)) { delete state.spots[id]; continue; } if (!sp.status) sp.status = 'been'; if (!sp.sub && IDX[sp.hood] != null) { const [x, y] = Geom.proj([sp.lon, sp.lat]); const j = map.subIndexAt(IDX[sp.hood], x, y); if (j >= 0) sp.sub = subs(sp.hood)[j].name; } if (Object.hasOwn(sp, 'also')) { const a = okAlso(sp.also, id); if (a.length) sp.also = a; else delete sp.also; } }
     const folded = mergeSpots();
     for (const id in state.spots) { const sp = state.spots[id]; if (sp.also) { const a = sp.also.filter(x => !Object.hasOwn(state.spots, x)); if (a.length) sp.also = a; else delete sp.also; } } // an id that is a live entry of its own is not a folded one
@@ -1575,8 +1575,9 @@
     logEvent('photo', { id: owner, name: label || (l && l.spot ? state.spots[l.spot].name : rd ? rd.name : l ? l.sub || l.hood : ''), hood, n });
     if (rd) pinNew(l.road, Array.isArray(ids) ? ids : [], where && typeof where === 'object' ? where : {});
   }
+  const photoDays = dates => { const t = today(); return [...new Set([].concat(dates))].filter(d => realDay(d) && d >= '1900' && d <= t).sort(); }; // real days of the calendar ('2026-02-31' is none), 1900 up to today, each once, earliest first
   function photoTaken(owner, dates, label) {
-    const t = today(), days = [...new Set([].concat(dates))].filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d + 'T12:00:00')) && d <= t).sort(); if (!days.length) return;
+    const days = photoDays(dates); if (!days.length) return;
     const l = ownerLoc(owner), id = l && l.spot, sp = id && state.spots[id]; if (!sp || sp.status !== 'been' || !state.canWrite) return;
     const was = { at: sp.at, visits: Array.isArray(sp.visits) ? sp.visits.slice() : null }, snap = s => JSON.stringify([s.at, s.visits || null]);
     const b0 = window.Stamps ? Stamps.snap() : null; // a visit date can earn a stamp (Year round, Weekend streak): js/stamps.js
@@ -1594,6 +1595,48 @@
     toast((said || (got.length > 1 ? `${sp.name}: ${got.length} visits added, from the photos` : how === 'add' ? `${sp.name}: ${niceDate(date)} added as a visit` : `${sp.name}: visit date set to ${niceDate(date)}, from the photo`)) + (st ? ' ' + st : ''), 9000, { label: 'Undo', run: async () => { const s = state.spots[id]; if (!s || !state.canWrite || snap(s) !== now) return; s.at = was.at; if (was.visits) s.visits = was.visits; else delete s.visits; stamped = null; render(); map.redraw(); if (await persist() !== false) toast(was.at ? `${s.name}: back to ${niceDate(was.at)}` : `${s.name}: the date is taken off`); } });
     persist();
   }
+  // The photos already in the log, once: photoTaken's rule for the photos added before it. On every been spot, each day one of its
+  // photos was taken on that is not yet a visit becomes one (a spot with no date takes the first). It runs by itself a few seconds
+  // after the shared log arrives, on a log that can be written, and reads no picture: one list of who has photos, each such spot's
+  // photo ids, and each photo's capture day. Any read that fails ends it with nothing changed, for the next time the app opens.
+  // Done is marked in the log (pv, so no other device repeats it) and on this device (sbs-pv, so a visit taken off by hand never
+  // comes back from here). One toast with one Undo for all of it; Undo leaves the marks, so it is not done again.
+  const PV_AT_ONCE = 4, PV_MAX = 4000; // reads in flight; photos looked at, at most
+  const pvHere = () => { try { const k = photoOpts && photoOpts.api && photoOpts.api.key; return !!k && localStorage.getItem('sbs-pv') === k; } catch (e) { return false; } };
+  let pvBusy = false;
+  async function visitsFromPhotos() {
+    const api = photoOpts && photoOpts.api;
+    if (pvBusy || !api || !api.owners || !api.taken || !window.Lookback || !state.canWrite || state.store !== 'sync' || state.pv || pvHere()) return null;
+    pvBusy = true;
+    const found = {}; // spot id → the days its photos were taken on
+    try {
+      const have = await api.owners(), jobs = [];
+      for (const id in state.spots) { const sp = state.spots[id]; if (!sp || sp.status !== 'been') continue; for (const o of new Set([id].concat(alsoOf(id)).map(ownerKey.spot))) if (Object.hasOwn(have, o)) jobs.push([id, o]); }
+      const pool = async (list, run) => { let i = 0, stop = false; await Promise.all(Array.from({ length: Math.min(PV_AT_ONCE, list.length) }, async () => { while (i < list.length && !stop) { try { await run(list[i++]); } catch (e) { stop = true; throw e; } } })); }; // one read fails: the others take no more
+      const photos = []; await pool(jobs, async ([id, o]) => { for (const pid of Object.keys(await api.ids(o))) photos.push([id, o, pid]); });
+      await pool(photos.slice(0, PV_MAX), async ([id, o, pid]) => { const d = await api.taken(o, pid); if (typeof d === 'string') (found[id] = found[id] || []).push(d); });
+    } catch (e) { console.warn('visits from photos: not read', e); return null; } // (pvBusy stays: not again in this session)
+    if (!state.canWrite || state.pv) return null; // went read-only, or another device finished first
+    const b0 = window.Stamps ? Stamps.snap() : null, snap = s => JSON.stringify([s.at, s.visits || null]), was = {}, now = {}; let n = 0;
+    for (const id in found) {
+      const sp = Object.hasOwn(state.spots, id) ? state.spots[id] : null; if (!sp || sp.status !== 'been') continue; // the spot as it is now (a sync may have changed it meanwhile)
+      const v0 = Lookback.visitsOf(sp), keep = { at: sp.at, visits: Array.isArray(sp.visits) ? sp.visits.slice() : null };
+      for (const d of photoDays(found[id])) { const how = Lookback.photoOffer(sp, d); if (how) Lookback.photoDate(sp, d, how); }
+      const add = Lookback.visitsOf(sp).filter(d => !v0.includes(d)).length; if (snap(sp) === JSON.stringify([keep.at, keep.visits])) continue;
+      was[id] = keep; now[id] = snap(sp); n += add;
+    }
+    state.pv = 1; try { localStorage.setItem('sbs-pv', api.key); } catch (e) {}
+    const ids = Object.keys(was), st = b0 && ids.length ? Stamps.toastLine(b0) : '';
+    if (ids.length) {
+      stamped = null; render(); map.redraw();
+      toast(`${n === 1 ? '1 visit' : n + ' visits'} added from your photos' dates, on ${ids.length === 1 ? state.spots[ids[0]].name : ids.length + ' spots'}` + (st ? ' ' + st : ''), 12000, { label: 'Undo', run: async () => {
+        if (!state.canWrite) return; let back = 0;
+        for (const id of ids) { const s = Object.hasOwn(state.spots, id) ? state.spots[id] : null; if (!s || snap(s) !== now[id]) continue; s.at = was[id].at; if (was[id].visits) s.visits = was[id].visits; else delete s.visits; back++; } // only the spots not changed again since
+        if (!back) return; stamped = null; render(); map.redraw(); if (await persist() !== false) toast('The visits are as they were');
+      } });
+    }
+    persist(); return { spots: ids.length, visits: n };
+  }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && feed) readFeed(true); }); // a home-screen app comes back without reloading
 
   function connectSync() {
@@ -1608,11 +1651,12 @@
       takeRoads(roadsLocal()); roadBootCheck(false); readRoads();
       roadUnwatch = roadApi.watch ? roadApi.watch(roadSoon) : null;
     }
-    let seeded = false, fed = false;
+    let seeded = false, fed = false, pvAsked = false;
     const unwatch = feed && feed.watch ? feed.watch(feedSoon) : null; // any device's new event (a photo too): read the feed again
     docRef = Sync.connect(key, data => {
       if (!fed) { fed = true; readFeed(false); } // the first record, even our own write coming back: what is new since last time
       if (data && data.updatedAt && data.updatedAt === lastSent) return; // our own write coming back
+      if (data && !pvAsked) { pvAsked = true; setTimeout(() => { visitsFromPhotos().catch(e => console.warn('visits from photos', e)); }, 5000); } // the log is in: a few seconds on, the photos already in it, once (see visitsFromPhotos)
       if (data) saveFolded(adopt(data)); // doubles in the log as it arrived: folded and saved once (our own save coming back returned above)
       else if (!seeded) { seeded = true; if (local && local.hoods && Object.keys(local.hoods).length) persist(); }
       if (state.lens === 'done') recolor(false); map.redraw();
@@ -1637,7 +1681,7 @@
       const body = JSON.parse(await file.text()); if (!body || typeof body !== 'object' || !(body.hoods || body.spots)) throw new Error('not a log');
       let n = 0; for (const k in body.hoods || {}) if (!state.done[k]) { state.done[k] = body.hoods[k]; n++; } for (const k in body.want || {}) if (!state.want[k] && !state.done[k]) { state.want[k] = body.want[k]; n++; } for (const id in body.spots || {}) if (!state.spots[id]) { state.spots[id] = body.spots[id]; n++; }
       if (body.roads && typeof body.roads === 'object' && roadsOn() && state.canWrite) for (const id of Object.keys(body.roads)) { if (Object.hasOwn(state.roads, id) || Object.keys(state.roads).length >= ROAD_MAX) continue; const r = okRoad(id, body.roads[id]); if (r) { n++; roadWrite(id, r, () => roadApi.put(id, rawOf(r)), `Could not import ${r.name}. Try again.`); } } // each road through the same check as one read from the database
-      const f = adopt({ hoods: state.done, want: state.want, spots: state.spots }); await persist(); if (state.lens === 'done') recolor(true); map.redraw(); render(); toast(`Imported ${n} ${n === 1 ? 'thing' : 'things'}${f.length && state.canWrite ? '. ' + foldLine(f) : ''}`, f.length ? 3600 : undefined); // the import's own save carries the folds: one save, one toast
+      const f = adopt({ hoods: state.done, want: state.want, spots: state.spots, pv: state.pv }); await persist(); if (state.lens === 'done') recolor(true); map.redraw(); render(); toast(`Imported ${n} ${n === 1 ? 'thing' : 'things'}${f.length && state.canWrite ? '. ' + foldLine(f) : ''}`, f.length ? 3600 : undefined); // the import's own save carries the folds: one save, one toast
     } catch (e) { toast('That file is not a Seven by Seven log', 3000); }
   }
 
@@ -1953,7 +1997,7 @@
   if (window.Pick) Pick.init({ state, panel, go, render, setHead, toast, esc, KINDS, GUIDE_K, IDX, HOODS, INFO, GUIDE, AWAY, Geom, map, sheet, isPhone, inPlay, isDone, isBm, guideMatch, nameKey, okLL, metres, niceDate, flagOf, commitSpot, toggleBm, removeSpot, spotSnap, needsName, beforeWrite, locateXY, locate, spotPhoto, spotQuery, spotApple, mapsLink, APPLE, today, ICON, who, cleanName,
     nextStamp: hood => window.Stamps ? Stamps.nextFor(hood) : null }); // the stamp a first visit to this place brings closest, and how many more it takes (js/stamps.js); null when it moves none
   if (window.FromPhotos) FromPhotos.init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone, commitSpot, removeSpot, stopPlacing, locate: (lon, lat) => { const [x, y] = Geom.proj([lon, lat]); return locateXY(x, y); }, onMap: (lon, lat) => !!boxAt(lon, lat), ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn: () => state.store === 'sync' && !!photoOpts, photoOpts: () => photoOpts });
-  window.__sbs = { map, state, go, sheet, maps: { spotQuery, areaQuery, mapsLink, appleLink, spotApple, areaApple }, photos: window.Photos ? Object.assign(Object.create(window.Photos), { ownerKey }) : null, get photoOpts() { return photoOpts; }, roads: { get all() { return state.roads; }, add: r => addRoad(r, (r && okLL(r.lat, r.lon) && boxAt(r.lon, r.lat) || { area: 'bay' }).area), remove: id => removeRoad(id), pinsOf, setPin }, feed: { read: readFeed, get news() { return state.news; }, get hist() { return state.hist; } } }; // for tests and the console
+  window.__sbs = { map, state, go, sheet, maps: { spotQuery, areaQuery, mapsLink, appleLink, spotApple, areaApple }, photos: window.Photos ? Object.assign(Object.create(window.Photos), { ownerKey }) : null, get photoOpts() { return photoOpts; }, visitsFromPhotos, roads: { get all() { return state.roads; }, add: r => addRoad(r, (r && okLL(r.lat, r.lon) && boxAt(r.lon, r.lat) || { area: 'bay' }).area), remove: id => removeRoad(id), pinsOf, setPin }, feed: { read: readFeed, get news() { return state.news; }, get hist() { return state.hist; } } }; // for tests and the console
   window.claude?.hot?.snapshot?.(() => ({ loc: state.loc }));
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 })();

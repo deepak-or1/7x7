@@ -1739,7 +1739,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         if (pa > 0) ctx.globalAlpha = 1;
       }
       lrSprites = LR0; if (ready && lrTry(L => { const a = L.draw(ctx, c, k, W, H, placed, t, pr, phone); lrSprites = L.sprites; return a; }, false)) anim = true;   // the roads' names, the pins' stems and dots; their prints join the layer below
-      if (printF > 0) drawPrints(spots, openSpot, fsz); else if (lrSprites.length && !PR_OLD) layerPut([]); else layerOff();
+      if (printF > 0) drawPrints(spots, openSpot, fsz); else if (lrSprites.length && !PR_OLD) { prFrame++; layerPut([]); } else layerOff();   // (prFrame: what this frame does not put goes, as placePrints counts frames above k 16)
       if (quiz && ready) anim = quizBadges(I, t) || anim;
       if (me) { const hi = hoodOf(me[0], me[1]), q = at(me[0], me[1], hi >= 0 ? gAt(hi, me[0], me[1]) : 0); if (q[2] > 0) { const ph = ((t - meT0) % 1800) / 1800; ctx.globalAlpha = .4 * (1 - ph); ctx.fillStyle = P.want; ctx.beginPath(); ctx.arc(q[0], q[1], 6 + 12 * ph, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = P.paper; ctx.lineWidth = 2; ctx.stroke(); } }
       return anim;
@@ -1781,7 +1781,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // the question the houses and the trees ask (rdNearL above). A throw anywhere in it leaves the roads out, says so once, and the map
     // carries on (lrFail); roadsDrawn (below, the app's wording) is then false ----
     let lrBad = false, lrOther = null; const LR_EDGE = 0.15;
-    function lrFail(e) { if (!lrBad) console.warn('3D map, the log\'s roads left out: ' + (e && e.stack || e)); lrBad = true; const L = LRo; LRo = null; lrSprites = LR0; lrPtr = null; try { if (L) L.dispose(); } catch (err) {} needs = true; kick(); }
+    function lrFail(e) { if (!lrBad) console.warn('3D map, the log\'s roads left out: ' + (e && e.stack || e)); lrBad = true; const L = LRo; LRo = null; lrSprites = LR0; if (lrPtr && lrPtr.on) { try { o.onPinDrag(lrPtr.pid, 'cancel', null, null); } catch (err) {} } lrPtr = null; try { if (L) L.dispose(); } catch (err) {} try { if (o.onRoadsDrawn) o.onRoadsDrawn(false); } catch (err) {} needs = true; kick(); }   // (a drag on: the app told it is let go; the app told the roads are not drawn, for a road's page already on screen)
     function lrTry(f, d) { if (!LRo) return d; try { return f(LRo); } catch (e) { lrFail(e); return d; } }
     // the ground a road lies on at a point: a place's own, the land the coast built up to it, the quiet land between the places, the real land
     // beyond every block; over the water, a raised deck's top where the highways have one there (a road across a bridge rides it), else the water
@@ -1984,6 +1984,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (ptrs.size === 1) { const [q] = [...ptrs.values()], r = stage.getBoundingClientRect(); drag = { x: q.x, y: q.y, t: now(), moved: 0, pinched: false, orbit: false, grab: grabAt(cur, q.x - r.left, q.y - r.top) }; }
       else if (ptrs.size === 2) { g2 = Object.assign({ mode: null, turn: false }, two()); g2.s0 = g2.s; g2.a0 = g2.a; g2.cx0 = g2.cx; g2.cy0 = g2.cy; }
       else if (!ptrs.size) { stage.classList.remove('dragging'); if (mode === 'drag') mode = 'still'; needs = true; poke(); kick(); o.onGestureEnd && o.onGestureEnd(); }
+      if (lrPtr && !ptrs.has(lrPtr.id)) { if (lrPtr.on) lrEnd('cancel'); lrPtr = null; }   // a pin's finger among them: its drag let go, not saved
     }
     stage.addEventListener('pointerdown', e => {
       if (e.target !== glc && e.target !== stage) return;

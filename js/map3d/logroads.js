@@ -71,7 +71,7 @@ void main() {
     w = max(${f2(SEL_MIN)}, uW * ${f2(SEL_K)}); al = layer > 0.5 ? uA : 0.85;
   } else {                      // the dashes where a road is hidden
     if (sel) { w = max(${f2(SEL_MIN)}, uW * ${f2(SEL_K)}) * 0.8; al = uGhostA; }
-    else { w *= (aQ.y > 0.5 ? 1.0 : ${f2(ND_W)}) * 0.8; al = uGhostA * uGhostAll * (aQ.y > 0.5 ? 1.0 : ${f2(ND_A)} * uND); }
+    else { w *= (aQ.y > 0.5 ? 1.0 : ${f2(ND_W)}) * 0.8; al = aQ.y > 0.5 ? uGhostA * uGhostAll : 0.0; }   // (none under a road not explored yet: under its faint line they would band it where it is in plain sight)
   }
   if (al < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vR = vec4(0.0); vHw = vec3(0.0); vLen = 0.0; return; }
   float hw0 = 0.5 * w, hw = (layer > 0.5 ? hw0 : hw0 + ${f2(CASE + EDGE)}) + 0.75;   // (0.75: room for the soft edge)
@@ -140,9 +140,12 @@ void main() {
     const THREE = env.THREE, o = env.o, now = () => performance.now();
     if (!THREE || !env.parent || !o || typeof env.ground !== 'function') throw new Error('the log\'s roads: nothing to stand on');
     let dead = false, src = null, valid = NONE, drawn = [], rev = 0, builtRev = -1, band = -1, fineKey = '', fineBox = null, coarse = 1, job = null, timer = 0;
-    let ms = null, fineCell = '', farAt = null, colKey = '', selE = null, selKey = '', ghostKey = '', kNow = 1, quiz = false, camRev = 0, hashed = null, hash = new Map(), hashOf = new Map();
-    const geoOf = new WeakMap(), sampOf = new WeakMap(), camK = new Float64Array(12), G = { h: 0, i: -1 }, built = { band: -1, fine: '' };   // built: the band and the fine ground the buffers on screen were made for
-    const stat = { builds: 0, ms: 0, slices: 0, worst: 0, step: 0, stepAt: '', samples: 0, tris: 0, queries: 0, again: 0 }; let phase = '';   // (step, stepAt: the longest single piece of work, and what it was)
+    let ms = null, fineCell = '', farAt = null, colKey = '', selE = null, selKey = '', ghostKey = '', allDash = 0, kNow = 1, quiz = false, camRev = 0, hashed = null, hash = new Map(), hashOf = new Map();
+    const geoOf = new Map(), sampOf = new Map(), sigs = new WeakMap(), camK = new Float64Array(12), G = { h: 0, i: -1 }, built = { band: -1, fine: '' };   // built: the band and the fine ground the buffers on screen were made for
+    const stat = { builds: 0, ms: 0, slices: 0, worst: 0, step: 0, stepAt: '', samples: 0, tris: 0, queries: 0, again: 0, sampled: 0, lastSampled: [], layouts: 0 }; let phase = '';   // (step, stepAt: the longest single piece of work, and what it was; sampled: roads sampled, all told, and in the last build; layouts: the pins' full layouts)
+    // a road's shape by its content, not by its arrays (the app makes new arrays for every road when anything of any road changes): its id and, for each
+    // line, how many points and its first and last; what is kept per road (its lines, its samples, its squares in the houses' grid) is kept by this
+    const sig = r => { let s = sigs.get(r.xy); if (s != null) return s; s = String(r.id); for (const ln of r.xy) { const n = Array.isArray(ln) ? ln.length : 0, a = n ? ln[0] : null, b = n ? ln[n - 1] : null; s += '|' + n + (a ? ':' + a[0] + ',' + a[1] : '') + (b ? ':' + b[0] + ',' + b[1] : ''); } sigs.set(r.xy, s); return s; };
     const U = { uInvG: { value: .001 }, uVex: { value: 1 }, uView: { value: new THREE.Vector2(1, 1) }, uPr: { value: 1 }, uW: { value: 1 }, uA: { value: 1 }, uND: { value: 0 }, uCase: { value: 0 }, uSel: { value: -1 },
       uGhostAll: { value: 0 }, uGhostA: { value: GHOST_A }, uFar: { value: 100 }, uDash: { value: 1 }, uOff: { value: 1 }, uLift: { value: new THREE.Vector4(LIFT[0], LIFT[1], LIFT[2], LIFT[3]) }, uRoad: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() },
       uEdge: { value: new THREE.Color() }, uEdgeA: { value: .5 }, uPlace: env.placeU.uPlace, uTexW: env.placeU.uTexW };
@@ -154,15 +157,15 @@ void main() {
       ms = [matOf(0), matOf(1), matOf(2, { depthTest: false })].map((m, i) => { const me = new THREE.Mesh(new THREE.BufferGeometry(), m); me.frustumCulled = false; me.renderOrder = i === 2 ? 20 : i === 0 ? 21 : 22; me.visible = false; me.castShadow = me.receiveShadow = false; env.parent.add(me); return me; });
       return ms;
     }
-    // ---- a road's lines as flat arrays, each with its box: kept by the xy array, which the app keeps while the shape is unchanged ----
-    function geo(xy) {
-      let g = geoOf.get(xy); if (g) return g; const lines = [], box = [Infinity, Infinity, -Infinity, -Infinity];
+    // ---- a road's lines as flat arrays, each with its box: kept by the road's signature (sig) while its shape is unchanged ----
+    function geo(r) {
+      const key = sig(r), xy = r.xy; let g = geoOf.get(key); if (g) return g; const lines = [], box = [Infinity, Infinity, -Infinity, -Infinity];
       for (const ln of xy) {
         if (!Array.isArray(ln) || ln.length < 2) continue; const p = new Float64Array(ln.length * 2); let n = 0;
         for (const q of ln) { const x = q && +q[0], y = q && +q[1]; if (!isFinite(x) || !isFinite(y) || (n && x === p[n * 2 - 2] && y === p[n * 2 - 1])) continue; p[n * 2] = x; p[n * 2 + 1] = y; n++; if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (x > box[2]) box[2] = x; if (y > box[3]) box[3] = y; }
         if (n >= 2) lines.push({ p, n });
       }
-      g = { lines, box }; geoOf.set(xy, g); return g;
+      g = { lines, box }; geoOf.set(key, g); return g;
     }
     // ---- houses and trees keep clear: is the circle (x, z, r) within CLEAR of a road's middle? A grid of the roads' pieces, made with the roads ----
     const hk = (i, j) => (i + 32768) * 65536 + (j + 32768);
@@ -174,24 +177,24 @@ void main() {
     function* rehash(list) { // the grid again from the roads' shapes; then what stands on the squares of a road that came, went or changed is made again
       const nh = new Map(), no = new Map(), dirty = new Set();
       for (const r of list) {
-        const g = geo(r.xy), cells = new Set(); no.set(r.xy, cells);
+        const g = geo(r), key = sig(r), cells = new Set(); no.set(key, cells);
         for (const ln of g.lines) { const keep = thin(ln.p, ln.n, 0.01);
           for (let q = 1; q < keep.length; q++) { const ax = ln.p[keep[q - 1] * 2], az = ln.p[keep[q - 1] * 2 + 1], bx = ln.p[keep[q] * 2], bz = ln.p[keep[q] * 2 + 1];
             const i1 = Math.floor(Math.max(ax, bx) / HC), j1 = Math.floor(Math.max(az, bz) / HC);
             for (let i = Math.floor(Math.min(ax, bx) / HC); i <= i1; i++) for (let j = Math.floor(Math.min(az, bz) / HC); j <= j1; j++) { if (!segBox(ax, az, bx, bz, i * HC, j * HC, (i + 1) * HC, (j + 1) * HC)) continue; const k = hk(i, j); let c = nh.get(k); if (!c) nh.set(k, c = []); c.push(ax, az, bx, bz); cells.add(k); } }
           yield; }
-        if (!hashOf.has(r.xy)) for (const k of cells) dirty.add(k);
+        if (!hashOf.has(key)) for (const k of cells) dirty.add(k);
       }
-      for (const [xy, cells] of hashOf) if (!no.has(xy)) for (const k of cells) dirty.add(k);
-      hash = nh; hashOf = no; hashed = list;
+      for (const [key, cells] of hashOf) if (!no.has(key)) for (const k of cells) dirty.add(k);
+      hash = nh; hashOf = no; hashed = list.map(sig);
       if (dirty.size) { stat.again++; const m = CLEAR + 0.4; env.again({ touches: (x0, z0, x1, z1) => { const i1 = Math.floor((x1 + m) / HC), j1 = Math.floor((z1 + m) / HC); for (let i = Math.floor((x0 - m) / HC); i <= i1; i++) for (let j = Math.floor((z0 - m) / HC); j <= j1; j++) if (dirty.has(hk(i, j))) return true; return false; } }); }
     }
     // ---- sampling: one road's lines on the ground, for a band of zoom (and, in the last band, the fine ground near the view) ----
     const inFine = (x, z) => !!fineBox && x >= fineBox[0] && x <= fineBox[2] && z >= fineBox[1] && z <= fineBox[3];
     const farOf = g => { if (!farAt) return false; const dx = Math.max(g.box[0] - farAt[0], 0, farAt[0] - g.box[2]), dz = Math.max(g.box[1] - farAt[1], 0, farAt[1] - g.box[3]); return dx * dx + dz * dz > FAR * FAR; };
     const sampKey = g => band < 2 ? 'b' + band + '|' + coarse : farOf(g) ? 'b1|' + coarse : band === 3 && fineBox && g.box[2] >= fineBox[0] && g.box[0] <= fineBox[2] && g.box[3] >= fineBox[1] && g.box[1] <= fineBox[3] ? 'f' + fineCell + '|' + coarse : 'b2|' + coarse;
-    function* sample(xy) {
-      const g = geo(xy), key = sampKey(g), fine = key[0] === 'f', L0 = LV[fine ? 3 : key[0] === 'b' ? +key[1] : 2], L1 = LV[fine ? 2 : key[0] === 'b' ? +key[1] : 2]; // L0 inside the fine ground, L1 outside it
+    function* sample(r) {
+      const g = geo(r), key = sampKey(g), fine = key[0] === 'f', L0 = LV[fine ? 3 : key[0] === 'b' ? +key[1] : 2], L1 = LV[fine ? 2 : key[0] === 'b' ? +key[1] : 2]; // L0 inside the fine ground, L1 outside it
       const X = [], Z = [], Y = [], HD = [], ls = [0]; let nq = 0;
       const push = (x, z, h, i) => { const n = X.length; if (n > ls[ls.length - 1] && Math.abs(X[n - 1] - x) + Math.abs(Z[n - 1] - z) < 1e-6) return; X.push(x); Z.push(z); Y.push(h); HD.push(i); };
       // the ground between two points: cut in two while it is long, or while its middle stands off the straight line between its ends
@@ -231,19 +234,21 @@ void main() {
           S.SL[j] = clamp((hl - Y[j]) / e, -1.2, 1.2); S.SR[j] = clamp((hr - Y[j]) / e, -1.2, 1.2);
           if ((nq += 2) > 12) { stat.queries += nq; nq = 0; yield; }
         } }
-      stat.queries += nq; sampOf.set(xy, S); return S;
+      stat.queries += nq; sampOf.set(sig(r), S); stat.sampled++; stat.lastSampled.push(r.id); return S;
     }
     // ---- one build: the grid for the houses, each road sampled (kept from the build before where nothing changed for it), the buffers ----
     function* build(spec) {
-      const t0 = now(), list = spec.list; let same = hashed && hashed.length === list.length; for (let i = 0; same && i < list.length; i++) if (hashed[i].xy !== list[i].xy) same = false;
+      const t0 = now(), list = spec.list; let same = hashed && hashed.length === list.length; for (let i = 0; same && i < list.length; i++) if (hashed[i] !== sig(list[i])) same = false;
+      coarse = 1; stat.lastSampled = [];   // (each build from the finest sampling: a log that was over the most triangles and is no longer is sampled as finely as on a fresh page)
       phase = 'grid'; if (!same) yield* rehash(list);
       phase = 'sample';
       let ents = null, tris = 0;
       for (let round = 0; round < 5; round++) { // (over the most triangles: every road coarser, and again)
         ents = []; tris = 0;
-        for (let q = 0; q < list.length; q++) { const r = list[q], g = geo(r.xy); let S = sampOf.get(r.xy); if (!S || S.key !== sampKey(g)) S = yield* sample(r.xy); if (S.n >= 2) { ents.push({ r, xy: r.xy, been: !!r.been, S, box: g.box, rg: null, sRev: -1 }); for (let l = 0; l + 1 < S.ls.length; l++) tris += (S.ls[l + 1] - S.ls[l] + 1) * 4; } yield; }
+        for (let q = 0; q < list.length; q++) { const r = list[q], g = geo(r); let S = sampOf.get(sig(r)); if (!S || S.key !== sampKey(g)) S = yield* sample(r); if (S.n >= 2) { ents.push({ r, sig: sig(r), been: !!r.been, S, box: g.box, rg: null, sRev: -1 }); for (let l = 0; l + 1 < S.ls.length; l++) tris += (S.ls[l + 1] - S.ls[l] + 1) * 4; } yield; }
         if (tris <= TRI_MAX) break; coarse *= 1.5;
       }
+      const live = new Set(list.map(sig)); for (const m of [geoOf, sampOf]) for (const k of [...m.keys()]) if (!live.has(k)) m.delete(k);   // (a road gone or changed: what was kept for it goes)
       phase = 'buffers'; let nv = 0, nq = 0; for (const e of ents) for (let l = 0; l + 1 < e.S.ls.length; l++) { const m = e.S.ls[l + 1] - e.S.ls[l]; nv += (m + 2) * 4; nq += (m + 1) * 2; }
       const P = new Float32Array(nv * 3), N = new Float32Array(nv * 2), A = new Float32Array(nv * 4), Q = new Float32Array(nv * 4), I = new Uint32Array(nq * 6); let v = 0, ii = 0, maxOne = 0, fills = 0;
       // in the order the flat map strokes them: the roads not explored yet (their casings, then their lines), then the explored ones
@@ -264,6 +269,8 @@ void main() {
       for (const k in att) g.setAttribute(k, att[k]); g.setIndex(new THREE.BufferAttribute(b.I, 1));
       const share = n => { const h = new THREE.BufferGeometry(); for (const k in att) h.setAttribute(k, att[k]); h.setIndex(new THREE.BufferAttribute(new Uint32Array(Math.max(6, n)), 1)); h.setDrawRange(0, 0); return h; };
       const old = M.map(m => m.geometry); M[0].geometry = g; M[1].geometry = share(b.maxOne); M[2].geometry = share(b.fills); for (const h of old) h.dispose();
+      // the dashes' index, made once here: every road's line, in the buffers' order (each road's at e.dOff); a zoom or the governor then only sets its draw range (step)
+      const dI = M[2].geometry.index.array; allDash = 0; for (let cls = 0; cls < 2; cls++) for (const e of b.ents) if (e.been === (cls === 1)) { e.dOff = allDash; dI.set(b.I.subarray(e.rg[2], e.rg[2] + e.rg[3]), allDash); allDash += e.rg[3]; }
       drawn = b.ents; builtRev = b.spec.rev; built.band = b.spec.band; built.fine = b.spec.fine; selKey = ghostKey = ''; selE = null; stat.builds++; stat.ms = Math.round(b.ms); stat.samples = b.samples; stat.tris = b.tris; U.uOff.value = 3 * LV[Math.min(band, 2)].e; camRev++; camK[0] = NaN; env.kick();
     }
     const arm = ms2 => { if (!timer && !dead) timer = setTimeout(pump, ms2); };
@@ -298,22 +305,21 @@ void main() {
       U.uW.value = byLogK(RD_W, k); U.uA.value = byLogK(RD_A, k); U.uND.value = rampLog(k, RD_ND[0], RD_ND[1]); U.uCase.value = rampLog(k, RD_CASE[0], RD_CASE[1]);
       U.uDash.value = Math.pow(2, Math.round(Math.log2(2 * DASH / k) * 2) / 2);       // a dash and its gap, in map units: in steps, so the dashes do not crawl as the map zooms
       const sid = o.selectedRoad ? o.selectedRoad() : null, sk = sid + '|' + stat.builds;
-      if (sk !== selKey) { selKey = sk; selE = sid == null ? null : drawn.find(e => e.r && e.r.id === sid) || null; U.uSel.value = selE ? drawn.indexOf(selE) : -1; ghostKey = '';
-        const ix = ms[1].geometry.index; if (selE) { ix.array.set(ms[0].geometry.index.array.subarray(selE.rg[0], selE.rg[0] + selE.rg[1]), 0); ix.array.set(ms[0].geometry.index.array.subarray(selE.rg[2], selE.rg[2] + selE.rg[3]), selE.rg[1]); ix.needsUpdate = true; ms[1].geometry.setDrawRange(0, selE.rg[1] + selE.rg[3]); } else ms[1].geometry.setDrawRange(0, 0); }
+      if (sk !== selKey) { selKey = sk; const ne = sid == null ? null : drawn.find(e => e.r && e.r.id === sid) || null; if (ne !== selE) { selE = ne; U.uSel.value = selE ? drawn.indexOf(selE) : -1; ghostKey = '';   // (the same road open on the same buffers: nothing to send again; a build sets selE to none, finish)
+        const ix = ms[1].geometry.index; if (selE) { ix.array.set(ms[0].geometry.index.array.subarray(selE.rg[0], selE.rg[0] + selE.rg[1]), 0); ix.array.set(ms[0].geometry.index.array.subarray(selE.rg[2], selE.rg[2] + selE.rg[3]), selE.rg[1]); ix.needsUpdate = true; ms[1].geometry.setDrawRange(0, selE.rg[1] + selE.rg[3]); } else ms[1].geometry.setDrawRange(0, 0); } }
       // the dashes: the open road's at every zoom, every road's close in; the first thing given up when frames run long (the governor's first step)
       const ga = env.quality() > 0 ? 0 : clamp((k - GHOST_K[0]) / (GHOST_K[1] - GHOST_K[0]), 0, 1), gk = env.quality() > 0 ? '' : ga > 0 ? 'all' : selE ? 'sel' + U.uSel.value : '';
-      if (gk !== ghostKey) { ghostKey = gk; const ix = ms[2].geometry.index, from = ms[0].geometry.index.array; let n = 0;
-        for (const e of gk === 'all' ? drawn : gk ? [selE] : NONE) { ix.array.set(from.subarray(e.rg[2], e.rg[2] + e.rg[3]), n); n += e.rg[3]; } if (n) ix.needsUpdate = true; ms[2].geometry.setDrawRange(0, n); }
+      if (gk !== ghostKey) { ghostKey = gk; const g = ms[2].geometry; if (gk === 'all') g.setDrawRange(0, allDash); else if (gk) g.setDrawRange(selE.dOff, selE.rg[3]); else g.setDrawRange(0, 0); }   // (nothing sent to the GPU: the index was made with the build, finish)
       U.uGhostAll.value = ga;
       ms[0].visible = !quiz && drawn.length > (selE ? 1 : 0); ms[1].visible = !quiz && !!selE; ms[2].visible = !quiz && !!ghostKey;
     }
-    // the roads as the app now lists them: the same shapes in the same order with the same explored states are the same drawing (a pin, a
-    // rename or a note changed: only the ids and names are read again); else a build is owed, and what is drawn keeps its roads meanwhile
+    // the roads as the app now lists them: the same shapes (by sig, whatever the arrays) in the same order with the same explored states are the same
+    // drawing (a pin, a rename or a note changed: only the ids and names are read again); else a build is owed, and what is drawn keeps its roads meanwhile
     function adopt(roads) {
       valid = roads.filter(r => r && Array.isArray(r.xy)); let same = valid.length === drawn.length && builtRev === rev;
-      for (let i = 0; same && i < valid.length; i++) if (drawn[i].xy !== valid[i].xy || drawn[i].been !== !!valid[i].been) same = false;
+      for (let i = 0; same && i < valid.length; i++) if (drawn[i].sig !== sig(valid[i]) || drawn[i].been !== !!valid[i].been) same = false;
       if (same) { for (let i = 0; i < valid.length; i++) drawn[i].r = valid[i]; }
-      else { rev++; const m = new Map(valid.map(r => [r.xy, r])); for (const e of drawn) e.r = m.get(e.xy) || null; }
+      else { rev++; const m = new Map(valid.map(r => [sig(r), r])); for (const e of drawn) e.r = m.get(e.sig) || null; }
       selKey = ''; nameK.length = 0; pinK.length = 0;
       if (!valid.length) { if (ms) { for (const m of ms) { m.visible = false; const old = m.geometry; m.geometry = new THREE.BufferGeometry(); old.dispose(); } } drawn = []; selE = null; builtRev = rev; built.band = band; built.fine = fineKey; job = null; stat.tris = stat.samples = 0;
         if (hash.size) { const g = rehash(valid); while (!g.next().done); } }   // (the last road gone: the houses come back)
@@ -334,6 +340,10 @@ void main() {
     const shown = e => !!e.r && (e === selE || e.been || rampLog(kNow, RD_ND[0], RD_ND[1]) > 0);
     const widthOf = (e, k) => { const w = byLogK(RD_W, k); return e === selE ? Math.max(SEL_MIN, w * SEL_K) : e.been ? w : w * ND_W; };
     const worldAt = (e, j, t) => { const S = e.S; return [S.X[j] + (S.X[j + 1] - S.X[j]) * t, S.Y[j] + (S.Y[j + 1] - S.Y[j]) * t + env.lift(S.HD[j]), S.Z[j] + (S.Z[j + 1] - S.Z[j]) * t]; };
+    // a point between two of a road's samples lies on the straight line between them, and the ground may stand up to the sampling's tolerance above that line
+    // (hTol, in the band the road was sampled in, times its coarseness; in the scene's heights, times the height stretch): a tap asks for the line from the eye to
+    // a point that much above it, so a stretch in plain sight is never taken for one behind a hill
+    const seeOn = (e, x, z, c) => { const k = e.S.key, cs = +k.slice(k.lastIndexOf('|') + 1) || 1, lv = k[0] === 'b' ? LV[+k[1]] : inFine(x, z) ? LV[3] : LV[2]; return Math.max(SEE, lv.hTol * cs * c.vex); };
     // ---- taps: a road drawn at this zoom within 12 px (a finger) or 6 px (a mouse) of the point, from k 6, the nearest whose stretch there is not behind a hill ----
     function roadAt(sx, sy, touch, c, k, W, H) {
       if (quiz || k < RD_HIT_K || !drawn.length || !ms) return null; kNow = k; seen(c, W, H); const cand = [];
@@ -347,7 +357,7 @@ void main() {
         }
       }
       cand.sort((a, b) => a[0] - b[0]);
-      for (let q = 0; q < cand.length && q < 24; q++) { const [, e, j, t] = cand[q], p = worldAt(e, j, t); if (!env.hidden(c, p[0], p[1], p[2], SEE)) return e; }
+      for (let q = 0; q < cand.length && q < 24; q++) { const [, e, j, t] = cand[q], p = worldAt(e, j, t); if (!env.hidden(c, p[0], p[1], p[2], seeOn(e, p[0], p[2], c))) return e; }
       return null;
     }
     // ---- the open road's photos, pinned: each a print on a stem that stands straight up in the world from an ink dot on the road at the exact point ----
@@ -366,13 +376,14 @@ void main() {
       let oh = 0; for (let i = 0; i < nOcc; i++) oh = (oh * 31 + Math.round(placed[i][0] + placed[i][1] * 3 + placed[i][2] * 5 + placed[i][3] * 7)) % 1000000007;
       const key = [camRev, W, H, I.bottom, ready, oh, pins, selE, dragPin, env.prSide()]; let same = pinK.length === key.length; for (let i = 0; same && i < key.length; i++) if (pinK[i] !== key[i]) same = false;
       // (while the map moves each print keeps the stem it has, as the names keep their places: track above; the frame at rest lays them out in full)
-      if (!same) { const light = !env.still() && pinL.length && pinN < TRACK && pinK.length === key.length && [1, 2, 3, 4, 6, 7, 8, 9].every(i => pinK[i] === key[i]); pinK.length = 0; pinK.push(...key);
-        pinL = layoutPins(c, pins, placed, nOcc, I, W, H, light ? new Map(pinL.filter(e => e.drawn).map(e => [e.pid, e])) : null); pinN = light ? pinN + 1 : 0; pinT = !env.still(); }
+      // (a pin dragged: the app hands a new list on every move; with all else the same the other prints keep their stems and only the dragged one moves)
+      if (!same) { const sameBut = (skip) => pinK.length === key.length && key.every((v, i) => skip.includes(i) || pinK[i] === v), held = !!dragPin && pinL.length > 0 && sameBut([6]), light = held || (!env.still() && pinL.length && pinN < TRACK && sameBut([0, 5])); pinK.length = 0; pinK.push(...key);
+        pinL = layoutPins(c, pins, placed, nOcc, I, W, H, light ? new Map(pinL.filter(e => e.drawn).map(e => [e.pid, e])) : null); pinN = light ? pinN + (held ? 0 : 1) : 0; pinT = !env.still(); }
       else if (pinT && env.still()) { pinL = layoutPins(c, pins, placed, nOcc, I, W, H, null); pinN = 0; pinT = false; }
       for (const e of pinL) { if (e.drawn) placed.push(e.box); if (e.on) placed.push(e.dot); }
     }
     function layoutPins(c, pins, placed, nOcc, I, W, H, keep) {
-      const e0 = selE, S = e0.S; screenOf(e0); let onLen = 0, whole = true; const rs = [];   // rs: the road's own line on screen, a point every 4 px (prints keep off it)
+      if (!keep) stat.layouts++; const e0 = selE, S = e0.S; screenOf(e0); let onLen = 0, whole = true; const rs = [];   // rs: the road's own line on screen, a point every 4 px (prints keep off it)
       for (let l = 0; l + 1 < S.ls.length; l++) for (let j = S.ls[l]; j < S.ls[l + 1]; j++) {
         const x = e0.sx[j], y = e0.sy[j], inF = e0.sd[j] > 1e-6; if (!inF || x < 0 || x > W || y < 0 || y > H) whole = false;
         if (j === S.ls[l] || !inF || e0.sd[j - 1] <= 1e-6) continue; const ax = e0.sx[j - 1], ay = e0.sy[j - 1];
@@ -557,7 +568,7 @@ void main() {
       // for tests and the console: what is drawn and what it cost
       get info() {
         const ix = m => ms && m.visible ? m.geometry.drawRange.count === Infinity ? m.geometry.index.count : Math.min(m.geometry.drawRange.count, m.geometry.index.count) : 0, t = ms ? ms.map(ix) : [0, 0, 0];
-        return { roads: drawn.length, band, fine: fineKey, coarse, busy: !!job || builtRev !== rev || built.band !== band || built.fine !== fineKey, builds: stat.builds, buildMs: stat.ms, slices: stat.slices, worstSlice: stat.worst, worstStep: stat.step, worstStepAt: stat.stepAt, samples: stat.samples, queries: stat.queries, again: stat.again,
+        return { roads: drawn.length, band, fine: fineKey, coarse, sampled: stat.sampled, lastSampled: stat.lastSampled.slice(), layouts: stat.layouts, index: ms ? ms.map(m => m.geometry.index ? m.geometry.index.version : -1) : [], ranges: ms ? ms.map(m => [m.geometry.drawRange.start, m.geometry.drawRange.count]) : [], busy: !!job || builtRev !== rev || built.band !== band || built.fine !== fineKey, builds: stat.builds, buildMs: stat.ms, slices: stat.slices, worstSlice: stat.worst, worstStep: stat.step, worstStepAt: stat.stepAt, samples: stat.samples, queries: stat.queries, again: stat.again,
           dragging: dragPin, hovered: hoverPin, triangles: stat.tris, drawnTriangles: (t[0] + t[1] + t[2]) / 3, calls: ms ? ms.filter(m => m.visible).length : 0, meshes: ms ? ms.map(m => m.visible) : [], sel: selE && selE.r ? selE.r.id : null, dashes: ghostKey,
           rule: { k: kNow, w: byLogK(RD_W, kNow), a: byLogK(RD_A, kNow), casing: rampLog(kNow, RD_CASE[0], RD_CASE[1]), notExplored: rampLog(kNow, RD_ND[0], RD_ND[1]), sel: Math.max(SEL_MIN, byLogK(RD_W, kNow) * SEL_K), case: CASE, edge: EDGE },
           shown: drawn.filter(shown).map(e => e.r.id), names: names.map(r => ({ id: r.id, text: r.text, level: r.level, boxes: r.boxes.map(b => b.slice()) })),

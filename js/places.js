@@ -95,5 +95,34 @@
     const kind = KIND_BY_OSM[r.type] || (r.category === 'shop' ? 'shop' : r.category === 'leisure' ? 'park' : r.category === 'tourism' ? 'view' : null);
     return [{ name: str(r.name), where, lon: +r.lon, lat: +r.lat, kind, osm: str(r.type).replace(/_/g, ' ') }];
   }
-  window.Places = { search, reverse };
+  // where a street address is ('1131 Stockton St, San Francisco, CA 94133', from a pasted Maps link that names a place and its
+  // address but carries no position: js/app.js): that address's own point, or null. Only a hit on the same house number counts (on
+  // the same street and in the same ZIP code, where the hit names them): the middle of a street or a town is not the place. Photon,
+  // then Nominatim, which also knows US house numbers Photon lacks; one request each, six seconds each at most, and no box (the app
+  // checks the point against its maps). Never throws
+  async function locate(addr, signal) {
+    const num = (/^\s*(\d{1,6}[A-Za-z]?)\s/.exec(addr) || [])[1], zip = (/[\s,](\d{5})(?:-\d{4})?(?:\s*,\s*(?:USA?|United States(?: of America)?))?\s*$/i.exec(addr) || [])[1];
+    if (!num) return null;
+    // the street's own word ('stockton' of '1131 Stockton St', '54th' of '254 W 54th St'): a hit on another street is not this address
+    const word = (addr.split(',')[0].toLowerCase().match(/[a-z0-9]+/g) || []).slice(1).find(w => w.length > 2 && !/^(north|south|east|west)$/.test(w));
+    const sig = () => { const c = new AbortController(), stop = () => c.abort(); setTimeout(stop, 6000); if (signal) { if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true }); } return c.signal; };
+    const same = (hn, pc, st) => String(hn || '').toLowerCase().split(/[^0-9a-z]+/).includes(num.toLowerCase()) && !(zip && pc && String(pc).slice(0, 5) !== zip) && !(word && st && !String(st).toLowerCase().includes(word));
+    const at = (lon, lat) => isFinite(lon) && isFinite(lat) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lon, lat } : null;
+    try {
+      const u = new URL('https://photon.komoot.io/api/'); u.searchParams.set('q', addr.trim()); u.searchParams.set('limit', '5'); u.searchParams.set('lang', 'en');
+      const data = await json(await fetch(u, { signal: sig() }));
+      for (const f of (data && Array.isArray(data.features) ? data.features : [])) {
+        const p = (f && f.properties) || {}, c = f && f.geometry && f.geometry.coordinates, ll = same(p.housenumber, p.postcode, p.street) && Array.isArray(c) && at(+c[0], +c[1]);
+        if (ll) return ll;
+      }
+    } catch (e) {}
+    if (signal && signal.aborted) return null;
+    try {
+      const u = new URL('https://nominatim.openstreetmap.org/search'); u.searchParams.set('q', addr.trim()); u.searchParams.set('format', 'jsonv2'); u.searchParams.set('limit', '5'); u.searchParams.set('addressdetails', '1');
+      const data = await json(await fetch(u, { signal: sig(), headers: { Accept: 'application/json' } }));
+      for (const r of (Array.isArray(data) ? data : [])) { const a = (r && r.address) || {}, ll = same(a.house_number, a.postcode, a.road) && at(+r.lon, +r.lat); if (ll) return ll; }
+    } catch (e) {}
+    return null;
+  }
+  window.Places = { search, reverse, locate };
 })();

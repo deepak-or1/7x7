@@ -801,14 +801,20 @@
   // the miss's Drop a pin: the log form's own pin drop, in that area, with the name typed
   function pinFor(name, area) { clearQ(null); if (areaKey(state.loc.region) !== area) go({ region: areaRegion(area) }, { tap: true }); startLog({ name, pin: true }); }
   // a pasted Apple or Google Maps link (js/link.js): one group, "From your link", instead of the usual ones, and the link is never sent
-  // to the place search. A short link is read by the link helper, once per link (a change of link aborts it); a link that gives only
-  // a name searches that name as if it had been typed
+  // to the place search. A short link is read by the link helper, once per link (a change of link aborts it); a link that gives a name
+  // and its street address but no position (what the Google Maps app shares) has that address looked up, and is then that place under
+  // its own name; a link that gives only a name, or an address that is not found, searches the name as if it had been typed
   const PIN_NAME = 'Dropped pin'; // a place from a link without a name: the row's name (the form's name is left for the user to type)
-  const lnk = { url: '', st: '', got: null, ac: null }; // the short link being read: st 'busy', 'done' (got: a place or a name) or 'fail'
+  const lnk = { url: '', st: '', got: null, ac: null }; // the link being read (a short link, or a full one's name and address): st 'busy', 'done' (got: a place or a name) or 'fail'
   function dropLink() { if (lnk.ac) lnk.ac.abort(); lnk.url = lnk.st = ''; lnk.got = lnk.ac = null; }
-  function readLink(url) {
-    if (lnk.url === url) return; dropLink(); const ac = lnk.ac = new AbortController(); lnk.url = url; lnk.st = 'busy';
-    Link.read(url, ac.signal).then(got => { if (lnk.ac !== ac) return; lnk.ac = null; lnk.got = got; lnk.st = got ? 'done' : 'fail'; if (state.query) renderSearch(); });
+  const slowLink = lk => lk.t === 'short' ? lk.url : lk.t === 'name' && lk.addr && window.Places && Places.locate ? lk.name + '\n' + lk.addr : ''; // what readLink reads, or '' for a link that needs no reading
+  function readLink(key, lk) {
+    if (lnk.url === key) return; dropLink(); const ac = lnk.ac = new AbortController(); lnk.url = key; lnk.st = 'busy';
+    (async () => {
+      let got = lk.t === 'short' ? await Link.read(lk.url, ac.signal) : lk;
+      if (got && got.t === 'name' && got.addr && window.Places && Places.locate) { const ll = await Places.locate(got.addr, ac.signal).catch(() => null); if (ll) got = { t: 'place', name: got.name, lat: ll.lat, lon: ll.lon, where: got.where || '', from: got.from }; }
+      return got;
+    })().catch(() => null).then(got => { if (lnk.ac !== ac) return; lnk.ac = null; lnk.got = got; lnk.st = got ? 'done' : 'fail'; if (state.query) renderSearch(); });
   }
   function renderLink(lk, got) {
     clearTimeout(more.timer); more.n++; more.key = more.st = ''; searchCtx = null; // no place search for a link
@@ -818,7 +824,7 @@
       const [x, y] = Geom.proj([pl.lon, pl.lat]), w = locateXY(x, y), line = [areaLabel(box.area), w.hood, w.sub].filter(Boolean).join(' · '); n = 1;
       body = `<ul class="rows"><li><button type="button" class="row" data-first data-link><span class="ic none"></span><span class="nm">${esc(pl.name || PIN_NAME)}<small>${esc(line)}</small></span><span class="rt">${state.canWrite ? '<span class="add" role="img" aria-label="Add"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>' : ''}</span></button></li></ul>`;
     } else if (pl) body = '<p class="empty">That place is outside your maps.</p>';
-    else if (lk.t === 'short' && lnk.st === 'busy') body = '<p class="empty">Reading the link…</p>';
+    else if (lnk.st === 'busy') body = '<p class="empty">Reading the link…</p>';
     else body = `<p class="empty">Could not read that link. Open it, then copy the full link from the address bar and paste that.</p>${lk.name ? missBtns(lk.name, here) : ''}`;
     setHead({ eyebrow: n ? 'Search · 1 result' : 'Search', title: 'Search results', compact: true, onBack: searchOut });
     panel.innerHTML = `<h3>From your link</h3>${body}`;
@@ -834,8 +840,8 @@
   function renderSearch() {
     if (streetW) streetW.stop(); // (no street map in search: its watcher goes)
     const pasted = q.value.trim(), lk = window.Link ? Link.parse(pasted) : { t: 'other' };
-    if (lk.t === 'short') readLink(lk.url); else if (lnk.url) dropLink();
-    const got = lk.t === 'short' ? (lnk.st === 'done' ? lnk.got : null) : lk;
+    const slow = slowLink(lk); if (slow) readLink(slow, lk); else if (lnk.url) dropLink();
+    const got = slow ? (lnk.st === 'done' ? lnk.got : null) : lk;
     if (lk.t !== 'other' && !(got && got.t === 'name')) return renderLink(lk, got);
     // as typed first (a link's name: as if typed); with no local match, a map keyword at either end searches the rest in that area
     const typed = got && got.t === 'name' ? got.name : pasted, qq = typed.toLowerCase(); let L = localHits(qq, null), kw = null;
@@ -1166,23 +1172,30 @@
   // "12m", "3h", "2d", then the date: the row's short time
   function agoShort(t) { const d = Date.parse(t), m = (Date.now() - d) / 60000; if (!isFinite(m) || m < -5) return ''; return m < 1 ? 'now' : m < 60 ? Math.round(m) + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : m < 10080 ? Math.round(m / 1440) + 'd' : niceDate(new Date(d).toISOString().slice(0, 10)); }
   function evWhat(e) { const nm = e.name || 'a spot'; return e.k === 'photo' ? `added ${e.n === 1 ? 'a photo' : e.n + ' photos'} to ${nm}` : e.k === 'place' ? `explored ${nm}` : e.k === 'been' ? `went to ${nm}` : `logged ${nm}`; }
-  // photos.js: who adds a photo, what was added (an event), and the capture date of a photo on a been spot (applied at once; the toast offers Undo)
+  // photos.js: who adds a photo, what was added (an event), and the days the photos added to a been spot were taken on: each day
+  // that is not yet a visit becomes one (applied at once; the toast offers Undo)
   function photoAdded(owner, ids, label) {
     const n = Array.isArray(ids) ? ids.length : ids && typeof ids === 'object' ? Object.keys(ids).length : 0; if (!n) return;
     const l = ownerLoc(owner), hood = l ? (l.spot ? state.spots[l.spot].hood : l.hood) : '';
     logEvent('photo', { id: owner, name: label || (l && l.spot ? state.spots[l.spot].name : l ? l.sub || l.hood : ''), hood, n });
   }
-  function photoTaken(owner, date, label) {
-    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date + 'T12:00:00')) || date > today()) return;
-    const l = ownerLoc(owner), id = l && l.spot, sp = id && state.spots[id]; if (!sp || sp.status !== 'been' || sp.at === date || !state.canWrite) return;
-    const how = window.Lookback ? Lookback.photoOffer(sp, date) : 'set'; if (!how) return; // how: js/lookback.js (none when it is already a visit; 'add' one more visit on a spot visited more than once; 'set' the one visit moves)
+  function photoTaken(owner, dates, label) {
+    const t = today(), days = [...new Set([].concat(dates))].filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d + 'T12:00:00')) && d <= t).sort(); if (!days.length) return;
+    const l = ownerLoc(owner), id = l && l.spot, sp = id && state.spots[id]; if (!sp || sp.status !== 'been' || !state.canWrite) return;
     const was = { at: sp.at, visits: Array.isArray(sp.visits) ? sp.visits.slice() : null }, snap = s => JSON.stringify([s.at, s.visits || null]);
     const b0 = window.Stamps ? Stamps.snap() : null; // a visit date can earn a stamp (Year round, Weekend streak): js/stamps.js
-    const said = window.Lookback ? Lookback.photoDate(sp, date, how) : (sp.at = date, ''); if (said === null) return; // not kept (said there)
-    const st = b0 ? Stamps.toastLine(b0) : '';
+    // how: js/lookback.js (none when the day is already a visit; 'add' one more visit; 'set' a spot with no date takes the photo's). Older code without it moves the date to the earliest day
+    const got = []; let said = '';
+    for (const d of window.Lookback ? days : days.slice(0, 1)) {
+      const how = window.Lookback ? Lookback.photoOffer(sp, d) : sp.at === d ? null : 'set'; if (!how) continue;
+      const line = window.Lookback ? Lookback.photoDate(sp, d, how) : (sp.at = d, ''); if (line === null) continue; // not kept (said there)
+      got.push([d, how]); if (line) said = line;
+    }
+    if (!got.length) return;
+    const st = b0 ? Stamps.toastLine(b0) : '', [date, how] = got[0];
     const now = snap(sp); stamped = null; render(); map.redraw();
     // Undo puts back the dates as they were, unless they changed again since (an edit, a sync) or the log went read-only
-    toast((said || (how === 'add' ? `${sp.name}: ${niceDate(date)} added as a visit` : `${sp.name}: visit date set to ${niceDate(date)}, from the photo`)) + (st ? ' ' + st : ''), 9000, { label: 'Undo', run: async () => { const s = state.spots[id]; if (!s || !state.canWrite || snap(s) !== now) return; s.at = was.at; if (was.visits) s.visits = was.visits; else delete s.visits; stamped = null; render(); map.redraw(); if (await persist() !== false) toast(`${s.name}: back to ${niceDate(was.at)}`); } });
+    toast((said || (got.length > 1 ? `${sp.name}: ${got.length} visits added, from the photos` : how === 'add' ? `${sp.name}: ${niceDate(date)} added as a visit` : `${sp.name}: visit date set to ${niceDate(date)}, from the photo`)) + (st ? ' ' + st : ''), 9000, { label: 'Undo', run: async () => { const s = state.spots[id]; if (!s || !state.canWrite || snap(s) !== now) return; s.at = was.at; if (was.visits) s.visits = was.visits; else delete s.visits; stamped = null; render(); map.redraw(); if (await persist() !== false) toast(was.at ? `${s.name}: back to ${niceDate(was.at)}` : `${s.name}: the date is taken off`); } });
     persist();
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && feed) readFeed(true); }); // a home-screen app comes back without reloading

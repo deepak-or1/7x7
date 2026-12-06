@@ -78,7 +78,24 @@ vec2 m3dRipple(vec2 p, float s) { p = vec2(p.x * 0.8 + p.y * 0.6, (p.y * 0.8 - p
   }
 
   // ---- the wash: a soft light band on the water round every block, widest where the block meets it, breathing a little ----
-  // rings: every block's outline at its foot (solid on the left of the direction of travel). U.uT, uK (how strong), uCol.
+  // rings: every block's outline at its foot (solid on the left of the direction of travel). U.uT, uK (how strong), uCol; uDark: the thin line at a wall's foot
+  // (washGeo's lines of kind -1). washGeo(THREE, lines): the same band along open lines [{ p: [[x, z], ...], k: 1 the soft band, -1 a thin dark line }], the land on the left
+  function washGeo(THREE, lines) {
+    const P = [], A = [], I = []; let n = 0;
+    for (const { p: r, k } of lines) {
+      const m = r.length, base = n, WD = k < 0 ? 0.035 : 0.5; let arc = 0; if (m < 2) continue;
+      for (let i = 0; i < m; i++) {
+        const a = r[Math.max(0, i - 1)], p = r[i], b = r[Math.min(m - 1, i + 1)]; let ex = p[0] - a[0], ey = p[1] - a[1], fx = b[0] - p[0], fy = b[1] - p[1]; const le = Math.hypot(ex, ey), lf = Math.hypot(fx, fy);
+        if (le > 1e-9) { ex /= le; ey /= le; } else { ex = fx / (lf || 1); ey = fy / (lf || 1); } if (lf > 1e-9) { fx /= lf; fy /= lf; } else { fx = ex; fy = ey; }
+        let mx = ey + fy, my = -ex - fx; const ml = Math.hypot(mx, my); if (ml < 1e-6) { mx = ey; my = -ex; } else { mx /= ml; my /= ml; }
+        const q = WD / Math.max(0.5, mx * ey - my * ex); arc += le;
+        P.push(p[0] - mx * 0.012, 0, p[1] - my * 0.012, p[0] + mx * q, 0, p[1] + my * q); A.push(1, arc, k, 0, arc, k); n += 2;
+      }
+      for (let i = 0; i + 1 < m; i++) { const a = base + i * 2, b = a + 2; I.push(a, a + 1, b, b, a + 1, b + 1); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('aEdge', new THREE.BufferAttribute(new Float32Array(A), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1)); g.computeBoundingSphere();
+    return g;
+  }
   function wash(THREE, rings) {
     const P = [], A = [], I = [], WD = 0.5; let n = 0;
     for (const r of rings) {
@@ -92,12 +109,13 @@ vec2 m3dRipple(vec2 p, float s) { p = vec2(p.x * 0.8 + p.y * 0.6, (p.y * 0.8 - p
       for (let i = 0; i < m; i++) { const j = (i + 1) % m, a = base + i * 2, b = base + j * 2; I.push(a, a + 1, b, b, a + 1, b + 1); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('aEdge', new THREE.BufferAttribute(new Float32Array(A), 2)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1)); g.computeBoundingSphere();
-    const U = { uT: { value: 0 }, uK: { value: 1 }, uCol: { value: new THREE.Color(1, 1, 1) } };
+    const U = { uT: { value: 0 }, uK: { value: 1 }, uCol: { value: new THREE.Color(1, 1, 1) }, uDark: { value: new THREE.Color(0.1, 0.13, 0.17) } };
     const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-      vertexShader: 'attribute vec2 aEdge; varying vec2 vE;\nvoid main(){ vE = aEdge; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float uT; uniform float uK; uniform vec3 uCol; varying vec2 vE;
+      vertexShader: 'attribute vec3 aEdge; varying vec3 vE;\nvoid main(){ vE = aEdge; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uT; uniform float uK; uniform vec3 uCol; uniform vec3 uDark; varying vec3 vE;
 void main(){ float a = vE.x, line = 0.8 + 0.07 * sin(uT * 0.8 + vE.y * 1.7) + 0.04 * sin(uT * 0.5 - vE.y * 4.1);
   float w = a * a * 0.3 + smoothstep(line - 0.16, line, a) * 0.42;
+  if (vE.z < -0.5) { gl_FragColor = vec4(uDark, a * a * 0.5 * uK); } else   // (a wall's foot: a thin dark line)
   gl_FragColor = vec4(uCol, w * uK);
   #include <colorspace_fragment>
 }` });
@@ -176,5 +194,5 @@ void main(){ vec2 p = vWp.xz; float m = texture2D(uMask, (p - uBox.xy) * uBox.zw
   const wakeMat = THREE => new THREE.ShaderMaterial({ uniforms: { uCol: { value: new THREE.Color(1, 1, 1) }, uK: { value: 0.3 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'attribute float aA; varying float vA;\nvoid main(){ vA = aA; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform vec3 uCol; uniform float uK; varying float vA;\nvoid main(){ gl_FragColor = vec4(uCol, vA * vA * uK);\n#include <colorspace_fragment>\n}' });
 
   window.M3D = window.M3D || {};
-  window.M3D.air = { sun, noiseTex, sky, water, wash, fog, fogMask, ferryModel, ferryPath, wake, wakeMat };
+  window.M3D.air = { sun, noiseTex, sky, water, wash, washGeo, fog, fogMask, ferryModel, ferryPath, wake, wakeMat };
 })();

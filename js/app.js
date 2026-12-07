@@ -1619,24 +1619,28 @@
   // The photos already in the log, once: photoTaken's rule for the photos added before it. On every been spot, each day one of its
   // photos was taken on that is not yet a visit becomes one (a spot with no date takes the first). It runs by itself a few seconds
   // after the shared log arrives, on a log that can be written, and reads no picture: one list of who has photos, each such spot's
-  // photo ids, and each photo's capture day. Any read that fails ends it with nothing changed, for the next time the app opens.
+  // photo ids, and each photo's capture day. The database refuses list reads (shallow) that come faster than about eight a second,
+  // so the id lists are read one at a time with a pause, and a refused read is asked again after a wait. A read that still fails
+  // ends it with nothing changed: it starts again a minute later, twice at most, and then the next time the app opens.
   // Done is marked in the log (pv, so no other device repeats it) and on this device (sbs-pv, so a visit taken off by hand never
   // comes back from here). One toast with one Undo for all of it; Undo leaves the marks, so it is not done again.
-  const PV_AT_ONCE = 4, PV_MAX = 4000; // reads in flight; photos looked at, at most
+  const PV_AT_ONCE = 4, PV_MAX = 4000, PV_GAP = 400, PV_WAITS = [1500, 3000, 6000], PV_AGAIN = 60000; // capture days read at once; photos looked at, at most; the pause after a list read; the waits before a refused read is asked again; the wait before a pass that failed starts again
   const pvHere = () => { try { const k = photoOpts && photoOpts.api && photoOpts.api.key; return !!k && localStorage.getItem('sbs-pv') === k; } catch (e) { return false; } };
-  let pvBusy = false;
+  let pvBusy = false, pvTries = 0;
   async function visitsFromPhotos() {
     const api = photoOpts && photoOpts.api;
     if (pvBusy || !api || !api.owners || !api.taken || !window.Lookback || !state.canWrite || state.store !== 'sync' || state.pv || pvHere()) return null;
     pvBusy = true;
     const found = {}; // spot id → the days its photos were taken on
     try {
-      const have = await api.owners(), jobs = [];
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const read = async f => { for (let i = 0; ; i++) { try { return await f(); } catch (e) { if (i >= PV_WAITS.length || (e && e.code === 'invalid_argument')) throw e; await wait(PV_WAITS[i]); } } }; // refused or dropped: asked again, three times (a log that turned read-only is not)
+      const have = await read(() => api.owners()), jobs = []; await wait(PV_GAP); // (a list read too)
       for (const id in state.spots) { const sp = state.spots[id]; if (!sp || sp.status !== 'been') continue; for (const o of new Set([id].concat(alsoOf(id)).map(ownerKey.spot))) if (Object.hasOwn(have, o)) jobs.push([id, o]); }
-      const pool = async (list, run) => { let i = 0, stop = false; await Promise.all(Array.from({ length: Math.min(PV_AT_ONCE, list.length) }, async () => { while (i < list.length && !stop) { try { await run(list[i++]); } catch (e) { stop = true; throw e; } } })); }; // one read fails: the others take no more
-      const photos = []; await pool(jobs, async ([id, o]) => { for (const pid of Object.keys(await api.ids(o))) photos.push([id, o, pid]); });
-      await pool(photos.slice(0, PV_MAX), async ([id, o, pid]) => { const d = await api.taken(o, pid); if (typeof d === 'string') (found[id] = found[id] || []).push(d); });
-    } catch (e) { console.warn('visits from photos: not read', e); return null; } // (pvBusy stays: not again in this session)
+      const pool = async (list, run, atOnce, gap) => { let i = 0, stop = false; await Promise.all(Array.from({ length: Math.min(atOnce, list.length) }, async () => { while (i < list.length && !stop) { try { await run(list[i++]); if (gap && i < list.length) await wait(gap); } catch (e) { stop = true; throw e; } } })); }; // one read fails for good: the others take no more
+      const photos = []; await pool(jobs, async ([id, o]) => { for (const pid of Object.keys(await read(() => api.ids(o)))) photos.push([id, o, pid]); }, 1, PV_GAP); // list reads: one at a time, with a pause
+      await pool(photos.slice(0, PV_MAX), async ([id, o, pid]) => { const d = await read(() => api.taken(o, pid)); if (typeof d === 'string') (found[id] = found[id] || []).push(d); }, PV_AT_ONCE, 0);
+    } catch (e) { console.warn('visits from photos: not read', e); pvBusy = false; if (!(e && e.code === 'invalid_argument') && pvTries++ < 2) setTimeout(() => { visitsFromPhotos().catch(x => console.warn('visits from photos', x)); }, PV_AGAIN); return null; }
     if (!state.canWrite || state.pv) return null; // went read-only, or another device finished first
     const b0 = window.Stamps ? Stamps.snap() : null, snap = s => JSON.stringify([s.at, s.visits || null]), was = {}, now = {}; let n = 0;
     for (const id in found) {

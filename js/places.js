@@ -44,7 +44,7 @@
   const FULL = { st: 'street', ave: 'avenue', blvd: 'boulevard', rd: 'road', dr: 'drive', hwy: 'highway', ln: 'lane', pkwy: 'parkway', ct: 'court', pl: 'place' };
   const STREET_CLASSES = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'pedestrian'];
   const spellOut = s => s.trim().replace(/(^|\s)([A-Za-z]+)\.?$/, (m, sp, w) => Object.hasOwn(FULL, w.toLowerCase()) ? sp + FULL[w.toLowerCase()] : m);
-  const words = s => { const w = String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean); if (w.length && Object.hasOwn(FULL, w[w.length - 1])) w[w.length - 1] = FULL[w[w.length - 1]]; return w; };
+  const words = s => { const w = String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ'’]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean); if (w.length && Object.hasOwn(FULL, w[w.length - 1])) w[w.length - 1] = FULL[w[w.length - 1]]; return w; };
   const sameRoad = (a, b) => { const x = words(a), y = words(b); return x.length > 0 && x.join(' ') === y.join(' '); }; // "Twin Peaks Blvd" is "twin peaks boulevard"
   // the road rows for a query: one row per street (same name in the same city, or within 3 km: the result nearest the bias, else the
   // first), only names whose words each query word starts, names equal to the query first, then by the street's best class (primary
@@ -69,16 +69,17 @@
   }
   // the streets-only requests: one with the caller's bias (as the general one), one without (none when there is no bias: it would be
   // the same request); each answer goes to onRoads as it lands, with what came before (biased first). A failure, a timeout or an
-  // abort (a newer search) of either sends nothing and changes nothing else
+  // abort (a newer search) of either adds nothing and changes nothing else
   function streets(q, bias, signal, box, onRoads) {
-    const got = [null, null], send = () => { if (!signal.aborted) onRoads([].concat(got[0] || [], got[1] || [])); };
-    (bias ? [bias, null] : [null]).forEach((b, k) => photon(spellOut(q), b, signal, box, { streets: true }).then(list => { got[k] = list.filter(r => r.road); send(); }, () => {}));
+    const asks = bias ? [bias, null] : [null], got = [null, null]; let ended = 0;
+    const send = () => { if (!signal.aborted) onRoads([].concat(got[0] || [], got[1] || []), ended === asks.length); }; // (the second argument: both requests have ended)
+    asks.forEach((b, k) => photon(spellOut(q), b, signal, box, { streets: true }).then(list => { got[k] = list.filter(r => r.road && typeof r.name === 'string'); ended++; send(); }, () => { ended++; send(); }));
   }
   async function search(q, bias, opts = {}) {
     if (!q || q.trim().length < 2) return [];
     if (ctrl) ctrl.abort(); ctrl = new AbortController();
     const box = opts.bbox || G.bbox;
-    if (opts.roads === true && typeof opts.onRoads === 'function') streets(q, bias, ctrl.signal, box, opts.onRoads); // alongside, never waited for
+    if (opts.roads === true && typeof opts.onRoads === 'function' && !search.photonDown) streets(q, bias, ctrl.signal, box, opts.onRoads); // alongside, never waited for
     if (opts.explicit && search.photonDown) return nominatim(q, ctrl.signal, box);
     try { return await photon(q, bias, ctrl.signal, box); }
     catch (e) { if (e.name === 'AbortError') throw e; search.photonDown = true; if (opts.explicit) return nominatim(q, ctrl.signal, box); throw e; }

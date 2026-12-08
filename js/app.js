@@ -908,16 +908,21 @@
       let res, streets = []; const roads = roadsOn() && !!(window.Places && window.Places.roadRows);
       // with roads: the places (six at most) and up to three road rows (js/places.js roadRows: the streets in the answer and the
       // streets-only answers, which join when they land, without holding up the places)
+      const rowKey = r => r.name + '|' + (r.where || '') + '|' + (+r.lon).toFixed(3) + ',' + (+r.lat).toFixed(3); let shown = null, ended = null; const streetsEnded = new Promise(r => { ended = r; });
       const show = () => {
         const all = (window.Places.oneRoad ? window.Places.oneRoad(res || []) : res || []).filter(r => !isMine(r)); // (one row a street, whatever gave the results)
         if (!roads) { more.res = all.slice(0, 6); return; }
-        const places = all.filter(r => !r.road).slice(0, 6), rds = window.Places.roadRows(all.filter(r => r.road).concat(streets.filter(r => !isMine(r))), c.term, bias);
-        more.res = roadFirst(c.term, rds) ? rds.concat(places) : places.concat(rds);
+        const places = all.filter(r => !r.road).slice(0, 6), rds = window.Places.roadRows(all.filter(r => r.road).concat(streets.filter(r => r && typeof r.name === 'string' && !isMine(r))), c.term, bias);
+        if (!shown) { shown = more.res = roadFirst(c.term, rds) ? rds.concat(places) : places.concat(rds); return; }
+        // painted already: no row moves (a tap in flight must land on the row it aimed at); road rows that came later join at the end, three roads in all
+        const have = new Set(shown.map(rowKey)), room = Math.max(0, 3 - shown.filter(r => r.road).length);
+        shown = more.res = shown.concat(rds.filter(r => !have.has(rowKey(r))).slice(0, room));
       };
-      const onRoads = list => { if (my !== more.n) return; streets = list; if (more.st === 'done') { show(); fillMore(); } };
+      const onRoads = (list, done) => { if (my !== more.n) return; streets = list; if (done) ended(); if (more.st === 'done') { const n = more.res.length; show(); if (more.res.length !== n) fillMore(); } };
       try { if (!window.Places) throw new Error('no place search'); res = await window.Places.search(c.term, bias, roads ? { explicit, bbox: b || null, roads: true, onRoads } : { explicit, bbox: b || null }); }
       catch (e) { if (my !== more.n) return; if (e.name === 'AbortError') { more.key = more.st = ''; return; } more.st = 'down'; fillMore(); return; } // aborted by the log form's search: asked again on the next render
       if (my !== more.n) return;
+      if (roads && STREET_WORD.test(c.term.trim())) { await Promise.race([streetsEnded, new Promise(r => setTimeout(r, 500))]); if (my !== more.n) return; } // a street was typed: its road rows lead, so the first paint waits for them, half a second at most
       show(); more.st = 'done'; fillMore();
     }, explicit ? 0 : 350);
   }

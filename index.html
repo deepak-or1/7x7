@@ -29,11 +29,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#e3dccb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1f2733" media="(prefers-color-scheme: dark)">
+<script src="js/sky.js"></script>
 <script>
-// The saved Appearance (Settings: Light or Dark), set before the first paint. js/app.js sets it again at the end of the page, but
-// by then a phone in Dark Mode with the app on Light (or the reverse) has painted once in the phone's look, and the iPhone keeps
-// the band behind the clock in that first colour: a dark band over the light map.
-try { var t = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}').theme; if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t); var c = t === 'dark' ? '#1f2733' : '#e3dccb', ms = document.querySelectorAll('meta[name="theme-color"]'); for (var i = 0; i < ms.length; i++) ms[i].setAttribute('content', c); } } catch (e) {}
+// The Appearance, set before the first paint: the saved Light or Dark, or in Sky (the default; js/sky.js, js/app.js) dark while the sun is
+// down at the map's area (a link's, else the one the app was left in; js/app.js checks it again once it knows the area for sure, and keeps
+// it up to date). System (saved as 'os') is left to the phone. js/app.js sets it again at the end of the page, but by then a phone in Dark
+// Mode with the app showing light (or the reverse) has painted once in the phone's look, and the iPhone keeps the band behind the clock in
+// that first colour: a dark band over the light map.
+(function () { var s = {}; try { s = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}') || {}; } catch (e) {} try { var t = s.theme; if (t !== 'light' && t !== 'dark') t = t !== 'os' && window.Sky ? (Sky.state(location.hash.length > 1 ? location.hash.slice(1) : s.area).dark ? 'dark' : 'light') : ''; if (t) { document.documentElement.setAttribute('data-theme', t); var c = t === 'dark' ? '#1f2733' : '#e3dccb', ms = document.querySelectorAll('meta[name="theme-color"]'); for (var i = 0; i < ms.length; i++) ms[i].setAttribute('content', c); } } catch (e) {} })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

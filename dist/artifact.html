@@ -25,10 +25,155 @@
 <meta name="theme-color" content="#e3dccb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1f2733" media="(prefers-color-scheme: dark)">
 <script>
-// The saved Appearance (Settings: Light or Dark), set before the first paint. js/app.js sets it again at the end of the page, but
-// by then a phone in Dark Mode with the app on Light (or the reverse) has painted once in the phone's look, and the iPhone keeps
-// the band behind the clock in that first colour: a dark band over the light map.
-try { var t = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}').theme; if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t); var c = t === 'dark' ? '#1f2733' : '#e3dccb', ms = document.querySelectorAll('meta[name="theme-color"]'); for (var i = 0; i < ms.length; i++) ms[i].setAttribute('content', c); } } catch (e) {}
+// Seven by Seven, the real sky: where the sun stands and what the weather is at the map's area, for the Sky appearance (the default,
+// Settings › Appearance). js/app.js sets the page's theme from it (dark while the sun is down); js/map3d.js builds the 3D map's look
+// from it (golden hour, dusk, night, dawn; overcast, rain, the fog bank). Loaded first on every page, needs nothing. Defines window.Sky.
+//
+//   Sky.sun(date, lat, lon)        { el, az, geo } in degrees (el above the horizon as seen, with the air's bending; geo without it,
+//                                  as Sky.times and the thresholds below reckon; az clockwise from north)
+//   Sky.times(date, lat, lon, h)   { rise, set } as Dates for the place's own day (h: the sun's height that counts, default -0.833,
+//                                  the standard sunrise), null in a polar day or night. All from UTC: Las Vegas has its own sky wherever you are
+//   Sky.weather(area)              asks Open-Meteo (free, no key, as js/pick.js) for the area's fixed sample points; resolves to the
+//                                  weather or null. Kept 20 minutes, a failure tried again after 3; the last good answer is kept in
+//                                  localStorage and used at the next start while under 60 minutes old. Nothing else is ever sent: no
+//                                  position of the reader, no identifier. Offline, blocked or a malformed answer: null (the clear sky), silently
+//   Sky.state(area, at)            what the map reads: { el, az, dark, gold, tw, dawn, rise, set, cloud, rain, fog, fogAt, wide, wx, key }, from the
+//                                  sun now (or at `at`, a time in ms) and the weather already known (it never asks for it)
+//   Sky.listen(fn)                 fn(area) when a new answer changes an area's weather
+//   Sky.now()                      the clock the sky follows
+// Test switches, read once from the address: ?sky-at=<ISO date-time> the clock starts there and runs on; ?sky-wx=clear|partly|cloud|
+// drizzle|rain|storm|fog the weather everywhere, and no request is made.
+(function () {
+  'use strict';
+  const RAD = Math.PI / 180, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  // the areas: where the sun is reckoned, and the points whose weather is asked. The Bay's fog is often low cloud over the west side,
+  // not a fog code: low cloud of LOW_FOG % or more at the ocean and the Golden Gate counts as fog there (fogAt); downtown's own fog
+  // widens the bank (wide). Las Vegas: the Strip
+  const AREAS = {
+    bay: { at: [-122.42, 37.77], pts: [['ocean', -122.51, 37.76], ['gate', -122.48, 37.81], ['city', -122.41, 37.79], ['east', -122.27, 37.80]], west: ['ocean', 'gate'] },
+    vegas: { at: [-115.17, 36.11], pts: [['strip', -115.17, 36.11]], west: [] },
+  };
+  const LOW_FOG = 80, KEEP = 20 * 60e3, RETRY = 3 * 60e3, STALE = 60 * 60e3, WAIT = 3000, STORE = 'sbs-sky-v1';
+  const areaOf = a => Object.prototype.hasOwnProperty.call(AREAS, a) ? a : 'bay';
+
+  // ---- the switches ----
+  const qs = k => { const m = new RegExp('[?&]' + k + '=([^&#]*)').exec(location.search); try { return m ? decodeURIComponent(m[1]) : null; } catch (e) { return null; } };
+  const AT0 = (() => { const v = qs('sky-at'), t = v ? Date.parse(v) : NaN; return isFinite(t) ? t : null; })(), T0 = Date.now();
+  const WX = (() => { const v = qs('sky-wx'); return /^(clear|partly|cloud|drizzle|rain|storm|fog)$/.test(v || '') ? v : null; })();
+  const now = () => AT0 != null ? AT0 + (Date.now() - T0) : Date.now();
+
+  // ---- the sun (NOAA's solar position equations: within about half a degree, and a minute or two of the published times) ----
+  function solar(ms) { // the sun's declination (radians) and the equation of time (minutes) at a moment
+    const T = (ms / 864e5 + 2440587.5 - 2451545) / 36525, L0 = (280.46646 + T * (36000.76983 + T * 0.0003032)) % 360, M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
+    const e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T), Mr = M * RAD;
+    const C = Math.sin(Mr) * (1.914602 - T * (0.004817 + 0.000014 * T)) + Math.sin(2 * Mr) * (0.019993 - 0.000101 * T) + Math.sin(3 * Mr) * 0.000289;
+    const om = (125.04 - 1934.136 * T) * RAD, lam = (L0 + C - 0.00569 - 0.00478 * Math.sin(om)) * RAD;
+    const eps = (23 + (26 + (21.448 - T * (46.815 + T * (0.00059 - T * 0.001813))) / 60) / 60 + 0.00256 * Math.cos(om)) * RAD;
+    const dec = Math.asin(Math.sin(eps) * Math.sin(lam)), y = Math.pow(Math.tan(eps / 2), 2), l0 = L0 * RAD;
+    const eot = 4 / RAD * (y * Math.sin(2 * l0) - 2 * e * Math.sin(Mr) + 4 * e * y * Math.sin(Mr) * Math.cos(2 * l0) - 0.5 * y * y * Math.sin(4 * l0) - 1.25 * e * e * Math.sin(2 * Mr));
+    return { dec, eot };
+  }
+  function sun(date, lat, lon) {
+    const ms = +date, s = solar(ms), mins = ((ms % 864e5) + 864e5) % 864e5 / 6e4, ha = ((mins + s.eot + 4 * lon) / 4 - 180) * RAD, la = lat * RAD;
+    const cz = clamp(Math.sin(la) * Math.sin(s.dec) + Math.cos(la) * Math.cos(s.dec) * Math.cos(ha), -1, 1), h = 90 - Math.acos(cz) / RAD;
+    const az = (Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(la) - Math.tan(s.dec) * Math.cos(la)) / RAD + 540) % 360;
+    const r = h > -1 ? 1.02 / Math.tan((h + 10.3 / (h + 5.11)) * RAD) / 60 : 0;   // the air bends the light up a little near the horizon (Saemundsson, degrees)
+    return { el: h + r, az, geo: h };
+  }
+  function times(date, lat, lon, h) {
+    h = h == null ? -0.833 : h; const la = lat * RAD, day = Math.floor((+date + lon * 4 * 6e4) / 864e5) * 864e5; // the place's own day: its solar midnight to midnight
+    const at = (noon, sign) => { // the moment the sun crosses h, before (-1) or after (+1) noon; worked out at the moment itself, twice
+      let t = noon;
+      for (let k = 0; k < 3; k++) { const s = solar(t), c = (Math.sin(h * RAD) - Math.sin(la) * Math.sin(s.dec)) / (Math.cos(la) * Math.cos(s.dec)); if (c < -1 || c > 1) return null; t = day + (720 - 4 * lon - s.eot + sign * 4 * Math.acos(c) / RAD) * 6e4; }
+      return new Date(Math.round(t));
+    };
+    const noon = day + (720 - 4 * lon - solar(day + (720 - 4 * lon) * 6e4).eot) * 6e4, rise = at(noon, -1), set = at(noon, 1);
+    return rise && set ? { rise, set } : null;
+  }
+
+  // ---- the weather ----
+  // one point of an answer, every field checked: { code, cloud, low } or null. Codes: WMO, 0 to 99
+  const num = (v, a, b) => typeof v === 'number' && isFinite(v) && v >= a && v <= b ? v : null;
+  const point = c => { if (!c || typeof c !== 'object') return null; const code = c.weather_code; if (!Number.isInteger(code) || code < 0 || code > 99) return null; return { code, cloud: num(c.cloud_cover, 0, 100), low: num(c.cloud_cover_low, 0, 100) }; };
+  // a whole answer for an area: one point per sample point, in order (Open-Meteo answers one object for one point, a list for more)
+  function parse(j, area) { const n = AREAS[area].pts.length, list = Array.isArray(j) ? j : n === 1 && j && typeof j === 'object' ? [j] : null; if (!list || list.length !== n) return null; const pts = list.map(x => point(x && x.current)); return pts.every(Boolean) ? pts : null; }
+  // what a code means for the look: cloud 0 to 1, rain 0 to 1, fog 0 or 1. 0, 1 clear; 2 partly cloudy (by its cloud cover); 3 overcast;
+  // 45, 48 fog; 51 to 57 drizzle; 61 to 67 and 80 to 82 rain; 71 to 77, 85, 86 snow (overcast here); 95 and up storm (the heaviest rain).
+  // Any other code: clear
+  const RAIN = { 51: 0.25, 53: 0.35, 55: 0.45, 56: 0.3, 57: 0.45, 61: 0.55, 63: 0.7, 65: 0.85, 66: 0.6, 67: 0.8, 80: 0.55, 81: 0.75, 82: 0.9 };
+  function meaning(p) {
+    const c = p.code;
+    if (c >= 95) return { cloud: 1, rain: 1, fog: 0 };
+    if (RAIN[c] != null) return { cloud: 1, rain: RAIN[c], fog: 0 };
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86 || c === 3) return { cloud: 1, rain: 0, fog: 0 };
+    if (c === 45 || c === 48) return { cloud: 0, rain: 0, fog: 1 };
+    if (c === 2) return { cloud: p.cloud != null ? clamp(p.cloud / 100, 0.3, 0.7) : 0.5, rain: 0, fog: 0 };
+    return { cloud: 0, rain: 0, fog: 0 };
+  }
+  // the switch's weather, as an answer would give it: the same code at every point
+  const FORCED = { clear: 0, partly: 2, cloud: 3, drizzle: 53, rain: 63, storm: 95, fog: 45 };
+  const forced = area => AREAS[area].pts.map(() => ({ code: FORCED[WX], cloud: WX === 'partly' ? 50 : WX === 'clear' ? 0 : 100, low: WX === 'fog' ? 100 : 0 }));
+
+  const MEM = {}, subs = new Set();
+  const load = area => { try { const s = JSON.parse(localStorage.getItem(STORE) || '{}')[area]; if (s && num(s.t, 0, Date.now() + 6e4) != null && Array.isArray(s.pts) && s.pts.length === AREAS[area].pts.length) { const pts = s.pts.map(point); if (pts.every(Boolean)) return { t: s.t, pts }; } } catch (e) {} return { t: 0, pts: null }; };
+  const save = (area, e) => { try { let all = null; try { all = JSON.parse(localStorage.getItem(STORE) || '{}'); } catch (e1) {} if (!all || typeof all !== 'object' || Array.isArray(all)) all = {}; all[area] = { t: e.t, pts: e.pts.map(p => ({ weather_code: p.code, cloud_cover: p.cloud, cloud_cover_low: p.low })) }; localStorage.setItem(STORE, JSON.stringify(all)); } catch (e2) {} };
+  const entry = area => MEM[area] || (MEM[area] = load(area));
+  const known = area => { if (WX) return forced(area); const e = entry(area); return e.pts && Date.now() - e.t < STALE ? e.pts : null; }; // the weather in use: under an hour old, else none (clear)
+  function weather(area) {
+    area = areaOf(area); if (WX) return Promise.resolve(forced(area));
+    const e = entry(area), t = Date.now();
+    if (e.p) return e.p;
+    if ((e.pts && t - e.t < KEEP) || (e.fail && t - e.fail < RETRY) || typeof fetch !== 'function') return Promise.resolve(known(area));
+    const A = AREAS[area], ctl = window.AbortController ? new AbortController() : null, tm = setTimeout(() => { if (ctl) ctl.abort(); }, WAIT);
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + A.pts.map(p => p[2].toFixed(2)).join(',') + '&longitude=' + A.pts.map(p => p[1].toFixed(2)).join(',') + '&current=weather_code,cloud_cover,cloud_cover_low,is_day';
+    let ask; try { ask = Promise.resolve(window.fetch(url, { signal: ctl ? ctl.signal : undefined, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' })).then(r => r && r.ok ? r.json() : null); } catch (err) { ask = Promise.resolve(null); }
+    e.p = Promise.race([ask, new Promise(res => setTimeout(() => res(null), WAIT + 50))]).catch(() => null).then(j => {
+      clearTimeout(tm); e.p = null; let pts = null; try { pts = parse(j, area); } catch (err) {}
+      if (!pts) { e.fail = Date.now(); return known(area); }
+      const was = JSON.stringify(known(area)); e.pts = pts; e.t = Date.now(); e.fail = 0; save(area, e);
+      if (JSON.stringify(pts) !== was) subs.forEach(fn => { try { fn(area); } catch (err) {} });
+      return pts;
+    });
+    return e.p;
+  }
+
+  // ---- the one object the map reads ----
+  // el, az: the sun; dark: the sun more than a degree down (the page's theme); gold: golden hour, 0 at 8 degrees up to 1 at the horizon (two thirds of it by 4);
+  // tw: through twilight, 0 a degree down (the dusk or dawn look) to 1 eight degrees down (the full night); dawn: the morning's; rise, set: the
+  // day's sunrise and sunset (ms, null in a polar day or night);
+  // cloud, rain: 0 to 1 over the area; fogAt: per west-side point; fog: the most of them; wide: downtown foggy too; wx: a word for tests;
+  // key: changes only when the look should
+  function state(area, at) {
+    area = areaOf(area); const A = AREAS[area], t = at != null ? +at : now(), s = sun(t, A.at[1], A.at[0]);
+    const pts = known(area), fogAt = {}; let cloud = 0, rain = 0, wide = false;
+    if (pts) {
+      pts.forEach((p, k) => {
+        const id = A.pts[k][0], m = meaning(p), west = A.west.includes(id), f = m.fog || (west && p.low != null && p.low >= LOW_FOG && !m.rain) ? 1 : 0;
+        if (west || id === 'city') fogAt[id] = f; if (id === 'city' && m.fog) wide = true;
+        cloud += (west && f ? 0 : m.cloud) / pts.length; rain += m.rain / pts.length;   // (a point counted as fog shows as the bank, not as overcast)
+      });
+    }
+    const fog = Math.max(0, ...A.west.map(id => fogAt[id] || 0)), dark = s.geo < -1, dawn = s.az < 180;   // (the heights that count are without the air's bending, as Sky.times reckons: the page turns dark when Sky.times(.., -1) says)
+    const gold = dark ? 0 : Math.pow(1 - clamp(s.geo / 8, 0, 1), 0.6), tw = dark ? smooth(-s.geo, 1, 8) : 0;
+    const wx = WX || (!pts ? 'none' : rain >= 0.9 ? 'storm' : rain >= 0.5 ? 'rain' : rain > 0 ? 'drizzle' : cloud >= 0.75 ? 'cloud' : cloud > 0.15 ? 'partly' : fog ? 'fog' : 'clear');
+    const r = v => Math.round(v * 10), low = gold > 0 || (dark && tw < 1);
+    const key = [area, dark ? 1 : 0, Math.round(gold * 8), Math.round(tw * 8), low ? (dawn ? 'm' : 'e') + Math.round(s.az / 5) : '', r(cloud), r(rain), fog ? r(fog) : 0, wide ? 1 : 0].join('|');
+    const day = times(t, A.at[1], A.at[0]);
+    return { area, at: t, el: s.el, az: s.az, dark, gold, tw, dawn, rise: day ? +day.rise : null, set: day ? +day.set : null, cloud: +cloud.toFixed(3), rain: +rain.toFixed(3), fog, fogAt, wide, wx, key };
+  }
+
+  window.Sky = { sun, times, weather, state, now, listen: fn => { subs.add(fn); return () => subs.delete(fn); }, areas: AREAS, meaning, parse, forced: WX, at: AT0 };
+})();
+
+</script>
+<script>
+// The Appearance, set before the first paint: the saved Light or Dark, or in Sky (the default; js/sky.js, js/app.js) dark while the sun is
+// down at the map's area (a link's, else the one the app was left in; js/app.js checks it again once it knows the area for sure, and keeps
+// it up to date). System (saved as 'os') is left to the phone. js/app.js sets it again at the end of the page, but by then a phone in Dark
+// Mode with the app showing light (or the reverse) has painted once in the phone's look, and the iPhone keeps the band behind the clock in
+// that first colour: a dark band over the light map.
+(function () { var s = {}; try { s = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}') || {}; } catch (e) {} try { var t = s.theme; if (t !== 'light' && t !== 'dark') t = t !== 'os' && window.Sky ? (Sky.state(location.hash.length > 1 ? location.hash.slice(1) : s.area).dark ? 'dark' : 'light') : ''; if (t) { document.documentElement.setAttribute('data-theme', t); var c = t === 'dark' ? '#1f2733' : '#e3dccb', ms = document.querySelectorAll('meta[name="theme-color"]'); for (var i = 0; i < ms.length; i++) ms[i].setAttribute('content', c); } } catch (e) {} })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -147,7 +292,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 #map { display: block; width: 100%; height: 100%; }
 /* the 3D map (beta, js/map3d.js): its two canvases over the stage (the scene, and the names above it), and the button that faces north again */
 .stage canvas.m3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.stage canvas.m3d-labels { pointer-events: none; }
+.stage canvas.m3d-labels, .stage canvas.m3d-rain { pointer-events: none; } /* (m3d-rain: the Sky appearance's rain over the 3D map, js/map3d.js) */
 .m3d-north { position: absolute; z-index: 1; left: max(var(--m), env(safe-area-inset-left, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-ring); }
 .m3d-north svg { width: 20px; height: 20px; } .m3d-north .n { fill: var(--accent); } .m3d-north .s { fill: currentColor; opacity: .35; }
 @media (max-width: 880px) { .m3d-north { bottom: calc(var(--sheet-vis) + 12px); } }
@@ -9769,10 +9914,30 @@ window.Pick = (() => {
   };
 
   // ---------- state ----------
-  const state = { loc: { region: 'all', hood: null, sub: null, spot: null, road: null }, view: null, lens: 'vibe', filters: new Set(), query: '', showAll: true, theme: 'system', done: bare(), want: bare(), spots: bare(), placing: false, pending: null, draft: null, canWrite: true, store: 'none', quiz: null, hover: -1 };
-  try { const s = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}'); if (LENSES[s.lens || s.mode]) state.lens = s.lens || s.mode; if (s.showAll === false) state.showAll = false; if (s.theme === 'light' || s.theme === 'dark') state.theme = s.theme; if (AWAY.includes(s.area)) state.lastArea = s.area; state.map3d = s.map3d === true; state.bmOnly = s.bmOnly === true; } catch (e) {}
-  const savePrefs = () => { try { localStorage.setItem('sbs-prefs-v3', JSON.stringify(Object.assign({ lens: state.lens, showAll: state.showAll, theme: state.theme, area: areaKey(state.loc.region) }, state.map3d ? { map3d: true } : null, state.bmOnly ? { bmOnly: true } : null))); } catch (e) {} }; // area: the app opens in the area it was left in; map3d: the 3D map (beta), kept only while it is on
-  function applyTheme() { if (state.theme === 'light' || state.theme === 'dark') document.documentElement.setAttribute('data-theme', state.theme); else document.documentElement.removeAttribute('data-theme'); syncThemeColor(); if (window.StreetMap) StreetMap.restyle(); }
+  const state = { loc: { region: 'all', hood: null, sub: null, spot: null, road: null }, view: null, lens: 'vibe', filters: new Set(), query: '', showAll: true, theme: 'sky', done: bare(), want: bare(), spots: bare(), placing: false, pending: null, draft: null, canWrite: true, store: 'none', quiz: null, hover: -1 };
+  try { const s = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}'); if (LENSES[s.lens || s.mode]) state.lens = s.lens || s.mode; if (s.showAll === false) state.showAll = false; if (s.theme === 'light' || s.theme === 'dark') state.theme = s.theme; else if (s.theme === 'os') state.theme = 'system'; if (AWAY.includes(s.area)) state.lastArea = s.area; state.map3d = s.map3d === true; state.bmOnly = s.bmOnly === true; } catch (e) {}
+  const savePrefs = () => { try { localStorage.setItem('sbs-prefs-v3', JSON.stringify(Object.assign({ lens: state.lens, showAll: state.showAll, theme: state.theme === 'system' ? 'os' : state.theme, area: areaKey(state.loc.region) }, state.map3d ? { map3d: true } : null, state.bmOnly ? { bmOnly: true } : null))); } catch (e) {} }; // area: the app opens in the area it was left in; map3d: the 3D map (beta), kept only while it is on
+  // the appearance: Sky (the default: the page is dark while the sun is down at the map's area, js/sky.js), System, Light or Dark. Saved as 'sky',
+  // 'os' (System picked: an older 'system' was the default, never a choice, and now opens in Sky), 'light' or 'dark'. Without js/sky.js, Sky is System
+  function applyTheme() { const t = state.theme === 'sky' ? (window.Sky ? (Sky.state(skyArea()).dark ? 'dark' : 'light') : 'system') : state.theme; if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme'); syncThemeColor(); if (window.StreetMap) StreetMap.restyle(); skyArm(); }
+  // Sky: the theme turns by itself while the app is open, at the next sunrise or sunset (a light timer set for it, looked at again within 30 minutes
+  // whatever the clock did; none while the page is hidden), and is looked at again when the page comes back and when the area changes. The area: the
+  // map's once the app has started; before that the link's, else the one it was left in (as index.html's first guess)
+  let skyT = 0, booted = false;
+  const skyArea = () => booted ? areaKey(state.loc.region) : location.hash.length > 1 ? (location.hash.slice(1) === 'vegas' ? 'vegas' : 'bay') : state.lastArea || 'bay';
+  function skyArm() {
+    clearTimeout(skyT); skyT = 0; if (state.theme !== 'sky' || !window.Sky || document.hidden) return;
+    const A = Sky.areas[skyArea()] || Sky.areas.bay, n = Sky.now(); let next = Infinity;
+    for (const d of [0, 1]) { const t = Sky.times(n + d * 864e5, A.at[1], A.at[0], -1); if (t) for (const x of [+t.rise, +t.set]) if (x > n && x - n < next) next = x - n; } // (-1: a degree down, where js/sky.js turns the page dark)
+    skyT = setTimeout(skyCheck, Math.max(1000, Math.min(next + 1000, 30 * 60e3)));
+  }
+  function skyCheck() { // the theme the sun says, cross-faded in (as a pick in Settings) when it changed; not under a finger on the map
+    clearTimeout(skyT); skyT = 0; if (state.theme !== 'sky' || !window.Sky) return;
+    if (document.documentElement.getAttribute('data-theme') === (Sky.state(skyArea()).dark ? 'dark' : 'light')) { skyArm(); return; }
+    if (fingerOn && performance.now() - fingerT < 5000) { skyT = setTimeout(skyCheck, 2000); return; }
+    const set = () => { applyTheme(); map.refreshPalette(); recolor(false); if (panel.querySelector('canvas[data-lk-drawn]')) render(); }; if (window.Motion) Motion.theme(set); else set(); // (the Timeline's month maps read their colours as they are drawn: drawn again)
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(skyT); skyT = 0; } else skyCheck(); });
   // the browser / PWA status band follows the theme the page actually shows: the paper tone at the top of the map
   function syncThemeColor() { const c = getComputedStyle(document.documentElement).getPropertyValue('--land-other').trim(); if (c) document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', c)); } // both metas (their media attributes only matter before this runs)
   applyTheme();
@@ -9827,6 +9992,7 @@ window.Pick = (() => {
     // it (insetClear, set by frame())
     insets() { const c = document.querySelector('#ctl .stack').getBoundingClientRect(), right = Math.max(0, window.innerWidth - c.left) + 8; if (isPhone()) return { top: sheet && sheet.detent === 'full' ? 0 : Math.max(c.top + 4, insetPill ? $('areas').getBoundingClientRect().bottom + 8 : 0), right: insetClear ? right : 0, bottom: (sheet ? sheet.visible : 0) + 12, left: 0 }; return { top: document.querySelector('.top .search').getBoundingClientRect().bottom + 10, right, bottom: 12, left: 0 }; },
     spots: spotList, marks: marksFor, selectedSpot: () => state.loc.spot, spotPhoto,
+    sky: area => state.theme === 'sky' && window.Sky ? Sky.state(area) : null, // the Sky appearance: the real sun and weather at the map's area (js/sky.js; the 3D map builds its look from it), else null
     roads: roadList, selectedRoad: openRoadId, roadPins: roadPinList, roadPhoto, onPinDrag, // the log's roads and the open road's pinned photos (js/map.js; on the 3D map js/map3d/logroads.js)
     onRoadsDrawn() { setTimeout(() => { if (state.loc.road && !state.view && !state.query && !state.quiz) render(); }, 0); }, // the 3D map's roads failed with a road's page on screen: its wording follows at once (roadsDrawn); later, as the map may be mid-frame or not yet made
     alphaFor(i) { if (state.quiz) return 1; const sa = window.Stamps ? Stamps.alpha(i) : null; if (sa != null) return sa; /* a stamp on the map (js/stamps.js): its places bright, the rest dim */ const filtered = (state.filters.size > 0 && !matches(i)) || (state.bmOnly && !isWant(i)) ? .25 : 1; const veil = !state.showAll && state.lens !== 'done' && !isDone(i) ? .35 : 1; return filtered * veil; },
@@ -9908,7 +10074,7 @@ window.Pick = (() => {
     if (state.placing && !opts.keepPlacing) stopPlacing();
     if (state.pending && opts.view !== 'log') { state.pending = null; map.redraw(); } // off the log form: its picked place's dot goes too
     state.loc = next; state.view = opts.view || null;
-    if (areaKey(next.region) !== areaKey(prev.region)) savePrefs();
+    if (areaKey(next.region) !== areaKey(prev.region)) { savePrefs(); skyCheck(); }
     if (opts.push !== false) { try { const url = location.pathname + location.search + hashOf(next), n = hDepth(); if (opts.replace || level(next) === level(prev) && next.hood === prev.hood && next.sub === prev.sub) history.replaceState({ loc: next, s: SESSION, n }, '', url); else history.pushState({ loc: next, s: SESSION, n: n + 1 }, '', url); } catch (e) {} }
     map.setState({ region: next.region, sel: next.hood && !next.road ? IDX[next.hood] : -1, selSub: next.sub ? subIndex(next.hood, next.sub) : -1 }); // an open road is the selection: its place's outline, in the same orange, would read as another road
     if (state.lens === 'done' || state.quiz) recolor(false);
@@ -10520,10 +10686,10 @@ window.Pick = (() => {
     panel.innerHTML = `<div class="settings">
         <label class="switch"><span>Color every place, been or not</span><input type="checkbox" id="show-all" ${state.showAll ? 'checked' : ''}></label>
         <label class="switch"><span>3D map (beta)${!window.MapView3D || (window.SBS_MAP3D && !map.is3d) || map3dOff() ? '<small>Not available here</small>' : ''}</span><input type="checkbox" id="map3d" ${state.map3d || window.SBS_MAP3D ? 'checked' : ''} ${window.MapView3D ? '' : 'disabled'}></label>
-        <div class="field" style="margin-top:12px"><label>Appearance</label><div class="seg">${['system', 'light', 'dark'].map(t => `<button type="button" data-theme-pick="${t}" aria-pressed="${state.theme === t}">${t === 'system' ? 'System' : t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div>
+        <div class="field" style="margin-top:12px"><label>Appearance</label><div class="seg">${['sky', 'system', 'light', 'dark'].map(t => `<button type="button" data-theme-pick="${t}" aria-pressed="${state.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div>
         ${state.store === 'sync' ? `<div class="field"><label for="who-in">Your name on this device</label><input id="who-in" maxlength="${WHO_MAX}" autocomplete="given-name" enterkeyhint="done" placeholder="Shown on what you add" value="${esc(who())}"></div>` : ''}
         <div class="actions" style="margin-top:4px"><button type="button" class="btn sm" id="export">Export log</button><button type="button" class="btn sm" id="import">Import</button><input type="file" id="import-file" accept="application/json" hidden>${state.store === 'sync' ? '<button type="button" class="btn sm primary" id="share-log">Share this log</button><button type="button" class="btn sm" id="join-log">Join a log</button>' + (prevKeys().length ? '<button type="button" class="btn sm quiet" id="back-log">Back to the previous log</button>' : '') : ''}</div>
-        <p class="fine">${state.store === 'db' ? 'Your log, list, spots and notes are saved with this artifact and shared with everyone it is shared with.' : state.store === 'sync' ? 'This log is shared: everyone who opens your link sees it and adds to it, live. Keep the link private, and bookmark it on each phone. Photos are shared with the log the same way, but Export log does not include them.' : 'Your log is saved in this browser. Export it now and then to keep a copy, or to move it to another device.'} San Francisco boundaries from the SF Planning Department, high points from Mapzen elevation data. Boundaries everywhere else in the Bay Area from the US Census; their high points are approximate. The Las Vegas Strip is drawn between I-15 and Paradise Road, cut at its cross streets. Place search by Photon, © OpenStreetMap contributors. Weather on the pick card by Open-Meteo.</p>
+        <p class="fine">${state.store === 'db' ? 'Your log, list, spots and notes are saved with this artifact and shared with everyone it is shared with.' : state.store === 'sync' ? 'This log is shared: everyone who opens your link sees it and adds to it, live. Keep the link private, and bookmark it on each phone. Photos are shared with the log the same way, but Export log does not include them.' : 'Your log is saved in this browser. Export it now and then to keep a copy, or to move it to another device.'} San Francisco boundaries from the SF Planning Department, high points from Mapzen elevation data. Boundaries everywhere else in the Bay Area from the US Census; their high points are approximate. The Las Vegas Strip is drawn between I-15 and Paradise Road, cut at its cross streets. Place search by Photon, © OpenStreetMap contributors. Weather by Open-Meteo.</p>
         ${window.MapView3D ? '<p class="fine m3d-credit">3D map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.</p>' : ''}
       </div>`;
     panel.querySelectorAll('[data-theme-pick]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.themePick, set = () => { state.theme = t; savePrefs(); applyTheme(); map.refreshPalette(); recolor(false); render(); }; if (window.Motion) Motion.theme(set); else set(); })); // a cross-fade where the browser has one
@@ -11322,24 +11488,28 @@ window.Pick = (() => {
   // The photos already in the log, once: photoTaken's rule for the photos added before it. On every been spot, each day one of its
   // photos was taken on that is not yet a visit becomes one (a spot with no date takes the first). It runs by itself a few seconds
   // after the shared log arrives, on a log that can be written, and reads no picture: one list of who has photos, each such spot's
-  // photo ids, and each photo's capture day. Any read that fails ends it with nothing changed, for the next time the app opens.
+  // photo ids, and each photo's capture day. The database refuses list reads (shallow) that come faster than about eight a second,
+  // so the id lists are read one at a time with a pause, and a refused read is asked again after a wait. A read that still fails
+  // ends it with nothing changed: it starts again a minute later, twice at most, and then the next time the app opens.
   // Done is marked in the log (pv, so no other device repeats it) and on this device (sbs-pv, so a visit taken off by hand never
   // comes back from here). One toast with one Undo for all of it; Undo leaves the marks, so it is not done again.
-  const PV_AT_ONCE = 4, PV_MAX = 4000; // reads in flight; photos looked at, at most
+  const PV_AT_ONCE = 4, PV_MAX = 4000, PV_GAP = 400, PV_WAITS = [1500, 3000, 6000], PV_AGAIN = 60000; // capture days read at once; photos looked at, at most; the pause after a list read; the waits before a refused read is asked again; the wait before a pass that failed starts again
   const pvHere = () => { try { const k = photoOpts && photoOpts.api && photoOpts.api.key; return !!k && localStorage.getItem('sbs-pv') === k; } catch (e) { return false; } };
-  let pvBusy = false;
+  let pvBusy = false, pvTries = 0;
   async function visitsFromPhotos() {
     const api = photoOpts && photoOpts.api;
     if (pvBusy || !api || !api.owners || !api.taken || !window.Lookback || !state.canWrite || state.store !== 'sync' || state.pv || pvHere()) return null;
     pvBusy = true;
     const found = {}; // spot id → the days its photos were taken on
     try {
-      const have = await api.owners(), jobs = [];
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const read = async f => { for (let i = 0; ; i++) { try { return await f(); } catch (e) { if (i >= PV_WAITS.length || (e && e.code === 'invalid_argument')) throw e; await wait(PV_WAITS[i]); } } }; // refused or dropped: asked again, three times (a log that turned read-only is not)
+      const have = await read(() => api.owners()), jobs = []; await wait(PV_GAP); // (a list read too)
       for (const id in state.spots) { const sp = state.spots[id]; if (!sp || sp.status !== 'been') continue; for (const o of new Set([id].concat(alsoOf(id)).map(ownerKey.spot))) if (Object.hasOwn(have, o)) jobs.push([id, o]); }
-      const pool = async (list, run) => { let i = 0, stop = false; await Promise.all(Array.from({ length: Math.min(PV_AT_ONCE, list.length) }, async () => { while (i < list.length && !stop) { try { await run(list[i++]); } catch (e) { stop = true; throw e; } } })); }; // one read fails: the others take no more
-      const photos = []; await pool(jobs, async ([id, o]) => { for (const pid of Object.keys(await api.ids(o))) photos.push([id, o, pid]); });
-      await pool(photos.slice(0, PV_MAX), async ([id, o, pid]) => { const d = await api.taken(o, pid); if (typeof d === 'string') (found[id] = found[id] || []).push(d); });
-    } catch (e) { console.warn('visits from photos: not read', e); return null; } // (pvBusy stays: not again in this session)
+      const pool = async (list, run, atOnce, gap) => { let i = 0, stop = false; await Promise.all(Array.from({ length: Math.min(atOnce, list.length) }, async () => { while (i < list.length && !stop) { try { await run(list[i++]); if (gap && i < list.length) await wait(gap); } catch (e) { stop = true; throw e; } } })); }; // one read fails for good: the others take no more
+      const photos = []; await pool(jobs, async ([id, o]) => { for (const pid of Object.keys(await read(() => api.ids(o)))) photos.push([id, o, pid]); }, 1, PV_GAP); // list reads: one at a time, with a pause
+      await pool(photos.slice(0, PV_MAX), async ([id, o, pid]) => { const d = await read(() => api.taken(o, pid)); if (typeof d === 'string') (found[id] = found[id] || []).push(d); }, PV_AT_ONCE, 0);
+    } catch (e) { console.warn('visits from photos: not read', e); pvBusy = false; if (!(e && e.code === 'invalid_argument') && pvTries++ < 2) setTimeout(() => { visitsFromPhotos().catch(x => console.warn('visits from photos', x)); }, PV_AGAIN); return null; }
     if (!state.canWrite || state.pv) return null; // went read-only, or another device finished first
     const b0 = window.Stamps ? Stamps.snap() : null, snap = s => JSON.stringify([s.at, s.visits || null]), was = {}, now = {}; let n = 0;
     for (const id in found) {
@@ -11697,7 +11867,7 @@ window.Pick = (() => {
     renderLenses(); recolor(false);
     const fromHash = (saved && saved.loc) || (!location.hash && state.lastArea ? { region: state.lastArea } : parseHash(location.hash)); // no link to follow: the area the app was left in
     loadLocal(); // spots must be known before a #spot-- link can resolve
-    state.loc = normalize(fromHash); state.bootLoc = fromHash.spot && !state.loc.spot ? fromHash : null;
+    state.loc = normalize(fromHash); state.bootLoc = fromHash.spot && !state.loc.spot ? fromHash : null; booted = true; skyCheck(); // (Sky: the area is known now)
     roadBoot = typeof fromHash.road === 'string' && !state.loc.road ? fromHash.road : null; // a #road-- link: opened once the roads are in (connectSync)
     sheet.set(isPhone() ? (level(state.loc) >= 2 ? 'half' : 'peek') : 'full', { instant: true, quiet: true });
     map.setState({ region: state.loc.region, sel: state.loc.hood && !state.loc.road ? IDX[state.loc.hood] : -1, selSub: state.loc.sub ? subIndex(state.loc.hood, state.loc.sub) : -1 });

@@ -13,9 +13,10 @@
   // The map keeps a mapmaker's light, from the top of the sheet, so the near walls stay in shade and the blocks read; within that,
   // the day shows: the light comes from the east in the morning and the west in the evening, low and warm at both ends, high and
   // neutral at noon. Before sunrise and after dusk the light theme keeps its plain day look (the night belongs to the dark theme).
-  // Returns { az, el (degrees), warm (0 neutral to 1 golden), low (0 high sun to 1 at the horizon) }
-  function sun(hour, doy) {
-    const half = 6.1 + 1.3 * Math.cos((doy - 172) / 365 * Math.PI * 2), noon = 12.4, rise = noon - half, set = noon + half; // half a day's length at this latitude, roughly
+  // Returns { az, el (degrees), warm (0 neutral to 1 golden), low (0 high sun to 1 at the horizon) }. rs: [sunrise, sunset] in the hours of
+  // `hour` (the Sky appearance, js/sky.js: the real ones of the place), in place of the day's rough length here
+  function sun(hour, doy, rs) {
+    const half = 6.1 + 1.3 * Math.cos((doy - 172) / 365 * Math.PI * 2), noon = 12.4, rise = rs ? rs[0] : noon - half, set = rs ? rs[1] : noon + half; // half a day's length at this latitude, roughly
     const plain = { az: 302, el: 44, warm: 0, low: 0 };
     if (!(hour > rise - 0.5 && hour < set + 0.5)) return plain;
     const t = clamp((hour - rise) / (set - rise), 0, 1), up = Math.sin(Math.PI * t), day = { az: (lerp(62, -58, t) + 360) % 360, el: 24 + 28 * Math.pow(up, 0.8), warm: Math.pow(1 - up, 1.6), low: 1 - up };
@@ -39,18 +40,24 @@
 
   // ---- the sky: one sheet behind everything, coloured by how high each pixel looks ----
   // set(c, W, H): the camera's axes (js/map3d.js camOf). Colours: horizon (the haze the far land fades into), zenith, and a warm
-  // glow low on the sun's side.
+  // glow low on the sun's side. For the Sky appearance (js/map3d.js skyLook): uBand, the colour the sky turns low on the side uBandDir
+  // points to (the real sun's), as much as uBandK; uSpan, how high the zenith colour takes over (lower at golden hour and dusk); uSoft, the glow eased in from the
+  // horizon so the far water and the sky meet softly; uDither, a dither against banding. uBandK 0, uSpan 1, uSoft 0 and uDither 0 change nothing.
   function sky(THREE) {
-    const U = { uFlat: { value: 0 }, uF: { value: new THREE.Vector3() }, uR: { value: new THREE.Vector3() }, uU: { value: new THREE.Vector3() }, uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) } };
+    const U = { uFlat: { value: 0 }, uF: { value: new THREE.Vector3() }, uR: { value: new THREE.Vector3() }, uU: { value: new THREE.Vector3() }, uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uBand: { value: new THREE.Color(0, 0, 0) }, uBandK: { value: 0 }, uBandDir: { value: new THREE.Vector2(-1, 0) }, uDither: { value: 0 }, uSpan: { value: 1 }, uSoft: { value: 0 } };
     const mat = new THREE.ShaderMaterial({ uniforms: U, depthTest: false, depthWrite: false, fog: false,
       vertexShader: 'uniform vec3 uF; uniform vec3 uR; uniform vec3 uU; varying vec3 vDir;\nvoid main(){ vDir = uF + uR * position.x + uU * position.y; gl_Position = vec4(position.xy, 1.0, 1.0); }',
-      fragmentShader: `uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uGlow; uniform vec3 uSun; uniform float uFlat; varying vec3 vDir;
+      fragmentShader: `uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uGlow; uniform vec3 uSun; uniform float uFlat; uniform float uSpan; uniform vec3 uBand; uniform float uBandK; uniform vec2 uBandDir; uniform float uDither; uniform float uSoft; varying vec3 vDir;
 void main(){ vec3 d = normalize(vDir); float e = max(d.y, 0.0);
-  vec3 c = mix(uHorizon, uZenith, smoothstep(0.0, 0.2, e) * 0.9 + smoothstep(0.0, 0.04, e) * 0.1);
+  vec3 c = mix(uHorizon, uZenith, smoothstep(0.0, 0.2 * uSpan, e) * 0.9 + smoothstep(0.0, 0.04, e) * 0.1);
   float s = max(dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)), 0.0); // by day a warm glow on the sun's side: nothing at the horizon itself (the far ground has none), most a few degrees up; by night (uFlat) the glow of the towns, all round, brightest at the horizon
-  c += uGlow * mix(pow(s, 4.0) * e * 20.0 * exp(1.0 - e * 20.0), (0.6 + 0.4 * s) * exp(-e * 9.0), uFlat);
+  c += uGlow * mix(pow(s, 4.0) * e * 20.0 * exp(1.0 - e * 20.0), (0.6 + 0.4 * s) * exp(-e * 9.0), uFlat) * mix(1.0, smoothstep(0.0, 0.05, e), uSoft);
+  float sb = max(dot(normalize(d.xz + 1e-5), uBandDir), 0.0); // the twilight band: the sky turns its colour low on the sun's side, none facing away from it
+  float hb = smoothstep(0.0, 0.045, e) * exp(-max(e - 0.045, 0.0) * 13.0); // (it eases in from nothing at the horizon itself, where the far water fades into the haze: no seam; most a little over two degrees up, half gone by six)
+  c = mix(c, uBand, clamp(pow(sb, 1.2) * hb * uBandK, 0.0, 1.0));
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
+  gl_FragColor.rgb += uDither * (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
 }` });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); mesh.frustumCulled = false; mesh.renderOrder = -1000; mesh.matrixAutoUpdate = false;
     return { mesh, U, set(c, W, H) { const a = W / 2 / c.g, b = H / 2 / c.g; U.uF.value.set(c.fx, c.fy, c.fz); U.uR.value.set(c.rx * a, 0, c.rz * a); U.uU.value.set(c.ux * b, c.uy * b, c.uz * b); } };

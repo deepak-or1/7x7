@@ -1599,9 +1599,12 @@
     if (rd) pinNew(l.road, Array.isArray(ids) ? ids : [], where && typeof where === 'object' ? where : {});
   }
   const photoDays = dates => { const t = today(); return [...new Set([].concat(dates))].filter(d => realDay(d) && d >= '1900' && d <= t).sort(); }; // real days of the calendar ('2026-02-31' is none), 1900 up to today, each once, earliest first
-  function photoTaken(owner, dates, label) {
-    const days = photoDays(dates); if (!days.length) return;
+  const PHOTO_NEAR_M = 500; // a photo taken farther than this from its spot was taken somewhere else
+  function photoTaken(owner, dates, label, shots) { // shots: [[day, [lon, lat] | null], ...], each dated photo of the batch with where it was taken (js/photos.js)
     const l = ownerLoc(owner), id = l && l.spot, sp = id && state.spots[id]; if (!sp || sp.status !== 'been' || !state.canWrite) return;
+    // a photo taken somewhere else (the sandwich, eaten at a friend's) does not say when the visit was: its day is left out. One with no position counts, as before
+    if (Array.isArray(shots) && okLL(sp.lat, sp.lon)) dates = shots.filter(s => { const p = s && s[1]; return !(Array.isArray(p) && okLL(p[1], p[0])) || metres({ lon: p[0], lat: p[1] }, sp) <= PHOTO_NEAR_M; }).map(s => s[0]);
+    const days = photoDays(dates); if (!days.length) return;
     const was = { at: sp.at, visits: Array.isArray(sp.visits) ? sp.visits.slice() : null }, snap = s => JSON.stringify([s.at, s.visits || null]);
     const b0 = window.Stamps ? Stamps.snap() : null; // a visit date can earn a stamp (Year round, Weekend streak): js/stamps.js
     // how: js/lookback.js (none when the day is already a visit; 'set' a spot with no date, or one logged today, takes the photo's day; 'add' one more visit). Older code without it moves the date to the earliest day

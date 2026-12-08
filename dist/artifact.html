@@ -6445,8 +6445,9 @@ window.Stamps = (() => {
 // init({ api, toast, canWrite, who, onAdded, onTaken }): who() is this device's display name, stored as `by` on new photos;
 // onAdded(owner, ids, label, where) after an add batch that added any, where = { <photo id>: [lon, lat] } for the photos whose
 // file carried a GPS position (an empty object when none did; the position is handed over here once and never stored or sent);
-// onTaken(owner, ['YYYY-MM-DD', ...], label) with every day a photo of that batch was taken on (EXIF DateTimeOriginal; each day
-// once, earliest first), when any was found.
+// onTaken(owner, ['YYYY-MM-DD', ...], label, shots) with every day a photo of that batch was taken on (EXIF DateTimeOriginal; each day
+// once, earliest first), when any was found; shots = [[day, [lon, lat] | null], ...], one per dated photo with its GPS position, so
+// the receiver can leave out a photo taken somewhere else (handed over once, like onAdded's where: never stored or sent).
 window.Photos = (() => {
   const MAX = 8, EDGE = 2560, TEDGE = 480, BIG = 1800000, FRESH = 60000; // EDGE: four times the pixels of a phone screen's width, so a photo holds up when zoomed; BIG: past this many characters it is saved a step lower in quality; FRESH: a panel opened again after a minute re-reads the list in the background
   const capOf = owner => /^r-/.test(owner) ? 24 : MAX; // a road (owner key 'r-…') holds 24 photos, everything else MAX
@@ -6701,7 +6702,7 @@ window.Photos = (() => {
     if (!take.length) { toast(`${cap} photos is the limit here`, 2600); return []; }
     e.busy++; refresh(owner);
     toast(`Adding ${plural(take.length)}…`, 60000);
-    const added = [], days = [], where = {}, by = myName(); let failed = null;
+    const added = [], days = [], shots = [], where = {}, by = myName(); let failed = null;
     for (const f of take) { // one at a time, so ids (time-based) sort in upload order
       try {
         const { taken, where: spot } = await exifOf(f), { rec, th } = await shrink(f), id = newId();
@@ -6709,7 +6710,7 @@ window.Photos = (() => {
         await api.put(owner, id, rec);
         e.ver++; e.ids = Object.assign({}, e.ids, { [id]: true }); e.full[id] = rec; e.th[id] = th; e.fk.add(id); idb.put('f', owner, id, rec); idb.put('t', owner, id, th);
         api.putThumb(owner, id, th).catch(err => console.warn('thumb upload failed', err)); // right after its photo; without it, the first viewer who may write makes one
-        added.push(id); if (taken) days.push(taken); if (spot) where[id] = spot; refresh(owner);
+        added.push(id); if (taken) { days.push(taken); shots.push([taken, spot || null]); } if (spot) where[id] = spot; refresh(owner);
       }
       catch (err) { failed = err; console.warn('photo upload failed', err); break; }
     }
@@ -6717,7 +6718,7 @@ window.Photos = (() => {
     if (failed) toast('Could not add the photo. Try again.', 3000);
     else if (!had && added.length && label) { if (window.Confetti) window.Confetti.burst(); toast(`First photo of ${label}`, 2600); } // its very first photo: a small party
     else toast(`${plural(added.length)} added${take.length < files.length ? ` (${cap} is the limit)` : ''}`);
-    if (added.length) { call(onAdded, owner, added.slice(), label, where); if (days.length) call(onTaken, owner, [...new Set(days)].sort(), label); }
+    if (added.length) { call(onAdded, owner, added.slice(), label, where); if (days.length) call(onTaken, owner, [...new Set(days)].sort(), label, shots); }
     return added;
   }
   async function remove(owner, id) {
@@ -8765,9 +8766,11 @@ window.Lookback = (() => {
     if (!Array.isArray(sp.visits) || !okDay(date)) { sp.at = date; return; }
     const v = visitsOf(sp); v[v.length - 1] = date; if (!write(sp, v)) sp.at = date;
   }
-  // a photo's capture date on a been spot (app.js photoTaken): null, no offer (already a visit); 'add' (another day, earlier or later,
-  // is one more visit: a visit's date is never moved by a photo); 'set' (a spot with no date yet takes the photo's)
-  function photoOffer(sp, d) { const v = visitsOf(sp); return v.includes(d) ? null : v.length ? 'add' : 'set'; }
+  // a photo's capture date on a been spot (app.js photoTaken): null, no offer (already a visit); 'set' (the spot takes the photo's
+  // day: it has no date yet, or its one visit is today and the photo is older, which is a spot logged today whose date was only the
+  // form's default; the photo says when the visit was); 'add' (any other day, earlier or later, is one more visit: a visit's date
+  // is not moved by a photo)
+  function photoOffer(sp, d) { const v = visitsOf(sp); return v.includes(d) ? null : !v.length || (v.length === 1 && v[0] === today() && d < v[0]) ? 'set' : 'add'; }
   // the offer taken: null when the date was not kept (said here), else a toast line ('' for app.js's own)
   function photoDate(sp, d, how) {
     if (how !== 'add') { setLatest(sp, d); return ''; }
@@ -11466,12 +11469,15 @@ window.Pick = (() => {
     if (rd) pinNew(l.road, Array.isArray(ids) ? ids : [], where && typeof where === 'object' ? where : {});
   }
   const photoDays = dates => { const t = today(); return [...new Set([].concat(dates))].filter(d => realDay(d) && d >= '1900' && d <= t).sort(); }; // real days of the calendar ('2026-02-31' is none), 1900 up to today, each once, earliest first
-  function photoTaken(owner, dates, label) {
-    const days = photoDays(dates); if (!days.length) return;
+  const PHOTO_NEAR_M = 500; // a photo taken farther than this from its spot was taken somewhere else
+  function photoTaken(owner, dates, label, shots) { // shots: [[day, [lon, lat] | null], ...], each dated photo of the batch with where it was taken (js/photos.js)
     const l = ownerLoc(owner), id = l && l.spot, sp = id && state.spots[id]; if (!sp || sp.status !== 'been' || !state.canWrite) return;
+    // a photo taken somewhere else (the sandwich, eaten at a friend's) does not say when the visit was: its day is left out. One with no position counts, as before
+    if (Array.isArray(shots) && okLL(sp.lat, sp.lon)) dates = shots.filter(s => { const p = s && s[1]; return !(Array.isArray(p) && okLL(p[1], p[0])) || metres({ lon: p[0], lat: p[1] }, sp) <= PHOTO_NEAR_M; }).map(s => s[0]);
+    const days = photoDays(dates); if (!days.length) return;
     const was = { at: sp.at, visits: Array.isArray(sp.visits) ? sp.visits.slice() : null }, snap = s => JSON.stringify([s.at, s.visits || null]);
     const b0 = window.Stamps ? Stamps.snap() : null; // a visit date can earn a stamp (Year round, Weekend streak): js/stamps.js
-    // how: js/lookback.js (none when the day is already a visit; 'add' one more visit; 'set' a spot with no date takes the photo's). Older code without it moves the date to the earliest day
+    // how: js/lookback.js (none when the day is already a visit; 'set' a spot with no date, or one logged today, takes the photo's day; 'add' one more visit). Older code without it moves the date to the earliest day
     const got = []; let said = '';
     for (const d of window.Lookback ? days : days.slice(0, 1)) {
       const how = window.Lookback ? Lookback.photoOffer(sp, d) : sp.at === d ? null : 'set'; if (!how) continue;

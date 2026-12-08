@@ -155,7 +155,7 @@
   // canDismiss: something is open that a swipe down may close (never the log form, a pin drop, the name or join dialog, search or the quiz)
   const dialogOpen = () => !!document.querySelector('dialog[open]');
   const canDismiss = () => isPhone() && !state.quiz && !state.query && !state.placing && state.view !== 'log' && state.view !== 'roadedit' && !dialogOpen() && (!!state.view || level(state.loc) > 0);
-  const sheet = window.Sheet(sheetEl, { grip: $('grip'), head, panel, canDismiss, onDismiss: () => dismiss(), onChange(detent, vis, o) { if (o && (o.resize || o.quiet)) return; if (isPhone() && detent !== 'full' && document.documentElement.classList.contains('searching')) { q.blur(); endSearch(); } if (isPhone() && detent !== 'full' && !map.userMoved && !state.quiz) flyToLoc(); } }); // dragging the sheet down leaves search mode so the controls come back
+  const sheet = window.Sheet(sheetEl, { grip: $('grip'), head, panel, canDismiss, onDismiss: () => dismiss(), onChange(detent, vis, o) { if (o && (o.resize || o.quiet)) return; if (isPhone() && detent !== 'full' && document.documentElement.classList.contains('searching')) { q.blur(); endSearch(); if (emptyOn) { emptyOn = false; render(); } } if (isPhone() && detent !== 'full' && !map.userMoved && !state.quiz) flyToLoc(); } }); // dragging the sheet down leaves search mode so the controls come back
 
   // ---------- navigation ----------
   const hoodOfSpot = id => state.spots[id] ? state.spots[id].hood : null;
@@ -376,14 +376,19 @@
   $('zoom-in').addEventListener('click', () => map.zoom(1 / 1.6)); $('zoom-out').addEventListener('click', () => map.zoom(1.6));
   document.addEventListener('keydown', e => { if (dialogOpen()) return; if (e.key === 'Escape' && areasOpen()) { openAreas(false, true); return; } if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { if (state.view || level(state.loc) > 0) up(); } else if (e.key === '+' || e.key === '=') map.zoom(1 / 1.6); else if (e.key === '-') map.zoom(1.6); });
   const q = $('q');
-  q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); if (shownSearch && window.Motion) Motion.arm('up'); render(); } }); // (results in the panel: the "+" goes, as in render)
+  q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); townAsk = ''; if (shownSearch && window.Motion && document.activeElement !== q) Motion.arm('up'); render(); } if (finding) paintFinding(); }); // (results in the panel: the "+" goes, as in render; text deleted with the field still focused: the empty search)
   // Enter: the first result, as before; with none, the explicit place search (js/places.js: Nominatim when Photon is down), as the
-  // log form does. A "More places" row only when nothing local matched
-  q.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const first = panel.querySelector('[data-first]') || panel.querySelector('[data-more]'); if (first) first.click(); else if (searchCtx && searchCtx.term.length >= 2 && !searchCtx.only && !searchCtx.link) { askMore(searchCtx, true); fillMore(); } });
+  // log form does. A "More places" row only when nothing local matched (a folded stop is no row; nothing while a road is being looked up)
+  q.addEventListener('keydown', e => { if (e.key !== 'Enter' || !state.query || finding) return; const first = panel.querySelector('[data-first]') || panel.querySelector('#more li:not([hidden]) > [data-more]') || panel.querySelector('#more [data-more]'); if (first) first.click(); else if (searchCtx && searchCtx.term.length >= 2 && !searchCtx.only && !searchCtx.link) { askMore(searchCtx, true); fillMore(); } });
+  const emptyOk = () => !state.quiz && !state.placing && state.view !== 'log' && state.view !== 'roadedit'; // the empty search may take the panel
   // phone search mode: the card stays pinned and the sheet opens to full right under it, so results sit above the keyboard
-  function endSearch(d) { document.documentElement.classList.remove('searching'); if (isPhone() && d) sheet.set(d, { quiet: true }); }
-  q.addEventListener('focus', () => { openAreas(false); if (isPhone()) { document.documentElement.classList.add('searching'); sheet.set('full', { quiet: true }); } if (state.query) renderSearch(); });
-  q.addEventListener('blur', () => { if (isPhone() && !q.value) endSearch('peek'); });
+  function endSearch(d) { document.documentElement.classList.remove('searching'); if (isPhone()) sheet.set(d || sheet.detent, { quiet: true }); } // (no d: the same detent again, at the heights out of search, e.g. the keyboard's height given back; quiet, so onChange does not come back here)
+  q.addEventListener('focus', () => { openAreas(false); if (isPhone()) { document.documentElement.classList.add('searching'); sheet.set('full', { quiet: true }); } if (state.query || emptyOk()) renderSearch(); }); // with no text: the empty search (Bookmarked, Lately), never over the log form, a pin drop, the road editor or the quiz
+  // left with no text: search mode ends and the empty search goes, unless the blur came from a press on the panel (a row's tap, whose
+  // click is still to come and navigates; a press on its empty paper keeps the list up)
+  let emptyOn = false, pressAt = -1e9; // emptyOn: the empty search is in the panel
+  panel.addEventListener('pointerdown', () => { pressAt = performance.now(); }, true);
+  q.addEventListener('blur', () => { if (q.value) return; setTimeout(() => { if (document.activeElement === q || state.query || performance.now() - pressAt < 800 || panel.contains(document.activeElement)) return; if (isPhone() && document.documentElement.classList.contains('searching')) endSearch('peek'); if (emptyOn) { emptyOn = false; render(); } }, 0); });
 
   // ---------- head + panel ----------
   // o: { eyebrow (text) or path: { crumbs, tag } (the tappable path, fitted by fitHead), title, tools, back, onBack, badge (news by others: a count beside the title, the only sign of it at the phone's peek), tally (the first
@@ -392,7 +397,7 @@
   // Every screen below the first screen of the map in play ends its tools with the X, which goes straight back to that first screen
   // (the Bay Area's; an away map's own). Never on the log form, a pin drop, search or the quiz: they keep their own way out
   const homeOf = l => { if (AWAY.includes(l.region)) return l.region; const sp = !l.hood && (l.spot && state.spots[l.spot] || l.road && state.roads[l.road]), b = sp && boxAt(sp.lon, sp.lat); return b ? areaRegion(b.area) : 'all'; }; // a spot in no place: the map its point is on
-  const showX = () => !state.query && !state.quiz && !state.placing && state.view !== 'log' && state.view !== 'roadedit' && (!!state.view || !!state.loc.hood || !!state.loc.spot || !!state.loc.road || state.loc.region !== homeOf(state.loc));
+  const showX = () => !state.query && !emptyOn && !state.quiz && !state.placing && state.view !== 'log' && state.view !== 'roadedit' && (!!state.view || !!state.loc.hood || !!state.loc.spot || !!state.loc.road || state.loc.region !== homeOf(state.loc));
   const toFirst = () => { const f = () => go({ region: homeOf(state.loc) }, { sheet: isPhone() ? 'peek' : undefined }); if (state.view === 'pick' && window.Pick && Pick.close(state.loc.region !== homeOf(state.loc) && f)) return; f(); }; // a new history entry: Back returns to where the X was tapped (from the pick card: its entry is stepped back through first)
   function setHead(o) {
     if (window.FromPhotos) FromPhotos.away(); // any screen but its list: js/fromphotos.js lets go of its thumbnails and observer
@@ -437,10 +442,10 @@
     let fresh = true; reflag(); renderLegend(); renderAreas(); $('settings-btn').setAttribute('aria-pressed', String(state.view === 'settings'));
     // the "+" shows on a map's first screen only (a place has its own Add a spot), never in search, the quiz or the form, and only when the log can be written
     const l0 = state.loc; $('addfab').hidden = !(state.canWrite && !state.query && !state.quiz && !state.view && !state.placing && !l0.hood && !l0.spot && (l0.region === 'all' || AWAY.includes(l0.region)));
-    if (state.query) { renderSearch(); fresh = false; } // (the results screen's own entrance is searchIn's: a navigation behind it replays nothing)
-    else if (state.quiz) { shownSearch = false; renderQuiz(); }
+    if (state.query || (document.activeElement === q && !q.value.trim() && emptyOk())) { renderSearch(); fresh = false; } // (the results screen's own entrance is searchIn's: a navigation behind it replays nothing; the field focused with no text: the empty search)
+    else if (state.quiz) { shownSearch = false; emptyOn = false; renderQuiz(); }
     else {
-      const l = state.loc, v = state.view; shownSearch = false;
+      const l = state.loc, v = state.view; shownSearch = false; emptyOn = false;
       if (!l.spot && !l.road) stamped = null; // back on this spot later, the stamp lands again
       if (v === 'log') renderLogForm(); else if (v === 'roadedit') fresh = renderRoadEdit(); else if (v === 'spots') renderSpots(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (window.Pick && Pick.view(v)) {} else if (window.Stamps && Stamps.view(v)) {} else if (window.FromPhotos && FromPhotos.view(v)) {} else if (l.road) fresh = renderRoad(l.road); else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
       if (fresh !== false) { wire(panel); if (window.Photos) Photos.mount(panel); } // fresh false: the panel was left as it was, listeners and all
@@ -897,7 +902,7 @@
   const more = { key: '', st: '', res: [], timer: 0, n: 0 }; // st: 'busy', 'done' or 'down', for the query `key` (area|text)
   let searchCtx = null;
   function dropMore() { clearTimeout(more.timer); more.n++; more.key = more.st = ''; more.res = []; searchCtx = null; dropLink(); }
-  const clearQ = d => { q.value = ''; state.query = ''; q.classList.remove('has'); q.blur(); endSearch(d); dropMore(); };
+  const clearQ = d => { q.value = ''; state.query = ''; q.classList.remove('has'); q.blur(); endSearch(d); dropMore(); townAsk = ''; if (finding) paintFinding(); }; // (a road lookup shown in its row goes on in the toast)
   const metres = (a, b) => Math.hypot((a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180) * 111320, (a.lat - b.lat) * 110540);
   const isMine = r => Object.values(state.spots).some(sp => okLL(sp.lat, sp.lon) && String(sp.name ?? '').trim().toLowerCase() === r.name.trim().toLowerCase() && metres(sp, r) < 75); // already one of your spots
   function askMore(c, explicit) {
@@ -930,34 +935,111 @@
   // also a road's name, and the cafés come first)
   const STREET_WORD = /(^|\s)(street|st|avenue|ave|boulevard|blvd|road|rd|drive|dr|highway|hwy|way|lane|ln|parkway|pkwy)\.?$/i;
   const roadFirst = (term, rds) => STREET_WORD.test(term.trim()) || rds.some(r => /\S\s+\S/.test(r.name.trim()) && window.Places.sameRoad(r.name, term));
-  // a result's small line: kind · street · district, city
-  const placeLine = r => { const p = String(r.where || '').split(' · ').filter(Boolean), w = p.length > 1 ? p.slice(0, -2).concat(p.slice(-2).join(', ')) : p; return [r.osm ? r.osm[0].toUpperCase() + r.osm.slice(1) : '', ...w].filter(Boolean).join(' · '); };
-  // the slot: the found places; nothing local and still searching, a quiet line; nothing at all, the miss with Maps and a pin
+  // ---- the search list (option A, "quiet list"): groups under a small heading with no count (Yours, On the map, then the found Roads
+  // and Places), each row a mark for its kind, the name, one line ("what it is · town"; your own things keep their richer line and
+  // stars) and the distance from the map's centre at the right. No "+": the whole row is the tap target, with the action it always had
+  const centreLL = () => Geom.unproj(map.cam.x + map.cam.w / 2, map.cam.y + map.cam.w * map.H / map.W / 2);
+  const MI = 1609.344, distTxt = m => !isFinite(m) ? '' : m < 0.1 * MI ? Math.max(10, Math.round(m * 3.28084 / 10) * 10) + ' ft' : m < 10 * MI ? (m / MI).toFixed(1) + ' mi' : Math.round(m / MI) + ' mi';
+  const distTo = (lon, lat, c) => okLL(lat, lon) ? distTxt(metres({ lon: c[0], lat: c[1] }, { lon, lat })) : '';
+  const distBB = (b, c) => { if (!b) return ''; const [lon, lat] = Geom.unproj((b[0] + b[2]) / 2, (b[1] + b[3]) / 2); return distTo(lon, lat, c); }; // a place or section: the middle of its box
+  const hoodWord = n => { const r = HOODS[IDX[n]].region; return r === 'sf' ? 'neighborhood' : AWAY.includes(r) ? 'place' : 'town'; }; // the Bay outside the City: its places are towns
+  const cap1 = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+  const townOf = r => String(r.where || '').split(' · ').filter(Boolean).pop() || ''; // a found place's where ends in its city
+  const grp = (h, rows) => rows.length ? `<h3>${h}</h3><ul class="rows">${rows.join('')}</ul>` : '';
+  const sRow = o => `<li${o.hide ? ' hidden' : ''}><button type="button" class="row${o.cls ? ' ' + o.cls : ''}" ${o.attrs || ''}>${o.mark}<span class="nm">${esc(o.name)}${o.after || ''}<small>${esc(o.line)}</small></span><span class="rt">${esc(o.d || '')}</span></button></li>`;
+  const kindMark = (kind, ring) => { const c = (KINDS[kind] || KINDS.other).c; return `<span class="ic" style="--c:${c}${ring ? `;background:transparent;box-shadow:0 0 0 2px ${c} inset` : ''}"></span>`; }; // (a spot still to visit: its kind's ring, as rowSpot draws it)
+  const starsOf = sp => { const n = sp.status !== 'want' && typeof sp.rating === 'number' && sp.rating > 0 ? Math.max(1, Math.min(5, Math.round(sp.rating))) : 0; return n ? `<span class="stz" role="img" aria-label="${n} of 5">${'★'.repeat(n)}</span>` : ''; };
+  // how: 'hit' (kind · section · note, and its stars), 'late' (kind · section · date), 'dym' (Your spot · kind · section)
+  const spotRowA = (id, how, c, extra = '') => { const sp = state.spots[id], k = KINDS[sp.kind] || KINDS.other, at = sp.sub || sp.hood;
+    const line = how === 'dym' ? ['Your spot', k.label, at] : how === 'late' ? [k.label, at, niceDate(sp.at)] : [k.label, at, sp.note];
+    return sRow({ mark: kindMark(sp.kind, sp.status === 'want'), name: sp.name, after: (isBm(sp) ? '<span class="bmk" role="img" aria-label="Bookmarked"></span>' : '') + (how === 'hit' ? starsOf(sp) : ''), line: line.filter(Boolean).join(' · '), d: distTo(sp.lon, sp.lat, c), attrs: `${extra} data-go='${attr({ spot: id })}'` }); };
+  const hoodRowA = (n, c, extra = '') => { const i = IDX[n], done = isDone(i), want = !done && isWant(i), f = done ? flagOf(n) : null, when = f ? niceDate(f.at) : '';
+    const line = done ? ['Your ' + hoodWord(n), 'explored' + (when ? ' ' + when : '')] : want ? ['Your ' + hoodWord(n), 'bookmarked spots'] : [cap1(hoodWord(n)), REGIONS[HOODS[i].region].label];
+    return sRow({ mark: `<span class="ic ${done ? 'flag' : want ? 'star' : 'none'}"></span>`, name: n, line: line.join(' · '), d: distBB(map.hoodBBox(i), c), attrs: `${extra} data-go='${attr({ hood: n })}'` }); };
+  const secRowA = (x, c, extra = '') => { const s = subByName(x.hood, x.sub); return sRow({ mark: '<span class="ic sq"></span>', name: x.sub, line: 'Section of ' + x.hood, d: distBB(s && s.bbox, c), attrs: `${extra} data-go='${attr(x)}'` }); };
+  const lmRowA = (l, c, extra = '') => sRow({ mark: '<span class="ic sq" style="--c:var(--ink)"></span>', name: l.name, line: 'Landmark · ' + l.hood, d: distTo(l.lon, l.lat, c), attrs: `${extra} data-go='${attr({ hood: l.hood })}'` });
+  const roadRowA = (id, c, extra = '') => { const r = state.roads[id]; return sRow({ mark: `<span class="ic rd">${ICON.road}</span>`, name: r.name, line: ['Your road', Roads.miles(r.len), r.hood, r.note].filter(Boolean).join(' · '), d: distTo(r.lon, r.lat, c), cls: 'rdrow', attrs: `${extra} data-go='${attr({ road: id })}'` }); };
+  // a found result: a street (where roads exist) as a road row; a place with its kind's colour and "what it is · town"
+  const foundRow = (r, i, c, hide) => asRoad(r) ? sRow({ mark: `<span class="ic rd">${ICON.road}</span>`, name: r.name, line: ['Road', townOf(r)].filter(Boolean).join(' · '), d: distTo(r.lon, r.lat, c), cls: 'rdrow', attrs: `data-more="${i}"` })
+    : sRow({ mark: kindMark(r.kind), name: r.name, line: [cap1(String(r.osm || '')), townOf(r)].filter(Boolean).join(' · '), d: distTo(r.lon, r.lat, c), attrs: `data-more="${i}"`, hide });
+  // bus and tram stops and the like are no rows of their own: one quiet line under the places ("1 bus stop not shown · Show") brings them back
+  const isStop = r => !asRoad(r) && /^(bus stop|tram stop|platform|stop position|halt)$/.test(String(r.osm || ''));
+  const stopsLabel = l => { const k = [...new Set(l.map(r => String(r.osm)))], w = k.length === 1 && /^(bus stop|tram stop|platform)$/.test(k[0]) ? k[0] : 'stop'; return l.length + ' ' + w + (l.length === 1 ? '' : 's'); };
+  // the header: "Search · near <town>", the town at the map's centre (js/places.js town: one request per search session, kept per rounded
+  // position for the page's life, never holding up the list); not known yet, or the lookup failed: "Search"
+  const townC = new Map(); let townAsk = ''; // townAsk: the position this search session asked for ('' once the session ends)
+  function townNow() {
+    const c = centreLL(); if (!okLL(c[1], c[0])) return ''; const lon = +c[0].toFixed(2), lat = +c[1].toFixed(2), key = lon + ',' + lat;
+    if (townC.has(key)) return townC.get(key);
+    if (!townAsk && window.Places && Places.town) { townAsk = key; townC.set(key, ''); Places.town(lon, lat).then(t => { if (typeof t !== 'string' || !t) return; townC.set(key, t); const eb = head.querySelector('.eyebrow'); if (eb && state.query && !emptyOn) eb.textContent = searchEb(); }, () => {}); }
+    return '';
+  }
+  const searchEb = () => { const t = townNow(); return t ? 'Search · near ' + t : 'Search'; };
+  // Did you mean (found nothing): up to three of your own names (spots, roads) and the map's neighborhoods within a small edit distance
+  // of the text, as a whole or as a run of as many words; worked out here, no request
+  function dymHtml(c, cen) {
+    const t = nameKey(c.shown), k = t.split(' ').length, max = t.length < 4 ? 0 : t.length < 6 ? 1 : 2; if (!max) return '';
+    const lev = (a, b) => { if (Math.abs(a.length - b.length) > max) return 9; let p = Array.from({ length: b.length + 1 }, (_, j) => j); for (let i = 1; i <= a.length; i++) { const n = [i]; for (let j = 1; j <= b.length; j++) n[j] = Math.min(p[j] + 1, n[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = n; } return p[b.length]; };
+    const near = name => { const w = nameKey(name).split(' ').filter(Boolean); if (!w.length) return 9; let best = lev(t, w.join(' ')); for (let i = 0; i + k <= w.length; i++) best = Math.min(best, lev(t, w.slice(i, i + k).join(' '))); return best; };
+    const cand = [...Object.keys(state.spots).map(id => ({ t: 's', id, name: state.spots[id].name, mine: 0 })), ...(roadsOn() ? Object.keys(state.roads).map(id => ({ t: 'r', id, name: state.roads[id].name, mine: 0 })) : []), ...NAMES.map(n => ({ t: 'h', id: n, name: n, mine: isDone(IDX[n]) || isWant(IDX[n]) ? 0 : 1 }))];
+    const hits = cand.map(x => Object.assign(x, { e: near(x.name) })).filter(x => x.e > 0 && x.e <= max).sort((a, b) => a.e - b.e || a.mine - b.mine || String(a.name ?? '').localeCompare(String(b.name ?? ''))).filter((x, i, a) => x.e === a[0].e).slice(0, 3); // the closest only: one letter off is not shown beside two
+    return grp('Did you mean', hits.map(x => x.t === 's' ? spotRowA(x.id, 'dym', cen, 'data-dym') : x.t === 'r' ? roadRowA(x.id, cen, 'data-dym') : hoodRowA(x.id, cen, 'data-dym')));
+  }
+  // the slot: the found places; nothing local and still searching, a quiet line; nothing at all, the miss with Did you mean, Maps and a pin
   function moreHtml(c) {
     if (c.only) return '';
     if (c.link) return c.n ? '' : '<p class="empty">That is not a Maps link.</p>';
-    const st = more.key === c.key ? more.st : '', res = st === 'done' ? more.res : [], al = esc(areaLabel(c.area)), label = c.kw ? 'In ' + al : 'More places · ' + al;
+    const st = more.key === c.key ? more.st : '', res = st === 'done' ? more.res : [], al = esc(areaLabel(c.area)), cen = centreLL();
     const note = c.kw ? `<p class="fine" style="margin-top:18px">“${esc(c.kw)}” searched the ${al} map.${res.length && state.canWrite ? ' Tap a place to see it on the map and save it as been or want to go.' : ''}</p>` : '';
-    if (res.length) return `<h3>${label} <span class="n">${res.length}</span></h3><ul class="rows">${res.map((r, i) => `<li><button type="button" class="row${asRoad(r) ? ' rdrow' : ''}" data-more="${i}">${asRoad(r) ? `<span class="ic rd">${ICON.road}</span>` : '<span class="ic none"></span>'}<span class="nm">${esc(r.name)}<small>${asRoad(r) ? `<em>Road</em>${esc(placeLine(Object.assign({}, r, { osm: '' })))}` : esc(placeLine(r))}</small></span><span class="rt">${state.canWrite ? '<span class="add" role="img" aria-label="Add"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>' : ''}</span></button></li>`).join('')}</ul>${note}`;
+    if (res.length) {
+      // the found rows in their order (road rows lead when a street was typed, else follow the places; a late road row joins at the end),
+      // each run of one kind under its heading, so a row once drawn never moves (a later run of roads: "More roads")
+      const open = more.stops === c.key, seen = new Set(); let html = '';
+      for (let i = 0; i < res.length;) {
+        const rd = asRoad(res[i]); let j = i; while (j < res.length && asRoad(res[j]) === rd) j++;
+        const run = res.slice(i, j).map((r, n) => [r, i + n]), stops = rd || open ? [] : run.filter(([r]) => isStop(r)).map(([r]) => r), h = rd ? 'Roads' : 'Places';
+        html += `<h3>${seen.has(h) ? 'More ' + h.toLowerCase() : h}</h3><ul class="rows">${run.map(([r, n]) => foundRow(r, n, cen, stops.includes(r))).join('')}</ul>`; seen.add(h);
+        if (stops.length) html += `<p class="stops">${stopsLabel(stops)} not shown · <button type="button" data-stops>Show</button></p>`;
+        i = j;
+      }
+      return html + note;
+    }
     if (c.n) return note;
     if (st === 'busy') return '<p class="empty">Searching…</p>';
-    return `${c.kw ? `<h3>${label} <span class="n">0</span></h3>` : ''}<p class="empty">Nothing called “${esc(c.shown)}” in the map data for ${al}.</p>
-      ${missBtns(c.shown, c.area)}${note}`;
+    return `<p class="miss">Nothing called “${esc(c.shown)}”${c.kw ? ' in ' + al : ''}.</p>${dymHtml(c, cen)}${missBtns(c.shown, c.area)}${note}`;
   }
-  // the miss's buttons: the name in Apple Maps or Google Maps (with the area's city and state), or a pin dropped in that area
+  // the miss's ways out, as plain text links: the name in Apple Maps or Google Maps (with the area's city and state), or a pin dropped in that area
   function missBtns(name, area) {
     const ar = REGIONS[areaRegion(area)], mq = joinQ([name, ar.city || 'San Francisco', ar.st || 'CA']), b = (BOXES.find(x => x.area === area) || {}).b;
-    return `<div class="missbtns"><a class="btn primary" href="${esc(appleLink(mq, b ? { sll: ll((b[1] + b[3]) / 2, (b[0] + b[2]) / 2) } : {}))}" target="_blank" rel="noopener">Look it up in Apple Maps</a><a class="btn" href="${esc(mapsLink(mq))}" target="_blank" rel="noopener">Google Maps</a><button type="button" class="btn" data-pin>Drop a pin</button></div>`;
+    return `<div class="textlinks ways"><a href="${esc(appleLink(mq, b ? { sll: ll((b[1] + b[3]) / 2, (b[0] + b[2]) / 2) } : {}))}" target="_blank" rel="noopener">Apple Maps</a><a href="${esc(mapsLink(mq))}" target="_blank" rel="noopener">Google Maps</a><button type="button" data-pin>Drop a pin</button></div>`;
   }
-  function fillMore() {
+  function fillMore(force) { // force: drawn again as it is (a road lookup ended), without the swap's motion
     const c = searchCtx, slot = panel.querySelector('#more'); if (!c || !slot || !state.query) return;
-    const html = moreHtml(c); if (slot._html === html) return; slot._html = html; slot.innerHTML = html; wireMore(slot, c); if (window.Motion) Motion.swap(slot); // (the answer lands after the typing: never on a keystroke)
-    const eb = head.querySelector('.eyebrow'), t = c.n + (more.key === c.key && more.st === 'done' ? more.res.length : 0); if (eb) eb.textContent = t ? `Search · ${t} ${t === 1 ? 'result' : 'results'}` : 'Search';
+    const html = moreHtml(c); if (slot._html === html && !force) return; slot._html = html; slot.innerHTML = html; wireMore(slot, c); if (window.Motion && !force) Motion.swap(slot); // (the answer lands after the typing: never on a keystroke)
+    paintFinding();
+    const eb = head.querySelector('.eyebrow'); if (eb) eb.textContent = searchEb();
   }
+  const goFromSearch = b => { if (finding) return; clearQ('half'); go(JSON.parse(b.dataset.go), { tap: true }); }; // (go() must see the query cleared)
   function wireMore(slot, c) {
-    const res = more.res; slot.querySelectorAll('[data-more]').forEach(b => b.addEventListener('click', () => { const r = res[+b.dataset.more]; if (r) (asRoad(r) ? addRoad(r, c.area) : addFound(r, c.area)); })); // a street: added as a road
+    const res = more.res; slot.querySelectorAll('[data-more]').forEach(b => b.addEventListener('click', () => { if (finding) return; const r = res[+b.dataset.more]; if (r) (asRoad(r) ? addRoad(r, c.area, { inList: true }) : addFound(r, c.area)); })); // a street: added as a road, the lookup shown in its row
+    slot.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => goFromSearch(b))); // Did you mean
+    const s = slot.querySelector('[data-stops]'); if (s) s.addEventListener('click', () => { more.stops = c.key; slot.querySelectorAll('li[hidden]').forEach(li => { li.hidden = false; }); s.closest('.stops').remove(); slot._html = moreHtml(c); });
     const p = slot.querySelector('[data-pin]'); if (p) p.addEventListener('click', () => pinFor(c.shown, c.area));
   }
+  // a road row tapped (addRoad): the row shows the lookup ("Finding Market Street…", a thin moving line, Cancel at the right) and the
+  // rest of the list dims and takes no taps until it ends. The row is found again after any redraw; once the list no longer has it (the
+  // text changed, search closed) the lookup goes on in the toast, with Cancel, as it does for the other callers of addRoad
+  let finding = null; // { r, ac, cancel, slow, q }
+  function paintFinding() {
+    const f = finding, box = panel.querySelector('.sx'); if (!f) { undim(box); return; }
+    const i = state.query === f.q ? more.res.indexOf(f.r) : -1, b = i >= 0 ? panel.querySelector(`#more [data-more="${i}"]`) : null, line = f.slow ? 'Still looking, the map service is busy…' : `Finding ${f.r.name}…`;
+    if (!b) { finding = null; undim(box); f.toasted = true; toast(line, 600000, f.cancel); return; }
+    box.classList.add('finding'); const li = b.closest('li'); box.querySelectorAll('.rows .row').forEach(x => x.setAttribute('aria-disabled', 'true')); // the dimmed rows, for assistive tech too
+    if (!li.classList.contains('busy')) { li.classList.add('busy'); b.setAttribute('aria-disabled', 'true'); b.querySelector('.rt').textContent = ''; const cb = document.createElement('button'); cb.type = 'button'; cb.className = 'sr-cancel'; cb.textContent = 'Cancel'; cb.addEventListener('click', () => f.ac.abort()); b.querySelector('small').setAttribute('aria-live', 'polite'); const bar = document.createElement('i'); bar.className = 'sr-bar'; bar.setAttribute('aria-hidden', 'true'); li.append(cb, bar); }
+    b.querySelector('small').textContent = line;
+  }
+  function undim(box) { if (!box) return; box.classList.remove('finding'); box.querySelectorAll('.rows .row[aria-disabled]').forEach(x => x.removeAttribute('aria-disabled')); } // the list given back
+  function endFinding(f) { if (finding !== f) return; finding = null; const box = panel.querySelector('.sx'), back = panel.contains(document.activeElement), i = more.res.indexOf(f.r); undim(box); if (state.query && panel.querySelector('#more')) { fillMore(true); const b = back && i >= 0 && panel.querySelector(`#more [data-more="${i}"]`); if (b) b.focus({ preventScroll: true }); } } // (Cancel by keyboard: the focus goes back to the row)
   // a "More places" row: off to its area, the map flies there, and the log form opens with the place picked exactly as from the form's
   // own suggestions (only been or want to go is left to choose). A log that cannot be written only flies the map there
   function addFound(r, area) {
@@ -987,15 +1069,15 @@
   function renderLink(lk, got) {
     clearTimeout(more.timer); more.n++; more.key = more.st = ''; searchCtx = null; // no place search for a link
     const pl = got && got.t === 'place' ? { name: got.name || lk.name || '', lat: got.lat, lon: got.lon, where: got.where || '' } : null, box = pl && boxAt(pl.lon, pl.lat), here = areaKey(state.loc.region);
-    let body, n = 0;
+    let body;
     if (pl && box) {
-      const [x, y] = Geom.proj([pl.lon, pl.lat]), w = locateXY(x, y), line = [areaLabel(box.area), w.hood, w.sub].filter(Boolean).join(' · '); n = 1;
-      body = `<ul class="rows"><li><button type="button" class="row" data-first data-link><span class="ic none"></span><span class="nm">${esc(pl.name || PIN_NAME)}<small>${esc(line)}</small></span><span class="rt">${state.canWrite ? '<span class="add" role="img" aria-label="Add"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>' : ''}</span></button></li></ul>`;
+      const [x, y] = Geom.proj([pl.lon, pl.lat]), w = locateXY(x, y), line = [areaLabel(box.area), w.hood, w.sub].filter(Boolean).join(' · ');
+      body = `<ul class="rows">${sRow({ mark: '<span class="ic none"></span>', name: pl.name || PIN_NAME, line, d: distTo(pl.lon, pl.lat, centreLL()), attrs: 'data-first data-link' })}</ul>`;
     } else if (pl) body = '<p class="empty">That place is outside your maps.</p>';
     else if (lnk.st === 'busy') body = '<p class="empty">Reading the link…</p>';
     else body = `<p class="empty">Could not read that link. Open it, then copy the full link from the address bar and paste that.</p>${lk.name ? missBtns(lk.name, here) : ''}`;
-    setHead({ eyebrow: n ? 'Search · 1 result' : 'Search', title: 'Search results', compact: true, onBack: searchOut });
-    panel.innerHTML = `<h3>From your link</h3>${body}`;
+    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut });
+    panel.innerHTML = `<div class="sx"><h3>From your link</h3>${body}</div>`;
     const b = panel.querySelector('[data-link]'); if (b) b.addEventListener('click', () => addFound(Object.assign(pl, { src: pl.name ? 'search' : 'pin' }), box.area));
     const p = panel.querySelector('[data-pin]'); if (p) p.addEventListener('click', () => pinFor(lk.name, here));
     searchIn();
@@ -1005,8 +1087,22 @@
   let shownSearch = false;
   const searchIn = () => { if (shownSearch) return; shownSearch = true; if (window.Motion) Motion.play('down'); };
   const searchOut = () => { clearQ('peek'); if (window.Motion) Motion.arm('up'); render(); };
+  // before any text (the field focused): Bookmarked (your bookmarked spots, nearest the map's centre first) and Lately (your last three
+  // been spots), three each, in the same rows. Nothing else; an empty log shows neither
+  function renderSearchEmpty() {
+    emptyOn = true; if (searchCtx || more.key) dropMore();
+    setHead({ eyebrow: 'Search', title: 'Search', compact: true, onBack: searchOut });
+    const cen = centreLL(), ids = Object.keys(state.spots), far = id => { const sp = state.spots[id]; return okLL(sp.lat, sp.lon) ? metres({ lon: cen[0], lat: cen[1] }, sp) : Infinity; };
+    const bm = ids.filter(id => isBm(state.spots[id])).sort((a, b) => far(a) - far(b)).slice(0, 3);
+    const late = ids.filter(id => (state.spots[id].status || 'been') === 'been').sort((a, b) => String(state.spots[b].at || '').localeCompare(String(state.spots[a].at || ''))).slice(0, 3);
+    panel.innerHTML = `<div class="sx">${grp('Bookmarked', bm.map(id => spotRowA(id, 'hit', cen)))}${grp('Lately', late.map(id => spotRowA(id, 'late', cen)))}</div>`;
+    panel.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => goFromSearch(b)));
+    searchIn();
+  }
   function renderSearch() {
     if (streetW) streetW.stop(); // (no street map in search: its watcher goes)
+    if (!state.query) return renderSearchEmpty();
+    emptyOn = false;
     const pasted = q.value.trim(), lk = window.Link ? Link.parse(pasted) : { t: 'other' };
     const slow = slowLink(lk); if (slow) readLink(slow, lk); else if (lnk.url) dropLink();
     const got = slow ? (lnk.st === 'done' ? lnk.got : null) : lk;
@@ -1018,22 +1114,18 @@
     const { hoods, secs, spots, lms, roads } = L, area = kw ? kw.area : areaKey(state.loc.region), term = kw ? kw.rest : typed;
     const c = searchCtx = { area, kw: kw && kw.word, term, shown: term, only: !!only, link: /https?:\/\//i.test(typed), n: L.n + maps.length, key: area + '|' + term.toLowerCase() }; // link: a link that is not a Maps link, never sent to place search
     if (!c.only && !c.link && term.length >= 3) askMore(c); else if (more.key !== c.key) { clearTimeout(more.timer); more.n++; more.key = more.st = ''; }
-    const total = c.n + (more.key === c.key && more.st === 'done' ? more.res.length : 0);
-    // the query is already in the field above: the header says how many, and its heading names the panel for assistive tech
-    setHead({ eyebrow: total ? `Search · ${total} ${total === 1 ? 'result' : 'results'}` : 'Search', title: 'Search results', compact: true, onBack: searchOut });
+    // the query is already in the field above: the header says where the distances are from, and its heading names the panel for assistive tech
+    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut });
     let first = true; const F = () => { const f = first ? 'data-first' : ''; first = false; return f; };
+    const cen = centreLL(), mine = hoods.filter(n => isDone(IDX[n]) || isWant(IDX[n])), others = hoods.filter(n => !mine.includes(n)); // Yours: your places (explored, or with a bookmarked spot), spots and roads; On the map: the rest
+    const mapsH = grp('Maps', maps.map(a => sRow({ mark: `<span class="ic ${areaWalked(a)[0] ? 'flag' : 'none'}"></span>`, name: areaLabel(a), line: areaLine(a), attrs: `${F()} data-go='${attr({ region: areaRegion(a) })}'` })));
+    const yoursH = grp('Yours', [...mine.map(n => hoodRowA(n, cen, F())), ...spots.map(id => spotRowA(id, 'hit', cen, F())), ...roads.map(id => roadRowA(id, cen, F()))]);
+    const mapH = grp('On the map', [...others.map(n => hoodRowA(n, cen, F())), ...secs.map(x => secRowA(x, cen, F())), ...lms.map(l => lmRowA(l, cen, F()))]);
     const slot = moreHtml(c);
-    panel.innerHTML = `
-      ${maps.length ? `<h3>Maps</h3><ul class="rows">${maps.map(a => `<li><button type="button" class="row" ${F()} data-go='${attr({ region: areaRegion(a) })}'><span class="ic ${areaWalked(a)[0] ? 'flag' : 'none'}"></span><span class="nm">${esc(areaLabel(a))}<small>${esc(areaLine(a))}</small></span><span class="rt"><span class="chev"></span></span></button></li>`).join('')}</ul>` : ''}
-      ${hoods.length ? `<h3>Places <span class="n">${hoods.length}</span></h3><ul class="rows">${hoods.map(n => `<li><button type="button" class="row" ${F()} data-go='${attr({ hood: n })}'><span class="ic ${isDone(IDX[n]) ? 'flag' : isWant(IDX[n]) ? 'star' : 'none'}"></span><span class="nm">${esc(n)}<small>${esc(REGIONS[HOODS[IDX[n]].region].label)}</small></span><span class="rt"><span class="chev"></span></span></button></li>`).join('')}</ul>` : ''}
-      ${secs.length ? `<h3>Sections <span class="n">${secs.length}</span></h3><ul class="rows">${secs.map(x => `<li><button type="button" class="row" ${F()} data-go='${attr(x)}'><span class="ic sq"></span><span class="nm">${esc(x.sub)}<small>${esc(x.hood)}</small></span><span class="rt"><span class="chev"></span></span></button></li>`).join('')}</ul>` : ''}
-      ${lms.length ? `<h3>Landmarks</h3><ul class="rows">${lms.map(l => `<li><button type="button" class="row" ${F()} data-go='${attr({ hood: l.hood })}'><span class="ic sq" style="--c:var(--ink)"></span><span class="nm">${esc(l.name)}<small>${esc(l.hood)}</small></span><span class="rt"><span class="chev"></span></span></button></li>`).join('')}</ul>` : ''}
-      ${spots.length ? `<h3>Your spots <span class="n">${spots.length}</span></h3><ul class="rows">${spots.map(id => rowSpot(id, true).replace('class="row"', `class="row" ${F()}`)).join('')}</ul>` : ''}
-      ${roads.length ? `<h3>Your roads <span class="n">${roads.length}</span></h3><ul class="rows">${roads.map(id => rowRoad(id, true).replace('<button type="button"', `<button type="button" ${F()}`)).join('')}</ul>` : ''}
-      <div id="more">${slot}</div>`;
+    panel.innerHTML = `<div class="sx">${mapsH}${yoursH}${mapH}<div id="more">${slot}</div></div>`;
     const sl = panel.querySelector('#more'); sl._html = slot; wireMore(sl, c);
-    panel.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => clearQ('half'))); // before wire(): go() must see the query cleared
-    wire(panel); searchIn();
+    panel.querySelectorAll('[data-go]').forEach(b => { if (!b.closest('#more')) b.addEventListener('click', () => goFromSearch(b)); });
+    paintFinding(); searchIn();
   }
 
   // ---------- roads (js/roads.js): a whole street, its shape fetched from OpenStreetMap once, when it is added ----------
@@ -1245,8 +1337,9 @@
   const roadNameKey = s => nameKey(s).split(' ').map(w => Object.hasOwn(RD_ABBR, w) ? RD_ABBR[w] : w).join(' ');
   // a street from place search: a road of that name within 2 km is opened; otherwise its shape is looked up (js/roads.js) with the
   // progress in a toast that stays (Cancel stops it), saved as not explored yet, and opened, with Undo in the toast. A second tap on
-  // a street while one is being looked up stops the first
-  async function addRoad(r, area) {
+  // a street while one is being looked up stops the first. o.inList (the search list's own road row): the search stays open and the
+  // row shows the progress instead of the toast (paintFinding); success goes to the road, a failure gives the row back and its message
+  async function addRoad(r, area, o = {}) {
     if (!roadsOn() || !r || typeof r.name !== 'string' || !okLL(r.lat, r.lon)) return;
     const key = roadNameKey(r.name), have = Object.keys(state.roads).find(id => roadNameKey(state.roads[id].name) === key && Roads.snap(state.roads[id], r.lon, r.lat).d <= 2000);
     if (have) { clearQ(isPhone() ? 'half' : null); go({ road: have }, { tap: true }); return; }
@@ -1254,32 +1347,37 @@
     if (needsName()) { await beforeWrite(); if (!state.canWrite || !roadsOn()) return; }
     if (roadAsk) roadAsk.abort();
     const ac = roadAsk = new AbortController(), cancel = { label: 'Cancel', run: () => ac.abort() };
-    clearQ(isPhone() ? 'peek' : null); if (areaKey(state.loc.region) !== area) go({ region: areaRegion(area) }, { tap: true, fly: false }); else render();
-    { const [x, y] = Geom.proj([r.lon, r.lat]); map.flyTo([x - .02, y - .02, x + .02, y + .02], 1, U * 0.06); }
+    const inList = !!o.inList && !!state.query && more.res.includes(r), q0 = state.query, f = inList ? { r, ac, cancel, slow: false, q: q0 } : null;
+    if (inList) { if (finding) endFinding(finding); finding = f; paintFinding(); } // (a Retry while another row looks: that row is given back)
+    else {
+      clearQ(isPhone() ? 'peek' : null); if (areaKey(state.loc.region) !== area) go({ region: areaRegion(area) }, { tap: true, fly: false }); else render();
+      { const [x, y] = Geom.proj([r.lon, r.lat]); map.flyTo([x - .02, y - .02, x + .02, y + .02], 1, U * 0.06); }
+    }
     const n0 = navN, v0 = state.view; // where the person was when they tapped: a lookup that ends after they have moved on does not pull them back
-    toast(`Finding ${r.name}…`, 600000, cancel); // stays until the lookup ends (the slow path can take a minute or more)
+    if (!inList) toast(`Finding ${r.name}…`, 600000, cancel); // stays until the lookup ends (the slow path can take a minute or more)
     let shape = null;
-    try { shape = await Roads.find(r.name, r.lon, r.lat, { signal: ac.signal, onTry: n => { if (n > 1 && roadAsk === ac) toast('Still looking, the map service is busy…', 600000, cancel); } }); }
+    try { shape = await Roads.find(r.name, r.lon, r.lat, { signal: ac.signal, onTry: n => { if (n > 1 && roadAsk === ac) { if (f && finding === f) { f.slow = true; paintFinding(); } else { if (f) f.slow = true; toast('Still looking, the map service is busy…', 600000, cancel); } } } }); }
     catch (e) {
       if (roadAsk !== ac) return; roadAsk = null; const code = e && e.code;
-      if (code === 'stopped') { $('toast').classList.remove('on'); clearTimeout(toastTimer); return; }
-      if (code === 'busy') toast('The map service is busy. Try again in a minute.', 9000, { label: 'Retry', run: () => addRoad(r, area) });
+      if (f) endFinding(f);
+      if (code === 'stopped') { if (!f || f.toasted) { $('toast').classList.remove('on'); clearTimeout(toastTimer); } return; }
+      if (code === 'busy') toast('The map service is busy. Try again in a minute.', 9000, { label: 'Retry', run: () => addRoad(r, area, o) });
       else if (code === 'offline') toast("You're offline.", 3200);
       else toast("Couldn't find that road's shape.", 3200);
       return;
     }
-    if (roadAsk !== ac) return; roadAsk = null;
+    if (roadAsk !== ac) return; roadAsk = null; if (f) endFinding(f);
     if (!roadsOn() || !state.canWrite) { $('toast').classList.remove('on'); return; }
     const id = newRoadId(), pk = Roads.pack(shape), mid = Roads.at(shape, shape.len / 2), [mx, my] = Geom.proj(mid), w = locateXY(mx, my), by = who();
     const name = shape.name && roadNameKey(shape.name) !== key ? shape.name : r.name; // the name searched, unless the map's names another road
     const raw = Object.assign({ name, l: pk.l, st: 'want', at: today(), lon: +mid[0].toFixed(5), lat: +mid[1].toFixed(5) }, by ? { by } : null, w.hood ? { hood: w.hood } : null), road = okRoad(id, raw);
     if (!road) { toast("Couldn't find that road's shape.", 3200); return; }
     // moved on meanwhile (another place or screen, a form or view, the quiz, a pin drop, a search): saved, and a toast to open it
-    const away = navN !== n0 || state.view !== v0 || !!state.quiz || !!state.placing || !!state.query;
+    const away = navN !== n0 || state.view !== v0 || !!state.quiz || !!state.placing || (f ? state.query !== q0 : !!state.query); // (from the list: the search left or its text changed)
     const p = roadWrite(id, road, () => roadApi.put(id, rawOf(road)), `Could not save ${road.name}. Try again.`); let undone = false;
     if (away) toast(`Added ${road.name}`, 9000, { label: 'View', run: () => { if (roadsOn() && Object.hasOwn(state.roads, id)) { clearQ(isPhone() ? 'half' : null); go({ road: id }, { tap: true }); } } });
     else {
-      go({ road: id }, { tap: true });
+      if (f) clearQ(isPhone() ? 'half' : null); go({ road: id }, { tap: true });
       toast('Added', 9000, { label: 'Undo', run: async () => { undone = true; if (await p && Object.hasOwn(state.roads, id)) removeRoad(id); } }); // once the add is saved (else the delete could land first and the add after it)
     }
     if (await p && !undone && Object.hasOwn(state.roads, id)) logEvent('road', { id, name: road.name, hood: road.hood || '' }); // (undone or gone meanwhile: no "added a road")
@@ -1736,6 +1834,7 @@
   // ctx.place: a place from search's "More places", picked as from the form's suggestions (the phone keeps the map in view: half);
   // ctx.pin with ctx.name: search's Drop a pin, the name typed and the pin drop on at once
   function startLog(ctx) {
+    if (state.query) clearQ(null); // (a lookup shown in its row goes on in the toast)
     const sp = ctx.edit ? state.spots[ctx.edit] : null, pl = ctx.place || null;
     state.draft = sp ? Object.assign({}, sp, { hood: IDX[sp.hood] != null ? sp.hood : null, sub: IDX[sp.hood] != null ? sp.sub : null, id: ctx.edit, x: sp._xy ? sp._xy[0] : null, y: sp._xy ? sp._xy[1] : null }) : { id: null, name: ctx.name || '', kind: 'food', status: 'been', rating: 0, note: '', at: today(), hood: pl ? null : ctx.hood || state.loc.hood || null, sub: pl ? null : ctx.sub || (ctx.hood ? null : state.loc.sub) || null, lon: null, lat: null, x: null, y: null, where: '', src: null };
     // no place chosen (the first screen, a region): most likely it is where you stand, so the location lookup starts at once. With no

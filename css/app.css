@@ -326,7 +326,6 @@ a.btn { text-decoration: none; }
 .panel .rflat { margin: 2px 0 10px; font-size: 13.5px; } /* the 3D map: roads show on the flat map only, for now */
 .rdrow .nm em, .gd .row.rdrow .nm em { font-style: normal; font-weight: 600; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-deep, var(--accent)); margin-right: 6px; }
 .gd .row.rdrow .nm small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line, the note cut short */
-.gd .row.rdrow:hover .nm { color: var(--accent); }
 .rows .rdrow .rt .gbeen { display: inline; min-width: 0; min-height: 0; margin: 0; padding: 0; cursor: inherit; background: none; }
 
 /* rows: sections, spots, entries */
@@ -334,7 +333,6 @@ a.btn { text-decoration: none; }
 .rows li { margin: 0; border-bottom: 1px solid var(--line); }
 .rows li:last-child { border-bottom: 0; }
 .row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; padding: 9px 0; color: inherit; }
-.row:hover .nm { color: var(--accent); }
 .row .ic { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--line-2)); position: relative; }
 .row .ic.sq { border-radius: 2px; }
 .row .ic.starb { width: 14px; height: 14px; margin: 0 -2px; background: var(--star); border-radius: 0; clip-path: polygon(50% 0, 61.8% 35.4%, 100% 36.3%, 69% 59.6%, 79.4% 95.5%, 50% 74.5%, 20.6% 95.5%, 31% 59.6%, 0 36.3%, 38.2% 35.4%); } /* starred section: a gold star where the dot was */
@@ -785,7 +783,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
   /* the logbook: near-opaque warm paper, a soft warm shadow */
   .sheet { right: max(var(--m), env(safe-area-inset-right, 0px)); top: max(var(--m), env(safe-area-inset-top, 0px)); bottom: calc(var(--m) + env(safe-area-inset-bottom, 0px)); background: var(--sheet-bg); -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 18px; box-shadow: var(--panel-shadow); }
   .sheet .suggest button:hover { background: var(--paper-2); }
-  .panel h3 .act, .progress small .act, .textlinks .done, .textlinks button[aria-pressed="true"], .row:hover .nm, .stamp.got b, .head h2 em { color: var(--accent-deep); } /* small accent text: 4.7:1 on the paper (the plain accent is 3.3:1) */
+  .panel h3 .act, .progress small .act, .textlinks .done, .textlinks button[aria-pressed="true"], .stamp.got b, .head h2 em { color: var(--accent-deep); } /* small accent text: 4.7:1 on the paper (the plain accent is 3.3:1) */
   .pstamp:not(.want) { color: color-mix(in srgb, var(--accent) 60%, var(--ink)); } /* the stamp prints at 86% opacity: a deeper ink keeps it at 4.5:1 */
   .progress small .act { border: 0; background: transparent; padding: 0; font: inherit; font-weight: 600; cursor: pointer; }
   .quiz .verdict.good { color: color-mix(in srgb, var(--good) 80%, var(--ink)); } /* 5:1 on the paper (the plain green is 4:1) */
@@ -984,7 +982,9 @@ dialog.who::backdrop { transition: opacity var(--t-dialog) var(--ease); }
 @media (hover: hover) {
   .row .rt .chev { transition: translate var(--t-release) var(--ease); }
   .row:hover .rt .chev, .panel .qlist .row:hover .rt svg { translate: 2px 0; }
+  .row:hover .nm, .gd .row.rdrow:hover .nm { color: var(--accent); } /* a row's name under the pointer: only where a pointer hovers (a touched row's name stayed orange on a phone) */
 }
+@media (hover: hover) and (min-width: 881px) { .row:hover .nm { color: var(--accent-deep); } } /* small accent text on the desktop paper: 4.7:1 */
 .switch input::after { transition: transform var(--t-release) var(--ease); }
 /* M6 the toast: in over 240ms, out over 160ms, easing in */
 .toast { transition: opacity var(--t-fast) var(--ease-in), transform var(--t-fast) var(--ease-in); }
@@ -1312,3 +1312,36 @@ dialog.who::backdrop { transition: opacity var(--t-dialog) var(--ease); }
 /* while the layers menu is open the map controls rise above the area pill and the search pill, which the menu reaches over; closed,
    they stay under the search (on the phone its button sits over the controls' top slot) */
 .ctl.lensing { z-index: 5; }
+/* search, option A ("quiet list", js/app.js renderSearch): a small heading per group and no count; each row a mark for its kind, the
+   name, one line, and the distance from the map's centre at the right; the whole row is the target (52px, 44 at least) */
+.sx h3 { margin: 20px 0 0; } .sx > h3:first-child, .sx > #more:first-child > h3:first-child { margin-top: 2px; } .sx > h3 ~ #more > h3:first-child { margin-top: 20px; } /* a group in the found slot after the local ones keeps the gap (.panel h3:first-child would make it 4px) */
+.sx .rows .row { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 12px; min-height: 52px; padding: 8px 0; }
+.sx .row .ic { justify-self: center; }
+.sx .row .ic.rd { width: 18px; height: 18px; margin: 0; } .sx .row .ic.rd svg { width: 18px; height: 18px; }
+.sx .row .nm small, .sheet:not(.full) .sx .row .nm small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; }
+.sx .row .rt { font-size: 12.5px; color: var(--muted); align-self: center; }
+.sx .row .stz { margin-left: 6px; color: var(--star); font-size: 11px; letter-spacing: 1px; vertical-align: 1px; }
+.sx .row .nm .bmk { margin-left: 8px; }
+.sx .rows li { position: relative; }
+.sx .stops { display: flex; flex-wrap: wrap; align-items: center; gap: 0; margin: 0; font-size: 13px; color: var(--muted); }
+.sx .stops button { min-height: 44px; border: 0; background: none; padding: 0 2px 0 5px; font: inherit; color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+.sx .miss { font-size: 15px; color: var(--ink); margin: 2px 0 0; }
+.sx .ways { margin-top: 14px; gap: 0 22px; }
+.sx .ways a, .sx .ways button { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; color: var(--accent-deep, var(--accent)); font-size: 15px; font-weight: 600; text-decoration: none; }
+/* a road row tapped: its line says it is being found, a thin line moves along under it, Cancel at the right; the rest dims and takes no taps */
+.sx.finding :is(h3, p, .rows > li:not(.busy), .ways) { opacity: .32; pointer-events: none; transition: opacity var(--t-fast, .16s) var(--ease); }
+.sx.finding h3:has(+ .rows > li.busy) { opacity: 1; }
+.sx li.busy > .row { pointer-events: none; }
+.sx .sr-cancel { position: absolute; top: 0; right: 0; bottom: 0; min-width: 64px; padding: 0 0 0 12px; border: 0; background: none; font: inherit; font-size: 13.5px; font-weight: 500; color: var(--ink); text-align: right; }
+.sx .sr-bar { position: absolute; left: 30px; right: 0; bottom: -1px; height: 2px; overflow: hidden; pointer-events: none; }
+.sx .sr-bar::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 38%; border-radius: 1px; background: var(--accent); animation: sr-bar 1.4s var(--ease, ease) infinite; }
+@keyframes sr-bar { from { transform: translateX(-100%); } to { transform: translateX(263%); } }
+@media (prefers-reduced-motion: reduce) { .sx .sr-bar::before { animation: none; } }
+@media (max-width: 880px) {
+  .sx .row .nm small { font-size: 13px; }
+  /* search with the keyboard up: the sheet ends at the keyboard's top edge (js/sheet.js heights() takes --kb off its height), so the list
+     scrolls in the part that shows and no row is left under the keyboard; the panel needs no keyboard padding of its own */
+  .searching .sheet { bottom: var(--kb, 0px); }
+  .searching .panel { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: 0; }
+  .searching .toast { bottom: calc(var(--kb, 0px) + 24px + env(safe-area-inset-bottom, 0px)); } /* a toast while searching sits above the keyboard (later than .sheet-full .toast, the same weight, so it wins) */
+}

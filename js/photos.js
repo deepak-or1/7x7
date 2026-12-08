@@ -12,8 +12,9 @@
 // init({ api, toast, canWrite, who, onAdded, onTaken }): who() is this device's display name, stored as `by` on new photos;
 // onAdded(owner, ids, label, where) after an add batch that added any, where = { <photo id>: [lon, lat] } for the photos whose
 // file carried a GPS position (an empty object when none did; the position is handed over here once and never stored or sent);
-// onTaken(owner, ['YYYY-MM-DD', ...], label) with every day a photo of that batch was taken on (EXIF DateTimeOriginal; each day
-// once, earliest first), when any was found.
+// onTaken(owner, ['YYYY-MM-DD', ...], label, shots) with every day a photo of that batch was taken on (EXIF DateTimeOriginal; each day
+// once, earliest first), when any was found; shots = [[day, [lon, lat] | null], ...], one per dated photo with its GPS position, so
+// the receiver can leave out a photo taken somewhere else (handed over once, like onAdded's where: never stored or sent).
 window.Photos = (() => {
   const MAX = 8, EDGE = 2560, TEDGE = 480, BIG = 1800000, FRESH = 60000; // EDGE: four times the pixels of a phone screen's width, so a photo holds up when zoomed; BIG: past this many characters it is saved a step lower in quality; FRESH: a panel opened again after a minute re-reads the list in the background
   const capOf = owner => /^r-/.test(owner) ? 24 : MAX; // a road (owner key 'r-…') holds 24 photos, everything else MAX
@@ -268,7 +269,7 @@ window.Photos = (() => {
     if (!take.length) { toast(`${cap} photos is the limit here`, 2600); return []; }
     e.busy++; refresh(owner);
     toast(`Adding ${plural(take.length)}…`, 60000);
-    const added = [], days = [], where = {}, by = myName(); let failed = null;
+    const added = [], days = [], shots = [], where = {}, by = myName(); let failed = null;
     for (const f of take) { // one at a time, so ids (time-based) sort in upload order
       try {
         const { taken, where: spot } = await exifOf(f), { rec, th } = await shrink(f), id = newId();
@@ -276,7 +277,7 @@ window.Photos = (() => {
         await api.put(owner, id, rec);
         e.ver++; e.ids = Object.assign({}, e.ids, { [id]: true }); e.full[id] = rec; e.th[id] = th; e.fk.add(id); idb.put('f', owner, id, rec); idb.put('t', owner, id, th);
         api.putThumb(owner, id, th).catch(err => console.warn('thumb upload failed', err)); // right after its photo; without it, the first viewer who may write makes one
-        added.push(id); if (taken) days.push(taken); if (spot) where[id] = spot; refresh(owner);
+        added.push(id); if (taken) { days.push(taken); shots.push([taken, spot || null]); } if (spot) where[id] = spot; refresh(owner);
       }
       catch (err) { failed = err; console.warn('photo upload failed', err); break; }
     }
@@ -284,7 +285,7 @@ window.Photos = (() => {
     if (failed) toast('Could not add the photo. Try again.', 3000);
     else if (!had && added.length && label) { if (window.Confetti) window.Confetti.burst(); toast(`First photo of ${label}`, 2600); } // its very first photo: a small party
     else toast(`${plural(added.length)} added${take.length < files.length ? ` (${cap} is the limit)` : ''}`);
-    if (added.length) { call(onAdded, owner, added.slice(), label, where); if (days.length) call(onTaken, owner, [...new Set(days)].sort(), label); }
+    if (added.length) { call(onAdded, owner, added.slice(), label, where); if (days.length) call(onTaken, owner, [...new Set(days)].sort(), label, shots); }
     return added;
   }
   async function remove(owner, id) {

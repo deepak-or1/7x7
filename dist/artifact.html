@@ -8765,9 +8765,11 @@ window.Lookback = (() => {
     if (!Array.isArray(sp.visits) || !okDay(date)) { sp.at = date; return; }
     const v = visitsOf(sp); v[v.length - 1] = date; if (!write(sp, v)) sp.at = date;
   }
-  // a photo's capture date on a been spot (app.js photoTaken): null, no offer (already a visit); 'add' (another day, earlier or later,
-  // is one more visit: a visit's date is never moved by a photo); 'set' (a spot with no date yet takes the photo's)
-  function photoOffer(sp, d) { const v = visitsOf(sp); return v.includes(d) ? null : v.length ? 'add' : 'set'; }
+  // a photo's capture date on a been spot (app.js photoTaken): null, no offer (already a visit); 'set' (the spot takes the photo's
+  // day: it has no date yet, or its one visit is today and the photo is older, which is a spot logged today whose date was only the
+  // form's default; the photo says when the visit was); 'add' (any other day, earlier or later, is one more visit: a visit's date
+  // is not moved by a photo)
+  function photoOffer(sp, d) { const v = visitsOf(sp); return v.includes(d) ? null : !v.length || (v.length === 1 && v[0] === today() && d < v[0]) ? 'set' : 'add'; }
   // the offer taken: null when the date was not kept (said here), else a toast line ('' for app.js's own)
   function photoDate(sp, d, how) {
     if (how !== 'add') { setLatest(sp, d); return ''; }
@@ -11471,7 +11473,7 @@ window.Pick = (() => {
     const l = ownerLoc(owner), id = l && l.spot, sp = id && state.spots[id]; if (!sp || sp.status !== 'been' || !state.canWrite) return;
     const was = { at: sp.at, visits: Array.isArray(sp.visits) ? sp.visits.slice() : null }, snap = s => JSON.stringify([s.at, s.visits || null]);
     const b0 = window.Stamps ? Stamps.snap() : null; // a visit date can earn a stamp (Year round, Weekend streak): js/stamps.js
-    // how: js/lookback.js (none when the day is already a visit; 'add' one more visit; 'set' a spot with no date takes the photo's). Older code without it moves the date to the earliest day
+    // how: js/lookback.js (none when the day is already a visit; 'set' a spot with no date, or one logged today, takes the photo's day; 'add' one more visit). Older code without it moves the date to the earliest day
     const got = []; let said = '';
     for (const d of window.Lookback ? days : days.slice(0, 1)) {
       const how = window.Lookback ? Lookback.photoOffer(sp, d) : sp.at === d ? null : 'set'; if (!how) continue;

@@ -1604,7 +1604,7 @@
     const l = ownerLoc(owner), id = l && l.spot, sp = id && state.spots[id]; if (!sp || sp.status !== 'been' || !state.canWrite) return;
     const was = { at: sp.at, visits: Array.isArray(sp.visits) ? sp.visits.slice() : null }, snap = s => JSON.stringify([s.at, s.visits || null]);
     const b0 = window.Stamps ? Stamps.snap() : null; // a visit date can earn a stamp (Year round, Weekend streak): js/stamps.js
-    // how: js/lookback.js (none when the day is already a visit; 'add' one more visit; 'set' a spot with no date takes the photo's). Older code without it moves the date to the earliest day
+    // how: js/lookback.js (none when the day is already a visit; 'set' a spot with no date, or one logged today, takes the photo's day; 'add' one more visit). Older code without it moves the date to the earliest day
     const got = []; let said = '';
     for (const d of window.Lookback ? days : days.slice(0, 1)) {
       const how = window.Lookback ? Lookback.photoOffer(sp, d) : sp.at === d ? null : 'set'; if (!how) continue;

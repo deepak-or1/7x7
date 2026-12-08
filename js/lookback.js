@@ -107,9 +107,11 @@ window.Lookback = (() => {
     if (!Array.isArray(sp.visits) || !okDay(date)) { sp.at = date; return; }
     const v = visitsOf(sp); v[v.length - 1] = date; if (!write(sp, v)) sp.at = date;
   }
-  // a photo's capture date on a been spot (app.js photoTaken): null, no offer (already a visit); 'add' (another day, earlier or later,
-  // is one more visit: a visit's date is never moved by a photo); 'set' (a spot with no date yet takes the photo's)
-  function photoOffer(sp, d) { const v = visitsOf(sp); return v.includes(d) ? null : v.length ? 'add' : 'set'; }
+  // a photo's capture date on a been spot (app.js photoTaken): null, no offer (already a visit); 'set' (the spot takes the photo's
+  // day: it has no date yet, or its one visit is today and the photo is older, which is a spot logged today whose date was only the
+  // form's default; the photo says when the visit was); 'add' (any other day, earlier or later, is one more visit: a visit's date
+  // is not moved by a photo)
+  function photoOffer(sp, d) { const v = visitsOf(sp); return v.includes(d) ? null : !v.length || (v.length === 1 && v[0] === today() && d < v[0]) ? 'set' : 'add'; }
   // the offer taken: null when the date was not kept (said here), else a toast line ('' for app.js's own)
   function photoDate(sp, d, how) {
     if (how !== 'add') { setLatest(sp, d); return ''; }

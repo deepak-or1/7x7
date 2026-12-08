@@ -29,13 +29,19 @@
   let RX = new Float64Array(66), RZ = new Float64Array(66);   // a ring's points, for the roofs of the looks (shape below)
   const NV = 3, NB = 4, NW = 4;                   // numbers per vertex as made: position; aB [the ground it grows from, place, tint, the chunk's slot]; aW [along the wall, above the ground, 1 wall / 0 roof, the building's height]
   // as sent to the GPU (pack: 44 bytes a vertex, not 56): position (3 floats); normal (4 signed bytes, the last unused); aG [ground, tint] and aV [along, above,
-  // height] (floats, as made: a building's tint picks its walls, so it stays exact); aI [place, slot, 1 wall / 0 roof / 2 bare, 0] (16-bit whole numbers)
-  function pack(pos, nor, aB, aW, nv) {
+  // height] (floats, as made: a building's tint picks its walls, so it stays exact); aI [place, slot, 1 wall / 0 roof / 2 bare, the building's middle] (16-bit whole numbers; the middle: mid below)
+  function pack(pos, nor, aB, aW, nv, aC) {
     const N = new Int8Array(nv * 4), G = new Float32Array(nv * 2), Vv = new Float32Array(nv * 3), I = new Uint16Array(nv * 4);
     for (let i = 0; i < nv; i++) { N[i * 4] = Math.round(nor[i * 3] * 127); N[i * 4 + 1] = Math.round(nor[i * 3 + 1] * 127); N[i * 4 + 2] = Math.round(nor[i * 3 + 2] * 127);
-      G[i * 2] = aB[i * 4]; G[i * 2 + 1] = aB[i * 4 + 2]; Vv[i * 3] = aW[i * 4]; Vv[i * 3 + 1] = aW[i * 4 + 1]; Vv[i * 3 + 2] = aW[i * 4 + 3]; I[i * 4] = aB[i * 4 + 1]; I[i * 4 + 1] = aB[i * 4 + 3]; I[i * 4 + 2] = aW[i * 4 + 2]; }
+      G[i * 2] = aB[i * 4]; G[i * 2 + 1] = aB[i * 4 + 2]; Vv[i * 3] = aW[i * 4]; Vv[i * 3 + 1] = aW[i * 4 + 1]; Vv[i * 3 + 2] = aW[i * 4 + 3]; I[i * 4] = aB[i * 4 + 1]; I[i * 4 + 1] = aB[i * 4 + 3]; I[i * 4 + 2] = aW[i * 4 + 2]; if (aC) I[i * 4 + 3] = aC[i]; }
     return { pos: pos instanceof Float32Array ? pos : new Float32Array(pos), nor: N, aG: G, aV: Vv, aI: I };
   }
+
+  // a building's middle as every one of its vertices carries it (aI's fourth number): x and z each to a sixteenth of a map unit within a
+  // square of 16, x in the low byte. The shader finds the whole number of squares from the vertex itself (no vertex is 8 units from its
+  // building's middle: an outline is no wider than a chunk), so every vertex of a building asks how far it stands (gl: POS) at one
+  // and the same point, and the building stands or is gone as one
+  const mid = (x, z) => (Math.floor((x % 16 + 16) % 16 * 16) & 255) + 256 * (Math.floor((z % 16 + 16) % 16 * 16) & 255);
 
   // one area of js/map3d/buildings.js (its header gives the format): [{ h, base, roof, pts: [x, y, ...] metres east and north }];
   // an outline of fewer than 3 or more than 4000 points is read past and left out (out.read counts every outline read)
@@ -141,10 +147,10 @@
       if (!list) return null;
       const keep = []; for (const b of list) { if (b.place === undefined) settle(b); if (b.place >= 0) keep.push(b); } if (!keep.length) return null;
       keep.sort((a, b) => b.h - a.h);
-      const pos = [], nor = [], aB = [], aW = [], idx = [], tri = [], cuts = []; let nv = 0, y0 = Infinity, y1 = -Infinity;
-      const vert = (x, y, z, nx, ny, nz, g, b, u, v, wall, bh) => { pos.push(x, y, z); nor.push(nx, ny, nz); aB.push(g, b.place, b.tint, 0); aW.push(u, v / SV, wall, bh / SV); if (y < y0) y0 = y; if (y > y1) y1 = y; return nv++; };
+      const pos = [], nor = [], aB = [], aW = [], aC = [], idx = [], tri = [], cuts = []; let nv = 0, y0 = Infinity, y1 = -Infinity, cm = 0;   // (cm: the middle of the building being made, mid above)
+      const vert = (x, y, z, nx, ny, nz, g, b, u, v, wall, bh) => { pos.push(x, y, z); nor.push(nx, ny, nz); aB.push(g, b.place, b.tint, 0); aW.push(u, v / SV, wall, bh / SV); aC.push(cm); if (y < y0) y0 = y; if (y > y1) y1 = y; return nv++; };
       keep.forEach((b, bi) => {
-        const p = b.p, n = b.n, i = b.place, gc = env.hAt(i, b.cx, b.cz); let g = gc; for (let k = 0; k < n; k++) { const q = env.hAt(i, p[k * 2], p[k * 2 + 1]); if (q < g) g = q; } if (b.edge) g -= EDGE;
+        const p = b.p, n = b.n, i = b.place, gc = env.hAt(i, b.cx, b.cz); let g = gc; cm = mid(b.cx, b.cz); for (let k = 0; k < n; k++) { const q = env.hAt(i, p[k * 2], p[k * 2 + 1]); if (q < g) g = q; } if (b.edge) g -= EDGE;
         // on a slope it stands on the lowest ground under its outline and is as tall above the ground at its middle as on the flat; a part that starts above the ground (base) hangs from there
         const hh = b.h * K * V, top = gc + hh, bot = b.base > 0 && b.base < b.h ? gc + b.base * K * V : g - 0.02, u0 = b.tint * 9;
         const ring = (q, s, y, lift) => { // walls up from a ring (q scaled by s about the middle) from y to y + lift, and a flat lid on them
@@ -231,12 +237,12 @@
                 box(Cx + Math.cos(a) * d, Cz + Math.sin(a) * d, hs, hs * (0.55 + 0.4 * ((r1 * (q + 3) * 5.3) % 1)), top, ((q === 0 ? 0.034 : 0.02) + 0.02 * ((r2 * (q + 1) * 7.9) % 1)) * SV); } }
           }
         };
-        if (env.look && env.look !== '0') { const m = [pos.length, nor.length, aB.length, aW.length, idx.length, nv, y0, y1], back = () => { pos.length = m[0]; nor.length = m[1]; aB.length = m[2]; aW.length = m[3]; idx.length = m[4]; nv = m[5]; y0 = m[6]; y1 = m[7]; };
+        if (env.look && env.look !== '0') { const m = [pos.length, nor.length, aB.length, aW.length, idx.length, nv, y0, y1], back = () => { pos.length = m[0]; nor.length = m[1]; aB.length = m[2]; aW.length = m[3]; aC.length = m[5]; idx.length = m[4]; nv = m[5]; y0 = m[6]; y1 = m[7]; };
           try { if (!(b.hero != null && M3D.heroes.put(b, vert, idx, ears, g, gc, K * V))) styled(); } catch (e) { back(); if (b.hero === null) try { styled(); } catch (e2) { back(); plain(); } else plain(); } } // (a building the new roof fails on stands as the plain one; a named one whose shape fails, as the look makes any outline: heroes.js put)
         else plain();
         if (bi + 1 === Math.ceil(keep.length * 0.25)) cuts[0] = idx.length; if (bi + 1 === Math.ceil(keep.length * 0.5)) cuts[1] = idx.length;
       });
-      return Object.assign(pack(pos, nor, aB, aW, nv), { ix, iz, count: keep.length, n: nv, idx: nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), quarter: cuts[0] || idx.length, half: cuts[1] || idx.length, y0, y1 });
+      return Object.assign(pack(pos, nor, aB, aW, nv, aC), { ix, iz, count: keep.length, n: nv, idx: nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), quarter: cuts[0] || idx.length, half: cuts[1] || idx.length, y0, y1 });
     }
     // every outline placed again when next made (the roads' list came late: the outlines placed before did not keep clear of them)
     const resettle = () => { for (const l of chunks.values()) for (const b of l) b.place = undefined; for (const l of groups) for (const b of l) b.place = undefined; };
@@ -256,7 +262,10 @@ uniform sampler2D uPlace; uniform float uTexW; uniform float uGrow; uniform vec4
     const POS = `
 vec4 aB = vec4(aG.x, aI.x, aG.y, aI.y), aW = vec4(aV.x, aV.y, aI.z, aV.z);   // (as made: see pack)
 vec4 fpl = texture2D(uPlace, vec2((aB.y + 0.5) / uTexW, 0.25));
-float fg = uGrow * texture2D(uPlace, vec2((aB.w + 0.5) / uTexW, 0.75)).r * (1.0 - smoothstep(uFocus.z, uFocus.w, distance(position.xz, uFocus.xy)));
+// how far it stands is asked at the building's middle (aI.w: mid, above), not at each vertex: asked at each vertex, a building on the edge of the circle
+// had some corners standing and the others gone to the origin (the step below), and its walls were drawn as long lines across the map
+float m3dQ = floor(aI.w / 256.0); vec2 m3dL = vec2(aI.w - m3dQ * 256.0, m3dQ) * 0.0625, m3dMid = floor((position.xz - m3dL + 8.0) / 16.0) * 16.0 + m3dL;
+float fg = uGrow * texture2D(uPlace, vec2((aB.w + 0.5) / uTexW, 0.75)).r * (1.0 - smoothstep(uFocus.z, uFocus.w, distance(m3dMid, uFocus.xy)));
 vec3 transformed = step(0.02, fg) * vec3(position.x, aB.x + (position.y - aB.x) * fg * uRise + fpl.a, position.z);`;
     const uni = s => { for (const k in U) s.uniforms[k] = U[k]; };
     const mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.84 });

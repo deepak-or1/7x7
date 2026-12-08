@@ -38,32 +38,71 @@
     }).filter(Boolean);
     return oneRoad(out);
   }
+  // the streets the app adds as roads: the general search's top 8 can be all shops and stops named after a street (the owner's
+  // "market st"), so when roads are wanted (opts.roads, with opts.onRoads) Photon is also asked for streets only. Common endings
+  // are spelled out when they are the last word ("market st" asks for "market street"), and names are matched the same way
+  const FULL = { st: 'street', ave: 'avenue', blvd: 'boulevard', rd: 'road', dr: 'drive', hwy: 'highway', ln: 'lane', pkwy: 'parkway', ct: 'court', pl: 'place' };
+  const STREET_CLASSES = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'pedestrian'];
+  const spellOut = s => s.trim().replace(/(^|\s)([A-Za-z]+)\.?$/, (m, sp, w) => Object.hasOwn(FULL, w.toLowerCase()) ? sp + FULL[w.toLowerCase()] : m);
+  const words = s => { const w = String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean); if (w.length && Object.hasOwn(FULL, w[w.length - 1])) w[w.length - 1] = FULL[w[w.length - 1]]; return w; };
+  const sameRoad = (a, b) => { const x = words(a), y = words(b); return x.length > 0 && x.join(' ') === y.join(' '); }; // "Twin Peaks Blvd" is "twin peaks boulevard"
+  // the road rows for a query: one row per street (same name in the same city, or within 3 km: the result nearest the bias, else the
+  // first), only names whose words each query word starts, names equal to the query first, then by the street's best class (primary
+  // and trunk, secondary, tertiary, the rest), then nearest the bias; three at most
+  const CLASS_RANK = { primary: 0, trunk: 0, secondary: 1, tertiary: 2 };
+  function roadRows(list, q, bias) {
+    const qw = words(q); if (!qw.length) return [];
+    const at = bias ? { lon: bias[0], lat: bias[1] } : null, city = r => String(r.where || '').split(' · ').filter(Boolean).pop() || '';
+    const groups = [];
+    for (const r of list) {
+      if (!r || !r.road || typeof r.name !== 'string' || !isFinite(r.lon) || !isFinite(r.lat)) continue;
+      const nw = words(r.name); if (!qw.every(w => nw.some(n => n.startsWith(w)))) continue;
+      const key = nw.join(' '), g = groups.find(g => g.key === key && g.all.some(o => city(o) === city(r) || metres(o, r) <= 3000));
+      if (g) g.all.push(r); else groups.push({ key, all: [r] });
+    }
+    const rows = groups.map((g, i) => {
+      const pick = at ? g.all.reduce((a, b) => metres(b, at) < metres(a, at) ? b : a) : g.all[0];
+      return { r: pick, i, eq: g.key === qw.join(' ') ? 0 : 1, cls: Math.min(...g.all.map(o => CLASS_RANK[String(o.osm || '')] ?? 3)), d: at ? metres(pick, at) : 0 };
+    });
+    rows.sort((a, b) => a.eq - b.eq || a.cls - b.cls || a.d - b.d || a.i - b.i);
+    return rows.slice(0, 3).map(x => x.r);
+  }
+  // the streets-only requests: one with the caller's bias (as the general one), one without (none when there is no bias: it would be
+  // the same request); each answer goes to onRoads as it lands, with what came before (biased first). A failure, a timeout or an
+  // abort (a newer search) of either sends nothing and changes nothing else
+  function streets(q, bias, signal, box, onRoads) {
+    const got = [null, null], send = () => { if (!signal.aborted) onRoads([].concat(got[0] || [], got[1] || [])); };
+    (bias ? [bias, null] : [null]).forEach((b, k) => photon(spellOut(q), b, signal, box, { streets: true }).then(list => { got[k] = list.filter(r => r.road); send(); }, () => {}));
+  }
   async function search(q, bias, opts = {}) {
     if (!q || q.trim().length < 2) return [];
     if (ctrl) ctrl.abort(); ctrl = new AbortController();
     const box = opts.bbox || G.bbox;
+    if (opts.roads === true && typeof opts.onRoads === 'function') streets(q, bias, ctrl.signal, box, opts.onRoads); // alongside, never waited for
     if (opts.explicit && search.photonDown) return nominatim(q, ctrl.signal, box);
     try { return await photon(q, bias, ctrl.signal, box); }
     catch (e) { if (e.name === 'AbortError') throw e; search.photonDown = true; if (opts.explicit) return nominatim(q, ctrl.signal, box); throw e; }
   }
-  async function photon(q, bias, signal, [LON0, LAT0, LON1, LAT1]) {
+  async function photon(q, bias, signal, [LON0, LAT0, LON1, LAT1], o = {}) {
     // a hung connection should not hold up the fallback: give Photon four seconds
     if (typeof AbortSignal !== 'undefined' && AbortSignal.any && AbortSignal.timeout) signal = AbortSignal.any([signal, AbortSignal.timeout(4000)]);
     const u = new URL('https://photon.komoot.io/api/');
-    u.searchParams.set('q', q.trim()); u.searchParams.set('limit', '8'); u.searchParams.set('lang', 'en');
+    u.searchParams.set('q', q.trim()); u.searchParams.set('limit', o.streets ? '12' : '8'); u.searchParams.set('lang', 'en');
     u.searchParams.set('bbox', `${LON0},${LAT0},${LON1},${LAT1}`);
+    if (o.streets) STREET_CLASSES.forEach(c => u.searchParams.append('osm_tag', 'highway:' + c)); // streets only
     if (bias) { u.searchParams.set('lon', bias[0].toFixed(5)); u.searchParams.set('lat', bias[1].toFixed(5)); u.searchParams.set('location_bias_scale', '0.4'); u.searchParams.set('zoom', '14'); }
     const res = await fetch(u, { signal });
     if (!res.ok) throw new Error('search failed ' + res.status);
     const data = await res.json();
-    return oneRoad((data.features || []).map(f => {
+    const out = (data.features || []).map(f => {
       const p = f.properties || {}, [lon, lat] = f.geometry.coordinates;
       if (lon < LON0 || lon > LON1 || lat < LAT0 || lat > LAT1) return null;
       const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city; if (!name) return null;
       const where = [p.street && !p.name ? null : (p.housenumber ? p.housenumber + ' ' + (p.street || '') : p.street), p.district || p.locality, p.city].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
       const osm = p.osm_value || p.osm_key, kind = KIND_BY_OSM[osm] || (p.osm_key === 'shop' ? 'shop' : p.osm_key === 'leisure' ? 'park' : p.osm_key === 'tourism' ? 'view' : null);
       return Object.assign({ name, where, lon, lat, kind, osm: (p.osm_value || '').replace(/_/g, ' ') }, isRoad(p.osm_key, p.osm_value) ? { road: true } : null);
-    }).filter(Boolean));
+    }).filter(Boolean);
+    return o.streets ? out : oneRoad(out); // (streets: every stretch, for roadRows to merge by name and city)
   }
   // what is at a position (js/fromphotos.js names an outing by it): the named places near it, nearest first, never a street or a bare
   // address. Only the position goes out, rounded to 4 decimals (about 11 m). Photon's reverse lookup; after two failures in a row
@@ -134,5 +173,5 @@
     } catch (e) {}
     return null;
   }
-  window.Places = { search, reverse, locate, oneRoad }; // oneRoad: app.js applies it again to whatever a search gave (a stand-in in tests)
+  window.Places = { search, reverse, locate, oneRoad, roadRows, sameRoad }; // oneRoad: app.js applies it again to whatever a search gave (a stand-in in tests); roadRows, sameRoad: the road rows
 })();

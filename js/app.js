@@ -905,13 +905,26 @@
     clearTimeout(more.timer); const my = ++more.n; more.key = c.key; more.st = 'busy'; more.res = [];
     more.timer = setTimeout(async () => {
       const b = (BOXES.find(x => x.area === c.area) || {}).b, v = Geom.unproj(map.cam.x + map.cam.w / 2, map.cam.y + map.cam.w * map.H / map.W / 2), bias = b && v[0] >= b[0] && v[0] <= b[2] && v[1] >= b[1] && v[1] <= b[3] ? v : null; // the view's centre, when it is in that area
-      let res;
-      try { if (!window.Places) throw new Error('no place search'); res = await window.Places.search(c.term, bias, { explicit, bbox: b || null }); }
+      let res, streets = []; const roads = roadsOn() && !!(window.Places && window.Places.roadRows);
+      // with roads: the places (six at most) and up to three road rows (js/places.js roadRows: the streets in the answer and the
+      // streets-only answers, which join when they land, without holding up the places)
+      const show = () => {
+        const all = (window.Places.oneRoad ? window.Places.oneRoad(res || []) : res || []).filter(r => !isMine(r)); // (one row a street, whatever gave the results)
+        if (!roads) { more.res = all.slice(0, 6); return; }
+        const places = all.filter(r => !r.road).slice(0, 6), rds = window.Places.roadRows(all.filter(r => r.road).concat(streets.filter(r => !isMine(r))), c.term, bias);
+        more.res = roadFirst(c.term, rds) ? rds.concat(places) : places.concat(rds);
+      };
+      const onRoads = list => { if (my !== more.n) return; streets = list; if (more.st === 'done') { show(); fillMore(); } };
+      try { if (!window.Places) throw new Error('no place search'); res = await window.Places.search(c.term, bias, roads ? { explicit, bbox: b || null, roads: true, onRoads } : { explicit, bbox: b || null }); }
       catch (e) { if (my !== more.n) return; if (e.name === 'AbortError') { more.key = more.st = ''; return; } more.st = 'down'; fillMore(); return; } // aborted by the log form's search: asked again on the next render
       if (my !== more.n) return;
-      more.res = (window.Places.oneRoad ? window.Places.oneRoad(res || []) : res || []).filter(r => !isMine(r)).slice(0, 6); more.st = 'done'; fillMore(); // (one row a street, whatever gave the results)
+      show(); more.st = 'done'; fillMore();
     }, explicit ? 0 : 350);
   }
+  // road rows above the places when the text ends in a street word or is a road's whole name (of two words or more: "coffee" is
+  // also a road's name, and the cafés come first)
+  const STREET_WORD = /(^|\s)(street|st|avenue|ave|boulevard|blvd|road|rd|drive|dr|highway|hwy|way|lane|ln|parkway|pkwy)\.?$/i;
+  const roadFirst = (term, rds) => STREET_WORD.test(term.trim()) || rds.some(r => /\S\s+\S/.test(r.name.trim()) && window.Places.sameRoad(r.name, term));
   // a result's small line: kind · street · district, city
   const placeLine = r => { const p = String(r.where || '').split(' · ').filter(Boolean), w = p.length > 1 ? p.slice(0, -2).concat(p.slice(-2).join(', ')) : p; return [r.osm ? r.osm[0].toUpperCase() + r.osm.slice(1) : '', ...w].filter(Boolean).join(' · '); };
   // the slot: the found places; nothing local and still searching, a quiet line; nothing at all, the miss with Maps and a pin

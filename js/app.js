@@ -118,6 +118,7 @@
   // the 3D map (beta) when it was asked for (index.html) and can run here (js/map3d.js: three.js loaded, WebGL), else the flat map
   const mapEngine = (c, o) => { let m = null; try { m = window.SBS_MAP3D && window.MapView3D && window.MapView3D(c, o); } catch (e) { console.error('3D map: ' + (e && e.stack || e)); c.hidden = false; c.parentElement.querySelectorAll('.m3d, .m3d-north').forEach(el => el.remove()); } return m || window.MapView(c, o); }; // whatever the 3D map throws, the flat map
   const map3dOff = () => { try { return !!sessionStorage.getItem('sbs-map3d-off'); } catch (e) { return false; } }; // the 3D map failed here this session and came back as the flat map
+  const roadsDrawn = () => !map.is3d || map.roadsDrawn === true; // the map in use draws the log's roads: the flat map always; the 3D map unless its roads file is missing or failed (js/map3d.js roadsDrawn)
   const map = mapEngine(canvas, {
     // framing: above the phone sheet; the desktop clear of the search pill (top left) and the control capsule (a column beside the
     // logbook). The phone frames across the full width, and in the column left of its capsule only when the shape would run under
@@ -125,7 +126,8 @@
     insets() { const c = document.querySelector('#ctl .stack').getBoundingClientRect(), right = Math.max(0, window.innerWidth - c.left) + 8; if (isPhone()) return { top: sheet && sheet.detent === 'full' ? 0 : Math.max(c.top + 4, insetPill ? $('areas').getBoundingClientRect().bottom + 8 : 0), right: insetClear ? right : 0, bottom: (sheet ? sheet.visible : 0) + 12, left: 0 }; return { top: document.querySelector('.top .search').getBoundingClientRect().bottom + 10, right, bottom: 12, left: 0 }; },
     spots: spotList, marks: marksFor, selectedSpot: () => state.loc.spot, spotPhoto,
     sky: area => state.theme === 'sky' && window.Sky ? Sky.state(area) : null, // the Sky appearance: the real sun and weather at the map's area (js/sky.js; the 3D map builds its look from it), else null
-    roads: roadList, selectedRoad: openRoadId, roadPins: roadPinList, roadPhoto, onPinDrag, // the log's roads and the open road's pinned photos (js/map.js; the 3D map ignores them)
+    roads: roadList, selectedRoad: openRoadId, roadPins: roadPinList, roadPhoto, onPinDrag, // the log's roads and the open road's pinned photos (js/map.js; on the 3D map js/map3d/logroads.js)
+    onRoadsDrawn() { setTimeout(() => { if (state.loc.road && !state.view && !state.query && !state.quiz) render(); }, 0); }, // the 3D map's roads failed with a road's page on screen: its wording follows at once (roadsDrawn); later, as the map may be mid-frame or not yet made
     alphaFor(i) { if (state.quiz) return 1; const sa = window.Stamps ? Stamps.alpha(i) : null; if (sa != null) return sa; /* a stamp on the map (js/stamps.js): its places bright, the rest dim */ const filtered = (state.filters.size > 0 && !matches(i)) || (state.bmOnly && !isWant(i)) ? .25 : 1; const veil = !state.showAll && state.lens !== 'done' && !isDone(i) ? .35 : 1; return filtered * veil; },
     onTap, onHover, onGestureStart() { fingerOn = true; mapBusyT = fingerT = performance.now(); closeLenses(); openAreas(false); }, onGestureEnd() { fingerOn = false; mapBusyT = performance.now(); }, onMove() { mapBusyT = fingerT = performance.now(); }, // (the map in use: the street map waits, streetGate)
     // the floating chrome (the control capsule; the search field, which on the phone sits in the capsule's top slot; the map chip; the "+") reserves its footprint so map labels avoid it
@@ -712,7 +714,7 @@
       ${r.note ? `<p class="pull">${esc(r.note)}</p>` : ''}
       <div class="vrow rrow"><span class="rcount"><b>${esc(num)}</b>${esc(unit)}<span class="sep" aria-hidden="true">·</span><b>${n}</b>${n === 1 ? 'photo' : 'photos'}</span><span class="pstamp ${been ? 'been' : 'want'}">${been ? `Explored${niceDate(r.at) ? ' · ' + esc(niceDate(r.at)) : ''}` : 'Not explored yet'}</span></div>
       <h3>Along the road <span class="n">${n || ''}</span></h3>
-      ${map.is3d ? '<p class="empty rflat">Roads show on the flat map for now.</p>' : ''}
+      ${roadsDrawn() ? '' : '<p class="empty rflat">Roads show on the flat map for now.</p>'}
       ${roadLine(r, list)}
       ${mapBtns(mq, aq)}
       ${state.canWrite ? `<div class="actions" style="margin-top:18px">${been ? '' : '<button type="button" class="btn primary" id="rd-been">Explored it</button>'}<button type="button" class="btn quiet" id="rd-del" style="color:var(--bad)">Delete</button></div>
@@ -764,7 +766,7 @@
       <span class="rend l" style="top:${ty + 26}px">${capWord(e0)} end</span><span class="rend r" style="top:${ty + 26}px">${capWord(e1)} end</span></div>`;
     const none = !n ? '<p class="empty rnone">Add photos and each one lands where you took it.</p>' : '';
     const k = loose.length, hint = k ? `<div class="rloose">${loose.map(x => `<button type="button" class="rlp" data-ph="${x.i}" style="--t:${tiltOf(x.p.id)}deg" aria-label="${esc(`Photo ${x.i + 1} of ${n}, not placed on the road yet`)}">${x.p.t ? `<img src="${esc(x.p.t)}" alt="" decoding="async">` : ''}</button>`).join('')}</div>
-      <p class="rhint"><i aria-hidden="true"></i><span>${map.is3d ? (k === 1 ? '1 photo has no location.' : `${k} photos have no location.`) : k === 1 ? '1 photo has no location. Drag it on the map to where you took it.' : `${k} photos have no location. Drag them on the map to where you took them.`}</span></p>` : ''; // (the 3D map draws no roads yet: nothing to drag there)
+      <p class="rhint"><i aria-hidden="true"></i><span>${!roadsDrawn() ? (k === 1 ? '1 photo has no location.' : `${k} photos have no location.`) : k === 1 ? '1 photo has no location. Drag it on the map to where you took it.' : `${k} photos have no location. Drag them on the map to where you took them.`}</span></p>` : ''; // (a 3D map that could not draw the roads: nothing to drag there)
     return line + none + hint;
   }
   // Edit (the header's tool): name, note, and explored with its date, in the log form's markup. A rename changes the label only

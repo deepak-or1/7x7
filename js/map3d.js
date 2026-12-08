@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -95,7 +95,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole';   // the build t
     { sat: 2.0, val: 1.24, green: 0.3, built: [1.45, 1.16], land: [1.3, 1.12], water: [1.45, 1.16], bridge: [1.25, 1.06], set: { hero: [1.75, 1.08], roofK: 0.15, wallK: 0.24, tree: '#2f8a50', treeK: 0.9 } }];
   const LIGHTS = { warm: '#ffc27a', white: '#eaf2ff', red: '#ff4b3a', cool: '#9fd2ff', gold: '#ffcf6b', pink: '#ff6fb0', violet: '#9b7bff', sphere: '#5a72ff', beam: '#fff1c2' };
   // the CSS tokens read (the flat map's, the quiz's two inks, and the second ink for region names)
-  const VARS = { water: '--water', paper: '--paper', ink: '--ink', ink2: '--ink-2', muted: '--muted', land: '--land', landOther: '--land-other', coast: '--coast', steel: '--steel', gg: '--gg', accent: '--accent', want: '--want', label: '--label', labelHalo: '--label-halo', subLine: '--sub-line', face: '--glyph-face', shade: '--glyph-shade', roof: '--glyph-roof', star: '--star', okInk: '--qz-ok-ink', noInk: '--qz-no-ink' };
+  const VARS = { water: '--water', paper: '--paper', ink: '--ink', ink2: '--ink-2', muted: '--muted', land: '--land', landOther: '--land-other', coast: '--coast', steel: '--steel', gg: '--gg', accent: '--accent', want: '--want', label: '--label', labelHalo: '--label-halo', subLine: '--sub-line', face: '--glyph-face', shade: '--glyph-shade', roof: '--glyph-roof', star: '--star', okInk: '--qz-ok-ink', noInk: '--qz-no-ink', road: '--road' };
   const REGION_AT = { sf: [-122.445, 37.757], north: [-122.47, 38.2], east: [-122.06, 37.86], south: [-121.99, 37.265], penin: [-122.3, 37.49], marin: [-122.63, 37.99] }; // where a region's name sits over the whole bay
 
   window.MapView3D = function (canvas, o) {
@@ -495,6 +495,8 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole';   // the build t
     let roads = null;                                                     // the roads (js/map3d/roads.js), once their plan is made: { near, over, frames }, or none (the rest of their state: rd, below)
     // the questions the generators ask of the roads and the parks: a throw in one leaves that part out (rdFail, parksGiveUp), not the generator asking
     const rdNear = (x, z, r) => { if (!roads) return false; try { return roads.near(x, z, r); } catch (e) { rdFail(e); return false; } }, rdOver = (x, z, r) => { if (!roads || !roads.over) return Infinity; try { return roads.over(x, z, r); } catch (e) { rdFail(e); return Infinity; } };
+    const LR0 = []; let LRo = null, lrSprites = LR0, lrPtr = null;         // the log's own roads (js/map3d/logroads.js; the block "the log's own roads" below), or none
+    const lrNear = (x, z, r) => { if (!LRo) return false; try { return LRo.near(x, z, r); } catch (e) { lrFail(e); return false; } }, rdNearL = (x, z, r) => rdNear(x, z, r) || lrNear(x, z, r);   // rdNearL: on a highway or on one of the log's roads: what the made-up houses and the trees ask (the real buildings ask rdNear: they stand where they stand)
     const pkIn = (x, z, r, own) => { if (csWet(x, z, r, true)) return true; if (!pk || !pk.P) return false; try { return pk.P.inPark(x, z, r, own); } catch (e) { parksGiveUp(e); return false; } };
     let pk = null;                                                        // the parks (js/map3d/parks.js, parksLoad): { P: make's answer, gl, chunks, queue, ... }, or none
     let fineS = null, fineMesh = null, finePos = null, fineCol = null, fineBaseY = null, fineOn = false, fineBusy = false, tileSplit = 0, rimSplit = 0, rimF = null, rimBase = null, rimFBase = null, scatterY = null; // the full meshes of the places the fine grid covers (the relief), drawn close in instead of their far ones
@@ -686,7 +688,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         () => { // the city fabric (js/map3d/fabric.js): only its plan; its chunks are made as the camera comes near
           const t0 = now(); try { if (FB && FB.gl) {
             const avoid = []; for (const ic of icons) avoid.push([ic.x, ic.z, ic.flat ? ic.r * 0.95 : SCALE === 'big' ? ic.r * 1.8 + 0.2 : ic.r * lmClear(ic, 1.3) + 0.06]); for (const f of cityFoot) avoid.push(f); HOODS.forEach(h => avoid.push([h.cx, h.cy, 0.5])); // (landmarks are drawn up to about 1.8 times their size while the fabric shows)
-            fab.gen = FB.make({ HOODS, BB, HT, hAt, INFO: window.INFO, SUBD, REGS, proj, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z) || csUp(x, z) === i, avoid, strip: cityStrip, solid: rb.gen ? (x, z, r) => !!rb.gen && rb.gen.solid(x, z, r) : null, dense: rb.gen ? (x, z) => !!rb.gen && rb.gen.dense(x, z) : null, get look() { return LOOK.v; }, road: (x, z, r) => rdNear(x, z, r) || csWet(x, z, r, true), get park() { return pk && pk.asked ? pkIn : null; } }); fab.gl = FB.gl(THREE, fabU, LOOK.v); if (LOOK.v !== '0') fab.plain = FB.gl(THREE, fabU, '0'); // (fab.plain: as rb.plain; solid, dense: once the real buildings have given up, rbGiveUp, nothing real stands anywhere)   // (inTop: also the waterfront land the coast builds up to a place's block, js/map3d/coast.js; road: nor in the water, a yard or a marsh)
+            fab.gen = FB.make({ HOODS, BB, HT, hAt, INFO: window.INFO, SUBD, REGS, proj, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z) || csUp(x, z) === i, avoid, strip: cityStrip, solid: rb.gen ? (x, z, r) => !!rb.gen && rb.gen.solid(x, z, r) : null, dense: rb.gen ? (x, z) => !!rb.gen && rb.gen.dense(x, z) : null, get look() { return LOOK.v; }, road: (x, z, r) => rdNearL(x, z, r) || csWet(x, z, r, true), get park() { return pk && pk.asked ? pkIn : null; } }); fab.gl = FB.gl(THREE, fabU, LOOK.v); if (LOOK.v !== '0') fab.plain = FB.gl(THREE, fabU, '0'); // (fab.plain: as rb.plain; solid, dense: once the real buildings have given up, rbGiveUp, nothing real stands anywhere)   // (inTop: also the waterfront land the coast builds up to a place's block, js/map3d/coast.js; road: nor in the water, a yard or a marsh)
             // its four shaders are made now, one a frame, on a building and a tree nobody sees: not in the middle of the first flight in
             const d = fab.gl.mesh({ ix: 0, iz: 0, nb: 1, nt: 1, b: new Float32Array([cur.cx, 0, cur.cz, 0, 1, 1, 1, 0, 0, 0, 0]), t: new Float32Array([cur.cx, 0, cur.cz, 1, 0, 0, 0]) }, fab.slots.shift());
             for (const m of [d.b, d.t]) { m.frustumCulled = false; m.castShadow = false; }
@@ -794,13 +796,14 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // the speed test's log (EVa, only with onDraw): a chunk made, and the bytes of its own buffers (a fabric chunk shares the unit building's and tree's); pumpTimers: the ms of the timer turns (at rest)
     const bytesOf = (ms, shared) => { let n = 0; for (const m of ms) if (m) { const g = m.geometry, seen = new Set(); for (const k in g.attributes) { if (shared && (k === 'position' || k === 'normal' || k === 'uv')) continue; const a = g.attributes[k], b = a.isInterleavedBufferAttribute ? a.data.array : a.array; if (!seen.has(b)) { seen.add(b); n += b.byteLength; } } if (!shared && g.index) n += g.index.array.byteLength; } return n; };
     const evMade = (k, ms, shared, n) => { EVa[k] = (EVa[k] || 0) + 1; EVa.bytes = (EVa.bytes || 0) + (n != null ? n : bytesOf(ms, shared)); };
+    // (a chunk's height is sent to the GPU as it is made, placeTex.needsUpdate, as rbPump does: one made again fully grown, csAgain and lrAgain, never grows, so nothing else would send it)
     function fabPump(end) {
       if (!end) fab.timer = 0; if (dead || !fab.gen || (!end && byFrame())) return; const t0 = now(), budget = moving ? 2.5 : 7, f = fabU.uFocus.value; let made = false;
       while (fab.queue.length && (end ? now() < end : now() - t0 < budget)) {
         const q = fab.queue.shift(); if (fab.chunks.has(q.k) || fabDist(q, f) > f.w + CS * 2) continue;     // made already, or the view has moved on
         const c = fab.gen.chunk(q.ix, q.iz); if (!c.nb && !c.nt) { fab.chunks.set(q.k, { ix: q.ix, iz: q.iz }); continue; }
         if (!fab.slots.length) { fab.queue.length = 0; break; }
-        const slot = fab.slots.pop(), m = fab.gl.mesh(c, slot), ch = { ix: q.ix, iz: q.iz, slot, b: m.b, t: m.t, g: fab.keep && fab.keep.get(q.k) || 0, nb: c.nb, nt: c.nt, wait: CAP }, k = q.k; if (fab.keep) fab.keep.delete(k); placeData[(TW + slot) * 4] = ch.g ? 1 - Math.pow(1 - ch.g, 3) : 0; const nB = CAP || EVa ? bytesOf([m.b, m.t], true) : 0; addLater([m.b, m.t], () => fab.chunks.get(k) === ch && !(ch.wait = false), nB);
+        const slot = fab.slots.pop(), m = fab.gl.mesh(c, slot), ch = { ix: q.ix, iz: q.iz, slot, b: m.b, t: m.t, g: fab.keep && fab.keep.get(q.k) || 0, nb: c.nb, nt: c.nt, wait: CAP }, k = q.k; if (fab.keep) fab.keep.delete(k); placeData[(TW + slot) * 4] = ch.g ? 1 - Math.pow(1 - ch.g, 3) : 0; placeTex.needsUpdate = true; const nB = CAP || EVa ? bytesOf([m.b, m.t], true) : 0; addLater([m.b, m.t], () => fab.chunks.get(k) === ch && !(ch.wait = false), nB);
         fab.chunks.set(q.k, ch); fab.live++; fab.nb += c.nb; fab.nt += c.nt; made = true; if (EVa) evMade('fabric', [m.b, m.t], true, nB);
       }
       if (made) { needs = true; kick(); } if (EVa && !end) EVa.pumpTimers = (EVa.pumpTimers || 0) + now() - t0;
@@ -922,7 +925,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
           if (!pk.P) { if (!first) return 'turn';
             const OTHER = (G.other || []).map(p => { const r = p[0].map(proj), b = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of r) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } return { r, b }; }), FARX = proj([-121.3, 42.5])[0];
             const landAt = (x, z) => x > FARX || OTHER.some(o => x >= o.b[0] && x <= o.b[2] && z >= o.b[1] && z <= o.b[3] && Geom.pip(o.r, x, z));   // the quiet land between the places, or the far land beyond the counties (the Strip's desert)
-            pk.P = MP.make(window.M3D.parkData, { HOODS, hoodAt, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z) || csUp(x, z) === i, hAt, landAt: (x, z) => landAt(x, z) || csUp(x, z) >= 0, landY: (x, z) => { const u = csUp(x, z); return u >= 0 ? hAt(u, x, z) : x > FARX ? land.LAND_TOP - 0.03 : land.LAND_TOP; }, solid: (x, z, r) => csWet(x, z, r, true) || (!!rb.gen && rb.gen.solid(x, z, r)), road: rdNear, over: rdOver, lean: coarse, get noLake() { return !!(cs && cs.on); }, avoid: pk.av = icons.map(ic => [ic.x, ic.z, ic.flat ? ic.r * 0.95 : ic.r * lmClear(ic, 1.12) + 0.03]) });   // (lean: on a touch screen the largest texture smaller; avoid: a landmark's plan as the real buildings keep clear of it)
+            pk.P = MP.make(window.M3D.parkData, { HOODS, hoodAt, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z) || csUp(x, z) === i, hAt, landAt: (x, z) => landAt(x, z) || csUp(x, z) >= 0, landY: (x, z) => { const u = csUp(x, z); return u >= 0 ? hAt(u, x, z) : x > FARX ? land.LAND_TOP - 0.03 : land.LAND_TOP; }, solid: (x, z, r) => csWet(x, z, r, true) || (!!rb.gen && rb.gen.solid(x, z, r)), road: rdNearL, over: rdOver, lean: coarse, get noLake() { return !!(cs && cs.on); }, avoid: pk.av = icons.map(ic => [ic.x, ic.z, ic.flat ? ic.r * 0.95 : ic.r * lmClear(ic, 1.12) + 0.03]) });   // (lean: on a touch screen the largest texture smaller; avoid: a landmark's plan as the real buildings keep clear of it)
             return again(), 'turn'; }
           if (!bs) { if (!first) return 'turn'; if (pk.P.prep(ms0)) { bs = pk.P.boxes(); has = new Uint8Array(HOODS.length); pk.asked = true; stat.build.parks = Math.round(now() - t0); if (fab.gen && fab.chunks.size) { for (const [k, ch] of [...fab.chunks]) fabDrop(k, ch); fab.queue.length = 0; fab.key = ''; } } return again(), 'turn'; }   // (a read, and the sorting after it, in a turn of its own; asked: from here on the houses keep clear of the parks (fabric env.park), and those made before are made again, clear of them: here, as soon as they can be asked, not when their textures are done, so that houses just made are not made twice)
           if (!farF) { // which places hold a park (its points, and points along its edges, on them; or their middle in it), and which textures hold one on the far land
@@ -1523,7 +1526,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       lineW.value = 1 / kNow(); updateSections(subF); rim.material.opacity = (dark ? .5 : .55) * smooth(kNow(), 1.5, 6); rim.visible = rim.material.opacity > .01; if (rimF) rimF.visible = rim.visible && fineOn;
       if (MOTION) { const a = olStep(t), b = riseStep(t); if (a || b) pop = true; }   // motion: the outlines easing in, the landmarks and skylines rising: a frame more while one runs (through pop, as the flags')
       if (ferries.length) stepLife();
-      const fabAnim = fabStep(dt || 16, c), pkAnim = pkStep(dt || 16), heroAnim = heroStep(dt || 16); rdStep(c); csStep(c);
+      const fabAnim = fabStep(dt || 16, c), pkAnim = pkStep(dt || 16), heroAnim = heroStep(dt || 16); rdStep(c); csStep(c); lrTry(L => L.step(c, kNow(), W, H, pr, [cur.cx, cur.cz]));
       // the key light's shadow box is fitted to what the camera sees (the ground under the screen, out to a few view distances, and
       // the height of the tallest things), in the light's own fixed frame; its size moves in steps and its edges snap to whole shadow
       // texels, so a pan moves the shadows by whole texels (nothing crawls) and a zoom changes them only at a step
@@ -1652,6 +1655,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // the prints drawn on the names' canvas at its pixel ratio, as before
     const PR_OLD = qsv('prints') === 'old', prR = () => PR_OLD ? pr : dpr; let prL = null, prLKey = '', prOn = [];
     function layerPut(list) { // list: [sprite, its print] in drawing order, the last on top
+      if (lrSprites.length) list = list.concat(lrSprites);                // (the open road's pins, above the spots' prints)
       if (!list.length && !prOn.length) return;
       if (!prL) { prL = document.createElement('div'); prL.className = 'm3d m3d-prints'; prL.setAttribute('aria-hidden', 'true'); Object.assign(prL.style, { position: 'absolute', left: '0', top: '0', overflow: 'hidden', pointerEvents: 'none', transformOrigin: '0 0' }); }
       if (!prL.isConnected) north.after(prL); // above the names' canvas, below the north button and the app's chrome (their z-index)
@@ -1730,6 +1734,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       const placed = [], clash = (b, self) => placed.some(q => (q.own == null || q.own !== self) && b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
       if (o.occluders) for (const b of o.occluders()) placed.push(b);     // floating chrome over the canvas
       if (!north.hidden) { const r = north.getBoundingClientRect(), s = stage.getBoundingClientRect(); placed.push([r.left - s.left - 4, r.top - s.top - 4, r.right - s.left + 4, r.bottom - s.top + 4]); }
+      if (ready) lrTry(L => L.place(c, k, W, H, placed, I));               // the open road's pins (js/map3d/logroads.js): clear of the chrome, their boxes reserved before every name
       const marks = quiz || !o.marks ? [] : o.marks(), farOn = !userMoved || !!quiz;
       const want = new Map(), put = (id, rec) => { want.set(id, rec); };
       const cosT = Math.max(.35, Math.cos(c.ph)), inView = b => !phone || (b[0] >= 2 && b[2] <= W - 2 && b[1] >= 0 && b[3] <= H);
@@ -1848,7 +1853,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         if (k > 16 && sp.name) { const tw = measure(sp.name, 500, fsz), box = [sx + r + 3, sy - 7, sx + r + 3 + tw + 4, sy + 7]; if (!clash(box, 'dot') || hot) { placed.push(box); haloText(sp.name, sx + r + 5, sy, fsz, P.label); } }
         if (pa > 0) ctx.globalAlpha = 1;
       }
-      if (printF > 0) drawPrints(spots, openSpot, fsz); else layerOff();
+      lrSprites = LR0; if (ready && lrTry(L => { const a = L.draw(ctx, c, k, W, H, placed, t, pr, phone); lrSprites = L.sprites; return a; }, false)) anim = true;   // the roads' names, the pins' stems and dots; their prints join the layer below
+      if (printF > 0) drawPrints(spots, openSpot, fsz); else if (lrSprites.length && !PR_OLD) { prFrame++; layerPut([]); } else layerOff();   // (prFrame: what this frame does not put goes, as placePrints counts frames above k 16)
       if (quiz && ready) anim = quizBadges(I, t) || anim;
       if (me) { const hi = hoodOf(me[0], me[1]), q = at(me[0], me[1], hi >= 0 ? gAt(hi, me[0], me[1]) : 0); if (q[2] > 0) { const ph = ((t - meT0) % 1800) / 1800; ctx.globalAlpha = .4 * (1 - ph); ctx.fillStyle = P.want; ctx.beginPath(); ctx.arc(q[0], q[1], 6 + 12 * ph, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = P.paper; ctx.lineWidth = 2; ctx.stroke(); } }
       return anim;
@@ -1882,6 +1888,83 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       }
       return anim;
     }
+
+    // ---- the log's own roads (js/map3d/logroads.js, M3D.logRoads): what the flat map does with o.roads(), o.selectedRoad(), o.roadPins(),
+    // o.roadPhoto(pid) and o.onPinDrag(pid, phase, x, y), here. The module is made once (it makes nothing of its own until the log holds a
+    // road) and driven from five places: the frame (updateScene: L.step), the names' canvas (drawOverlay: L.place before every name, L.draw
+    // after them; its prints join the layer of prints, layerPut), the hit test (L.hit), the pointers (lrMove and the lines beside it), and
+    // the question the houses and the trees ask (rdNearL above). A throw anywhere in it leaves the roads out, says so once, and the map
+    // carries on (lrFail); roadsDrawn (below, the app's wording) is then false ----
+    let lrBad = false, lrOther = null; const LR_EDGE = 0.15;
+    function lrFail(e) { if (!lrBad) console.warn('3D map, the log\'s roads left out: ' + (e && e.stack || e)); lrBad = true; const L = LRo; LRo = null; lrSprites = LR0; if (lrPtr && lrPtr.on) { try { o.onPinDrag(lrPtr.pid, 'cancel', null, null); } catch (err) {} } lrPtr = null; try { if (L) L.dispose(); } catch (err) {} try { if (o.onRoadsDrawn) o.onRoadsDrawn(false); } catch (err) {} needs = true; kick(); }   // (a drag on: the app told it is let go; the app told the roads are not drawn, for a road's page already on screen)
+    function lrTry(f, d) { if (!LRo) return d; try { return f(LRo); } catch (e) { lrFail(e); return d; } }
+    // the ground a road lies on at a point: a place's own, the land the coast built up to it, the quiet land between the places, the real land
+    // beyond every block; over the water, a raised deck's top where the highways have one there (a road across a bridge rides it), else the water
+    function lrGround(x, z, q) {
+      let i = hoodAt(x, z);
+      if (i < 0 || nearPolys(PPD[i], x, z, LR_EDGE)) { // at a boundary: the tallest ground of the places that meet there (as surfaceAt, and as far out as toScreen asks it), so a road along a boundary street lies on one block, not now on one and now on the other
+        let h = -Infinity, bi = -1; for (let j = 0; j < HOODS.length; j++) { const bb = BB[j]; if (x < bb[0] - LR_EDGE || x > bb[2] + LR_EDGE || z < bb[1] - LR_EDGE || z > bb[3] + LR_EDGE) continue; if (j === i || inPolys(PPD[j], x, z) || nearPolys(PPD[j], x, z, LR_EDGE)) { const v = hAt(j, x, z); if (v > h) { h = v; bi = j; } } }
+        if (bi >= 0) { q.i = bi; q.h = h; return q; }
+      }
+      if (i < 0) { const u = csUp(x, z); if (u >= 0) i = u; } q.i = i; if (i >= 0) { q.h = hAt(i, x, z); return q; }
+      if (!lrOther) lrOther = (G.other || []).map(p => { const r = p[0].map(proj), b = [Infinity, Infinity, -Infinity, -Infinity]; for (const t of r) { if (t[0] < b[0]) b[0] = t[0]; if (t[1] < b[1]) b[1] = t[1]; if (t[0] > b[2]) b[2] = t[0]; if (t[1] > b[3]) b[3] = t[1]; } return { r, b }; });
+      if (lrOther.some(l => x >= l.b[0] && x <= l.b[2] && z >= l.b[1] && z <= l.b[3] && Geom.pip(l.r, x, z))) { q.h = land.LAND_TOP; return q; }
+      if (csDry(x, z)) { q.h = csY(x, z); return q; }
+      const d = rdOver(x, z, 0.02); q.h = d < Infinity ? d + 0.03 * M3D.hx() : 0; return q;   // (over gives a deck's underside: its top is a deck's thickness higher, js/map3d/roads.js DT)
+    }
+    // is a point (x, z on the map, y high) behind real ground, seen from camera c? The line from the eye to a point `up` above it, walked over the ground of
+    // each place it passes over, below that place's highest point (as behind() above, asked at once), and only inside the place's outline (as pick():
+    // a place's lattice covers its whole box, and beyond its outline holds ground that is not drawn), so a block's wall counts and a neighbour's box does not
+    function lrHidden(c, x, y, z, up) {
+      if (!RL) return false; const ex = x - c.px, ey = y * c.vex + up - c.py, ez = z - c.pz, bx0 = Math.min(c.px, x), bx1 = Math.max(c.px, x), bz0 = Math.min(c.pz, z), bz1 = Math.max(c.pz, z);
+      for (let j = 0; j < HOODS.length; j++) {
+        const b = BB[j]; if (b[2] < bx0 || b[0] > bx1 || b[3] < bz0 || b[1] > bz1 || !RL.has(j)) continue;
+        let ta = 0, tb = 1 - 1e-4; const top = HT[j] * c.vex; if (ey < 0) ta = Math.max(ta, (top - c.py) / ey); else if (c.py > top) continue;
+        for (const [o2, d, lo, hi] of [[c.px, ex, b[0], b[2]], [c.pz, ez, b[1], b[3]]]) { if (Math.abs(d) < 1e-9) { if (o2 < lo || o2 > hi) ta = 2; continue; } const u = (lo - o2) / d, w = (hi - o2) / d; ta = Math.max(ta, Math.min(u, w)); tb = Math.min(tb, Math.max(u, w)); }
+        if (!(ta < tb)) continue;
+        const us = []; let ins = inPolys(PPD[j], c.px + ex * ta, c.pz + ez * ta);
+        for (const poly of PPD[j]) for (const ring of poly) for (let p = 0, q = ring.length - 1; p < ring.length; q = p++) { const px = ring[q][0], pz = ring[q][1], fx = ring[p][0] - px, fz = ring[p][1] - pz, den = ex * fz - ez * fx; if (Math.abs(den) < 1e-12) continue; const u = ((px - c.px) * fz - (pz - c.pz) * fx) / den, w = ((px - c.px) * ez - (pz - c.pz) * ex) / den; if (u > ta && u < tb && w >= 0 && w < 1) us.push(u); }
+        us.sort((p, q) => p - q); us.push(tb); let u0 = ta;
+        for (const u of us) { if (ins && u > u0 && RL.ray(j, c.px, c.py, c.pz, ex, ey, ez, u0, u, 0, c.vex) >= 0) return true; ins = !ins; u0 = u; }
+      }
+      return false;
+    }
+    // the made-up houses and the trees on the squares a road now runs through (or no longer does): made again, as the coast does it (csAgain); the real buildings are left
+    function lrAgain(T) {
+      try {
+        if (fab.gen) { for (const [k, ch] of [...fab.chunks]) if (T.touches(ch.ix * CS, ch.iz * CS, (ch.ix + 1) * CS, (ch.iz + 1) * CS)) { (fab.keep || (fab.keep = new Map())).set(k, ch.g); fabDrop(k, ch); } fab.key = ''; }
+        if (pk && pk.P && pk.P.CS) { const S = pk.P.CS; for (const k of [...pk.chunks.keys()]) { const ix = Math.round(k / 65536), iz = k - ix * 65536; if (T.touches(ix * S, iz * S, (ix + 1) * S, (iz + 1) * S)) { pk.chunks.delete(k); (pk.keep || (pk.keep = new Set())).add(k); } } pk.key = ''; }
+      } catch (e) { console.warn('3D map: ' + (e && e.stack || e)); }
+      shadowDirty = true; needs = true; kick();
+    }
+    try { if (M3D.logRoads && M3D.logRoads.make) LRo = M3D.logRoads.make({ THREE, parent: landG, o, placeU: fabU, ground: lrGround, h: hAt, drape: (i, segs) => RL && RL.has(i) ? RL.drape(i, segs) : null, lift: i => i >= 0 ? liftV[i] : 0, liftSum: () => { let v = 0; for (let i = 0; i < liftV.length; i++) v += liftV[i]; return v; }, hidden: lrHidden,
+      colors: () => ({ road: P.road, name: dark ? P.road : mixHex(P.road, '#000000', .2), paper: P.paper, ink: P.ink, accent: P.accent, halo: P.labelHalo, dark }), quiz: () => !!quiz, still: () => ready && !moving && !ptrs.size && !fly, quality: () => Q.level, kick: () => { needs = true; kick(); }, again: lrAgain, fail: lrFail,
+      measure, printTex, makePrint, prSide, prR, tiltOf, PR_EDGE, PR_HOT, old: PR_OLD, RM }); } catch (e) { lrFail(e); }
+    // A press on one of the open road's prints holds the map still; past 4 px (a mouse) or 8 px (a finger) it drags the pin, if the app says so
+    // (o.onPinDrag(pid, 'start') not false): 'move' on every move, then 'end' on release, or 'cancel' on a pointer cancel, Escape or a second finger.
+    // x, y: the map point under the pointer less where on the print it was picked up (the pin's own point moves with the finger). A press that never
+    // passes the threshold is a tap. After any end that finger is spent: no pan, no tap (js/map.js, the same)
+    function lrEnd(phase, cx, cy) {
+      const pd = lrPtr; if (!pd || !pd.on) { lrPtr = null; return; } lrPtr = { id: pd.id, spent: true };
+      let x = null, y = null; if (cx != null) { const r = stage.getBoundingClientRect(), p = pick(camNow(), cx - r.left - pd.gx, cy - r.top - pd.gy); x = p.x; y = p.y; }
+      try { o.onPinDrag(pd.pid, phase, x, y); } catch (err) { console.error(err); }
+      lrTry(L => L.drag(null)); stage.classList.remove('dragging'); needs = true; kick();
+    }
+    function lrDown(e, sx, sy, orbit) {
+      if (ptrs.size === 1 && !quiz && !orbit && o.onPinDrag && LRo) { const pe = lrTry(L => L.pinAt(sx, sy), null); lrPtr = pe ? { pid: pe.pid, id: e.pointerId, x0: e.clientX, y0: e.clientY, gx: sx - pe.sx, gy: sy - pe.sy, on: false, touch: e.pointerType !== 'mouse' } : null; }
+      else if (lrPtr) { if (lrPtr.on) lrEnd('cancel'); lrPtr = null; }   // a second finger: the two-finger gesture, never a drag
+    }
+    function lrMove(e, r) { // true: the move was the pin's (or a spent finger's), the map holds still
+      const pd = lrPtr, sx = e.clientX - r.left, sy = e.clientY - r.top; if (pd.spent) return true;
+      if (!pd.on) {
+        if (Math.hypot(e.clientX - pd.x0, e.clientY - pd.y0) <= (pd.touch ? 8 : 4)) return true;   // not a drag yet
+        const p = pick(camNow(), sx - pd.gx, sy - pd.gy); let ok = false; try { ok = o.onPinDrag(pd.pid, 'start', p.x, p.y) !== false; } catch (err) { console.error(err); }
+        if (!ok) { lrPtr = null; if (drag) drag.grab = null; return false; }   // refused (the log cannot be written): the finger pans as anywhere else, from where it is
+        pd.on = true; if (drag) drag.moved = 99; stage.classList.add('dragging'); lrTry(L => L.drag(pd.pid)); if (o.onHover) o.onHover(null);
+      }
+      const p = pick(camNow(), sx - pd.gx, sy - pd.gy); try { o.onPinDrag(pd.pid, 'move', p.x, p.y); } catch (err) { console.error(err); } needs = true; kick(); return true;
+    }
+    window.addEventListener('keydown', e => { if (e.key === 'Escape' && lrPtr && lrPtr.on) { e.stopPropagation(); e.preventDefault(); lrEnd('cancel'); } }, { capture: true, signal: sig }); // before the app's Escape (which would close the road)
 
     // ---- the governor: when frames run long while the map moves, something is given up, in this order: what moves (1), the
     // shadows of the fabric and of the real buildings (2), every shadow (3), half the fabric and the lower half of the real
@@ -1974,6 +2057,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // ---- hit testing: the same hits, in the same order, as the flat map ----
     function hitTest(sx, sy, touch) {
       const spots = drawnSpots;
+      { const h = lrTry(L => L.hit(0, sx, sy), null); if (h) return h; }   // the open road's prints, above everything (js/map.js)
       { // a print, anywhere on it, before any dot: the topmost drawn, the hovered or open one first (js/map.js)
         const open = o.selectedSpot ? o.selectedSpot() : null; let top = null, topHot = false;
         for (const sp of spots) { const p = sp._p; if (!p || !sp._s || p.a < .3) continue; const hot = p.won && (sp.id === hoverSpot || sp.id === open), h = p.h * (hot ? PR_HOT : 1) + 1, dx = sx - p.x, dy = sy - p.y, c = Math.cos(p.tilt), s = Math.sin(p.tilt); if (Math.abs(dx * c + dy * s) <= h && Math.abs(dy * c - dx * s) <= h && (hot || !topHot)) { top = sp; topHot = hot; } } // drawn in list order, the hovered or open one last: the last match is on top
@@ -1981,6 +2065,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       }
       if (touch) { let best = null, bd = 20; for (let q = spots.length - 1; q >= 0; q--) { const sp = spots[q]; if (!sp._s || sp.status === 'pending') continue; const d = Math.hypot(sp._s[0] - sx, sp._s[1] - sy); if (d < bd) { best = sp; bd = d; } } if (best) return { type: 'spot', id: best.id, hood: best.hood }; }
       else for (let q = spots.length - 1; q >= 0; q--) { const sp = spots[q]; if (sp._s && Math.hypot(sp._s[0] - sx, sp._s[1] - sy) < 11 && sp.status !== 'pending') return { type: 'spot', id: sp.id, hood: sp.hood }; }
+      { const h = lrTry(L => L.hit(1, sx, sy, touch, camNow(), kNow(), W, H), null); if (h) return h; }   // a road drawn here and in sight, from k 6 (further out a tap belongs to the places)
       for (let j = LANDS.length - 1; j >= 0; j--) { const b = lmBox[j]; if (b && sx >= b[0] - 3 && sx <= b[2] + 3 && sy >= b[1] - 3 && sy <= b[3] + 3) return { type: 'landmark', landmark: LANDS[j], hood: LANDS[j].hood }; }
       const c = camNow(), p = pick(c, sx, sy), fogFar = c.d * lerp(LK.fog[1], 3.4, smooth(c.ph, 1.05, 1.45)); // as updateScene sets the haze
       if (p.i >= 0 && Math.hypot(p.x - c.px, p.y - c.pz) <= fogFar) { const px = hoodPx(p.i), sub = (px > 300 || p.i === sel) ? base.subIndexAt(p.i, p.x, p.y) : -1; return { type: 'hood', i: p.i, hood: HOODS[p.i].name, sub, x: p.x, y: p.y }; }
@@ -2014,6 +2099,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (ptrs.size === 1) { const [q] = [...ptrs.values()], r = stage.getBoundingClientRect(); drag = { x: q.x, y: q.y, t: now(), moved: 0, pinched: false, orbit: false, grab: grabAt(cur, q.x - r.left, q.y - r.top) }; }
       else if (ptrs.size === 2) { g2 = Object.assign({ mode: null, turn: false }, two()); g2.s0 = g2.s; g2.a0 = g2.a; g2.cx0 = g2.cx; g2.cy0 = g2.cy; }
       else if (!ptrs.size) { stage.classList.remove('dragging'); if (mode === 'drag') mode = 'still'; needs = true; poke(); kick(); o.onGestureEnd && o.onGestureEnd(); }
+      if (lrPtr && !ptrs.has(lrPtr.id)) { if (lrPtr.on) lrEnd('cancel'); lrPtr = null; }   // a pin's finger among them: its drag let go, not saved
     }
     stage.addEventListener('pointerdown', e => {
       if (e.target !== glc && e.target !== stage) return;
@@ -2024,6 +2110,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       fly = null; if (mode === 'fly' || mode === 'smooth') Object.assign(goal, cur); mode = 'drag'; vel = { x: 0, z: 0 };
       if (ptrs.size === 1) drag = { x: e.clientX, y: e.clientY, t: now(), moved: orbit ? 99 : 0, pinched: false, orbit, grab: orbit ? null : grabAt(cur, e.clientX - r.left, e.clientY - r.top) };
       else if (ptrs.size === 2) { g2 = Object.assign({ mode: null, turn: false }, two()); g2.s0 = g2.s; g2.a0 = g2.a; g2.cx0 = g2.cx; g2.cy0 = g2.cy; if (drag) drag.pinched = true; }
+      lrDown(e, e.clientX - r.left, e.clientY - r.top, orbit);            // a press on one of the open road's prints (lrMove)
       if (quiz) { const h = ptrs.size === 1 && e.pointerType === 'touch' ? hitTest(e.clientX - r.left, e.clientY - r.top, false) : null; press = h && h.type === 'hood' && quiz.pick(h.i) ? h.i : -1; } // quiz: a finger down shows the place it would pick; the answer is taken on release
       poke(); kick(); o.onGestureStart && o.onGestureStart();
     }, { signal: sig });
@@ -2031,6 +2118,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       const r = stage.getBoundingClientRect();
       if (ptrs.has(e.pointerId)) {
         const p = ptrs.get(e.pointerId), px = p.x, py = p.y; p.x = e.clientX; p.y = e.clientY; ptrMv = true; poke();
+        if (lrPtr && lrPtr.id === e.pointerId && ptrs.size === 1 && lrMove(e, r)) return;   // a pin held or dragged: the map holds still
         if (ptrs.size >= 2 && g2) { press = -1; g2.dirty = true; kick(); // read once per frame (twoFingers), when both fingers have reported
         } else if (drag && ptrs.size === 1) {
           const dx = e.clientX - drag.x, dy = e.clientY - drag.y, t = now(), dt = Math.max(1, t - drag.t);
@@ -2048,11 +2136,12 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         return;
       }
       if (e.pointerType !== 'touch') poke();
-      if (e.pointerType !== 'touch' && o.onHover) { const h = hitTest(e.clientX - r.left, e.clientY - r.top); o.onHover(h, e.clientX - r.left, e.clientY - r.top); }
+      if (e.pointerType !== 'touch' && o.onHover) { const h = hitTest(e.clientX - r.left, e.clientY - r.top); lrTry(L => L.hover(h.type === 'roadpin' ? h.pid : null)); o.onHover(h, e.clientX - r.left, e.clientY - r.top); }
     }, { signal: sig });
     const release = e => {
       if (!ptrs.has(e.pointerId)) return;
       ptrs.delete(e.pointerId); poke();
+      if (lrPtr && lrPtr.id === e.pointerId) { if (lrPtr.on) lrEnd(e.type === 'pointerup' ? 'end' : 'cancel', e.clientX, e.clientY); lrPtr = null; }   // a dragged pin set down (saved) or let go (not)
       const r = stage.getBoundingClientRect();
       if (ptrs.size === 1 && g2) { g2 = null; const [p] = [...ptrs.values()]; drag = { x: p.x, y: p.y, t: now(), moved: 99, pinched: true, orbit: false, grab: null }; mode = 'still'; kick(); return; }
       if (ptrs.size === 0) {
@@ -2077,7 +2166,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     window.addEventListener('touchstart', e => { const n = kept(); if (n > e.touches.length) dropTouches(n - e.touches.length); }, { signal: sig, passive: true, capture: true });
     for (const k of ['touchend', 'touchcancel']) window.addEventListener(k, e => { if (!e.touches.length) setTimeout(() => { if (kept()) dropTouches(); }, 0); }, { signal: sig, passive: true, capture: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) dropTouches(); }, { signal: sig }); window.addEventListener('blur', () => dropTouches(), { signal: sig });
-    stage.addEventListener('pointerleave', () => { if (!ptrs.size && o.onHover) o.onHover(null); }, { signal: sig });
+    stage.addEventListener('pointerleave', () => { if (!ptrs.size && o.onHover) o.onHover(null); if (!ptrs.size) lrTry(L => L.hover(null)); }, { signal: sig });
     stage.addEventListener('contextmenu', e => e.preventDefault(), { signal: sig });
     stage.addEventListener('wheel', e => {
       e.preventDefault(); poke(); const r = stage.getBoundingClientRect();
@@ -2111,7 +2200,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
 
     let gpu = null; const gpuName = () => { if (gpu == null) try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(x && gl.getParameter(x.UNMASKED_RENDERER_WEBGL) || gl.getParameter(gl.RENDERER) || ''); } catch (e) { gpu = ''; } return gpu; }; // for stats(): the GPU's name, where the browser gives it
     return {
-      is3d: true,
+      is3d: true, get roadsDrawn() { return !!LRo; }, get logRoads() { return LRo; },   // roadsDrawn: the log's roads are drawn here (false: js/map3d/logroads.js is missing or failed, and the app says so on a road's page); logRoads: for tests and the console
       get cam() { return cam; }, get k() { return kNow(); }, get W() { return W; }, get H() { return H; },
       get userMoved() { return userMoved; }, set userMoved(v) { userMoved = v; },
       resize, redraw: () => { needs = true; kick(); }, invalidate: () => { paintAll = true; needs = true; kick(); },

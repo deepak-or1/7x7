@@ -8,6 +8,9 @@
 // Add saves the spot through app.js's commitSpot and its photos through js/photos.js add(), so the size limits, the per-spot cap and
 // the upload are the app's own. The batch lives in memory until the page is reloaded; nothing about the picked photos is stored.
 // Everything shown is escaped: names come from the log, the guide or the lookup; file names and EXIF text are never shown.
+// Videos (js/video.js) come along like photos: where and when from the file's own boxes (Video.meta: a few small reads, never the
+// media), a still frame for the thumbnail made one at a time and only for rows near the view, and onto the spot through the same
+// add(), which uploads the file when video storage is on for this log and otherwise adds the still as a picture.
 // app.js calls row() (the form), view(v) (render), away() (setHead), bar(id) and stars(id) (a spot's page) and placed(xy) (a map tap).
 // init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone,
 // commitSpot, removeSpot, stopPlacing, locate, onMap, ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn, photoOpts })
@@ -18,15 +21,26 @@ window.FromPhotos = (() => {
   const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
   const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
   const HELP = 'On iPhone, tap Options at the top of the photo picker and turn on Location, then pick the photos again.';
+  const TRI = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1l7 4-7 4z"/></svg>'; // a video's play mark (js/photos.js's)
   let A = null, B = null, input = null, pinFor = null, io = null, seq = 0, hold = 0, held = null; // hold: uploads holding off the capture-date hook (held)
   const lanes = new Map(); // owner -> the upload running for it: one upload per spot at a time, so two never pass its cap together
   // B, the batch: { n files, k read, reading, ps: photos with a position on the map, noLoc, offMap, bad, cards, q: lookups waiting,
   // stop: lookups given up, looked: any lookup asked, fold: the in-log list open, scroll, at: the spot opened from the list, t0, t1 }
   // a photo: { f: File, i, lat, lon, t: capture time (ms, local), day 'YYYY-MM-DD' or '', o: EXIF orientation, th: [offset, length] of the
-  // JPEG's own small thumbnail, or null }. A card (an outing): { id, ph, lat, lon (the middle), day, hood, state: 'looking' | 'new' |
+  // JPEG's own small thumbnail, or null; a video also v: true, dur: its length in seconds (0 until known); its t is Video.meta's
+  // capture time, read as this device's clock time like a photo's, so the two sort together }. B also: nv videos picked, vNoLoc of them with no location.
+  // A card (an outing): { id, ph, lat, lon (the middle), day, hood, state: 'looking' | 'new' |
   // 'log' | 'adding' | 'done' | 'skip', name, kind, src, plat, plon (the place's own position), where, spot (a spot in the log),
-  // found (the lookup's places), open (Not this place), typed, sid (the spot Add made), into, np (photos attached), snap }
+  // found (the lookup's places), open (Not this place), typed, sid (the spot Add made), into, np (photos attached), nv (of them videos),
+  // big / unread / vdown (videos left off: over 50 MB, not readable here, the video storage did not answer), vfail (videos whose upload
+  // failed), up / prog (attaching; a video's upload 0..1), snap }
   const plural = (n, one, many) => n.toLocaleString('en-US') + ' ' + (n === 1 ? one : many || one + 's');
+  const words = (np, nv, sep) => [np || !nv ? plural(np, 'photo') : '', nv ? plural(nv, 'video') : ''].filter(Boolean).join(sep); // '4 photos · 1 video', '2 videos'
+  const kinds = (ps, sep) => { const nv = ps.filter(p => p.v).length; return words(ps.length - nv, nv, sep); };
+  const clock = d => { const t = Math.round(d), m = Math.floor(t / 60), h = Math.floor(m / 60); return (h ? h + ':' + pad(m % 60) : m) + ':' + pad(t % 60); }; // 0:14 (js/photos.js's)
+  const isV = f => !!(window.Video && Video.is(f));
+  const tooBig = p => !!p.v && p.f.size > Video.MAX; // js/photos.js refuses these: left off before Add, and the card says so
+  const vOff = () => { const s = window.Video ? Video.state() : 'off'; return s === 'no' || s === 'off' ? 'pic' : s === 'down' ? 'down' : ''; }; // how videos will go on: as pictures (not set up), left off (no answer), or as videos ('on', or 'unknown': still asking)
   const own = (o, k) => o && typeof k === 'string' && Object.hasOwn(o, k) ? o[k] : null;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const pad = n => String(n).padStart(2, '0');
@@ -123,11 +137,12 @@ window.FromPhotos = (() => {
   const th = new Map(), thQ = []; let thBusy = false;
   const ROT = { 3: 180, 6: 90, 8: 270 };
   function release(i) { const e = th.get(i); if (!e) return; th.delete(i); if (e.u) URL.revokeObjectURL(e.u); }
-  function releaseAll() { for (const i of [...th.keys()]) release(i); thQ.length = 0; }
+  function releaseAll() { for (const i of [...th.keys()]) release(i); thQ.length = 0; vQ.length = 0; }
   function showTh(img, e) { if (!e || !e.u) { img.removeAttribute('src'); return; } if (img.getAttribute('src') !== e.u) img.src = e.u; img.style.transform = e.r ? `rotate(${e.r}deg) scale(1.02)` : ''; }
   function wantTh(img) {
     const i = +img.dataset.fpth, p = B && B.all[i]; if (!p) return;
     const e = th.get(i); if (e) { th.delete(i); th.set(i, e); showTh(img, e); return; } // most recent last
+    if (p.v) { if (p.nth || !window.Video) return; if (!vQ.includes(i)) vQ.push(i); pumpV(); return; } // a video: its still frame, one at a time
     if (p.th) { const u = URL.createObjectURL(p.f.slice(p.th[0], p.th[0] + p.th[1], 'image/jpeg')), x = { u, r: ROT[p.o] || 0 }; th.set(i, x); trim(); img.onerror = () => { img.onerror = null; release(i); p.th = null; wantTh(img); }; showTh(img, x); return; } // a broken embedded thumbnail: decode instead
     if (p.nth) return; // could not be decoded here (a HEIC outside Safari): the plain square stays
     if (!thQ.includes(i)) thQ.push(i); pumpTh();
@@ -151,38 +166,62 @@ window.FromPhotos = (() => {
     }
     thBusy = false;
   }
+  // A video's thumbnail is its still frame (Video.still loads the whole video element): ONE at a time, only for a row still near the view
+  // when its turn comes, and dropped if the row left while it was made. One the browser cannot read (an iPhone HEVC .mov without that
+  // decoder) stays the plain square with its play mark. vQ: video indexes waiting
+  const vQ = []; let vBusy = false;
+  const nearOf = i => { const r = A.panel.getBoundingClientRect(); return [...document.querySelectorAll(`img[data-fpth="${i}"]`)].some(img => { const b = img.getBoundingClientRect(); return b.width > 0 && b.bottom >= r.top - 400 && b.top <= r.bottom + 400; }); }; // as observe()'s margin
+  async function pumpV() {
+    if (vBusy) return; vBusy = true;
+    while (vQ.length) {
+      const i = vQ.shift(), p = B && B.all[i]; if (!p || th.has(i) || p.nth || !nearOf(i)) continue;
+      let c = null;
+      try {
+        const s = await Video.still(p.f); if (!p.dur && s.dur > 0) { p.dur = s.dur; document.querySelectorAll(`[data-fplen="${i}"]`).forEach(el => { el.textContent = clock(p.dur); }); }
+        const m = Math.min(s.w, s.h); c = document.createElement('canvas'); c.width = c.height = TH; c.getContext('2d').drawImage(s.canvas, (s.w - m) / 2, (s.h - m) / 2, m, m, 0, 0, TH, TH); s.canvas.width = s.canvas.height = 0;
+        const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8));
+        if (blob && B && B.all[i] === p && !th.has(i) && nearOf(i)) { const x = { u: URL.createObjectURL(blob), r: 0 }; th.set(i, x); trim(); document.querySelectorAll(`img[data-fpth="${i}"]`).forEach(img => showTh(img, x)); }
+      } catch (e) { p.nth = true; }
+      finally { if (c) c.width = c.height = 0; }
+      await sleep(0);
+    }
+    vBusy = false;
+  }
   function observe(root) {
     if (io) io.disconnect(); io = null;
     const els = root.querySelectorAll('[data-fpths]'); if (!els.length) return;
     if (!window.IntersectionObserver) { els.forEach(el => { ask(el); el.querySelectorAll('img[data-fpth]').forEach(wantTh); }); return; }
-    io = new IntersectionObserver(es => { for (const e of es) { if (e.isIntersecting) ask(e.target); e.target.querySelectorAll('img[data-fpth]').forEach(img => { if (e.isIntersecting) wantTh(img); else { img.removeAttribute('src'); if (!document.querySelector(`img[data-fpth="${img.dataset.fpth}"][src]`)) release(+img.dataset.fpth); } }); } }, { root: A.panel, rootMargin: '400px 0px' }); // off screen: let go, unless another row shows the same photo
+    io = new IntersectionObserver(es => { for (const e of es) { if (e.isIntersecting) ask(e.target); e.target.querySelectorAll('img[data-fpth]').forEach(img => { if (e.isIntersecting) wantTh(img); else { img.removeAttribute('src'); if (!document.querySelector(`img[data-fpth="${img.dataset.fpth}"][src]`)) release(+img.dataset.fpth); const k = vQ.indexOf(+img.dataset.fpth); if (k >= 0 && !nearOf(vQ[k])) vQ.splice(k, 1); } }); } }, { root: A.panel, rootMargin: '400px 0px' }); // off screen: let go, unless another row shows the same photo
     els.forEach(el => io.observe(el));
   }
   // a card near the view that waits for its name: its lookup is queued now (an outing never scrolled to is never looked up)
   function ask(el) { const li = el.closest('li.fp-og[data-c]'), c = li && B && card(li.dataset.c); if (!c || c.state !== 'looking' || c.asked) return; c.asked = true; B.q.push(c); pump(B); }
   // up to k squares, the last one "+N" when there are more; src is filled by observe()
-  const thumbs = (ps, k, cls) => { const n = Math.min(ps.length, k), more = ps.length - n; let h = ''; for (let j = 0; j < n; j++) h += `<span class="fp-th"><img data-fpth="${ps[j].i}" alt="">${j === n - 1 && more > 0 ? `<b>+${more}</b>` : ''}</span>`; return `<span class="fp-ths${cls ? ' ' + cls : ''}" data-fpths aria-hidden="true">${h}</span>`; };
+  // (a video's square carries the play mark and its length, filled in once known)
+  const thumbs = (ps, k, cls) => { const n = Math.min(ps.length, k), more = ps.length - n; let h = ''; for (let j = 0; j < n; j++) { const p = ps[j]; h += `<span class="fp-th"><img data-fpth="${p.i}" alt="">${p.v ? `<span class="vd-b">${TRI}<span data-fplen="${p.i}">${p.dur ? clock(p.dur) : ''}</span></span>` : ''}${j === n - 1 && more > 0 ? `<b>+${more}</b>` : ''}</span>`; } return `<span class="fp-ths${cls ? ' ' + cls : ''}" data-fpths aria-hidden="true">${h}</span>`; };
 
   // ---------- reading, grouping, matching ----------
   function pick() {
     if (!A.state.canWrite) return;
-    if (!input) { input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true }); input.setAttribute('data-fp-file', ''); input.addEventListener('change', () => { const fs = [...input.files]; input.value = ''; if (fs.length) read(fs); }); document.body.appendChild(input); } // one input for the page, outside the panel (iOS loses the picked files of an input that left the page)
+    if (!input) { input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*,video/*', multiple: true, hidden: true }); input.setAttribute('data-fp-file', ''); input.addEventListener('change', () => { const fs = [...input.files]; input.value = ''; if (fs.length) read(fs); }); document.body.appendChild(input); } // one input for the page, outside the panel (iOS loses the picked files of an input that left the page)
     input.click();
   }
   async function read(files) {
     files = [...(files || [])]; if (!files.length) return;
-    releaseAll(); const mine = B = { n: files.length, k: 0, reading: true, all: [], ps: [], noLoc: 0, offMap: 0, bad: 0, cards: [], q: [], stop: false, looked: false, fold: false, scroll: 0, at: null, t0: performance.now() };
+    releaseAll(); const mine = B = { n: files.length, nv: files.filter(isV).length, vNoLoc: 0, k: 0, reading: true, all: [], ps: [], noLoc: 0, offMap: 0, bad: 0, cards: [], q: [], stop: false, looked: false, fold: false, scroll: 0, at: null, t0: performance.now() };
     open(); let next = 0, painted = 0;
+    if (mine.nv && canPhoto()) Video.check().then(() => { if (B === mine && !mine.reading) update(); }); // asked once, when a batch with videos opens: the cards say how they will go on
     const tick = () => { if (painted) return; painted = requestAnimationFrame(() => { painted = 0; if (B !== mine) return; const r = A.panel.querySelector('.fp-read'); if (!r) return; const bar = r.querySelector('.bar'); bar.firstElementChild.style.width = (mine.k / mine.n * 100).toFixed(1) + '%'; bar.setAttribute('aria-valuenow', mine.k); bar.setAttribute('aria-valuetext', `${mine.k.toLocaleString('en-US')} of ${mine.n.toLocaleString('en-US')}`); r.querySelector('small b').textContent = mine.k.toLocaleString('en-US'); }); };
     const worker = async () => {
       while (next < files.length && B === mine) {
-        const i = next++, f = files[i]; let x = null;
-        try { x = await exifOf(f); } catch (e) { x = null; } // a file that cannot be read at all
+        const i = next++, f = files[i], vid = isV(f); let x = null;
+        if (vid) { x = Video.typeOf(f) === 'video/webm' ? { img: true } : await Video.meta(f).catch(() => null); if (x) x.img = true; } // a WebM has no place to read: no location; an MP4 or MOV whose boxes do not add up: not readable
+        else try { x = await exifOf(f); } catch (e) { x = null; } // a file that cannot be read at all
         if (B !== mine) return;
         if (!x || !x.img) mine.bad++;
-        else if (x.lat == null) mine.noLoc++;
+        else if (x.lat == null) { mine.noLoc++; if (vid) mine.vNoLoc++; }
         else if (!A.onMap(x.lon, x.lat)) mine.offMap++;
-        else { const p = { f, i: mine.all.length, lat: x.lat, lon: x.lon, t: x.t || 0, day: okDay(x.day) ? x.day : '', o: x.o || 1, th: x.th || null }; mine.all.push(p); mine.ps.push(p); }
+        else { const p = { f, i: mine.all.length, lat: x.lat, lon: x.lon, t: x.t || 0, day: okDay(x.day) ? x.day : '', o: x.o || 1, th: x.th || null }; if (vid) { p.v = true; p.dur = x.dur > 0 ? x.dur : 0; } mine.all.push(p); mine.ps.push(p); }
         mine.k++; tick();
       }
     };
@@ -252,18 +291,18 @@ window.FromPhotos = (() => {
   function back() { if (A.state.draft) A.go(A.state.loc, { view: 'log', fly: false, replace: true }); else A.go(A.state.loc, { replace: true, fly: false }); } // to the form it was opened from
   function head() {
     const n = left().length, cards = B && !B.reading ? B.cards.filter(c => c.state !== 'skip') : [];
-    const title = !B ? 'From your photos' : B.reading ? `Reading ${plural(B.n, 'photo')}…` : n ? `${plural(n, 'place')} to log` : cards.some(c => c.state === 'done') ? 'All logged' : B.cards.length ? 'Nothing new to log' : 'No places found';
+    const title = !B ? 'From your photos' : B.reading ? `Reading ${words(B.n - B.nv, B.nv, ' and ')}…` : n ? `${plural(n, 'place')} to log` : cards.some(c => c.state === 'done') ? 'All logged' : B.cards.length ? 'Nothing new to log' : 'No places found';
     A.setHead({ eyebrow: 'Add from photos', title: A.esc(title), onBack: back });
   }
   function cardHtml(c) {
     if (c.state === 'done') return doneHtml(c);
     const looking = c.state === 'looking', busy = c.state === 'adding', w = A.state.canWrite ? '' : ' disabled';
     const where = c.hood || 'this part of the map', title = !c.name ? `Somewhere in <b>${A.esc(where)}</b>` : c.src === 'typed' || c.src === 'pin' ? `<b>${A.esc(c.name)}</b>` : `Looks like <b>${A.esc(c.name)}</b>`; // a name typed here is not a guess
-    const meta = [c.name ? c.hood : '', c.day ? dayName(c.day) : 'No date', plural(c.ph.length, 'photo')].filter(Boolean).map(A.esc).join(' · ') + (c.spot ? ' · in your log' : '');
+    const meta = [c.name ? c.hood : '', c.day ? dayName(c.day) : 'No date', kinds(c.ph, ' · ')].filter(Boolean).map(A.esc).join(' · ') + (c.spot ? ' · in your log' : '');
     const alt = c.open ? altHtml(c) : '';
     const main = c.name ? `<button type="button" class="btn primary fp-add" data-fp="add" data-c="${c.id}"${w}${busy ? ' disabled aria-busy="true"' : ''}>${busy ? 'Adding…' : 'Add'}</button>` : `<button type="button" class="btn primary fp-add" data-fp="nameit" data-c="${c.id}"${w}>Name it</button>`;
     const other = c.name ? `<button type="button" class="fp-tl${c.open ? ' on' : ''}" data-fp="alt-open" data-c="${c.id}" aria-expanded="${c.open}">Not this place</button>` : '';
-    return `<li class="fp-og" data-c="${c.id}">${thumbs(c.ph, 4)}<p class="fp-gl">${title}</p><p class="fp-gm">${meta}${looking ? '<span class="fp-look"> · Looking up the name…</span>' : ''}</p>${alt}<div class="fp-ga">${main}${other}<button type="button" class="fp-tl fp-skip" data-fp="skip" data-c="${c.id}">Skip</button></div></li>`;
+    return `<li class="fp-og" data-c="${c.id}">${thumbs(c.ph, 4)}<p class="fp-gl">${title}</p><p class="fp-gm">${meta}${looking ? '<span class="fp-look"> · Looking up the name…</span>' : ''}</p>${vNotes(c)}${alt}<div class="fp-ga">${main}${other}<button type="button" class="fp-tl fp-skip" data-fp="skip" data-c="${c.id}">Skip</button></div></li>`;
   }
   function altHtml(c) {
     const alts = altsOf(c), on = a => !!c.name && A.nameKey(a.name) === A.nameKey(c.name);
@@ -271,28 +310,51 @@ window.FromPhotos = (() => {
       + `<li><button type="button" data-fp="pin" data-c="${c.id}" aria-pressed="${c.src === 'pin' && !c.name}"><span class="fp-rd"></span><span class="fp-an">Somewhere else: drop a pin</span></button></li>`
       + `<li class="fp-nm"><input type="text" data-fp-name="${c.id}" maxlength="80" placeholder="Or type its name" aria-label="Name of this place" enterkeyhint="done" autocomplete="off" value="${A.esc(c.typed || '')}"><button type="button" class="btn" data-fp="name" data-c="${c.id}">Use</button></li></ul>`;
   }
+  // an outing with videos, before Add (photos attached here only): the ones over 50 MB that will be left off, and, when this log's video
+  // storage is known not to take them, that they go on as pictures
+  function vNotes(c) {
+    if (!c.ph.some(p => p.v) || !canPhoto()) return ''; const big = c.ph.filter(tooBig).length;
+    const off = big < c.ph.filter(p => p.v).length ? vOff() : '';
+    return (big ? `<p class="fp-vn">${big === 1 ? '1 video is' : big + ' videos are'} over 50 MB and will be left off</p>` : '') + (off === 'pic' ? '<p class="fp-vn">Videos are added as pictures: video storage is not set up for this log</p>' : off === 'down' ? '<p class="fp-vn">Video storage did not answer: videos will be left off for now</p>' : '');
+  }
+  // what went onto the spot: '4 photos, 1 video', '8 of 10 photos (8 is the limit for a spot)'; bigTail: the videos left off (over 50 MB,
+  // or a kind this browser cannot read, such as an iPhone HEVC video in a browser without that decoder; the video storage did not answer),
+  // and the ones whose upload failed
+  // (lim: the limit said after a capped count)
+  const bigTail = c => (c.big ? ` · ${plural(c.big, 'video')} over 50 MB left off` : '') + (c.unread ? ` · ${plural(c.unread, 'video')} this browser cannot read left off` : '') + (c.vdown ? ` · ${plural(c.vdown, 'video')} left off: video storage did not answer` : '') + (c.vfail ? ` · ${plural(c.vfail, 'video')} could not be uploaded` : '');
+  function gotLine(c, lim) {
+    const n = c.ph.length - (c.big || 0), vs = c.ph.some(p => p.v);
+    return (c.capped ? `${c.np} of ${vs ? plural(n, 'photo and video', 'photos and videos') : plural(n, 'photo')}${lim ? ` (${window.Photos ? Photos.MAX : 8} is the limit for a spot)` : ''}` : words(c.np - (c.nv || 0), c.nv || 0, ', '));
+  }
+  const upLine = c => c.prog != null ? `Adding the video · ${Math.round(c.prog * 100)}%` : c.ph.some(p => p.v) ? 'Adding photos and videos…' : 'Adding photos…';
+  function doneLine(c) {
+    const d = A.niceDate(c.day || A.today());
+    const ph = c.up ? upLine(c) : c.np != null ? ((c.np || c.capped ? gotLine(c, true) : 'No photos attached') + bigTail(c)) : `${c.ph.some(p => p.v) ? 'Photos and videos' : 'Photos'} not attached: ${noPhotos()}`;
+    return c.into ? `Visit on ${d} added · ${ph}` : `${ph} · ${d}`;
+  }
   function doneHtml(c) {
-    const s = own(A.state.spots, c.sid), nm = s ? s.name : c.name, d = A.niceDate(c.day || A.today());
-    const ph = c.up ? 'Adding photos…' : c.np != null ? (c.capped ? `${c.np} of ${plural(c.ph.length, 'photo')} (${window.Photos ? Photos.MAX : 8} is the limit for a spot)` : c.np ? plural(c.np, 'photo') : 'No photos attached') : `Photos not attached: ${noPhotos()}`;
-    const line = c.into ? `Visit on ${d} added · ${ph}` : `${ph} · ${d}`;
-    return `<li class="fp-og fp-done" data-c="${c.id}"><button type="button" class="fp-dl" data-fp="see" data-c="${c.id}"${s ? '' : ' disabled'}><span class="fp-ck">${TICK}</span><span class="fp-dt"><b>${A.esc(nm)}</b> ${c.into ? 'was in your log' : 'added'}<small>${A.esc(line)}</small></span><span class="fp-chev">${CHEV}</span></button>${c.into || !s || c.up ? '' : `<button type="button" class="fp-tl fp-undo" data-fp="undo" data-c="${c.id}">Undo</button>`}</li>`;
+    const s = own(A.state.spots, c.sid), nm = s ? s.name : c.name, line = doneLine(c);
+    return `<li class="fp-og fp-done" data-c="${c.id}"><button type="button" class="fp-dl" data-fp="see" data-c="${c.id}"${s ? '' : ' disabled'}><span class="fp-ck">${TICK}</span><span class="fp-dt"><b>${A.esc(nm)}</b> ${c.into ? 'was in your log' : 'added'}<small data-fpl="${c.id}">${A.esc(line)}</small></span><span class="fp-chev">${CHEV}</span></button>${c.into || !s || c.up ? '' : `<button type="button" class="fp-tl fp-undo" data-fp="undo" data-c="${c.id}">Undo</button>`}</li>`;
   }
   function logHtml(c) { // an outing at a spot in the log: its day as a visit (when it is not one yet) and its photos
     const sp = own(A.state.spots, c.spot); if (!sp) return '';
     const v = visitsOf(sp), has = !c.day || v.includes(c.day), w = A.state.canWrite ? '' : ' disabled';
-    const meta = [c.day ? dayName(c.day) : 'No date', plural(c.ph.length, 'photo'), c.day && has ? (c.vdone ? 'visit added' : 'already a visit') : ''].filter(Boolean).join(' · ');
-    const acts = (has ? '' : `<button type="button" class="fp-tl" data-fp="visit" data-c="${c.id}"${w}>Add this day as a visit</button>`) + (!canPhoto() ? '' : c.np != null ? `<span class="fp-ok">${A.esc(plural(c.np, 'photo'))} added</span>` : `<button type="button" class="fp-tl" data-fp="photos" data-c="${c.id}"${w}${c.up ? ' disabled' : ''}>${c.up ? 'Adding…' : 'Add these photos'}</button>`);
-    return `<li class="fp-lg" data-c="${c.id}">${thumbs(c.ph, 3, 'sm')}<div class="fp-lt"><p class="fp-ln">${A.esc(sp.name)}</p><p class="fp-gm">${A.esc(meta)}</p>${acts ? `<div class="fp-ga sm">${acts}</div>` : ''}</div></li>`;
+    const meta = [c.day ? dayName(c.day) : 'No date', kinds(c.ph, ' · '), c.day && has ? (c.vdone ? 'visit added' : 'already a visit') : ''].filter(Boolean).join(' · ');
+    const nv = c.ph.filter(p => p.v).length, these = !nv ? 'Add these photos' : nv === c.ph.length ? 'Add these videos' : 'Add these photos and videos';
+    const acts = (has ? '' : `<button type="button" class="fp-tl" data-fp="visit" data-c="${c.id}"${w}>Add this day as a visit</button>`) + (!canPhoto() ? '' : c.np != null ? `<span class="fp-ok">${A.esc(words(c.np - (c.nv || 0), c.nv || 0, ', '))} added${A.esc(bigTail(c))}</span>` : `<button type="button" class="fp-tl" data-fp="photos" data-c="${c.id}"${w}${c.up ? ' disabled' : ''}>${c.up ? (c.prog != null ? upLine(c) : 'Adding…') : these}</button>`);
+    return `<li class="fp-lg" data-c="${c.id}">${thumbs(c.ph, 3, 'sm')}<div class="fp-lt"><p class="fp-ln">${A.esc(sp.name)}</p><p class="fp-gm">${A.esc(meta)}</p>${c.np == null ? vNotes(c) : ''}${acts ? `<div class="fp-ga sm">${acts}</div>` : ''}</div></li>`;
   }
   function listHtml() {
     const cards = B.cards.filter(c => c.state !== 'skip' && c.state !== 'log'), logs = inLog(), news = B.cards.filter(c => c.state !== 'log').length;
-    const total = B.n, sub = [logs.length ? `${new Set(logs.map(c => c.spot)).size} already in your log` : '', B.noLoc ? `${plural(B.noLoc, 'photo')} with no location` : '', B.offMap ? `${B.offMap} off the map` : '', B.bad ? `${B.bad} not readable` : ''].filter(Boolean).join(' · ');
+    const total = B.n, noLoc = B.vNoLoc ? plural(B.noLoc, 'photo and video', 'photos and videos') : plural(B.noLoc, 'photo'), sub = [logs.length ? `${new Set(logs.map(c => c.spot)).size} already in your log` : '', B.noLoc ? `${noLoc} with no location` : '', B.offMap ? `${B.offMap} off the map` : '', B.bad ? `${B.bad} not readable` : ''].filter(Boolean).join(' · ');
     const help = B.noLoc >= 3 && B.noLoc * 5 >= total; // a fifth or more without a position: likely the picker left it out
-    const note = B.q.length || B.looked || B.cards.some(c => c.state === 'looking') ? 'Your photos stay on this phone. To name a place, its position (not the photo) is looked up.' : 'Your photos stay on this phone until you add a place.';
-    if (!B.cards.length) return `<div class="fp-empty"><p class="fp-big">${B.noLoc === total ? `None of ${total === 1 ? 'this photo' : 'these ' + plural(total, 'photo')} has a location` : 'No places in these photos'}</p><p>${A.esc(sub || 'Nothing to place.')}</p>${B.noLoc ? `<p class="fp-help">${HELP}</p>` : ''}<div class="fp-foot"><button type="button" class="btn primary" data-fp="again">Choose other photos</button></div></div>`;
-    const lg = logs.length ? `<li><button type="button" class="row fp-fold" data-fp="fold" aria-expanded="${B.fold}">${thumbs(logs.slice(0, 3).map(c => c.ph[0]), 3, 'sm')}<span class="nm">${A.esc(foldName(logs))}<small>Add their ${plural(logs.reduce((s, c) => s + c.ph.length, 0), 'photo')} and visit dates</small></span><span class="rt"><span class="chev"></span></span></button></li>${B.fold ? logs.map(logHtml).join('') : ''}` : '';
-    const nl = B.noLoc ? `<li><div class="row fp-nl"><span class="fp-ths sm" aria-hidden="true"><span class="fp-th nl">${NOPIN}</span></span><span class="nm">${plural(B.noLoc, 'photo')} with no location<small>${help ? HELP : 'Screenshots and saved photos, most likely. Log those by hand.'}</small></span></div></li>` : '';
-    return `<p class="fp-tally"><b>${total.toLocaleString('en-US')}</b> ${total === 1 ? 'photo' : 'photos'}<i>·</i><b>${news}</b> new ${news === 1 ? 'place' : 'places'}</p>${sub ? `<p class="fp-sub">${A.esc(sub)}</p>` : ''}<p class="fp-note">${LOCK}<span>${note}</span></p>`
+    const note = B.nv && canPhoto() && Video.state() === 'on' ? 'Adding a video shares the original file, which may include its location. Place names are looked up by position.' : B.q.length || B.looked || B.cards.some(c => c.state === 'looking') ? 'Only the position is looked up to name a place. Files stay here until you add them.' : 'Your photos and videos stay on this device until you add them.';
+    const these = !B.nv ? plural(total, 'photo') : B.nv === total ? plural(total, 'video') : plural(total, 'photo and video', 'photos and videos'); // the empty state's words
+    if (!B.cards.length) return `<div class="fp-empty"><p class="fp-big">${B.noLoc === total ? `None of ${total === 1 ? 'this ' + (B.nv ? 'video' : 'photo') : 'these ' + these} has a location` : B.nv ? 'No places in these photos and videos' : 'No places in these photos'}</p><p>${A.esc(sub || 'Nothing to place.')}</p>${B.noLoc ? `<p class="fp-help">${HELP}</p>` : ''}<div class="fp-foot"><button type="button" class="btn primary" data-fp="again">Choose other photos</button></div></div>`;
+    const lg = logs.length ? `<li><button type="button" class="row fp-fold" data-fp="fold" aria-expanded="${B.fold}">${thumbs(logs.slice(0, 3).map(c => c.ph[0]), 3, 'sm')}<span class="nm">${A.esc(foldName(logs))}<small>Add their ${kinds(logs.flatMap(c => c.ph), ', ')} and visit dates</small></span><span class="rt"><span class="chev"></span></span></button></li>${B.fold ? logs.map(logHtml).join('') : ''}` : '';
+    const nl = B.noLoc ? `<li><div class="row fp-nl"><span class="fp-ths sm" aria-hidden="true"><span class="fp-th nl">${NOPIN}</span></span><span class="nm">${noLoc} with no location<small>${help ? HELP : 'Screenshots and saved photos, most likely. Log those by hand.'}</small></span></div></li>` : '';
+    const np = total - B.nv, tv = B.nv ? `${np ? `<b>${np.toLocaleString('en-US')}</b> ${np === 1 ? 'photo' : 'photos'}<i>·</i>` : ''}<b>${B.nv.toLocaleString('en-US')}</b> ${B.nv === 1 ? 'video' : 'videos'}` : `<b>${total.toLocaleString('en-US')}</b> ${total === 1 ? 'photo' : 'photos'}`; // '54 photos · 4 videos'
+    return `<p class="fp-tally">${tv}<i>·</i><b>${news}</b> new ${news === 1 ? 'place' : 'places'}</p>${sub ? `<p class="fp-sub">${A.esc(sub)}</p>` : ''}<p class="fp-note">${LOCK}<span>${note}</span></p>`
       + (cards.length ? `<ul class="fp-ogs">${cards.map(cardHtml).join('')}</ul>` : `<p class="empty fp-none">${logs.length ? 'Every place in these photos is in your log already.' : 'Nothing left to log here.'}</p>`)
       + (lg || nl ? `${lg ? `<h3>Already in your log <span class="n">${logs.length}</span></h3>` : '<h3>Not placed</h3>'}<ul class="rows fp-rows">${lg}${nl}</ul>` : '')
       + `<div class="fp-foot"><button type="button" class="fp-tl" data-fp="again">Choose other photos</button></div>`;
@@ -303,7 +365,7 @@ window.FromPhotos = (() => {
     head();
     const p = A.panel, top = p.querySelector('.fp') ? p.scrollTop : B ? B.scroll : 0, a = document.activeElement, key = a && p.contains(a) && a.dataset ? (a.dataset.fpName ? `[data-fp-name="${a.dataset.fpName}"]` : a.dataset.fp ? `[data-fp="${a.dataset.fp}"]${a.dataset.c ? `[data-c="${a.dataset.c}"]` : ''}${a.dataset.a ? `[data-a="${a.dataset.a}"]` : ''}` : null) : null;
     const typed = a && a.dataset && a.dataset.fpName ? [a.selectionStart, a.selectionEnd] : null;
-    p.innerHTML = `<div class="fp">${!B ? `<p class="lead">Pick photos from your camera roll: where and when each was taken suggests the places to log.</p><button type="button" class="btn primary" data-fp="again">Choose photos</button>` : B.reading ? `<div class="fp-read"><div class="progress"><div class="bar" role="progressbar" aria-label="Photos read" aria-valuemin="0" aria-valuemax="${B.n}" aria-valuenow="${B.k}" aria-valuetext="${B.k.toLocaleString('en-US')} of ${B.n.toLocaleString('en-US')}"><i style="width:${(B.k / B.n * 100).toFixed(1)}%"></i></div><small><b>${B.k.toLocaleString('en-US')}</b> of ${B.n.toLocaleString('en-US')}</small></div><p class="fp-note">${LOCK}<span>Only where and when each photo was taken is read. Nothing leaves this phone.</span></p></div>` : listHtml()}</div>`;
+    p.innerHTML = `<div class="fp">${!B ? `<p class="lead">Pick photos from your camera roll: where and when each was taken suggests the places to log.</p><button type="button" class="btn primary" data-fp="again">Choose photos</button>` : B.reading ? `<div class="fp-read"><div class="progress"><div class="bar" role="progressbar" aria-label="Photos read" aria-valuemin="0" aria-valuemax="${B.n}" aria-valuenow="${B.k}" aria-valuetext="${B.k.toLocaleString('en-US')} of ${B.n.toLocaleString('en-US')}"><i style="width:${(B.k / B.n * 100).toFixed(1)}%"></i></div><small><b>${B.k.toLocaleString('en-US')}</b> of ${B.n.toLocaleString('en-US')}</small></div><p class="fp-note">${LOCK}<span>Only where and when each ${B.nv ? 'photo or video' : 'photo'} was taken is read. Nothing leaves this phone.</span></p></div>` : listHtml()}</div>`;
     p.scrollTop = top;
     const f = (B && B.focus) || key; if (B) B.focus = null;
     if (f) { const el = p.querySelector(f); if (el && !el.disabled) { el.focus({ preventScroll: true }); if (typed && el.setSelectionRange) try { el.setSelectionRange(typed[0], typed[1]); } catch (e) {} } }
@@ -336,33 +398,44 @@ window.FromPhotos = (() => {
   const card = id => B && B.cards.find(c => c.id === id);
   // js/photos.js add(), the app's own path; a file it cannot read is skipped and the rest go on; the ids added. Its capture-date hook
   // (app.js photoTaken, which makes each of the photos' days a visit at once) is held off meanwhile: the list offers that day as a
-  // visit itself. Held by a count: with two uploads at once it comes back only when the last one ends (or throws)
-  async function attach(owner, files) {
+  // visit itself. Held by a count: with two uploads at once it comes back only when the last one ends (or throws).
+  // add() names each file it is done with (onFile), so the one it stopped on is known even after a video it skipped; onProgress: a
+  // video going up (0..1, null when it ends)
+  async function attach(owner, files, onProgress, skipped) { // skipped(file, why): one left off or failed (add()'s why: said on the card)
     const ids = []; let rest = files.slice(), miss = 0;
     if (!hold++) { const o = A.photoOpts(); held = (o && o.onTaken) || null; if (held) Photos.init({ onTaken: null }); }
     try {
       while (rest.length) {
-        const got = await Photos.add(owner, rest).catch(() => []); ids.push(...got);
-        if (got.length >= rest.length) break;
+        const done = new Set(); let failed = false, gone = false;
+        const got = await Photos.add(owner, rest, undefined, { onProgress, onFile: (f, id, why) => { done.add(f); if (id) return; if (why === 'gone') gone = true; else { if (why === 'failed') failed = true; if (skipped) skipped(f, why); } } }).catch(() => []); ids.push(...got);
+        const left = rest.filter(f => !done.has(f)); if (gone || got.length >= rest.length || !left.length) break; // gone: the spot was deleted meanwhile
         if (!got.length && ++miss >= 2) break; if (got.length) miss = 0; // two failures in a row on a first file: not the file, the network
-        rest = rest.slice(got.length + 1);
+        rest = failed ? left : left.slice(1); // past the file it stopped on (named already when it failed)
       }
     } finally { if (!--hold && held) { Photos.init({ onTaken: held }); held = null; } }
     return ids;
   }
   async function room(owner) { const have = await Photos.list(owner).then(l => l.length, () => 0); return Math.max(0, Photos.MAX - have); }
   // an outing's photos onto a spot, after any upload to that spot still running (one at a time, so two never pass its cap together).
-  // fresh: a spot this Add made, all its room free. Its spot gone by the end (deleted meanwhile): what went up comes off again.
-  // { got, n: the room there was, capped, gone }
-  function upload(sid, ps, fresh) {
-    const owner = A.ownerKey.spot(sid), run = async () => {
-      const n = fresh ? Photos.MAX : await room(owner), ids = n ? await attach(owner, ps.slice(0, n).map(q => q.f)) : [];
-      if (!Object.hasOwn(A.state.spots, sid)) { for (const id of ids) Photos.remove(owner, id).catch(() => {}); return { got: 0, n, capped: false, gone: true }; } // best effort
-      return { got: ids.length, n, capped: ps.length > n, gone: false };
+  // fresh: a spot this Add made, all its room free. Its spot gone by the end (deleted meanwhile): what went up comes off again (a video's
+  // file too: Photos.remove deletes it). Videos over 50 MB are left off first (c.big), so the room goes to the rest, in capture order.
+  // c: the card, which shows a video's upload progress. { got, nv: of them videos, n: the room there was, capped, gone }
+  function upload(sid, c, fresh) {
+    const owner = A.ownerKey.spot(sid), ps = c.ph.filter(p => !tooBig(p)), run = async () => {
+      c.big = c.ph.length - ps.length; c.unread = c.vdown = c.vfail = 0;
+      const n = fresh ? Photos.MAX : await room(owner), ids = n ? await attach(owner, ps.slice(0, n).map(q => q.f), progress(c), (f, why) => { if (why === 'down') c.vdown++; else if (why === 'failed') { if (isV(f)) c.vfail++; } else if (why) c.unread++; }) : []; // a failed video: said on the card, the rest of the outing still goes on
+      const nv = ids.length && c.ph.some(p => p.v) ? (await Photos.list(owner).catch(() => [])).filter(p => p.v && ids.includes(p.id)).length : 0; // went on as videos (not as their pictures)
+      if (!Object.hasOwn(A.state.spots, sid)) { for (const id of ids) Photos.remove(owner, id).catch(() => {}); return { got: 0, nv: 0, n, capped: false, gone: true }; } // best effort
+      return { got: ids.length, nv, n, capped: ps.length > n, gone: false };
     };
     const p = (lanes.get(owner) || Promise.resolve()).then(run), t = p.catch(() => {}); lanes.set(owner, t); t.then(() => { if (lanes.get(owner) === t) lanes.delete(owner); });
     return p;
   }
+  // a video's upload on the card, in words, without drawing the list again (the done line, or the in-log row's button)
+  const progress = c => x => {
+    c.prog = x; if (c.pr) return;
+    c.pr = requestAnimationFrame(() => { c.pr = 0; if (!shown()) return; const l = A.panel.querySelector(`[data-fpl="${c.id}"]`); if (l && c.up) l.textContent = doneLine(c); const b = A.panel.querySelector(`[data-fp="photos"][data-c="${c.id}"]`); if (b && c.up) b.textContent = c.prog != null ? upLine(c) : 'Adding…'; });
+  };
   async function add(c) { // a new spot: Been on that day, its kind guessed, no rating; then its photos
     if (!A.state.canWrite || c.state === 'adding' || !c.name) return;
     if (c.spot) return toSpot(c);
@@ -377,11 +450,11 @@ window.FromPhotos = (() => {
     Object.assign(c, { state: 'done', sid, into, np: null, capped: false, up: ph, run }); B.focus = `[data-fp="see"][data-c="${c.id}"]`; update();
     const name = (own(A.state.spots, sid) || {}).name || c.name, nice = A.niceDate(day);
     if (!ph) { c.snap = snapOf(sid); update(); if (r) say(c, `${name} added · ${nice}. Photos not attached: ${noPhotos()}`, 7000); return; } // no r: a stamp earned or a place explored by this Add, whose toast stays (the done line says the photos part)
-    const u = await upload(sid, c.ph, !into);
+    const u = await upload(sid, c, !into);
     if (c.run !== run) return; // the card moved on meanwhile: it is not this Add's to draw (its photos came off if the spot is gone)
-    Object.assign(c, { up: false, np: u.got, capped: u.capped });
+    Object.assign(c, { up: false, prog: null, np: u.got, nv: u.nv, capped: u.capped });
     c.snap = snapOf(sid); update(); if (u.gone) return;
-    say(c, `${name} ${c.into ? 'was in your log: visit added' : 'added'} · ${c.capped ? u.got + ' of ' + plural(c.ph.length, 'photo') : plural(u.got, 'photo')} · ${nice}${c.capped ? ` (${Photos.MAX} is the limit for a spot)` : ''}`, c.capped ? 7000 : 6000);
+    say(c, `${name} ${c.into ? 'was in your log: visit added' : 'added'} · ${gotLine(c, false)}${bigTail(c)} · ${nice}${c.capped ? ` (${Photos.MAX} is the limit for a spot)` : ''}`, c.capped || c.big || c.unread || c.vdown || c.vfail ? 7000 : 6000);
   }
   const snapOf = sid => { const s = own(A.state.spots, sid); return s ? snap(s) : null; };
   function say(c, line, ms) { if (c.into) { A.toast(line, ms); return; } A.toast(line, ms, { label: 'Undo', run: () => undo(c) }); }
@@ -397,10 +470,10 @@ window.FromPhotos = (() => {
     c.state = 'adding'; update();
     const added = c.day && !visitsOf(sp).includes(c.day) ? await visit(c, true) : false;
     Object.assign(c, { state: 'done', sid: c.spot, into: true, np: null, up: canPhoto() }); update();
-    if (!canPhoto()) { A.toast(`${sp.name}: ${added ? 'visit added' : 'already a visit that day'}. Photos not attached: ${noPhotos()}`, 7000); return; }
-    const u = await upload(c.spot, c.ph, false);
-    Object.assign(c, { up: false, np: u.got, capped: u.capped }); update();
-    A.toast(`${sp.name}: ${added ? 'visit added' : 'already a visit that day'} · ${plural(u.got, 'photo')}${c.capped ? ` (${Photos.MAX} is the limit for a spot)` : ''}`, 5000);
+    if (!canPhoto()) { A.toast(`${sp.name}: ${added ? 'visit added' : 'already a visit that day'}. ${c.ph.some(p => p.v) ? 'Photos and videos' : 'Photos'} not attached: ${noPhotos()}`, 7000); return; }
+    const u = await upload(c.spot, c, false);
+    Object.assign(c, { up: false, prog: null, np: u.got, nv: u.nv, capped: u.capped }); update();
+    A.toast(`${sp.name}: ${added ? 'visit added' : 'already a visit that day'} · ${words(u.got - u.nv, u.nv, ', ')}${bigTail(c)}${c.capped ? ` (${Photos.MAX} is the limit for a spot)` : ''}`, 5000);
   }
   async function visit(c, quiet) { // this outing's day as one more visit on the spot in the log
     if (!A.state.canWrite) return false; if (A.needsName()) { await A.beforeWrite(); if (!A.state.canWrite) return false; }
@@ -415,10 +488,10 @@ window.FromPhotos = (() => {
     const sp = own(A.state.spots, c.spot); if (!sp || !canPhoto() || c.up || !A.state.canWrite) return;
     if (A.needsName()) { await A.beforeWrite(); if (!A.state.canWrite) return; }
     c.up = true; update();
-    const u = await upload(c.spot, c.ph, false);
+    const u = await upload(c.spot, c, false);
     if (!u.n) { c.up = false; update(); A.toast(`${Photos.MAX} photos is the limit for a spot`, 3000); return; }
-    Object.assign(c, { up: false, np: u.got, capped: u.capped }); update();
-    A.toast(`${sp.name}: ${c.capped ? u.got + ' of ' + plural(c.ph.length, 'photo') : plural(u.got, 'photo')} added${c.capped ? ` (${Photos.MAX} is the limit for a spot)` : ''}`, 4000);
+    Object.assign(c, { up: false, prog: null, np: u.got, nv: u.nv, capped: u.capped }); update();
+    A.toast(`${sp.name}: ${gotLine(c, false)} added${bigTail(c)}${c.capped ? ` (${Photos.MAX} is the limit for a spot)` : ''}`, 4000);
   }
   // a pin for an outing: the map takes the tap (app.js placePending asks placed() first), then back to the list
   function startPin(c) {
@@ -469,14 +542,15 @@ window.FromPhotos = (() => {
   function row() {
     if (!A || !A.state.canWrite) return '';
     const n = B && !B.reading ? left().length : 0;
-    return `<button type="button" class="fp-row" data-fp="pick"><span class="fp-fan" aria-hidden="true"><i></i><i></i></span><span class="fp-rt"><b>From your photos</b><small>${n ? `${plural(n, 'place')} left from your last pick` : 'We find the places in them'}</small></span><span class="fp-chev">${CHEV}</span></button>`;
+    return `<button type="button" class="fp-row" data-fp="pick"><span class="fp-fan" aria-hidden="true"><i></i><i></i></span><span class="fp-rt"><b>From your photos and videos</b><small>${n ? `${plural(n, 'place')} left from your last pick` : 'We find the places in them'}</small></span><span class="fp-chev">${CHEV}</span></button>`;
   }
   // at the top of a spot opened from the list: how many are left and the next one, and Next back to the list where it was
   function bar(id) {
     if (!B || B.reading || B.at !== id) return '';
     const l = left(), nx = l[0];
     queueMicrotask(() => { const el = A.panel.querySelector('.fp-next'); if (el) el.querySelectorAll('img[data-fpth]').forEach(wantTh); }); // the thumbnails go in after the paint, so the panel's HTML stays the same
-    return `<div class="fp-next">${nx ? thumbs(l.slice(0, 3).map(c => c.ph[0]), 3, 'sm') : ''}<span class="fp-rt"><b>${l.length ? `${plural(l.length, 'more', 'more')} from your photos` : 'That was the last one'}</b><small>${nx ? A.esc(`Next: ${nx.name || 'Somewhere in ' + (nx.hood || 'this part of the map')}${nx.day ? ', ' + A.niceDate(nx.day) : ''}`) : 'Back to the list of your photos'}</small></span><button type="button" class="fp-tl on" data-fp="next">${nx ? 'Next' : 'List'}</button></div>`;
+    const yours = B.nv ? 'your photos and videos' : 'your photos';
+    return `<div class="fp-next">${nx ? thumbs(l.slice(0, 3).map(c => c.ph[0]), 3, 'sm') : ''}<span class="fp-rt"><b>${l.length ? `${plural(l.length, 'more', 'more')} from ${yours}` : 'That was the last one'}</b><small>${nx ? A.esc(`Next: ${nx.name || 'Somewhere in ' + (nx.hood || 'this part of the map')}${nx.day ? ', ' + A.niceDate(nx.day) : ''}`) : `Back to the list of ${yours}`}</small></span><button type="button" class="fp-tl on" data-fp="next">${nx ? 'Next' : 'List'}</button></div>`;
   }
   // under the stamp of a spot added from the list, until it is rated
   function stars(id) {

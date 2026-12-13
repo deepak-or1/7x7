@@ -642,6 +642,40 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
   .lb-strip { grid-column: 2; } .lb-tools { grid-column: 3; justify-content: flex-end; gap: 8px; }
   .lb-th { width: 48px; height: 48px; }
 }
+/* ---------- videos (js/video.js, js/photos.js): a video is a photo with a mark. In the hero, its length at the top left and a round play
+   mark in the middle until the muted preview fades in over the still; in the viewer, the browser's own player fitted like a photo; in the
+   strip, a small mark; in Settings, one quiet line ---------- */
+.hero-slide.vd { position: relative; cursor: pointer; }
+.vd-len { left: 12px; top: 12px; height: 26px; padding: 0 9px; font-size: 12.5px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.hero:has(.hero-src:not([hidden])) .vd-len { top: 50px; } /* a rolled-up video: under the caption chip that names its spot */
+.vd-play { position: absolute; z-index: 2; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: rgba(8, 12, 16, .46); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .75); display: grid; place-items: center; pointer-events: none; }
+.vd-play svg { width: 22px; height: 22px; margin-left: 3px; fill: #fff; }
+.vd-pv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .16s var(--ease); pointer-events: none; }
+.hero-slide.pv .vd-pv { opacity: 1; }
+.hero-slide.pv .vd-play { display: none; }
+@media (max-width: 359px) { .vd-or { display: none; } } /* a 320 px phone: "+ Photo", so the chip stays clear of the dots */
+.lb { grid-template-columns: minmax(0, 1fr); } /* the longer line under the count ("Video · 0:14 · …") is cut with an ellipsis, never widening the lightbox past a 320 px screen */
+.lb-vid { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; background: transparent; }
+.lb-slide.vdp .lb-zoom img { visibility: hidden; } /* the poster is the same still */
+.lb-slide.vd .lb-zoom { cursor: default; }
+.lb .vd-play { width: 72px; height: 72px; margin: -36px 0 0 -36px; } .lb .vd-play svg { width: 27px; height: 27px; }
+.lb-slide.vdon .vd-mark { display: none; }
+.lb video:focus-visible { outline: 2px solid rgba(244, 239, 230, .7); outline-offset: 2px; }
+.vd-off { position: absolute; z-index: 1; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: calc(100% - 24px); margin: 0; padding: 7px 12px; border-radius: 9px; background: rgba(20, 18, 15, .8); color: var(--lb-ink); font-size: 13px; line-height: 1.3; text-align: center; }
+.lb-th .vd-b { position: absolute; left: 3px; bottom: 3px; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 5px; background: rgba(8, 12, 16, .62); pointer-events: none; }
+.lb-th .vd-b svg { width: 8px; height: 8px; margin-left: 1px; fill: #fff; }
+.vd-set { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; min-height: 44px; margin: 6px 0 -10px; font-size: 13px; color: var(--muted); }
+.vd-set[hidden] { display: none; }
+.vd-copy { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; cursor: pointer; }
+.vd-copy:hover { text-decoration-color: currentColor; }
+/* From your photos (js/fromphotos.js): a video's square in the list carries the play mark and its length at the bottom left (the small
+   overlapping squares, the mark alone); a card with videos says, quietly, what will happen to them */
+.fp-th .vd-b { position: absolute; left: 5px; bottom: 5px; display: inline-flex; align-items: center; gap: 4px; height: 19px; padding: 0 6px 0 5px; border-radius: 6px; background: rgba(8, 12, 16, .62); color: #fff; font: 600 10.5px/1 var(--sans); letter-spacing: .01em; font-variant-numeric: tabular-nums; pointer-events: none; }
+.fp-th .vd-b svg { width: 9px; height: 9px; fill: #fff; }
+.fp-th .vd-b span:empty { display: none; }
+.fp-ths.sm .vd-b { left: 2px; bottom: 2px; height: 13px; padding: 0 3px; border-radius: 4px; } .fp-ths.sm .vd-b span { display: none; } .fp-ths.sm .vd-b svg { width: 7px; height: 7px; }
+.panel .fp-vn { margin: 2px 0 0; font-size: 13px; line-height: 1.35; color: var(--muted); }
+/* ---------- end videos ---------- */
 
 /* ---------- from your photos (js/fromphotos.js): the row in the add-a-spot form, the review list, the bar and star row on a spot ---------- */
 .fp-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; min-height: 64px; margin: -2px 0 16px; padding: 10px 14px 10px 10px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--sheet-bg, var(--paper)); color: var(--ink); text-align: left; font: inherit; }

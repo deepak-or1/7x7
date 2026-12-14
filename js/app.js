@@ -970,13 +970,13 @@
   }
   // the miss's Drop a pin: the log form's own pin drop, in that area, with the name typed
   function pinFor(name, area) { clearQ(null); if (areaKey(state.loc.region) !== area) go({ region: areaRegion(area) }, { tap: true }); startLog({ name, pin: true }); }
-  // a pasted Apple or Google Maps link (js/link.js): one group, "From your link", instead of the usual ones, and the link is never sent
+  // a pasted Apple or Google Maps link (js/link.js): "From your link" replaces the usual groups. The link is never sent
   // to the place search. A short link is read by the link helper, once per link (a change of link aborts it); a link that gives a name
   // and its street address but no position (what the Google Maps app shares) has that address looked up, and is then that place under
   // its own name; a link that gives only a name, or an address that is not found, searches the name as if it had been typed
   const PIN_NAME = 'Dropped pin'; // a place from a link without a name: the row's name (the form's name is left for the user to type)
   const lnk = { url: '', st: '', got: null, ac: null }; // the link being read (a short link, or a full one's name and address): st 'busy', 'done' (got: a place or a name) or 'fail'
-  function dropLink() { if (lnk.ac) lnk.ac.abort(); lnk.url = lnk.st = ''; lnk.got = lnk.ac = null; }
+  function dropLink() { dropPinRoads(); if (lnk.ac) lnk.ac.abort(); lnk.url = lnk.st = ''; lnk.got = lnk.ac = null; }
   const slowLink = lk => lk.t === 'short' ? lk.url : lk.t === 'name' && lk.addr && window.Places && Places.locate ? lk.name + '\n' + lk.addr : ''; // what readLink reads, or '' for a link that needs no reading
   function readLink(key, lk) {
     if (lnk.url === key) return; dropLink(); const ac = lnk.ac = new AbortController(); lnk.url = key; lnk.st = 'busy';
@@ -985,6 +985,30 @@
       if (got && got.t === 'name' && got.addr && window.Places && Places.locate) { const ll = await Places.locate(got.addr, ac.signal).catch(() => null); if (ll) got = { t: 'place', name: got.name, lat: ll.lat, lon: ll.lon, where: got.where || '', from: got.from }; }
       return got;
     })().catch(() => null).then(got => { if (lnk.ac !== ac) return; lnk.ac = null; lnk.got = got; lnk.st = got ? 'done' : 'fail'; if (state.query) renderSearch(); });
+  }
+  // Apple Maps pins: keep the exact spot first (including for Enter). Read only nearby street names until someone taps a road.
+  // Reuse the lookup when sync or focus redraws the same search. A different query, or leaving search, cancels it.
+  let pinRoads = null;
+  function dropPinRoads() { if (pinRoads) pinRoads.ac.abort(); pinRoads = null; }
+  async function showPinRoads(slot, pl, area) {
+    if (!pinRoads) {
+      const ac = new AbortController();
+      pinRoads = { ac, query: q.value, result: Roads.nearby(pl.lon, pl.lat, { signal: ac.signal }).catch(() => null) };
+    }
+    const lookup = pinRoads;
+    slot.innerHTML = '<h3>Roads at this pin</h3><p class="empty">Looking for roads…</p>';
+    const rows = await lookup.result;
+    if (lookup !== pinRoads || !slot.isConnected || !state.canWrite || !roadsOn()) return;
+    if (!rows) {
+      slot.innerHTML = '<h3>Couldn’t load roads <button type="button" class="act">Retry</button></h3>';
+      slot.querySelector('button').onclick = () => { dropPinRoads(); showPinRoads(slot, pl, area); };
+    } else if (!rows.length) {
+      slot.innerHTML = '<p class="empty">No named roads near this pin.</p>';
+    } else {
+      const eb = head.querySelector('.eyebrow'); if (eb) eb.textContent = `Search · ${rows.length + 1} results`;
+      slot.innerHTML = `<h3>Roads at this pin</h3><ul class="rows">${rows.map((r, i) => `<li><button type="button" class="row rdrow" data-pin-road="${i}"><span class="ic rd">${ICON.road}</span><span class="nm">${esc(r.name)}</span><span class="rt pin-action">${savedRoad(r) ? 'Open road' : 'Add road'}</span></button></li>`).join('')}</ul>`;
+      slot.querySelectorAll('[data-pin-road]').forEach(b => b.addEventListener('click', () => addRoad(rows[+b.dataset.pinRoad], area)));
+    }
   }
   function renderLink(lk, got) {
     clearTimeout(more.timer); more.n++; more.key = more.st = ''; searchCtx = null; // no place search for a link
@@ -1000,6 +1024,11 @@
     panel.innerHTML = `<h3>From your link</h3>${body}`;
     const b = panel.querySelector('[data-link]'); if (b) b.addEventListener('click', () => addFound(Object.assign(pl, { src: pl.name ? 'search' : 'pin' }), box.area));
     const p = panel.querySelector('[data-pin]'); if (p) p.addEventListener('click', () => pinFor(lk.name, here));
+    if (b && got.from === 'apple' && state.canWrite && roadsOn() && typeof Roads.nearby === 'function') {
+      const action = b.querySelector('.rt'); action.classList.add('pin-action'); action.textContent = 'Add spot';
+      const slot = document.createElement('div'); slot.className = 'pin-roads'; slot.setAttribute('aria-live', 'polite'); panel.appendChild(slot);
+      showPinRoads(slot, pl, box.area);
+    }
     searchIn();
   }
   // the search results' screen: its first paint after another screen enters as a screen does (a keystroke's repaint does not), and
@@ -1010,6 +1039,7 @@
   function renderSearch() {
     if (streetW) streetW.stop(); // (no street map in search: its watcher goes)
     const pasted = q.value.trim(), lk = window.Link ? Link.parse(pasted) : { t: 'other' };
+    if (pinRoads && pinRoads.query !== q.value) dropPinRoads();
     const slow = slowLink(lk); if (slow) readLink(slow, lk); else if (lnk.url) dropLink();
     const got = slow ? (lnk.st === 'done' ? lnk.got : null) : lk;
     if (lk.t !== 'other' && !(got && got.t === 'name')) return renderLink(lk, got);
@@ -1245,12 +1275,15 @@
   // two names for one road: the same but for case, punctuation and abbreviations (Blvd, St, Ave...)
   const RD_ABBR = bare({ blvd: 'boulevard', st: 'street', ave: 'avenue', av: 'avenue', rd: 'road', dr: 'drive', hwy: 'highway', ln: 'lane', ct: 'court', pl: 'place', pkwy: 'parkway', ter: 'terrace', cir: 'circle', n: 'north', s: 'south', e: 'east', w: 'west' });
   const roadNameKey = s => nameKey(s).split(' ').map(w => Object.hasOwn(RD_ABBR, w) ? RD_ABBR[w] : w).join(' ');
-  // a street from place search: a road of that name within 2 km is opened; otherwise its shape is looked up (js/roads.js) with the
+  function savedRoad(r, key = roadNameKey(r.name)) {
+    return Object.keys(state.roads).find(id => roadNameKey(state.roads[id].name) === key && Roads.snap(state.roads[id], r.lon, r.lat).d <= 2000);
+  }
+  // a street from place search or an Apple Maps pin: a road of that name within 2 km is opened; otherwise its shape is looked up (js/roads.js) with the
   // progress in a toast that stays (Cancel stops it), saved as not explored yet, and opened, with Undo in the toast. A second tap on
   // a street while one is being looked up stops the first
   async function addRoad(r, area) {
     if (!roadsOn() || !r || typeof r.name !== 'string' || !okLL(r.lat, r.lon)) return;
-    const key = roadNameKey(r.name), have = Object.keys(state.roads).find(id => roadNameKey(state.roads[id].name) === key && Roads.snap(state.roads[id], r.lon, r.lat).d <= 2000);
+    const key = roadNameKey(r.name), have = savedRoad(r, key);
     if (have) { clearQ(isPhone() ? 'half' : null); go({ road: have }, { tap: true }); return; }
     if (!state.canWrite) { addFound(r, area); return; } // a log that cannot be written: only the map goes there
     if (needsName()) { await beforeWrite(); if (!state.canWrite || !roadsOn()) return; }

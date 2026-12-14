@@ -1,7 +1,7 @@
 // Seven by Seven, the 3D map: the city fabric. Loaded only when the 3D map is wanted (index.html), after js/map3d/land.js.
 // What stands on a block's flat top when the map is close: small buildings along a street grid (low houses with pitched roofs
 // where people live, bigger and flatter where it is busy, taller towards the three downtowns and along the Strip), trees and open
-// lawn in the parks and the wild places, a few trees in the yards. Nothing here is real data: it is made from what the app knows
+// lawn in the parks and the wild places, a few trees in the yards. SF uses surveyed street alignments. Otherwise the grid is made from what the app knows
 // about a place (data/info.js: its character and tags; data/subareas.js: the sections named after a park), from a seed that is
 // the place's name and the block's number on its grid, so it is the same on every load.
 // Two halves. make(env) decides what stands where: plain numbers in typed arrays, by square of the map (a chunk), made when the
@@ -56,6 +56,18 @@
 
   // env: { HOODS, BB, HT, hAt(i, x, z): the ground of place i at a point (without it: HT[i], a flat top), INFO, SUBD, REGS, proj, inTop(i, x, z), avoid: [[x, z, r], ...], strip: [[x, z], ...],
 //   solid(x, z, r), dense(x, z): where the real buildings stand, and the part of town where every building is real (js/map3d/real.js; both or neither) }
+  // Street data is built offline. Index by the block centre so each face is emitted once.
+  const avenues = HSTEPS && window.Worker && window.M3D.garden && window.M3D.avenues;
+  const city = avenues && window.M3D.garden;
+  const byChunk = new Map();
+  if (avenues) for (const xy of avenues.quads) {
+    const q=xy.slice(0,8).map((n,i)=>n/10000+(i%2?avenues.top:avenues.left));
+    q.wide=xy[8]||0;
+    const x=(q[0]+q[2]+q[4]+q[6])/4, z=(q[1]+q[3]+q[5]+q[7])/4;
+    const key=Math.floor(x/CS)*65536+Math.floor(z/CS);
+    if (!byChunk.has(key)) byChunk.set(key,[]);
+    byChunk.get(key).push(q);
+  }
   function make(env) {
     const { HOODS, BB, HT, proj } = env, INFO = env.INFO || {}, SUBD = env.SUBD || {}, REGS = env.REGS || {};
     const hAt = env.hAt || (i => HT[i]);
@@ -102,6 +114,7 @@
     function chunk(ix, iz) {
       const x0 = ix * CS, z0 = iz * CS, x1 = x0 + CS, z1 = z0 + CS, B = [], T = [], styled = env.look === 'b' || env.look === 'c', hs = HOUSE && env.look === 'a' ? HSTEPS : ''; let bays = 0;
       const own = (x, z) => x >= x0 && x < x1 && z >= z0 && z < z1;
+      const GT = window.M3D.paint && window.M3D.paint.live && window.M3D.paint.GT || null;   // the painted look's G: more yard and street trees; null: as it is
       const tree = (P, x, z, r, tint, yard) => { if (env.solid && ((yard && env.dense(x, z)) || env.solid(x, z, r * 0.7))) return; if (!env.inTop(P.i, x, z) || !env.inTop(P.i, x + r, z + r * 0.5) || !env.inTop(P.i, x - r, z - r * 0.5) || blocked(x, z, r * 0.6) || (env.road && env.road(x, z, r + 0.12)) || (env.park && env.park(x, z, 0, P.i))) return; T.push(x, hAt(P.i, x, z), z, r, P.i, tint, 0); };
       for (let i = 0; i < HOODS.length; i++) {
         const bb = BB[i]; if (bb[2] < x0 - 3 || bb[0] > x1 + 3 || bb[3] < z0 - 3 || bb[1] > z1 + 3) continue;
@@ -117,6 +130,108 @@
           }
           continue;
         }
+        if (P.fronts && hs) {
+          const encoded=P.fronts[ix*65536+iz];
+          if (!encoded) continue;
+          // Only decode the neighbourhood's lots in this 12-unit tile.
+          const buf=atob(encoded), read=j=>buf.charCodeAt(j)|(buf.charCodeAt(j+1)<<8);
+          const victorian=P.bay===1, name=HOODS[i].name;
+          const hill=['Twin Peaks','Diamond Heights','West of Twin Peaks','Glen Park','Seacliff','Lakeshore'].includes(name);
+          const orchard=hill || name==='Bernal Heights' || name==='Castro/Upper Market' || name==='Noe Valley';
+          const centre=['Financial District','South of Market','Downtown/Civic Center','Chinatown'].includes(name);
+          const port=['Bayview','Treasure Island/YBI'].includes(name);
+          for(let j=0;j<buf.length;j+=9){
+            const x=city.left+read(j)/city.unit, z=city.top+read(j+2)/city.unit;
+            const turn=read(j+4)*Math.PI/32768, dp=buf.charCodeAt(j+6)/1000, w=buf.charCodeAt(j+7)/500;
+            const flags=buf.charCodeAt(j+8), r=.5*Math.max(w,dp);
+            if (inPark(x,z) || !env.inTop(i,x,z) || blocked(x,z,r) ||
+                (env.solid && (env.dense(x,z) || env.solid(x,z,r+.03))) ||
+                (env.road && env.road(x,z,(flags&2)?dp*.6:r))) continue;
+            const R=rng(mix32(P.seed,read(j),read(j+2)));
+            const tint=R(), seed=R(), leafy=R();
+            if ((flags&1) || ((hill && seed<.16) || (orchard && seed<.052))) {
+              tree(P,x,z,.088+seed*.035,tint,true);
+              continue;
+            }
+            const c=Math.cos(turn), s=Math.sin(turn), gy=hAt(i,x,z);
+            let y=gy,high=gy,inside=true;
+            for(const a of [-dp/2,dp/2])for(const b of [-w/2,w/2]){
+              const xx=x+a*c+b*s, zz=z-a*s+b*c;
+              if (!env.inTop(i,xx,zz)) inside=false;
+              const ground=hAt(i,xx,zz);
+              y=Math.min(ground,y);
+              high=Math.max(ground,high);
+            }
+            if (!inside) continue;
+            if (high-y>.157) {
+              if(leafy<.70)tree(P,x,z,.08+tint*.045,seed,true);
+              continue;
+            }
+            const pitch=centre||port?0:victorian?(seed<.57?.336:0):(seed<.45?.30:0);
+            const rise=(centre?.182:victorian?.122:hill?.113:.109)+.032*tint+(seed>.83?.031:0);
+            B.push(x,y,z,turn,dp,gy-y+rise,w,pitch,i,tint+2,0,P.hk);
+            bays++;
+            if (!(flags&2) && leafy<(hill?.39:orchard?.31:centre?.08:.21)){
+              const side=w*.42, front=dp/2+.041;
+              tree(P,x+front*c+side*s,z-front*s+side*c,.056+.018*seed,tint,true);
+            }
+          }
+          continue;
+        }
+        if (P.avenues && hs) {
+          for (const q of byChunk.get(ix*65536+iz)||[]) {
+            const [ax,az,bx,bz,cx,cz,dx,dz]=q;
+            const mx=(ax+bx+cx+dx)/4, mz=(az+bz+cz+dz)/4;
+            if (!env.inTop(i,mx,mz)) continue;
+            const R=rng(mix32(P.seed,Math.round(mx*1000),Math.round(mz*1000)));
+            const depth=Math.min(.153,Math.min(Math.hypot(cx-bx,cz-bz),Math.hypot(ax-dx,az-dz))*.5-.131);
+            const victorian=P.bay===1;
+            for (let k=0;k<8;k+=4) {
+              // The local x axis points out of the block and z follows the avenue.
+              const a=q[k], b=q[k+1], ux=q[k+2]-a, uz=q[k+3]-b;
+              const len=Math.hypot(ux,uz), nx=uz/len, nz=-ux/len, turn=Math.atan2(-nz,nx);
+              const boulevard=q.wide & (k===0?1:2);
+              const margin=.147, run=len-2*margin;
+              const n=Math.max(1,Math.round(run/((mx*13%1<.33?.245:.28))));
+              const slot=run/n, inset=.128+R()*.011;
+              const garden=(n>3 && R()<.70)?1+Math.floor(R()*(n-2)):-1;
+              // Vary party walls slightly without letting neighboring lots overlap.
+              const offset=j=>j<=0 || j>=n ? 0 : Math.sin(mx*39+mz*11+k+j*7.8)*.023;
+              for(let j=0;j<n;j++){
+                const lo=margin+j*slot+offset(j), hi=margin+(j+1)*slot+offset(j+1);
+                const t=(hi+lo)*.5, fx=a-t*nz, fz=b+t*nx;
+                const tint=R(), seed=R(), leafy=R();
+                const dp=(boulevard?.096:q.wide?Math.min(depth,.131):depth)*(.89+.11*seed), w=hi-lo-.011;
+                const setback=(boulevard?.207:inset)+dp/2;
+                const x=fx-nx*setback, z=fz-nz*setback, r=Math.max(w,dp)*.5;
+                if (inPark(x,z) || blocked(x,z,r) || !env.inTop(i,x,z) ||
+                    (env.solid && (env.dense(x,z) || env.solid(x,z,r+.03)))) continue;
+                if (env.road && env.road(x,z,boulevard?dp*.6:r)) {
+                  if (leafy<.54) tree(P,x-nx*.035,z-nz*.035,.059+seed*.019,tint,true);
+                  continue;
+                }
+                if (j===garden) {
+                  tree(P,x,z,.09+seed*.028,tint,true);
+                  continue;
+                }
+                const gy=hAt(i,x,z);
+                let y=gy,inside=true;
+                for (const p of [-dp*.5,dp*.5]) for(const v of [-w*.5,w*.5]) {
+                  const xx=x+p*nx-v*nz, zz=z+p*nz+v*nx;
+                  if (!env.inTop(i,xx,zz)) inside=false;
+                  y=Math.min(y,hAt(i,xx,zz));
+                }
+                if (!inside || gy-y>.095) continue;
+                const pitch=victorian?(seed<.63?.37:0):(seed<.37?.269:0);
+                const rise=(boulevard?.102:victorian?.139:.106)+.03*tint+(seed>.81?.032:0);
+                B.push(x,y,z,turn,dp,gy-y+rise,w,pitch,i,tint+2,0,P.hk);
+                bays++;
+                if (!boulevard && leafy<.235) tree(P,fx-nx*.092-nz*w*.43,fz-nz*.092+nx*w*.43,.055+.018*seed,tint,true);
+              }
+            }
+          }
+          continue;
+        }
         // the corners of the chunk on the place's grid: the blocks whose middle is in this chunk
         let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
         for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { const dx = x - P.ox, dz = z - P.oz, u = dx * c - dz * s, v = dx * s + dz * c; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
@@ -125,6 +240,7 @@
           const uc = (gi + 0.5) * P.bw, vc = (gj + 0.5) * P.bh, bx = P.ox + uc * c + vc * s, bz = P.oz - uc * s + vc * c; if (!own(bx, bz)) continue;
           if (bx < bb[0] - 2 || bx > bb[2] + 2 || bz < bb[1] - 2 || bz > bb[3] + 2) continue;
           const R = rng(mix32(P.seed, gi, gj)), d = core(bx, bz), tall = d > 0.22;
+          const firstHouse = B.length;
           // a lot's building: (a, b) on the block, a across the rows, b along them; w along the row, dp deep
           const put = (a, b, w, dp, hh, roof, big, hk = P.hk) => {   // (hk: the factor hh came down by from its height at 2.5, for the shader's windows)
             const lu = rows ? b : a, lv = rows ? a : b, x = P.ox + (uc + lu) * c + (vc + lv) * s, z = P.oz - (uc + lu) * s + (vc + lv) * c;
@@ -139,7 +255,28 @@
             // on a slope it stands on the lowest ground under its corners, and is as tall above the ground at its middle as on the flat
             const gy = hAt(P.i, x, z); let y = gy; for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const g = hAt(P.i, x + (p * hx * c + q * hz * s), z + (-p * hx * s + q * hz * c)); if (g < y) y = g; } hh += gy - y;
             const tint = R(), t2 = (tint * 7919.3) % 1;
+            // Skip generated houses that would expose a foundation taller than the house.
+            const base = gy - y;
+            if (base > Math.max(.095, hh - base)) {
+              if (HOODS[P.i].name === 'Treasure Island/YBI' && t2 < .86) tree(P, x, z, .085 + .072 * tint, t2);
+              return;
+            }
+            // Reuse the ridge already in the mesh, with the same slope in the depth pass.
+            if (hs && !roof && !big && !tall && P.row && t2 > .65 && Math.min(w,dp)<.48)
+              roof = .21 + .24*(t2-.65);
             // the looks: a house of the rows turns its front to the street (its local x points there: the gable's end, the bay on it); its tint, 2 and over, says so
+            // Preserve the street grid, the real footprints, and the random stream.
+            // The bay is on the street end. Pack its orientation mark above the tint.
+            if (hs && P.bay && a && !big && !tall && w <= .452) {
+              const turn = rows ? -Math.sign(a) * Math.PI / 2 : a > 0 ? 0 : Math.PI;
+              const victorian = P.bay === 1;
+              const pitch = victorian ? (t2 < .67 ? .35 + .21*tint : 0) : (t2 < .38 ? .28 : 0);
+              const rise = (victorian ? .17 : .139) + .048*tint + (t2 > .77 ? .042 : 0);
+              bays++;
+              B.push(x, y, z, P.a + turn, dp, base + rise, w,
+                pitch, P.i, tint + 2, 0, hk);
+              return;
+            }
             if (styled && P.bay && a !== 0 && !big && t2 < 0.86) { const sd = a > 0 ? 1 : -1, t3 = (tint * 104729.1) % 1; bays++;
               B.push(x, y, z, rows ? P.a - sd * Math.PI / 2 : P.a + (sd > 0 ? 0 : Math.PI), dp, hh, w, P.bay === 1 && t3 > 0.22 ? 0.36 + 0.2 * t3 : 0, P.i, tint + 2, 0, hk); return; }
             if (P.row && !big && a !== 0 ? rows : sx >= sz) B.push(x, y, z, P.a, sx, hh, sz, roof, P.i, tint, 0, hk); else B.push(x, y, z, P.a + Math.PI / 2, sz, hh, sx, roof, P.i, tint, 0, hk);   // (a row house: its ridge along the street, as its neighbours')
@@ -160,9 +297,12 @@
                 t += lw;
               }
             }
-            // the yards down the middle of the block: a few trees
-            if (!tall) for (let b = -ih / 2 + 0.2; b < ih / 2 - 0.2; b += 0.42) { const r1 = R(), r2 = R(), r3 = R(); if (r1 > P.green) continue; const lu = rows ? b : (r2 - 0.5) * 0.08, lv = rows ? (r2 - 0.5) * 0.08 : b; tree(P, P.ox + (uc + lu) * c + (vc + lv) * s, P.oz - (uc + lu) * s + (vc + lv) * c, (0.1 + r3 * 0.07) * (P.yard || 1), r3, true); }
+            // the yards down the middle of the block: a few trees (the painted look's G: a few more, js/map3d/paint.js GT)
+            if (!tall) for (let b = -ih / 2 + 0.2; b < ih / 2 - 0.2; b += 0.42) { const r1 = R(), r2 = R(), r3 = R(); if (r1 > (GT ? Math.min(0.85, P.green * GT.yard + GT.add) : P.green)) continue; const lu = rows ? b : (r2 - 0.5) * 0.08, lv = rows ? (r2 - 0.5) * 0.08 : b; tree(P, P.ox + (uc + lu) * c + (vc + lv) * s, P.oz - (uc + lu) * s + (vc + lv) * c, (0.1 + r3 * 0.07) * (P.yard || 1), r3, true); }
+            if (GT && !tall && GT.street > 0) for (const side of [-1, 1]) for (let b = -ih / 2 + 0.15; b < ih / 2 - 0.1; b += 0.36) { const r1 = R(), r2 = R(), r3 = R(); if (r1 > GT.street * (0.4 + P.green)) continue;   // (G: street trees just off the block's long edges, in the street)
+              const a2 = side * (iw / 2 + P.st * 0.32), lu = rows ? b + (r2 - 0.5) * 0.1 : a2, lv = rows ? a2 : b + (r2 - 0.5) * 0.1; tree(P, P.ox + (uc + lu) * c + (vc + lv) * s, P.oz - (uc + lu) * s + (vc + lv) * c, 0.07 + r3 * 0.05, r3, true); }
           }
+          if (env.lanes && P.bay && hs) env.lanes.mark(P,gi,gj,(B.length-firstHouse)/NB);
         }
         // its parks: trees round a clearing, thicker towards the rim
         for (const p of env.park ? [] : P.parks) {
@@ -187,30 +327,32 @@
   // which the fabric sinks away; uPale, uRoofK, uWallK: what the buildings are mixed towards and how far; uTree, uTreeK the same
   // for trees; uWin: the colour of lit windows, black by day)
   function gl(THREE, U, look) {
-    const HS = HOUSE && look === 'a' ? HSTEPS : '', NEW = look === 'b' || look === 'c', ON = k => HS.includes(k);   // HS: the houses' steps (look a); NEW: round one's looks
+    const HS = HOUSE && look === 'a' ? HSTEPS : '', NEW = look === 'b' || look === 'c', ON = k => HS.includes(k);
+    const PT = window.M3D.paint && window.M3D.paint.live ? window.M3D.paint : null;   // the painted look; null: everything as it is   // HS: the houses' steps (look a); NEW: round one's looks
     const HEAD = `
 attribute vec4 aPos; attribute vec4 aSize; attribute vec3 aInfo;
-uniform sampler2D uPlace; uniform float uTexW; uniform float uGrow; uniform vec4 uFocus;
+uniform sampler2D uPlace; uniform float uTexW; uniform float uGrow; uniform vec4 uFocus; uniform float uRowDetail;
 vec4 fabPlace() { return texture2D(uPlace, vec2((aInfo.x + 0.5) / uTexW, 0.25)); }
 float fabGrow(vec2 at) { float g = texture2D(uPlace, vec2((aInfo.z + 0.5) / uTexW, 0.75)).r; return uGrow * g * (1.0 - smoothstep(uFocus.z, uFocus.w, distance(at, uFocus.xy))); }
 vec3 fabTurn(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }`;
     // a building: the unit box under a ridge (uv.y marks the ridge's two points; uv.x the two slopes of the roof, by sign)
     // (the looks: uv.y 2 marks a bay's points, on the unit building that has one: out from the front wall by a fixed depth, to one side of
     // the front by the house's tint; on a house without a bay, tint under 2, they all lie at its foot and draw nothing)
-    const B_POS = NEW ? `
+    const rows = HS;
+    const B_POS = NEW || rows ? `
 float fg = fabGrow(aPos.xz); vec4 fpl = fabPlace(); float fr = aSize.w * aSize.z * 0.5, bay = step(1.5, uv.y), rdg = uv.y - 2.0 * bay, bx = bay * step(0.75, position.x);
-vec3 fl = vec3((position.x - bx) * aSize.x + bx * min(0.06, 0.22 * aSize.x), (position.y * aSize.y + rdg * fr) * fg, (position.z + bay * (fract(aInfo.y * 3.7) > 0.5 ? 0.2 : -0.2)) * aSize.z) * (1.0 - bay * (1.0 - step(1.5, aInfo.y)));
+${rows ? `float nearRow = uRowDetail*(1.-smoothstep(8.,14.,distance(aPos.xz,uFocus.xy)));
+if (aInfo.y > 1.5) fr *= .68+.32*nearRow;` : ''}
+vec3 fl = vec3((position.x - bx) * aSize.x + bx * min(0.06, 0.22 * aSize.x)${rows ? ' * nearRow' : ''}, (position.y * aSize.y + rdg * fr) * fg, (position.z + bay * (fract(aInfo.y * 3.7) > 0.5 ? 0.2 : -0.2)) * aSize.z) * (1.0 - bay * (1.0 - step(1.5, aInfo.y)${rows ? ' * step(.01,nearRow)' : ''}));
 vec3 transformed = fabTurn(fl, aPos.w) * step(0.02, fg) + vec3(aPos.x, aPos.y + fpl.a, aPos.z);` : `
 float fg = fabGrow(aPos.xz); vec4 fpl = fabPlace(); float fr = aSize.w * aSize.z * 0.5;
 vec3 transformed = fabTurn(vec3(position.x * aSize.x, (position.y * aSize.y + uv.y * fr) * fg, position.z * aSize.z), aPos.w) * step(0.02, fg) + vec3(aPos.x, aPos.y + fpl.a, aPos.z);`;
     const B_NOR = `
 vec3 objectNormal = uv.x != 0.0 ? normalize(vec3(0.0, 0.5 * aSize.z, uv.x * aSize.w * aSize.z * ${NEW ? '0.18' : '0.5'})) : vec3(normal); objectNormal = fabTurn(objectNormal, aPos.w);`;   // (the looks: a roof's two slopes are lit a little more alike than they lie, so a steep roof keeps its place's colour on both)
-    const T_POS = `
-float fg = fabGrow(aPos.xz); vec4 fpl = fabPlace();
-vec3 transformed = position * aPos.w * vec3(1.0, 1.25, 1.0) * fg * step(0.02, fg) + vec3(aPos.x, aPos.y + fpl.a + aPos.w * 0.8 * fg, aPos.z);`;
     const uni = s => { for (const k in U) s.uniforms[k] = U[k]; };
     const bld = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.86 });
-    bld.customProgramCacheKey = () => 'm3d-fab-b' + (NEW ? '-' + look : HS ? '-h' + HS : '');
+    if (PT) bld.defines.PAINT_BUILDING = 1;
+    bld.customProgramCacheKey = () => 'm3d-fab-b' + (NEW ? '-' + look : HS ? '-h' + HS : '') + (PT ? '-p' : '');
     // the looks. K: how strongly the windows are drawn by day; V: how far a house's wall colour may stand from its place's; P: a pitched roof towards
     // the place's own colour, deeper [how deep, how far]; c keeps the plain colours and takes the shapes and the roofs' edges only
     const LK = { a: { K: 0.75, V: 1, P: [1, 0] }, b: { K: 1.5, V: 1.5, P: [0.62, 0.65] }, c: { K: 0, V: 0, P: [1, 0] } }[look] || {}, fl = v => v.toFixed(3);
@@ -237,7 +379,7 @@ if (vWin.z < 0.5) { float d = min(vHse.x, vHse.y), e = fwidth(d) + 0.00001, see 
 } else { float y = vWin.y, fy = fwidth(y) + 0.00001;
   diffuseColor.rgb *= 1.0 - 0.07 * (1.0 - smoothstep(0.02 - fy, 0.02 + fy, y)) * (1.0 - clamp(fy / 0.012 - 0.6, 0.0, 1.0));   // its foot
 ${LK.K > 0 ? `  vec2 wc = vWin.xy / vec2(0.07, 0.06), wf = fract(wc), fw = vec2(fwidth(wc.x), fwidth(wc.y));
-  diffuseColor.rgb *= 1.0 - ${fl(0.15 * LK.K)} * m3dBox(wf.x, 0.26, 0.74, fw.x) * m3dBox(wf.y, 0.32, 0.76, fw.y) * step(y, vHse.z - 0.012) * (1.0 - clamp(max(fw.x, fw.y) * 1.7 - 0.9, 0.0, 1.0));` : ''}
+  diffuseColor.rgb *= 1.0 - ${fl(0.31 * LK.K)} * m3dBox(wf.x, 0.26, 0.74, fw.x) * m3dBox(wf.y, 0.32, 0.76, fw.y) * step(y, vHse.z - 0.012) * (1.0 - clamp(max(fw.x, fw.y) * 1.7 - 0.9, 0.0, 1.0));` : ''}
 }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(${LK.K > 0 ? '0.07' : '0.075'}, 0.06), wi = floor(wc), wf = wc - wi;
@@ -250,42 +392,136 @@ if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(${LK.K > 0 ? '0.0
     const HV = !HS ? '' : `
 ${ON('a') ? `vec3 wall = mix(fpl.rgb, uPale, clamp(uWallK + (h2 - 0.5) * 0.34, 0.0, 0.9)) * (0.93 + 0.14 * h1); wall *= vec3(1.0 + 0.07 * (h3 - 0.5), 1.0, 1.0 - 0.07 * (h3 - 0.5));` : 'vec3 wall = mix(fpl.rgb, uPale, uWallK) * (0.9 + 0.2 * h1);'}
 vec3 roofc = mix(fpl.rgb, uPale, uRoofK) * (0.9 + 0.2 * h1); if (fract(ft * 3.17) > 0.8) roofc = mix(roofc, fpl.rgb * 0.8, 0.55);
-${ON('b') ? `if (pitched) roofc = mix(fpl.rgb, uPale, uRoofK * 0.35) * (0.8 + 0.12 * h2); else roofc = mix(wall, uPale, 0.3);` : ''}
-vFab = top ? roofc : wall; vH = aSize.y / aHx;`;
+${ON('b') ? `if (pitched) roofc = mix(fpl.rgb, uPale, uRoofK * 0.35) * (0.8 + 0.12 * h2); else roofc = mix(wall, uPale, 0.3);` : ''}${PT ? '\n' + PT.HOUSE : ''}
+${rows ? `
+vRow = vec4(0.);
+if (aInfo.y > 1.5) {
+  // The roof hue is shared down the block. Give adjoining facades different paint.
+  vec3 coat = h1 < .20 ? vec3(.32,.58,.69) : h1 < .38 ? vec3(.87,.46,.35) :
+    h1 < .59 ? vec3(.90,.71,.38) : h1 < .78 ? vec3(.39,.66,.56) : vec3(.87,.78,.64);
+  wall = mix(wall,coat,.88*(1.-m3dS.x));
+  roofc = mix(roofc,roofc*vec3(.75,.78,.83),1.-m3dS.x);
+  float side = fract(aInfo.y*3.7) > .5 ? 1. : -1.;
+  float face = bay > .5 ? 2. : normal.x > .9 && nearRow > .01 ? 1. : 3.;
+  float x = face > 2.5 ? (abs(normal.x)>.9 ? position.z : position.x) : position.z*side;
+  vRow = vec4(x, position.y + rdg*fr/aSize.y, top ? 0. : face, abs(normal.x)>.9 ? fr/aSize.y : 0.);
+}` : ''}
+vFab = top ? roofc : wall; vH = aSize.y / aHx;
+vLot = top ? vec3(position.xz*2., (pitched ? 0. : step(.77,h2))) :
+  vec3(2.*(abs(normal.x)>.5 ? position.z : position.x),h1,0.);`;
     const HF = !HS || !ON('c') ? '' : `
-if (vWin.z > 0.5) { float y = vWin.y, fy = fwidth(y) + 0.00001, see = 1.0 - clamp(fy / 0.01 - 0.4, 0.0, 1.0);
-  diffuseColor.rgb *= 1.0 - 0.12 * see * (1.0 - smoothstep(0.03 - fy, 0.03 + fy, y));
-  vec2 wc = vWin.xy / vec2(0.075, 0.06), wf = fract(wc), fw = vec2(fwidth(wc.x), fwidth(wc.y)), e = min(fw, vec2(0.3)) + 0.0001;
-  float fa = 1.0 - clamp(max(fw.x, fw.y) * 1.6 - 0.4, 0.0, 1.0), pane = 0.0;   // (a pane a pixel or less: its mean alone, nothing worked out)
-  if (fa > 0.0) pane = smoothstep(0.22 - e.x, 0.22 + e.x, wf.x) * (1.0 - smoothstep(0.78 - e.x, 0.78 + e.x, wf.x)) * smoothstep(0.3 - e.y, 0.3 + e.y, wf.y) * (1.0 - smoothstep(0.74 - e.y, 0.74 + e.y, wf.y));
-  diffuseColor.rgb *= 1.0 - 0.13 * mix(0.25, pane, fa) * step(0.045, y) * step(y, vH - 0.012); }`;
+${rows ? `
+float homeLight=0.;
+if (vRow.z > .5) {
+  float x=vRow.x, y=vRow.y, front=1.-step(1.5,vRow.z);
+  float bay=step(1.5,vRow.z)*(1.-step(2.5,vRow.z));
+  vec2 fw=fwidth(vRow.xy)+.0001;
+  float detail=1.-smoothstep(.025,.11,max(fw.x,fw.y));
+  vec3 c=diffuseColor.rgb;
+  float top=mix(1.,.85,bay);
+  float eave=1.-smoothstep(.019,.019+fw.y,abs(y-top+.02));
+  float band=1.-smoothstep(.013,.013+fw.y,abs(y-.465));
+  float trim=abs(1.+vRow.w*(1.-2.*abs(x))-y);
+  if (vRow.w > .01 && bay < .5 && y>=1.) eave=max(eave,1.-smoothstep(.035,.035+fw.y,trim));
+  float corner=smoothstep(.458-fw.x,.46+fw.x,abs(x));
+  vec3 ivory=mix(vec3(.95,.84,.67),c,.18+.65*m3dS.x);
+  float skirting=1.-smoothstep(.015,.07+fw.y,y);
+  c *= .78+.22*smoothstep(.02,.22,y);
+  c *= 1.-.23*skirting*detail;
+  c *= 1.-.28*smoothstep(top-.15,top-.03,y)*(1.-step(top,y));
+  c = mix(c,ivory,detail*max(max(band,eave),corner*.9)*.83);
+  // A recessed doorway, two floors of sash windows and a small attic light.
+  float dx = abs(x+.225);
+  float surround=front*(1.-smoothstep(.112-fw.x,.112+fw.x,dx))*(1.-smoothstep(.422-fw.y,.422+fw.y,y));
+  c = mix(c,ivory,surround*detail*.9);
+  float door=front*(1.-smoothstep(.084-fw.x,.084+fw.x,dx))*(1.-smoothstep(.38-fw.y,.38+fw.y,y));
+  float wx=abs(fract(3.*x+.5)-.5);
+  if (front>.5) wx=abs(x+.225)*2.65;
+  if (bay>.5) wx=min(abs(x),abs(abs(x)-.159))*6.8;
+  float wy=min(abs(y-.252),abs(y-.683));
+  float frame=max(wx*4.55,wy*7.4);
+  if (front>.5 && y<.46) frame=2.;
+  float vent=length(vec2(x*1.28,y-1.-vRow.w*.39))*16.;
+  if (vRow.w < .2 || bay > .5) vent=3.;
+  frame=min(frame,vent);
+  float aa=max(fw.x*6.,fw.y*3.);
+  float jamb=1.-smoothstep(.95-aa,1.+aa,frame);
+  float pane=1.-smoothstep(.67-aa,.70+aa,frame);
+  vec3 glass=mix(vec3(.044,.085,.106),vec3(.21,.33,.41),smoothstep(.63,.78,y));
+  c=mix(c,ivory,jamb*detail);
+  float sash=(1.-smoothstep(.006,.006+fw.y,wy))*(1.-smoothstep(.013,.039,fw.y));
+  c=mix(c,glass,pane*detail*(1.-.64*sash));
+  vec3 entry=mix(vec3(.086,.13,.115),vec3(.26,.093,.052),step(.54,vLot.y));
+  entry += .14 * smoothstep(.31,.33,y);
+  c=mix(c,entry,door*detail);
+  if (uWin.r > 0.) {
+    float room = floor(x*3.+.5)+step(.46,y)*5.+vLot.y*173.;
+    homeLight = mix(.073,step(.59,fract(room*.618))*pane*(1.-.48*sash),detail);
+  }
+  diffuseColor.rgb = c;
+} else` : ''}
+if (vWin.z < .5) {
+  // Signed coordinates in roof space. A thin parapet and its shadow disappear at distance.
+  vec2 p = vLot.xy;
+  float edge = max(abs(p.x),abs(p.y)), aa = fwidth(edge)+.0001;
+  float nearRoof = 1.-smoothstep(.045,.20,aa);
+  float lip = smoothstep(.918-aa,.918+aa,edge);
+  float shade = smoothstep(.83-aa,.83+aa,edge)*(1.-lip);
+  float vent = 1.-smoothstep(.16-aa,.16+aa,max(abs(p.x-.41)*.84,abs(p.y+.33)));
+  ${rows ? `if(vLot.z < -.5) {
+    // Slate and clay ridges. Reserve a parapet for genuinely flat roofs.
+    float seam=1.-smoothstep(.021,.025+aa,abs(p.y));
+    float fascia=smoothstep(.93-aa,.93+aa,abs(p.x));
+    diffuseColor.rgb *= 1.+nearRoof*(.26*seam+.18*fascia-.16*lip);
+  } else {` : ''}
+  diffuseColor.rgb *= 1.+nearRoof*(.23*lip-.215*shade);
+  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.64,.64,.58),vent*nearRoof*vLot.z*(1.-m3dS.x)*.74);
+  ${rows ? '}' : ''}
+} else {
+  float y=vWin.y, fy=fwidth(y)+.0001;
+  float bay=vLot.x, fade=1.-smoothstep(.045,.19,fwidth(bay));
+  float full = 1.-smoothstep(.012,.035,fy);
+  vec2 grid = vWin.xy / vec2(.077,.062);
+  vec2 w = fwidth(grid)+.0001, q=abs(fract(grid)-.5);
+  float pane = (1.-smoothstep(.238-w.x*.6,.238+w.x*.6,q.x))*(1.-smoothstep(.268-w.y*.6,.268+w.y*.6,q.y));
+  float wall = smoothstep(.015,.028,y)*(1.-smoothstep(vH-.026,vH-.012,y));
+  float read = 1.-smoothstep(.18,.68,max(w.x,w.y));
+  vec3 c = diffuseColor.rgb;
+  float arch = 1.-smoothstep(.135-fwidth(bay),.135+fwidth(bay)+.0001,abs(bay-(vLot.y<.5?-.48:.48)));
+  float door = arch * (1.-smoothstep(.066-fy,.066+fy,y))*fade;
+  float lintel = full*smoothstep(.06-fy,.06+fy,y)*(1.-smoothstep(.075-fy,.075+fy,y))*arch;
+  c *= 1.-vec3(.77,.61,.44)*mix(.238,pane,read)*wall;
+  c *= .69+.31*smoothstep(.0,.047,y);
+  c *= 1.-.26*full*smoothstep(vH-.032,vH-.009,y);
+  c = mix(c,c*vec3(.22,.32,.39),door);
+  c += (.105*lintel+.12*full*smoothstep(vH-.012,vH,y))*(1.-m3dS.x);
+  diffuseColor.rgb = c;
+}
+`;
     bld.onBeforeCompile = s => { uni(s);
       if (NEW) { styled(s); s.fragmentShader += '\n// m3d-look\n'; return; }   // (the look's mark: js/map3d.js onShaderError)
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nattribute float aHx; uniform vec3 uPale; uniform float uRoofK; uniform float uWallK;\nvarying vec3 vFab; varying vec3 vWin;' + (HS ? '\nvarying float vH;' : ''))
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nattribute float aHx; uniform vec3 uPale; uniform float uRoofK; uniform float uWallK;\nvarying vec3 vFab; varying vec3 vWin;' + (HS ? '\nvarying float vH; varying vec3 vLot;' + (rows ? ' varying vec4 vRow;' : '') : ''))
         .replace('#include <beginnormal_vertex>', B_NOR).replace('#include <begin_vertex>', B_POS + (HS ? `
-bool top = normal.y > 0.5 || uv.x != 0.0, pitched = uv.x != 0.0 && aSize.w > 0.01; float ft = aInfo.y, h1 = fract(ft * 7.31), h2 = fract(ft * 13.7), h3 = fract(ft * 29.3);` + HV + `
-vWin = vec3((abs(normal.x) > 0.5 ? position.z * aSize.z : position.x * aSize.x) + ft * 9.0, position.y * aSize.y / aHx, top ? 0.0 : 1.0);` : `
+bool top = normal.y > 0.5 || uv.x != 0.0, pitched = uv.x != 0.0 && aSize.w > 0.01; float ft = fract(aInfo.y), h1 = fract(ft * 7.31), h2 = fract(ft * 13.7), h3 = fract(ft * 29.3);` + HV + `
+vWin = vec3((abs(normal.x) > 0.5 ? position.z * aSize.z : position.x * aSize.x) + ft * 9.0, position.y * aSize.y / aHx, top ? 0.0 : 1.0);${rows ? `
+if (vRow.z > .5) vWin.y = vRow.y * .24;
+if (pitched && aInfo.y > 1.5) vLot.z = -1.;` : ''}` : `
 bool top = normal.y > 0.5 || uv.x != 0.0; float ft = aInfo.y;
 vec3 fc = mix(fpl.rgb, uPale, top ? uRoofK : uWallK) * (0.9 + 0.2 * fract(ft * 7.31));
 if (top && fract(ft * 3.17) > 0.8) fc = mix(fc, fpl.rgb * 0.8, 0.55);
 vFab = fc; vWin = vec3((abs(normal.x) > 0.5 ? position.z * aSize.z : position.x * aSize.x) + ft * 9.0, position.y * aSize.y / aHx, top ? 0.0 : 1.0);`));
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFab; varying vec3 vWin; uniform vec3 uWin;' + (HS ? '\nvarying float vH;' : ''))
-        .replace('#include <color_fragment>', 'diffuseColor.rgb = vFab;' + HF + (HS ? '\n// m3d-look\n' : ''))
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFab; varying vec3 vWin; uniform vec3 uWin;' + (HS ? '\nvarying float vH; varying vec3 vLot;' + (rows ? ' varying vec4 vRow;' : '') : ''))
+        .replace('#include <color_fragment>', 'diffuseColor.rgb = vFab;' + HF + (PT && PT.FABF ? '\n' + PT.FABF : '') + (HS ? '\n// m3d-look\n' : ''))
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(0.075, 0.06), wi = floor(wc), wf = wc - wi;
+${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; else ' : ''}if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(.077,.062), wi = floor(wc), wf = wc - wi;
   float lit = step(0.6, fract(sin(dot(wi, vec2(12.9898, 78.233))) * 43758.5453)) * step(0.22, wf.x) * step(wf.x, 0.78) * step(0.3, wf.y) * step(wf.y, 0.74);
   float fw = max(fwidth(wc.x), fwidth(wc.y)); totalEmissiveRadiance += uWin * mix(lit, 0.1, clamp(fw * 1.4 - 0.25, 0.0, 1.0)) * vWin.z; }`);
     };
     const tree = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.95 });
-    tree.customProgramCacheKey = () => 'm3d-fab-t';
-    tree.onBeforeCompile = s => { uni(s);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nuniform vec3 uTree; uniform float uTreeK;\nvarying vec3 vFab;')
-        .replace('#include <begin_vertex>', T_POS + '\nvFab = mix(fpl.rgb, uTree, uTreeK) * (0.8 + 0.4 * fract(aInfo.y * 5.3)) * (0.82 + 0.18 * smoothstep(-0.6, 0.5, position.y));');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFab;').replace('#include <color_fragment>', 'diffuseColor.rgb = vFab;');
-    };
     // what the key light's shadow pass draws: the same shapes
     const depthOf = (pos, key) => { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.customProgramCacheKey = () => key; m.onBeforeCompile = s => { uni(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD).replace('#include <begin_vertex>', pos); }; return m; };
-    const bldDepth = depthOf(B_POS, 'm3d-fab-bd' + (NEW ? '-n' : '')), treeDepth = depthOf(T_POS, 'm3d-fab-td');
+    const bldDepth = depthOf(B_POS, 'm3d-fab-bd' + (NEW ? '-n' : '')), treeDepth = new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
+    window.M3D.grove.configure(THREE,tree,treeDepth,HEAD,U,false);
     // the unit building: four walls, two slopes that lie flat when the roof has no pitch, two gable ends
     const bg = (() => {
       const P = [], N = [], V = [], quad = (a, b, c, d, n, uv) => { for (const q of [a, b, c, a, c, d]) { P.push(q[0], q[1], q[2]); N.push(n[0], n[1], n[2]); V.push(uv[0], q[3] || 0); } }, h = 0.5;
@@ -294,7 +530,7 @@ if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(0.075, 0.06), wi 
       quad([-h, 1, h], [h, 1, h], [h, 1, 0, 1], [-h, 1, 0, 1], [0, 1, 0], [1]); quad([h, 1, -h], [-h, 1, -h], [-h, 1, 0, 1], [h, 1, 0, 1], [0, 1, 0], [-1]);
       for (const [x, n] of [[h, 1], [-h, -1]]) for (const q of n > 0 ? [[x, 1, h], [x, 1, -h], [x, 1, 0, 1]] : [[x, 1, -h], [x, 1, h], [x, 1, 0, 1]]) { P.push(q[0], q[1], q[2]); N.push(n, 0, 0); V.push(0, q[3] || 0); }
       const geo = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(V), 2)); return g; };
-      if (!NEW) return geo();
+      if (!NEW && !rows) return geo();
       // the looks: the same shapes with each point kept once and an index (30 points a building for 42: less for every house to work out), and
       // the same with a bay on the front wall (x = 0.5; x 1.5 its face, set out by the shader): two sides that lean in, a face, a top that slopes back to the wall
       const once = () => { const at = new Map(), p = [], n = [], v = [], ix = []; for (let k = 0; k < P.length / 3; k++) { const key = [P[k * 3], P[k * 3 + 1], P[k * 3 + 2], N[k * 3], N[k * 3 + 1], N[k * 3 + 2], V[k * 2], V[k * 2 + 1]].join(','); let i = at.get(key); if (i === undefined) { i = p.length / 3; at.set(key, i); p.push(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]); n.push(N[k * 3], N[k * 3 + 1], N[k * 3 + 2]); v.push(V[k * 2], V[k * 2 + 1]); } ix.push(i); }
@@ -305,11 +541,31 @@ if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(0.075, 0.06), wi 
       bq([1.5, 0, -zf], [h, 0, -zw], [h, yw, -zw], [1.5, yf, -zf], [0.5, 0, -0.87]); bq([1.5, yf, zf], [1.5, yf, -zf], [h, yw, -zw], [h, yw, zw], [0.2, 0.98, 0]);
       plain.bay = once(); return plain;
     })();
-    const tg = new THREE.IcosahedronGeometry(1, 0);
+    const tg = window.M3D.grove.geometry(THREE,false);
     function inst(base, data, n, per, cx, cy, cz, up, sizes, mat, depth) {
-      const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'uv']) if (base.attributes[k]) g.setAttribute(k, base.attributes[k]); if (base.index) g.setIndex(base.index);
+      const g = new THREE.InstancedBufferGeometry(); for (const k of ['position','normal','uv','aFir','aFirNormal']) if (base.attributes[k]) g.setAttribute(k, base.attributes[k]); if (base.index) g.setIndex(base.index);
+      if (rows && base === bg.bay) g.userData.plainCount = bg.index.count;
       const ib = new THREE.InstancedInterleavedBuffer(data, per); let o = 0; for (const [name, sz] of sizes) { g.setAttribute(name, new THREE.InterleavedBufferAttribute(ib, sz, o)); o += sz; }
       g.instanceCount = n; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), CS * 0.75 + 3 + up);
+      // The old sphere includes an entire 12-unit tile plus a fixed margin even
+      // for a single row. Bound the actual instances, including the selected
+      // neighborhood lift, bay projections, roof ridges and moving tree crowns.
+      if (city && cx>city.left-CS && cx<city.left+city.width/city.scale+CS &&
+          cz>city.top-CS && cz<city.top+city.height/city.scale+CS) {
+        const centre=g.boundingSphere.center;
+        centre.y+=.48;
+        let max2=0;
+        for(let j=0; j<n*per; j+=per){
+          const tree=per===NT;
+          const dx=data[j]-cx, dz=data[j+2]-cz;
+          const dy=data[j+1]-centre.y;
+          const half=tree ? 2*data[j+3] : (data[j+4]+data[j+6])*.5+.061;
+          const height=tree ? 4*data[j+3] : data[j+5]+.5*data[j+6]*data[j+7];
+          const vertical=Math.max(Math.abs(dy-(tree?.5*data[j+3]:0)),Math.abs(dy+height+.9));
+          max2=Math.max(max2,(Math.sqrt(dx*dx+dz*dz)+half)**2+vertical*vertical);
+        }
+        g.boundingSphere.radius=Math.sqrt(max2)+.03;
+      }
       const m = new THREE.Mesh(g, mat); m.customDepthMaterial = depth; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.n = n; return m;
     }
     // the two meshes of a chunk (null where it has nothing), growing with the chunk's slot in the texture
@@ -319,9 +575,168 @@ if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(0.075, 0.06), wi 
       const cx = (c.ix + 0.5) * CS, cz = (c.iz + 0.5) * CS, y = y0 < Infinity ? (y0 + y1) / 2 : 0, up = y0 < Infinity ? (y1 - y0) / 2 : 0;   // (the ground under a chunk is not level)
       return { b: c.nb ? inst(c.bays && bg.bay ? bg.bay : bg, c.b, c.nb, NB, cx, y, cz, up, [['aPos', 4], ['aSize', 4], ['aInfo', 3], ['aHx', 1]], bld, bldDepth) : null, t: c.nt ? inst(tg, c.t, c.nt, NT, cx, y, cz, up, [['aPos', 4], ['aInfo', 3]], tree, treeDepth) : null };
     }
-    return { mesh, mats: { bld, tree, bldDepth, treeDepth }, tris: { b: 14, t: 20, bay: 22 } };
+    return { mesh, mats: { bld, tree, bldDepth, treeDepth }, tris: { b: 14, t: tg.index.count / 3, bay: 22 } };
   }
 
   window.M3D = window.M3D || {};
-  window.M3D.fabric = { make, gl, CS, NB, NT };
+  // A texel per street corner. Its channels are the four surrounding blocks.
+  // Each block only owns one channel at each endpoint, so generation order
+  // does not matter and a replacement chunk can remove an old street.
+  function streets(THREE) {
+    const names = city ? city.names : VICT.concat(ROWS), stride = 32, width = stride * 5;
+    const pixels = new Uint8Array(width * stride * Math.ceil(names.length/5) * 4);
+    const mask = new THREE.DataTexture(pixels, width, pixels.length / (4*width));
+    mask.needsUpdate = true;
+    // A small, optional field of distances to the actual downtown footprints.
+    // Only decode it on the first approach. The placeholder has no visual effect.
+    const field = new THREE.DataTexture(new Uint8Array([255]),1,1,THREE.RedFormat);
+    field.magFilter = field.minFilter = THREE.LinearFilter;
+    field.needsUpdate=true;
+    const U = { uCorners:{value:mask}, uLaneK:{value:0}, uCoreK:{value:0}, uPaving:{value:field} };
+    const blank = new THREE.DataTexture(new Uint8Array([255]),1,1,THREE.RedFormat);
+    blank.needsUpdate=true;
+    U.uAvenues={value:blank};
+    let loading=false;
+    function loadCity(x,z,redraw) {
+      if (!city || loading || U.uLaneK.value<=0) return;
+      const {left,top,width,height,scale}=city;
+      if (x<left-16 || x>left+width/scale+16 || z<top-16 || z>top+height/scale+16) return;
+      loading=true;
+      // A page may allow the map but block workers. Keep the map interactive in that case.
+      let worker;
+      try { worker=new Worker('js/map3d/garden-worker.js'); }
+      catch (error) { console.warn('City streets unavailable', error); return; }
+      worker.onmessage=({data})=>{
+        if (!(data instanceof Uint8Array) || data.length!==width*height) return;
+        const tex=new THREE.DataTexture(data,width,height,THREE.RedFormat);
+        tex.magFilter=tex.minFilter=THREE.LinearFilter;
+        tex.needsUpdate=true;
+        U.uAvenues.value=tex;
+        blank.dispose();
+        redraw();
+      };
+      worker.onerror=()=>console.warn('City streets unavailable');
+    }
+    let requested=false;
+    function update(x,z,d,grow,redraw) {
+      U.uLaneK.value=grow*(1-THREE.MathUtils.smoothstep(d,11,26));
+      loadCity(x,z,redraw);
+      const core=grow*(1-THREE.MathUtils.smoothstep(d,14,36));
+      U.uCoreK.value=core;
+      if (requested || core<=0 || x<414 || x>468 || z<816 || z>870 || !window.DecompressionStream) return;
+      requested=true;
+      fetch('js/map3d/pavement.deflate').then(res=>{
+        if (!res.ok) throw Error(res.status);
+        return new Response(res.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+      }).then(data=>{
+        if(data.byteLength!==1152*1152) throw Error('invalid pavement field');
+        const paving=new THREE.DataTexture(new Uint8Array(data),1152,1152,THREE.RedFormat);
+        paving.magFilter=paving.minFilter=THREE.LinearFilter;
+        paving.needsUpdate=true;
+        U.uPaving.value=paving;
+        field.dispose();
+        redraw();
+      }).catch(e=>console.warn('Map paving unavailable',e));
+    }
+    const offset = id => [stride*(id%5) + 16, stride*Math.floor(id/5) + 16];
+    function mark(P, i, j, count) {
+      if (!P.bay || P.streetIndex == null || Math.abs(i)>14 || Math.abs(j)>14) return;
+      const k = P.streetIndex, n = 4*(k+i+j*width), value = count ? 255 : 0;
+      if (pixels[n] === value) return;
+      pixels[n] = pixels[n+5] = pixels[n+4*width+6] = pixels[n+4*width+3] = value;
+      mask.needsUpdate = true;
+    }
+    function prepare(gen, hoods) {
+      for (const name of names) {
+        const index = hoods.findIndex(h=>h.name===name && h.region==='sf');
+        if (index<0) continue;
+        const P = gen.plan(index,'abcde'), [x,y] = offset(names.indexOf(name));
+        P.fronts = city && city.lots[name];
+        P.avenues = avenues && avenues.names.includes(name);
+        P.streetIndex = x+y*width;
+      }
+    }
+    function bind(mesh, gen, hoods, tiles) {
+      if (!mesh) return;
+      const g=mesh.geometry, pos=g.getAttribute('position');
+      if (!g.hasAttribute('aBlock')) g.setAttribute('aBlock',new THREE.BufferAttribute(new Float32Array(pos.count*4),4));
+      if (!gen) return;
+      const data=g.getAttribute('aBlock').array;
+      for (const [id,name] of names.entries()) {
+        const i = hoods.findIndex(h=>h.name===name && h.region==='sf');
+        if (i<0 || !tiles[i].fine) continue;
+        const P=gen.plan(i,'abcde'), [x,y]=offset(id), range=tiles[i].fine;
+        for (let k=range.v0; k<range.v1; k++) {
+          const u=pos.getX(k)-P.ox, v=pos.getZ(k)-P.oz;
+          data[4*k]=x+(u*P.c-v*P.s)/P.bw;
+          data[4*k+1]=y+(u*P.s+v*P.c)/P.bh;
+          data[4*k+2]=!city ? P.bw : P.avenues ? -1 : P.fronts ? -2 : 0;
+          data[4*k+3]=P.bh;
+        }
+      }
+      g.getAttribute('aBlock').needsUpdate = true;
+    }
+    const shader = `
+    vec2 cityUV=(hill.xz-vec2(425.,827.))/32.;
+    if (uCoreK>.001 && top>.6 && all(greaterThan(cityUV,vec2(0.))) && all(lessThan(cityUV,vec2(1.)))) {
+      float border=min(min(cityUV.x,1.-cityUV.x),min(cityUV.y,1.-cityUV.y));
+      float d=texture2D(uPaving,cityUV).r/3.;
+      float strength=(1.-smoothstep(.14,.31,d))*(1.-parkZone)*smoothstep(.0,.04,border)*uCoreK;
+      float focus=1.-smoothstep(8.,26.,length(vViewPosition));
+      float walk=1.-smoothstep(.008,.051,d);
+      vec3 road=mix(vec3(.194,.229,.266),vec3(.058,.07,.127),m3dS.x);
+      vec3 paving=mix(vec3(.39,.36,.326),vec3(.15,.18,.27),m3dS.x);
+      vec3 pigment=mix(road,paving,walk);
+      pigment=mix(mix(vec3(.268,.279,.286),vec3(.064,.08,.133),m3dS.x),pigment,.22+.78*focus);
+      pigment*=1.-.16*(1.-smoothstep(0.,.021,d))*focus;
+      diffuseColor.rgb=mix(diffuseColor.rgb,pigment,strength*.90);
+    }
+    // Work in street coordinates on the same ground that carries the houses.
+    if(uLaneK>.001 && abs(vBlock.z)>.1 && top>.6) {
+      float d, occupied=1.;
+      if (vBlock.z<0.) {
+        vec2 uvAve=(hill.xz-vec2(${city?city.left:0}.,${city?city.top:0}.))*vec2(${city?city.scale/city.width:1.1},${city?city.scale/city.height:1.1});
+        d=texture2D(uAvenues,uvAve).r*.19*(vBlock.z< -1.5 ? 1.105 : 1.)*1.5;
+      } else {
+        vec2 key=floor(vBlock.xy+.5);
+        vec2 p=(vBlock.xy-key)*vBlock.zw;
+        vec4 b=texelFetch(uCorners,ivec2(key),0);
+        float xOn=max(b.x,b.w), xBack=max(b.y,b.z);
+        float zOn=max(b.x,b.y), zBack=max(b.z,b.w);
+        float ex=max(-p.x-(1.4*xBack),p.x-(1.4*xOn));
+        float ez=max(-p.y-(1.4*zBack),p.y-(1.4*zOn));
+        float dx=length(vec2(max(ex,0.),p.y))+(1.-max(xOn,xBack))*2.;
+        float dz=length(vec2(max(ez,0.),p.x))+(1.-max(zOn,zBack))*2.;
+        d=min(dx,dz)-.25*pow(max(.064-abs(dx-dz),0.),2.)/.064;
+        occupied=p.x>0. ? (p.y>0. ? b.r : b.a) : (p.y>0. ? b.g : b.b);
+      }
+      float aa=clamp(.52*fwidth(d),.002,.04);
+      float pavement=1.-smoothstep(.157-aa,.157+aa,d);
+      float lane=1.-smoothstep(.093-aa,.093+aa,d);
+      float curb=1.-smoothstep(.005,.005+aa,abs(d-.099));
+      float shade=1.-smoothstep(.003,.003+aa,abs(d-.090));
+      float visibility=uLaneK*(1.-smoothstep(8.,22.,length(vViewPosition)))*(1.-parkZone);
+      vec3 walk=mix(vec3(.492,.468,.411),vec3(.19,.215,.32),m3dS.x);
+      vec3 street=mix(vec3(.199,.234,.257),vec3(.067,.079,.13),m3dS.x);
+      // Soften the edge behind the curb and cool the asphalt in the shade.
+      if (vBlock.z<0.) {
+        street=mix(street,vec3(.144,.183,.217),.65*(1.-m3dS.x));
+        walk*=1.+(vBlock.z< -1.5 ? -.045 : .065)*(1.-m3dS.x);
+      }
+      vec3 pigment=mix(walk,street,lane);
+      pigment*=1.+(.19*curb-.23*shade)*(1.-smoothstep(.006,.028,aa));
+      // Let the paint pick up the changing light on the ground.
+      pigment*=mix(1.,clamp(dot(diffuseColor.rgb,vec3(.61,1.19,.22)),.70,1.16),.28*(1.-m3dS.x));
+      pigment*=1.-.17*smoothstep(.128,.161,d)*step(.092,d);
+      // Lower the contrast of curbs as whole blocks come into view.
+      float close=1.-smoothstep(6.,15.,length(vViewPosition));
+      pigment=mix(mix(vec3(.278,.296,.297),vec3(.12,.16,.26),m3dS.x),pigment,.32+.68*close);
+      float yard=smoothstep(.151,.19,d)*(1.-smoothstep(.20,vBlock.z<0.?.28:.49,d));
+      diffuseColor.rgb*=1.-yard*vec3(.16,.14,.083)*visibility*occupied;
+      float coverage=pavement;
+      diffuseColor.rgb=mix(diffuseColor.rgb,pigment,coverage*visibility*.94);
+    }`;
+    return { U, update, prepare, bind, mark, shader };
+  }
+  window.M3D.fabric = { streets, make, gl, CS, NB, NT };
 })();

@@ -69,17 +69,22 @@ void main(){ vec3 d = normalize(vDir); float e = max(d.y, 0.0);
   // U.uT: seconds of ambient motion; uD: the camera's distance; uWave: how steep; uGlint: how bright; uSun, uSunC: the light.
   function water(THREE, mat) {
     const U = { uT: { value: 0 }, uD: { value: 100 }, uWave: { value: 0.1 }, uGlint: { value: 0.2 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uNoise: { value: flatNoise(THREE) } };
-    mat.customProgramCacheKey = () => 'm3d-water';
+    const PT = window.M3D.paint && window.M3D.paint.live ? window.M3D.paint : null;   // the painted look; null: everything as it is
+    mat.customProgramCacheKey = () => 'm3d-water' + (PT ? '-p' : '');
     mat.onBeforeCompile = s => { for (const k in U) s.uniforms[k] = U[k];
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vWp; uniform float uT; uniform float uD; uniform float uWave; uniform float uGlint; uniform vec3 uSun; uniform vec3 uSunC; uniform sampler2D uNoise;
 vec2 m3dRipple(vec2 p, float s) { p = vec2(p.x * 0.8 + p.y * 0.6, (p.y * 0.8 - p.x * 0.6) * 2.3); return (texture2D(uNoise, p / s + uT * vec2(0.004, 0.016)).rg - 0.5) + (texture2D(uNoise, p.yx / (s * 0.63) - uT * vec2(0.012, 0.003)).rg - 0.5); } // long ripples, lying across the wind`)
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+
+${PT ? "" : `
 { float ls = log2(max(uD, 1.0)), fl = floor(ls); vec2 rp = mix(m3dRipple(vWp.xz, exp2(fl) * 0.085), m3dRipple(vWp.xz, exp2(fl + 1.0) * 0.085), ls - fl);
   vec3 wn = normalize(vec3(rp.x * uWave, 1.0, rp.y * uWave)); normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
   vec3 gn = normalize(vec3(rp.x * 0.14, 1.0, rp.y * 0.14)), wv = normalize(cameraPosition - vWp); float gl = max(dot(reflect(-wv, gn), uSun), 0.0);
-  totalEmissiveRadiance += uSunC * (pow(gl, 220.0) * 0.16 + pow(gl, 28.0) * 0.1) * uGlint; }`);
+  totalEmissiveRadiance += uSunC * (pow(gl, 220.0) * 0.16 + pow(gl, 28.0) * 0.1) * uGlint; }
+`}
+${PT ? '\n' + PT.WATER : ''}`);
     };
     return U;
   }
@@ -117,11 +122,12 @@ vec2 m3dRipple(vec2 p, float s) { p = vec2(p.x * 0.8 + p.y * 0.6, (p.y * 0.8 - p
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('aEdge', new THREE.BufferAttribute(new Float32Array(A), 2)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1)); g.computeBoundingSphere();
     const U = { uT: { value: 0 }, uK: { value: 1 }, uCol: { value: new THREE.Color(1, 1, 1) }, uDark: { value: new THREE.Color(0.1, 0.13, 0.17) } };
+    const PT = window.M3D.paint && window.M3D.paint.live ? window.M3D.paint : null;   // the painted look; null: everything as it is
     const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       vertexShader: 'attribute vec3 aEdge; varying vec3 vE;\nvoid main(){ vE = aEdge; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform float uT; uniform float uK; uniform vec3 uCol; uniform vec3 uDark; varying vec3 vE;
 void main(){ float a = vE.x, line = 0.8 + 0.07 * sin(uT * 0.8 + vE.y * 1.7) + 0.04 * sin(uT * 0.5 - vE.y * 4.1);
-  float w = a * a * 0.3 + smoothstep(line - 0.16, line, a) * 0.42;
+  float w = a * a * 0.3 + smoothstep(line - 0.16, line, a) * 0.42;${PT ? '\n  ' + PT.FOAM : ''}
   if (vE.z < -0.5) { gl_FragColor = vec4(uDark, a * a * 0.5 * uK); } else   // (a wall's foot: a thin dark line)
   gl_FragColor = vec4(uCol, w * uK);
   #include <colorspace_fragment>
@@ -149,13 +155,14 @@ void main(){ float a = vE.x, line = 0.8 + 0.07 * sin(uT * 0.8 + vE.y * 1.7) + 0.
     const U = { uT: { value: 0 }, uK: { value: 1 }, uCol: { value: new THREE.Color(1, 1, 1) }, uMask: { value: mask }, uNoise: { value: noise }, uHaze: { value: new THREE.Vector2(100, 1000) }, uBox: { value: new THREE.Vector4(box[0], box[1], 1 / (box[2] - box[0]), 1 / (box[3] - box[1])) } };
     const group = new THREE.Group();
     offsets.forEach((y, k) => {
-      const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({ uOff: { value: new THREE.Vector2(k * 0.37, k * 0.61) }, uA: { value: 1 - k * 0.14 } }, U), transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      const PT = window.M3D.paint && window.M3D.paint.live && window.M3D.paint.FOG ? window.M3D.paint : null;   // the painted look's fog colour; null: as it is
+      const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({ uOff: { value: new THREE.Vector2(k * 0.37, k * 0.61) }, uA: { value: 1 - k * 0.14 } }, U, PT ? PT.FOGU : {}), transparent: true, depthWrite: false, side: THREE.DoubleSide,
         vertexShader: 'varying vec3 vWp;\nvoid main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-        fragmentShader: `uniform float uT; uniform float uK; uniform float uA; uniform vec3 uCol; uniform sampler2D uMask; uniform sampler2D uNoise; uniform vec2 uOff; uniform vec2 uHaze; uniform vec4 uBox; varying vec3 vWp;
+        fragmentShader: `${PT ? PT.FOGH : ''}uniform float uT; uniform float uK; uniform float uA; uniform vec3 uCol; uniform sampler2D uMask; uniform sampler2D uNoise; uniform vec2 uOff; uniform vec2 uHaze; uniform vec4 uBox; varying vec3 vWp;
 void main(){ vec2 p = vWp.xz; float m = texture2D(uMask, (p - uBox.xy) * uBox.zw).r; if (m < 0.01) discard;
   float n = texture2D(uNoise, p * 0.0125 + uOff - uT * vec2(0.0105, 0.003)).b * 0.62 + texture2D(uNoise, p * 0.034 + uOff.yx - uT * vec2(0.021, 0.011)).a * 0.38;   // in off the ocean, eastwards: under a map unit a second
   float a = smoothstep(0.46, 0.92, m * (0.14 + n * 1.36)) * uK * uA * (1.0 - smoothstep(uHaze.x, uHaze.y, distance(cameraPosition, vWp)));
-  gl_FragColor = vec4(uCol, a);
+  ${PT ? PT.FOG : 'gl_FragColor = vec4(uCol, a);'}
   #include <colorspace_fragment>
 }` });
       const mesh = new THREE.Mesh(g, mat); mesh.position.y = y; mesh.renderOrder = 6 + k; group.add(mesh);
@@ -198,7 +205,8 @@ void main(){ vec2 p = vWp.xz; float m = texture2D(uMask, (p - uBox.xy) * uBox.zw
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.3, 0, 0, -2.6, 0, -0.42, -2.6, 0, 0.42, -0.3, 0, 0.07, -0.3, 0, -0.07]), 3)); g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array([1, 0, 0, 1, 1]), 1)); g.setIndex([4, 1, 0, 0, 2, 3, 0, 1, 2]);
     return g;
   }
-  const wakeMat = THREE => new THREE.ShaderMaterial({ uniforms: { uCol: { value: new THREE.Color(1, 1, 1) }, uK: { value: 0.3 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'attribute float aA; varying float vA;\nvoid main(){ vA = aA; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform vec3 uCol; uniform float uK; varying float vA;\nvoid main(){ gl_FragColor = vec4(uCol, vA * vA * uK);\n#include <colorspace_fragment>\n}' });
+  const wakeMat = THREE => { const PT = window.M3D.paint && window.M3D.paint.live && window.M3D.paint.WAKE ? window.M3D.paint : null;   // (the painted look's softer wake from js/map3d/paint.js)
+    return new THREE.ShaderMaterial({ uniforms: { uCol: { value: new THREE.Color(1, 1, 1) }, uK: { value: 0.3 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'attribute float aA; varying float vA;' + (PT ? ' varying vec2 vP;' : '') + '\nvoid main(){ vA = aA;' + (PT ? ' vP = position.xz;' : '') + ' gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform vec3 uCol; uniform float uK; varying float vA;' + (PT ? ' varying vec2 vP;' : '') + '\nvoid main(){ ' + (PT ? PT.WAKE : 'gl_FragColor = vec4(uCol, vA * vA * uK);') + '\n#include <colorspace_fragment>\n}' }); };
 
   window.M3D = window.M3D || {};
   window.M3D.air = { sun, noiseTex, sky, water, wash, washGeo, fog, fogMask, ferryModel, ferryPath, wake, wakeMat };

@@ -31,7 +31,7 @@
   const M3D = window.M3D, land = M3D && M3D.land; if (!land) return;
   const K = 1 / land.UNIT_M, proj = land.proj, LAND_TOP = land.LAND_TOP, now = () => performance.now();
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sstep = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, fall = t => 1 - sstep(t);
-  const WX = 1.45, VEX = M3D.hx(), SV = VEX / 2.5, CS = 16, SEG = 0.5, SEGR = 1.2, FTOL = 0.12;          // widths and heights as drawn; a chunk's side; the most between two stations of a line (and of a raised one away from its ends, where it runs level); how far a ribbon may leave its line in plan
+  const WX = 1.24, VEX = M3D.hx(), SV = VEX / 2.5, CS = 16, SEG = 0.5, SEGR = 1.2, FTOL = 0.12;          // widths and heights as drawn; a chunk's side; the most between two stations of a line (and of a raised one away from its ends, where it runs level); how far a ribbon may leave its line in plan
   const LIFT = 0.022, DT = 0.05 * SV, PH = 0.03 * SV, PT = 0.014, CLW = 0.007, ELW = 0.011, SKIRT = 0.07; // the roadway above the ground; a deck's thickness, its wall's height and thickness (SV: drawn for VEX 2.5); half the centre line, the edge line; how far a bed's side goes down
   const SPAN = 0.5, TUN = 0.6, COVER = 0.11 * SV, WIDE = 0.062, BANK = 0.4;  // between piers; the shortest tunnel that gets portals (shorter: drawn as road); headroom at a portal; the half width from which a deck stands on bents; the length of the bank behind a portal that has no hill right behind it
   const LEVEL = l => (8 + 6.5 * (Math.max(1, l) - 1)) * VEX * K;   // the roadway of a raised stretch above the ground, by its layer, at the buildings' scale: 8 m over a road below, 6.5 m more a level
@@ -212,7 +212,9 @@
       // (where each deck is seen: from each end inwards, the first point clear of the ground (by a few metres: a deck that comes down to meet the land is under it at its very end). A model's end can lie in a hill, its deck run on into it
       // (js/map3d/models.js): a road meets the deck where it comes out, as the real road does, and lies on the ground up to there, not down in the hill)
       const VIS = F.map(f => { const v = [0, f.L]; for (const e of [0, 1]) for (let d = 0; d < f.L / 2; d += 10) { const x = e ? f.L - d : d, p = f.P(x, 0, 0), h = env.hood(p[0], p[2]); if (h < 0 || env.hAt(h, p[0], p[2]) <= f.deck(x) - 0.02) { v[e] = x; break; } } return v; }), PINNED = F.map(() => [0, 0]);
-      const onDeck = (l, x, z) => { for (let q = 0; q < F.length; q++) { const f = F[q], own = l.bridge === q + 1; if (!own && (l.prim || l.area !== 0 || l.st === 2 || !refs[q].has(l.ref))) continue; const dx = x - f.A[0], dz = z - f.A[1], xa = dx * f.u[0] + dz * f.u[1], la = Math.abs(dx * f.n[0] + dz * f.n[1]); if (xa > VIS[q][0] * K && xa < VIS[q][1] * K && la < (own ? 14 : q === 2 ? 0.45 : 0.26)) return q + 1; } return 0; };
+      // The mapped carriageways bend west of the straight Golden Gate deck
+      // near its north anchorage. Count the bend as part of the crossing.
+      const onDeck = (l, x, z) => { for (let q = 0; q < F.length; q++) { const f = F[q], own = l.bridge === q + 1; if (!own && (l.prim || l.area !== 0 || l.st === 2 || !refs[q].has(l.ref))) continue; const dx = x - f.A[0], dz = z - f.A[1], xa = dx * f.u[0] + dz * f.u[1], la = Math.abs(dx * f.n[0] + dz * f.n[1]); if (xa > VIS[q][0] * K && xa < VIS[q][1] * K && la < (own ? 14 : q === 0 && xa > 1950 * K && xa < 2360 * K ? 105 * K : q === 2 ? 0.45 : 0.26)) return q + 1; } return 0; };
       const clips = env.clips || [], out = (c, x, z) => x < c[0] || z < c[1] || x > c[2] || z > c[3];   // (an area's lines stop at its box: beyond it the map has nothing but the bare land)
       // (a line's end on a deck: the deck's height at the point of it the end is at, and that point across the deck as near the end as the deck's width
       // lets the roadway lie (px, pz: the line is eased there, ease); PINNED: the deck's ends that hold a road, which get no portal unless the land is a wall above the deck there, below)
@@ -404,9 +406,15 @@
       // height the deck would have there, deckRaw (js/map3d/models.js: inside the land it goes on just under the ground). A road's own portal is not
       // made inside one of these: FP)
       const FP = [], DK = f => f.deckRaw || f.deck;
-      if (!flat) F.forEach((f, q) => { for (const e of [0, 1]) { const at = x => { const p = f.P(x, 0, 0), h = env.hood(p[0], p[2]); return h < 0 ? null : { h, g: env.hAt(h, p[0], p[2]) }; }, end = at(e ? f.L : 0); if (!end || end.g < DK(f)(e ? f.L : 0) + 0.12 * f.vex / 2.2) continue; { const v = VIS[q][e], w = at(e ? Math.min(f.L, v + 30) : Math.max(0, v - 30)); if (PINNED[q][e] && !(w && w.g > DK(f)(v) + 0.12 * f.vex / 2.2)) continue; }   // (a road meets the deck where it comes out and the ground there is not a wall above it: no portal)
+      if (!flat) F.forEach((f, q) => { for (const e of [0, 1]) { const at = x => { const p = f.P(x, 0, 0), h = env.hood(p[0], p[2]); return h < 0 ? null : { h, g: env.hAt(h, p[0], p[2]) }; }, end = at(e ? f.L : 0); // One opening for the full approach, centred where the deck meets the hill.
+        if (q === 0 && e && end && f.visibleEnd < f.L - 40) {
+          const x = f.visibleEnd - 3;
+          FP.push({ f, x, dir: 1, hw: f.hw * f.wex * K, hood: end.h, p: f.P(x,0,0), marin:true });
+          continue;
+        }
+        if (!end || end.g < DK(f)(e ? f.L : 0) + 0.12 * f.vex / 2.2) continue; { const v = VIS[q][e], w = at(e ? Math.min(f.L, v + 30) : Math.max(0, v - 30)); if (PINNED[q][e] && !(w && w.g > DK(f)(v) + 0.12 * f.vex / 2.2)) continue; }   // (a road meets the deck where it comes out and the ground there is not a wall above it: no portal)
         for (let d = 10; d < 500; d += 10) { const x = e ? f.L - d : d, s = at(x); if (s && s.g >= DK(f)(x) + 0.03) continue; const p = f.P(x + (e ? 14 : -14), 0, 0); FP.push({ f, x: x + (e ? 14 : -14), dir: e ? 1 : -1, hw: (q < 3 ? [13.7, 10.2, 36][q] : 12) * f.wex * K, hood: end.h, p }); break; } } });
-      const inFP = (x, z) => FP.some(p => Math.hypot(x - p.p[0], z - p.p[2]) < p.hw + 0.12);
+      const inFP = (x, z) => FP.some(p => Math.hypot(x - p.p[0], z - p.p[2]) < p.hw + (p.marin ? 0.38 : 0.12));
       // 4. where nothing else stands: the roadway on the ground (and a bank, and a deck that is nearly down), the spot of each pier, each
       // portal; and each line's runs by chunk, with the portals: where a tunnel long enough meets a road, outside the models that have their own.
       // (what stands where is kept by unit square, in typed arrays of 16 by 16 squares a chunk, made in two passes, a count and a fill: no big table to grow, little to sweep up)
@@ -532,11 +540,11 @@
         const { ln, k0, k1 } = run; for (let k = k0; k <= k1; k++) yAt(ln, k); tick(); yield; back();
         // beside: a side wall (and the edge line) is left out where another roadway lies against that side at the same height
         if (!run.adj) { run.adj = true; for (let k = k0; k <= k1; k++) { const c = ln.C[k], hw = ln.hw; let fl = 0; around(ln.X[k], ln.Z[k], ln.TX[k], ln.TZ[k], ln, (o, j, d, side, t) => { if (d < (hw + o.hw) * 1.04 + 0.012 && Math.abs(side) > 0.6 * d && Math.abs(lerp(o.C[j], o.C[j + 1], t) - c) < 0.07 * SV) fl |= side > 0 ? 2 : 4; }); ln.FL[k] |= fl; } tick(); yield; back(); }
-        const raised = ln.st === 1, hw = ln.hw, line = ln.lanes >= 2 && hw > 0.03, n = ln.n;
+        const raised = ln.st === 1, hw = ln.hw, line = ln.cls !== 3 && ln.lanes >= 3 && hw > 0.046, n = ln.n;
         // the cross-section at a station, round the roadway from the foot of its left side: [to the left, above the roadway, material], a face between each two
         const prof = k => { const c = ln.C[k], aL = ln.FL[k] & 2, aR = ln.FL[k] & 4, out = [];
           if (raised) { const hl = aL ? 0 : PH, hr = aR ? 0 : PH, f = c < PMIN ? c + SKIRT - DT : 0, e = f ? 0.4 * (c + SKIRT) : 0; out.push([hw + PT + e, -DT - f, BED], [hw + PT, hl, BED], [hw, 0, TOP]); if (line) out.push([CLW, 0, LINE], [-CLW, 0, TOP]); out.push([-hw, 0, BED], [-hw - PT, hr, BED], [-hw - PT - e, -DT - f, UNDER], [hw + PT + e, -DT - f, UNDER]); }   // (a wall: its outer face in one with the deck's edge, its inner face a slope down to the roadway; where the deck is too low for piers, a bank under it, its sides sloping down into the ground)
-          else { const sk = c + SKIRT + (ln.FL[k] & 8 ? Math.max(0, ln.G[k] - LAND_TOP) : 0), e = 0.4 * c; out.push([hw + e, -sk, BED], [hw, 0, aL ? TOP : EDGE], [hw - ELW, 0, TOP]); if (line) out.push([CLW, 0, LINE], [-CLW, 0, TOP]); out.push([-hw + ELW, 0, aR ? TOP : EDGE], [-hw, 0, BED], [-hw - e, -sk, BED]); }   // (on a bank up to a raised run, its sides slope)
+          else { const sk = c + SKIRT + (ln.FL[k] & 8 ? Math.max(0, ln.G[k] - LAND_TOP) : 0), e = 0.4 * c; out.push([hw + e, -sk, BED], [hw, 0, TOP]); if (line) out.push([CLW, 0, LINE], [-CLW, 0, TOP]); out.push([-hw, 0, BED], [-hw - e, -sk, BED]); }   // (on a bank up to a raised run, its sides slope)
           return out; };
         let prev = null, base = 0;
         for (let k = k0; k <= k1; k++) {
@@ -564,7 +572,20 @@
       // the portals: a headwall across the roadway where it goes into the ground, with a dark mouth
       for (const ex of extras.get(ck(ix, iz)) || []) {
         if (ex.f) { const f = ex.f, p = f.P(ex.x, 0, 0), y = (f.deckRaw || f.deck)(ex.x), tx = f.u[0] * ex.dir, tz = f.u[1] * ex.dir, hw = ex.hw, bx = tz * (hw + 0.004), bz = -tx * (hw + 0.004), fx = p[0] + tx * 0.003, fz = p[2] + tz * 0.003; M.place(ex.hood);
-          const fv = f.vex / 2.2; M.box(BED, p[0] + tx * 0.095, p[2] + tz * 0.095, y - 0.3 * fv, y + 0.3 * fv, 0.09, hw + 0.07, tx, tz, true, false); M.quad(DARK, [fx - bx, y - 0.17 * fv, fz - bz, fx + bx, y - 0.17 * fv, fz + bz, fx + bx, y + 0.2 * fv, fz + bz, fx - bx, y + 0.2 * fv, fz - bz], -tx, 0, -tz); continue; }
+          const fv = f.vex / 2.2;
+          if (ex.marin) {
+            const at = (along,across,up) => [p[0]+along*tx+tz*across, y+up, p[2]+along*tz-tx*across];
+            // Extend the plinth below the downhill shoulder and cap it with a stone lintel.
+            M.box(BED,p[0]+tx*.18,p[2]+tz*.18,-.03,y+.158,.18,hw+.046,tx,tz,true,false);
+            M.box(PIER,p[0]+tx*.08,p[2]+tz*.08,y+.146,y+.177,.101,hw+.055,tx,tz,true,false);
+            for (const side of [-1,1]) {
+              const t=side*(hw+.024);
+              M.quad(BED,[...at(0,t,y*-.92), ...at(0,t,.144), ...at(.52,t*1.8,.046), ...at(.52,t*1.8,-y)],tz*side,.4,-tx*side);
+            }
+            M.quad(DARK,[...at(-.006,-hw*.88,-.035),...at(-.006,hw*.88,-.035),...at(-.006,hw*.88,.138),...at(-.006,-hw*.88,.138)],-tx,0,-tz);
+            continue;
+          }
+          M.box(BED, p[0] + tx * 0.095, p[2] + tz * 0.095, y - 0.3 * fv, y + 0.3 * fv, 0.09, hw + 0.07, tx, tz, true, false); M.quad(DARK, [fx - bx, y - 0.17 * fv, fz - bz, fx + bx, y - 0.17 * fv, fz + bz, fx + bx, y + 0.2 * fv, fz + bz, fx - bx, y + 0.2 * fv, fz - bz], -tx, 0, -tz); continue; }
         const ln = ex.ln, k = ex.k, y = yAt(ln, k), sg = k ? 1 : -1, tx = ln.TX[k] * sg, tz = ln.TZ[k] * sg, x = ln.X[k], z = ln.Z[k], hw = ln.hw; M.place(ln.HD[k]);
         M.box(BED, x + tx * 0.085, z + tz * 0.085, y - 0.12, y + COVER + 0.07 * SV, 0.08, hw + 0.055, tx, tz, true, false);
         const bx = tz * (hw - 0.004), bz = -tx * (hw - 0.004), fx = x + tx * 0.003, fz = z + tz * 0.003; M.quad(DARK, [fx - bx, y - 0.01, fz - bz, fx + bx, y - 0.01, fz + bz, fx + bx, y + COVER, fz + bz, fx - bx, y + COVER, fz - bz], -tx, 0, -tz);
@@ -583,7 +604,17 @@
   }
 
   // the colours the roads bring: [paper, night] (taken up with the landmarks' own, js/map3d.js adoptMats)
-  (M3D.extra = M3D.extra || []).push({ mats: { rdBed: ['#e0dacb', '#4a535f'], rdTop: ['#96958f', '#262e38'], rdLine: ['#f6f1e4', '#7c8591'], rdEdge: ['#e6e0d1', '#566070'], rdPier: ['#c4bcab', '#3d4651'], rdUnder: ['#a09887', '#2a323c'], rdFar: ['#9c9a94', '#3c4753'], rdFarT: ['#aba89f', '#364049'], rdFarP: ['#f0ebde', '#3a4450'], rdFarS: ['#b4ad9e', '#323b46'] } });
+  // The asphalt and its distant ribbons should agree when a tile switches levels.
+  (M3D.extra = M3D.extra || []).push({ mats: {
+    rdBed: ['#767f83', '#394865'],
+    rdTop: ['#77848a', '#273659'],
+    rdLine: ['#f6e5ba', '#bca880'], rdEdge: ['#deded6','#566070'],
+    rdPier: ['#b8bfc0', '#435470'], rdUnder: ['#74828e','#26314c'],
+    rdFar: ['#859094', '#394760'],
+    rdFarT: ['#899395', '#37445b'],
+    rdFarP: ['#909897', '#414e68'],
+    rdFarS: ['#8a9496', '#36435f']
+  }});
   // (until js/map3d/roaddata.js arrives: the mouths of the real Main Post tunnels, for Presidio Tunnel Tops, js/map3d/icons-sf.js)
   if (!M3D.roadData) M3D.roadData = { stub: true, roads: [{ id: 'us101-presidio-parkway', ways: [{ id: 'main-post', lvl: 'tunnel', pts: [[-122.45749, 37.80267], [-122.45423, 37.80320]] }] }] };
   M3D.roads = { make, unpack, CS };

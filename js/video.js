@@ -97,10 +97,11 @@ window.Video = (() => {
   const pad = n => String(n).padStart(2, '0');
   const okDay = s => typeof s === 'string' && /^(19|20|21)\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) && !isNaN(new Date(s + 'T12:00:00')) && new Date(s + 'T12:00:00').getDate() === +s.slice(8) ? s : undefined;
   const okLL = (lat, lon) => typeof lat === 'number' && typeof lon === 'number' && isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0); // the photos' rule
-  async function meta(file) {
+  // When a preview fails, require a video track and media bytes before accepting the original without a frame.
+  async function meta(file, verifyVideo = false) {
     try {
       if (!file || typeof file.slice !== 'function' || !(file.size >= 16)) return null;
-      const size = file.size; let moov = null;
+      const size = file.size; let moov = null, media = false;
       for (let p = 0, k = 0; p + 8 <= size; k++) {
         if (k >= TOP) return null;
         const h = new DataView(await file.slice(p, Math.min(size, p + 16)).arrayBuffer()); if (h.byteLength < 8) return null;
@@ -109,11 +110,14 @@ window.Video = (() => {
         if (!/^[\x20-\x7e©]{4}$/.test(ty)) return null;
         if (n === 1) { if (h.byteLength < 16) return null; n = Number(h.getBigUint64(8)); hd = 16; } else if (n === 0) n = size - p; // 0: the box runs to the end of the file
         if (!Number.isSafeInteger(n) || n < hd) return null;
-        if (ty === 'moov') { if (n > MOOV_MAX || p + n > size) return null; moov = new DataView(await file.slice(p + hd, p + n).arrayBuffer()); if (moov.byteLength !== n - hd) return null; break; }
-        if (p + n > size) return null; // truncated before the moov
+        if (ty === 'moov') { if (n > MOOV_MAX || p + n > size) return null; moov = new DataView(await file.slice(p + hd, p + n).arrayBuffer()); if (moov.byteLength !== n - hd) return null; if (!verifyVideo) break; }
+        if (p + n > size) return null;
+        if (ty === 'mdat' && n > hd) media = true;
         p += n;
       }
-      return moov ? inMoov(moov) : null;
+      if (!moov || (verifyVideo && !media)) return null;
+      const info = inMoov(moov);
+      return !verifyVideo || (info.dur > 0 && videoTrack(moov)) ? info : null;
     } catch (e) { return null; }
   }
   // the boxes between s and e of v: fn(type, start of the body, end); a few trailing bytes under a box header (QuickTime's 32-bit
@@ -126,6 +130,19 @@ window.Video = (() => {
       if (!Number.isSafeInteger(n) || n < hd || p + n > e) bad();
       fn(fourcc(v, p + 4), p + hd, p + n, v.getUint32(p + 4)); p += n;
     }
+  }
+  function videoTrack(v) {
+    let found = false;
+    boxes(v, 0, v.byteLength, (ty, s, e) => {
+      if (ty !== 'trak' || found) return;
+      boxes(v, s, e, (kind, a, b) => {
+        if (kind !== 'mdia') return;
+        boxes(v, a, b, (name, start, end) => {
+          if (name === 'hdlr' && start + 12 <= end && fourcc(v, start + 8) === 'vide') found = true;
+        });
+      });
+    });
+    return found;
   }
   function inMoov(v) {
     const out = {}; let cdate = '', iso = '', made = 0;

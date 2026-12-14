@@ -6633,10 +6633,11 @@ window.Video = (() => {
   const pad = n => String(n).padStart(2, '0');
   const okDay = s => typeof s === 'string' && /^(19|20|21)\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) && !isNaN(new Date(s + 'T12:00:00')) && new Date(s + 'T12:00:00').getDate() === +s.slice(8) ? s : undefined;
   const okLL = (lat, lon) => typeof lat === 'number' && typeof lon === 'number' && isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0); // the photos' rule
-  async function meta(file) {
+  // When a preview fails, require a video track and media bytes before accepting the original without a frame.
+  async function meta(file, verifyVideo = false) {
     try {
       if (!file || typeof file.slice !== 'function' || !(file.size >= 16)) return null;
-      const size = file.size; let moov = null;
+      const size = file.size; let moov = null, media = false;
       for (let p = 0, k = 0; p + 8 <= size; k++) {
         if (k >= TOP) return null;
         const h = new DataView(await file.slice(p, Math.min(size, p + 16)).arrayBuffer()); if (h.byteLength < 8) return null;
@@ -6645,11 +6646,14 @@ window.Video = (() => {
         if (!/^[\x20-\x7e©]{4}$/.test(ty)) return null;
         if (n === 1) { if (h.byteLength < 16) return null; n = Number(h.getBigUint64(8)); hd = 16; } else if (n === 0) n = size - p; // 0: the box runs to the end of the file
         if (!Number.isSafeInteger(n) || n < hd) return null;
-        if (ty === 'moov') { if (n > MOOV_MAX || p + n > size) return null; moov = new DataView(await file.slice(p + hd, p + n).arrayBuffer()); if (moov.byteLength !== n - hd) return null; break; }
-        if (p + n > size) return null; // truncated before the moov
+        if (ty === 'moov') { if (n > MOOV_MAX || p + n > size) return null; moov = new DataView(await file.slice(p + hd, p + n).arrayBuffer()); if (moov.byteLength !== n - hd) return null; if (!verifyVideo) break; }
+        if (p + n > size) return null;
+        if (ty === 'mdat' && n > hd) media = true;
         p += n;
       }
-      return moov ? inMoov(moov) : null;
+      if (!moov || (verifyVideo && !media)) return null;
+      const info = inMoov(moov);
+      return !verifyVideo || (info.dur > 0 && videoTrack(moov)) ? info : null;
     } catch (e) { return null; }
   }
   // the boxes between s and e of v: fn(type, start of the body, end); a few trailing bytes under a box header (QuickTime's 32-bit
@@ -6662,6 +6666,19 @@ window.Video = (() => {
       if (!Number.isSafeInteger(n) || n < hd || p + n > e) bad();
       fn(fourcc(v, p + 4), p + hd, p + n, v.getUint32(p + 4)); p += n;
     }
+  }
+  function videoTrack(v) {
+    let found = false;
+    boxes(v, 0, v.byteLength, (ty, s, e) => {
+      if (ty !== 'trak' || found) return;
+      boxes(v, s, e, (kind, a, b) => {
+        if (kind !== 'mdia') return;
+        boxes(v, a, b, (name, start, end) => {
+          if (name === 'hdlr' && start + 12 <= end && fourcc(v, start + 8) === 'vide') found = true;
+        });
+      });
+    });
+    return found;
   }
   function inMoov(v) {
     const out = {}; let cdate = '', iso = '', made = 0;
@@ -7096,6 +7113,13 @@ window.Photos = (() => {
   // off again, so a record never points at a file that is not there. Videos not set up for this log ('no', or 'off': no helper here):
   // the still alone. The helper did not answer ('down'), or a kind it does not take (3gp, mkv, avi): the video is skipped, never its
   // still, so trying again later still adds the video itself.
+  // A phone may be able to play the saved movie without being able to decode the picker's local preview.
+  // The usual play button and duration sit on this cover until playback starts. Never save it as a photo.
+  function videoCover() {
+    const canvas = document.createElement('canvas'); canvas.width = 480; canvas.height = 320;
+    const g = canvas.getContext('2d'); g.fillStyle = '#344556'; g.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
   const VSAY = { full: 'Shared video storage is full.', daily: 'Daily video limit reached. Try again after midnight UTC.', no: 'Videos are not set up for this log yet.', big: 'That video is over 50 MB. Trim it and add it again.', type: 'That kind of video cannot be added here.', down: 'The video storage did not answer. Try again.' };
   const addLabel = e => e.prog != null ? `Video ${Math.round(e.prog * 100)}%` : e.stage || 'Adding…';
   function prog(owner) { const e = entry(owner); if (!e.busy) return; heroes(owner).forEach(el => { const b = el.querySelector('[data-ph-add]'); if (b) b.textContent = addLabel(e); }); } // the add chip in words, without a redraw
@@ -7129,11 +7153,16 @@ window.Photos = (() => {
         if (video) {
           if (!vid.typeOf(f)) { skip = VSAY.type; call(o && o.onFile, f, '', 'type'); continue; } // the helper would refuse it: skipped whether videos are on or not
           if (vs !== 'on' && vs !== 'no' && vs !== 'off') { skip = VSAY.down; call(o && o.onFile, f, '', 'down'); continue; } // no answer: its still alone would lose the video
-          let s; try { s = await vid.still(f); } catch (err) { skip = 'Could not read the video. Open it in Photos, let it download, then try again.'; call(o && o.onFile, f, '', 'read'); continue; }
-          const m = await Promise.race([vid.meta(f).catch(() => null), later(5000)]); // optional date and location must not stall an upload
-          ({ rec, th } = await shrink(s.canvas)); s.canvas.width = 0; taken = okDay(m && m.day);
+          const s = await vid.still(f).catch(() => null);
+          const m = await Promise.race([vid.meta(f, !s).catch(() => null), later(5000)]);
+          if (!s && (vs !== 'on' || !m || vid.typeOf(f) === 'video/webm')) {
+            skip = 'Could not read the video. Open it in Photos, let it download, then try again.'; call(o && o.onFile, f, '', 'read'); continue;
+          }
+          const canvas = s ? s.canvas : videoCover();
+          try { ({ rec, th } = await shrink(canvas)); } finally { canvas.width = 0; }
+          taken = okDay(m && m.day);
           if (m && Number.isFinite(m.lon) && Number.isFinite(m.lat)) spot = [m.lon, m.lat];
-          if (vs === 'on') v = { dur: Math.round(Math.min(VDUR, (m && m.dur > 0 ? m.dur : s.dur) || 0) * 10) / 10, type: vid.typeOf(f), size: f.size }; else flat++;
+          if (vs === 'on') v = { dur: Math.round(Math.min(VDUR, (m && m.dur > 0 ? m.dur : s && s.dur) || 0) * 10) / 10, type: vid.typeOf(f), size: f.size }; else flat++;
         } else { ({ taken, where: spot } = await exifOf(f)); ({ rec, th } = await shrink(f)); }
         if (by) rec.by = th.by = by; if (taken) rec.taken = th.taken = taken;
         if (v) {

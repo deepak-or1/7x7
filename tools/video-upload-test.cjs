@@ -91,3 +91,36 @@ test('background tabs release road and feed streams and reconnect once when visi
   assert.equal(streams.length, 4);
   assert.ok(streams.every(s => s.closed));
 });
+
+function movie(handler, fastStart = false) {
+  function box(type, ...children) {
+    const body = Buffer.concat(children), header = Buffer.alloc(8);
+    header.writeUInt32BE(body.length + 8);
+    header.write(type, 4);
+    return Buffer.concat([header, body]);
+  }
+  const header = Buffer.alloc(20);
+  header.writeUInt32BE(1000, 12);
+  header.writeUInt32BE(17000, 16);
+  const track = box('trak', box('mdia', box('hdlr', Buffer.alloc(8), Buffer.from(handler))));
+  const info = box('moov', box('mvhd', header), track);
+  const data = box('mdat', Buffer.alloc(128));
+  return new Blob([box('ftyp', Buffer.from('qt  ')), ...(fastStart ? [info, data] : [data, info])]);
+}
+
+test('a MOV or fast-start MP4 with a video track can be saved without decoding a frame', async () => {
+  const { Video } = load('video', { TextDecoder });
+  for (const fastStart of [false, true]) {
+    const meta = await Video.meta(movie('vide', fastStart), true);
+    assert.equal(meta.dur, 17);
+  }
+});
+
+test('preview fallback rejects audio-only, truncated, missing media and invalid files', async () => {
+  const { Video } = load('video', { TextDecoder });
+  const file = movie('vide', true);
+  assert.equal((await Video.meta(movie('soun'))).dur, 17);
+  for (const bad of [movie('soun'), file.slice(0, -1), file.slice(0, -136), new Blob(['invalid media'])]) {
+    assert.equal(await Video.meta(bad, true), null);
+  }
+});

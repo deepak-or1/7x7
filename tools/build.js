@@ -25,7 +25,7 @@ let top = head
   .replace(/<meta name="viewport"[^>]*>\s*/i, '')
   .replace(/<link rel="stylesheet" href="css\/app.css">/, () => '<style>\n' + read('css/app.css') + '\n</style>');
 // the <title> first, then the viewport-fit promise (the page keeps max(16px, safe-area) side gutters in its panel)
-const inline = (m, src) => '<script>\n' + read(src).replace(/<\/script/gi, '<\\/script') + '\n</script>'; // a script file, written into the page
+const inline = (m, src) => '<script>\n' + read(src.split('?')[0]).replace(/<\/script/gi, '<\\/script') + '\n</script>'; // a script file, written into the page
 top = top.replace(/<script src="([^"]+)"><\/script>/g, inline); // (js/sky.js: read in the head, before the first paint's theme)
 top = top.replace(/\s*<title>Seven by Seven<\/title>\s*/, '');
 top = '<title>Seven by Seven</title>\n<meta name="claude:viewport-fit-sides" content="cover">\n' + top.trim();

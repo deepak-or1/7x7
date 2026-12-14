@@ -277,6 +277,13 @@ window.Photos = (() => {
   // off again, so a record never points at a file that is not there. Videos not set up for this log ('no', or 'off': no helper here):
   // the still alone. The helper did not answer ('down'), or a kind it does not take (3gp, mkv, avi): the video is skipped, never its
   // still, so trying again later still adds the video itself.
+  // A phone may be able to play the saved movie without being able to decode the picker's local preview.
+  // The usual play button and duration sit on this cover until playback starts. Never save it as a photo.
+  function videoCover() {
+    const canvas = document.createElement('canvas'); canvas.width = 480; canvas.height = 320;
+    const g = canvas.getContext('2d'); g.fillStyle = '#344556'; g.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
   const VSAY = { full: 'Shared video storage is full.', daily: 'Daily video limit reached. Try again after midnight UTC.', no: 'Videos are not set up for this log yet.', big: 'That video is over 50 MB. Trim it and add it again.', type: 'That kind of video cannot be added here.', down: 'The video storage did not answer. Try again.' };
   const addLabel = e => e.prog != null ? `Video ${Math.round(e.prog * 100)}%` : e.stage || 'Adding…';
   function prog(owner) { const e = entry(owner); if (!e.busy) return; heroes(owner).forEach(el => { const b = el.querySelector('[data-ph-add]'); if (b) b.textContent = addLabel(e); }); } // the add chip in words, without a redraw
@@ -310,11 +317,16 @@ window.Photos = (() => {
         if (video) {
           if (!vid.typeOf(f)) { skip = VSAY.type; call(o && o.onFile, f, '', 'type'); continue; } // the helper would refuse it: skipped whether videos are on or not
           if (vs !== 'on' && vs !== 'no' && vs !== 'off') { skip = VSAY.down; call(o && o.onFile, f, '', 'down'); continue; } // no answer: its still alone would lose the video
-          let s; try { s = await vid.still(f); } catch (err) { skip = 'Could not read the video. Open it in Photos, let it download, then try again.'; call(o && o.onFile, f, '', 'read'); continue; }
-          const m = await Promise.race([vid.meta(f).catch(() => null), later(5000)]); // optional date and location must not stall an upload
-          ({ rec, th } = await shrink(s.canvas)); s.canvas.width = 0; taken = okDay(m && m.day);
+          const s = await vid.still(f).catch(() => null);
+          const m = await Promise.race([vid.meta(f, !s).catch(() => null), later(5000)]);
+          if (!s && (vs !== 'on' || !m || vid.typeOf(f) === 'video/webm')) {
+            skip = 'Could not read the video. Open it in Photos, let it download, then try again.'; call(o && o.onFile, f, '', 'read'); continue;
+          }
+          const canvas = s ? s.canvas : videoCover();
+          try { ({ rec, th } = await shrink(canvas)); } finally { canvas.width = 0; }
+          taken = okDay(m && m.day);
           if (m && Number.isFinite(m.lon) && Number.isFinite(m.lat)) spot = [m.lon, m.lat];
-          if (vs === 'on') v = { dur: Math.round(Math.min(VDUR, (m && m.dur > 0 ? m.dur : s.dur) || 0) * 10) / 10, type: vid.typeOf(f), size: f.size }; else flat++;
+          if (vs === 'on') v = { dur: Math.round(Math.min(VDUR, (m && m.dur > 0 ? m.dur : s && s.dur) || 0) * 10) / 10, type: vid.typeOf(f), size: f.size }; else flat++;
         } else { ({ taken, where: spot } = await exifOf(f)); ({ rec, th } = await shrink(f)); }
         if (by) rec.by = th.by = by; if (taken) rec.taken = th.taken = taken;
         if (v) {

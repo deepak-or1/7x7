@@ -8,6 +8,8 @@ In a shared log, paste an Apple Maps pin into **Find a place**. Choose **Add spo
 
 Open a logged spot and tap the share icon beside Edit. **Share link** sends a read-only place card with a pin for Apple Maps or Google Maps. Anyone with the link can see the spot name, area, category and exact pin. Your log key, notes, rating, visits and photos stay private. **Share card** sends a square PNG with an illustration or, if selected, the current photo. The card and link preview use artwork for each of the 38 San Francisco neighborhoods, with separate scenes for Marin, the East Bay, the Peninsula, the South Bay, the North Bay and Las Vegas. Browsers without native sharing offer copy and download instead. Without the [place preview helper](helper/README.md#place-previews), links open a labelled Apple Maps pin.
 
+Roads use the same share menu. The link opens a pin at the road’s midpoint, without the route, log link or media. The card can use a frame from the selected video, with the illustration as the default. If a phone could not make a thumbnail during upload, playback can fill it in on that device without another upload.
+
 It is a static site: no build step, no framework.
 
 ## Run it

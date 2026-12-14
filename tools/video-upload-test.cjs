@@ -124,3 +124,42 @@ test('preview fallback rejects audio-only, truncated, missing media and invalid 
     assert.equal(await Video.meta(bad, true), null);
   }
 });
+
+function savedVideo(pixel) {
+  const window = {}, document = {
+    querySelectorAll: () => [],
+    createElement: () => ({
+      getContext: () => ({ fillRect() {}, drawImage() {}, getImageData: () => ({ data: pixel }) }),
+      toDataURL() { return 'data:image/jpeg;base64,frame' + this.width; }
+    })
+  };
+  const code = readFileSync(__dirname + '/../js/photos.js', 'utf8');
+  vm.runInNewContext(code.replace('MAX, init, block, cover, mount,', 'watchCover, MAX, init, block, cover, mount,'), { window, document });
+  const { Photos } = window, video = Object.assign(new EventTarget(), { currentTime: 1, readyState: 3, videoWidth: 1080, videoHeight: 1920 });
+  const rec = { d: 'data:image/jpeg;base64,original', w: 480, h: 320, v: { dur: 17, type: 'video/quicktime', size: 1234 } };
+  Photos.prime('road', { p: rec }, { p: rec });
+  const stop = Photos.watchCover(video, 'road', 'p', { complete: true, naturalWidth: 480, naturalHeight: 320 });
+  return { Photos, stop, play: () => video.dispatchEvent(new Event('timeupdate')) };
+}
+
+test('a saved blue video cover becomes a poster and pin once, with no new upload', async () => {
+  const { Photos, play } = savedVideo([52, 69, 86, 255]);
+  const rev = Photos.rev;
+  play(); play();
+  const [p] = await Photos.list('road');
+  assert.equal(Photos.rev, rev + 1);
+  assert.equal(p.id, 'p');
+  assert.equal(p.v.dur, 17);
+  assert.equal(p.d, 'data:image/jpeg;base64,frame540');
+  assert.equal(p.t, 'data:image/jpeg;base64,frame270');
+});
+
+test('a real still of the same size and a slide left before playback stay unchanged', async () => {
+  for (const real of [false, true]) {
+    const { Photos, play, stop } = savedVideo(real ? [200, 69, 86, 255] : [52, 69, 86, 255]);
+    if (!real) stop();
+    const rev = Photos.rev;
+    play();
+    assert.equal(Photos.rev, rev);
+  }
+});

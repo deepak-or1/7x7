@@ -680,18 +680,17 @@
   }
   // ---- a spot ----
   // The same illustration goes on the image and the linked page (helper/share-helper.mjs).
-  function shareSpot(id) {
-    const sp = state.spots[id];
+  function sharePlace(sp, kind) {
     if (!sp || !okLL(sp.lat, sp.lon)) return;
     const reg = regOf(sp.hood, sp), hood = IDX[sp.hood] != null ? sp.hood : '';
     const area = [hood, isSF(hood) ? 'San Francisco' : reg.city || reg.label].filter(Boolean).join(' · ');
     const art = isSF(hood) ? slug(hood) : hood ? HOODS[IDX[hood]].region : reg.away ? 'vegas' : 'bay';
-    SpotShare.open({ name: sp.name, area, kind: (KINDS[sp.kind] || KINDS.other).label, pin: ll(sp.lat, sp.lon), art }, panel, ICON);
+    SpotShare.open({ name: sp.name, area, kind, pin: ll(sp.lat, sp.lon), art }, panel, ICON);
   }
   function renderSpot(id) {
     const sp = state.spots[id], k = KINDS[sp.kind] || KINDS.other;
     const tools = [];
-    if (window.SpotShare && okLL(sp.lat, sp.lon) && !(window.claude && window.claude.use)) tools.push({ id: 'share', label: 'Share spot', icon: SpotShare.icon, run: () => shareSpot(id) });
+    if (window.SpotShare && okLL(sp.lat, sp.lon) && !(window.claude && window.claude.use)) tools.push({ id: 'share', label: 'Share spot', icon: SpotShare.icon, run: () => sharePlace(state.spots[id], k.label) });
     tools.push({ id: 'edit', label: 'Edit', icon: ICON.edit, run: () => { const s = state.spots[id]; if (s) startLog({ hood: s.hood, sub: s.sub, edit: id }); } });
     setHead({ path: { crumbs: crumbsOf(state.loc), tag: `<i style="--c:${k.c}"></i>${k.label}` }, title: esc(sp.name), act: { cls: 'bmb', label: isBm(sp) ? 'Remove bookmark' : 'Bookmark', pressed: isBm(sp), html: ICON.bookmark, off: !state.canWrite, run: () => toggleBm(id) }, tools });
     const mq = spotQuery(sp), aq = spotApple(sp), want = sp.status === 'want', r = want ? 0 : Math.max(0, Math.min(5, sp.rating | 0)), by = cleanName(sp.by);
@@ -721,7 +720,10 @@
   function renderRoad(id) {
     const r = state.roads[id], owner = ownerKey.road(id), list = roadPhotos(id) || [], been = r.st === 'been', n = list.length, [num, unit] = Roads.miles(r.len).split(' ');
     const nv = list.filter(p => p.v).length, np = n - nv;
-    setHead({ path: { crumbs: crumbsOf(state.loc), tag: `${ICON.road}Road` }, title: esc(r.name), tools: state.canWrite ? [{ id: 'edit', label: 'Edit', icon: ICON.edit, run: () => editRoad(id) }] : [] });
+    const tools = [];
+    if (window.SpotShare && okLL(r.lat, r.lon) && !(window.claude && window.claude.use)) tools.push({ id: 'share', label: 'Share road', icon: SpotShare.icon, run: () => sharePlace(state.roads[id], 'Road') });
+    if (state.canWrite) tools.push({ id: 'edit', label: 'Edit', icon: ICON.edit, run: () => editRoad(id) });
+    setHead({ path: { crumbs: crumbsOf(state.loc), tag: `${ICON.road}Road` }, title: esc(r.name), tools });
     const mq = joinQ([r.name, regOf(r.hood, r).city || (isSF(r.hood) ? 'San Francisco' : r.hood), stOf(r.hood, r)]), aq = appleLink(r.name, { ll: ll(r.lat, r.lon), z: 15 }); // Apple: a pin at the road's middle, labelled with its name
     if (!paint(`
       ${hero(owner, r.name, { c: RD_LOOK.c, e: RD_LOOK.e, badge: { e: RD_LOOK.e, t: 'Road' } })}
@@ -747,7 +749,13 @@
   }
   // the hero redraws when the road's photos change (added, deleted here or elsewhere): the line follows
   let heroObs = null;
-  function watchHero(id) { if (heroObs) heroObs.disconnect(); const h = panel.querySelector('.hero[data-owner]'); if (!h || !window.MutationObserver) return; heroObs = new MutationObserver(() => { if (state.loc.road === id) roadPhotos(id); }); heroObs.observe(h, { childList: true }); }
+  function watchHero(id) {
+    if (heroObs) heroObs.disconnect();
+    const h = panel.querySelector('.hero[data-owner]'); if (!h || !window.MutationObserver) return;
+    const update = () => { if (state.loc.road === id) roadPhotos(id); };
+    h.addEventListener('videocover', update);
+    heroObs = new MutationObserver(update); heroObs.observe(h, { childList: true });
+  }
   // the road straightened: a track with a tick every quarter mile (every mile past 6 mi, every 5 past 30), its two ends named, and
   // above it each placed photo as a small tilted print on a stem over its dot, at m / len across. Prints that would overlap go to a
   // second row or are nudged apart (their stems still end at their own dots), smaller past 8 photos. Positions are fractions of the
@@ -1186,8 +1194,9 @@
     if (window.Photos && Photos.list && state.store === 'sync' && (!m || m.rev !== Photos.rev)) {
       if (!m) rdPh.set(o, m = { rev: -1, list: null }); m.rev = Photos.rev;
       Promise.resolve().then(() => Photos.list(o)).then(list => {
-        const now = list.map(p => ({ id: p.id, t: p.t || (p.q === 'f' ? p.d : ''), v: !!p.v })), key = now.map(p => p.id + (p.t ? '+' : '') + (p.v ? '#' : '')).join();
-        if (m.key === key) return; m.list = now; m.key = key;
+        const now = list.map(p => ({ id: p.id, t: p.t || (p.q === 'f' ? p.d : ''), v: !!p.v }));
+        if (m.list && m.list.length === now.length && now.every((p, i) => p.id === m.list[i].id && p.t === m.list[i].t && p.v === m.list[i].v)) return;
+        m.list = now;
         if (state.loc.road === id && !state.view && !state.query && !state.quiz) render(); map.redraw();
       }, () => {});
     }

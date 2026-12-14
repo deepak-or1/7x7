@@ -5,7 +5,9 @@
   const clean = (s, n) => Array.from(String(s || '').replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim()).slice(0, n).join('').trim();
 
   // Check only the service, without sending any spot information, while the card is being drawn.
-  async function linkFor(place) {
+  async function linkFor({ n, a, k, p, r }) {
+    // The public page has a fixed set of categories. A road uses its generic location pin.
+    const place = { n, a, k: k === 'Road' ? 'Other' : k, p, r };
     const host = window.SYNC_CONFIG && SYNC_CONFIG.shareURL;
     if (host) {
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 2500);
@@ -62,15 +64,17 @@
 
   function open({ name, area, kind, pin, art: artwork }, panel, icons) {
     const place = { n: clean(name, 120) || 'Map pin', a: clean(area, 100), k: kind, p: pin, r: artwork };
+    const road = kind === 'Road';
     const track = panel.querySelector('.hero-track');
     const slide = track && track.children[Math.round(track.scrollLeft / track.clientWidth)];
+    const video = slide && slide.classList.contains('vd');
     const photo = slide && slide.querySelector('img[src^="data:image/"]');
     const d = document.createElement('dialog');
     d.className = 'share-spot'; d.setAttribute('aria-labelledby', 'share-heading');
-    d.innerHTML = `<header><h2 id="share-heading" tabindex="-1" autofocus>Share spot</h2><button aria-label="Close">${icons.x}</button></header>
+    d.innerHTML = `<header><h2 id="share-heading" tabindex="-1" autofocus>Share ${road ? 'road' : 'spot'}</h2><button aria-label="Close">${icons.x}</button></header>
       <canvas width="1080" height="1080" role="img"></canvas>
-      <label hidden><input type="checkbox">Use current photo on card only</label>
-      <p>Anyone with the link can see the spot and its map pin. Your logbook stays private.</p>
+      <label hidden><input type="checkbox">${video ? 'Use a video frame on the card only' : 'Use current photo on card only'}</label>
+      <p>${road ? 'The link shows the road name and a pin at its midpoint. It doesn’t include your log or videos.' : 'Anyone with the link can see the spot and its map pin. Your logbook stays private.'}</p>
       <div><button class="btn primary" disabled>${icon}<span>Preparing…</span></button><button class="btn" disabled>${picture}<span>Save card</span></button></div>
       <small role="status"></small>`;
     const [close, link, card] = d.querySelectorAll('button'), canvas = d.querySelector('canvas'), status = d.querySelector('small'), toggle = d.querySelector('input');
@@ -125,7 +129,15 @@
     art.referrerPolicy = 'no-referrer';
     art.onload = art.onerror = () => {
       if (!d.open) return;
-      toggle.parentElement.hidden = !(photo && photo.naturalWidth);
+      const update = () => {
+        const ready = photo && photo.naturalWidth && !(video && window.Photos?.isVideoCover?.(photo));
+        toggle.parentElement.hidden = !ready;
+      };
+      update();
+      if (video && photo && toggle.parentElement.hidden) {
+        photo.addEventListener('load', update);
+        d.addEventListener('close', () => photo.removeEventListener('load', update), { once: true });
+      }
       toggle.onchange = () => prepare(art.naturalWidth ? art : null);
       toggle.onchange();
     };

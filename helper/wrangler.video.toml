@@ -1,0 +1,19 @@
+name = "sbs-video"
+main = "video-helper.js"
+compatibility_date = "2026-11-01"
+keep_vars = true
+
+[observability]
+enabled = false
+
+[[r2_buckets]]
+binding = "VIDEOS"
+bucket_name = "sbs-videos"
+
+[[durable_objects.bindings]]
+name = "VIDEO_BUDGET"
+class_name = "VideoBudget"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["VideoBudget"]

@@ -9,12 +9,15 @@
 // so IndexedDB keeps a copy of both and a second visit paints with no network wait. This file owns the downscale, the
 // caches, the photo hero at the top of a panel (a section or place also shows the photos of what is inside it), and the
 // lightbox (swipe, zoom, the thumbnail strip with reordering, delete, crop and rotate).
+// Videos (js/video.js) are photos with a mark: the record is the still frame, plus v: { dur, type, size } on the photo and its
+// thumb, and the file sits with the video helper at an address made from the owner and the photo's own id. Every other screen sees
+// the still; the hero plays the slide in view as a short muted loop, and the lightbox plays it with sound.
 // init({ api, toast, canWrite, who, onAdded, onTaken }): who() is this device's display name, stored as `by` on new photos;
 // onAdded(owner, ids, label, where) after an add batch that added any, where = { <photo id>: [lon, lat] } for the photos whose
-// file carried a GPS position (an empty object when none did; the position is handed over here once and never stored or sent);
+// file carried a GPS position (an empty object when none did; the position is passed to the hook once, separate from any original video metadata);
 // onTaken(owner, ['YYYY-MM-DD', ...], label, shots) with every day a photo of that batch was taken on (EXIF DateTimeOriginal; each day
 // once, earliest first), when any was found; shots = [[day, [lon, lat] | null], ...], one per dated photo with its GPS position, so
-// the receiver can leave out a photo taken somewhere else (handed over once, like onAdded's where: never stored or sent).
+// the receiver can leave out a photo taken somewhere else (handed over once, like onAdded's where).
 window.Photos = (() => {
   const MAX = 8, EDGE = 2560, TEDGE = 480, BIG = 1800000, FRESH = 60000; // EDGE: four times the pixels of a phone screen's width, so a photo holds up when zoomed; BIG: past this many characters it is saved a step lower in quality; FRESH: a panel opened again after a minute re-reads the list in the background
   const capOf = owner => /^r-/.test(owner) ? 24 : MAX; // a road (owner key 'r-…') holds 24 photos, everything else MAX
@@ -22,22 +25,31 @@ window.Photos = (() => {
   const LOCAL_MS = 500, RETRY = 5000; // LOCAL_MS: a local copy slower than this is skipped; RETRY: a failed photo is not asked for again sooner
   const NAME = 24, OMAX = 64, OKEY = '.order'; // NAME: longest `by`; OMAX: ids kept from an order record (anyone can write one); OKEY: the order's IndexedDB slot beside the thumbs (a Firebase key never holds a '.', so no photo id can be it)
   const ZMAX = 4, ZTAP = 2.5, HOLD = 320; // zoom limit, the double-tap zoom, the press that lifts a thumb in the strip
+  const VMAX = 50 * 1024 * 1024, VDUR = 3600, VTYPES = ['video/mp4', 'video/quicktime', 'video/webm'], PV_MS = 300, PV_SEEN = 0.25; // a video's mark counts only within these (the helper's limits); the preview starts this long after its slide settles in view, on a hero at least this much on screen
+  const TRI = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1l7 4-7 4z"/></svg>';
   const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>';
   const CHEV = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const SVG = { trash: CHEV('M4 7h16M10 3.5h4M6.5 7l.9 12.1A2 2 0 0 0 9.4 21h5.2a2 2 0 0 0 2-1.9L17.5 7M10 11v6M14 11v6'), crop: CHEV('M6 2.5V16a2 2 0 0 0 2 2h13.5M2.5 6H16a2 2 0 0 1 2 2v13.5'), rot: CHEV('M3.5 12.5a8 8 0 1 0 2.4-6.1M3.5 3.5v4.5H8') };
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const plural = n => n + (n === 1 ? ' photo' : ' photos');
+  const things = (np, nv) => [np || !nv ? plural(np) : '', nv ? nv + (nv === 1 ? ' video' : ' videos') : ''].filter(Boolean).join(' and '); // '2 photos and 1 video'
+  const clock = d => { const t = Math.round(d), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = pad2(t % 60); return h ? `${h}:${pad2(m)}:${s}` : `${m}:${s}`; }; // 0:14
+  const pad2 = n => String(n).padStart(2, '0');
+  const V = () => window.Video || null;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   let api = null, toast = () => {}, canWrite = () => true, who = null, onAdded = null, onTaken = null;
   // owner -> { ids: {id: true} | null, known: ids came from the server (not only the local copy), th / full: {id: rec},
   //            bad: {id: true} (not a photo), fk: ids whose full photo is in IndexedDB, got / miss: full photo in flight / failed at,
-  //            order: [id] a writer chose | null, at, ver, loading, busy, local: IndexedDB was read, ow: order writes in flight }
+  //            order: [id] a writer chose | null, at, ver, loading, busy, local: IndexedDB was read, ow: order writes in flight,
+  //            prog: a video upload's progress (0..1) | null, gone: bumped by removeAll (an add in flight then writes nothing more) }
   const cache = Object.create(null); // keyed by owner ids from the log: no prototype, so an id like '__proto__' is just a key
-  const entry = o => cache[o] || (cache[o] = { ids: null, known: false, th: {}, full: {}, bad: {}, fk: new Set(), got: {}, miss: {}, order: null, at: 0, ver: 0, loading: null, busy: 0, local: false });
+  const entry = o => cache[o] || (cache[o] = { ids: null, known: false, th: {}, full: {}, bad: {}, fk: new Set(), got: {}, miss: {}, order: null, at: 0, ver: 0, loading: null, busy: 0, local: false, gone: 0 });
   const isImg = d => typeof d === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(d); // never a remote URL: a record is written by anyone with the link
   const okName = s => typeof s === 'string' ? Array.from(s.replace(/[\x00-\x1f\x7f]/g, '').replace(/\s+/g, ' ').trim()).slice(0, NAME).join('').trim() : ''; // cut by code point, so an emoji is never split
   const okDay = s => typeof s === 'string' && /^(19|20|21)\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) ? s : undefined;
-  const okRec = r => r && typeof r === 'object' && isImg(r.d) ? { d: r.d, w: +r.w || 0, h: +r.h || 0, at: typeof r.at === 'string' ? r.at : undefined, by: okName(r.by) || undefined, taken: okDay(r.taken) } : null; // full or thumb, only the fields we use
+  const okRec = r => r && typeof r === 'object' && isImg(r.d) ? { d: r.d, w: +r.w || 0, h: +r.h || 0, at: typeof r.at === 'string' ? r.at : undefined, by: okName(r.by) || undefined, taken: okDay(r.taken), v: okV(r.v) } : null; // full or thumb, only the fields we use
+  // a video's mark, only these three checked values: anyone with the link writes records, and none of them is ever part of an address
+  const okV = v => v && typeof v === 'object' && !Array.isArray(v) && typeof v.dur === 'number' && isFinite(v.dur) && v.dur >= 0 && v.dur <= VDUR && typeof v.type === 'string' && VTYPES.includes(v.type) && typeof v.size === 'number' && isFinite(v.size) && v.size >= 0 && v.size <= VMAX ? { dur: v.dur, type: v.type, size: v.size } : undefined;
   const okOrder = r => r && typeof r === 'object' && Array.isArray(r.ids) ? [...new Set(r.ids.slice(0, OMAX).filter(s => typeof s === 'string' && s.length <= 64 && !/[.$#[\]/]/.test(s)))] : null;
   // one owner's photos in display order (the chosen order, then id order); d is the best copy in memory (the full photo,
   // else the thumb, else '': a loading slide), q says which; t: the thumb, for the strip
@@ -47,7 +59,7 @@ window.Photos = (() => {
     const at = id => rank.has(id) ? rank.get(id) : Infinity;
     return Object.keys(e.ids).filter(id => !e.bad[id]).sort((a, b) => at(a) - at(b) || (a < b ? -1 : a > b ? 1 : 0)).map(id => {
       const f = e.full[id], t = e.th[id], r = f || t;
-      return { id, d: r ? r.d : '', w: r ? r.w : 0, h: r ? r.h : 0, q: f ? 'f' : r ? 't' : '', t: t ? t.d : '', at: f && f.at, by: (f && f.by) || (t && t.by), taken: (f && f.taken) || (t && t.taken) };
+      return { id, d: r ? r.d : '', w: r ? r.w : 0, h: r ? r.h : 0, q: f ? 'f' : r ? 't' : '', t: t ? t.d : '', at: f && f.at, by: (f && f.by) || (t && t.by), taken: (f && f.taken) || (t && t.taken), v: (t && t.v) || (f && f.v) };
     });
   };
   const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4).padEnd(2, '0');
@@ -92,6 +104,7 @@ window.Photos = (() => {
   // its thumbs land together, so a hero never flashes loading slides for photos whose thumbs are a moment behind.
   function load(owner, force) {
     const e = entry(owner);
+    if (sweep.has(owner)) { sweepNow(); return Promise.resolve(); } // deleted, its cleanup still to do: its records are not shown again
     if (e.loading) return e.loading;
     if (e.known && !force && Date.now() - e.at < FRESH) return Promise.resolve();
     if (!api) return Promise.reject(new Error('photos are not available'));
@@ -113,7 +126,7 @@ window.Photos = (() => {
         return th.catch(() => ({})).then(t => ord.then(o => [list, t, o])); // no thumbs (older photos, a failed read): those slides load their full photo
       });
     }).then(([list, th, ord]) => {
-      e.loading = null; e.at = Date.now();
+      e.loading = null; e.at = Date.now(); sweepNow(); // the database answers again: a deleted spot's cleanup left over runs now
       if (e.ver === ver) { // a local add, delete or reorder while this was in flight wins; the next open re-reads
         for (const id in th) { const t = okRec(th[id]); if (t && list[id] && !e.th[id]) { e.th[id] = t; idb.put('t', owner, id, t); } } // a thumb with no photo behind it is ignored
         if (ord !== undefined && JSON.stringify(ord) !== JSON.stringify(e.order)) { e.order = ord; keepOrder(owner, ord); }
@@ -151,7 +164,7 @@ window.Photos = (() => {
   function backfill(owner, id, f) {
     thumbOf(f.d).then(t => {
       const e = entry(owner); if (!e.ids || !e.ids[id] || e.th[id]) return;
-      if (f.by) t.by = f.by; if (f.taken) t.taken = f.taken;
+      if (f.by) t.by = f.by; if (f.taken) t.taken = f.taken; if (f.v) t.v = { dur: f.v.dur, type: f.v.type, size: f.v.size }; // f is checked (okRec): a video's thumb keeps its mark
       e.th[id] = t; idb.put('t', owner, id, t);
       const k = owner + '/' + id; if (api && canWrite() && !wrote.has(k)) { wrote.add(k); api.putThumb(owner, id, t).catch(() => {}); }
     }).catch(() => {});
@@ -171,8 +184,8 @@ window.Photos = (() => {
   const encode = c => { let d = c.toDataURL('image/jpeg', 0.85); if (d.length > BIG) d = c.toDataURL('image/jpeg', 0.75); return { d, w: c.width, h: c.height }; }; // an upload and an edit save alike
   const thumbAt = (src, W, H) => { const c = canvasOf(src, W, H, TEDGE); return { d: c.toDataURL('image/jpeg', 0.7), w: c.width, h: c.height }; };
   const thumbOf = d => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(thumbAt(i, i.naturalWidth, i.naturalHeight)); i.onerror = () => rej(new Error('could not read the image')); i.src = d; });
-  async function shrink(file) { // the photo and its thumb, both from one decode
-    const src = await decode(file), W = src.naturalWidth || src.width, H = src.naturalHeight || src.height;
+  async function shrink(file) { // the photo and its thumb, both from one decode (a canvas: a video's still frame, as it is)
+    const src = file.getContext ? file : await decode(file), W = src.naturalWidth || src.width, H = src.naturalHeight || src.height;
     if (!W || !H) throw new Error('empty image');
     const c = canvasOf(src, W, H, EDGE); if (src.close) src.close();
     return { rec: Object.assign(encode(c), { at: new Date().toISOString() }), th: thumbAt(c, c.width, c.height) };
@@ -259,48 +272,112 @@ window.Photos = (() => {
   }
 
   // ---------- add / remove / reorder / replace ----------
-  async function add(owner, files, label) { // label: what the photos are of, for the first-photo toast
-    files = [...(files || [])].filter(f => f && (!f.type || /^image\//.test(f.type)));
+  // A video (js/video.js) goes in the same line, in the order picked: its still frame becomes the photo and its thumb, with v, and the
+  // file goes to the video helper FIRST; the record is written only once the helper has it, and if that write fails the file comes
+  // off again, so a record never points at a file that is not there. Videos not set up for this log ('no', or 'off': no helper here):
+  // the still alone. The helper did not answer ('down'), or a kind it does not take (3gp, mkv, avi): the video is skipped, never its
+  // still, so trying again later still adds the video itself.
+  const VSAY = { full: 'Shared video storage is full.', daily: 'Daily video limit reached. Try again after midnight UTC.', no: 'Videos are not set up for this log yet.', big: 'That video is over 50 MB. Trim it and add it again.', type: 'That kind of video cannot be added here.', down: 'The video storage did not answer. Try again.' };
+  const addLabel = e => e.prog != null ? `Video ${Math.round(e.prog * 100)}%` : 'Adding…';
+  function prog(owner) { const e = entry(owner); if (!e.busy) return; heroes(owner).forEach(el => { const b = el.querySelector('[data-ph-add]'); if (b) b.textContent = addLabel(e); }); } // the add chip in words, without a redraw
+  // o (js/fromphotos.js): onProgress(x) while a video goes up (0..1, then null), onFile(file, id, why) for each file once it is done with,
+  // so a caller knows which files went in. id '' when it did not; why: 'big' (over 50 MB), 'type' (a kind the helper does not take),
+  // 'down' (the helper did not answer), 'read' (this browser cannot read the video), 'failed' (its upload or its record write failed:
+  // the batch stopped there) or 'gone' (the owner was deleted meanwhile: this file and every one after it, and nothing more is added).
+  // A spot deleted on another device while this uploads is not seen here: its record is still written (a known gap).
+  async function add(owner, files, label, o) { // label: what the photos are of, for the first-photo toast
+    const vid = V(), isV = f => !!(vid && vid.is(f));
+    files = [...(files || [])].filter(f => f && (isV(f) || !f.type || /^image\//.test(f.type)));
     if (!files.length) return [];
+    const big = files.filter(f => isV(f) && f.size > VMAX); // refused before anything is asked of anyone
+    if (big.length) { big.forEach(f => call(o && o.onFile, f, '', 'big')); files = files.filter(f => !big.includes(f)); if (!files.length) { toast(VSAY.big, 4000); return []; } }
     if (!api) { toast('Could not add the photo. Try again.', 3000); throw new Error('photos are not available'); }
     const e = entry(owner);
     try { await load(owner); } catch (err) {} // count what is there first; offline, the add itself fails below
     const cap = capOf(owner), had = Object.keys(e.ids || {}).length, room = Math.max(0, cap - had), take = files.slice(0, room);
     if (!take.length) { toast(`${cap} photos is the limit here`, 2600); return []; }
+    const nvid = take.filter(isV).length;
     e.busy++; refresh(owner);
-    toast(`Adding ${plural(take.length)}…`, 60000);
-    const added = [], days = [], shots = [], where = {}, by = myName(); let failed = null;
+    toast(`Adding ${things(take.length - nvid, nvid)}…`, nvid ? 3600000 : 60000); // a video's upload can take minutes: the toast stays until it is done
+    const vs = nvid ? await vid.check() : 'off'; // the picker may have opened before the helper answered
+    const gen = e.gone, added = [], days = [], shots = [], where = {}, by = myName(); let failed = null, vfail = '', skip = '', flat = 0, nv = 0, lost = false;
+    const dead = f => { lost = true; take.slice(take.indexOf(f)).forEach(x => call(o && o.onFile, x, '', 'gone')); }; // the owner was deleted (removeAll) while this one was on its way
     for (const f of take) { // one at a time, so ids (time-based) sort in upload order
       try {
-        const { taken, where: spot } = await exifOf(f), { rec, th } = await shrink(f), id = newId();
+        const id = newId(); let rec, th, taken, spot, v = null;
+        if (isV(f)) {
+          if (!vid.typeOf(f)) { skip = VSAY.type; call(o && o.onFile, f, '', 'type'); continue; } // the helper would refuse it: skipped whether videos are on or not
+          if (vs !== 'on' && vs !== 'no' && vs !== 'off') { skip = VSAY.down; call(o && o.onFile, f, '', 'down'); continue; } // no answer: its still alone would lose the video
+          let s; try { s = await vid.still(f); } catch (err) { skip = 'This browser cannot read that video.'; call(o && o.onFile, f, '', 'read'); continue; }
+          const m = await vid.meta(f).catch(() => null);
+          ({ rec, th } = await shrink(s.canvas)); s.canvas.width = 0; taken = okDay(m && m.day);
+          if (m && Number.isFinite(m.lon) && Number.isFinite(m.lat)) spot = [m.lon, m.lat];
+          if (vs === 'on') v = { dur: Math.round(Math.min(VDUR, (m && m.dur > 0 ? m.dur : s.dur) || 0) * 10) / 10, type: vid.typeOf(f), size: f.size }; else flat++;
+        } else { ({ taken, where: spot } = await exifOf(f)); ({ rec, th } = await shrink(f)); }
         if (by) rec.by = th.by = by; if (taken) rec.taken = th.taken = taken;
-        await api.put(owner, id, rec);
+        if (v) {
+          rec.v = v; th.v = Object.assign({}, v); e.prog = 0; prog(owner);
+          try { await vid.upload(owner, id, f, x => { e.prog = x; prog(owner); call(o && o.onProgress, x); }); } catch (err) { vfail = VSAY[err && err.reason] || 'Could not add the video. Try again.'; throw err; } finally { e.prog = null; prog(owner); call(o && o.onProgress, null); }
+        }
+        if (e.gone !== gen) { if (v) vid.remove(owner, id); dead(f); break; } // deleted during the upload: its file comes off, no record under a dead owner
+        try { await api.put(owner, id, rec); } catch (err) { if (v) vid.remove(owner, id); throw err; } // the file is not left without its record
+        if (e.gone !== gen) { api.del(owner, id).catch(() => {}); if (v) vid.remove(owner, id); dead(f); break; } // deleted while the record went in
         e.ver++; e.ids = Object.assign({}, e.ids, { [id]: true }); e.full[id] = rec; e.th[id] = th; e.fk.add(id); idb.put('f', owner, id, rec); idb.put('t', owner, id, th);
         api.putThumb(owner, id, th).catch(err => console.warn('thumb upload failed', err)); // right after its photo; without it, the first viewer who may write makes one
-        added.push(id); if (taken) { days.push(taken); shots.push([taken, spot || null]); } if (spot) where[id] = spot; refresh(owner);
+        added.push(id); if (v) nv++; if (taken) { days.push(taken); shots.push([taken, spot || null]); } if (spot) where[id] = spot; refresh(owner); call(o && o.onFile, f, id);
       }
-      catch (err) { failed = err; console.warn('photo upload failed', err); break; }
+      catch (err) { failed = err; if (!vfail && isV(f)) vfail = 'Could not add the video. Try again.'; console.warn('photo upload failed', err); call(o && o.onFile, f, '', 'failed'); break; }
     }
     e.busy--; refresh(owner);
-    if (failed) toast('Could not add the photo. Try again.', 3000);
-    else if (!had && added.length && label) { if (window.Confetti) window.Confetti.burst(); toast(`First photo of ${label}`, 2600); } // its very first photo: a small party
-    else toast(`${plural(added.length)} added${take.length < files.length ? ` (${cap} is the limit)` : ''}`);
+    if (lost) return added; // no toast and no hooks: the spot is gone (its own delete said so)
+    const what = things(added.length - nv, nv);
+    if (failed) toast(vfail || 'Could not add the photo. Try again.', 3000);
+    else if (!added.length && skip) toast(skip, 3000);
+    else if (flat) toast(`${what} added. Videos are not set up for this log yet, so ${flat === 1 ? 'the video went in as its picture' : 'the videos went in as their pictures'}.`, 4500);
+    else if (!had && added.length && label && !skip && !big.length) { if (window.Confetti) window.Confetti.burst(); toast(`First ${nv === added.length ? 'video' : 'photo'} of ${label}`, 2600); } // its very first photo: a small party
+    else toast(`${what} added${take.length < files.length ? ` (${cap} is the limit)` : ''}${skip ? '. ' + skip : big.length ? '. ' + VSAY.big : ''}`, skip || big.length ? 4000 : undefined);
     if (added.length) { call(onAdded, owner, added.slice(), label, where); if (days.length) call(onTaken, owner, [...new Set(days)].sort(), label, shots); }
     return added;
   }
+  // a video's file goes after its records (best effort: js/video.js warns on a failure). unknown: a listed id with neither copy in
+  // memory, which may be a video; asking the helper to delete a file that is not there costs nothing
+  const isVid = (e, id) => !!((e.th[id] && e.th[id].v) || (e.full[id] && e.full[id].v));
+  const vidOn = () => { const v = V(), s = v ? v.state() : 'off'; return s !== 'off' && s !== 'no'; };
   async function remove(owner, id) {
     if (!api) throw new Error('photos are not available');
+    const e0 = entry(owner), file = vidOn() && (isVid(e0, id) || (!e0.th[id] && !e0.full[id]));
     await api.del(owner, id); // the photo, then its thumb
     const e = entry(owner); e.ver++; forget(e, owner, id);
+    if (file) V().remove(owner, id);
     if (e.order && e.order.includes(id)) { // and out of the order, so a stale id never sits in it
       const ids = e.order.filter(x => x !== id); e.order = ids.length ? ids : null; keepOrder(owner, ids);
       if (api.putOrder) api.putOrder(owner, ids.length ? { ids } : null).catch(err => console.warn('order update failed', err));
     }
     refresh(owner);
   }
-  function removeAll(owner) { // a deleted spot: best effort, never in the way
-    const e = entry(owner); e.ver++; Object.assign(e, { ids: {}, known: true, th: {}, full: {}, bad: {}, fk: new Set(), order: null, at: Date.now() }); idb.drop(owner);
-    return api ? api.delAll(owner).catch(err => console.warn('photo cleanup failed', err)) : Promise.resolve();
+  // A deleted spot: best effort, never in the way. Nothing in the app brings a deleted spot or photo back (no Undo restores records),
+  // so its video files go too, once its records are gone: the ones known here, else read from its thumbs first (asked twice).
+  // The records hold the only copy of the video ids, so they are never deleted while those ids are unknown: when the ids cannot be read
+  // (twice), or the delete itself fails, the records stay on the server, nothing here shows them, and the owner waits in `sweep` for the
+  // next list read that works (any owner's, this session), which runs its cleanup again. A tab closed first leaves the records, ids
+  // and all, on the server: an orphan, never a lost id.
+  const sweep = new Map(); // owner -> its video ids already known ([] when there are none), or null: read them first
+  function removeAll(owner) {
+    const e = entry(owner), known = e.known && e.ids ? Object.keys(e.ids).filter(id => isVid(e, id) || (!e.th[id] && !e.full[id])) : null;
+    e.ver++; e.gone++; Object.assign(e, { ids: {}, known: true, th: {}, full: {}, bad: {}, fk: new Set(), order: null, at: Date.now() }); idb.drop(owner);
+    return clean(owner, known);
+  }
+  function clean(owner, known) {
+    if (!api) return Promise.resolve();
+    const read = () => Promise.all([api.ids(owner), api.thumbs(owner).catch(() => ({}))]);
+    const files = !vidOn() ? Promise.resolve([]) : known ? Promise.resolve(known) : read().catch(() => read()).then(([ids, th]) => Object.keys(ids).filter(id => { const t = th && typeof th === 'object' && Object.hasOwn(th, id) ? okRec(th[id]) : null; return !t || !!t.v; }));
+    return files.then(list => api.delAll(owner).then(() => { sweep.delete(owner); list.forEach(id => V().remove(owner, id)); }, err => { sweep.set(owner, list); throw err; }), err => { if (!sweep.has(owner)) sweep.set(owner, null); throw err; })
+      .catch(err => console.warn('photo cleanup failed, kept for later', err));
+  }
+  let sweeping = false;
+  function sweepNow() { // a list read just worked: the deleted owners left over are cleaned up again, one after another
+    if (sweeping || !sweep.size) return; sweeping = true;
+    [...sweep].reduce((p, [o, l]) => p.then(() => clean(o, l)), Promise.resolve()).then(() => { sweeping = false; });
   }
   // ids: the owner's photos in their new order, the first is the cover. Any it leaves out keep their place after it.
   // An owner's order writes go one at a time, each sending the latest order, so a slow write never lands after a newer
@@ -323,6 +400,7 @@ window.Photos = (() => {
   async function replace(owner, old, rec, th) {
     if (!api || !api.putOrder) throw new Error('photos are not available');
     const e = entry(owner), id = newId(), base = ordered(owner).map(p => p.id);
+    if (isVid(e, old) || (rec && rec.v)) throw new Error('a video is not edited'); // its file sits at the old id: a new id would lose it
     await api.put(owner, id, rec);
     e.ver++; e.ids = Object.assign({}, e.ids, { [id]: true }); e.full[id] = rec; e.th[id] = th; e.fk.add(id); idb.put('f', owner, id, rec); idb.put('t', owner, id, th);
     await api.putThumb(owner, id, th).catch(err => console.warn('thumb upload failed', err));
@@ -365,13 +443,19 @@ window.Photos = (() => {
       picker.addEventListener('change', () => { const fs = [...picker.files], t = pickFor; picker.value = ''; if (t) add(t.owner, fs, t.label).catch(() => {}); });
       document.body.appendChild(picker);
     }
+    const v = V(), vs = v ? v.state() : 'off'; // videos too once the helper said yes; not asked yet: both, sorted out by add() (iOS opens a picker only inside the tap)
+    picker.accept = vs === 'on' || vs === 'unknown' ? 'image/*,video/*' : 'image/*'; if (vs === 'unknown') v.check();
     pickFor = { owner, label }; picker.click();
   }
   function draw(el) {
     const srcs = sourcesOf(el), own = srcs[0], e = entry(own.owner), list = combined(srcs), n = list.length;
     const cap = capOf(own.owner), full = Object.keys(e.ids || {}).length >= cap, write = el.dataset.w === '1' && canWrite() && !!api;
     const mode = n ? 'photos' : api && srcs.some(s => !entry(s.owner).ids) ? 'loading' : 'empty'; // no "No photos yet" flash before the first read
-    const sig = JSON.stringify([mode, list.map(p => p.owner + '/' + p.id), write, full, e.busy > 0]);
+    const vid = V(), vs = vid ? vid.state() : 'off', vids = list.some(p => p.v);
+    if (vs === 'unknown' && (write || vids)) vid.check(); // asked once, the first time a hero that may add (or shows a video) is drawn
+    if (vid && !vsub) { vsub = true; vid.onChange(() => { document.querySelectorAll('.hero[data-owner]').forEach(h => { if (!h._raf) h._raf = requestAnimationFrame(() => { h._raf = 0; if (h.isConnected) draw(h); }); }); if (lb) showLb(true); }); }
+    if (vids) { watch(el); if (vs === 'on') list.forEach(p => { if (p.v) vid.url(p.owner, p.id); }); } // the addresses worked out now (no request), so the viewer can start playing inside the tap
+    const sig = JSON.stringify([mode, list.map(p => p.owner + '/' + p.id + (p.v ? '+v' : '')), write, full, e.busy > 0, vs]);
     if (el._sig === sig) { fill(el, list); return; } // the same slides: keep the slide, the focus and the decoded images; only better copies move in
     el._sig = sig;
     const old = el.querySelector('.hero-track'), oldI = old ? slideAt(old) : 0, was = old && old.children[oldI], keep = was ? was.dataset.o + '/' + was.dataset.id : null;
@@ -379,15 +463,15 @@ window.Photos = (() => {
     const busy = e.busy > 0;
     let html = '';
     if (mode === 'photos') {
-      const addTxt = full ? `${cap} of ${cap}` : busy ? 'Adding…' : '';
-      html = `<div class="hero-track" role="group" aria-label="${esc('Photos of ' + own.label)}">${list.map((p, i) => `<button type="button" class="hero-slide${p.q ? '' : ' wait'}" data-i="${i}" data-o="${esc(p.owner)}" data-id="${esc(p.id)}" aria-label="${esc(`Photo ${i + 1} of ${n}, ${p.label}`)}"><img${p.d ? ` src="${esc(p.d)}"` : ''} data-k="${esc(p.owner + '/' + p.id)}" data-q="${p.q}" alt="" decoding="async"${i > 1 ? ' loading="lazy"' : ''}></button>`).join('')}</div>`
+      const addTxt = full ? `${cap} of ${cap}` : busy ? addLabel(e) : '';
+      html = `<div class="hero-track" role="group" aria-label="${esc('Photos of ' + own.label)}">${list.map((p, i) => `<button type="button" class="hero-slide${p.q ? '' : ' wait'}${p.v ? ' vd' : ''}" data-i="${i}" data-o="${esc(p.owner)}" data-id="${esc(p.id)}" aria-label="${esc(`${p.v ? 'Video' : 'Photo'} ${i + 1} of ${n}, ${p.label}${p.v ? ', ' + clock(p.v.dur) : ''}`)}"><img${p.d ? ` src="${esc(p.d)}"` : ''} data-k="${esc(p.owner + '/' + p.id)}" data-q="${p.q}" alt="" decoding="async"${i > 1 ? ' loading="lazy"' : ''}>${p.v ? `<span class="vd-play" aria-hidden="true">${TRI}</span><span class="hero-chip vd-len" aria-hidden="true"><span>${clock(p.v.dur)}</span></span>` : ''}</button>`).join('')}</div>`
         + (el.dataset.bt ? `<span class="hero-chip hero-badge"><span aria-hidden="true">${esc(el.dataset.be)}</span>${esc(el.dataset.bt)}</span>` : '')
         + '<span class="hero-chip hero-src" hidden></span>'
         + (n > 1 ? (n <= DOTS ? `<span class="hero-dots" aria-hidden="true">${list.map(() => '<i></i>').join('')}</span>` : '<span class="hero-chip hero-count" aria-hidden="true"></span>')
           + `<button type="button" class="hero-nav prev" aria-label="Previous photo">${CHEV('M15 5l-7 7 7 7')}</button><button type="button" class="hero-nav next" aria-label="Next photo">${CHEV('M9 5l7 7-7 7')}</button>` : '')
-        + (write ? `<button type="button" class="hero-chip hero-add" data-ph-add ${addTxt ? 'disabled' : ''} aria-label="${esc(full ? `${cap} of ${cap} photos, the limit` : busy ? 'Adding photos' : 'Add photos of ' + own.label)}">${addTxt || '+ Photo'}</button>` : '');
+        + (write ? `<button type="button" class="hero-chip hero-add" data-ph-add ${addTxt ? 'disabled' : ''} aria-label="${esc(full ? `${cap} of ${cap} photos, the limit` : busy ? 'Adding photos' : (vs === 'on' ? 'Add photos or videos of ' : 'Add photos of ') + own.label)}">${addTxt || (vs === 'on' ? '+ Photo<span class="vd-or"> or video</span>' : '+ Photo')}</button>` : '');
     } else if (mode === 'empty') html = `<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
-      + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? 'Adding…' : 'Add the first photo'}</button>` : '');
+      + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? 'Adding…' : vs === 'on' ? 'Add a photo or video' : 'Add the first photo'}</button>` : '');
     const mk = [...el.classList].filter(c => /^m-/.test(c)); // a screen's entrance still playing on the hero (js/motion.js) carries on through this redraw
     el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : ''); if (mk.length) el.classList.add(...mk);
     el.innerHTML = html; if (mode === 'photos') fadeIn(el);
@@ -402,13 +486,14 @@ window.Photos = (() => {
         const c = el.querySelector('.hero-count'); if (c) c.textContent = `${i + 1} / ${n}`;
         const s = el.querySelector('.hero-src'); s.hidden = p.own; if (!p.own) s.innerHTML = PIN + `<span>${esc(p.label)}</span>`;
         const pv = el.querySelector('.hero-nav.prev'), nx = el.querySelector('.hero-nav.next'); if (pv) { pv.disabled = i === 0; nx.disabled = i === n - 1; }
+        wantPv(el);
       };
       track.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(sync); }, { passive: true });
       track.querySelectorAll('.hero-slide').forEach(b => b.addEventListener('click', () => open(srcs, +b.dataset.i)));
       el.querySelectorAll('.hero-nav').forEach(b => b.addEventListener('click', () => track.scrollTo({ left: (at() + (b.classList.contains('next') ? 1 : -1)) * track.clientWidth, behavior: smooth() })));
       const j = keep ? list.findIndex(p => p.owner + '/' + p.id === keep) : -1, to = j >= 0 ? j : Math.min(oldI, n - 1); if (to > 0) track.scrollLeft = to * track.clientWidth; // a redraw stays on the photo it showed, or in its place if that one is gone
-      sync();
-    }
+      adopt(el); sync();
+    } else if (pv && pv.hero === el) stopPv();
     const f = focus === 'add' ? el.querySelector('[data-ph-add]:not([disabled])') : focus ? [...el.querySelectorAll('.hero-slide')].find(b => b.dataset.o + '/' + b.dataset.id === focus) : null;
     if (f) f.focus({ preventScroll: true });
   }
@@ -437,9 +522,55 @@ window.Photos = (() => {
       .then(() => { n.onload = n.onerror = null; if (img.isConnected && img.dataset.k === k) { n.alt = img.alt; img.replaceWith(n); } else if (img._up === k) img._up = 0; }, () => {}); // a full copy that is not an image: the thumb stays
   }
   function fill(el, list) { el.querySelectorAll('.hero-slide').forEach((b, i) => { const p = list[i]; if (!p) return; b.classList.toggle('wait', !p.q); show(b.querySelector('img'), p); }); const t = el.querySelector('.hero-track'); if (t) need(list, Math.max(0, Math.min(list.length - 1, slideAt(t)))); } // and the slide in view asks again for a full photo that failed
+  // ---------- the hero's preview: the video slide in view plays by itself, silently, its first seconds over and over ----------
+  // At most one <video> in the whole app (pv), laid over the still PV_MS after its slide is in view on a hero that is on screen,
+  // shown once it really plays. It goes (paused, emptied, removed) when another slide comes into view, the hero leaves the screen,
+  // the panel is drawn anew on something else, the lightbox opens or the page is hidden; coming back starts it again from 0. A
+  // redraw of the same hero (photos arriving, a sync) keeps it playing: adopt() moves the element into the new slide in the same
+  // task, before the browser would pause a media element that left the page. None under reduced motion, Save-Data, videos not on
+  // for this log, or a video that failed. Nothing runs per frame: scroll (already batched per frame), an observer, timeupdate.
+  let pv = null, pvT = 0, pvFor = null, io = null, vsub = false, pvVis = false; // pv: { el, slide, hero, k: owner/id, on: playing }; pvFor: the slide whose timer runs
+  const pvBad = new Set(); // owner/id whose preview failed this session
+  const pvOk = () => !still() && !(navigator.connection && navigator.connection.saveData) && !!V() && V().state() === 'on' && document.visibilityState === 'visible' && !lb;
+  function stopPv() {
+    clearTimeout(pvT); pvT = 0; pvFor = null; if (!pv) return;
+    const { el, slide } = pv; pv = null; el.pause(); el.removeAttribute('src'); try { el.load(); } catch (e) {} el.remove(); if (slide) slide.classList.remove('pv');
+  }
+  function wantPv(hero) { // the hero's slide in view: its preview soon, or none
+    const t = hero && hero.isConnected && hero.querySelector('.hero-track'), s = t && t.children[Math.max(0, Math.min(t.children.length - 1, slideAt(t)))];
+    const ok = !!s && s.classList.contains('vd') && hero._seen === true && pvOk() && !pvBad.has(s.dataset.o + '/' + s.dataset.id);
+    if (ok) { if ((pv && pv.slide === s) || pvFor === s) return; stopPv(); pvFor = s; pvT = setTimeout(() => startPv(hero, s), PV_MS); }
+    else if ((pv && pv.hero === hero) || (pvFor && hero.contains(pvFor)) || (pvFor && !pvFor.isConnected)) stopPv();
+  }
+  async function startPv(hero, slide) {
+    pvT = 0; pvFor = null; if (!slide.isConnected || pv || !pvOk()) return;
+    const k = slide.dataset.o + '/' + slide.dataset.id, el = document.createElement('video');
+    el.className = 'vd-pv'; el.muted = el.defaultMuted = el.loop = el.playsInline = true; el.preload = 'metadata'; el.disablePictureInPicture = el.disableRemotePlayback = true; el.tabIndex = -1; // never handed to a cast device: the address would go with it
+    ['muted', 'loop', 'playsinline', 'disablepictureinpicture', 'disableremoteplayback'].forEach(a => el.setAttribute(a, '')); el.setAttribute('aria-hidden', 'true');
+    const me = pv = { el, slide, hero, k, on: false };
+    el.addEventListener('playing', () => { if (pv === me) { me.on = true; me.slide.classList.add('pv'); } });
+    el.addEventListener('timeupdate', () => { if (pv === me && el.currentTime >= V().PREVIEW) el.currentTime = 0; });
+    el.addEventListener('error', () => { if (pv !== me) return; pvBad.add(k); stopPv(); }); // the still and its play mark stay
+    slide.appendChild(el);
+    const u = V().urlNow(slide.dataset.o, slide.dataset.id) || await V().url(slide.dataset.o, slide.dataset.id);
+    if (pv !== me) return; if (!u) { stopPv(); return; }
+    el.src = u; const pl = el.play(); if (pl) pl.catch(() => {}); // not allowed (a browser rule): the still and its play mark stay
+  }
+  function adopt(el) { // a hero drawn again (in place, or anew with the panel) keeps a preview playing on the slide still in view
+    if (!pv || (pv.hero !== el && (pv.hero.isConnected || pv.hero.dataset.owner !== el.dataset.owner))) return;
+    const t = el.querySelector('.hero-track'), s = t && t.children[slideAt(t)];
+    if (s && s.classList.contains('vd') && s.dataset.o + '/' + s.dataset.id === pv.k) { if (pv.hero !== el && el._seen === undefined) el._seen = pv.hero._seen; s.appendChild(pv.el); pv.slide = s; pv.hero = el; if (pv.on) s.classList.add('pv'); } else stopPv(); // a new hero in the old one's place is on screen as it was, until its observer says otherwise
+  }
+  function watch(el) { // a hero with a video: whether it is on screen, and whether the page is shown
+    if (!pvVis) { pvVis = true; document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') stopPv(); else heroesAll().forEach(wantPv); }); }
+    if (el._io || typeof IntersectionObserver !== 'function') { if (!el._io) el._seen = true; return; }
+    if (!io) io = new IntersectionObserver(es => es.forEach(x => { const h = x.target; if (!h.isConnected) { io.unobserve(h); return; } h._seen = x.intersectionRatio >= PV_SEEN; wantPv(h); }), { threshold: [0, PV_SEEN, 0.6] });
+    el._io = true; io.observe(el);
+  }
+  const heroesAll = () => [...document.querySelectorAll('.hero[data-owner]')];
   let rev = 0; // bumps on every cache change: the map's prints (app.js) re-read their photos then
   function refresh(owner) { rev++; heroes(owner).forEach(el => { if (el._raf) return; el._raf = requestAnimationFrame(() => { el._raf = 0; if (el.isConnected) draw(el); }); }); if (lb && lb.srcs.some(s => s.owner === owner)) showLb(true); }
-  function mount(root) { root.querySelectorAll('.hero[data-owner]').forEach(el => { draw(el); if (api) sourcesOf(el).forEach(s => load(s.owner).catch(() => {})); }); } // every source at once, each through its own cache
+  function mount(root) { root.querySelectorAll('.hero[data-owner]').forEach(el => { draw(el); if (api) sourcesOf(el).forEach(s => load(s.owner).catch(() => {})); }); if (pv && !pv.hero.isConnected) stopPv(); } // every source at once, each through its own cache; a preview whose hero went with the old panel and was not taken over stops
 
   // ---------- lightbox ----------
   // It shows the hero's combined list: the panel's own photos, then each extra source's. Delete and edit act on the photo's
@@ -458,7 +589,7 @@ window.Photos = (() => {
   const infoOf = p => { const t = day(p.taken), a = day(p.at); return [t ? 'Taken ' + t : '', p.by ? 'Added by ' + p.by + (!t && a ? ', ' + a : '') : !t && a ? 'Added ' + a : ''].filter(Boolean).join(' · '); };
   function open(srcs, i, label) {
     if (typeof srcs === 'string') srcs = [{ owner: srcs, label: label || '' }]; // open(owner, i, label): one owner's photos
-    close(true);
+    close(true); stopPv();
     const el = document.createElement('div');
     el.className = 'lb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Photos of ' + srcs[0].label); el.tabIndex = -1;
     el.innerHTML = `<div class="lb-bar"><div class="lb-meta"><div class="lb-l1"><span class="lb-n" aria-live="polite"></span><span class="lb-src" hidden></span></div><div class="lb-info"></div></div><button type="button" class="lb-btn lb-x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -479,7 +610,7 @@ window.Photos = (() => {
     el.querySelector('.lb-dlg').addEventListener('click', ev => { if (ev.target === ev.currentTarget) confirmDel(false); }); // a tap beside the card keeps the photo
     stageGestures(lb.stage); stripGestures(el.querySelector('.lb-strip'));
     // nothing behind the lightbox moves: native scrolling only in the strip (until a thumb is lifted), never a page zoom
-    el.addEventListener('touchmove', ev => { if (!lb || lb.ed || (lb.drag && lb.drag.on) || !ev.target.closest('.lb-strip')) ev.preventDefault(); }, { passive: false });
+    el.addEventListener('touchmove', ev => { const v = ev.target.closest('.lb-vid'), t = ev.touches[0]; if (v && t && onCtl(v, t.clientY)) return; if (!lb || lb.ed || (lb.drag && lb.drag.on) || !ev.target.closest('.lb-strip')) ev.preventDefault(); }, { passive: false }); // the video's control bar scrubs
     ['gesturestart', 'gesturechange'].forEach(t => el.addEventListener(t, ev => ev.preventDefault(), { passive: false }));
     el.addEventListener('wheel', onWheel, { passive: false });
     el.addEventListener('contextmenu', ev => { if (ev.target.closest('.lb-strip, .lb-stage')) ev.preventDefault(); }); // a long press lifts a thumb, it does not save the image
@@ -498,14 +629,40 @@ window.Photos = (() => {
     lb.id = p.id; lb.o = p.owner;
     [...lb.rail.children].forEach((s, k) => { const q = list[lb.i + k - 1], img = s.querySelector('img'); s.classList.toggle('none', !q); if (q) show(img, q); else { img.removeAttribute('src'); img.dataset.k = img.dataset.q = ''; } });
     need(list, lb.i); // the thumb at once, the full photo when it is in
-    meta(list, write);
+    meta(list, write); lbVideo(p);
+  }
+  // A video slide (the one in view only): the lightbox's one <video>, with sound and the browser's own controls, fitted like a photo,
+  // its poster the still. Kept on the lightbox and moved from slide to slide, so a phone that let it play once (a tap) lets it play
+  // again. Started at once (inside the tap that opened the lightbox, when the address is already worked out); if the browser
+  // refuses, the poster and the play mark stay and one tap plays. Videos not on here: the still and a line saying so.
+  const vidSlide = () => !!lb && lb.rail.children[1].classList.contains('vd');
+  function stopVid(L) { const d = L.vd; if (!d) return; L.vd = null; d.el.pause(); d.el.removeAttribute('src'); try { d.el.load(); } catch (e) {} d.el.remove(); L.rail.querySelectorAll('.lb-slide').forEach(x => x.classList.remove('vdp', 'vdon')); }
+  function lbVideo(p) {
+    const s = lb.rail.children[1], box = s.querySelector('.lb-zoom'), k = p && p.v ? p.owner + '/' + p.id : '', vid = V(), vs = vid ? vid.state() : 'off';
+    if (lb.vd && lb.vd.k === k && lb.vd.el.parentNode === box) return; // already on it: a refresh does not restart it
+    stopVid(lb); lb.rail.querySelectorAll('.vd-off, .vd-mark').forEach(x => x.remove());
+    [...lb.rail.children].forEach(x => x.classList.toggle('vd', x === s && !!k));
+    if (!k) return;
+    if (vs !== 'on') { box.insertAdjacentHTML('beforeend', '<p class="vd-off">This video cannot be played right now.</p>'); if (vs === 'unknown') vid.check(); return; } // a change of state shows it again (draw's hook)
+    let el = lb.vel;
+    if (!el) {
+      el = lb.vel = document.createElement('video'); el.className = 'lb-vid'; el.controls = el.playsInline = el.disableRemotePlayback = true; el.preload = 'metadata'; el.muted = false; el.setAttribute('playsinline', ''); el.setAttribute('disableremoteplayback', ''); // no cast button: the address stays on this device
+      const L = lb; el.addEventListener('playing', () => { if (L.vd && L.vd.el === el) el.parentNode.parentNode.classList.add('vdon'); });
+      el.addEventListener('error', () => { if (!L.vd || L.vd.el !== el || !el.getAttribute('src')) return; const b = el.parentNode; stopVid(L); if (b) b.insertAdjacentHTML('beforeend', '<p class="vd-off">This video cannot be played right now.</p>'); });
+    }
+    el.poster = p.d || p.t || ''; el.setAttribute('aria-label', `Video ${lb.i + 1}, ${p.label}`);
+    box.insertAdjacentHTML('beforeend', `<span class="vd-play vd-mark" aria-hidden="true">${TRI}</span>`); box.appendChild(el); s.classList.add('vdp');
+    const me = lb.vd = { el, k }, L = lb;
+    const go = u => { if (L.vd !== me || !u) return; el.src = u; const pl = el.play(); if (pl) pl.catch(() => {}); };
+    const u = vid.urlNow(p.owner, p.id); if (u) go(u); else vid.url(p.owner, p.id).then(go);
   }
   function meta(list, write) { // the counter, captions, controls and strip for the photo at lb.i
     const el = lb.el, n = list.length, p = list[lb.i];
-    lb.rail.children[1].querySelector('img').alt = `Photo ${lb.i + 1} of ${n}, ${p.label}`;
+    lb.rail.children[1].querySelector('img').alt = `${p.v ? 'Video' : 'Photo'} ${lb.i + 1} of ${n}, ${p.label}`;
     el.querySelector('.lb-n').textContent = `${lb.i + 1} of ${n}`;
     const src = el.querySelector('.lb-src'); src.hidden = p.own; if (!p.own) src.innerHTML = PIN + `<span>${esc(p.label)}</span>`;
-    el.querySelector('.lb-info').textContent = infoOf(p);
+    el.querySelector('.lb-info').textContent = (p.v ? ['Video', clock(p.v.dur)] : []).concat(infoOf(p) || []).join(' · ');
+    el.querySelector('.lb-edit').style.visibility = p.v ? 'hidden' : ''; el.querySelector('.lb-del').setAttribute('aria-label', p.v ? 'Delete video' : 'Delete photo'); // a video is not cropped or turned
     el.querySelector('.lb-prev').hidden = el.querySelector('.lb-next').hidden = n < 2;
     el.querySelector('.lb-tools').hidden = !write;
     el.querySelector('.lb-foot').hidden = n < 2 && !write;
@@ -514,10 +671,10 @@ window.Photos = (() => {
   // the thumbnail strip: every photo of the hero; a writer's own photos carry data-move and can be lifted and dragged
   function strip(list, write) {
     const st = lb.el.querySelector('.lb-strip'), n = list.length; st.hidden = n < 2; if (n < 2) return;
-    const sig = JSON.stringify([list.map(p => p.owner + '/' + p.id), write]); let rebuilt = false;
+    const sig = JSON.stringify([list.map(p => p.owner + '/' + p.id + (p.v ? '+v' : '')), write]); let rebuilt = false;
     if (st._sig !== sig) {
       st._sig = sig; rebuilt = true;
-      st.innerHTML = list.map((p, i) => `<button type="button" class="lb-th${i && p.owner !== list[i - 1].owner ? ' gap' : ''}" data-i="${i}" data-id="${esc(p.id)}"${write && p.own ? ' data-move' : ''} aria-label="${esc(`Photo ${i + 1} of ${n}${p.own ? '' : ', ' + p.label}`)}"><img alt="" draggable="false"></button>`).join('');
+      st.innerHTML = list.map((p, i) => `<button type="button" class="lb-th${i && p.owner !== list[i - 1].owner ? ' gap' : ''}" data-i="${i}" data-id="${esc(p.id)}"${write && p.own ? ' data-move' : ''} aria-label="${esc(`${p.v ? 'Video' : 'Photo'} ${i + 1} of ${n}${p.own ? '' : ', ' + p.label}`)}"><img alt="" draggable="false">${p.v ? `<span class="vd-b" aria-hidden="true">${TRI}</span>` : ''}</button>`).join('');
     }
     st.querySelectorAll('.lb-th').forEach((b, i) => {
       const p = list[i], img = b.querySelector('img'), d = p.t || p.d, on = i === lb.i;
@@ -535,7 +692,7 @@ window.Photos = (() => {
   const after = (ms, fn) => { const me = lb; setTimeout(() => { if (lb === me) fn(); }, still() ? 0 : ms); };
   function slideTo(d) { // the rail one slide over, then the end slide moves round so the photo in view is the middle one again
     const rail = lb.rail, list = combined(lb.srcs), p = list[lb.i + d]; if (!p) return;
-    lb.anim = true; lb.i += d; lb.id = p.id; lb.o = p.owner; meta(list, writable()); need(list, lb.i); // the counter and captions change with the swipe, not after it
+    stopVid(lb); lb.anim = true; lb.i += d; lb.id = p.id; lb.o = p.owner; meta(list, writable()); need(list, lb.i); // the counter and captions change with the swipe, not after it; a video left behind stops
     rail.classList.add('go'); rail.style.transform = `translateX(${d > 0 ? -200 / 3 : 0}%)`;
     after(260, () => {
       rail.classList.remove('go'); if (d > 0) rail.appendChild(rail.firstElementChild); else rail.prepend(rail.lastElementChild);
@@ -572,16 +729,18 @@ window.Photos = (() => {
 
   // ---------- stage gestures: swipe, swipe down to close, pinch, double tap, pan ----------
   function stageGestures(stage) {
-    const pts = new Map(); let tap = null, tapTimer = 0;
+    const pts = new Map(); let tap = null, tapTimer = 0, swiped = 0; // swiped: when a swipe that began on a video ended, so its click does not also play or pause it
+    stage.addEventListener('click', ev => { if (performance.now() - swiped < 400 && ev.target.closest('.lb-vid')) { ev.preventDefault(); ev.stopPropagation(); } }, true);
     const mid = () => { const a = [...pts.values()]; return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1 }; };
     const pinch = () => { const m = mid(); lb.g = { kind: 'pinch', m0: m, z0: Object.assign({}, lb.z), m }; };
     const pan = p => { lb.g = { kind: 'pan', x0: p.x, y0: p.y, z0: Object.assign({}, lb.z), moved: true, hist: [] }; };
     const unswipe = () => { const g = lb.g; if (!g) return; if (g.kind === 'swipe') settleRail(); if (g.kind === 'down') undown(); };
     stage.addEventListener('pointerdown', ev => {
       if (!lb || lb.anim || lb.ed || ev.button > 0) return;
-      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); try { stage.setPointerCapture(ev.pointerId); } catch (e) {}
-      if (pts.size === 1) lb.g = { kind: lb.z.s > 1.01 ? 'pan' : null, x0: ev.clientX, y0: ev.clientY, t0: performance.now(), z0: Object.assign({}, lb.z), moved: false, hist: [] };
-      else if (pts.size === 2) { unswipe(); pinch(); }
+      const onV = ev.target.closest && ev.target.closest('.lb-vid'); if (onV && onCtl(onV, ev.clientY)) return; // the video's own control bar keeps its touches
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, v: !!onV }); if (!onV) { try { stage.setPointerCapture(ev.pointerId); } catch (e) {} } // on the video, not captured, so its own tap still reaches it
+      if (pts.size === 1) lb.g = { kind: lb.z.s > 1.01 ? 'pan' : null, x0: ev.clientX, y0: ev.clientY, t0: performance.now(), z0: Object.assign({}, lb.z), moved: false, hist: [], v: !!onV };
+      else if (pts.size === 2) { unswipe(); if (vidSlide()) lb.g = null; else pinch(); } // no zoom on a video
     });
     stage.addEventListener('pointermove', ev => {
       const p = pts.get(ev.pointerId); if (!p || !lb || !lb.g) return; p.x = ev.clientX; p.y = ev.clientY;
@@ -599,6 +758,7 @@ window.Photos = (() => {
       const g = lb.g, cancel = ev.type === 'pointercancel';
       if (g.kind === 'pinch') { if (pts.size === 1) { pan([...pts.values()][0]); return; } if (!pts.size) { lb.g = null; settleZoom(g.m); if (lb.dirty) showLb(true); } return; }
       if (pts.size) return;
+      const tapV = g.v && g.kind === null && !g.moved; if (g.v && g.moved) swiped = performance.now(); // a tap on the video: its own (play, pause), never a zoom or a close
       lb.g = null; if (lb.dirty) showLb(true); if (!lb) return; // a change held back while the finger was down lands first, so the swipe counts from the photo in view in the new list, and a double tap zooms the latest copy
       const h = g.hist, a = h.find(q => h[h.length - 1].t - q.t < 100) || h[0], b = h[h.length - 1], dt = a && b && b.t > a.t ? b.t - a.t : 0, vx = dt ? (b.x - a.x) / dt : 0, vy = dt ? (b.y - a.y) / dt : 0; // px/ms over the last 100 ms
       const dx = ev.clientX - g.x0, dy = ev.clientY - g.y0;
@@ -609,7 +769,7 @@ window.Photos = (() => {
         return;
       }
       if (g.kind === 'down') { if (!cancel && (dy > lb.stage.clientHeight * 0.16 || (vy > 0.5 && dy > 24))) shut(); else undown(); return; }
-      if ((g.kind && g.kind !== 'pan') || g.moved || cancel || performance.now() - g.t0 > 400) return;
+      if ((g.kind && g.kind !== 'pan') || g.moved || cancel || performance.now() - g.t0 > 400 || tapV) return;
       // a tap: two quick ones zoom in (or back out); one on the dark beside the photo closes, once it is sure it is not the first of two
       const now = performance.now(), x = ev.clientX, y = ev.clientY;
       if (tap && now - tap.t < 300 && Math.hypot(x - tap.x, y - tap.y) < 40) { clearTimeout(tapTimer); tap = null; const f = fit(); zoomTo(lb.z.s > 1.01 ? { s: 1, x: 0, y: 0 } : clampZ(about({ s: 1, x: 0, y: 0 }, ZTAP, x, y, f), f), true); return; }
@@ -618,10 +778,11 @@ window.Photos = (() => {
     };
     stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
   }
+  const onCtl = (v, y) => y > v.getBoundingClientRect().bottom - 56; // the band of a video's own controls, at its foot
   function undown() { const s = lb.rail.children[1]; lb.anim = true; lb.el.classList.add('going'); s.classList.add('go'); s.style.transform = ''; lb.el.style.removeProperty('--lbf'); after(260, () => { s.classList.remove('go'); lb.el.classList.remove('going'); lb.anim = false; if (lb.dirty) showLb(true); }); }
   function shut() { const s = lb.rail.children[1]; lb.anim = true; lb.el.classList.add('going'); s.classList.add('go'); s.style.transform = `translateY(${lb.stage.clientHeight}px) scale(.7)`; lb.el.style.setProperty('--lbf', '0'); after(200, () => close()); }
   function onWheel(ev) { // desktop: ctrl/cmd + wheel (a trackpad pinch) zooms about the pointer, the wheel pans a zoomed photo; never the page zoom
-    if (!lb || lb.ed) { ev.preventDefault(); return; }
+    if (!lb || lb.ed || (vidSlide() && !ev.target.closest('.lb-strip'))) { ev.preventDefault(); return; } // a video is never zoomed
     if (ev.target.closest('.lb-strip') && !ev.ctrlKey) return; // the strip scrolls sideways
     ev.preventDefault(); if (!ev.target.closest('.lb-stage') || lb.anim) return;
     const f = fit(); let z = lb.z;
@@ -672,26 +833,27 @@ window.Photos = (() => {
   // ---------- delete ----------
   function confirmDel(on) {
     if (!lb) return; lb.el.querySelector('.lb-dlg').hidden = !on; lb.del = on ? { o: lb.o, id: lb.id } : null; // the photo the dialog asks about, whatever the list does meanwhile
+    if (on) { const p = combined(lb.srcs)[lb.i]; lb.el.querySelector('#lb-dlg-t').textContent = p && p.v ? 'Delete this video?' : 'Delete this photo?'; if (lb.vd) lb.vd.el.pause(); }
     if (on) lb.el.querySelector('.lb-no').focus(); else { const t = lb.el.querySelector('.lb-del'); if (t.offsetParent) t.focus(); }
   }
   async function delCurrent() {
     if (!lb || !lb.del) return; const { o: owner, id } = lb.del, yes = lb.el.querySelector('.lb-yes');
     if (!combined(lb.srcs).some(p => p.owner === owner && p.id === id)) { confirmDel(false); return; } // already gone (deleted elsewhere): nothing else is deleted in its place
-    yes.disabled = true;
-    try { await remove(owner, id); toast('Photo deleted'); if (lb) { lb.el.querySelector('.lb-dlg').hidden = true; lb.el.querySelector('.lb-x').focus(); } }
-    catch (err) { console.warn('photo delete failed', err); toast('Could not delete the photo. Try again.', 3000); }
+    yes.disabled = true; const isV = !!(combined(lb.srcs).find(p => p.owner === owner && p.id === id) || {}).v;
+    try { await remove(owner, id); toast(isV ? 'Video deleted' : 'Photo deleted'); if (lb) { lb.el.querySelector('.lb-dlg').hidden = true; lb.el.querySelector('.lb-x').focus(); } }
+    catch (err) { console.warn('photo delete failed', err); toast(isV ? 'Could not delete the video. Try again.' : 'Could not delete the photo. Try again.', 3000); }
     if (lb) yes.disabled = false;
   }
 
   // ---------- crop and rotate: the frame is kept in fractions of the turned photo; save re-encodes from the full copy ----------
   const ASPECTS = [['o', 'Original'], ['1', 'Square'], ['0.8', '4:5'], ['1.7778', '16:9']];
   async function editCurrent() {
-    if (!lb || lb.ed || !writable()) return; const { o: owner, id } = lb, btn = lb.el.querySelector('.lb-edit'); btn.disabled = true;
+    if (!lb || lb.ed || !writable()) return; const { o: owner, id } = lb, btn = lb.el.querySelector('.lb-edit'); if (isVid(entry(owner), id)) return; btn.disabled = true;
     let f = null, img = null;
-    try { f = await fullOf(owner, id); img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = f.d; }); }
+    try { f = await fullOf(owner, id); if (!f.v) img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = f.d; }); }
     catch (err) { console.warn('photo edit failed to open', err); toast('Could not open the photo. Try again.', 3000); }
     if (!lb) return; btn.disabled = false;
-    if (img && lb.o === owner && lb.id === id) editor(owner, id, f, img);
+    if (img && lb.o === owner && lb.id === id) editor(owner, id, f, img); // a video (its mark known only once the full record is in, when its thumb has none) never opens it
   }
   function editor(owner, id, f, img) {
     const box = document.createElement('div'); box.className = 'lb-ed'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Crop and rotate');
@@ -746,6 +908,7 @@ window.Photos = (() => {
   function edFrame() { const ed = lb.ed, b = ed.box, r = ed.r; Object.assign(ed.el.querySelector('.lb-crop').style, { left: b.x + r.x * b.w + 'px', top: b.y + r.y * b.h + 'px', width: r.w * b.w + 'px', height: r.h * b.h + 'px' }); }
   function edClose() { if (!lb || !lb.ed || lb.ed.busy) return; lb.ed.el.remove(); lb.ed = null; lb.el.classList.remove('editing'); const b = lb.el.querySelector('.lb-edit'); if (b && b.offsetParent) b.focus(); } // not while a save is in flight (Cancel, Escape): the save ends by closing it or by saying it failed
   function recrop(ed) { // the frame cut from the full copy, turned, at most EDGE on its long side and never larger than the source
+    if (ed.f.v) throw new Error('a video is not edited');
     const [RW, RH] = turned(ed), sx = ed.r.x * RW, sy = ed.r.y * RH, cw = Math.max(1, ed.r.w * RW), ch = Math.max(1, ed.r.h * RH);
     const k = Math.min(1, EDGE / Math.max(cw, ch)), w = Math.max(1, Math.round(cw * k)), h = Math.max(1, Math.round(ch * k));
     const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -772,7 +935,7 @@ window.Photos = (() => {
     else if (e.key === 'ArrowRight' && !lb.ed && !dlg) { e.preventDefault(); step(1); }
     else if (e.key === 'Tab') { // keep focus inside the dialog (and inside the editor or the confirmation while one is up)
       const scope = lb.ed ? lb.ed.el : dlg ? lb.el.querySelector('.lb-dlg') : lb.el;
-      const f = [...scope.querySelectorAll('button')].filter(b => !b.disabled && b.offsetParent !== null && (scope !== lb.el || !b.closest('.lb-dlg, .lb-ed'))); if (!f.length) return;
+      const f = [...scope.querySelectorAll('button, video[controls]')].filter(b => !b.disabled && b.offsetParent !== null && b.style.visibility !== 'hidden' && (scope !== lb.el || !b.closest('.lb-dlg, .lb-ed'))); if (!f.length) return;
       const i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1 || i < 0) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
     }
   }
@@ -780,12 +943,13 @@ window.Photos = (() => {
   // the photo, a swipe down, the last photo deleted), stays as it was; opening again meanwhile closes it at once (open's close(true))
   function fadeClose() {
     if (!lb || lb.closing) return; if (!window.Motion || still()) { close(); return; }
-    const me = lb; me.closing = true; me.el.classList.add('m-out'); setTimeout(() => { if (lb === me) close(); }, Motion.ms('--t-fast', 160));
+    const me = lb; me.closing = true; me.el.classList.add('m-out'); if (me.vd) me.vd.el.pause(); setTimeout(() => { if (lb === me) close(); }, Motion.ms('--t-fast', 160));
   }
   function close(quiet) {
-    if (!lb) return; const { el, srcs, o, id } = lb; lb = null;
-    window.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize); el.remove();
+    if (!lb) return; const lb0 = lb, { el, srcs, o, id } = lb; lb = null;
+    if (lb0.vd) stopVid(lb0); window.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize); el.remove();
     if (quiet) return;
+    heroesAll().forEach(wantPv); // the hero's preview again, from 0
     const box = [...document.querySelectorAll('.hero[data-owner]')].find(b => b.dataset.owner === srcs[0].owner); if (!box) return; // back to the hero, on the photo it showed
     const slides = [...box.querySelectorAll('.hero-slide')], s = slides.find(b => b.dataset.o === o && b.dataset.id === id), track = box.querySelector('.hero-track');
     if (s && track) track.scrollLeft = slides.indexOf(s) * track.clientWidth;
@@ -795,7 +959,7 @@ window.Photos = (() => {
 
   return {
     MAX, init, block, cover, mount, preload, add, remove, removeAll, reorder, downscale, open, close,
-    list: owner => (entry(owner).known ? Promise.resolve() : load(owner)).then(() => ordered(owner)), // [{ id, d: best copy in memory, w, h, q: 'f' | 't' | '', t: thumb, at, by, taken }]
+    list: owner => (entry(owner).known ? Promise.resolve() : load(owner)).then(() => ordered(owner)), // [{ id, d: best copy in memory, w, h, q: 'f' | 't' | '', t: thumb, at, by, taken, v: a video's { dur, type, size } }]
     // tests: fill the cache without the network. recs: {id: full record, or true for a photo whose full copy is not in}; thumbs: {id: thumb}; order: [id]
     prime(owner, recs, thumbs, order) {
       const e = entry(owner); e.ver++; Object.assign(e, { ids: {}, known: true, th: {}, full: {}, bad: {}, order: okOrder({ ids: order }), at: Date.now() });

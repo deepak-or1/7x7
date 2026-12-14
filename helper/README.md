@@ -12,3 +12,23 @@ It refuses:
 - anything that is not an `https` short Maps link, or one with a port or a user name or password in it (400)
 - a redirect that leads anywhere but Apple or Google Maps (or to one of their addresses with a port or user info), or more than five hops (422)
 - to return a page's content: only the final link, and coordinates read from a Google page when the link lacks them
+
+# Video helper
+
+`video-helper.js` stores the video files that people add to spots, sections and places. A video is too big for the log's database, so the file lives in a Cloudflare R2 bucket and the log keeps only its still frame and a small record (`js/photos.js`). Like the link helper it is not part of the site: `index.html` and `tools/build.js` do not load it. Its header lists what it answers and refuses.
+
+Each log is named by its video code: 64 characters worked out on the device from the log's secret key. The Worker receives a derived write key for uploads and deletes. It never receives the log key. Only codes in `ALLOW` are accepted. Anyone with a complete video URL can read the original file, including embedded metadata.
+
+## Shared storage and request limits
+
+The video Worker checks every log against one budget. It allows 5 GiB total in the bucket, 50 MiB per file, 10,000 Class A operations per UTC day and 40,000 Class B operations per UTC day. Over 31 days that allows 310,000 Class A and 1,240,000 Class B operations. These limits leave room under [R2 Standard's free allowances](https://developers.cloudflare.com/r2/pricing/). Other buckets, direct access and charges from other services are outside this budget.
+
+One SQLite-backed Durable Object reserves usage across devices, including uploads still in progress. A read reserves both HEAD and GET. A write reserves HEAD, the first list page and PUT. Every additional list page costs another Class A operation. A failed attempt still counts. The Worker returns 429 at the daily limit, 507 for insufficient space and 503 if the budget is unavailable. Authorized deletion stays available and frees space. An interrupted upload with an unknown outcome can leave space reserved. Check the bucket and outstanding reservations with uploads stopped before repairing a discrepancy. Do not reset the daily counters.
+
+## Setup
+
+1. Use one private Standard bucket named `sbs-videos` with no public domain or other writers. Keep Workers on the Free plan.
+2. Use `helper/wrangler.video.toml` for the `sbs-video` Worker in GitHub Actions. It binds `VIDEOS` and creates the SQLite-backed `VIDEO_BUDGET` object. Keep request logs off and leave `LOCAL` unset. Do not commit log codes. An absent or empty `ALLOW` denies all logs.
+3. After the Worker is live, configure its HTTPS address as `videoURL` in `js/sync-config.js` through the site PR. In the shared log's Settings, use “Copy video code” and set the Worker's `ALLOW` secret to the approved code or comma-separated codes. Check that Settings shows “Videos: on for this log”.
+
+Run `node --test tools/video-quota-test.cjs` locally. For a preview, `node tools/video-dev.js --port 8788` runs the same code with the bucket and budget in memory. Use `?video=http://127.0.0.1:8788` on a local preview.

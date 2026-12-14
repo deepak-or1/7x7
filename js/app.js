@@ -679,9 +679,21 @@
     mountStreet(Object.assign(sv, { rings: (s.rings || []).map(r => r.map(([x, y]) => Geom.unproj(x, y).map(n => +n.toFixed(5)))), dots: spotDots(null) })); // the section's cell, outlined
   }
   // ---- a spot ----
+  // The same illustration goes on the image and the linked page (helper/share-helper.mjs).
+  function shareSpot(id) {
+    const sp = state.spots[id];
+    if (!sp || !okLL(sp.lat, sp.lon)) return;
+    const reg = regOf(sp.hood, sp), hood = IDX[sp.hood] != null ? sp.hood : '';
+    const area = [hood, isSF(hood) ? 'San Francisco' : reg.city || reg.label].filter(Boolean).join(' · ');
+    const art = isSF(hood) ? slug(hood) : hood ? HOODS[IDX[hood]].region : reg.away ? 'vegas' : 'bay';
+    SpotShare.open({ name: sp.name, area, kind: (KINDS[sp.kind] || KINDS.other).label, pin: ll(sp.lat, sp.lon), art }, panel, ICON);
+  }
   function renderSpot(id) {
     const sp = state.spots[id], k = KINDS[sp.kind] || KINDS.other;
-    setHead({ path: { crumbs: crumbsOf(state.loc), tag: `<i style="--c:${k.c}"></i>${k.label}` }, title: esc(sp.name), act: { cls: 'bmb', label: isBm(sp) ? 'Remove bookmark' : 'Bookmark', pressed: isBm(sp), html: ICON.bookmark, off: !state.canWrite, run: () => toggleBm(id) }, tools: [{ id: 'edit', label: 'Edit', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16v4z"/><path d="M13 7l4 4"/></svg>', run: () => { const s = state.spots[id]; if (s) startLog({ hood: s.hood, sub: s.sub, edit: id }); } }] });
+    const tools = [];
+    if (window.SpotShare && okLL(sp.lat, sp.lon) && !(window.claude && window.claude.use)) tools.push({ id: 'share', label: 'Share spot', icon: SpotShare.icon, run: () => shareSpot(id) });
+    tools.push({ id: 'edit', label: 'Edit', icon: ICON.edit, run: () => { const s = state.spots[id]; if (s) startLog({ hood: s.hood, sub: s.sub, edit: id }); } });
+    setHead({ path: { crumbs: crumbsOf(state.loc), tag: `<i style="--c:${k.c}"></i>${k.label}` }, title: esc(sp.name), act: { cls: 'bmb', label: isBm(sp) ? 'Remove bookmark' : 'Bookmark', pressed: isBm(sp), html: ICON.bookmark, off: !state.canWrite, run: () => toggleBm(id) }, tools });
     const mq = spotQuery(sp), aq = spotApple(sp), want = sp.status === 'want', r = want ? 0 : Math.max(0, Math.min(5, sp.rating | 0)), by = cleanName(sp.by);
     const sv = { key: 'spot:' + id + '@' + ll(sp.lat, sp.lon), name: sp.name, href: tapLink(mq, aq), q: mq, z: 17, lat: sp.lat, lon: sp.lon, zoom: 16, pin: { c: k.c, e: k.e } };
     if (!paint(`${window.FromPhotos ? FromPhotos.bar(id) : ''}

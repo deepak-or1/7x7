@@ -1350,3 +1350,18 @@ dialog.who::backdrop { transition: opacity var(--t-dialog) var(--ease); }
 /* while the layers menu is open the map controls rise above the area pill and the search pill, which the menu reaches over; closed,
    they stay under the search (on the phone its button sits over the controls' top slot) */
 .ctl.lensing { z-index: 5; }
+
+/* A single spot's public postcard */
+dialog.share-spot { width: min(94vw, 390px); max-height: 94dvh; padding: 20px; border: 0; border-radius: 24px; background: var(--paper); color: var(--ink); box-shadow: var(--panel-shadow); overscroll-behavior: contain; }
+.share-spot::backdrop { background: #10232659; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.share-spot header, .share-spot > div { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+.share-spot header { margin-bottom: 16px; }
+.share-spot h2 { margin: 0; font: 700 23px/1.2 var(--display); letter-spacing: -.02em; outline: none; }
+.share-spot header button { width: 34px; height: 34px; display: grid; place-items: center; background: var(--paper-2); color: inherit; border: 0; border-radius: 50%; }
+.share-spot header svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.share-spot canvas { display: block; width: 100%; max-width: max(180px, 100dvh - 290px); margin: auto; border-radius: 14px; background: #153637; box-shadow: 0 3px 12px #10232618; }
+.share-spot label:not([hidden]) { display: flex; align-items: center; gap: 8px; margin-top: 10px; min-height: 36px; font-size: 14px; cursor: pointer; }
+.share-spot input { width: 18px; height: 18px; accent-color: var(--accent); }
+.share-spot p { font-size: 14px; line-height: 1.4; color: var(--muted); margin: 16px 2px; }
+.share-spot .btn { height: 44px; flex: 1; padding: 0 5px; font-size: 15px; border-radius: 13px; }
+.share-spot small:not(:empty) { display: block; margin-top: 10px; text-align: center; }

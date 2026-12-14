@@ -1532,6 +1532,21 @@ dialog.who::backdrop { transition: opacity var(--t-dialog) var(--ease); }
    they stay under the search (on the phone its button sits over the controls' top slot) */
 .ctl.lensing { z-index: 5; }
 
+/* A single spot's public postcard */
+dialog.share-spot { width: min(94vw, 390px); max-height: 94dvh; padding: 20px; border: 0; border-radius: 24px; background: var(--paper); color: var(--ink); box-shadow: var(--panel-shadow); overscroll-behavior: contain; }
+.share-spot::backdrop { background: #10232659; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.share-spot header, .share-spot > div { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+.share-spot header { margin-bottom: 16px; }
+.share-spot h2 { margin: 0; font: 700 23px/1.2 var(--display); letter-spacing: -.02em; outline: none; }
+.share-spot header button { width: 34px; height: 34px; display: grid; place-items: center; background: var(--paper-2); color: inherit; border: 0; border-radius: 50%; }
+.share-spot header svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.share-spot canvas { display: block; width: 100%; max-width: max(180px, 100dvh - 290px); margin: auto; border-radius: 14px; background: #153637; box-shadow: 0 3px 12px #10232618; }
+.share-spot label:not([hidden]) { display: flex; align-items: center; gap: 8px; margin-top: 10px; min-height: 36px; font-size: 14px; cursor: pointer; }
+.share-spot input { width: 18px; height: 18px; accent-color: var(--accent); }
+.share-spot p { font-size: 14px; line-height: 1.4; color: var(--muted); margin: 16px 2px; }
+.share-spot .btn { height: 44px; flex: 1; padding: 0 5px; font-size: 15px; border-radius: 13px; }
+.share-spot small:not(:empty) { display: block; margin-top: 10px; text-align: center; }
+
 </style>
 <div class="app m-boot" id="app"><!-- m-boot: the first paint's entrance starts from here (css/app.css, Motion M9; js/motion.js) -->
   <div class="stage" id="stage">
@@ -5687,6 +5702,8 @@ window.Link = (() => {
 // Leave databaseURL empty to keep the log in this browser only.
 // videoURL: the video helper (helper/video-helper.js, an https address); empty keeps videos off.
 window.SYNC_CONFIG = { databaseURL: 'https://seven-by-seven-78f8f-default-rtdb.firebaseio.com', videoURL: location.origin === 'https://deepak-or1.github.io' ? 'https://sbs-video.deepak-d-or1.workers.dev' : '' };
+// The public postcard page. If unavailable, share a labelled Maps pin instead.
+window.SYNC_CONFIG.shareURL = 'https://sbs-share.deepak-d-or1.workers.dev';
 
 </script>
 <script>
@@ -10021,6 +10038,144 @@ window.Lookback = (() => {
 
 </script>
 <script>
+// A single public pin. Never build this link from location.href (the private log key) or serialize a spot.
+(function () {
+  const icon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H4v12h16V9h-4M12 15V2m-5 5 5-5 5 5"/></svg>';
+  const picture = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m4 18 6-6 3 3 3-3 5 5"/><circle cx="9" cy="8" r="1.5"/></svg>';
+  const clean = (s, n) => Array.from(String(s || '').replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim()).slice(0, n).join('').trim();
+
+  // Check only the service, without sending any spot information, while the card is being drawn.
+  async function linkFor(place) {
+    const host = window.SYNC_CONFIG && SYNC_CONFIG.shareURL;
+    if (host) {
+      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 2500);
+      try {
+        const res = await fetch(host + '/health', { signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (res.status === 204) return host + '/place?' + new URLSearchParams(place);
+      } catch (e) {} finally { clearTimeout(timer); }
+    }
+    return 'https://maps.apple.com/?' + new URLSearchParams({ ll: place.p, q: place.n });
+  }
+
+  function draw(canvas, place, image) {
+    const ctx = canvas.getContext('2d'), cream = '#fff2cf';
+    ctx.fillStyle = '#153637'; ctx.fillRect(0, 0, 1080, 1080);
+    if (image) {
+      const scale = Math.max(1080 / image.naturalWidth, 567 / image.naturalHeight);
+      const w = 1080 / scale, h = 567 / scale;
+      ctx.drawImage(image, (image.naturalWidth - w) / 2, (image.naturalHeight - h) / 2, w, h, 0, 0, 1080, 567);
+    }
+    const font = (size, weight = 700) => { ctx.font = weight + ' ' + size + 'px "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif'; };
+    function label(s, x, y, size, color = cream, weight = 700) {
+      font(size, weight); ctx.fillStyle = color; ctx.fillText(s, x, y, 956);
+    }
+    const [lat, lon] = place.p.split(',').map(Number);
+    const coords = Math.abs(lat) + '° ' + (lat < 0 ? 'S' : 'N') + '   ' + Math.abs(lon) + '° ' + (lon < 0 ? 'W' : 'E');
+    if (!image) { ctx.textAlign = 'center'; label('⚑', 540, 430, 360, '#ff682e'); ctx.textAlign = 'left'; }
+    label((place.k === 'Other' ? 'Local spot' : place.k).toUpperCase().split('').join(' '), 62, 674, 36, '#ffd285');
+    // Fit a long name on two lines, breaking at a space if possible.
+    let size = 132, lines = [place.n];
+    for (; size >= 56; size -= 4) {
+      font(size);
+      if (ctx.measureText(place.n).width <= 956) { lines = [place.n]; break; }
+      if (size > 88) continue;
+      const chars = Array.from(place.n);
+      let i = chars.length;
+      while (i > 1 && ctx.measureText(chars.slice(0, i).join('')).width > 956) i--;
+      const split = chars.lastIndexOf(' ', i);
+      if (split > i / 2) i = split;
+      lines = [chars.slice(0, i).join(''), chars.slice(i).join('').trim()];
+      if (ctx.measureText(lines[1]).width <= 956) break;
+    }
+    if (size < 56) {
+      size = 56; const rest = Array.from(lines[1]);
+      while (rest.length && ctx.measureText(rest.join('') + '…').width > 956) rest.pop();
+      lines[1] = rest.join('') + '…';
+    }
+    lines.forEach((line, i) => label(line, 58, 775 + (i - (lines.length - 1) / 2) * size * 1.04 + size * .34, size));
+    label(place.a, 62, 922, 55, cream, 500);
+    ctx.fillStyle = '#ffffff44'; ctx.fillRect(62, 968, 956, 2);
+    label('Seven by Seven', 108, 1037, 40);
+    ctx.fillStyle = '#ff682e'; ctx.fillRect(65, 1002, 5, 39); ctx.fillRect(69, 1002, 24, 18);
+    ctx.textAlign = 'right'; label(coords, 1018, 1035, 34, cream, 500); ctx.textAlign = 'left';
+  }
+
+  function open({ name, area, kind, pin, art: artwork }, panel, icons) {
+    const place = { n: clean(name, 120) || 'Map pin', a: clean(area, 100), k: kind, p: pin, r: artwork };
+    const track = panel.querySelector('.hero-track');
+    const slide = track && track.children[Math.round(track.scrollLeft / track.clientWidth)];
+    const photo = slide && slide.querySelector('img[src^="data:image/"]');
+    const d = document.createElement('dialog');
+    d.className = 'share-spot'; d.setAttribute('aria-labelledby', 'share-heading');
+    d.innerHTML = `<header><h2 id="share-heading" tabindex="-1" autofocus>Share spot</h2><button aria-label="Close">${icons.x}</button></header>
+      <canvas width="1080" height="1080" role="img"></canvas>
+      <label hidden><input type="checkbox">Use current photo on card only</label>
+      <p>Anyone with the link can see the spot and its map pin. Your logbook stays private.</p>
+      <div><button class="btn primary" disabled>${icon}<span>Preparing…</span></button><button class="btn" disabled>${picture}<span>Save card</span></button></div>
+      <small role="status"></small>`;
+    const [close, link, card] = d.querySelectorAll('button'), canvas = d.querySelector('canvas'), status = d.querySelector('small'), toggle = d.querySelector('input');
+    canvas.setAttribute('aria-label', [place.n, kind === 'Other' ? '' : kind, place.a, pin].filter(Boolean).join(', '));
+    close.onclick = () => d.close();
+    d.onclose = () => d.remove();
+    d.onclick = e => {
+      if (e.target !== d) return;
+      const b = d.getBoundingClientRect();
+      if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) d.close();
+    };
+    document.body.append(d); d.showModal();
+
+    linkFor(place).then(url => {
+      link.disabled = false;
+      const maps = url.startsWith('https://maps.apple.com/');
+      link.querySelector('span').textContent = (navigator.share ? 'Share ' : 'Copy ') + (maps ? 'Maps pin' : 'link');
+      link.onclick = async () => {
+        if (navigator.share) {
+          try { await navigator.share({ url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+        }
+        try { await navigator.clipboard.writeText(url); status.textContent = 'Link copied'; }
+        catch (e) { prompt('Copy this link', url); }
+      };
+    });
+
+    // Encode ahead of the tap, so the native share sheet still has the user's gesture on iOS.
+    let revision = 0;
+    function prepare(art) {
+      const current = ++revision;
+      card.disabled = true;
+      draw(canvas, place, toggle.checked ? photo : art);
+      canvas.toBlob(blob => {
+        if (current !== revision || !d.open) return;
+        if (!blob) { status.textContent = 'Couldn’t create the image.'; return; }
+        const files = [new File([blob], 'seven-by-seven.png', { type: blob.type })];
+        let share = false;
+        try { share = navigator.share && navigator.canShare && navigator.canShare({ files }); } catch (e) {}
+        card.querySelector('span').textContent = share ? 'Share card' : 'Save card';
+        card.disabled = false;
+        card.onclick = async () => {
+          if (share) {
+            try { await navigator.share({ files }); return; } catch (e) { if (e.name === 'AbortError') return; }
+          }
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob); a.download = files[0].name; a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        };
+      }, 'image/png');
+    }
+    const art = new Image();
+    art.referrerPolicy = 'no-referrer';
+    art.onload = art.onerror = () => {
+      if (!d.open) return;
+      toggle.parentElement.hidden = !(photo && photo.naturalWidth);
+      toggle.onchange = () => prepare(art.naturalWidth ? art : null);
+      toggle.onchange();
+    };
+    art.src = 'icons/share-' + artwork + '.jpg';
+  }
+  window.SpotShare = { open, icon };
+})();
+
+</script>
+<script>
 // Motion: the small animations that are played from script (css/app.css, section "Motion", holds how each one looks).
 // A screen's entrance is a class on the nodes that navigation itself drew: a refresh draws new nodes, so it never plays one again.
 // The classes go on animationend, else by a timer. Everything here is skipped under prefers-reduced-motion, state applied at once.
@@ -11174,9 +11329,21 @@ window.Pick = (() => {
     mountStreet(Object.assign(sv, { rings: (s.rings || []).map(r => r.map(([x, y]) => Geom.unproj(x, y).map(n => +n.toFixed(5)))), dots: spotDots(null) })); // the section's cell, outlined
   }
   // ---- a spot ----
+  // The same illustration goes on the image and the linked page (helper/share-helper.mjs).
+  function shareSpot(id) {
+    const sp = state.spots[id];
+    if (!sp || !okLL(sp.lat, sp.lon)) return;
+    const reg = regOf(sp.hood, sp), hood = IDX[sp.hood] != null ? sp.hood : '';
+    const area = [hood, isSF(hood) ? 'San Francisco' : reg.city || reg.label].filter(Boolean).join(' · ');
+    const art = isSF(hood) ? slug(hood) : hood ? HOODS[IDX[hood]].region : reg.away ? 'vegas' : 'bay';
+    SpotShare.open({ name: sp.name, area, kind: (KINDS[sp.kind] || KINDS.other).label, pin: ll(sp.lat, sp.lon), art }, panel, ICON);
+  }
   function renderSpot(id) {
     const sp = state.spots[id], k = KINDS[sp.kind] || KINDS.other;
-    setHead({ path: { crumbs: crumbsOf(state.loc), tag: `<i style="--c:${k.c}"></i>${k.label}` }, title: esc(sp.name), act: { cls: 'bmb', label: isBm(sp) ? 'Remove bookmark' : 'Bookmark', pressed: isBm(sp), html: ICON.bookmark, off: !state.canWrite, run: () => toggleBm(id) }, tools: [{ id: 'edit', label: 'Edit', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16v4z"/><path d="M13 7l4 4"/></svg>', run: () => { const s = state.spots[id]; if (s) startLog({ hood: s.hood, sub: s.sub, edit: id }); } }] });
+    const tools = [];
+    if (window.SpotShare && okLL(sp.lat, sp.lon) && !(window.claude && window.claude.use)) tools.push({ id: 'share', label: 'Share spot', icon: SpotShare.icon, run: () => shareSpot(id) });
+    tools.push({ id: 'edit', label: 'Edit', icon: ICON.edit, run: () => { const s = state.spots[id]; if (s) startLog({ hood: s.hood, sub: s.sub, edit: id }); } });
+    setHead({ path: { crumbs: crumbsOf(state.loc), tag: `<i style="--c:${k.c}"></i>${k.label}` }, title: esc(sp.name), act: { cls: 'bmb', label: isBm(sp) ? 'Remove bookmark' : 'Bookmark', pressed: isBm(sp), html: ICON.bookmark, off: !state.canWrite, run: () => toggleBm(id) }, tools });
     const mq = spotQuery(sp), aq = spotApple(sp), want = sp.status === 'want', r = want ? 0 : Math.max(0, Math.min(5, sp.rating | 0)), by = cleanName(sp.by);
     const sv = { key: 'spot:' + id + '@' + ll(sp.lat, sp.lon), name: sp.name, href: tapLink(mq, aq), q: mq, z: 17, lat: sp.lat, lon: sp.lon, zoom: 16, pin: { c: k.c, e: k.e } };
     if (!paint(`${window.FromPhotos ? FromPhotos.bar(id) : ''}

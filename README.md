@@ -6,6 +6,8 @@ It also covers the Las Vegas Strip: a seventh region of five stretches from the 
 
 In a shared log, paste an Apple Maps pin into **Find a place**. Choose **Add spot** for the exact point or **Add road** for a whole street. The app shows up to three named roads within 30 metres of the pin, nearest first. **Open road** takes you to a road already in your log.
 
+Open a logged spot and tap the share icon beside Edit. **Share link** sends a read-only place card with a pin for Apple Maps or Google Maps. Anyone with the link can see the spot name, area, category and exact pin. Your log key, notes, rating, visits and photos stay private. **Share card** sends a square PNG with an illustration or, if selected, the current photo. The card and link preview use artwork for each of the 38 San Francisco neighborhoods, with separate scenes for Marin, the East Bay, the Peninsula, the South Bay, the North Bay and Las Vegas. Browsers without native sharing offer copy and download instead. Without the [place preview helper](helper/README.md#place-previews), links open a labelled Apple Maps pin.
+
 It is a static site: no build step, no framework.
 
 ## Run it

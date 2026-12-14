@@ -164,10 +164,10 @@
       b.cyl('stone', 0, 23, 0, 23, 23, 7, 16);
       b.cyl('stoneShade', 0, 30, 0, 17.5, 17.5, 15, 16, { win: [16, 1], glow: 1 });
       for (let i = 0; i < 12; i++) { const a = (i + 0.5) / 12 * Math.PI * 2; b.cyl('white', Math.cos(a) * 19.5, 30, Math.sin(a) * 19.5, 1, 0.95, 15, 5); }
-      b.cyl('stone', 0, 45, 0, 21, 21, 3, 16);
+      b.cyl('stone', 0, 45, 0, 21, 21, 3, 16, { lit: .19 });
       b.cyl('stone', 0, 48, 0, 18.5, 18, 4.5, 16);
       const dome = [[17.2, 52.5], [16.6, 57.5], [14.8, 63], [11.6, 68], [7, 72], [3.7, 73.6]];
-      b.lathe('sfDome', 0, 0, dome, 16, { cap: false });
+      b.lathe('sfDome', 0, 0, dome, 16, { cap: false, litBase: .28, lit: .044 });
       for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; b.tube('sfGold', dome.map(([r, y]) => [Math.cos(a) * (r + 0.3), y, Math.sin(a) * (r + 0.3)]), 0.55, 3); }
       b.cyl('stone', 0, 73.6, 0, 3.8, 3.6, 6.5, 8, { win: [8, 1], glow: 1.2 });
       b.lathe('sfGold', 0, 0, [[4.2, 80.1], [3, 82.5], [1, 84.5], [0.6, 85.5]], 8, { cap: false });

@@ -289,12 +289,13 @@ if (top && fract(ft * 3.17) > 0.8) fc = mix(fc, fpl.rgb * 0.8, 0.55 * (1.0 - tal
 if (!top) fc *= 0.84 + 0.16 * smoothstep(0.0, ${fl(14.85 * K * V / SV)}, aW.y);${PT ? '\n' + PT.REAL : ''}
 vFab = vec4(fc, ft); vWin = vec4(aW.x, aW.y, aW.z + 4.0 * st, aW.w);   // (two varyings, not three: the face's kind and the walls' kind in z, the height in w, the tint with the colour; read back as m3dKd, m3dSt, m3dHh, m3dFt)`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec4 vFab; varying vec4 vWin; uniform vec3 uWin;
+varying vec4 vFab; varying vec4 vWin; uniform vec3 uWin; uniform float uHeroL;
 // how much of a cell's stretch a to b a pixel covers (f: where in the cell, w: the cell's share of a pixel): soft at its ends, and its plain average once the cell is too small to draw
 float m3dBox(float f, float a, float b, float w) { float e = min(w, 0.3) + 0.0001; return mix(b - a, smoothstep(a - e, a + e, f) * (1.0 - smoothstep(b - e, b + e, f)), 1.0 - clamp(w * 1.7 - 0.2, 0.0, 1.0)); }`)
         .replace('#include <color_fragment>', `float m3dSt = floor((vWin.z + 0.5) / 4.0), m3dKd = vWin.z - 4.0 * m3dSt, m3dHh = vWin.w, m3dTall = smoothstep(0.3, 1.7, m3dHh), m3dFt = vFab.w;
 diffuseColor.rgb = vFab.rgb;
 { float st = m3dSt, hh = m3dHh, y = vWin.y, fy = fwidth(y) + 0.00001;
+  if (m3dS.x < .5) {
   if (m3dKd < 0.5) { // a roof: the coping round its edge, a line of shade inside it, the top itself a little inset
     float d = vWin.x, e = fwidth(d) + 0.00001, see = 1.0 - clamp(e / 0.011 - 0.5, 0.0, 1.0), cop = 1.0 - smoothstep(0.011 - e, 0.011 + e, d), ln = (1.0 - cop) * (1.0 - smoothstep(0.019 - e, 0.019 + e, d));
     diffuseColor.rgb *= 1.0 + see * (0.18 * cop - 0.32 * ln - 0.035 * (1.0 - cop) * (1.0 - ln));
@@ -315,21 +316,96 @@ ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2
     else dk = 0.1 * m3dBox(wf.x, 0.06, 0.94, fw.x) * m3dBox(wf.y, 0.07, 0.93, fw.y) - 0.07;   // glass: the frame lighter than the panes
     float wk = ${fl(LK.K)} * (st > 2.5 ? 1.0 : 0.45 + 0.55 * max(m3dTall, step(0.2, hh) * 0.6));   // (fainter on a small building)
     diffuseColor.rgb *= 1.0 - vec3(1.28,1.13,.85) * wk * dk * wv; }` : `    { float fl = y / 0.058, fw = fwidth(fl); diffuseColor.rgb *= 1.0 - 0.085 * smoothstep(0.36, 0.5, abs(fract(fl) - 0.5)) * (1.0 - clamp(fw * 1.7 - 0.2, 0.0, 1.0)) * (0.3 + 0.7 * m3dTall) * mid; }`}
-  }${PT ? '\n  ' + PT.TOWER : ''} }`)
+  }${PT ? '\n  ' + PT.TOWER : ''}
+  } else {
+    m3dTwn=smoothstep(.28,1.48,hh);
+    float id=fract(m3dFt*11.71), rnd=fract(m3dFt*37.43);
+    float tower=smoothstep(.20,1.36,hh);
+    float yf=clamp(y/max(hh,.015),0.,1.);
+    float glaze=st>2.5 && st<3.5 ? 1. : .0;
+    float moon=(1.-.64*m3dS.w)*(1.-.37*m3dS.y);
+    vec3 tint=diffuseColor.rgb;
+    if (m3dKd<.5) {
+      // Roof values vary separately from the wall, with a parapet and a shallow inset.
+      float e=max(.001,fwidth(vWin.x));
+      float lip=1.-smoothstep(.012-e,.012+e,vWin.x);
+      float inner=(1.-lip)*(1.-smoothstep(.033-e,.033+e,vWin.x));
+      vec3 slate=mix(vec3(.024,.054,.122),vec3(.199,.17,.18),smoothstep(.27,.92,id));
+      slate=mix(slate,vec3(.08,.22,.34),glaze*.65);
+      vec3 roof=mix(slate,tint,.13)*(.27+.55*rnd);
+      roof*=1.+(1.34*lip-.54*inner)*(1.-smoothstep(.02,.062,e));
+      diffuseColor.rgb=mix(roof,tint,.56*uHeroL);
+    } else if(m3dKd<1.5) {
+      vec3 n=normalize(vNormal);
+      float side=clamp(.5+.52*n.x,0.,1.);
+      float heightK=smoothstep(.07,1.,yf);
+      float block=fract(6.73*id);
+      float cornice=(1.-smoothstep(.004,.023+fy,hh-y))*(1.-smoothstep(.009,.045,fy));
+      float fin=m3dBox(fract(vWin.x/.18),.03,.145,fwidth(vWin.x/.18));
+      float narrow=step(.5,st)*(1.-step(1.5,st));
+      vec3 brick=mix(vec3(.029,.055,.121),vec3(.49,.221,.095),id);
+      vec3 lightStone=mix(vec3(.052,.136,.29),vec3(.49,.349,.267),rnd);
+      vec3 masonry=mix(brick,lightStone,step(.48,rnd)*.46+tower*.5);
+      vec3 blueGlass=mix(vec3(.012,.027,.079),vec3(.023,.11,.161),id);
+      vec3 wall=mix(masonry,blueGlass,glaze);
+      wall*=mix(.17,1.40,side)*mix(.29,1.10,heightK)*(.54+.66*block);
+      wall*=1.-narrow*fin*.46;
+      diffuseColor.rgb=mix(wall,tint,(glaze>.5?.036:.098)+.56*uHeroL);
+      // Broad reflections stay visible below window resolution.
+      float rake=yf+.25*n.x+.21*rnd;
+      float glint=smoothstep(.46,.72,rake)*.58+smoothstep(.80,.865,rake)*.42;
+      vec3 ice=mix(vec3(.024,.082,.23),vec3(.034,.162,.207),rnd);
+      vec3 reflection=ice*(.08+.92*glint)*(.18+1.13*side)*(.45+.58*id);
+      reflection+=vec3(.037,.056,.134)*smoothstep(.60,.99,yf)*side;
+      float rail=1.-smoothstep(.004,.014+fy,hh-y);
+      float clear=1.-smoothstep(.02,.068,fy);
+      totalEmissiveRadiance+=moon*reflection*(glaze*.58+.07+.14*narrow)*(.24+.76*tower)*(1.-fin*.68);
+      totalEmissiveRadiance+=mix(vec3(.055,.059,.10),vec3(.066,.154,.197),glaze)*cornice*(.26+.74*id)*tower*moon;
+      // Reflected shop light and a handful of towers with illuminated cornices.
+      float base=1.-smoothstep(.01,.165,y);
+      vec3 lamp=vec3(.171,.061,.014);
+      totalEmissiveRadiance+=lamp*base*(.19+.81*block)*(.72+.28*side);
+      float peak=step(.71,block)*tower;
+      float halo=smoothstep(.79,1.04,yf);
+      totalEmissiveRadiance+=peak*mix(vec3(.43,.199,.064),vec3(.133,.296,.35),glaze)*(.245*halo+rail*clear*1.47)*(.43+.57*side);
+    }
+  } }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = ${LK.K > 0 ? 'm3dSt' : '0.0'}, hh = m3dHh, y = vWin.y, cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075;
-  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WV}) : vec2(vWin.x / cw, y / 0.058), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi; float thr = 0.6 - 0.12 * m3dTall; vec3 wcol = uWin;
-  // each kind lit in its own way: single windows; slim strips three floors high; runs of three bays along a floor; a glass face, a little more of it lit, cooler; the waffle's squares, one by one
-  if (st > 3.5) { lo = vec2(0.2, ${wg(-0.4)}); hi = vec2(0.8, ${wg(0.4)}); thr += 0.12; }
-  else if (st > 2.5) { lo = vec2(0.14, 0.28); hi = vec2(0.86, 0.74); hk = vec2(floor(wi.x / 2.0), wi.y); thr -= 0.04; wcol = uWin * vec3(0.8, 0.94, 1.16); }
-  else if (st > 1.5) { lo = vec2(0.1, 0.36); hi = vec2(0.9, 0.7); hk = vec2(floor(wi.x / 3.0), wi.y); thr += 0.1; }
-  else if (st > 0.5) { lo = vec2(0.34, 0.1); hi = vec2(0.66, 0.9); hk = vec2(wi.x, floor(wi.y / 3.0)); thr += 0.08; }
+  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WV}) : vec2(vWin.x / cw, y / 0.058), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi;
+  // each kind lit in its own way: single windows; vertical ribs; runs of three bays along a floor; a glass face, a little more of it lit, cooler; the waffle's squares, one by one
+  if (st > 3.5) { lo = vec2(0.2, ${wg(-0.4)}); hi = vec2(0.8, ${wg(0.4)}); }
+  else if (st > 2.5) { lo = vec2(0.14, 0.28); hi = vec2(0.86, 0.74); hk = vec2(floor(wi.x / 2.0), wi.y); }
+  else if (st > 1.5) { lo = vec2(0.1, 0.36); hi = vec2(0.9, 0.7); hk = vec2(floor(wi.x / 3.0), wi.y); }
+  else if (st > 0.5) { lo = vec2(0.21, 0.23); hi = vec2(0.79, 0.74); hk = vec2(floor(wi.x/2.),wi.y); }
   float mid = step(0.2, hh) > 0.5 ? step(0.074, y) * step(y, hh - 0.022) : 1.0;
-  float fw = max(fwidth(wc.x), fwidth(wc.y)), fa = clamp(fw * 1.4 - 0.25, 0.0, 1.0), lit = 0.0;
-  if (fa < 1.0) lit = step(thr, fract(sin(dot(hk + floor(m3dFt * 64.0), vec2(12.9898, 78.233))) * 43758.5453)) * step(lo.x, wf.x) * step(wf.x, hi.x) * step(lo.y, wf.y) * step(wf.y, hi.y) * mid;   // (a window a pixel or less: its average alone)
-  totalEmissiveRadiance += wcol * mix(lit * 1.32, 0.08 + 0.03 * m3dTall, fa) * mix(vec3(1.22,0.95,0.74),vec3(0.69,1.0,1.45),smoothstep(0.67,0.84,fract(m3dFt*3.23)));
+
+  float fw = max(fwidth(wc.x),fwidth(wc.y));
+  float panes = 1.-smoothstep(.21,.84,fw);
+  float id = fract(m3dFt*17.41), palette=fract(m3dFt*6.17);
+  float office=smoothstep(.28,1.22,hh);
+  float glass = (st>2.5 && st<3.5)?1.:0.;
+  // Lit clusters share an office or apartment and leave entire floors dark.
+  float level=wi.y+floor(m3dFt*128.);
+  float row=fract(level*(level*.0317+.417));
+  float room=fract(sin(dot(hk+floor(m3dFt*64.),vec2(12.9898,78.233)))*43758.5453);
+  float occ=mix(.107,.346,id)+.053*glass;
+  float on=step(1.-occ+.49*(.54-row),room);
+  float mask=m3dBox(wf.x,lo.x,hi.x,fwidth(wc.x)*.6)*m3dBox(wf.y,lo.y,hi.y,fwidth(wc.y)*.64);
+  float cool=smoothstep(.44,.94,palette+.14*row)*(.14+.86*office);
+  vec3 light=mix(vec3(1.,.538,.179),vec3(.476,.74,1.),cool);
+  float brightness=(.20+.96*row)*(.46+.86*fract(11.31*room));
+  float distant=.034*occ*(.36+office);
+  float local=on*brightness*mask*mid;
+  // Recess the dark windows below the reflected sky. Fade mullions before they alias.
+  float reveal=panes*mid*(.28+.72*office);
+  float band=m3dBox(wf.y,.18,.82,fwidth(wc.y)*.55);
+  float d=clamp(reveal*(mask*.45+band*.115),0.,.86);
+  diffuseColor.rgb*=1.-d;
+  totalEmissiveRadiance*=1.-.61*d;
+  totalEmissiveRadiance+=light*mix(distant,local,panes)*1.35;
   // the street's band glows a little, in runs of shopfronts
-  float sb = vWin.x / 0.22, sf = fract(sb); totalEmissiveRadiance += uWin * 0.5 * step(0.2, hh) * step(0.012, y) * step(y, 0.05) * step(0.12, sf) * step(sf, 0.88) * step(0.45, fract(sin(floor(sb) * 91.7 + m3dFt * 40.0) * 4375.85)) * (1.0 - clamp(fwidth(sb) * 3.0 - 0.3, 0.0, 1.0)); }`);
+  float sb = vWin.x / 0.22, sf = fract(sb); totalEmissiveRadiance += uWin * .38 * step(0.2, hh) * step(0.012, y) * step(y, 0.05) * step(0.12, sf) * step(sf, 0.88) * step(0.45, fract(sin(floor(sb) * 91.7 + m3dFt * 40.0) * 4375.85)) * (1.0 - clamp(fwidth(sb) * 3.0 - 0.3, 0.0, 1.0)); }`);
     };
     if (NEW && M3D.heroes) try { const t = { vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {} }; styled(t); M3D.heroes.shade(t); } catch (e) { M3D.heroes.shade(null); }   // (the named buildings told now, on a copy, whether the look's text can read their table: before any is made)
     mat.onBeforeCompile = s => { uni(s);

@@ -265,7 +265,16 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
     sub('fog_fragment', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `{ float f = fogFactor${GK.water ? ' * \n#ifdef M3D_WATER\n' + qn('gwfog', 1.02).toFixed(3) + '\n#else\n1.0\n#endif\n' : ''}, fs = mix(f, (smoothstep(0.08, 0.16, f) + smoothstep(0.36, 0.46, f) + smoothstep(0.66, 0.78, f)) / 3.0, ${qn('step', 0.12).toFixed(3)});
 		vec3 c0 = gl_FragColor.rgb, far = mix(vec3(dot(c0, vec3(0.3, 0.59, 0.11))), c0, 0.12) * m3d_ft + m3d_fa;   // (the far land a soft blue-green, its places' colours left behind; the sky: the state's, after())
 		gl_FragColor.rgb = mix(mix(c0, far, smoothstep(0.0, 0.42, fs)), fogColor, smoothstep(0.4, 1.0, fs));
-		gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, m3dTwn * m3d_tw.z * smoothstep(fogNear * 0.08, fogNear * 0.6, vFogDepth));${distanceTint}   // (the town: a little more of the haze between the near and the far rows of towers, so the skyline reads in layers)\n }`);   // (G: the sea's haze a little further off than the land's: the far sea a hazy blue up to the horizon, not a pale band)
+		// Ease the distant shore into the same light as the low sky.
+    #ifdef STANDARD
+    if (m3d_k3.x>.001 && fs>.03) {
+      float slope=dot(-vViewPosition,viewMatrix[1].xyz)/max(1.,vFogDepth);
+      float onSky=smoothstep(-.088,.015,slope);
+      vec3 haze=mix(vec3(.098,.158,.276),vec3(.40,.393,.548),onSky);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,haze,m3d_k3.x*smoothstep(.03,.96,fs));
+    }
+    #endif
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, m3dTwn * m3d_tw.z * (1.-.55*m3dS.x) * smoothstep(fogNear * 0.08, fogNear * 0.6, vFogDepth));${distanceTint}   // (the town: a little more of the haze between the near and the far rows of towers, so the skyline reads in layers)\n }`);   // (G: the sea's haze a little further off than the land's: the far sea a hazy blue up to the horizon, not a pale band)
     if (miss.length) throw new Error('3D map, the painted look: no place for it in ' + miss.join(', '));
   }
 
@@ -336,11 +345,11 @@ void main(){ vec3 d = normalize(vDir); float e = max(d.y, 0.0);
     float b=back.g/max(0.01,back.r);
     c=mix(c,mix(shade,sunlit,smoothstep(.22,.74,b)),back.r*.47*clearK*smoothstep(0.,.7,el));
     // A crescent at night and a warm sun at golden hour. Fixed in world space.
-    vec2 orb = vec2(bearing-mix(1.83,2.64,night),el-mix(3.53,5.42,night));
-    float rad = length(orb), r=mix(.60,.47,night);
+    vec2 orb = vec2(bearing-mix(1.83,95.72,night),el-mix(3.53,3.14,night));
+    float rad = length(orb), r=mix(.60,.427,night);
     float disk = 1.-smoothstep(r-px,r+px,rad);
-    float cut = smoothstep(.418-px,.418+px,length(orb-vec2(.18,.165)));
-    c += mix(vec3(.83,.32,.07),vec3(.135,.22,.44),night)*exp(-rad*1.26)*clearK*(night+dusk);
+    float cut = smoothstep(.398-px,.398+px,length(orb-vec2(.175,.144)));
+    c += mix(vec3(.83,.32,.07),vec3(.15,.252,.53),night)*exp(-rad*1.26)*clearK*(night+dusk);
     c = mix(c,vec3(1.,.93,.73),disk*clearK*(dusk+night*cut));
     float l=front.g/max(.01,front.r);
     float sunward=exp(-rad*.55);
@@ -362,6 +371,13 @@ void main(){ vec3 d = normalize(vDir); float e = max(d.y, 0.0);
   float haze = (1.-m3dS.x)*(1.-m3dS.y)*(1.-m3dS.w);
   vec3 air = mix(uHorizon,vec3(.94,.86,.67),haze*.093*(1.-smoothstep(-.35,.7,el))*smoothstep(-1.7,-.35,el));
   c = mix(air,c,smoothstep(-.65,.82,el));
+  // Layer the far shoreline under a reflected band of city light.
+  float late=m3d_k3.x;
+  float veil=(1.-smoothstep(-.3,2.6,el))*smoothstep(-6.,-1.8,el);
+  vec3 horizon=vec3(.103,.099,.205);
+  c=mix(c,horizon,veil*late*.76);
+  c+=vec3(.053,.052,.113)*late*smoothstep(-.45,.18,el)*(1.-smoothstep(.18,1.78,el));
+  c*=1.-.22*late*smoothstep(2.3,7.4,el);
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
   gl_FragColor.rgb += uDither * (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
@@ -501,6 +517,16 @@ ${SK.town ? `  if (!top) { vec3 tc = mix(${v3('#eee0c6')}, ${v3('#e2dccf')}, fra
     float coast = (1.0 - smoothstep(0.065,0.24,px)) * (1.0-sand) * (1.0-smoothstep(18.0,65.0,cameraPosition.y));
     // Spread reflected light into short strokes and leave broad patches of open water.
     float sheen = smoothstep(.021,.072,ripple)*smoothstep(.33,.63,brush.y);
+    // Reuse the water's own short brush strokes, so the reflections stay put during a pan.
+    if (m3d_k2.y>.001) {
+      float shoal=smoothstep(.035,.40,sn);
+      vec3 pools=texture2D(uNoise,gp*.035+.21).rgb;
+      float reflection=smoothstep(.36,.74,pools.r);
+      float flecks=smoothstep(.50,.79,brush.y+.49*ripple)*smoothstep(.38,.82,brush.x);
+      float glimmer=(.09+.91*shoal)*(.055+.945*reflection)*coast*m3d_k2.y;
+      vec3 tint=mix(vec3(.055,.167,.31),m3d_gc,smoothstep(.22,.59,sn));
+      totalEmissiveRadiance+=tint*glimmer*(.068*sheen+.39*flecks)*(.53+.47*pools.b);
+    }
     totalEmissiveRadiance += vec3(.12,.33,.39)*sheen*coast*.29*m3d_k1.z*(1.-m3dS.x);
     float gl = smoothstep(0.058,0.098,ripple) * (0.2 + 0.8 * smoothstep(0.4,0.73,brush.y));
     totalEmissiveRadiance += vec3(1.0,0.96,0.81) * gl * coast * 0.39 * m3d_k1.z * (1.0-m3dS.x);
@@ -533,9 +559,11 @@ ${SK.town ? `  if (!top) { vec3 tc = mix(${v3('#eee0c6')}, ${v3('#e2dccf')}, fra
   }
   if (m3dG.y > 0.5) { float sd = max(dot(gR, uSun), 0.0), sg = max(dot(reflect(-gV, normalize(vec3(-fs.x, 1.0, -fs.y))), uSun), 0.0);
     totalEmissiveRadiance += min(uSunC * (pow(sd, 40.0) * 0.07 * clamp(0.5 + 8.0 * dot(sl, vec2(1.0, 0.7)), 0.0, 1.5) + pow(sg, 300.0) * 0.55 * fk), vec3(0.28)) * ${GW.glit.toFixed(3)} * m3d_k1.z * (1.0 - sand);
-    if (m3d_k2.y > 0.001) { vec2 hv = normalize(gV.xz + 1e-5); float al = dot(gp, hv), ac = dot(gp, vec2(-hv.y, hv.x));   // (the city's glow: streaks long towards the camera, short across, broken by the swell, in a few loose patches)
-      float sv = texture2D(uNoise, vec2(ac * 6.1, al * 0.16) + sl * 3.0).b * 0.7 + texture2D(uNoise, vec2(ac * 13.0 + 0.37, al * 0.4)).a * 0.3, near = smoothstep(0.04, 0.42, sn) * (1.0 - sand) * (1.0 - smoothstep(0.02, 0.07, px)) * smoothstep(0.4, 0.6, texture2D(uNoise, gp * 0.035 + 0.21).r);   // (gone before a streak is under a few pixels across: far off it would shimmer)
-      totalEmissiveRadiance += m3d_gc * m3d_k2.y * near * smoothstep(0.6, 0.8, sv) * (0.6 + 0.4 * smoothstep(0.0, 0.5, 1.0 - nv)); } } }`;
+    if (m3d_k2.y > 0.001) {
+      totalEmissiveRadiance+=vec3(.002,.014,.031)*m3d_k3.x*(1.-sand)*(.47+.53*sn);
+    }
+  }
+}`;
   // G's foam: the line along the shore uneven in its strength and a little in its place, a fainter second line just off it, broken
   const FOAM_G = `{ float a1 = a + 0.03 * sin(vE.y * 1.9 + uT * 0.25) + 0.015 * sin(vE.y * 6.3), br = 0.5 + 0.5 * smoothstep(-0.3, 0.6, sin(vE.y * 2.9 + 1.7) * 0.6 + sin(vE.y * 7.7) * 0.4);
   float a2 = a + 0.06 * sin(vE.y * 2.3 - uT * 0.2) + 0.03 * sin(vE.y * 5.1), b2 = smoothstep(0.1, 0.6, sin(vE.y * 1.3 + 0.4) * 0.5 + sin(vE.y * 4.3) * 0.5);

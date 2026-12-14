@@ -189,3 +189,23 @@ test('uses the same illustration and alt text for each San Francisco neighborhoo
     });
   }
 });
+
+test('road links carry only public pin fields and open on the existing place page', async () => {
+  const window = { SYNC_CONFIG: { shareURL: origin } };
+  const script = readFileSync(join(__dirname, '../js/share.js'), 'utf8');
+  runInNewContext(script.replace('{ open, icon }', '{ open, icon, linkFor }'), {
+    window, SYNC_CONFIG: window.SYNC_CONFIG, fetch: async () => send('/health'), AbortController, setTimeout, clearTimeout, URLSearchParams
+  });
+  const road = { ...example, n: 'Example Road', k: 'Road', note: 'private', pins: {}, video: 'private' };
+  const url = new URL(await window.SpotShare.linkFor(road));
+  assert.equal(url.origin, origin);
+  assert.equal(url.pathname, '/place');
+  assert.deepEqual(Object.fromEntries(url.searchParams), { ...example, n: road.n, k: 'Other' });
+  const response = await send(url.pathname + url.search);
+  assert.equal(response.status, 200);
+  assert.equal(mapLink(await response.text(), 'Apple Maps').searchParams.get('ll'), example.p);
+  window.SYNC_CONFIG.shareURL = '';
+  const fallback = new URL(await window.SpotShare.linkFor(road));
+  assert.equal(fallback.origin, 'https://maps.apple.com');
+  assert.deepEqual(Object.fromEntries(fallback.searchParams), { ll: example.p, q: road.n });
+});

@@ -284,6 +284,40 @@ window.Photos = (() => {
     const g = canvas.getContext('2d'); g.fillStyle = '#344556'; g.fillRect(0, 0, canvas.width, canvas.height);
     return canvas;
   }
+  // Older uploads with no decoded frame have the solid 480 x 320 cover above. Only replace that
+  // cover, using an already playing frame. Each device caches its own copy without writing to the log.
+  const coverSize = r => r && r.v && r.w === 480 && r.h === 320;
+  function isCover(img) {
+    if (!img || !img.complete || img.naturalWidth !== 480 || img.naturalHeight !== 320) return false;
+    const c = canvasOf(img, 480, 320, 12), pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (Math.abs(pixels[i] - 52) > 5 || Math.abs(pixels[i + 1] - 69) > 5 || Math.abs(pixels[i + 2] - 86) > 5) return false;
+    }
+    return true;
+  }
+  function watchCover(video, owner, id, image) {
+    const e = entry(owner), rec = e.full[id] || e.th[id];
+    if (!coverSize(rec)) { video.removeAttribute('crossorigin'); return; }
+    video.crossOrigin = 'anonymous'; // allow canvas to read a frame from the video helper
+    const capture = () => {
+      if (e.got[id] || video.readyState < 2 || !video.videoWidth || !video.videoHeight || !image.complete || video.currentTime < Math.min(.3, rec.v.dur / 3)) return;
+      video.removeEventListener('timeupdate', capture);
+      if (!e.ids || !e.ids[id] || !coverSize(e.full[id] || e.th[id])) return;
+      try {
+        if (!isCover(image)) return;
+        const frame = canvasOf(video, video.videoWidth, video.videoHeight, 960);
+        const full = encode(frame), thumb = thumbAt(frame, frame.width, frame.height);
+        if (!isImg(full.d) || !isImg(thumb.d)) return;
+        const f = e.full[id], t = e.th[id];
+        if (f) { e.full[id] = { ...f, ...full }; idb.put('f', owner, id, e.full[id]); }
+        e.th[id] = { ...(t || f), ...thumb }; idb.put('t', owner, id, e.th[id]);
+        refresh(owner);
+        heroes(owner).forEach(h => h.dispatchEvent(new Event('videocover')));
+      } catch (_) {} // a restricted canvas must never interrupt playback
+    };
+    video.addEventListener('timeupdate', capture);
+    return () => video.removeEventListener('timeupdate', capture);
+  }
   const VSAY = { full: 'Shared video storage is full.', daily: 'Daily video limit reached. Try again after midnight UTC.', no: 'Videos are not set up for this log yet.', big: 'That video is over 50 MB. Trim it and add it again.', type: 'That kind of video cannot be added here.', down: 'The video storage did not answer. Try again.' };
   const addLabel = e => e.prog != null ? `Video ${Math.round(e.prog * 100)}%` : e.stage || 'Adding…';
   function prog(owner) { const e = entry(owner); if (!e.busy) return; heroes(owner).forEach(el => { const b = el.querySelector('[data-ph-add]'); if (b) b.textContent = addLabel(e); }); } // the add chip in words, without a redraw
@@ -530,6 +564,7 @@ window.Photos = (() => {
   function show(img, p) {
     if (!img) return; const k = p.owner + '/' + p.id;
     if (img.dataset.k !== k || !img.dataset.q) { img.dataset.k = k; img.dataset.q = p.q; if (p.d) img.src = p.d; else img.removeAttribute('src'); return; }
+    if (p.v && p.d && img.dataset.q === p.q && img.getAttribute('src') !== p.d) { img.src = p.d; return; }
     if (img.dataset.q !== 't' || p.q !== 'f' || img._up === k) return; // _up: the photo whose full copy is on its way into this <img>
     img._up = k; const n = img.cloneNode(); n.removeAttribute('loading'); n.classList.remove('m-ph'); n.dataset.q = 'f';
     new Promise((res, rej) => { n.onload = res; n.onerror = rej; n.src = p.d; }).then(() => n.decode ? n.decode().catch(() => {}) : null)
@@ -548,7 +583,7 @@ window.Photos = (() => {
   const pvOk = () => !still() && !(navigator.connection && navigator.connection.saveData) && !!V() && V().state() === 'on' && document.visibilityState === 'visible' && !lb;
   function stopPv() {
     clearTimeout(pvT); pvT = 0; pvFor = null; if (!pv) return;
-    const { el, slide } = pv; pv = null; el.pause(); el.removeAttribute('src'); try { el.load(); } catch (e) {} el.remove(); if (slide) slide.classList.remove('pv');
+    const { el, slide } = pv; if (pv.unwatch) pv.unwatch(); pv = null; el.pause(); el.removeAttribute('src'); try { el.load(); } catch (e) {} el.remove(); if (slide) slide.classList.remove('pv');
   }
   function wantPv(hero) { // the hero's slide in view: its preview soon, or none
     const t = hero && hero.isConnected && hero.querySelector('.hero-track'), s = t && t.children[Math.max(0, Math.min(t.children.length - 1, slideAt(t)))];
@@ -568,6 +603,7 @@ window.Photos = (() => {
     slide.appendChild(el);
     const u = V().urlNow(slide.dataset.o, slide.dataset.id) || await V().url(slide.dataset.o, slide.dataset.id);
     if (pv !== me) return; if (!u) { stopPv(); return; }
+    me.unwatch = watchCover(el, slide.dataset.o, slide.dataset.id, slide.querySelector('img'));
     el.src = u; const pl = el.play(); if (pl) pl.catch(() => {}); // not allowed (a browser rule): the still and its play mark stay
   }
   function adopt(el) { // a hero drawn again (in place, or anew with the panel) keeps a preview playing on the slide still in view
@@ -650,7 +686,7 @@ window.Photos = (() => {
   // again. Started at once (inside the tap that opened the lightbox, when the address is already worked out); if the browser
   // refuses, the poster and the play mark stay and one tap plays. Videos not on here: the still and a line saying so.
   const vidSlide = () => !!lb && lb.rail.children[1].classList.contains('vd');
-  function stopVid(L) { const d = L.vd; if (!d) return; L.vd = null; d.el.pause(); d.el.removeAttribute('src'); try { d.el.load(); } catch (e) {} d.el.remove(); L.rail.querySelectorAll('.lb-slide').forEach(x => x.classList.remove('vdp', 'vdon')); }
+  function stopVid(L) { const d = L.vd; if (!d) return; L.vd = null; if (d.unwatch) d.unwatch(); d.el.pause(); d.el.removeAttribute('src'); try { d.el.load(); } catch (e) {} d.el.remove(); L.rail.querySelectorAll('.lb-slide').forEach(x => x.classList.remove('vdp', 'vdon')); }
   function lbVideo(p) {
     const s = lb.rail.children[1], box = s.querySelector('.lb-zoom'), k = p && p.v ? p.owner + '/' + p.id : '', vid = V(), vs = vid ? vid.state() : 'off';
     if (lb.vd && lb.vd.k === k && lb.vd.el.parentNode === box) return; // already on it: a refresh does not restart it
@@ -667,6 +703,7 @@ window.Photos = (() => {
     el.poster = p.d || p.t || ''; el.setAttribute('aria-label', `Video ${lb.i + 1}, ${p.label}`);
     box.insertAdjacentHTML('beforeend', `<span class="vd-play vd-mark" aria-hidden="true">${TRI}</span>`); box.appendChild(el); s.classList.add('vdp');
     const me = lb.vd = { el, k }, L = lb;
+    me.unwatch = watchCover(el, p.owner, p.id, box.querySelector('img'));
     const go = u => { if (L.vd !== me || !u) return; el.src = u; const pl = el.play(); if (pl) pl.catch(() => {}); };
     const u = vid.urlNow(p.owner, p.id); if (u) go(u); else vid.url(p.owner, p.id).then(go);
   }
@@ -972,7 +1009,7 @@ window.Photos = (() => {
   }
 
   return {
-    MAX, init, block, cover, mount, preload, add, remove, removeAll, reorder, downscale, open, close,
+    MAX, init, block, cover, mount, isVideoCover: isCover, preload, add, remove, removeAll, reorder, downscale, open, close,
     list: owner => (entry(owner).known ? Promise.resolve() : load(owner)).then(() => ordered(owner)), // [{ id, d: best copy in memory, w, h, q: 'f' | 't' | '', t: thumb, at, by, taken, v: a video's { dur, type, size } }]
     // tests: fill the cache without the network. recs: {id: full record, or true for a photo whose full copy is not in}; thumbs: {id: thumb}; order: [id]
     prime(owner, recs, thumbs, order) {

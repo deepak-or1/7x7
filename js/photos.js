@@ -13,7 +13,7 @@
 // thumb, and the file sits with the video helper at an address made from the owner and the photo's own id. Every other screen sees
 // the still; the hero plays the slide in view as a short muted loop, and the lightbox plays it with sound.
 // init({ api, toast, canWrite, who, onAdded, onTaken }): who() is this device's display name, stored as `by` on new photos;
-// onAdded(owner, ids, label, where) after an add batch that added any, where = { <photo id>: [lon, lat] } for the photos whose
+// onAdded(owner, ids, label, where, videoCount) after an add batch that added any, where = { <photo id>: [lon, lat] } for the photos whose
 // file carried a GPS position (an empty object when none did; the position is passed to the hook once, separate from any original video metadata);
 // onTaken(owner, ['YYYY-MM-DD', ...], label, shots) with every day a photo of that batch was taken on (EXIF DateTimeOriginal; each day
 // once, earliest first), when any was found; shots = [[day, [lon, lat] | null], ...], one per dated photo with its GPS position, so
@@ -278,7 +278,7 @@ window.Photos = (() => {
   // the still alone. The helper did not answer ('down'), or a kind it does not take (3gp, mkv, avi): the video is skipped, never its
   // still, so trying again later still adds the video itself.
   const VSAY = { full: 'Shared video storage is full.', daily: 'Daily video limit reached. Try again after midnight UTC.', no: 'Videos are not set up for this log yet.', big: 'That video is over 50 MB. Trim it and add it again.', type: 'That kind of video cannot be added here.', down: 'The video storage did not answer. Try again.' };
-  const addLabel = e => e.prog != null ? `Video ${Math.round(e.prog * 100)}%` : 'Adding…';
+  const addLabel = e => e.prog != null ? `Video ${Math.round(e.prog * 100)}%` : e.stage || 'Adding…';
   function prog(owner) { const e = entry(owner); if (!e.busy) return; heroes(owner).forEach(el => { const b = el.querySelector('[data-ph-add]'); if (b) b.textContent = addLabel(e); }); } // the add chip in words, without a redraw
   // o (js/fromphotos.js): onProgress(x) while a video goes up (0..1, then null), onFile(file, id, why) for each file once it is done with,
   // so a caller knows which files went in. id '' when it did not; why: 'big' (over 50 MB), 'type' (a kind the helper does not take),
@@ -305,11 +305,13 @@ window.Photos = (() => {
     for (const f of take) { // one at a time, so ids (time-based) sort in upload order
       try {
         const id = newId(); let rec, th, taken, spot, v = null;
-        if (isV(f)) {
+        const video = isV(f);
+        e.stage = video ? 'Preparing video…' : ''; prog(owner);
+        if (video) {
           if (!vid.typeOf(f)) { skip = VSAY.type; call(o && o.onFile, f, '', 'type'); continue; } // the helper would refuse it: skipped whether videos are on or not
           if (vs !== 'on' && vs !== 'no' && vs !== 'off') { skip = VSAY.down; call(o && o.onFile, f, '', 'down'); continue; } // no answer: its still alone would lose the video
-          let s; try { s = await vid.still(f); } catch (err) { skip = 'This browser cannot read that video.'; call(o && o.onFile, f, '', 'read'); continue; }
-          const m = await vid.meta(f).catch(() => null);
+          let s; try { s = await vid.still(f); } catch (err) { skip = 'Could not read the video. Open it in Photos, let it download, then try again.'; call(o && o.onFile, f, '', 'read'); continue; }
+          const m = await Promise.race([vid.meta(f).catch(() => null), later(5000)]); // optional date and location must not stall an upload
           ({ rec, th } = await shrink(s.canvas)); s.canvas.width = 0; taken = okDay(m && m.day);
           if (m && Number.isFinite(m.lon) && Number.isFinite(m.lat)) spot = [m.lon, m.lat];
           if (vs === 'on') v = { dur: Math.round(Math.min(VDUR, (m && m.dur > 0 ? m.dur : s.dur) || 0) * 10) / 10, type: vid.typeOf(f), size: f.size }; else flat++;
@@ -317,10 +319,10 @@ window.Photos = (() => {
         if (by) rec.by = th.by = by; if (taken) rec.taken = th.taken = taken;
         if (v) {
           rec.v = v; th.v = Object.assign({}, v); e.prog = 0; prog(owner);
-          try { await vid.upload(owner, id, f, x => { e.prog = x; prog(owner); call(o && o.onProgress, x); }); } catch (err) { vfail = VSAY[err && err.reason] || 'Could not add the video. Try again.'; throw err; } finally { e.prog = null; prog(owner); call(o && o.onProgress, null); }
+          try { await vid.upload(owner, id, f, x => { e.prog = x; prog(owner); call(o && o.onProgress, x); }); } catch (err) { vfail = VSAY[err && err.reason] || 'Could not add the video. Try again.'; throw err; } finally { e.prog = null; e.stage = vfail ? '' : 'Saving video…'; prog(owner); call(o && o.onProgress, null); }
         }
         if (e.gone !== gen) { if (v) vid.remove(owner, id); dead(f); break; } // deleted during the upload: its file comes off, no record under a dead owner
-        try { await api.put(owner, id, rec); } catch (err) { if (v) vid.remove(owner, id); throw err; } // the file is not left without its record
+        try { await api.put(owner, id, rec); } catch (err) { if (v) { vid.remove(owner, id); vfail = 'Could not save the video to the log. Try again.'; } throw err; } // the file is not left without its record
         if (e.gone !== gen) { api.del(owner, id).catch(() => {}); if (v) vid.remove(owner, id); dead(f); break; } // deleted while the record went in
         e.ver++; e.ids = Object.assign({}, e.ids, { [id]: true }); e.full[id] = rec; e.th[id] = th; e.fk.add(id); idb.put('f', owner, id, rec); idb.put('t', owner, id, th);
         api.putThumb(owner, id, th).catch(err => console.warn('thumb upload failed', err)); // right after its photo; without it, the first viewer who may write makes one
@@ -328,15 +330,15 @@ window.Photos = (() => {
       }
       catch (err) { failed = err; if (!vfail && isV(f)) vfail = 'Could not add the video. Try again.'; console.warn('photo upload failed', err); call(o && o.onFile, f, '', 'failed'); break; }
     }
-    e.busy--; refresh(owner);
+    e.busy--; e.stage = ''; refresh(owner);
     if (lost) return added; // no toast and no hooks: the spot is gone (its own delete said so)
     const what = things(added.length - nv, nv);
-    if (failed) toast(vfail || 'Could not add the photo. Try again.', 3000);
-    else if (!added.length && skip) toast(skip, 3000);
+    if (failed) toast(vfail || 'Could not add the photo. Try again.', vfail ? 10000 : 3000);
+    else if (!added.length && skip) toast(skip, 10000);
     else if (flat) toast(`${what} added. Videos are not set up for this log yet, so ${flat === 1 ? 'the video went in as its picture' : 'the videos went in as their pictures'}.`, 4500);
     else if (!had && added.length && label && !skip && !big.length) { if (window.Confetti) window.Confetti.burst(); toast(`First ${nv === added.length ? 'video' : 'photo'} of ${label}`, 2600); } // its very first photo: a small party
     else toast(`${what} added${take.length < files.length ? ` (${cap} is the limit)` : ''}${skip ? '. ' + skip : big.length ? '. ' + VSAY.big : ''}`, skip || big.length ? 4000 : undefined);
-    if (added.length) { call(onAdded, owner, added.slice(), label, where); if (days.length) call(onTaken, owner, [...new Set(days)].sort(), label, shots); }
+    if (added.length) { call(onAdded, owner, added.slice(), label, where, nv); if (days.length) call(onTaken, owner, [...new Set(days)].sort(), label, shots); }
     return added;
   }
   // a video's file goes after its records (best effort: js/video.js warns on a failure). unknown: a listed id with neither copy in
@@ -471,7 +473,7 @@ window.Photos = (() => {
           + `<button type="button" class="hero-nav prev" aria-label="Previous photo">${CHEV('M15 5l-7 7 7 7')}</button><button type="button" class="hero-nav next" aria-label="Next photo">${CHEV('M9 5l7 7-7 7')}</button>` : '')
         + (write ? `<button type="button" class="hero-chip hero-add" data-ph-add ${addTxt ? 'disabled' : ''} aria-label="${esc(full ? `${cap} of ${cap} photos, the limit` : busy ? 'Adding photos' : (vs === 'on' ? 'Add photos or videos of ' : 'Add photos of ') + own.label)}">${addTxt || (vs === 'on' ? '+ Photo<span class="vd-or"> or video</span>' : '+ Photo')}</button>` : '');
     } else if (mode === 'empty') html = `<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
-      + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? 'Adding…' : vs === 'on' ? 'Add a photo or video' : 'Add the first photo'}</button>` : '');
+      + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? addLabel(e) : vs === 'on' ? 'Add a photo or video' : 'Add the first photo'}</button>` : '');
     const mk = [...el.classList].filter(c => /^m-/.test(c)); // a screen's entrance still playing on the hero (js/motion.js) carries on through this redraw
     el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : ''); if (mk.length) el.classList.add(...mk);
     el.innerHTML = html; if (mode === 'photos') fadeIn(el);

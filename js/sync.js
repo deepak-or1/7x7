@@ -55,6 +55,37 @@ window.Sync = (() => {
       delAll: owner => Promise.all([del(ph(owner)), del(pt(owner)).catch(() => {}), del(po(owner)).catch(() => {})]).then(() => {}),
     };
   }
+  // Each tab keeps its primary log stream. Release the two secondary streams in hidden tabs so
+  // the browser still has connections for media. Firebase sends a fresh snapshot on reopening.
+  function watchVisible(address, onChange) {
+    let es = null, timer = 0, retry = 0;
+    function pause() {
+      clearTimeout(timer);
+      if (es) es.close();
+      es = null;
+    }
+    function stop() { pause(); document.removeEventListener('visibilitychange', update); }
+    function update() {
+      if (document.hidden) { pause(); return; }
+      if (es) return;
+      clearTimeout(timer);
+      const stream = es = new EventSource(address);
+      const changed = () => { if (stream === es) { retry = 0; onChange(); } };
+      const denied = () => { if (stream === es) stop(); };
+      stream.addEventListener('put', changed);
+      stream.addEventListener('patch', changed);
+      stream.addEventListener('auth_revoked', denied);
+      stream.addEventListener('cancel', denied);
+      stream.onerror = () => {
+        if (stream !== es || stream.readyState !== EventSource.CLOSED) return;
+        es = null;
+        timer = setTimeout(update, Math.min(30000, 1000 * 2 ** retry++));
+      };
+    }
+    document.addEventListener('visibilitychange', update);
+    update();
+    return stop;
+  }
   // The activity feed, another sibling: logs/<key>-ev/<eventId> = { t, by, d, k, id, name, hood, n }. push POSTs, so the database
   // makes the id (time-ordered by its clock); recent reads the last few by id; watch streams the newest one, so onChange() fires
   // when any device adds an event (photos included, which never touch the log). Anyone with the link can write it: app.js checks
@@ -62,19 +93,7 @@ window.Sync = (() => {
   function events(key) {
     const u = `${base}/logs/${encodeURIComponent(key + '-ev')}.json`, last = n => `?orderBy=${encodeURIComponent('"$key"')}&limitToLast=${n}`;
     const req = (q, o) => fetch(u + q, o).then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'feed request failed ' + r.status); return r.json(); });
-    function watch(onChange) { // the same reopen-with-backoff as connect(); returns close
-      let es = null, closed = false, retry = 0;
-      function open() {
-        if (closed) return;
-        es = new EventSource(u + last(1));
-        es.addEventListener('put', () => { retry = 0; onChange(); });
-        es.addEventListener('patch', () => onChange());
-        es.addEventListener('auth_revoked', () => es.close()); es.addEventListener('cancel', () => es.close());
-        es.onerror = () => { if (es.readyState === EventSource.CLOSED && !closed) { es = null; setTimeout(open, Math.min(30000, 1000 * 2 ** retry++)); } };
-      }
-      open();
-      return () => { closed = true; if (es) es.close(); };
-    }
+    const watch = onChange => watchVisible(u + last(1), onChange);
     return {
       push: ev => req('', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ev) }).then(r => (r && typeof r.name === 'string' ? r.name : null)), // the new id
       recent: (limit = 30) => req(last(Math.max(1, Math.min(100, limit | 0)))).then(d => (d && typeof d === 'object' ? d : {})), // { id: event }, unordered
@@ -90,19 +109,7 @@ window.Sync = (() => {
     const req = (u, o) => fetch(u, o).then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'roads request failed ' + r.status); return r; });
     const put = (u, rec) => req(u, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }).then(() => {});
     const del = u => req(u, { method: 'DELETE' }).then(() => {});
-    function watch(onChange) { // the same reopen-with-backoff as connect(); returns close
-      let es = null, closed = false, retry = 0;
-      function open() {
-        if (closed) return;
-        es = new EventSource(at());
-        es.addEventListener('put', () => { retry = 0; onChange(); });
-        es.addEventListener('patch', () => onChange());
-        es.addEventListener('auth_revoked', () => es.close()); es.addEventListener('cancel', () => es.close());
-        es.onerror = () => { if (es.readyState === EventSource.CLOSED && !closed) { es = null; setTimeout(open, Math.min(30000, 1000 * 2 ** retry++)); } };
-      }
-      open();
-      return () => { closed = true; if (es) es.close(); };
-    }
+    const watch = onChange => watchVisible(at(), onChange);
     return {
       key,
       all: () => req(at()).then(r => r.json()).then(d => (d && typeof d === 'object' ? d : {})),

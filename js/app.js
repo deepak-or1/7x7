@@ -705,20 +705,22 @@
   const RD_LOOK = { c: 'var(--k-view)', e: '🛣️' }; // the cover: a cool slate under the orange road, the motorway emoji
   const tiltOf = id => { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); h >>>= 0; return +((h & 1 ? 1 : -1) * (1.5 + (h >>> 1) % 1000 / 999 * 4.5)).toFixed(2); }; // a print's tilt in degrees, the same for a photo every time (as on the map)
   const capWord = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const roadMediaCount = (n, nv) => [n > nv || !nv ? `${n - nv} ${n - nv === 1 ? 'photo' : 'photos'}` : '', nv ? `${nv} ${nv === 1 ? 'video' : 'videos'}` : ''].filter(Boolean).join(' and ');
   function renderRoad(id) {
     const r = state.roads[id], owner = ownerKey.road(id), list = roadPhotos(id) || [], been = r.st === 'been', n = list.length, [num, unit] = Roads.miles(r.len).split(' ');
+    const nv = list.filter(p => p.v).length, np = n - nv;
     setHead({ path: { crumbs: crumbsOf(state.loc), tag: `${ICON.road}Road` }, title: esc(r.name), tools: state.canWrite ? [{ id: 'edit', label: 'Edit', icon: ICON.edit, run: () => editRoad(id) }] : [] });
     const mq = joinQ([r.name, regOf(r.hood, r).city || (isSF(r.hood) ? 'San Francisco' : r.hood), stOf(r.hood, r)]), aq = appleLink(r.name, { ll: ll(r.lat, r.lon), z: 15 }); // Apple: a pin at the road's middle, labelled with its name
     if (!paint(`
       ${hero(owner, r.name, { c: RD_LOOK.c, e: RD_LOOK.e, badge: { e: RD_LOOK.e, t: 'Road' } })}
       ${r.note ? `<p class="pull">${esc(r.note)}</p>` : ''}
-      <div class="vrow rrow"><span class="rcount"><b>${esc(num)}</b>${esc(unit)}<span class="sep" aria-hidden="true">·</span><b>${n}</b>${n === 1 ? 'photo' : 'photos'}</span><span class="pstamp ${been ? 'been' : 'want'}">${been ? `Explored${niceDate(r.at) ? ' · ' + esc(niceDate(r.at)) : ''}` : 'Not explored yet'}</span></div>
+      <div class="vrow rrow"><span class="rcount"><b>${esc(num)}</b>${esc(unit)}<span class="sep" aria-hidden="true">·</span>${np || !nv ? `<b>${np}</b>${np === 1 ? 'photo' : 'photos'}` : ''}${np && nv ? ', ' : ''}${nv ? `<b>${nv}</b>${nv === 1 ? 'video' : 'videos'}` : ''}</span><span class="pstamp ${been ? 'been' : 'want'}">${been ? `Explored${niceDate(r.at) ? ' · ' + esc(niceDate(r.at)) : ''}` : 'Not explored yet'}</span></div>
       <h3>Along the road <span class="n">${n || ''}</span></h3>
       ${roadsDrawn() ? '' : '<p class="empty rflat">Roads show on the flat map for now.</p>'}
       ${roadLine(r, list)}
       ${mapBtns(mq, aq)}
       ${state.canWrite ? `<div class="actions" style="margin-top:18px">${been ? '' : '<button type="button" class="btn primary" id="rd-been">Explored it</button>'}<button type="button" class="btn quiet" id="rd-del" style="color:var(--bad)">Delete</button></div>
-      <div class="actions" id="rd-confirm" hidden><span style="font-size:13.5px;align-self:center">Remove ${esc(r.name)} and its photos from your log?</span><button type="button" class="btn sm" id="rd-yes" style="color:var(--bad);border-color:var(--bad)">Delete</button><button type="button" class="btn sm quiet" id="rd-no">Keep</button></div>` : ''}`, true)) return false;
+      <div class="actions" id="rd-confirm" hidden><span style="font-size:13.5px;align-self:center">Remove ${esc(r.name)} and its ${nv ? (np ? 'photos and videos' : 'videos') : 'photos'} from your log?</span><button type="button" class="btn sm" id="rd-yes" style="color:var(--bad);border-color:var(--bad)">Delete</button><button type="button" class="btn sm quiet" id="rd-no">Keep</button></div>` : ''}`, true)) return false;
     { const st = panel.querySelector('.pstamp'), key = 'road:' + id + ':' + r.st; if (st && stamped !== key) { st.classList.add('thunk'); st.addEventListener('animationend', () => st.classList.remove('thunk'), { once: true }); } stamped = key; } // the stamp lands on a fresh page, and when the road is explored
     watchHero(id);
     // listeners can outlive this render (an identical re-render keeps the panel), so they look the road up when used
@@ -762,11 +764,13 @@
       ${marks.length ? `<svg class="rstem" style="height:${ty}px" aria-hidden="true">${marks.map(k => `<line x1="${+(k.m / len * 100).toFixed(3)}%" y1="${ty}" x2="${+((k.x - 6) / T * 100).toFixed(3)}%" y2="${top(k.row) + s - 2}"/>`).join('')}</svg>` : ''}
       <i class="rtrk" style="top:${ty - 2}px"></i><i class="rcap l" style="top:${ty - 5}px"></i><i class="rcap r" style="top:${ty - 5}px"></i>${ticks.join('')}
       ${marks.map(k => `<i class="rdot" style="left:${X(k.m / len)};top:${ty - 6}px" data-f="${+(k.m / len).toFixed(5)}"></i>`).join('')}${labels}
-      ${marks.map(k => `<button type="button" class="rmk" data-ph="${k.i}" style="left:${X((k.x - 6) / T)};top:${top(k.row)}px;--s:${s}px;--t:${tiltOf(k.p.id)}deg" aria-label="${esc(`Photo ${k.i + 1} of ${n}, ${Roads.miles(k.m)} along ${name}`)}">${k.p.t ? `<img src="${esc(k.p.t)}" alt="" decoding="async">` : ''}</button>`).join('')}
+      ${marks.map(k => `<button type="button" class="rmk" data-ph="${k.i}" style="left:${X((k.x - 6) / T)};top:${top(k.row)}px;--s:${s}px;--t:${tiltOf(k.p.id)}deg" aria-label="${esc(`${k.p.v ? 'Video' : 'Photo'} ${k.i + 1} of ${n}, ${Roads.miles(k.m)} along ${name}`)}">${k.p.t ? `<img src="${esc(k.p.t)}" alt="" decoding="async">` : ''}</button>`).join('')}
       <span class="rend l" style="top:${ty + 26}px">${capWord(e0)} end</span><span class="rend r" style="top:${ty + 26}px">${capWord(e1)} end</span></div>`;
     const none = !n ? '<p class="empty rnone">Add photos and each one lands where you took it.</p>' : '';
-    const k = loose.length, hint = k ? `<div class="rloose">${loose.map(x => `<button type="button" class="rlp" data-ph="${x.i}" style="--t:${tiltOf(x.p.id)}deg" aria-label="${esc(`Photo ${x.i + 1} of ${n}, not placed on the road yet`)}">${x.p.t ? `<img src="${esc(x.p.t)}" alt="" decoding="async">` : ''}</button>`).join('')}</div>
-      <p class="rhint"><i aria-hidden="true"></i><span>${!roadsDrawn() ? (k === 1 ? '1 photo has no location.' : `${k} photos have no location.`) : k === 1 ? '1 photo has no location. Drag it on the map to where you took it.' : `${k} photos have no location. Drag them on the map to where you took them.`}</span></p>` : ''; // (a 3D map that could not draw the roads: nothing to drag there)
+    const k = loose.length, nv = loose.filter(x => x.p.v).length;
+    const drag = k && roadsDrawn() ? (k === 1 ? ' Drag it on the map to where you took it.' : ' Drag them on the map to where you took them.') : ''; // a 3D map that could not draw the roads: nothing to drag there
+    const hint = k ? `<div class="rloose">${loose.map(x => `<button type="button" class="rlp" data-ph="${x.i}" style="--t:${tiltOf(x.p.id)}deg" aria-label="${esc(`${x.p.v ? 'Video' : 'Photo'} ${x.i + 1} of ${n}, not placed on the road yet`)}">${x.p.t ? `<img src="${esc(x.p.t)}" alt="" decoding="async">` : ''}</button>`).join('')}</div>
+      <p class="rhint"><i aria-hidden="true"></i><span>${roadMediaCount(k, nv)} ${k === 1 ? 'has' : 'have'} no location.${drag}</span></p>` : '';
     return line + none + hint;
   }
   // Edit (the header's tool): name, note, and explored with its date, in the log form's markup. A rename changes the label only
@@ -1170,7 +1174,7 @@
     if (window.Photos && Photos.list && state.store === 'sync' && (!m || m.rev !== Photos.rev)) {
       if (!m) rdPh.set(o, m = { rev: -1, list: null }); m.rev = Photos.rev;
       Promise.resolve().then(() => Photos.list(o)).then(list => {
-        const now = list.map(p => ({ id: p.id, t: p.t || (p.q === 'f' ? p.d : '') })), key = now.map(p => p.id + (p.t ? '+' : '')).join();
+        const now = list.map(p => ({ id: p.id, t: p.t || (p.q === 'f' ? p.d : ''), v: !!p.v })), key = now.map(p => p.id + (p.t ? '+' : '') + (p.v ? '#' : '')).join();
         if (m.key === key) return; m.list = now; m.key = key;
         if (state.loc.road === id && !state.view && !state.query && !state.quiz) render(); map.redraw();
       }, () => {});
@@ -1254,14 +1258,15 @@
   const RD_SHORT = { Boulevard: 'Blvd', Street: 'St', Avenue: 'Ave', Road: 'Rd', Drive: 'Dr', Highway: 'Hwy' };
   const shortRoad = s => s.replace(/\b(Boulevard|Street|Avenue|Road|Drive|Highway)\b/g, w => RD_SHORT[w]); // for a toast only
   // photos just added to a road: each one with a position within 150 m of the road is pinned where it was taken; one toast says how it went
-  function pinNew(id, ids, where) {
+  function pinNew(id, ids, where, nv) {
     const r = roadsOn() && Object.hasOwn(state.roads, id) ? state.roads[id] : null; if (!r) return;
     roadPhotos(id); const got = [];
     for (const pid of ids) { if (typeof pid !== 'string' || !PHOTO_ID.test(pid)) continue; const p = Object.hasOwn(where, pid) ? where[pid] : null; if (!Array.isArray(p) || !okLL(p[1], p[0])) continue; const s = Roads.snap(r, p[0], p[1]); if (s.d <= NEAR_M) got.push([pid, Math.round(s.m)]); }
     const n = ids.length, k = got.length, left = n - k, nm = shortRoad(r.name);
-    const say = !left ? `${k === 1 ? '1 photo' : k + ' photos'} pinned on ${nm}` : !k ? (n === 1 ? 'No location in this photo. Drag it to where you took it.' : 'No location in these photos. Drag them to where you took them.') : `${k} pinned on ${nm}. ${left} ${left === 1 ? 'has no location: drag it' : 'have no location: drag them'} into place.`;
-    const t = $('toast'), first = t.classList.contains('on') && /^First photo of /.test(t.textContent); // a road's first photo has its own small party: this follows it
-    if (first) setTimeout(() => toast(say, 4200), 2400); else toast(say, 4200);
+    const kind = nv === n ? (n === 1 ? 'video' : 'videos') : nv ? 'photos or videos' : n === 1 ? 'photo' : 'photos';
+    const say = !left ? `${roadMediaCount(n, nv)} pinned on ${nm}` : !k ? (n === 1 ? `No location in this ${kind}. Drag it to where you took it.` : `No location in these ${kind}. Drag them to where you took them.`) : `${k} pinned on ${nm}. ${left} ${left === 1 ? 'has no location: drag it' : 'have no location: drag them'} into place.`;
+    const t = $('toast'), first = t.classList.contains('on') && /^First (photo|video) of /.test(t.textContent); // the placement message follows the first upload's toast
+    if (first) { const timer = toastTimer; setTimeout(() => { if (toastTimer === timer) toast(say, 4200); }, 2600); } else toast(say, 4200);
     if (!k || !state.canWrite) return;
     const fresh = window.Photos && Photos.list ? Promise.resolve().then(() => Photos.list(ownerKey.road(id))).catch(() => null) : Promise.resolve(null);
     return fresh.then(list => {
@@ -1269,7 +1274,7 @@
       const ok = Array.isArray(list) && ids.every(pid => list.some(p => p && p.id === pid)); // the list after this add (it holds the new photos), else no clean-up
       const pins = Object.assign(bare(), rd.pins), stale = ok ? stalePins(pins, list, got.map(g => g[0])) : []; stale.forEach(q => { delete pins[q]; });
       const put = got.filter(([pid]) => Object.hasOwn(pins, pid) || Object.keys(pins).length < PIN_MAX); put.forEach(([pid, m]) => { pins[pid] = m; });
-      return roadWrite(id, Object.assign({}, rd, { pins }), () => Promise.all(put.map(([pid, m]) => roadApi.pin(id, pid, m)).concat(stale.map(q => roadApi.pin(id, q, null)))), 'Could not pin the photos on the road. Try again.');
+      return roadWrite(id, Object.assign({}, rd, { pins }), () => Promise.all(put.map(([pid, m]) => roadApi.pin(id, pid, m)).concat(stale.map(q => roadApi.pin(id, q, null)))), nv ? 'Could not save the pin locations. Try again.' : 'Could not pin the photos on the road. Try again.');
     });
   }
   // two names for one road: the same but for case, punctuation and abbreviations (Blvd, St, Ave...)
@@ -1645,11 +1650,11 @@
   function evWhat(e) { const nm = e.name || 'a spot'; if (e.k === 'road' || e.k === 'roadbeen') return `${e.k === 'road' ? 'added' : 'explored'} a road${e.name ? ': ' + e.name : ''}`; return e.k === 'photo' ? `added ${e.n === 1 ? 'a photo' : e.n + ' photos'} to ${nm}` : e.k === 'place' ? `explored ${nm}` : e.k === 'been' ? `went to ${nm}` : `logged ${nm}`; }
   // photos.js: who adds a photo, what was added (an event), where photos of a road were taken (pinned on it), and the days the photos
   // added to a been spot were taken on: each day that is not yet a visit becomes one (applied at once; the toast offers Undo)
-  function photoAdded(owner, ids, label, where) {
+  function photoAdded(owner, ids, label, where, nv = 0) {
     const n = Array.isArray(ids) ? ids.length : ids && typeof ids === 'object' ? Object.keys(ids).length : 0; if (!n) return;
     const l = ownerLoc(owner), rd = l && l.road ? state.roads[l.road] : null, hood = l ? (l.spot ? state.spots[l.spot].hood : rd ? rd.hood || '' : l.hood) : '';
     logEvent('photo', { id: owner, name: label || (l && l.spot ? state.spots[l.spot].name : rd ? rd.name : l ? l.sub || l.hood : ''), hood, n });
-    if (rd) pinNew(l.road, Array.isArray(ids) ? ids : [], where && typeof where === 'object' ? where : {});
+    if (rd) pinNew(l.road, Array.isArray(ids) ? ids : [], where && typeof where === 'object' ? where : {}, nv);
   }
   const photoDays = dates => { const t = today(); return [...new Set([].concat(dates))].filter(d => realDay(d) && d >= '1900' && d <= t).sort(); }; // real days of the calendar ('2026-02-31' is none), 1900 up to today, each once, earliest first
   const PHOTO_NEAR_M = 500, PHOTO_WIDE_M = 2000; // a photo taken farther than this from its spot was taken somewhere else; a park or a view is a large place, so it gets the wider one

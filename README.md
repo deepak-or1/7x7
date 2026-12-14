@@ -4,6 +4,8 @@ A trail map of San Francisco and the whole Bay Area: 166 places in six regions (
 
 It also covers the Las Vegas Strip: a seventh region of five stretches from the STRAT to the Welcome sign (North Strip, Wynn & Venetian, Center Strip, CityCenter & MGM, South Strip), with the resorts as their 32 sections. It is drawn as one ribbon along Las Vegas Boulevard, a colour per stretch, with the resorts, the landmarks and the four big cross streets on it from the first view. Las Vegas is an *away* region: it sits at its true position, 600 km outside the Bay canvas, and the map cuts to it instead of flying there. A switch on the map (Bay Area | Las Vegas) goes between the two, and the app opens in the one it was left in.
 
+In a shared log, paste an Apple Maps pin into **Find a place**. Choose **Add spot** for the exact point or **Add road** for a whole street. The app shows up to three named roads within 30 metres of the pin, nearest first. **Open road** takes you to a road already in your log.
+
 It is a static site: no build step, no framework.
 
 ## Run it

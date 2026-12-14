@@ -5,8 +5,7 @@
 // [[[lon, lat], ...], ...], len, box: [w, s, e, n] }. lines[0] is the measuring line, one continuous path from one end of the road
 // to the other: distances "along the road" (snap, at, the photo pins) are measured on it, and len is its length in metres. The
 // other lines are drawn but not measured (the second loop of a figure-eight, a spur). pack() is the compact copy kept in the shared
-// log (encoded polylines); unpack() reads one back and trusts nothing in it. Everything but find() is pure and synchronous; no
-// dependencies.
+// log (encoded polylines); unpack() reads one back and trusts nothing in it. nearby() finds names around a pin using tiles only.
 (function () {
   'use strict';
   const R = 6371008.8, RAD = Math.PI / 180, MI = 1609.344, FT = 3.28084;
@@ -397,14 +396,14 @@
     if (!okTpl(t)) { tpls.delete(S.f); throw fail('busy', 'the tile index is not usable'); }
     tpls.set(S.f, { tpl: t, at: Date.now() }); return t;
   }
-  // one tile's bytes, or null for no lines (missing even under a fresh template, or over 4 MB); one retry, then the crawl fails.
+  // one tile's bytes, or null for no lines (missing even under a fresh template, or over 4 MB unless strict); one retry on failure.
   // A 404 under the remembered template asks the TileJSON again, once a crawl, and every tile that 404'd tries the new one.
-  async function tile(S, x, y) {
+  async function tile(S, x, y, strict) {
     for (let tries = 0; ;) {
       const tpl = S.tpl, g = await req(S, fill(tpl, x, y), TWAIT, TBODY, true);
       if (g.ok) return g.body;
       if (g.why === 'stopped') throw fail('stopped');
-      if (g.why === 'big') return null;
+      if (g.why === 'big') { if (strict) throw fail('bad', 'the tile is too big'); return null; }
       if (g.why === 'gone') {
         if (!S.renewed) S.renewed = template(S, true).then(t => { S.tpl = t; });
         await S.renewed; if (S.tpl === tpl) return null; continue;
@@ -426,7 +425,7 @@
 
   // ---------- reading a vector tile (protobuf, Mapbox Vector Tile 2) ----------
   // Untrusted bytes: every read checks the end of its message, every loop moves forward through a bounded buffer, and any fault
-  // (a length past the end, a varint over 10 bytes, a command count larger than its message) is "no lines" for the whole tile.
+  // (a length past the end, a varint over 10 bytes, a command count larger than its message) discards the whole tile.
   const BAD = new Error('tile');
   const no = () => { throw BAD; };
   function vi(r) { let v = 0, m = 1, c; do { if (r.p >= r.e || m > 1e19) no(); c = r.b[r.p++]; v += (c & 127) * m; m *= 128; } while (c & 128); return v; }
@@ -440,12 +439,12 @@
     : c === 'path' ? (s === 'pedestrian' || s === 'cycleway' ? s : '') : c.endsWith('_construction') ? 'construction' : '';
   // the lines of the transportation_name layer whose name want() accepts (2: exactly, 1: once normalised): { ext, f: [{ name, hw,
   // exact, lines: [[[x, y], ...], ...] }] } in tile units. Other layers are stepped over by their length, never decoded.
-  function decode(b, want) {
+  function decode(b, want, strict) {
     try {
       const r = { b, p: 0, e: b.length }; let L = null;
       while (r.p < r.e) { const [f, w] = field(r); if (f === 3 && w === 2) { const s = sub(r); if (!L && layerName(s) === 'transportation_name') L = s; } else skip(r, w); } // the whole tile is walked, so a cut tile is caught
       return L ? layer(L, want) : NOLINES;
-    } catch (e) { return NOLINES; }
+    } catch (e) { if (strict) throw fail('bad', 'the tile is not usable'); return NOLINES; }
   }
   function layerName(s) { const r = { b: s.b, p: s.p, e: s.e }; while (r.p < r.e) { const [f, w] = field(r); if (f === 1 && w === 2) return str(r); skip(r, w); } return ''; }
   function layer(s, want) {
@@ -558,6 +557,48 @@
       return r.shape;
     } finally { S.close(); }
   }
+  // Find names in the tiles intersecting the pin's search box. Measure to the actual lines, and keep the pin as the find() seed.
+  async function nearby(lon, lat, { signal, fetch: f } = {}) {
+    if (signal && signal.aborted) throw fail('stopped');
+    if (!okLL(lon, lat)) throw fail('bad', 'that position cannot be looked up');
+    if (offline() || !(f || typeof fetch === 'function')) throw fail('offline');
+    const radius = 30, angular = radius / R, dy = angular / RAD;
+    if (Math.abs(lat) > toLL(0, 0)[1] + dy) return []; // beyond the Mercator map
+    const dx = Math.asin(Math.sin(angular) / Math.cos(lat * RAD)) / RAD;
+    const [w, n] = world(lon - dx, lat + dy), [e, s] = world(lon + dx, lat - dy), queue = [];
+    for (let x = Math.floor(w); x <= Math.floor(e); x++) {
+      for (let y = Math.floor(n); y <= Math.floor(s); y++) queue.push([x, y]);
+    }
+    const S = open({ signal, fetch: f }), M = frame(lat), seed = [lon, lat], P = M(seed), got = new Map();
+    const want = raw => { const name = clean(raw).trim(); return name && Array.from(name).length <= NAME ? 2 : 0; };
+    const order = (a, b) => a.d - b.d || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    try {
+      S.tpl = await template(S, false);
+      await pool(S, queue, async ([x, y]) => {
+        // Wrap the requested tile but keep its geometry in the same longitude frame as the pin.
+        const b = await tile(S, (x + NT) % NT, y, true);
+        const { ext, f: features } = b ? decode(b, want, true) : NOLINES;
+        for (const f of features) {
+          let q = null, nearest = Infinity;
+          for (const l of f.lines) for (const p of clip(l, ext)) {
+            let a = toLL(x + p[0][0] / ext, y + p[0][1] / ext), A = M(a);
+            for (let i = 1; i < p.length; i++) {
+              const b = toLL(x + p[i][0] / ext, y + p[i][1] / ext), B = M(b), [t, d2] = foot(P, A, B);
+              if (d2 < nearest) { nearest = d2; q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
+              a = b; A = B;
+            }
+          }
+          if (!q) continue;
+          const d = hav(seed, q);
+          if (d > radius) continue;
+          const name = clean(f.name).trim(), k = norm(name), result = { name, lon, lat, d }, prior = got.get(k);
+          if (!prior || order(result, prior) < 0) got.set(k, result);
+        }
+      });
+      if (S.signal.aborted) throw fail('stopped');
+      return [...got.values()].sort(order).slice(0, 3);
+    } finally { S.close(); }
+  }
   // Tiles first; when they fail for any reason but an abort (unreachable, an unusable TileJSON, no line of that name, no shape),
   // Overpass. opts: { signal, fetch, wait, onTry, source: 'tiles' | 'overpass' to use only one }. onTry(1) is the tile attempt and
   // the Overpass attempts count on from there, so n > 1 always means it is taking longer than usual.
@@ -577,7 +618,7 @@
       return r.shape;
     });
   }
-  const Roads = { build, pack, unpack, measure, snap, at, ends, miles, query, find };
+  const Roads = { build, pack, unpack, measure, snap, at, ends, miles, query, find, nearby };
   if (typeof window !== 'undefined') window.Roads = Roads;
   if (typeof module !== 'undefined' && module.exports) module.exports = Roads;
 })();

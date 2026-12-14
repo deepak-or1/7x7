@@ -33,3 +33,11 @@ One SQLite-backed Durable Object reserves usage across devices, including upload
 4. Reload and check that Settings shows “Videos: on for this log”. Test upload, playback and deletion. Revoke the temporary Cloudflare token and remove it from the environment after deployment. The production endpoint in `js/sync-config.js` is only enabled on the GitHub Pages origin.
 
 Run `node --test tools/video-quota-test.cjs` locally. For a preview, `node tools/video-dev.js --port 8788` runs the same code with the bucket and budget in memory. Use `?video=http://127.0.0.1:8788` on a local preview.
+
+# Place previews
+
+The public `sbs-share` Worker renders a read-only postcard directly from a link. It needs no database, bucket, or log credentials. The link includes the name, area, category, coordinates (up to five decimal places), and illustration identifier. Anyone can forward or modify these fields. Changes to the private log do not update or revoke a link. Keep request logging off.
+
+The app checks `GET /health` without any spot details when the share dialog opens. A 204 enables the postcard link. Otherwise it offers a labelled Apple Maps pin. The PNG and the preview use the same GitHub Pages illustration from `icons/share-*.jpg`. Every San Francisco neighborhood uses its own scene keyed by the neighborhood slug from `js/app.js`. Other places use their region’s scene. A pin outside the named places keeps the Bay Area or Las Vegas fallback. For a new San Francisco neighborhood in `data/geo.js`, add `icons/share-<slug>.jpg` at 1200 × 630 and add the slug and its alt text to `ART_ALT` in `helper/share-helper.mjs`. The optional photo is only drawn into the exported PNG on the device.
+
+Run `node --test tools/share-page-test.cjs` locally. For release, after the Pages deployment includes the artwork, restrict the GitHub Actions environment `place-previews` to main. Provide `CLOUDFLARE_ACCOUNT_ID` and a temporary `CLOUDFLARE_API_TOKEN` with Workers Scripts Edit for the account. Run **Deploy place previews** on main and revoke the temporary token after deployment. Verify the host in `js/sync-config.js`, then test a public landmark link in Messages.

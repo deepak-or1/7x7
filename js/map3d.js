@@ -618,8 +618,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       // (a glow as big as its light from afar, up to a pixel size; close in never wider than about a building, LIGHT_W, whatever its size; and tested a little
       // in front of where it hangs, so the cable or the beam it sits on does not hide it: the Bay Bridge's lights close in)
       uniforms: { uScale: { value: 1 }, uMin: { value: 1 }, uGain: { value: 1 }, uWorld: { value: LIGHT_W } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: 'attribute float size; attribute vec3 tint; varying vec3 vTint; varying float vFade; uniform float uScale; uniform float uMin; uniform float uWorld;\nvoid main(){ vTint = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = length(mv.xyz); mv.xyz *= 1.0 - min(0.35 * min(size, uWorld), 0.25 * d) / max(d, 0.001); gl_Position = projectionMatrix * mv; float z = max(0.001, -mv.z), px = size * uScale / z; vFade = clamp(px / uMin, 0.25, 1.0); gl_PointSize = clamp(px, uMin, max(uMin * (16.0 + 6.0 * size), uWorld * uScale / z)); }',
-      fragmentShader: 'varying vec3 vTint; varying float vFade; uniform float uGain;\nvoid main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.0, r); a = a * a * (0.35 + 0.65 * smoothstep(0.55, 0.0, r)); gl_FragColor = vec4(vTint * a * vFade * uGain, 1.0); }',
+      vertexShader: 'attribute float size; attribute vec3 tint; varying vec3 vTint; varying float vFade; uniform float uScale; uniform float uMin; uniform float uWorld;\nvoid main(){ vTint = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = length(mv.xyz); mv.xyz *= 1.0 - min(0.35 * min(size, uWorld), 0.25 * d) / max(d, 0.001); gl_Position = projectionMatrix * mv; float z = max(0.001, -mv.z), px = size * uScale / z; vFade = clamp(px / uMin, 0.12, 1.0) * mix(1.0,.81,smoothstep(5.,15.,px/uMin)) * mix(1.,1.39,smoothstep(.33,.74,size)); gl_PointSize = clamp(px, uMin, max(uMin * (16.0 + 6.0 * size), uWorld * uScale / z)); }',
+      fragmentShader: 'varying vec3 vTint; varying float vFade; uniform float uGain;\nvoid main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float halo = 1.0 - smoothstep(0.0, 1.0, r); float hot = 1.0 - smoothstep(0.0, .355,r); float a = .275 * halo * halo + .87 * hot * hot; gl_FragColor = vec4(vTint * a * vFade * uGain, 1.0); }',
     });
     const lightSets = [], beamMat = new THREE.MeshBasicMaterial({ color: 0xbcd0ff, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); // (the Luxor's beam: made once, so the warm-up can compile it before the first night in Las Vegas)
     function pointsOf(list, parent) {
@@ -1192,11 +1192,12 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // the ribbons' material: unlit, in the roads' colours; a ribbon is its real width, and never narrower on screen than its class's hair
     // (aW: [half width, half the least width in pixels]; uInvG: map units to a pixel at a unit's depth); it rises with a selected place
     // (the fabric's texture of lifts); drawn as deep as a point a little above it, so the ground's own triangles never cut it; hazed sooner than the land
+    // At night, taper the far ribbons away as the hills enter the horizon haze.
     function rdFarMat() {
       const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
       m.onBeforeCompile = s => { s.uniforms.uInvG = rdU.uInvG; s.uniforms.uPlace = fabU.uPlace; s.uniforms.uTexW = fabU.uTexW;
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aOff;\nattribute vec2 aW;\nattribute float aHood;\nuniform float uInvG;\nuniform sampler2D uPlace;\nuniform float uTexW;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (aHood >= 0.0) transformed.y += texture2D(uPlace, vec2((aHood + 0.5) / uTexW, 0.25)).a;\n{ float d = -(modelViewMatrix * vec4(transformed, 1.0)).z; transformed.xz += aOff * max(aW.y * d * uInvG, aW.x); }')
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aOff;\nattribute vec2 aW;\nuniform float fogNear;\nuniform float fogFar;\nattribute float aHood;\nuniform float uInvG;\nuniform sampler2D uPlace;\nuniform float uTexW;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (aHood >= 0.0) transformed.y += texture2D(uPlace, vec2((aHood + 0.5) / uTexW, 0.25)).a;\n{ float d = -(modelViewMatrix * vec4(transformed, 1.0)).z; float farFade = m3dS.x * smoothstep(mix(fogNear, fogFar, 0.15), mix(fogNear, fogFar, 0.47), d); transformed.xz += aOff * max(aW.y * d * uInvG, aW.x) * (1.0 - farFade); }')
           .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 up = projectionMatrix * modelViewMatrix * vec4(transformed + vec3(0.0, 0.06, 0.0), 1.0); gl_Position.z = up.z / up.w * gl_Position.w; }');
         s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear * 0.8, fogNear + (fogFar - fogNear) * 0.45, vFogDepth));\n#endif'); };   // (gone into the haze at half the land's distance: far off the pale land is the haze's own colour, and a ribbon on it would hang in the sky)
       return m;
@@ -1399,6 +1400,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       bluff:'#8d8172', wetRock:'#536171', surf:'#b2e5db', spanFoot:'#b4bcc0', spanRoad:'#596578', spanStripe:'#ebba6e'
     };
     const spanNight = {
+      sfDome:'#e8af72', sfGold:'#ffdc8a', glassTop:'#86c6ff',
       gateFrame:'#af351f', gateSun:'#f0602a', gateWire:'#cc4f21', gateShade:'#672026', gateWeb:'#bd5332',
       bayWeb:'#8aafd1', bayBeam:'#6381a4', bayTrim:'#a4c7e8', bayWire:'#729abc', bayShade:'#516a85', bayDark:'#283952', bayWhite:'#abc6db',
       bluff:'#5c5a6c', wetRock:'#34415b', surf:'#5285a0', spanFoot:'#52657b', spanRoad:'#263751', spanStripe:'#ba8547'

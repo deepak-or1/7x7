@@ -43,6 +43,7 @@
         const out = sub(mul(add(add(A, B), D), 1 / 3), mul(add(C[i], C[i + 1]), 0.5)); if (len(out) < 1e-9) continue;
         flip = dot(N, out) < 0; found = true;
       }
+      const firstVertex = this.glow.length;
       const lit = o.lit != null, g = lit ? -o.lit : o.win ? (o.glow != null ? o.glow : 1) : 0, solid = [CELL / 2, CELL / 2]; // a negative glow marks a solid light, tinted by its own colour
       const along = [0]; for (let i = 1; i < nr; i++) along.push(along[i - 1] + len(sub(C[i], C[i - 1]))); const tot = along[nr - 1] || 1;
       const ao = o.ao, shOf = i => ao ? lerp(ao[0], ao[1], along[i] / tot) : 1;
@@ -71,6 +72,14 @@
         for (let j = 0; j < n; j++) { const a = r[j], b = r[(j + 1) % n]; if (f) this.tri(m, c, b, a, N, N, N, u, u, u, gg); else this.tri(m, c, a, b, N, N, N, u, u, u, gg); }
       };
       if (o.cap !== false) capAt(nr - 1, nr - 2); if (o.cap0) capAt(0, 1);
+      // A lantern can glow more strongly at one end. Bake the ramp into its existing vertices.
+      if (lit && o.litBase != null) {
+        const h = C[nr - 1][1] - C[0][1];
+        if (Math.abs(h) > 1e-8) for (let j = firstVertex; j < this.glow.length; j++) {
+          const t = (this.pos[3 * j + 1] - C[0][1]) / h;
+          this.glow[j] = -lerp(o.litBase, o.lit, Math.min(1, Math.max(0, t)));
+        }
+      }
     }
     // a rectangle in plan, sx by sz, turned ry degrees about its centre
     rect(x, y, z, sx, sz, ry = 0) { const c = Math.cos(ry * Math.PI / 180), s = Math.sin(ry * Math.PI / 180); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const px = a * sx / 2, pz = b * sz / 2; return [x + px * c + pz * s, y, z - px * s + pz * c]; }); }
@@ -443,7 +452,7 @@
     salesforce(b) {
       const prof = [[26, -30], [26, 150], [25.2, 215], [23.3, 268], [20.5, 305], [17.8, 326]];
       b.loft('glass', prof.map(([r, y]) => b.sq(0, y, 0, r, 20, 4.5)), { win: [36, 56] });
-      b.loft('glassTop', [b.sq(0, 304, 0, 20.8, 20, 4.5), b.sq(0, 327, 0, 18, 20, 4.5)], { lit: 0.45, cap: true });
+      b.loft('glassTop', [b.sq(0, 304, 0, 20.8, 20, 4.5), b.sq(0, 327, 0, 18, 20, 4.5)], { litBase: .008, lit: .62, cap: true });
       b.light([0, 330, 0], 'cool', 2.2);
     },
     // Coit Tower, 64 m: a fluted column on a square base, an arcade under a narrower crown

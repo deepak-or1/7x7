@@ -5747,6 +5747,37 @@ window.Sync = (() => {
       delAll: owner => Promise.all([del(ph(owner)), del(pt(owner)).catch(() => {}), del(po(owner)).catch(() => {})]).then(() => {}),
     };
   }
+  // Each tab keeps its primary log stream. Release the two secondary streams in hidden tabs so
+  // the browser still has connections for media. Firebase sends a fresh snapshot on reopening.
+  function watchVisible(address, onChange) {
+    let es = null, timer = 0, retry = 0;
+    function pause() {
+      clearTimeout(timer);
+      if (es) es.close();
+      es = null;
+    }
+    function stop() { pause(); document.removeEventListener('visibilitychange', update); }
+    function update() {
+      if (document.hidden) { pause(); return; }
+      if (es) return;
+      clearTimeout(timer);
+      const stream = es = new EventSource(address);
+      const changed = () => { if (stream === es) { retry = 0; onChange(); } };
+      const denied = () => { if (stream === es) stop(); };
+      stream.addEventListener('put', changed);
+      stream.addEventListener('patch', changed);
+      stream.addEventListener('auth_revoked', denied);
+      stream.addEventListener('cancel', denied);
+      stream.onerror = () => {
+        if (stream !== es || stream.readyState !== EventSource.CLOSED) return;
+        es = null;
+        timer = setTimeout(update, Math.min(30000, 1000 * 2 ** retry++));
+      };
+    }
+    document.addEventListener('visibilitychange', update);
+    update();
+    return stop;
+  }
   // The activity feed, another sibling: logs/<key>-ev/<eventId> = { t, by, d, k, id, name, hood, n }. push POSTs, so the database
   // makes the id (time-ordered by its clock); recent reads the last few by id; watch streams the newest one, so onChange() fires
   // when any device adds an event (photos included, which never touch the log). Anyone with the link can write it: app.js checks
@@ -5754,19 +5785,7 @@ window.Sync = (() => {
   function events(key) {
     const u = `${base}/logs/${encodeURIComponent(key + '-ev')}.json`, last = n => `?orderBy=${encodeURIComponent('"$key"')}&limitToLast=${n}`;
     const req = (q, o) => fetch(u + q, o).then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'feed request failed ' + r.status); return r.json(); });
-    function watch(onChange) { // the same reopen-with-backoff as connect(); returns close
-      let es = null, closed = false, retry = 0;
-      function open() {
-        if (closed) return;
-        es = new EventSource(u + last(1));
-        es.addEventListener('put', () => { retry = 0; onChange(); });
-        es.addEventListener('patch', () => onChange());
-        es.addEventListener('auth_revoked', () => es.close()); es.addEventListener('cancel', () => es.close());
-        es.onerror = () => { if (es.readyState === EventSource.CLOSED && !closed) { es = null; setTimeout(open, Math.min(30000, 1000 * 2 ** retry++)); } };
-      }
-      open();
-      return () => { closed = true; if (es) es.close(); };
-    }
+    const watch = onChange => watchVisible(u + last(1), onChange);
     return {
       push: ev => req('', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ev) }).then(r => (r && typeof r.name === 'string' ? r.name : null)), // the new id
       recent: (limit = 30) => req(last(Math.max(1, Math.min(100, limit | 0)))).then(d => (d && typeof d === 'object' ? d : {})), // { id: event }, unordered
@@ -5782,19 +5801,7 @@ window.Sync = (() => {
     const req = (u, o) => fetch(u, o).then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'roads request failed ' + r.status); return r; });
     const put = (u, rec) => req(u, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }).then(() => {});
     const del = u => req(u, { method: 'DELETE' }).then(() => {});
-    function watch(onChange) { // the same reopen-with-backoff as connect(); returns close
-      let es = null, closed = false, retry = 0;
-      function open() {
-        if (closed) return;
-        es = new EventSource(at());
-        es.addEventListener('put', () => { retry = 0; onChange(); });
-        es.addEventListener('patch', () => onChange());
-        es.addEventListener('auth_revoked', () => es.close()); es.addEventListener('cancel', () => es.close());
-        es.onerror = () => { if (es.readyState === EventSource.CLOSED && !closed) { es = null; setTimeout(open, Math.min(30000, 1000 * 2 ** retry++)); } };
-      }
-      open();
-      return () => { closed = true; if (es) es.close(); };
-    }
+    const watch = onChange => watchVisible(at(), onChange);
     return {
       key,
       all: () => req(at()).then(r => r.json()).then(d => (d && typeof d === 'object' ? d : {})),
@@ -6691,23 +6698,39 @@ window.Video = (() => {
       let u = '', v = null, done = false, step = 0, dur = 0, t = 0;
       const end = (err, out) => {
         if (done) return; done = true; clearTimeout(t);
-        if (v) { v.onloadeddata = v.onseeked = v.onerror = null; v.removeAttribute('src'); try { v.load(); } catch (e) {} v = null; }
+        if (v) { v.onloadedmetadata = v.onloadeddata = v.onseeked = v.oncanplay = v.onerror = null; v.removeAttribute('src'); try { v.load(); } catch (e) {} v = null; }
         if (u) URL.revokeObjectURL(u); if (err) rej(err); else res(out);
       };
       try {
-        t = setTimeout(() => end(new Error('the video could not be read')), STILL_MS);
         u = URL.createObjectURL(file); v = document.createElement('video');
         v.muted = true; v.playsInline = true; v.preload = 'auto'; v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
-        const seek = () => { dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0; step = 3; v.currentTime = Math.min(0.5, dur / 3); };
-        v.onerror = () => end(new Error('the video could not be read'));
-        v.onloadeddata = () => { if (step) return; if (isFinite(v.duration) && v.duration > 0) seek(); else { step = 2; v.currentTime = 1e9; } };
-        v.onseeked = () => {
-          if (step === 2) { seek(); return; } if (step !== 3 || done) return;
-          const W = v.videoWidth, H = v.videoHeight; if (!W || !H) { end(new Error('the video has no picture')); return; }
-          const s = Math.min(1, EDGE / Math.max(W, H)), w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s)), c = document.createElement('canvas'); c.width = w; c.height = h;
-          const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(v, 0, 0, w, h);
-          end(null, { canvas: c, w, h, dur: Math.round(dur * 10) / 10 });
+        const fail = () => end(new Error('the video could not be read'));
+        const capture = () => {
+          if (done) return;
+          try {
+            const W = v.videoWidth, H = v.videoHeight; if (!W || !H || v.readyState < 2) { fail(); return; }
+            const s = Math.min(1, EDGE / Math.max(W, H)), w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s)), c = document.createElement('canvas'); c.width = w; c.height = h;
+            const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(v, 0, 0, w, h);
+            end(null, { canvas: c, w, h, dur: Math.round(dur * 10) / 10 });
+          } catch (err) { end(err); }
         };
+        const seek = () => {
+          dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+          step = 3;
+          try { v.currentTime = Math.min(0.5, dur / 3); } catch (err) { capture(); }
+        };
+        v.onerror = fail;
+        // On a phone preload can stop at metadata. Request a frame then, without waiting for loadeddata.
+        v.onloadedmetadata = () => { if (!step && isFinite(v.duration) && v.duration > 0) seek(); };
+        v.onloadeddata = () => {
+          if (step) return;
+          if (isFinite(v.duration) && v.duration > 0) { seek(); return; }
+          step = 2;
+          try { v.currentTime = 1e9; } catch (err) { capture(); }
+        };
+        v.onseeked = () => { if (step === 2) seek(); else if (step === 3 && v.readyState >= 2) capture(); };
+        v.oncanplay = () => { if (step === 3 && !v.seeking) capture(); };
+        t = setTimeout(capture, STILL_MS); // use an available frame even if seeked never arrived
         v.src = u;
       } catch (e) { end(e instanceof Error ? e : new Error('the video could not be read')); }
     });
@@ -6792,7 +6815,7 @@ window.Video = (() => {
 // thumb, and the file sits with the video helper at an address made from the owner and the photo's own id. Every other screen sees
 // the still; the hero plays the slide in view as a short muted loop, and the lightbox plays it with sound.
 // init({ api, toast, canWrite, who, onAdded, onTaken }): who() is this device's display name, stored as `by` on new photos;
-// onAdded(owner, ids, label, where) after an add batch that added any, where = { <photo id>: [lon, lat] } for the photos whose
+// onAdded(owner, ids, label, where, videoCount) after an add batch that added any, where = { <photo id>: [lon, lat] } for the photos whose
 // file carried a GPS position (an empty object when none did; the position is passed to the hook once, separate from any original video metadata);
 // onTaken(owner, ['YYYY-MM-DD', ...], label, shots) with every day a photo of that batch was taken on (EXIF DateTimeOriginal; each day
 // once, earliest first), when any was found; shots = [[day, [lon, lat] | null], ...], one per dated photo with its GPS position, so
@@ -7057,7 +7080,7 @@ window.Photos = (() => {
   // the still alone. The helper did not answer ('down'), or a kind it does not take (3gp, mkv, avi): the video is skipped, never its
   // still, so trying again later still adds the video itself.
   const VSAY = { full: 'Shared video storage is full.', daily: 'Daily video limit reached. Try again after midnight UTC.', no: 'Videos are not set up for this log yet.', big: 'That video is over 50 MB. Trim it and add it again.', type: 'That kind of video cannot be added here.', down: 'The video storage did not answer. Try again.' };
-  const addLabel = e => e.prog != null ? `Video ${Math.round(e.prog * 100)}%` : 'Adding…';
+  const addLabel = e => e.prog != null ? `Video ${Math.round(e.prog * 100)}%` : e.stage || 'Adding…';
   function prog(owner) { const e = entry(owner); if (!e.busy) return; heroes(owner).forEach(el => { const b = el.querySelector('[data-ph-add]'); if (b) b.textContent = addLabel(e); }); } // the add chip in words, without a redraw
   // o (js/fromphotos.js): onProgress(x) while a video goes up (0..1, then null), onFile(file, id, why) for each file once it is done with,
   // so a caller knows which files went in. id '' when it did not; why: 'big' (over 50 MB), 'type' (a kind the helper does not take),
@@ -7084,11 +7107,13 @@ window.Photos = (() => {
     for (const f of take) { // one at a time, so ids (time-based) sort in upload order
       try {
         const id = newId(); let rec, th, taken, spot, v = null;
-        if (isV(f)) {
+        const video = isV(f);
+        e.stage = video ? 'Preparing video…' : ''; prog(owner);
+        if (video) {
           if (!vid.typeOf(f)) { skip = VSAY.type; call(o && o.onFile, f, '', 'type'); continue; } // the helper would refuse it: skipped whether videos are on or not
           if (vs !== 'on' && vs !== 'no' && vs !== 'off') { skip = VSAY.down; call(o && o.onFile, f, '', 'down'); continue; } // no answer: its still alone would lose the video
-          let s; try { s = await vid.still(f); } catch (err) { skip = 'This browser cannot read that video.'; call(o && o.onFile, f, '', 'read'); continue; }
-          const m = await vid.meta(f).catch(() => null);
+          let s; try { s = await vid.still(f); } catch (err) { skip = 'Could not read the video. Open it in Photos, let it download, then try again.'; call(o && o.onFile, f, '', 'read'); continue; }
+          const m = await Promise.race([vid.meta(f).catch(() => null), later(5000)]); // optional date and location must not stall an upload
           ({ rec, th } = await shrink(s.canvas)); s.canvas.width = 0; taken = okDay(m && m.day);
           if (m && Number.isFinite(m.lon) && Number.isFinite(m.lat)) spot = [m.lon, m.lat];
           if (vs === 'on') v = { dur: Math.round(Math.min(VDUR, (m && m.dur > 0 ? m.dur : s.dur) || 0) * 10) / 10, type: vid.typeOf(f), size: f.size }; else flat++;
@@ -7096,10 +7121,10 @@ window.Photos = (() => {
         if (by) rec.by = th.by = by; if (taken) rec.taken = th.taken = taken;
         if (v) {
           rec.v = v; th.v = Object.assign({}, v); e.prog = 0; prog(owner);
-          try { await vid.upload(owner, id, f, x => { e.prog = x; prog(owner); call(o && o.onProgress, x); }); } catch (err) { vfail = VSAY[err && err.reason] || 'Could not add the video. Try again.'; throw err; } finally { e.prog = null; prog(owner); call(o && o.onProgress, null); }
+          try { await vid.upload(owner, id, f, x => { e.prog = x; prog(owner); call(o && o.onProgress, x); }); } catch (err) { vfail = VSAY[err && err.reason] || 'Could not add the video. Try again.'; throw err; } finally { e.prog = null; e.stage = vfail ? '' : 'Saving video…'; prog(owner); call(o && o.onProgress, null); }
         }
         if (e.gone !== gen) { if (v) vid.remove(owner, id); dead(f); break; } // deleted during the upload: its file comes off, no record under a dead owner
-        try { await api.put(owner, id, rec); } catch (err) { if (v) vid.remove(owner, id); throw err; } // the file is not left without its record
+        try { await api.put(owner, id, rec); } catch (err) { if (v) { vid.remove(owner, id); vfail = 'Could not save the video to the log. Try again.'; } throw err; } // the file is not left without its record
         if (e.gone !== gen) { api.del(owner, id).catch(() => {}); if (v) vid.remove(owner, id); dead(f); break; } // deleted while the record went in
         e.ver++; e.ids = Object.assign({}, e.ids, { [id]: true }); e.full[id] = rec; e.th[id] = th; e.fk.add(id); idb.put('f', owner, id, rec); idb.put('t', owner, id, th);
         api.putThumb(owner, id, th).catch(err => console.warn('thumb upload failed', err)); // right after its photo; without it, the first viewer who may write makes one
@@ -7107,15 +7132,15 @@ window.Photos = (() => {
       }
       catch (err) { failed = err; if (!vfail && isV(f)) vfail = 'Could not add the video. Try again.'; console.warn('photo upload failed', err); call(o && o.onFile, f, '', 'failed'); break; }
     }
-    e.busy--; refresh(owner);
+    e.busy--; e.stage = ''; refresh(owner);
     if (lost) return added; // no toast and no hooks: the spot is gone (its own delete said so)
     const what = things(added.length - nv, nv);
-    if (failed) toast(vfail || 'Could not add the photo. Try again.', 3000);
-    else if (!added.length && skip) toast(skip, 3000);
+    if (failed) toast(vfail || 'Could not add the photo. Try again.', vfail ? 10000 : 3000);
+    else if (!added.length && skip) toast(skip, 10000);
     else if (flat) toast(`${what} added. Videos are not set up for this log yet, so ${flat === 1 ? 'the video went in as its picture' : 'the videos went in as their pictures'}.`, 4500);
     else if (!had && added.length && label && !skip && !big.length) { if (window.Confetti) window.Confetti.burst(); toast(`First ${nv === added.length ? 'video' : 'photo'} of ${label}`, 2600); } // its very first photo: a small party
     else toast(`${what} added${take.length < files.length ? ` (${cap} is the limit)` : ''}${skip ? '. ' + skip : big.length ? '. ' + VSAY.big : ''}`, skip || big.length ? 4000 : undefined);
-    if (added.length) { call(onAdded, owner, added.slice(), label, where); if (days.length) call(onTaken, owner, [...new Set(days)].sort(), label, shots); }
+    if (added.length) { call(onAdded, owner, added.slice(), label, where, nv); if (days.length) call(onTaken, owner, [...new Set(days)].sort(), label, shots); }
     return added;
   }
   // a video's file goes after its records (best effort: js/video.js warns on a failure). unknown: a listed id with neither copy in
@@ -7250,7 +7275,7 @@ window.Photos = (() => {
           + `<button type="button" class="hero-nav prev" aria-label="Previous photo">${CHEV('M15 5l-7 7 7 7')}</button><button type="button" class="hero-nav next" aria-label="Next photo">${CHEV('M9 5l7 7-7 7')}</button>` : '')
         + (write ? `<button type="button" class="hero-chip hero-add" data-ph-add ${addTxt ? 'disabled' : ''} aria-label="${esc(full ? `${cap} of ${cap} photos, the limit` : busy ? 'Adding photos' : (vs === 'on' ? 'Add photos or videos of ' : 'Add photos of ') + own.label)}">${addTxt || (vs === 'on' ? '+ Photo<span class="vd-or"> or video</span>' : '+ Photo')}</button>` : '');
     } else if (mode === 'empty') html = `<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
-      + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? 'Adding…' : vs === 'on' ? 'Add a photo or video' : 'Add the first photo'}</button>` : '');
+      + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? addLabel(e) : vs === 'on' ? 'Add a photo or video' : 'Add the first photo'}</button>` : '');
     const mk = [...el.classList].filter(c => /^m-/.test(c)); // a screen's entrance still playing on the hero (js/motion.js) carries on through this redraw
     el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : ''); if (mk.length) el.classList.add(...mk);
     el.innerHTML = html; if (mode === 'photos') fadeIn(el);
@@ -11200,20 +11225,22 @@ window.Pick = (() => {
   const RD_LOOK = { c: 'var(--k-view)', e: '🛣️' }; // the cover: a cool slate under the orange road, the motorway emoji
   const tiltOf = id => { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); h >>>= 0; return +((h & 1 ? 1 : -1) * (1.5 + (h >>> 1) % 1000 / 999 * 4.5)).toFixed(2); }; // a print's tilt in degrees, the same for a photo every time (as on the map)
   const capWord = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const roadMediaCount = (n, nv) => [n > nv || !nv ? `${n - nv} ${n - nv === 1 ? 'photo' : 'photos'}` : '', nv ? `${nv} ${nv === 1 ? 'video' : 'videos'}` : ''].filter(Boolean).join(' and ');
   function renderRoad(id) {
     const r = state.roads[id], owner = ownerKey.road(id), list = roadPhotos(id) || [], been = r.st === 'been', n = list.length, [num, unit] = Roads.miles(r.len).split(' ');
+    const nv = list.filter(p => p.v).length, np = n - nv;
     setHead({ path: { crumbs: crumbsOf(state.loc), tag: `${ICON.road}Road` }, title: esc(r.name), tools: state.canWrite ? [{ id: 'edit', label: 'Edit', icon: ICON.edit, run: () => editRoad(id) }] : [] });
     const mq = joinQ([r.name, regOf(r.hood, r).city || (isSF(r.hood) ? 'San Francisco' : r.hood), stOf(r.hood, r)]), aq = appleLink(r.name, { ll: ll(r.lat, r.lon), z: 15 }); // Apple: a pin at the road's middle, labelled with its name
     if (!paint(`
       ${hero(owner, r.name, { c: RD_LOOK.c, e: RD_LOOK.e, badge: { e: RD_LOOK.e, t: 'Road' } })}
       ${r.note ? `<p class="pull">${esc(r.note)}</p>` : ''}
-      <div class="vrow rrow"><span class="rcount"><b>${esc(num)}</b>${esc(unit)}<span class="sep" aria-hidden="true">·</span><b>${n}</b>${n === 1 ? 'photo' : 'photos'}</span><span class="pstamp ${been ? 'been' : 'want'}">${been ? `Explored${niceDate(r.at) ? ' · ' + esc(niceDate(r.at)) : ''}` : 'Not explored yet'}</span></div>
+      <div class="vrow rrow"><span class="rcount"><b>${esc(num)}</b>${esc(unit)}<span class="sep" aria-hidden="true">·</span>${np || !nv ? `<b>${np}</b>${np === 1 ? 'photo' : 'photos'}` : ''}${np && nv ? ', ' : ''}${nv ? `<b>${nv}</b>${nv === 1 ? 'video' : 'videos'}` : ''}</span><span class="pstamp ${been ? 'been' : 'want'}">${been ? `Explored${niceDate(r.at) ? ' · ' + esc(niceDate(r.at)) : ''}` : 'Not explored yet'}</span></div>
       <h3>Along the road <span class="n">${n || ''}</span></h3>
       ${roadsDrawn() ? '' : '<p class="empty rflat">Roads show on the flat map for now.</p>'}
       ${roadLine(r, list)}
       ${mapBtns(mq, aq)}
       ${state.canWrite ? `<div class="actions" style="margin-top:18px">${been ? '' : '<button type="button" class="btn primary" id="rd-been">Explored it</button>'}<button type="button" class="btn quiet" id="rd-del" style="color:var(--bad)">Delete</button></div>
-      <div class="actions" id="rd-confirm" hidden><span style="font-size:13.5px;align-self:center">Remove ${esc(r.name)} and its photos from your log?</span><button type="button" class="btn sm" id="rd-yes" style="color:var(--bad);border-color:var(--bad)">Delete</button><button type="button" class="btn sm quiet" id="rd-no">Keep</button></div>` : ''}`, true)) return false;
+      <div class="actions" id="rd-confirm" hidden><span style="font-size:13.5px;align-self:center">Remove ${esc(r.name)} and its ${nv ? (np ? 'photos and videos' : 'videos') : 'photos'} from your log?</span><button type="button" class="btn sm" id="rd-yes" style="color:var(--bad);border-color:var(--bad)">Delete</button><button type="button" class="btn sm quiet" id="rd-no">Keep</button></div>` : ''}`, true)) return false;
     { const st = panel.querySelector('.pstamp'), key = 'road:' + id + ':' + r.st; if (st && stamped !== key) { st.classList.add('thunk'); st.addEventListener('animationend', () => st.classList.remove('thunk'), { once: true }); } stamped = key; } // the stamp lands on a fresh page, and when the road is explored
     watchHero(id);
     // listeners can outlive this render (an identical re-render keeps the panel), so they look the road up when used
@@ -11257,11 +11284,13 @@ window.Pick = (() => {
       ${marks.length ? `<svg class="rstem" style="height:${ty}px" aria-hidden="true">${marks.map(k => `<line x1="${+(k.m / len * 100).toFixed(3)}%" y1="${ty}" x2="${+((k.x - 6) / T * 100).toFixed(3)}%" y2="${top(k.row) + s - 2}"/>`).join('')}</svg>` : ''}
       <i class="rtrk" style="top:${ty - 2}px"></i><i class="rcap l" style="top:${ty - 5}px"></i><i class="rcap r" style="top:${ty - 5}px"></i>${ticks.join('')}
       ${marks.map(k => `<i class="rdot" style="left:${X(k.m / len)};top:${ty - 6}px" data-f="${+(k.m / len).toFixed(5)}"></i>`).join('')}${labels}
-      ${marks.map(k => `<button type="button" class="rmk" data-ph="${k.i}" style="left:${X((k.x - 6) / T)};top:${top(k.row)}px;--s:${s}px;--t:${tiltOf(k.p.id)}deg" aria-label="${esc(`Photo ${k.i + 1} of ${n}, ${Roads.miles(k.m)} along ${name}`)}">${k.p.t ? `<img src="${esc(k.p.t)}" alt="" decoding="async">` : ''}</button>`).join('')}
+      ${marks.map(k => `<button type="button" class="rmk" data-ph="${k.i}" style="left:${X((k.x - 6) / T)};top:${top(k.row)}px;--s:${s}px;--t:${tiltOf(k.p.id)}deg" aria-label="${esc(`${k.p.v ? 'Video' : 'Photo'} ${k.i + 1} of ${n}, ${Roads.miles(k.m)} along ${name}`)}">${k.p.t ? `<img src="${esc(k.p.t)}" alt="" decoding="async">` : ''}</button>`).join('')}
       <span class="rend l" style="top:${ty + 26}px">${capWord(e0)} end</span><span class="rend r" style="top:${ty + 26}px">${capWord(e1)} end</span></div>`;
     const none = !n ? '<p class="empty rnone">Add photos and each one lands where you took it.</p>' : '';
-    const k = loose.length, hint = k ? `<div class="rloose">${loose.map(x => `<button type="button" class="rlp" data-ph="${x.i}" style="--t:${tiltOf(x.p.id)}deg" aria-label="${esc(`Photo ${x.i + 1} of ${n}, not placed on the road yet`)}">${x.p.t ? `<img src="${esc(x.p.t)}" alt="" decoding="async">` : ''}</button>`).join('')}</div>
-      <p class="rhint"><i aria-hidden="true"></i><span>${!roadsDrawn() ? (k === 1 ? '1 photo has no location.' : `${k} photos have no location.`) : k === 1 ? '1 photo has no location. Drag it on the map to where you took it.' : `${k} photos have no location. Drag them on the map to where you took them.`}</span></p>` : ''; // (a 3D map that could not draw the roads: nothing to drag there)
+    const k = loose.length, nv = loose.filter(x => x.p.v).length;
+    const drag = k && roadsDrawn() ? (k === 1 ? ' Drag it on the map to where you took it.' : ' Drag them on the map to where you took them.') : ''; // a 3D map that could not draw the roads: nothing to drag there
+    const hint = k ? `<div class="rloose">${loose.map(x => `<button type="button" class="rlp" data-ph="${x.i}" style="--t:${tiltOf(x.p.id)}deg" aria-label="${esc(`${x.p.v ? 'Video' : 'Photo'} ${x.i + 1} of ${n}, not placed on the road yet`)}">${x.p.t ? `<img src="${esc(x.p.t)}" alt="" decoding="async">` : ''}</button>`).join('')}</div>
+      <p class="rhint"><i aria-hidden="true"></i><span>${roadMediaCount(k, nv)} ${k === 1 ? 'has' : 'have'} no location.${drag}</span></p>` : '';
     return line + none + hint;
   }
   // Edit (the header's tool): name, note, and explored with its date, in the log form's markup. A rename changes the label only
@@ -11665,7 +11694,7 @@ window.Pick = (() => {
     if (window.Photos && Photos.list && state.store === 'sync' && (!m || m.rev !== Photos.rev)) {
       if (!m) rdPh.set(o, m = { rev: -1, list: null }); m.rev = Photos.rev;
       Promise.resolve().then(() => Photos.list(o)).then(list => {
-        const now = list.map(p => ({ id: p.id, t: p.t || (p.q === 'f' ? p.d : '') })), key = now.map(p => p.id + (p.t ? '+' : '')).join();
+        const now = list.map(p => ({ id: p.id, t: p.t || (p.q === 'f' ? p.d : ''), v: !!p.v })), key = now.map(p => p.id + (p.t ? '+' : '') + (p.v ? '#' : '')).join();
         if (m.key === key) return; m.list = now; m.key = key;
         if (state.loc.road === id && !state.view && !state.query && !state.quiz) render(); map.redraw();
       }, () => {});
@@ -11749,14 +11778,15 @@ window.Pick = (() => {
   const RD_SHORT = { Boulevard: 'Blvd', Street: 'St', Avenue: 'Ave', Road: 'Rd', Drive: 'Dr', Highway: 'Hwy' };
   const shortRoad = s => s.replace(/\b(Boulevard|Street|Avenue|Road|Drive|Highway)\b/g, w => RD_SHORT[w]); // for a toast only
   // photos just added to a road: each one with a position within 150 m of the road is pinned where it was taken; one toast says how it went
-  function pinNew(id, ids, where) {
+  function pinNew(id, ids, where, nv) {
     const r = roadsOn() && Object.hasOwn(state.roads, id) ? state.roads[id] : null; if (!r) return;
     roadPhotos(id); const got = [];
     for (const pid of ids) { if (typeof pid !== 'string' || !PHOTO_ID.test(pid)) continue; const p = Object.hasOwn(where, pid) ? where[pid] : null; if (!Array.isArray(p) || !okLL(p[1], p[0])) continue; const s = Roads.snap(r, p[0], p[1]); if (s.d <= NEAR_M) got.push([pid, Math.round(s.m)]); }
     const n = ids.length, k = got.length, left = n - k, nm = shortRoad(r.name);
-    const say = !left ? `${k === 1 ? '1 photo' : k + ' photos'} pinned on ${nm}` : !k ? (n === 1 ? 'No location in this photo. Drag it to where you took it.' : 'No location in these photos. Drag them to where you took them.') : `${k} pinned on ${nm}. ${left} ${left === 1 ? 'has no location: drag it' : 'have no location: drag them'} into place.`;
-    const t = $('toast'), first = t.classList.contains('on') && /^First photo of /.test(t.textContent); // a road's first photo has its own small party: this follows it
-    if (first) setTimeout(() => toast(say, 4200), 2400); else toast(say, 4200);
+    const kind = nv === n ? (n === 1 ? 'video' : 'videos') : nv ? 'photos or videos' : n === 1 ? 'photo' : 'photos';
+    const say = !left ? `${roadMediaCount(n, nv)} pinned on ${nm}` : !k ? (n === 1 ? `No location in this ${kind}. Drag it to where you took it.` : `No location in these ${kind}. Drag them to where you took them.`) : `${k} pinned on ${nm}. ${left} ${left === 1 ? 'has no location: drag it' : 'have no location: drag them'} into place.`;
+    const t = $('toast'), first = t.classList.contains('on') && /^First (photo|video) of /.test(t.textContent); // the placement message follows the first upload's toast
+    if (first) { const timer = toastTimer; setTimeout(() => { if (toastTimer === timer) toast(say, 4200); }, 2600); } else toast(say, 4200);
     if (!k || !state.canWrite) return;
     const fresh = window.Photos && Photos.list ? Promise.resolve().then(() => Photos.list(ownerKey.road(id))).catch(() => null) : Promise.resolve(null);
     return fresh.then(list => {
@@ -11764,7 +11794,7 @@ window.Pick = (() => {
       const ok = Array.isArray(list) && ids.every(pid => list.some(p => p && p.id === pid)); // the list after this add (it holds the new photos), else no clean-up
       const pins = Object.assign(bare(), rd.pins), stale = ok ? stalePins(pins, list, got.map(g => g[0])) : []; stale.forEach(q => { delete pins[q]; });
       const put = got.filter(([pid]) => Object.hasOwn(pins, pid) || Object.keys(pins).length < PIN_MAX); put.forEach(([pid, m]) => { pins[pid] = m; });
-      return roadWrite(id, Object.assign({}, rd, { pins }), () => Promise.all(put.map(([pid, m]) => roadApi.pin(id, pid, m)).concat(stale.map(q => roadApi.pin(id, q, null)))), 'Could not pin the photos on the road. Try again.');
+      return roadWrite(id, Object.assign({}, rd, { pins }), () => Promise.all(put.map(([pid, m]) => roadApi.pin(id, pid, m)).concat(stale.map(q => roadApi.pin(id, q, null)))), nv ? 'Could not save the pin locations. Try again.' : 'Could not pin the photos on the road. Try again.');
     });
   }
   // two names for one road: the same but for case, punctuation and abbreviations (Blvd, St, Ave...)
@@ -12140,11 +12170,11 @@ window.Pick = (() => {
   function evWhat(e) { const nm = e.name || 'a spot'; if (e.k === 'road' || e.k === 'roadbeen') return `${e.k === 'road' ? 'added' : 'explored'} a road${e.name ? ': ' + e.name : ''}`; return e.k === 'photo' ? `added ${e.n === 1 ? 'a photo' : e.n + ' photos'} to ${nm}` : e.k === 'place' ? `explored ${nm}` : e.k === 'been' ? `went to ${nm}` : `logged ${nm}`; }
   // photos.js: who adds a photo, what was added (an event), where photos of a road were taken (pinned on it), and the days the photos
   // added to a been spot were taken on: each day that is not yet a visit becomes one (applied at once; the toast offers Undo)
-  function photoAdded(owner, ids, label, where) {
+  function photoAdded(owner, ids, label, where, nv = 0) {
     const n = Array.isArray(ids) ? ids.length : ids && typeof ids === 'object' ? Object.keys(ids).length : 0; if (!n) return;
     const l = ownerLoc(owner), rd = l && l.road ? state.roads[l.road] : null, hood = l ? (l.spot ? state.spots[l.spot].hood : rd ? rd.hood || '' : l.hood) : '';
     logEvent('photo', { id: owner, name: label || (l && l.spot ? state.spots[l.spot].name : rd ? rd.name : l ? l.sub || l.hood : ''), hood, n });
-    if (rd) pinNew(l.road, Array.isArray(ids) ? ids : [], where && typeof where === 'object' ? where : {});
+    if (rd) pinNew(l.road, Array.isArray(ids) ? ids : [], where && typeof where === 'object' ? where : {}, nv);
   }
   const photoDays = dates => { const t = today(); return [...new Set([].concat(dates))].filter(d => realDay(d) && d >= '1900' && d <= t).sort(); }; // real days of the calendar ('2026-02-31' is none), 1900 up to today, each once, earliest first
   const PHOTO_NEAR_M = 500, PHOTO_WIDE_M = 2000; // a photo taken farther than this from its spot was taken somewhere else; a park or a view is a large place, so it gets the wider one

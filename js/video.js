@@ -179,23 +179,39 @@ window.Video = (() => {
       let u = '', v = null, done = false, step = 0, dur = 0, t = 0;
       const end = (err, out) => {
         if (done) return; done = true; clearTimeout(t);
-        if (v) { v.onloadeddata = v.onseeked = v.onerror = null; v.removeAttribute('src'); try { v.load(); } catch (e) {} v = null; }
+        if (v) { v.onloadedmetadata = v.onloadeddata = v.onseeked = v.oncanplay = v.onerror = null; v.removeAttribute('src'); try { v.load(); } catch (e) {} v = null; }
         if (u) URL.revokeObjectURL(u); if (err) rej(err); else res(out);
       };
       try {
-        t = setTimeout(() => end(new Error('the video could not be read')), STILL_MS);
         u = URL.createObjectURL(file); v = document.createElement('video');
         v.muted = true; v.playsInline = true; v.preload = 'auto'; v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
-        const seek = () => { dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0; step = 3; v.currentTime = Math.min(0.5, dur / 3); };
-        v.onerror = () => end(new Error('the video could not be read'));
-        v.onloadeddata = () => { if (step) return; if (isFinite(v.duration) && v.duration > 0) seek(); else { step = 2; v.currentTime = 1e9; } };
-        v.onseeked = () => {
-          if (step === 2) { seek(); return; } if (step !== 3 || done) return;
-          const W = v.videoWidth, H = v.videoHeight; if (!W || !H) { end(new Error('the video has no picture')); return; }
-          const s = Math.min(1, EDGE / Math.max(W, H)), w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s)), c = document.createElement('canvas'); c.width = w; c.height = h;
-          const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(v, 0, 0, w, h);
-          end(null, { canvas: c, w, h, dur: Math.round(dur * 10) / 10 });
+        const fail = () => end(new Error('the video could not be read'));
+        const capture = () => {
+          if (done) return;
+          try {
+            const W = v.videoWidth, H = v.videoHeight; if (!W || !H || v.readyState < 2) { fail(); return; }
+            const s = Math.min(1, EDGE / Math.max(W, H)), w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s)), c = document.createElement('canvas'); c.width = w; c.height = h;
+            const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(v, 0, 0, w, h);
+            end(null, { canvas: c, w, h, dur: Math.round(dur * 10) / 10 });
+          } catch (err) { end(err); }
         };
+        const seek = () => {
+          dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+          step = 3;
+          try { v.currentTime = Math.min(0.5, dur / 3); } catch (err) { capture(); }
+        };
+        v.onerror = fail;
+        // On a phone preload can stop at metadata. Request a frame then, without waiting for loadeddata.
+        v.onloadedmetadata = () => { if (!step && isFinite(v.duration) && v.duration > 0) seek(); };
+        v.onloadeddata = () => {
+          if (step) return;
+          if (isFinite(v.duration) && v.duration > 0) { seek(); return; }
+          step = 2;
+          try { v.currentTime = 1e9; } catch (err) { capture(); }
+        };
+        v.onseeked = () => { if (step === 2) seek(); else if (step === 3 && v.readyState >= 2) capture(); };
+        v.oncanplay = () => { if (step === 3 && !v.seeking) capture(); };
+        t = setTimeout(capture, STILL_MS); // use an available frame even if seeked never arrived
         v.src = u;
       } catch (e) { end(e instanceof Error ? e : new Error('the video could not be read')); }
     });

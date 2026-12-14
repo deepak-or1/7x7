@@ -28,7 +28,8 @@ One SQLite-backed Durable Object reserves usage across devices, including upload
 ## Setup
 
 1. Use one private Standard bucket named `sbs-videos` with no public domain or other writers. Keep Workers on the Free plan.
-2. Use `helper/wrangler.video.toml` for the `sbs-video` Worker in GitHub Actions. It binds `VIDEOS` and creates the SQLite-backed `VIDEO_BUDGET` object. Keep request logs off and leave `LOCAL` unset. Do not commit log codes. An absent or empty `ALLOW` denies all logs.
-3. After the Worker is live, configure its HTTPS address as `videoURL` in `js/sync-config.js` through the site PR. In the shared log's Settings, use “Copy video code” and set the Worker's `ALLOW` secret to the approved code or comma-separated codes. Check that Settings shows “Videos: on for this log”.
+2. Restrict the GitHub Actions environment `video-storage` to the `main` branch. Set its secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` with a short-lived Workers Scripts Edit token for this account. Run **Deploy video storage** on main. This deploys `sbs-video` with `helper/wrangler.video.toml`, binding the bucket and SQLite budget. Keep request logs off and leave `LOCAL` unset.
+3. The first deploy without `VIDEO_ALLOW` denies every log. On the hosted site open the intended shared log’s Settings and choose “Copy video code”. Save the code as the environment secret `VIDEO_ALLOW` and run the workflow again. Use comma-separated codes without spaces for multiple logs. Never commit codes or paste a share link. A supplied list replaces the whole list. Omitting it on later deployments preserves the existing Worker secret.
+4. Reload and check that Settings shows “Videos: on for this log”. Test upload, playback and deletion. Revoke the temporary Cloudflare token and remove it from the environment after deployment. The production endpoint in `js/sync-config.js` is only enabled on the GitHub Pages origin.
 
 Run `node --test tools/video-quota-test.cjs` locally. For a preview, `node tools/video-dev.js --port 8788` runs the same code with the bucket and budget in memory. Use `?video=http://127.0.0.1:8788` on a local preview.

@@ -219,29 +219,11 @@ attribute vec4 aT; attribute vec4 aU;
 uniform sampler2D uPlace; uniform float uTexW; uniform float uGrow; uniform vec4 uFocus; uniform float uPkNow;
 float pkGrow() { return uGrow * clamp((uPkNow - aU.w) / 450.0, 0.0, 1.0) * (1.0 - smoothstep(uFocus.z, uFocus.w, distance(aT.xz, uFocus.xy))); }
 vec4 pkPlace() { return aU.y < 0.0 ? vec4(0.0) : texture2D(uPlace, vec2((aU.y + 0.5) / uTexW, 0.25)); }`;
-    // the crown: the unit shape (y from 0 to 1, radius 1) stood on its ground, as tall as its own h/r, grown from a point
-    const POS = `
-float g = pkGrow(); vec4 pl = pkPlace(); float e = g * g * (3.0 - 2.0 * g);
-vec3 transformed = vec3(position.x * aT.w, position.y * aT.w * aU.x, position.z * aT.w) * e * step(0.02, g) + vec3(aT.x, aT.y + pl.a - 0.004, aT.z);`;
-    const uni = s => { for (const k in U) s.uniforms[k] = U[k]; };
-    const mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.95 }); mat.customProgramCacheKey = () => 'm3d-pk-t';
-    mat.onBeforeCompile = s => { uni(s);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nuniform vec3 uTreeA; uniform vec3 uTreeB; uniform vec3 uPkWood;\nvarying vec3 vPk;')
-        .replace('#include <begin_vertex>', POS + `
-float tn = fract(aU.z * 7.13), kd = aU.z >= 1.0 ? floor(aU.z) : 0.0; vec3 c = mix(uTreeA, uTreeB, fract(aU.z));
-if (kd == 1.0) c = mix(uPkWood, uTreeB, tn * 0.5); else if (kd == 4.0) c = mix(uPkWood, uTreeA, 0.3) * 0.9;
-vPk = c * (0.78 + 0.3 * smoothstep(0.1, 0.95, position.y));`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPk;').replace('#include <color_fragment>', 'diffuseColor.rgb = vPk;');
-    };
-    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.customProgramCacheKey = () => 'm3d-pk-td';
-    depth.onBeforeCompile = s => { uni(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD).replace('#include <begin_vertex>', POS); };
-    // the unit crown, 12 faces on 8 points: a point near the ground, a ring of six at two fifths of the height, a top; the normals of a
-    // rounded crown (out from a point inside it), so it is lit soft as a canopy, not cut as a gem
-    const geo = (() => { const P = [0, 0.06, 0, 0, 1, 0], N = [0, -1, 0, 0, 1, 0], I = [];
-      for (let j = 0; j < 6; j++) { const a = j / 6 * Math.PI * 2, x = Math.cos(a), z = Math.sin(a); P.push(x, 0.42, z); const l = Math.hypot(x, 0.25, z); N.push(x / l, 0.25 / l, z / l); }
-      for (let j = 0; j < 6; j++) { const a = 2 + j, b = 2 + (j + 1) % 6; I.push(1, b, a, 0, a, b); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N), 3)); g.setIndex(I); return g; })();
-    const data = new Float32Array(cap * NT), g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal']) g.setAttribute(k, geo.attributes[k]); if (geo.index) g.setIndex(geo.index);
+    const mat = new THREE.MeshStandardMaterial({metalness:0,roughness:.95});
+    const depth = new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
+    M3D.grove.configure(THREE,mat,depth,HEAD,U,true);
+    const geo = M3D.grove.geometry(THREE,true);
+    const data = new Float32Array(cap * NT), g = new THREE.InstancedBufferGeometry(); for (const k of M3D.grove.attrs) g.setAttribute(k, geo.attributes[k]); if (geo.index) g.setIndex(geo.index);
     const ib = new THREE.InstancedInterleavedBuffer(data, NT); ib.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aT', new THREE.InterleavedBufferAttribute(ib, 4, 0)); g.setAttribute('aU', new THREE.InterleavedBufferAttribute(ib, 4, 4)); g.instanceCount = 0;
     const mesh = new THREE.Mesh(g, mat); mesh.customDepthMaterial = depth; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
     // fill: the trees of the chunks given ([{ t, n, born, use }]: use, how many of its trees, from the first), up to the cap; returns the count

@@ -435,7 +435,7 @@
             const mx = (ax + bx) / 2, mz = (az + bz) / 2, nx = sgn * dz / l, nz = -sgn * dx / l, g = raised(mx - nx * 0.03, mz - nz * 0.03) || raised(mx - nx * 0.08, mz - nz * 0.08);
             let kd = 0;   // 1 a quay, 2 a bank; (0: under a block, or a pier's edge: drawn with the piers)
             if ((g && g.top) || deckOn(ax, az, bx, bz, -nx * 0.03, -nz * 0.03)) kd = 0; else if (g && g.i >= 0) kd = 1; else { const h = env.hoodAt(mx, mz); kd = h >= 0 && TP[h] && inTopAt(h, mx - nx * 0.03, mz - nz * 0.03) ? 0 : 2; }
-            if (kd === 1) { const rock = nearList('cliff', mx, mz, 0.6), sm = (x, z) => rock ? [[0, 0], [0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]].reduce((a, d) => a + env.hAt(g.i, x + d[0], z + d[1]) / 5, 0) : env.hAt(g.i, x, z), ya = sm(ax, az), yb = sm(bx, bz); if (rock) crag(sinkAt(mx, mz, 0), ax, az, bx, bz, nx, nz, ya, yb, lv, 1, g.i); else sea(sinkAt(mx, mz, 0), ax, az, bx, bz, nx, nz, ya, yb, lv, COPE, 1, g.i);   // (its top rises with the place, its foot stays in water)
+            if (kd === 1) { const rock = nearList('cliff', mx, mz, 0.6), sm = (x, z) => rock ? [[0, 0], [0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]].reduce((a, d) => a + env.hAt(g.i, x + d[0], z + d[1]) / 5, 0) : env.hAt(g.i, x, z), ya = sm(ax, az), yb = sm(bx, bz); if (rock) crag(sinkAt(mx, mz, 0), ax, az, bx, bz, nx, nz, ya, yb, lv, 1, g.i, .5, .38); else sea(sinkAt(mx, mz, 0), ax, az, bx, bz, nx, nz, ya, yb, lv, COPE, 1, g.i);   // (its top rises with the place, its foot stays in water)
               if (!r.lake && !rock && l > 0.02) { r.lampD = (r.lampD || 0) + l; if (r.lampD > 0.6) { r.lampD = 0; lamp([mx - nx * 0.025, Math.max(ya, yb) + 0.035, mz - nz * 0.025, 0.9, g.i]); } } }
             else if (kd === 2) { const b = r.lake ? 0 : nearList('beach', mx - nx * 0.05, mz - nz * 0.05, 0.6) ? 1 : nearList('soft', mx - nx * 0.05, mz - nz * 0.05, 0.12) ? 2 : 0, s = sinkAt(mx, mz, b ? 0 : 1);
               if (SOFT && !b && bk === BANK && !(r.lake && formal(r.lake)) && !thinW(mx - nx * 0.1, mz - nz * 0.1, 0.3)) {   // (a pier's strip keeps its short bank)
@@ -687,7 +687,7 @@
             const yf = r.lake ? r.lv : SINK === 2 ? chLv : -0.03, dr = li ? BEV * 0.6 : 0, ya = env.hAt(i, ax, az) - dr + 0.0015, yb = env.hAt(i, bx, bz) - dr + 0.0015, s = s0;
             const bw = lod && !r.lake && thinW(mx - nx * 0.05, mz - nz * 0.05, BW), rk = !r.lake && nearList('cliff', mx, mz, 0.6), bh = lod || (SOFT && r.lake) ? (() => { let d = 0.04; while (d < 0.6 && !waterAt(mx - nx * d, mz - nz * d)) d += 0.04; return d; })() : 0;
             if (bw) crag(s, ax, az, bx, bz, nx, nz, 0.055, 0.055, yf, 0, null, 0.45, 0.085); else if (SOFT && !rk && (lod || (r.lake && !formal(r.lake)))) { const ws = r.lake ? r.lv : 0, H = Math.max(ya, yb) - ws; bank(s, ax, az, bx, bz, nx, nz, ya, yb, ws, Math.max(lod ? Math.max(0.085, Math.min(0.05 + 0.45 * H, Math.max(0.085, bh * 0.35))) : 0.03, Math.min(0.42, H * 2.5, room(mx, mz, nx, nz, 1) * 0.4, bh * 0.5)), 1, i); }
-            else if (!r.lake && (lod || rk)) crag(s, ax, az, bx, bz, nx, nz, ya, yb, yf, 1, null, lod ? 0.45 : 0, lod ? Math.max(0.085, bh * 0.35) : 0); else sea(s,   // (far off: a bank of rock, as a levee's)
+            else if (!r.lake && (lod || rk)) crag(s, ax, az, bx, bz, nx, nz, ya, yb, yf, 1, null, lod ? 0.45 : .58, lod ? Math.max(0.085, bh * 0.35) : .42); else sea(s,   // (far off: a bank of rock, as a levee's)
               ax, az, bx, bz, nx, nz, ya, yb, yf, COPE, 1, i);
             if (!r.lake && L > 0.02 && !lod) { c.lampD = (c.lampD || 0) + L; if (c.lampD > 0.6) { c.lampD = 0; lamp([mx - nx * 0.025, Math.max(ya, yb) + 0.035, mz - nz * 0.025, 0.9, i]); } } }   // (a quay's lamp on a block rises with it)
           // where the water goes on into a cell of the top not cut out (a narrow strip along its edge): a wall across it
@@ -729,7 +729,7 @@
       // per kind of edge (1 sand, 2 rock): four points out from the outline [how far out, height, kind, lift share]; yt the top, yf the foot
       const rowsOfE = (g, yt, yf) => { const H = yt - yf;
         if (g === 1) return H > 0.62 ? [[BEV + 0.004, yf + 0.53, SAND, 0], [BEV + 0.014, yf + 0.5, SAND, 0], [BEV + SR * 0.42, yf + 0.2, SAND, 0], [BEV + SR, yf, WET, 0]] : [[-0.16, null, SAND, 1], [-0.04, yt, SAND, 1], [BEV + SR * 0.42, yf + H * 0.4, SAND, 0.4], [BEV + SR, yf, WET, 0]];
-        const run = 0.05 + 0.1 * H; return [[-0.1, null, ROCK, 1], [-0.02, yt, ROCK, 1], [BEV + run * 0.22, yf + H * 0.7, ROCK, 0.6], [BEV + run * 0.6, yf + H * 0.32, ROCKD, 0.3], [BEV + run, yf, ROCKD, 0]]; };
+        const run = 0.07 + Math.min(.38, .5 * H); return [[-0.1, null, ROCK, 1], [-0.02, yt, ROCK, 1], [BEV + run * 0.22, yf + H * 0.7, ROCK, 0.6], [BEV + run * 0.6, yf + H * 0.32, ROCKD, 0.3], [BEV + run, yf, ROCKD, 0]]; };
       let w2 = 0; C.step = 'places: edge'; const F3 = [];   // (the seawall faces laid on its wall: ends, out)
       for (const t of outer) { const p = t.p, n = p.length / 2, sg = area2(p) > 0 ? 1 : -1, tag = new Uint8Array(n), NX = new Float32Array(n), NZ = new Float32Array(n);
         if (!bay && !files.beach.size && !files.cliff.size) break;
@@ -737,7 +737,7 @@
           const cc = chan.get(sk(ci(x), ci(z))); if (cc && cc.ps.has(i) && waterAt(x - nx * 0.03, z - nz * 0.03)) continue;   // (the water cut out of the block behind its edge: its quay wall)
           const sand = bch(x + nx * 0.2, z + nz * 0.2) || bch(x + nx * 0.5, z + nz * 0.5) || bch(x - nx * 0.05, z - nz * 0.05);
           // rock: a cliff of the data beside it; or (env.cliff not 'data') the edge high over the real sea: ground 20 m up or more, the water within 170 m
-          const rock = !sand && (cl(x, z) || (env.cliff !== 'data' && bay && reach(x, z) && env.hAt(i, x - nx * 0.04, z - nz * 0.04) > 0.74 && (!landAt(x + nx * 0.5, z + nz * 0.5) || !landAt(x + nx * 1.2, z + nz * 1.2))));
+          const rock = !sand && (cl(x, z) || (env.cliff !== 'data' && bay && reach(x, z) && env.hAt(i, x - nx * 0.04, z - nz * 0.04) > land.TOP0 + .24 && (!landAt(x + nx * 0.5, z + nz * 0.5) || !landAt(x + nx * 1.2, z + nz * 1.2))));
           // (neither, and the block's own wall stands in the real sea: a seawall's face laid on that wall, under its rounded edge)
           if (!sand && !rock) { const ox = x + nx * (BEV + 0.05), oz = z + nz * (BEV + 0.05); if (bay && SINK && reach(ox, oz) && !landAt(ox, oz) && !inWater(ox, oz) && !onDataDeck(ox, oz) && env.hoodAt(x + nx * 0.27, z + nz * 0.27) < 0) tag[k] = 3; continue; }
           const g2 = raised(x + nx * (BEV + 0.08), z + nz * (BEV + 0.08)); if (g2 && g2.i >= 0 && !g2.top) continue;   // (the land beside it built up flush to this block: no slope)

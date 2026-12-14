@@ -210,7 +210,9 @@
         const pa = r[a], pb = r[b], qa = mi[a], qb = mi[b], na = nm[a], nb2 = nm[b];
         ring3[q] = [x, y, z]; rid[0][q] = S.v(x, y, z, nx, ny, nz, tid, 1, rows[0][4]);
         for (let k = 1; k < NR; k++) {
-          const row = rows[k], d = row[0], drop = row[1], co = row[2], up = row[3], xa = pa[0] - na[0] * d * qa, za = pa[1] - na[1] * d * qa, xb = pb[0] - nb2[0] * d * qb, zb = pb[1] - nb2[1] * d * qb;
+          const row = rows[k], // Carry the existing lip across the narrow subdivision cuts, following the slope.
+          d = row[0] - .144 * (1 - row[3]), drop = row[1] < 0 ? row[1] : row[1]*.18,
+          co = row[1] < 0 ? 1 : row[2]*.085, up = row[1] < 0 ? 0 : 1, xa = pa[0] - na[0] * d * qa, za = pa[1] - na[1] * d * qa, xb = pb[0] - nb2[0] * d * qb, zb = pb[1] - nb2[1] * d * qb;
           const yy = drop === -1 ? Math.min(y - BEV - 0.02, LAND_TOP + 0.16) : drop === -2 ? FLOOR : y - drop, ax = ox * co + nx * up, ay = ny * up, az = oz * co + nz * up, al = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
           rid[k][q] = S.v(xa + (xb - xa) * tt, yy, za + (zb - za) * tt, ax / al, ay / al, az / al, tid, row[5], row[4]);
         }

@@ -269,10 +269,11 @@ float fg = uGrow * texture2D(uPlace, vec2((aB.w + 0.5) / uTexW, 0.75)).r * (1.0 
 vec3 transformed = step(0.02, fg) * vec3(position.x, aB.x + (position.y - aB.x) * fg * uRise + fpl.a, position.z);`;
     const uni = s => { for (const k in U) s.uniforms[k] = U[k]; };
     const mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.84 });
-    const NEW = look === 'a' || look === 'b' || look === 'c'; mat.customProgramCacheKey = () => 'm3d-real' + (NEW ? '-' + look : '');
+    const NEW = look === 'a' || look === 'b' || look === 'c'; mat.customProgramCacheKey = () => 'm3d-real' + (NEW ? '-' + look : '') + (window.M3D.paint && window.M3D.paint.live ? '-p' : '');
     // the looks. K: how strongly the windows are drawn; G: how far a glass face goes to the glass colour; R: how dark the line
     // inside a roof's coping; c keeps the plain walls' faint floors and takes the roofs only
     const LK = { a: { K: 1, G: 0.5, R: 0.13 }, b: { K: 1.7, G: 0.8, R: 0.2 }, c: { K: 0, G: 0, R: 0.13 } }[look] || {}, fl = v => v.toFixed(3);
+    const PT = window.M3D.paint && window.M3D.paint.live ? window.M3D.paint : null; if (PT) mat.defines.PAINT_BUILDING = 1; if (PT && LK.K) LK.K *= PT.winK;   // the painted look: the windows quieter; null: everything as it is
     // the waffle (kind 4, a named building's own: js/map3d/heroes.js, whose walls give along the wall in bays): WR rows of windows to a storey of 4.72 m
     // (heroes.js ST), a row's height in heights at 2.5 (WV); each window 0.7 of a bay of 2.95 m (heroes.js BAY) wide and as tall as that is wide as drawn (WG: its share of a row)
     const WR = 2, WV = (2.5 * 4.72 / WR * K).toFixed(5), WG = Math.min(0.9, 0.7 * 2.95 * WR / (4.72 * V)), wg = d => (0.5 + WG * d).toFixed(3);
@@ -285,7 +286,7 @@ float pg = ${LK.G > 0 ? '0.03 + 0.47 * tall' : '0.0'}, pr = 0.12 + 0.16 * tall, 
 vec3 fc = mix(fpl.rgb, uPale, top ? uRoofK + (0.82 - uRoofK) * 0.7 * tall : uWallK + (0.86 - uWallK) * 0.72 * tall) * (0.9 + 0.2 * fract(ft * 7.31));
 if (st > 2.5 && !top) fc = mix(fc, uGlass * (0.92 + 0.16 * fract(ft * 7.31)), ${fl(LK.G)});
 if (top && fract(ft * 3.17) > 0.8) fc = mix(fc, fpl.rgb * 0.8, 0.55 * (1.0 - tall));
-if (!top) fc *= 0.84 + 0.16 * smoothstep(0.0, ${fl(14.85 * K * V / SV)}, aW.y);
+if (!top) fc *= 0.84 + 0.16 * smoothstep(0.0, ${fl(14.85 * K * V / SV)}, aW.y);${PT ? '\n' + PT.REAL : ''}
 vFab = vec4(fc, ft); vWin = vec4(aW.x, aW.y, aW.z + 4.0 * st, aW.w);   // (two varyings, not three: the face's kind and the walls' kind in z, the height in w, the tint with the colour; read back as m3dKd, m3dSt, m3dHh, m3dFt)`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec4 vFab; varying vec4 vWin; uniform vec3 uWin;
@@ -296,7 +297,7 @@ diffuseColor.rgb = vFab.rgb;
 { float st = m3dSt, hh = m3dHh, y = vWin.y, fy = fwidth(y) + 0.00001;
   if (m3dKd < 0.5) { // a roof: the coping round its edge, a line of shade inside it, the top itself a little inset
     float d = vWin.x, e = fwidth(d) + 0.00001, see = 1.0 - clamp(e / 0.011 - 0.5, 0.0, 1.0), cop = 1.0 - smoothstep(0.011 - e, 0.011 + e, d), ln = (1.0 - cop) * (1.0 - smoothstep(0.019 - e, 0.019 + e, d));
-    diffuseColor.rgb *= 1.0 + see * (0.06 * cop - ${fl(LK.R)} * ln - 0.035 * (1.0 - cop) * (1.0 - ln));
+    diffuseColor.rgb *= 1.0 + see * (0.18 * cop - 0.32 * ln - 0.035 * (1.0 - cop) * (1.0 - ln));
   }${LK.K > 0 ? ` else if (m3dKd < 1.5 && st > 3.5) { // a waffle: in each bay of each storey a square of blue-grey glass set deep in a thick frame of stone, the frame's shadow over its top; no band, no cornice
     vec2 wc = vec2(vWin.x, y / ${WV}), fw = vec2(fwidth(wc.x), fwidth(wc.y)), wf = fract(wc); float wv = step(0.01, y) * (1.0 - clamp(max(fw.x, fw.y) * 1.7 - 0.9, 0.0, 1.0));
     if (wv > 0.0) { float gx = m3dBox(wf.x, 0.15, 0.85, fw.x), gw = gx * m3dBox(wf.y, ${wg(-0.5)}, ${wg(0.5)}, fw.y), sh = gx * m3dBox(wf.y, ${wg(0.2)}, ${wg(0.5)}, fw.y);
@@ -313,8 +314,8 @@ ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2
     else if (st < 2.5) dk = 0.2 * m3dBox(wf.y, 0.34, 0.78, fw.y) * (0.7 + 0.3 * m3dBox(wf.x, 0.04, 0.96, fw.x));
     else dk = 0.1 * m3dBox(wf.x, 0.06, 0.94, fw.x) * m3dBox(wf.y, 0.07, 0.93, fw.y) - 0.07;   // glass: the frame lighter than the panes
     float wk = ${fl(LK.K)} * (st > 2.5 ? 1.0 : 0.45 + 0.55 * max(m3dTall, step(0.2, hh) * 0.6));   // (fainter on a small building)
-    diffuseColor.rgb *= 1.0 - wk * dk * wv; }` : `    { float fl = y / 0.058, fw = fwidth(fl); diffuseColor.rgb *= 1.0 - 0.085 * smoothstep(0.36, 0.5, abs(fract(fl) - 0.5)) * (1.0 - clamp(fw * 1.7 - 0.2, 0.0, 1.0)) * (0.3 + 0.7 * m3dTall) * mid; }`}
-  } }`)
+    diffuseColor.rgb *= 1.0 - vec3(1.28,1.13,.85) * wk * dk * wv; }` : `    { float fl = y / 0.058, fw = fwidth(fl); diffuseColor.rgb *= 1.0 - 0.085 * smoothstep(0.36, 0.5, abs(fract(fl) - 0.5)) * (1.0 - clamp(fw * 1.7 - 0.2, 0.0, 1.0)) * (0.3 + 0.7 * m3dTall) * mid; }`}
+  }${PT ? '\n  ' + PT.TOWER : ''} }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = ${LK.K > 0 ? 'm3dSt' : '0.0'}, hh = m3dHh, y = vWin.y, cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075;
   vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WV}) : vec2(vWin.x / cw, y / 0.058), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi; float thr = 0.6 - 0.12 * m3dTall; vec3 wcol = uWin;
@@ -326,7 +327,7 @@ if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = $
   float mid = step(0.2, hh) > 0.5 ? step(0.074, y) * step(y, hh - 0.022) : 1.0;
   float fw = max(fwidth(wc.x), fwidth(wc.y)), fa = clamp(fw * 1.4 - 0.25, 0.0, 1.0), lit = 0.0;
   if (fa < 1.0) lit = step(thr, fract(sin(dot(hk + floor(m3dFt * 64.0), vec2(12.9898, 78.233))) * 43758.5453)) * step(lo.x, wf.x) * step(wf.x, hi.x) * step(lo.y, wf.y) * step(wf.y, hi.y) * mid;   // (a window a pixel or less: its average alone)
-  totalEmissiveRadiance += wcol * mix(lit, 0.11 + 0.05 * m3dTall, fa);
+  totalEmissiveRadiance += wcol * mix(lit * 1.32, 0.08 + 0.03 * m3dTall, fa) * mix(vec3(1.22,0.95,0.74),vec3(0.69,1.0,1.45),smoothstep(0.67,0.84,fract(m3dFt*3.23)));
   // the street's band glows a little, in runs of shopfronts
   float sb = vWin.x / 0.22, sf = fract(sb); totalEmissiveRadiance += uWin * 0.5 * step(0.2, hh) * step(0.012, y) * step(y, 0.05) * step(0.12, sf) * step(sf, 0.88) * step(0.45, fract(sin(floor(sb) * 91.7 + m3dFt * 40.0) * 4375.85)) * (1.0 - clamp(fwidth(sb) * 3.0 - 0.3, 0.0, 1.0)); }`);
     };

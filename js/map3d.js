@@ -39,11 +39,12 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
   // how close the camera may come: ZOOM times closer than the first 3D map's limit (?m3d-zoom=<n>, 1 to 6; 1: that limit, about 700 m across a phone)
   const ZOOM = (() => { const m = /[?&]m3d-zoom=([\d.]+)(?:&|$)/.exec(location.search); return m && +m[1] >= 1 ? Math.min(+m[1], 6) : 2.5; })();
   const D_MIN = 12 / ZOOM, D_NEAR = 110, PH_MIN = 0.03, PH_MAX = 1.45, PH_FIT = 1.27, PH_NEAR = 1.0, PH_FAR = 0.16, PH_ADD = 0.45, CAM_CLEAR = 3.55; // the camera's distance and tilt (radians from straight down): by hand it leans as far as PH_MAX (the sky shows over the skyline), never so low that it would stand inside a hill (CAM_CLEAR above the ground it looks at; closer in than that allows, the zoom's own tilt and no more by hand); a fit leans no further than PH_FIT, so the box it frames stays under the horizon
+  const PAN_TILT = 1.05, GLIDE_MS = 150, GLIDE_PX = 32;
   const AMBIENT = true, AMB_MS = 20000, AMB_GAP = 1000 / 30; // what moves by itself (water, fog, ferries, traffic): while the map is in sight, for 20 s after the last touch, 30 frames a second at most; never under reduced motion
   const FOG_ON = true;                            // the fog bank over the foggy places: false takes it out
   const FK0 = 5.5, FK1 = 10, FAB_MAX = 420;       // the city fabric rises between these scales (pixels to a map unit at the middle of the view); the most chunks of it kept
   const MARK_MAX = 16;                            // a flag or a bookmark holds its size on screen until it would stand this tall on the map
-  const FOCUS_Y = 0.5, VEX_FAR = 1.55, VEX_HILLS = 2.3, LIFT = 0.85, CAM_OVER = 1.1; // the height the camera looks at; how far heights stretch at the far zoom; how far the selected place rises
+  const FOCUS_Y = 0.30, VEX_FAR = 1.55, VEX_HILLS = 2.3, LIFT = 0.85, CAM_OVER = 1.1; // the height the camera looks at; how far heights stretch at the far zoom; how far the selected place rises
   const hex2rgb = h => { h = h.replace('#', ''); if (h.length === 3) h = h.split('').map(c => c + c).join(''); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
   const cssColor = cs => { cs = String(cs).trim(); if (cs.startsWith('var(')) return getComputedStyle(document.documentElement).getPropertyValue(cs.slice(4, -1).trim()).trim(); return cs; };
   const LIN = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c < 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); } // sRGB to the renderer's linear colours
@@ -102,13 +103,18 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
     const THREE = window.THREE, M3D = window.M3D || {}, land = M3D.land, MD = M3D.models, FB = M3D.fabric, AIR = M3D.air, RB = M3D.real; // the fabric and the air are extras: without their files the map is the plain blocks
     if (!THREE || !land || !MD || !window.MapView) return null;          // three.js or the 3D files did not load: the flat map
     o = o || {};
+    // Houses and trees use the shared sky uniforms. Fall back to the flat map if a required module failed to load.
+    const PT = M3D.paint;
+    if (!PT || !M3D.grove) return null;
+    try { PT.chunks(THREE); PT.live = true; }
+    catch (e) { console.warn('3D map paint unavailable', e); return null; }
     // the speed test's switches (js/map3d/bench.js), read once: ?m3d-pr=<1..3> one pixel ratio always, m3d-aa=off, m3d-shadows=off, m3d-q=<0..6> one quality
     // level (the governor and the session's level left out), m3d-shadowhold=off and m3d-pump=old (the rules before the speed fixes), m3d-cap=old (a touch screen's pixel ratio lighter while the map moves, as before), m3d-warm=off (step 3's warm-ups and its cap on what first appears in a frame left out). None in the address: none changes anything
     const qsv = k => { const m = new RegExp('[?&]m3d-' + k + '=([^&]*)').exec(location.search); return m ? m[1] : null; };
     const SW = { pr: +qsv('pr') > 0 ? clamp(+qsv('pr'), 1, 3) : 0, aa: qsv('aa') !== 'off', shadows: qsv('shadows') !== 'off', q: /^[0-6]$/.test(qsv('q') || '') ? +qsv('q') : -1, hold: qsv('shadowhold') !== 'off', pumpOld: qsv('pump') === 'old', capOld: qsv('cap') === 'old', warmOff: qsv('warm') === 'off' };
     // the looks of the buildings (js/map3d/real.js, fabric.js): ?m3d-look=a (the default), b or c, three versions to compare; 0: the plain buildings they were.
-    // LOOK.v goes back to '0' when a look's shaders cannot be made here (lookGiveUp). ?m3d-roads=off: no roads (js/map3d/roads.js); flat: their ribbons only, on the ground, no structure; ?m3d-streets=on: the big streets of San Francisco too
-    const LOOK = { v: /^[0bc]$/.test(qsv('look') || '') ? qsv('look') : 'a' }, ROADS = qsv('roads') !== 'off', RFLAT = qsv('roads') === 'flat', STREETS = qsv('streets') === 'on';
+    // LOOK.v goes back to '0' when a look's shaders cannot be made here (lookGiveUp). ?m3d-roads=off: no roads (js/map3d/roads.js); flat: their ribbons only, on the ground, no structure; ?m3d-streets=off omits the larger San Francisco streets
+    const LOOK = { v: /^[0bc]$/.test(qsv('look') || '') ? qsv('look') : 'a' }, ROADS = qsv('roads') !== 'off', RFLAT = qsv('roads') === 'flat', STREETS = qsv('streets') !== 'off';
     // ?m3d-parks=off: no parks (js/map3d/parks.js); ?m3d-scale=big: every landmark as large as from afar at every distance (the rule before), else (true, the default) each eases to its true size as the camera comes close (LM_D, lmTrue below)
     const PARKS = qsv('parks') !== 'off', SCALE = qsv('scale') === 'big' ? 'big' : 'true';
     // ?m3d-coast=off: no real coast (js/map3d/coast.js): the land, the water and the lake as they were; ?m3d-pier=big: only the larger piers; ?m3d-pier=low: the waterfront and its wharves low (not flush with the city); ?m3d-sand=strong: wider sand slopes; ?m3d-cliff=data: rock faces only where the data marks a cliff (else also where a block's edge stands high over the sea); ?m3d-sink: below
@@ -160,7 +166,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
     let area = AREAS[0];
     const cam = { x: 0, y: 0, w: Geom.NX };                               // what the app reads: the flat rectangle
     const cur = { cx: Geom.NX / 2, cz: Geom.NY / 2, w: Geom.NX, th: 0, off: 0 }, goal = Object.assign({}, cur); // the centre, the width there, the heading, the tilt added by hand
-    let mode = 'still', fly = null, vel = { x: 0, z: 0 }, raf = 0, lastT = 0, govT = 0, userMoved = false, needs = true, ready = false, moving = false;
+    let mode = 'still', fly = null, vel = { x: 0, z: 0 }, glide = null, raf = 0, lastT = 0, govT = 0, userMoved = false, needs = true, ready = false, moving = false;
     let region = 'all', sel = -1, selSub = -1, hover = -1, hoverSub = -1, hoverSpot = null, quiz = false, press = -1;
     const colNow = HOODS.map(() => [200, 200, 200]), colTo = HOODS.map(() => [200, 200, 200]); let colAnim = false, paintAll = true;
     const alphaNow = new Float32Array(HOODS.length).fill(1), flagNow = new Uint8Array(HOODS.length), liftV = new Float32Array(HOODS.length), liftAnim = new Map();
@@ -178,7 +184,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
 
     // ---- palette ----
     const spotCol = new Map(), spotColor = c => { let v = spotCol.get(c); if (v === undefined) { v = cssColor(c); spotCol.set(c, v); } return v; }; // a spot's colour, looked up once (again after refreshPalette: the theme or the palette changed)
-    let RK = null; const placeCol = c => RK ? richRGB(c, RK.sat, RK.val, RK.green) : c; // a place's colour as this map paints it (the richer colour: more of it, a little less light by day, a little more at night)
+    let RK = null; const placeCol = c => RK ? (PT.place(richRGB(c, RK.sat, RK.val, RK.green), dark)) : c; // a place's colour as this map paints it (the richer colour: more of it, a little less light by day, a little more at night)
     function refreshPalette() {
       spotCol.clear(); const cs = getComputedStyle(document.documentElement); for (const k in VARS) P[k] = cs.getPropertyValue(VARS[k]).trim() || '#888888';
       const w = hex2rgb(P.water); dark = (w[0] * .3 + w[1] * .59 + w[2] * .11) < 110;
@@ -205,7 +211,9 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
         LK.haze = mixHex(L.bg, '#f3dcc0', s.warm * 0.55); LK.zenith = mixHex(L.zenith, '#b9bfd2', s.warm * 0.6); LK.glowK = L.glowK + s.warm * 0.5;
         sunKey = Math.round(s.az / 3) + '|' + Math.round(s.el / 2) + '|' + Math.round(s.warm * 20);
       }
+      PT.look(LK, { lin, mixHex }, S, dark);   // (the painted look's own light, air and colours over the theme's)
       if (S) skyLook(S);
+      PT.after(LK, S, dark, { lin, mixHex });   // (the painted look's parts following the sky state just laid)
     }
     // ---- the Sky appearance: the real sky (js/sky.js state S) laid over the look just made (LK). Numbers and colours only: no new light, pass or
     // texture. By day, golden hour from 8 degrees of sun down to the horizon: the light and the sky warm, a band low over the sun, while a strong
@@ -454,9 +462,10 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
       if (e >= 1) { Object.assign(cur, g); fly = null; mode = 'still'; }
     }
     // what is under a screen point for a state (the top of a block, or the water) and its height, and the move of the centre that
-    // brings it back under that point after the state changed: pans, zooms and pinches hold on to the map itself, not to a flat plane under it
+    // brings it back under that point after the state changed: overhead pans, zooms and pinches hold on to the map itself
     // (a finger in the sky holds the ground just under the horizon)
-    const underSky = (c, sy) => Math.max(sy, H / 2 - c.g / Math.tan(c.ph) + H * 0.05);
+    const skyEdge = c => H / 2 - c.g / Math.tan(c.ph) + H * 0.05;
+    const underSky = (c, sy) => Math.max(sy, skyEdge(c));
     function grabAt(s, sx, sy) { const c = camOf(s), p = pick(c, sx, underSky(c, sy)); return { x: p.x, z: p.y, h: p.h }; }
     // (where the camera rides up over a hill the tilt changes with the centre, and the plain move misses: it is made again with the
     // camera that move gives, three times at most, until the point is within half a pixel of the finger. Each time the better of
@@ -472,9 +481,25 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
         if (!best) break; s.cx -= best[0]; s.cz -= best[1];
       }
     }
-    function zoomAt(sx, sy, factor, instant) { // keep what is under (sx, sy) where it is
-      const b = instant ? cur : goal, a = grabAt(b, sx, sy); b.w = clamp(b.w * factor, minW(), maxW()); hold(b, a, sx, sy); limit(b);
-      if (instant) { Object.assign(goal, cur); mode = 'drag'; } else if (mode !== 'smooth') { fly = null; mode = 'smooth'; }
+    function zoomState(b, sx, sy, w) {
+      let weight = 1, maxShift = Infinity;
+      const c = camOf(b), next = camOf({ ...b, w });
+      if (Math.max(c.ph, next.ph) >= PAN_TILT) {
+        // Ease to centre zoom toward the sky, where a ray on the horizon can land several widths away.
+        const edge = Math.max(skyEdge(c), skyEdge(next));
+        weight = smooth(sy, edge, edge + H * 0.15); maxShift = Math.abs(w - b.w) * 0.5;
+      }
+      const x = b.cx, z = b.cz, a = weight && grabAt(b, sx, sy); b.w = w;
+      if (a) {
+        hold(b, a, sx, sy);
+        const shift = Math.hypot(b.cx - x, b.cz - z);
+        if (shift > 0 && (weight < 1 || shift > maxShift)) { const t = weight * Math.min(1, maxShift / shift); b.cx = lerp(x, b.cx, t); b.cz = lerp(z, b.cz, t); }
+      }
+      limit(b);
+    }
+    function zoomAt(sx, sy, factor) {
+      zoomState(goal, sx, sy, clamp(goal.w * factor, minW(), maxW()));
+      if (mode !== 'smooth') { fly = null; mode = 'smooth'; }
       userMoved = true; kick();
     }
     function setTilt(s, d) { const dd = dOf(s.w), a = phAuto(dd); s.off = clamp(camOf(s).ph + d, PH_MIN, phTop(dd, a)) - a; s.off = camOf(s).ph - a; } // from the tilt drawn, and only as far as it is drawn (over a hill, less than asked for): no tilt is stored up there to fall on the view when it leaves the hill
@@ -510,6 +535,11 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
     // textures (San Francisco, the Strip, the near bay, the whole bay: the first whose box holds the point), red the lawns, green the deeper
     // greens, blue the paler ones, mixed into the ground's own colour on its tops (not its walls). Made now, with an empty texture and uPkK 0
     // (nothing shows), so that nothing is compiled again when the parks arrive. ?m3d-parks=off: not at all
+    // The street field uses a single-channel texture. Keep the regular lots on older GPUs.
+    const lanes = PARKS && ROADS && FB && renderer.capabilities.isWebGL2 &&
+      renderer.capabilities.maxTextureSize >= 4000 && FB.streets(THREE);
+    if (lanes) tileMat.defaultAttributeValues = csMat.defaultAttributeValues = {aBlock:[0,0,0,0]};
+    function streetReady() { if (!dead) { needs=true; kick(); } }
     const pkBlank = new THREE.DataTexture(new Uint8Array(4), 1, 1); pkBlank.needsUpdate = true;
     const pkU = { uPkCam: { value: camera.matrixWorld }, uPkVex: { value: 1 }, uPkK: { value: 0 }, uPkKeep: { value: 0.28 }, uPkF: { value: new THREE.Vector4(1, 1, 1, 1) }, uPkLawn: { value: new THREE.Color() }, uPkDeep: { value: new THREE.Color() }, uPkPale: { value: new THREE.Color() }, uPkWater: { value: new THREE.Color() } };
     for (let q = 0; q < 4; q++) { pkU['uPk' + q] = { value: pkBlank }; pkU['uPkB' + q] = { value: new THREE.Vector4(0, 0, -1, -1) }; }
@@ -517,24 +547,44 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
     // land skip the work where they hold none; the blocks carry their place's opacity in their colour's alpha, and whether it holds a park: paintTile)
     const pkUL = Object.assign({}, pkU, { uPkK: { value: 0 } }), pkUF = Object.assign({}, pkU, { uPkK: { value: 0 }, uPkF: { value: new THREE.Vector4(0, 0, 0, 0) } }); let pkGOff = false, pkHas = null, pkLens = false, pkMood = false;
     if (PARKS) for (const [m, UU] of [[tileMat, pkU], [landMat, pkUL], [farMat, pkUF]]) {
-      m.customProgramCacheKey = () => 'm3d-pk-g'; m.onBeforeCompile = s => { Object.assign(s.uniforms, UU);   // (no varying of its own: the point and the slope from the view's own, vViewPosition and vNormal, and the camera; as made: the ground's height stretched by vex)
-        let f = 'uniform float uPkK; uniform float uPkKeep; uniform vec4 uPkF; uniform vec3 uPkLawn; uniform vec3 uPkDeep; uniform vec3 uPkPale; uniform vec3 uPkWater; uniform mat4 uPkCam; uniform float uPkVex;\n', g = 'if (uPkK > 0.0) { vec3 pkN = (uPkCam * vec4(vNormal, 0.0)).xyz; pkN.y *= uPkVex; vec3 vPkP = vec3((uPkCam * vec4(-vViewPosition, 1.0)).xz, pkN.y / max(length(pkN), 1e-6));\nvec2 q = vPkP.xy, qx = dFdx(q), qy = dFdy(q); vec3 w = vec3(0.0); float pkA = 1.0;\n#ifdef USE_COLOR_ALPHA\npkA = vColor.a >= 0.499 ? smoothstep(0.4, 0.95, vColor.a * 2.0 - 1.0) : 0.0;   // (a place faded by a filter or its region shows no park; one that holds none skips the work: paintTile)\n#endif\nif (pkA > 0.0) {\n';
+      m.defines.PAINT_TERRAIN = 1;
+      m.customProgramCacheKey = () => m === tileMat && lanes ? 'm3d-lanes' : 'm3d-pk-g'; m.onBeforeCompile = s => { Object.assign(s.uniforms, UU);   // (no varying of its own: the point and the slope from the view's own, vViewPosition and vNormal, and the camera; as made: the ground's height stretched by vex)
+        let f = 'uniform float uPkK; uniform float uPkKeep; uniform vec4 uPkF; uniform vec3 uPkLawn; uniform vec3 uPkDeep; uniform vec3 uPkPale; uniform vec3 uPkWater; uniform mat4 uPkCam; uniform float uPkVex;\n', g = 'float parkZone=0.;\nvec3 hillN = normalize((uPkCam * vec4(vNormal, 0.0)).xyz);\nfloat closeMap = 1.0-smoothstep(10.0,70.0,cameraPosition.y);\nfloat luma = dot(diffuseColor.rgb,vec3(0.28,0.58,0.14));\nfloat top = smoothstep(.05,.45,hillN.y);\nvec3 wash = mix(vec3(.79,.83,.91),vec3(.65,1.09,.808),top);\ndiffuseColor.rgb = mix(diffuseColor.rgb,luma * mix(wash,vec3(.26,.42,.74),m3dS.x),closeMap*mix(.89,.86,m3dS.x));\nif (uPkK > 0.0) { vec3 pkN = hillN; pkN.y *= uPkVex; vec3 vPkP = vec3((uPkCam * vec4(-vViewPosition, 1.0)).xz, pkN.y / max(length(pkN), 1e-6));\nvec2 q = vPkP.xy, qx = dFdx(q), qy = dFdy(q); vec3 w = vec3(0.0); float pkA = 1.0;\n#ifdef USE_COLOR_ALPHA\npkA = vColor.a >= 0.499 ? smoothstep(0.4, 0.95, vColor.a * 2.0 - 1.0) : 0.0;   // (a place faded by a filter or its region shows no park; one that holds none skips the work: paintTile)\n#endif\nif (pkA > 0.0) {\n';
         for (let k = 0; k < 4; k++) { f += `uniform sampler2D uPk${k}; uniform vec4 uPkB${k};\n`; g += `${k ? 'else ' : ''}if (q.x > uPkB${k}.x && q.y > uPkB${k}.y && q.x < uPkB${k}.z && q.y < uPkB${k}.w) { if (uPkF[${k}] > 0.5) { vec2 e = 1.0 / (uPkB${k}.zw - uPkB${k}.xy); w = textureGrad(uPk${k}, (q - uPkB${k}.xy) * e, qx * e, qy * e).rgb; } }\n`; }
         g += `float a = min(w.r, min(w.g, w.b)); w -= a; float s = w.r + w.g + w.b, c = min(1.0, s + a) * uPkK * pkA * smoothstep(0.35, 0.75, vPkP.z);   // (all three alike: a park's water)
+parkZone=smoothstep(.08,.48,c);
 if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + uPkPale * k.b; p = mix(p, vec3(dot(p, vec3(0.3, 0.55, 0.15))), min(k.g, k.b) * 0.9);
-  diffuseColor.rgb = mix(diffuseColor.rgb, (mix(p, diffuseColor.rgb, uPkKeep) * s + uPkWater * a) / max(s + a, 1e-4), c); } } }`;   // (uPkKeep: under a lens other than the first, or a filter, a place mostly park keeps half its own colour)
+  diffuseColor.rgb = mix(diffuseColor.rgb, (mix(p, diffuseColor.rgb, uPkKeep) * s + uPkWater * a) / max(s + a, 1e-4), c); } } }
+  // One continuous hillside wash anchored to relief.
+  vec3 hill = (uPkCam * vec4(-vViewPosition, 1.0)).xyz;
+  float dayK = closeMap*(1.-m3dS.x)*(1.-.68*m3dS.w);
+  float crest = smoothstep(.32,1.37,hill.y/uPkVex);
+  float slope = clamp(.57 + hillN.z*.74 - hillN.x*.84,0.,1.);
+  vec3 light = mix(vec3(.48,.76,1.03),vec3(1.34,1.13,.73),slope);
+  diffuseColor.rgb *= mix(vec3(1.),light,dayK*top*crest*.82);
+  vec3 ledge=mix(vec3(.084,.152,.183),vec3(.357,.297,.24),smoothstep(.0,.44,hill.y));
+  diffuseColor.rgb=mix(diffuseColor.rgb,ledge,dayK*(1.-top)*.76);
+  float air = smoothstep(18.,49.,length(vViewPosition))*dayK*top;
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.32,.57,.63),.22*air);
+`;   // (uPkKeep: under a lens other than the first, or a filter, a place mostly park keeps half its own colour)
+        if (m === tileMat && lanes) {
+          Object.assign(s.uniforms,lanes.U);
+          s.vertexShader = 'attribute vec4 aBlock; varying vec4 vBlock;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlock=aBlock;');
+          f += 'uniform sampler2D uAvenues; uniform sampler2D uCorners; uniform sampler2D uPaving; uniform float uCoreK; uniform float uLaneK; varying vec4 vBlock;\n';
+          g += lanes.shader;
+        }
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + f).replace('#include <color_fragment>', '#include <color_fragment>\n' + g); };
     }
-    if (PARKS) { csMat.customProgramCacheKey = tileMat.customProgramCacheKey; csMat.onBeforeCompile = tileMat.onBeforeCompile; }
+    if (PARKS) { csMat.defines.PAINT_TERRAIN = 1; csMat.customProgramCacheKey = tileMat.customProgramCacheKey; csMat.onBeforeCompile = tileMat.onBeforeCompile; }
     // One small texture the fabric's shaders read: row 0, a texel per place, its top's colour as painted (paintTile) and how far it
     // is lifted (setLift); row 1, a texel per chunk of fabric, how far it has grown
     let TW = 512; while (TW < HOODS.length + 1) TW *= 2;   // (a texel more: the real buildings the coast stands beyond every block, js/map3d/coast.js)
     const placeData = new Float32Array(TW * 2 * 4), placeTex = new THREE.DataTexture(placeData, TW, 2, THREE.RGBAFormat, THREE.FloatType); placeTex.magFilter = placeTex.minFilter = THREE.NearestFilter; placeTex.needsUpdate = true;
-    const fabU = { uPlace: { value: placeTex }, uTexW: { value: TW }, uGrow: { value: 0 }, uHeroL: { value: 0 }, uFocus: { value: new THREE.Vector4(0, 0, 1, 2) }, uPale: { value: new THREE.Color() }, uRoofK: { value: 0.5 }, uWallK: { value: 0.3 }, uTree: { value: new THREE.Color() }, uTreeK: { value: 0.5 }, uWin: { value: new THREE.Color(0, 0, 0) }, uRise: { value: 1 }, uGlass: { value: new THREE.Color() } }; // uRise: the real buildings' growth from afar, the landmarks' (updateScene)
+    const fabU = { uRowDetail: { value: 0 }, uPlace: { value: placeTex }, uTexW: { value: TW }, uGrow: { value: 0 }, uHeroL: { value: 0 }, uFocus: { value: new THREE.Vector4(0, 0, 1, 2) }, uPale: { value: new THREE.Color() }, uRoofK: { value: 0.5 }, uWallK: { value: 0.3 }, uTree: { value: new THREE.Color() }, uTreeK: { value: 0.5 }, uWin: { value: new THREE.Color(0, 0, 0) }, uRise: { value: 1 }, uGlass: { value: new THREE.Color() } }; // uRise: the real buildings' growth from afar, the landmarks' (updateScene)
     const fab = { gen: null, gl: null, chunks: new Map(), queue: [], slots: Array.from({ length: TW }, (_, i) => TW - 1 - i), timer: 0, live: 0, land: new Map(), key: '', nb: 0, nt: 0 };
     let rbWait = !!RB && !/[?&]m3d-real=off(?:&|$)/.test(location.search);   // (the real buildings' generator still to be made: the parks' trees wait for it, pkStep)
     const rb = { gen: null, gl: null, chunks: new Map(), queue: [], slots: fab.slots.splice(0, 72), timer: 0, live: 0, key: '', n: 0, tris: 0, tall: [], tallNext: 0, tallTimer: 0, tallGl: null, tallU: null }; // the real buildings (js/map3d/real.js): their chunks, as the fabric's, with slots of their own in the same texture; and the tall ones, in a few shapes of their own made once (tallPump)
-    const sky = AIR ? AIR.sky(THREE) : null; if (sky) scene.add(sky.mesh);
+    const sky = AIR ? PT.sky(THREE) : null; if (sky) scene.add(sky.mesh);
     const waterU = AIR ? AIR.water(THREE, waterMat) : null; let noise = null, wash = null, fogBank = null, fogWide = null, ferries = [], traffic = null;
     function meshOf(S, mat, ca) { // ca: the colour with an alpha, in 16-bit steps (the blocks, with the parks: paintTile)
       const g = new THREE.BufferGeometry();
@@ -573,6 +623,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     });
     const lightSets = [], beamMat = new THREE.MeshBasicMaterial({ color: 0xbcd0ff, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); // (the Luxor's beam: made once, so the warm-up can compile it before the first night in Las Vegas)
     function pointsOf(list, parent) {
+      if (list) list = list.filter(l => isFinite(l.x + l.y + l.z));   // (a light at a point not a number is left out: the Antioch bridge's last deck lights, where js/map3d/models.js reads its deck a hair past the end, made the bounds NaN)
       if (!list || !list.length) return null; const g = new THREE.BufferGeometry(), Pp = new Float32Array(list.length * 3), S = new Float32Array(list.length), Tt = new Float32Array(list.length * 3);
       list.forEach((l, i) => { Pp[i * 3] = l.x; Pp[i * 3 + 1] = l.y; Pp[i * 3 + 2] = l.z; S[i] = l.size * 0.34; const c = col(LIGHTS[l.kind] || l.kind); Tt[i * 3] = c[0]; Tt[i * 3 + 1] = c[1]; Tt[i * 3 + 2] = c[2]; });
       g.setAttribute('position', new THREE.BufferAttribute(Pp, 3)); g.setAttribute('size', new THREE.BufferAttribute(S, 1)); g.setAttribute('tint', new THREE.BufferAttribute(Tt, 3)); g.computeBoundingSphere();
@@ -675,6 +726,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
               spent += now() - t1; if (q < list.length) return void setTimeout(go, moving ? 24 : 8);
               fineS = S2; fineMesh = meshOf(S2, tileMat, PARKS); fineMesh.castShadow = fineMesh.receiveShadow = true; fineMesh.visible = false; fineMesh.geometry.boundingBox.max.y += LIFT; fineMesh.geometry.boundingSphere.radius += LIFT; landG.add(fineMesh);
               finePos = fineMesh.geometry.attributes.position; fineCol = fineMesh.geometry.attributes.color; fineBaseY = new Float32Array(S2.n); for (let i = 0; i < S2.n; i++) fineBaseY[i] = S2.pos[i * 3 + 1];
+              if (lanes) lanes.bind(fineMesh,fab.gen,HOODS,tiles);
               const segs = [], hs = []; list.forEach(i => { const f = tiles[i].fine; f.r0 = segs.length; rimSegs(f.rim, segs, hs); f.r1 = segs.length; });
               rimF = new THREE.Mesh(ribbon(segs, 0.006, 1, hs), rim.material); rimF.renderOrder = 1; rimF.frustumCulled = false; rimF.visible = false; rimFBase = new Float32Array(rimF.geometry.attributes.position.count); for (let k = 0; k < rimFBase.length; k++) rimFBase[k] = rimF.geometry.attributes.position.array[k * 3 + 1]; secG.add(rimF); if (!SW.warmOff) upQ.push(fineMesh, rimF); // (their buffers sent at the next frame at rest, not when they first show: upOne)
               heights(); list.forEach(i => { tiles[i].H = HT[i]; if (liftV[i]) setLift(i, liftV[i]); }); paintAll = true;
@@ -687,8 +739,9 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         },
         () => { // the city fabric (js/map3d/fabric.js): only its plan; its chunks are made as the camera comes near
           const t0 = now(); try { if (FB && FB.gl) {
-            const avoid = []; for (const ic of icons) avoid.push([ic.x, ic.z, ic.flat ? ic.r * 0.95 : SCALE === 'big' ? ic.r * 1.8 + 0.2 : ic.r * lmClear(ic, 1.3) + 0.06]); for (const f of cityFoot) avoid.push(f); HOODS.forEach(h => avoid.push([h.cx, h.cy, 0.5])); // (landmarks are drawn up to about 1.8 times their size while the fabric shows)
-            fab.gen = FB.make({ HOODS, BB, HT, hAt, INFO: window.INFO, SUBD, REGS, proj, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z) || csUp(x, z) === i, avoid, strip: cityStrip, solid: rb.gen ? (x, z, r) => !!rb.gen && rb.gen.solid(x, z, r) : null, dense: rb.gen ? (x, z) => !!rb.gen && rb.gen.dense(x, z) : null, get look() { return LOOK.v; }, road: (x, z, r) => rdNearL(x, z, r) || csWet(x, z, r, true), get park() { return pk && pk.asked ? pkIn : null; } }); fab.gl = FB.gl(THREE, fabU, LOOK.v); if (LOOK.v !== '0') fab.plain = FB.gl(THREE, fabU, '0'); // (fab.plain: as rb.plain; solid, dense: once the real buildings have given up, rbGiveUp, nothing real stands anywhere)   // (inTop: also the waterfront land the coast builds up to a place's block, js/map3d/coast.js; road: nor in the water, a yard or a marsh)
+            const avoid = []; for (const ic of icons) avoid.push([ic.x, ic.z, ic.flat ? ic.r * 0.95 : SCALE === 'big' ? ic.r * 1.8 + 0.2 : ic.r * lmClear(ic, 1.3) + 0.06]); for (const f of cityFoot) avoid.push(f); HOODS.forEach(h => avoid.push([h.cx, h.cy, h.region==='sf' && window.M3D.garden?.lots[h.name] ? .12 : .5])); // (landmarks are drawn up to about 1.8 times their size while the fabric shows)
+            fab.gen = FB.make({ lanes, HOODS, BB, HT, hAt, INFO: window.INFO, SUBD, REGS, proj, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z) || csUp(x, z) === i, avoid, strip: cityStrip, solid: rb.gen ? (x, z, r) => !!rb.gen && rb.gen.solid(x, z, r) : null, dense: rb.gen ? (x, z) => !!rb.gen && rb.gen.dense(x, z) : null, get look() { return LOOK.v; }, road: (x, z, r) => rdNearL(x, z, r) || csWet(x, z, r, true), get park() { return pk && pk.asked ? pkIn : null; } }); fab.gl = FB.gl(THREE, fabU, LOOK.v); if (LOOK.v !== '0') fab.plain = FB.gl(THREE, fabU, '0'); // (fab.plain: as rb.plain; solid, dense: once the real buildings have given up, rbGiveUp, nothing real stands anywhere)   // (inTop: also the waterfront land the coast builds up to a place's block, js/map3d/coast.js; road: nor in the water, a yard or a marsh)
+            if (lanes) { lanes.prepare(fab.gen,HOODS); lanes.bind(fineMesh,fab.gen,HOODS,tiles); }
             // its four shaders are made now, one a frame, on a building and a tree nobody sees: not in the middle of the first flight in
             const d = fab.gl.mesh({ ix: 0, iz: 0, nb: 1, nt: 1, b: new Float32Array([cur.cx, 0, cur.cz, 0, 1, 1, 1, 0, 0, 0, 0]), t: new Float32Array([cur.cx, 0, cur.cz, 1, 0, 0, 0]) }, fab.slots.shift());
             for (const m of [d.b, d.t]) { m.frustumCulled = false; m.castShadow = false; }
@@ -769,11 +822,13 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       // (the bridges, and the roads, js/map3d/roads.js: the same cars, on their frames)
       for (const [f, hw] of [[bridges.frames.gg, 6.5], [bridges.frames.bayWest, 4.8], [bridges.frames.bayEast, 17]].concat(roads ? roads.frames.map(f => [f, f.lat]) : [])) for (const dir of [-1, 1]) { const n = Math.max(3, Math.round(f.L / 260)); for (let i = 0; i < n; i++) { cars.push({ f, lat: dir * hw, dir, x0: (i + R() * 0.7) / n * f.L, v: 30 + R() * 8 }); list.push({ x: 0, y: 0, z: 0, kind: dir > 0 ? '#fff0d0' : '#ff5846', size: 0.5 }); } }
       traffic = { cars, pts: pointsOf(list) }; if (traffic.pts) traffic.pts.frustumCulled = false;
+      if (PT.boats) { boats = PT.boats(THREE, proj); if (boats) scene.add(boats); }   // (the painted look's G: a few sailboats and two ships lying still on the bay, one mesh, js/map3d/paint.js)
       if (nightBuilt) lifeNight(); stepLife();
     }
     function lifeNight() { for (const f of ferries) if (!f.pts) f.pts = pointsOf(f.lights, f.mesh); }
+    let boats = null;
     function stepLife() {
-      const show = Q.life && !quiz && area === AREAS[0], s = clamp(lmScale * 1.9, 1.9, 4.5);
+      const show = Q.life && !quiz && area === AREAS[0], s = clamp(lmScale * 1.9, 1.9, 4.5); if (boats) boats.visible = !quiz && area === AREAS[0];
       for (const f of ferries) { const p = f.path.at(f.off + ambT * f.speed); f.mesh.visible = show; f.mesh.position.set(p[0], 0.004, p[1]); f.mesh.rotation.y = p[2]; f.mesh.scale.setScalar(s); }
       if (traffic && traffic.pts) { traffic.pts.visible = Q.life && !quiz && !!LK.lights && (!!roads || area === AREAS[0]); if (traffic.pts.visible) { const a = traffic.pts.geometry.attributes.position; traffic.cars.forEach((c, i) => { const x = (((c.x0 + c.dir * ambT * c.v) % c.f.L) + c.f.L) % c.f.L, q = c.f.D(x, c.lat, 2.2); a.array[i * 3] = q[0]; a.array[i * 3 + 1] = q[1]; a.array[i * 3 + 2] = q[2]; }); a.needsUpdate = true; } }
     }
@@ -785,7 +840,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     const T = {}, TQ = {}; let plainMat = null, onDraw = null, EVa = null; // the speed test's settings (tune below): T the pixel ratio and the rules, TQ what it sets of Q; onDraw: told of every frame drawn; EVa: what happened since the last frame (only with onDraw)
     // a chunk's geometry shares the unit building's and tree's position, normal and uv (js/map3d/fabric.js inst): detached first, so
     // dispose frees only the chunk's own buffer, not the GL buffers the other chunks draw with
-    const fabFree = m => { const g = m.geometry; for (const k of ['position', 'normal', 'uv']) if (g.attributes[k]) g.deleteAttribute(k); if (g.index) g.setIndex(null); g.dispose(); };
+    const fabFree = m => { const g = m.geometry; for (const k of ['position','normal','uv','aFir','aFirNormal']) if (g.attributes[k]) g.deleteAttribute(k); if (g.index) g.setIndex(null); g.dispose(); };
     const fabDist = (ch, f) => Math.hypot((ch.ix + 0.5) * CS - f.x, (ch.iz + 0.5) * CS - f.y);
     function fabLand(ix, iz) { const k = ix * 65536 + iz; let v = fab.land.get(k); if (v === undefined) { const x0 = ix * CS, z0 = iz * CS; v = false; for (let i = 0; i < HOODS.length && !v; i++) { const b = BB[i]; v = b[2] > x0 && b[0] < x0 + CS && b[3] > z0 && b[1] < z0 + CS; } fab.land.set(k, v); } return v; }
     function fabDrop(k, ch) { for (const m of [ch.b, ch.t]) if (m) { landG.remove(m); fabFree(m); } if (ch.slot != null) { placeData[(TW + ch.slot) * 4] = 0; fab.slots.push(ch.slot); fab.live--; fab.nb -= ch.nb; fab.nt -= ch.nt; } fab.chunks.delete(k); }
@@ -986,7 +1041,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       u.value = RM.matches || Math.abs(t - u.value) < 0.01 ? t : u.value + (t - u.value) * (1 - Math.exp(-dt / 180)); return u.value !== t; }
     function pkStep(dt) {
       if (!pk || !pk.ready) return false; try { let anim = false; const U = pk.U, m = pk.gl.mesh;
-      if (pkDark !== dark) { pkDark = dark; const C2 = PK_COL[dark ? 'night' : 'paper'].map(h => RK ? '#' + richRGB(hex2rgb(h), RK.sat, RK.val, RK.green).map(v => Math.round(v).toString(16).padStart(2, '0')).join('') : h); pkU.uPkWater.value.set(LK.water); pkU.uPkLawn.value.set(C2[0]); pkU.uPkDeep.value.set(C2[1]); pkU.uPkPale.value.set(C2[2]); U.uTreeA.value.set(C2[3]); U.uTreeB.value.set(C2[4]); U.uPkWood.value.set(C2[5]); }   // (the richer colour of ?m3d-rich by day and ?m3d-night at night, as the places take theirs: placeCol)
+      if (pkDark !== dark) { pkDark = dark; const C2 = !dark && PT.parks ? PT.parks : PK_COL[dark ? 'night' : 'paper'].map(h => RK ? '#' + richRGB(hex2rgb(h), RK.sat, RK.val, RK.green).map(v => Math.round(v).toString(16).padStart(2, '0')).join('') : h); pkU.uPkWater.value.set(LK.water); pkU.uPkLawn.value.set(C2[0]); pkU.uPkDeep.value.set(C2[1]); pkU.uPkPale.value.set(C2[2]); U.uTreeA.value.set(C2[3]); U.uTreeB.value.set(C2[4]); U.uPkWood.value.set(C2[5]); }   // (the richer colour of ?m3d-rich by day and ?m3d-night at night, as the places take theirs: placeCol)
       const tg = quiz ? 0 : 1, k0 = pk.k0 || 0; if (k0 !== tg) { pk.k0 = RM.matches ? tg : k0 < tg ? Math.min(tg, k0 + dt / 600) : Math.max(tg, k0 - dt / 300); anim = true; }
       const kg = pk.k0 * lerp(1, PK_FAR, smooth(Math.log(C.d), Math.log(PK_D[0]), Math.log(PK_D[1]))); pkU.uPkK.value = pkUL.uPkK.value = pkUF.uPkK.value = kg < 0.05 ? 0 : kg; pkU.uPkKeep.value = pkLens || pkMood ? 0.5 : 0.28;   // (from the whole bay the parks are faint and the places' own colours lead; full from the city-wide view in; below 0.05, none: the work skipped)
       U.uPkNow.value = now() - pk.t0; if (U.uPkNow.value - pk.bornLast < 480) { anim = true; pk.late = true; }
@@ -1257,10 +1312,18 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
           if (rb.queue.length && !rb.timer && !byFrame()) rb.timer = pumpT(rbPump); }
       }
       const f = U.uFocus.value;
+      if (lanes) lanes.update(fx,fz,c.d,tgt,streetReady);
+      U.uRowDetail.value = 1 - smooth(c.d, 14, 25);
       for (const ch of fab.chunks.values()) {
         if (ch.slot == null) continue;
         if (ch.g < 1 && tgt > 0 && !ch.wait) { ch.g = RM.matches ? 1 : Math.min(1, ch.g + dt / 450); placeData[(TW + ch.slot) * 4] = 1 - Math.pow(1 - ch.g, 3); placeTex.needsUpdate = true; anim = true; shadowDirty = true; }
         const vis = tgt > 0 && fabDist(ch, f) < R1 + CS;
+        // Only the nearby blocks need the extra eight triangles for projecting windows.
+        // The fade ends at 14 units, plus up to half the diagonal of a block of tiles.
+        if (vis && ch.b && ch.b.geometry.userData.plainCount) {
+          const g = ch.b.geometry;
+          g.setDrawRange(0, U.uRowDetail.value > 0 && fabDist(ch, f) < 14 + CS*.71 ? g.index.count : g.userData.plainCount);
+        }
         if (ch.b) { ch.b.visible = vis; ch.b.geometry.instanceCount = Math.ceil(ch.nb * Q.fab); ch.b.castShadow = Q.fabShadow; }
         if (ch.t) { ch.t.visible = vis; ch.t.geometry.instanceCount = Math.ceil(ch.nt * Q.fab); ch.t.castShadow = Q.fabShadow; }
       }
@@ -1318,6 +1381,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       const t = tiles[i]; if (t.v1 === t.v0) return;
       const c0 = placeCol(colNow[i]), a = alphaNow[i], L = LK, f = flagNow[i], fill = [lerp(L.land[0], LIN[c0[0] | 0], a), lerp(L.land[1], LIN[c0[1] | 0], a), lerp(L.land[2], LIN[c0[2] | 0], a)];
       let top = mix3(fill, L.liftC, clamp((t.H - land.TOP0) / 4, 0, 1) * L.liftK * 2.2 + (f & 1 ? 0.1 : 0)), bev = mix3(top, L.liftC, L.bevelK), wall = mix3(fill, L.sideC, L.sideK);
+      if (!f && t.relief) { bev = top; wall = mix3(top, wall, .21); }
       if (f & 1) { bev = mix3(L.accent, L.liftC, 0.15); wall = mix3(L.accent, L.sideC, 0.25); }
       else if (f & 24) { bev = f & 8 ? L.okInk : L.noInk; wall = mix3(bev, L.sideC, 0.2); }
       else if (f & 4) { top = mix3(top, L.ink, 0.2); bev = mix3(L.ink, top, 0.1); }
@@ -1328,9 +1392,21 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (t.fine && fineMesh) { const f = t.fine, K2 = fineS.kind, S2 = fineS.shade, A2 = fineCol.array; for (let v = f.v0; v < f.v1; v++) { const k = K2[v], c = k === 0 ? top : k === 1 ? bev : wall, s2 = S2[v]; A2[v * N] = Math.min(Q, c[0] * s2 * Q); A2[v * N + 1] = Math.min(Q, c[1] * s2 * Q); A2[v * N + 2] = Math.min(Q, c[2] * s2 * Q); if (N === 4) A2[v * 4 + 3] = al; } fineCol.needsUpdate = true; }
       if (cs && cs.gl) try { cs.gl.tint(i, top, bev, wall, al); } catch (e) { csGiveUp(e); }   // (the coast's ground, quay walls and rims built up to this block or laid in its place: js/map3d/coast.js)
     }
+    // Bridge-specific paint leaves the city's steel, stone and road palettes alone.
+    const spanDay = {
+      gateFrame:'#df4527', gateSun:'#fa7341', gateWire:'#d84627', gateShade:'#802f26', gateWeb:'#dc613e',
+      bayWeb:'#a0b7c7', bayBeam:'#869fad', bayTrim:'#c1d8de', bayWire:'#708fa6', bayShade:'#637f95', bayDark:'#3b576f', bayWhite:'#e0f0f4',
+      bluff:'#8d8172', wetRock:'#536171', surf:'#b2e5db', spanFoot:'#b4bcc0', spanRoad:'#596578', spanStripe:'#ebba6e'
+    };
+    const spanNight = {
+      gateFrame:'#af351f', gateSun:'#f0602a', gateWire:'#cc4f21', gateShade:'#672026', gateWeb:'#bd5332',
+      bayWeb:'#8aafd1', bayBeam:'#6381a4', bayTrim:'#a4c7e8', bayWire:'#729abc', bayShade:'#516a85', bayDark:'#283952', bayWhite:'#abc6db',
+      bluff:'#5c5a6c', wetRock:'#34415b', surf:'#5285a0', spanFoot:'#52657b', spanRoad:'#263751', spanStripe:'#ba8547'
+    };
     function paintBuilt() {
+      const span = dark ? spanNight : spanDay;
       for (const b of built) {
-        const cols = b.names.map(n => col(LK.pal[n] || '#ff00ff')), a = b.mesh.geometry.attributes.color;
+        const cols = b.names.map(n => col(span[n] || LK.pal[n] || '#ff00ff')), a = b.mesh.geometry.attributes.color;
         for (let i = 0; i < b.mat.length; i++) { const c = cols[b.mat[i]], k = b.shade ? b.shade[i] : 1; a.array[i * 3] = c[0] * k; a.array[i * 3 + 1] = c[1] * k; a.array[i * 3 + 2] = c[2] * k; }
         a.needsUpdate = true;
       }
@@ -1462,7 +1538,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         if (!(subF[i] > 0.01)) continue;
         let m = secMeshes.get(i);
         if ((!m || m.dirty) && !can()) { ribMore = true; if (!m) continue; } else if (!m || m.dirty) { ribN++; if (m) { drop(m.lines); if (m.gold) drop(m.gold); } const s = sectionLines(i); m = { lines: new THREE.Mesh(ribbonOn(i, s.segs, 0.012, 1.4), lineMat(P.subLine, 1)), gold: s.gold.length ? new THREE.Mesh(ribbonOn(i, s.gold, 0.014, 2.4), lineMat(P.star, 1)) : null }; m.lines.renderOrder = 2; secG.add(m.lines); if (m.gold) { m.gold.renderOrder = 3; secG.add(m.gold); } secMeshes.set(i, m); if (EVa) EVa.ribbons = (EVa.ribbons || 0) + 1; }
-        m.lines.visible = true; m.lines.material.opacity = subF[i] * (dark ? .8 : .9); m.lines.position.y = liftV[i];
+        m.lines.visible = true; m.lines.material.opacity = subF[i] * (i === sel ? (dark ? .8 : .9) : dark ? .17 : .115); m.lines.position.y = liftV[i];
         if (m.gold) { m.gold.visible = true; m.gold.material.opacity = subF[i]; m.gold.position.y = liftV[i]; }
       }
       if (secMeshes.size > 40) for (const [i, m] of secMeshes) if (!m.lines.visible) { drop(m.lines); if (m.gold) drop(m.gold); secMeshes.delete(i); }
@@ -1489,9 +1565,10 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       const c = C, L = LK;
       camera.position.set(c.px, c.py, c.pz); camera.up.set(0, 1, 0); camera.lookAt(cur.cx, FOCUS_Y, cur.cz);
       camera.near = Math.max(0.2, c.d * 0.05); camera.far = c.d * 14 + 600; camera.aspect = W / H; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
-      { const low = smooth(c.ph, 1.05, 1.45); scene.fog.near = c.d * lerp(L.fog[0], L.fog[2] || 0.75, low); scene.fog.far = c.d * lerp(L.fog[1], 3.4, low); } // a low view looks a long way: the haze comes nearer, and the far land fades into it
+      { const low = smooth(c.ph, 1.05, 1.45); scene.fog.near = c.d * lerp(L.fog[0], L.fog[2] || 0.75, low); scene.fog.far = c.d * lerp(L.fog[1], L.fog[3] || 3.4, low); } // a low view looks a long way: the haze comes nearer, and the far land fades into it
       // the air: the sky behind a tilted view, the water's ripples (gentler from far off), the wash, the fog, what moves
-      if (sky) sky.set(c, W, H);
+      if (sky) { sky.set(c, W, H); if (sky.U.uT) sky.U.uT.value = ambT; }
+      PT.frame(ambT, Q.level);   // (the painted look's G: its one shared uniform, the ambient motion's seconds and the governor's level)
       if (waterU) { waterU.uT.value = ambT; waterU.uD.value = c.d; waterU.uWave.value = L.wave * lerp(1, 0.4, smooth(Math.log(c.d), Math.log(150), Math.log(900))); }
       if (wash) { wash.U.uT.value = ambT; wash.U.uK.value = L.washK * smooth(kNow(), 1.2, 5); wash.mesh.visible = wash.U.uK.value > 0.01; }
       if (fogBank) { const wd = !!(fogWide && L.fogWide && !fogLens), F = wd ? fogWide : fogBank, U = F.U; U.uT.value = ambT; U.uK.value = quiz ? 0 : (fogLens || L.fogAmt == null ? L.fogK0 || L.fogK : L.fogK * L.fogAmt) * (fogLens ? 1.7 : 1) * lerp(0.5, 1, smooth(kNow(), 0.8, 3.5)); U.uHaze.value.set(c.d * 2.4, c.d * 7); F.group.visible = U.uK.value > 0; if (fogWide) (wd ? fogBank : fogWide).group.visible = false; } // (Sky: as foggy as the west side is, the wide bank when downtown is foggy too, skyLook; the Fog lens: as always)
@@ -1523,7 +1600,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       flags.count = nf; books.count = nb;
       // sections
       if (fineMesh) { const kk = kNow(), want = fineOn ? kk > 2.2 : kk > 2.8; if (want !== fineOn && !(want && moving && upQ.includes(fineMesh))) setFine(want); }   // (not yet sent to the GPU: first shown once the map rests, upOne) the full relief from the scale of the city inwards (with some slack, so it does not flicker between the two)
-      lineW.value = 1 / kNow(); updateSections(subF); rim.material.opacity = (dark ? .5 : .55) * smooth(kNow(), 1.5, 6); rim.visible = rim.material.opacity > .01; if (rimF) rimF.visible = rim.visible && fineOn;
+      lineW.value = 1 / kNow(); updateSections(subF); rim.material.opacity = (dark ? .42 : .48) * smooth(kNow(), 1.5, 6) * (1 - .91 * smooth(kNow(), 8, 24)); rim.visible = rim.material.opacity > .01; if (rimF) rimF.visible = rim.visible && fineOn;
       if (MOTION) { const a = olStep(t), b = riseStep(t); if (a || b) pop = true; }   // motion: the outlines easing in, the landmarks and skylines rising: a frame more while one runs (through pop, as the flags')
       if (ferries.length) stepLife();
       const fabAnim = fabStep(dt || 16, c), pkAnim = pkStep(dt || 16), heroAnim = heroStep(dt || 16); rdStep(c); csStep(c); lrTry(L => L.step(c, kNow(), W, H, pr, [cur.cx, cur.cz]));
@@ -1585,7 +1662,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { measureCache.clear(); kick(); });
     // widths scale linearly with size for a given face, so measure once at 20px and scale (js/map.js)
     function measure(text, weight, size) { const key = weight + '|' + text; let w = measureCache.get(key); if (w == null) { if (supportsLS) ctx.letterSpacing = '0px'; ctx.font = `${weight} 20px Figtree, system-ui, sans-serif`; w = ctx.measureText(text).width; if (!document.fonts || document.fonts.status !== 'loading') measureCache.set(key, w); } return w * size / 20; }
-    function haloText(text, x, y, size, color) { const r = Math.max(1, size * .11); ctx.fillStyle = P.labelHalo; for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3; ctx.fillText(text, x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.fillStyle = color; ctx.fillText(text, x, y); }
+    function haloText(text, x, y, size, color) { const r = Math.max(1, size * .135); ctx.fillStyle = dark ? '#101a34' : '#fff9eb'; for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3; ctx.fillText(text, x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.fillStyle = color; ctx.fillText(text, x, y); }
     function haloStar(x, y, size) { starPath(ctx, x, y, size * .5); ctx.strokeStyle = P.labelHalo; ctx.lineWidth = Math.max(2, size * .26); ctx.lineJoin = 'round'; ctx.stroke(); ctx.fillStyle = P.star; ctx.fill(); }
     const at = (x, y, h) => project(C, x, h * C.vex, y);                 // a map point at a height, on screen
     const bboxOn = i => { const b = BB[i], h = topAt(i); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]]) { const p = at(x, y, h); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); } return [x0, y0, x1, y1]; };
@@ -1768,7 +1845,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (!quiz && ready) {
         // far names in capitals, near ones in mixed case; the switch has some slack so names do not flicker between the two
         farNames = area === AREAS[0] && (farNames ? c.d > 330 : c.d > 400);
-        const lsz = farNames ? fsz : fsz + 1.5, ls = farNames ? .05 : 0;
+        const lsz = farNames ? fsz : fsz + (c.ph > 1.32 ? 3 : 1.5), ls = farNames ? .05 : 0;
         const prio = i => (i === sel ? 1e9 : 0) + (i === hover ? 5e8 : 0) + (STAR[i] ? 2e7 : 0) + (marks[i] ? 1e7 : 0) + HOODS[i].cells;
         const order = []; for (let i = 0; i < HOODS.length; i++) if (anchor[i] && anchor[i][2] > 0) order.push(i); order.sort((a, b) => prio(b) - prio(a));
         // the regions, over the whole bay (after the selected place, before the rest)
@@ -1776,7 +1853,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         let didRegions = false;
         for (const i of order) {
           const h = HOODS[i], hot = i === sel || i === hover; if (!hot && !didRegions) { regions(); didRegions = true; }
-          if (!hot && anchor[i][2] > c.d * 3.2) continue;                       // far off in a low view: in the haze, unnamed
+          if (!hot && c.ph > 1.32 && anchor[i][2] > c.d * 1.25) continue; if (!hot && anchor[i][2] > c.d * 3.2) continue;                       // far off in a low view: in the haze, unnamed
           if (!hot && RL && behind('h' + i, h.cx, h.cy, anchY(i))) continue;    // behind a hill
           if (farOn && region !== 'all' && h.region !== region && !hot) continue;
           const side = DETAIL[i] > 1; if (!side && subF[i] > .6) continue;       // its sections are named instead
@@ -1806,7 +1883,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         for (let i = 0; i < HOODS.length; i++) if (subF[i] > 0.2 || (i === sel && subF[i] > 0.01)) { const cells = subsOf(i); if (cells) cells.forEach((cell, j) => (i === sel && j === selSub ? hotL : cell.star ? secs : plain).push([i, j, cell])); }
         // (late: a section skipped for a landmark of its name whose own name then found no room, lmSkip: named here after all)
         sec = (i, j, cell, late) => {
-          const hot = i === sel && j === selSub, big = hot && phone, ss = big ? fsz * 1.25 : fsz, sw = cell.star ? ss * 1.05 + 3 : 0, wt = big ? 600 : 500;
+          if (c.ph > 1.32 && i !== sel && !cell.star) return; const hot = i === sel && j === selSub, big = hot && phone, ss = big ? fsz * 1.25 : fsz, sw = cell.star ? ss * 1.05 + 3 : 0, wt = big ? 600 : 500;
           const tw = measure(cell.name, wt, ss) + sw, th = ss * 1.2, gy = gAt(i, cell.c[0], cell.c[1]), p = at(cell.c[0], cell.c[1], gy); if (p[2] <= 0 || (!hot && p[2] > c.d * 1.9) || p[0] < -40 || p[0] > W + 40 || p[1] < -20 || p[1] > H + 20) return;
           const lc = cell.lc || (cell.lc = cell.name.toLowerCase()); if (!hot && !late && lmSay.has(lc)) { let l = lmSkip.get(lc); if (!l) lmSkip.set(lc, l = []); l.push([i, j, cell]); return; }
           if (!hot && RL && behind('c' + i + ':' + j, cell.c[0], cell.c[1], gy)) return;
@@ -1822,7 +1899,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       // to Fabulous Las Vegas sign). The names placed are read once a landmark is big enough to be named
       let said = null; const near = Math.max(160, 10 * kNow()), words = t => (String(t || '').toLowerCase().match(/[a-z]{4,}/g) || []).filter(w => !LM_STOP.has(w));
       if (!quiz && ready) for (const ic of icons) {
-        if (!ic.label || !(ic.px >= 40 || ic.pxN >= 40 || ic.held) || !ic.mesh.visible) continue; const a = at(ic.x, ic.z, ic.mesh.position.y); if (a[2] <= 0 || a[2] > c.d * 2.3) continue;   // (close in, every landmark held at its least size is named)
+        if (c.ph > 1.32 && !ic.held && ic.px < 85) continue; if (!ic.label || !(ic.px >= 40 || ic.pxN >= 40 || ic.held) || !ic.mesh.visible) continue; const a = at(ic.x, ic.z, ic.mesh.position.y); if (a[2] <= 0 || a[2] > c.d * 2.3) continue;   // (close in, every landmark held at its least size is named)
         if (!said) said = [...want.values()].filter(r => r.text).map(r => ({ x: r.x, y: r.y, t: r.lc || r.text.toLowerCase(), w: new Set(words(r.text)) }));
         const lt = ic.lc || (ic.lc = ic.label.toLowerCase()), lw = ic.lw || (ic.lw = words(ic.label)), nw = Math.min(lmB < 1 ? 2 : 1, lw.length); if (said.some(r => r.t === lt) || (nw && said.some(r => Math.hypot(r.x - a[0], r.y - a[1]) <= near && lw.filter(w => r.w.has(w)).length >= nw))) continue;   // (close in, a name sharing one word with a place's is still a name of its own: the Castro Theatre in the Castro)
         const size = fsz - 0.5, tw = measure(ic.label, 500, size), ok = b => !(b[2] < 0 || b[0] > W || b[3] < 0 || b[1] > H || !inView(b) || clash(b)); let bx = [a[0] - tw / 2 - 3, a[1] + 3, a[0] + tw / 2 + 3, a[1] + 4 + size * 1.25];
@@ -1833,7 +1910,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (sec) for (const [lc, l] of lmSkip) if (!lmPut.has(lc)) for (const q of l) sec(q[0], q[1], q[2], true);   // (a landmark that took its section's name and then found no room for its own: the section's name comes back)
       // fade names in and out, then draw: the ones leaving first
       for (const [id, rec] of want) { const a = lblA.get(id) || 0, n = RM.matches ? 1 : Math.min(1, a + dt / 160); lblA.set(id, n); rec.al = n * (rec.a != null ? rec.a : 1); if (n < 1) anim = true; }
-      const text = rec => { ctx.globalAlpha = rec.al; if (rec.text) { ctx.font = `${rec.weight || 600} ${rec.size.toFixed(2)}px Figtree, system-ui, sans-serif`; if (supportsLS) ctx.letterSpacing = rec.ls ? rec.ls + 'em' : '0px'; ctx.textAlign = 'center'; haloText(rec.text, rec.x, rec.y, rec.size, rec.color); } if (rec.star) haloStar(rec.star[0], rec.y - rec.size * .05, rec.star[1]); };
+      const text = rec => { ctx.globalAlpha = rec.al; if (rec.text) { ctx.font = `${rec.weight || 700} ${rec.size.toFixed(2)}px Figtree, system-ui, sans-serif`; if (supportsLS) ctx.letterSpacing = rec.ls ? rec.ls + 'em' : '0px'; ctx.textAlign = 'center'; haloText(rec.text, rec.x, rec.y, rec.size, rec.color); } if (rec.star) haloStar(rec.star[0], rec.y - rec.size * .05, rec.star[1]); };
       for (const [id, a] of lblA) if (!want.has(id)) { const n = a - dt / 140, rec = lblLast.get(id); if (n <= 0 || !rec || RM.matches) { lblA.delete(id); lblLast.delete(id); } else { lblA.set(id, n); anim = true; rec.al = n * (rec.a != null ? rec.a : 1); text(rec); } }
       for (const [id, rec] of want) { text(rec); lblLast.set(id, rec); }
       ctx.globalAlpha = 1; if (supportsLS) ctx.letterSpacing = '0px';
@@ -1959,7 +2036,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (!pd.on) {
         if (Math.hypot(e.clientX - pd.x0, e.clientY - pd.y0) <= (pd.touch ? 8 : 4)) return true;   // not a drag yet
         const p = pick(camNow(), sx - pd.gx, sy - pd.gy); let ok = false; try { ok = o.onPinDrag(pd.pid, 'start', p.x, p.y) !== false; } catch (err) { console.error(err); }
-        if (!ok) { lrPtr = null; if (drag) drag.grab = null; return false; }   // refused (the log cannot be written): the finger pans as anywhere else, from where it is
+        if (!ok) { lrPtr = null; if (drag) { drag.grab = null; if (drag.pan) { drag.pan.x = e.clientX; drag.pan.y = e.clientY; } } return false; }   // refused (the log cannot be written): the finger pans as anywhere else, from where it is
         pd.on = true; if (drag) drag.moved = 99; stage.classList.add('dragging'); lrTry(L => L.drag(pd.pid)); if (o.onHover) o.onHover(null);
       }
       const p = pick(camNow(), sx - pd.gx, sy - pd.gy); try { o.onPinDrag(pd.pid, 'move', p.x, p.y); } catch (err) { console.error(err); } needs = true; kick(); return true;
@@ -2030,7 +2107,14 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (g2 && g2.dirty && ptrs.size >= 2) twoFingers();
       if (mode === 'fly' && fly) { stepFly(t); busy = true; }
       else if (mode === 'smooth') { const a = 1 - Math.exp(-dt / 90); let d = 0; for (const p of ['cx', 'cz']) { const dd = goal[p] - cur[p]; d += Math.abs(dd) / cur.w; cur[p] += dd * a; } for (const p of ['th', 'off']) { const dd = goal[p] - cur[p]; d += Math.abs(dd); cur[p] += dd * a; } const lw = Math.log(goal.w / cur.w); d += Math.abs(lw); cur.w *= Math.exp(lw * a); if (d < 0.0005) { Object.assign(cur, goal); mode = 'still'; } else busy = true; }
-      else if (mode === 'inertia') { const f = Math.exp(-dt / 320); cur.cx += vel.x * dt; cur.cz += vel.z * dt; limit(cur); Object.assign(goal, cur); userMoved = true; vel.x *= f; vel.z *= f; if (Math.hypot(vel.x, vel.z) * kNow() < 0.02) mode = 'still'; else busy = true; }
+      else if (mode === 'inertia') {
+        if (!RM.matches) {
+          const p = Math.max(glide.p, easeOut(clamp((t - glide.t) / GLIDE_MS, 0, 1))), d = p - glide.p;
+          cur.cx += glide.x * d; cur.cz += glide.z * d; limit(cur); Object.assign(goal, cur);
+          glide.p = p; busy = true;
+        }
+        if (!busy || glide.p >= 1) { mode = 'still'; glide = null; }
+      }
       if (colAnim) { const a = 1 - Math.exp(-dt / 140); let left = false; for (let i = 0; i < HOODS.length; i++) { const c = colNow[i], g = colTo[i]; for (let j = 0; j < 3; j++) { const d = g[j] - c[j]; if (Math.abs(d) > 1) { c[j] += d * a; left = true; } else c[j] = g[j]; } } colAnim = left; busy = busy || left; paintAll = true; }
       if (busy) needs = true; sync();
       const turned = Math.abs(cur.th) > 0.02 || Math.abs(cur.off) > 0.02; if (north.hidden === turned) { north.hidden = !turned; } if (turned) north.firstChild.style.transform = `rotate(${-cur.th * 180 / Math.PI}deg)`;
@@ -2074,6 +2158,22 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
 
     // ---- gestures: one finger pans, two pinch, turn and tilt; the wheel zooms; a right or ctrl drag turns and tilts ----
     const ptrs = new Map(); let drag = null, g2 = null, lastTap = null, downAt = 0, ptrMv = false; // ptrMv: a pointer on the map moved since the last frame
+    // Keep the same pan scale throughout a low-angle gesture, even above the horizon.
+    function panBasis(c, x, y) {
+      return { x, y, rx: c.rx, rz: c.rz, v: lerp(1.75, 2.5, smooth(c.ph, PAN_TILT, PH_MAX)) };
+    }
+    function startDrag(x, y, r, orbit = false, pinched = false) {
+      const c = !orbit && camOf(cur);
+      const pan = c && c.ph >= PAN_TILT ? panBasis(c, x, y) : null;
+      // Capture the remaining finger here so its first move after a pinch counts.
+      const grab = orbit || pan ? null : grabAt(cur,x-r.left,y-r.top);
+      return { x, y, t: now(), moved: orbit || pinched ? 99 : 0, pinched, orbit, pan, grab };
+    }
+    function panDrag(s, p, x, y) {
+      const scale = s.w / W, dx = (x - p.x) * scale, dy = (y - p.y) * p.v * scale;
+      s.cx -= p.rx * dx - p.rz * dy; s.cz -= p.rz * dx + p.rx * dy;
+      p.x = x; p.y = y;
+    }
     const two = () => { const [a, b] = [...ptrs.values()]; return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, s: Math.hypot(b.x - a.x, b.y - a.y) || 1, a: Math.atan2(b.y - a.y, b.x - a.x) }; };
     // Two fingers, read once per frame: the browser reports each finger on its own, and one of a pair moved without the other looks
     // like a turn. A spread or a twist is a pinch (zoom about the middle, pan with it, and turn once the twist is clear); both
@@ -2083,9 +2183,16 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (!g2.mode) { if (ds > 0.07 || Math.abs(da) > 0.11) g2.mode = 'pinch'; else if (Math.abs(dy) > 12 && Math.abs(dy) > 2 * Math.abs(dx) && Math.abs(Math.sin(q.a)) < 0.7) g2.mode = 'tilt'; else if (Math.hypot(dx, dy) > 18) g2.mode = 'pinch'; }
       if (g2.mode === 'tilt') setTilt(cur, -(q.cy - g2.cy) * 0.0065);
       else if (g2.mode === 'pinch') {
-        const before = grabAt(cur, g2.cx - r.left, g2.cy - r.top); cur.w = clamp(cur.w * g2.s / q.s, minW(), maxW());
+        const w = clamp(cur.w * g2.s / q.s, minW(), maxW()), sx = g2.cx - r.left, sy = g2.cy - r.top;
+        const c = camOf(cur);
+        const low = c && (c.ph >= PAN_TILT || camOf({ ...cur, w }).ph >= PAN_TILT);
+        const before = low ? null : grabAt(cur, sx, sy);
+        if (low) zoomState(cur, sx, sy, w);
+        else cur.w = w;
         if (!g2.turn && Math.abs(da) > 0.13) g2.turn = true; else if (g2.turn) { let d = q.a - g2.a; d = Math.atan2(Math.sin(d), Math.cos(d)); cur.th += d; }
-        hold(cur, before, q.cx - r.left, q.cy - r.top); limit(cur);
+        if (low) panDrag(cur, panBasis(c, g2.cx, g2.cy), q.cx, q.cy);
+        else hold(cur, before, q.cx - r.left, q.cy - r.top);
+        limit(cur);
       }
       if (g2.mode) { Object.assign(goal, cur); userMoved = true; mode = 'drag'; needs = true; }
       g2.cx = q.cx; g2.cy = q.cy; g2.s = q.s; g2.a = q.a;
@@ -2096,7 +2203,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     function dropTouches(k) {
       let n = 0; for (const [id, p] of ptrs) if (p.touch && (k == null || n < k)) { ptrs.delete(id); n++; } if (!n) return;
       g2 = null; drag = null; press = -1;
-      if (ptrs.size === 1) { const [q] = [...ptrs.values()], r = stage.getBoundingClientRect(); drag = { x: q.x, y: q.y, t: now(), moved: 0, pinched: false, orbit: false, grab: grabAt(cur, q.x - r.left, q.y - r.top) }; }
+      if (ptrs.size === 1) { const [q] = [...ptrs.values()], r = stage.getBoundingClientRect(); drag = startDrag(q.x, q.y, r); vel = { x: 0, z: 0 }; }
       else if (ptrs.size === 2) { g2 = Object.assign({ mode: null, turn: false }, two()); g2.s0 = g2.s; g2.a0 = g2.a; g2.cx0 = g2.cx; g2.cy0 = g2.cy; }
       else if (!ptrs.size) { stage.classList.remove('dragging'); if (mode === 'drag') mode = 'still'; needs = true; poke(); kick(); o.onGestureEnd && o.onGestureEnd(); }
       if (lrPtr && !ptrs.has(lrPtr.id)) { if (lrPtr.on) lrEnd('cancel'); lrPtr = null; }   // a pin's finger among them: its drag let go, not saved
@@ -2107,8 +2214,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       if (e.pointerType === 'mouse' && e.button !== 0 && !orbit) return;
       try { stage.setPointerCapture(e.pointerId); } catch (err) {}
       const r = stage.getBoundingClientRect(); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }); downAt = now();
-      fly = null; if (mode === 'fly' || mode === 'smooth') Object.assign(goal, cur); mode = 'drag'; vel = { x: 0, z: 0 };
-      if (ptrs.size === 1) drag = { x: e.clientX, y: e.clientY, t: now(), moved: orbit ? 99 : 0, pinched: false, orbit, grab: orbit ? null : grabAt(cur, e.clientX - r.left, e.clientY - r.top) };
+      fly = glide = null; if (mode === 'fly' || mode === 'smooth') Object.assign(goal, cur); mode = 'drag'; vel = { x: 0, z: 0 };
+      if (ptrs.size === 1) drag = startDrag(e.clientX, e.clientY, r, orbit);
       else if (ptrs.size === 2) { g2 = Object.assign({ mode: null, turn: false }, two()); g2.s0 = g2.s; g2.a0 = g2.a; g2.cx0 = g2.cx; g2.cy0 = g2.cy; if (drag) drag.pinched = true; }
       lrDown(e, e.clientX - r.left, e.clientY - r.top, orbit);            // a press on one of the open road's prints (lrMove)
       if (quiz) { const h = ptrs.size === 1 && e.pointerType === 'touch' ? hitTest(e.clientX - r.left, e.clientY - r.top, false) : null; press = h && h.type === 'hood' && quiz.pick(h.i) ? h.i : -1; } // quiz: a finger down shows the place it would pick; the answer is taken on release
@@ -2126,9 +2233,14 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
           if (drag.orbit) { cur.th -= (e.clientX - px) * 0.0055; setTilt(cur, -(e.clientY - py) * 0.0045); Object.assign(goal, cur); userMoved = true; stage.classList.add('dragging'); needs = true; kick(); }
           else if (drag.moved > 5) {
             press = -1; stage.classList.add('dragging');
-            if (!drag.grab) drag.grab = grabAt(cur, e.clientX - r.left, e.clientY - r.top); // after a pinch: what is under the finger that stayed
-            const x0 = cur.cx, z0 = cur.cz; hold(cur, drag.grab, e.clientX - r.left, e.clientY - r.top); limit(cur); Object.assign(goal, cur); userMoved = true;
-            const a = .35; vel.x = vel.x * (1 - a) + ((cur.cx - x0) / dt) * a; vel.z = vel.z * (1 - a) + ((cur.cz - z0) / dt) * a;
+            const x0 = cur.cx, z0 = cur.cz;
+            if (drag.pan) panDrag(cur, drag.pan, e.clientX, e.clientY);
+            else {
+              if (!drag.grab) drag.grab = grabAt(cur, e.clientX - r.left, e.clientY - r.top); // the grab can also be cleared when a pin drag is declined
+              hold(cur, drag.grab, e.clientX - r.left, e.clientY - r.top);
+            }
+            limit(cur); Object.assign(goal, cur); userMoved = true;
+            if (p.touch) { const a = .35; vel.x = vel.x * (1 - a) + ((cur.cx - x0) / dt) * a; vel.z = vel.z * (1 - a) + ((cur.cz - z0) / dt) * a; }
             if (o.onHover) o.onHover(null); needs = true; kick();
           }
           drag.x = e.clientX; drag.y = e.clientY; drag.t = t;
@@ -2143,7 +2255,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       ptrs.delete(e.pointerId); poke();
       if (lrPtr && lrPtr.id === e.pointerId) { if (lrPtr.on) lrEnd(e.type === 'pointerup' ? 'end' : 'cancel', e.clientX, e.clientY); lrPtr = null; }   // a dragged pin set down (saved) or let go (not)
       const r = stage.getBoundingClientRect();
-      if (ptrs.size === 1 && g2) { g2 = null; const [p] = [...ptrs.values()]; drag = { x: p.x, y: p.y, t: now(), moved: 99, pinched: true, orbit: false, grab: null }; mode = 'still'; kick(); return; }
+      if (ptrs.size === 1 && g2) { g2 = null; const [p] = [...ptrs.values()]; drag = startDrag(p.x, p.y, r, false, true); vel = { x: 0, z: 0 }; mode = 'still'; kick(); return; }
       if (ptrs.size === 0) {
         stage.classList.remove('dragging'); g2 = null;
         if (drag && drag.moved <= 5 && !drag.pinched && e.type === 'pointerup') {
@@ -2152,7 +2264,14 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
           if (lastTap && !quiz && t - lastTap.t < 320 && Math.hypot(lastTap.x - sx, lastTap.y - sy) < 28) { lastTap = null; zoomAt(sx, sy, 1 / 1.9); }
           else { lastTap = { t, x: sx, y: sy }; const h = hitTest(sx, sy, e.pointerType === 'touch' && !quiz); if (o.onTap && !(quiz && e.pointerType === 'touch' && (h.type === 'hood' ? h.i : -1) !== press)) o.onTap(h, sx, sy, downAt); }
         } else if (drag && drag.moved > 5 && !drag.orbit) {
-          if (Math.hypot(vel.x, vel.z) * kNow() > 0.08 && now() - drag.t < 80) mode = 'inertia'; else mode = 'still';
+          const speed = Math.hypot(vel.x, vel.z) * kNow(), t = now();
+          mode = 'still';
+          if (speed > 0.08 && t - drag.t < 80) {
+            if (e.type === 'pointerup' && e.pointerType === 'touch' && !RM.matches) {
+              const d = Math.min(GLIDE_MS / 4, GLIDE_PX / speed);
+              glide = { x: vel.x * d, z: vel.z * d, t, p: 0 }; mode = 'inertia';
+            }
+          }
         } else mode = 'still';
         drag = null; press = -1; needs = true; kick();
         o.onGestureEnd && o.onGestureEnd();

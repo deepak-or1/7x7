@@ -9,9 +9,8 @@
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const RD_OFF = /[?&]m3d-roads=off(?:&|$)/.test(location.search);   // ?m3d-roads=off (js/map3d.js): no roads, and the seven bridges where they stood before the roads came (bridges below)
   const HS = window.M3D.hx() / 2.5;   // the heights' factor (js/map3d/land.js HX, ?m3d-tall) against the 2.5 the made-up skylines were drawn for
-  // the bridges' heights: 2.2 times life, as they were beside buildings at 2.5 (they stand alone over the water: kept, the owner's choice), or HS to the power BE
-  // of that. Their decks meet blocks that stand 0.5 above the water at sea level, higher on a hill (js/map3d/land.js), which do not come down: the lower a deck,
-  // the more ends run into the land. ?m3d-tall-bridge=<BE>: another power (0, the default: 2.2 always; 0.5: part way; 1: in proportion with the buildings)
+  // Base vertical exaggeration. The Golden Gate and both Bay Bridge spans
+  // use 80% of it (spanScale). ?m3d-tall-bridge adjusts the base by HS^BE.
   const BE = (m => m && +m[1] >= 0 && +m[1] <= 2 ? +m[1] : 0)(/[?&]m3d-tall-bridge=([0-9.]+)(?:&|$)/.exec(location.search)), BV = 2.2 * Math.pow(HS, BE);
   const sstep = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
@@ -112,7 +111,7 @@
     const A = proj(a), B = proj(b), Lw = Math.hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / Lw, (B[1] - A[1]) / Lw], n = [-u[1], u[0]];
     const f = { A, B, L: Lw / K, u, n, vex, wex };
     f.P = (x, lat, y) => [A[0] + u[0] * x * K + n[0] * lat * wex * K, y, A[1] + u[1] * x * K + n[1] * lat * wex * K];
-    // the deck's height along it. At an end that reaches land: where the land's top at the shore stands above the deck (a block stands 0.5 above
+    // the deck's height along it. At an end that reaches land: where the land's top at the shore stands above the deck (a block stands T.TOP0 above
     // the water even at sea level), the deck rises to it over its last stretch, eased, at about RG (so the road on the land meets it, as one
     // surface); where the land is lower, the deck comes to the ground at its end as before (blendA, blendB). Beyond the point where it runs into
     // the land it goes on just under the ground (so it never comes out again on the far side of a hill: deckRaw, js/map3d/roads.js, is the
@@ -130,6 +129,7 @@
       // (where it is in the land: from each end inwards up to the first point clear of the ground, the ground every 10 m)
       const cut = [0, 1].map(e => { const gs = []; for (let d = 0; d < f.L / 2; d += 10) { const x = e ? f.L - d : d, g = g0(x); if (g <= LOW || g <= raw(x) - 0.02) return { d, gs }; gs.push(g); } return { d: 0, gs: [] }; });
       const under = (e, d) => { const c = cut[e]; if (!(d < c.d)) return Infinity; const i = d / 10, j = Math.min(c.gs.length - 1, Math.floor(i)), t = Math.min(1, i - j); return lerp(c.gs[j], c.gs[Math.min(c.gs.length - 1, j + 1)], t) - 0.03; };
+      f.visibleEnd = f.L - cut[1].d;
       f.deckRaw = raw; f.shores = ends.map(o => o.xs != null ? [o.xs, o.rise / K] : null);
       f.deck = x => Math.min(raw(x), under(0, x), under(1, f.L - x));
     };
@@ -149,63 +149,200 @@
   const cablePts = (p, q, sag, n) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [lerp(p[0], q[0], t), lerp(p[1], q[1], t) - sag * 4 * t * (1 - t), lerp(p[2], q[2], t)]; });
   const cableY = (p, q, sag, t) => lerp(p[1], q[1], t) - sag * 4 * t * (1 - t);
 
+  // Keep the road profile used for traffic and shore joins. Paint the walking edge,
+  // roadway and steelwork into the bridge's existing mesh, with no overlapping surfaces.
+  // Reduce the three landmark spans together. Road joins and deck lights use this same frame.
+  const spanScale = BV * .80;
+  function spanDeck(b,f,x0,x1,hw,depth,step,type) {
+    const gate = type === 'gate', east = type === 'east';
+    const rim = gate ? 'gateSun' : east ? 'bayWhite' : 'bayTrim';
+    const frame = gate ? 'gateFrame' : east ? 'bayShade' : 'bayBeam';
+    const line = gate ? 'gateShade' : 'bayDark';
+    const xs = range(x0,x1,step);
+    f.hw = Math.max(f.hw||0,hw);
+    const blank=[0,0];
+    // Each strip goes along the deck between offsets (lateral, height).
+    function strip(name,a,c,hint,shade=1) {
+      const m=b.id(name);
+      let p=f.D(x0,...a), q=f.D(x0,...c);
+      for(let k=1;k<xs.length;k++){
+        const r=f.D(xs[k],...a), t=f.D(xs[k],...c);
+        let n=norm(cross(sub(q,p),sub(t,p)));
+        const reverse=dot(n,hint)<0;
+        if(reverse)n=mul(n,-1);
+        function tri(i,j,k){ b.tri(m,i,reverse?k:j,reverse?j:k,n,n,n,blank,blank,blank,0,shade,shade,shade); }
+        tri(p,q,t); tri(p,t,r);
+        p=r; q=t;
+      }
+    }
+    const up=[0,1,0], w=hw*(east ? .87 : .79);
+    strip(line,[-hw,-depth],[hw,-depth],[0,-1,0]);
+    const median=east?1.9:.29;
+    strip(east?'bayTrim':'spanStripe',[-median,1.35],[median,1.35],up);
+    for(const sign of [-1,1]){
+      const e=hw*sign, a=w*sign, normal=[sign*f.n[0],0,sign*f.n[1]];
+      strip('spanRoad',[sign*median,1.35],[a,1.35],up);
+      strip(rim,[a,1.35],[e,1.7],up);
+      strip(rim,[e,1.7],[e,0],normal);
+      strip(frame,[e,0],[e,-depth*.8],normal,east ? .93 : .64);
+      strip(line,[e,-depth*.8],[e,-depth],normal);
+      if (!east) {
+        // Flat diagonal webs on the side, recessed in color to stay quiet at distance.
+        const bays=range(x0,x1,gate?26:30), m=b.id(gate?'gateWeb':'bayWeb');
+        // The first and last diagonals end inside the sampled shore profile.
+        const point=(x,y)=>f.D(clamp(x,x0,x1),e+sign*.12,y);
+        for(let i=1;i<bays.length;i++){
+          const x=bays[i-1],z=bays[i], a=i%2?0:-depth*.82, c=i%2?-depth*.82:0;
+          const p=point(x-2.4,a), q=point(x+2.4,a), r=point(z+2.4,c), t=point(z-2.4,c);
+          const tri=(A,B,C)=>b.tri(m,A,B,C,normal,normal,normal,blank,blank,blank,0);
+          if(dot(cross(sub(q,p),sub(r,p)),normal)>0){tri(p,q,r);tri(p,r,t);}
+          else {tri(p,r,q);tri(p,t,r);}
+        }
+      }
+    }
+  }
+
+  function towerLeg(b,f,x,lat,rings,mat){
+    const section=([h,w,t])=>[f.H(x-w,lat-t,h),f.H(x+w,lat-t,h),f.H(x+w,lat+t,h),f.H(x-w,lat+t,h)];
+    b.loft(mat,rings.map(section),{flat:true,ao:[.76,1.05]});
+  }
+  // Art Deco reveals running up the two outside corners of each stepped upright.
+  function gatePier(b,f,x,s) {
+    const lat=s*13.7;
+    const levels=[[12,10.7,4.6],[115,9.1,3.95],[118,8.1,3.6],[181,7.4,3.3],[184,6.9,3.1],[226,6.25,2.9],[231,4.6,2.2]];
+    towerLeg(b,f,x,lat,levels,'gateFrame');
+    for(const edge of [-1,1]){
+      const rings=levels.slice(0,-1).map(([h,w,t])=>{
+        const a=x+edge*w*.73,u=lat+s*t;
+        return [f.H(a-1.4,u-s*.26,h),f.H(a+1.4,u-s*.26,h),f.H(a+1.4,u+s*.48,h),f.H(a-1.4,u+s*.48,h)];
+      });
+      b.loft('gateSun',rings,{flat:true,ao:[.78,1]});
+    }
+    bbox(b,f,'gateSun',x-5,x+5,lat-2.4,lat+2.4,(u,v)=>f.H(u,v,226),(u,v)=>f.H(u,v,232));
+  }
+  function portal(b,f,x,h) {
+    const span=h>180?11.2:10.8;
+    const end=(u,y)=>[f.H(x-5,u,y),f.H(x+5,u,y),f.H(x+5,u,h+3.7),f.H(x-5,u,h+3.7)];
+    b.loft('gateFrame',[end(-span,h-9),end(-7.4,h-3.3),end(7.4,h-3.3),end(span,h-9)],{flat:true,cap:false});
+  }
+
+  // On the headlands, follow the edge of the raised relief with a battered
+  // stone bank. All positions are fixed at build time in the bridge batch.
+  function rockBank(b,f,ground,edge) {
+    let prev;
+    const uv=[0,0];
+    function face(mat,a,c,d) {
+      let n=norm(cross(sub(c,a),sub(d,a)));
+      if(n[1]<0) { n=mul(n,-1); [c,d]=[d,c]; }
+      b.tri(b.id(mat),a,c,d,n,n,n,uv,uv,uv,0);
+    }
+    for(let i=0;i<edge.length;i++){
+      // Longitudinal and lateral metres, then the direction of the sea.
+      const [x,l,dx,dl]=edge[i];
+      const pos=(r,y)=>f.P(x+r*dx,(l+r*dl)/f.wex,y);
+      const p=pos(-14,0), h=ground(p[0],p[2]);
+      const cap=Math.min(.95,h*.87), run=Math.min(68,cap*74+11);
+      const j=Math.sin(i*10.34), row=[pos(-16,cap),pos(5+3*j,cap*(.69+.16*j)),
+        pos(run*(.59+.17*j),cap*(.35-.09*j)),pos(run,.013),pos(run+7+j*6,-.013)];
+      if(prev) for(let k=0;k<4;k++) {
+        const mat=k===3?'surf':k===2?'wetRock':'bluff';
+        face(mat,prev[k],row[k],row[k+1]);
+        face(mat,prev[k],row[k+1],prev[k+1]);
+      }
+      prev=row;
+    }
+  }
   function goldenGate(b, ground) {
-    const f = bridgeFrame([-122.4773, 37.8095], [-122.4790, 37.8335], 2.6, BV, ground), L = f.L;
+    const f = bridgeFrame([-122.4773, 37.8095], [-122.4790, 37.8335], 2.03, spanScale, ground), L = f.L;
     const xS = 0.19 * L, xN = xS + 1280, mid = (xS + xN) / 2, xa0 = xS - 343, xa1 = xN + 343;
     f.setDeck(x => Math.max(62, 75 - 5 * Math.pow((x - mid) / 640, 2)), xS - 120, L - xN - 120);
-    deckSlab(b, f, 'gg', 0, L, 13.7, 9, 70, 'road');
+    // Follow Fort Point around the corner to the beach, with a lower stone apron.
+    rockBank(b,f,ground,[[116,-45,.18,-.64],[158,-20,.81,-.24],[163,5,.91,0],
+      [157,31,.9,.12],[148,54,.94,.33],[142,77,.57,.8],[79,87,.2,.75],
+      [26,103,.35,.8],[-6,127,.71,.62],[-17,155,.8,.36],[-32,180,.9,.3],
+      [-46,201,.8,.21],[-52,230,.7,.24],[-57,255,.58,.1],[-62,284,.6,.16],
+      [-66,310,.56,.08],[-68,335,.54,.1],[-74,370,.48,.1],[-81,405,.32,.1],[-92,443,0,0]]);
+    // West of the Marin approach, then around the point to the north anchorage.
+    const cliff = [[-1060,1990],[-942,1978],[-837,1968],[-755,1963],[-698,1961],[-638,1956],
+      [-592,1950],[-518,1948],[-463,1944],[-405,1934],[-363,1918],[-311,1899],
+      [-257,1878],[-214,1863],[-168,1844],[-130,1829],[-98,1818],[-75,1808]];
+    rockBank(b,f,ground,cliff.map(([l,x])=>[x,l,-1,0]).concat([
+      [1810,-60,-.62,.6],[1828,-48,-.23,.58],[1867,-40,0,.53],[1920,-35,0,.47],
+      [1980,-30,0,.5],[2060,-26,0,.47],[2120,-24,0,.41],[2210,-21,0,.44],
+      [2300,-18,0,.54],[2380,-10,0,.52],[2435,13,-.32,.72],[2492,40,-.7,.69],[2593,80,-1,.4],[2660,119,-1,.21],[2678,160,-.68,.1],[2700,201,0,0]]));
+    spanDeck(b,f,0,f.visibleEnd,13.7,8.2,70,'gate');
     for (const x of [xS, xN]) {
-      // two legs that step in at each portal, four portals, a concrete pier
-      const sec = [[13, 118, 22, 5.2], [118, 170, 18, 4.4], [170, 227, 14.5, 3.6]];
-      for (const s of [-1, 1]) { for (const [h0, h1, w, t] of sec) bbox(b, f, 'gg', x - w / 2, x + w / 2, s * 13.7 - t, s * 13.7 + t, (xx, l) => f.H(xx, l, h0), (xx, l) => f.H(xx, l, h1)); bbox(b, f, 'gg', x - 5, x + 5, s * 13.7 - 2.6, s * 13.7 + 2.6, (xx, l) => f.H(xx, l, 227), (xx, l) => f.H(xx, l, 231)); }
-      for (const zc of [50, 118, 157, 191, 222]) bbox(b, f, 'ggShade', x - 5.5, x + 5.5, -11, 11, (xx, l) => f.H(xx, l, zc - 4.5), (xx, l) => f.H(xx, l, zc + 4.5));
-      bbox(b, f, 'concrete', x - 17, x + 17, -22, 22, (xx, l) => f.H(xx, l, -4), (xx, l) => f.H(xx, l, 13));
+      for (const s of [-1,1]) gatePier(b,f,x,s);
+      for (const h of [47,116,154,189,222]) portal(b,f,x,h);
+      towerLeg(b,f,x,0,[[-4,24,24],[7,24,24],[10,19,21],[14,19,21]],'spanFoot');
       b.light(f.H(x, -13.7, 234), 'red', 1.5); b.light(f.H(x, 13.7, 234), 'red', 1.5);
-      for (const hh of [60, 110, 160, 205]) b.light(f.H(x, 0, hh), 'warm', 2.2);
+      for (const hh of [47,116,154,189,222]) b.light(f.H(x, 0, hh), 'warm', 1.6);
     }
-    const top = 226 * f.vex * K, r = 0.05;
+    // Approach supports and the arch below the Fort Point end.
+    for (const a of [xa0,xa1]) {
+      bbox(b,f,'spanFoot',a-15,a+15,-18,18,(x,l)=>f.H(x,l,-4),(x,l)=>f.D(x,l,-25),{ao:[.58,1]});
+      bbox(b,f,'gateShade',a-8,a+8,-15,15,(x,l)=>f.D(x,l,-28),(x,l)=>f.D(x,l,-22));
+    }
+    for(const s of [-1,1]){
+      const arch=range(10,xa0,16).map(x=>{
+        const t=(x-10)/(xa0-10);
+        return f.D(x,s*10.2,-42+31*4*t*(1-t));
+      });
+      b.tube('gateFrame',arch,.037,4);
+      for(const p of arch.slice(1,-1)){
+        const x=((p[0]-f.A[0])*f.u[0]+(p[2]-f.A[1])*f.u[1])/K;
+        b.beam('gateShade',p,f.D(x,s*10.2,-8),.025,.025,{cap:false,cap0:false});
+      }
+      for(const x of range(xa1+78,f.visibleEnd-37,92)){
+        bbox(b,f,'gateFrame',x-4,x+4,s*9-1.9,s*9+1.9,(u,l)=>f.H(u,l,-2),(u,l)=>f.D(u,l,-7),{cap:false,cap0:false});
+      }
+    }
+    const top = 226 * f.vex * K, r = .029;
     for (const s of [-1, 1]) {
-      const lat = s * 13.7, a0 = f.D(xa0, lat, 3), a1 = f.D(xa1, lat, 3), tS = f.P(xS, lat, top), tN = f.P(xN, lat, top), low = f.deck(mid) + 4 * f.vex * K;
+      const lat = s * 13.7, a0 = f.D(xa0, lat, 3), a1 = f.D(xa1, lat, 3), tS = f.P(xS, lat, top), tN = f.P(xN, lat, top), low = f.deck(mid) + 9 * f.vex * K;
       const sagMain = top - low, runs = [[a0, tS, 0.12, 8, xa0, xS], [tS, tN, sagMain, 26, xS, xN], [tN, a1, 0.12, 8, xN, xa1]];
       for (const [p, q, sag, n, x0, x1] of runs) {
-        b.tube('ggCable', cablePts(p, q, sag, n), r, 5);
-        for (const x of range(x0, x1, 53).slice(1, -1)) { const t = (x - x0) / (x1 - x0), y = cableY(p, q, sag, t), d = f.D(x, lat, 0); if (y - d[1] > 0.12) b.beam('ggCable', d, [d[0], y, d[2]], 0.028); }
+        b.tube('gateWire', cablePts(p, q, sag, n), r, 4);
+        for (const x of range(x0, x1, 53).slice(1, -1)) { const t = (x - x0) / (x1 - x0), y = cableY(p, q, sag, t), d = f.D(x, lat, 0); if (y - d[1] > 0.09) b.beam('gateWire', d, [d[0], y, d[2]], .015,undefined,{cap:false,cap0:false}); }
         for (const x of range(x0, x1, 64)) { const t = (x - x0) / (x1 - x0), d = f.D(x, lat, 0); b.light([d[0], cableY(p, q, sag, t) + 0.03, d[2]], 'warm', 0.8); }
       }
       // the anchorage pylons at the ends of the side spans
-      for (const x of [xa0, xa1]) bbox(b, f, 'gg', x - 7, x + 7, lat - 3, lat + 3, (xx, l) => f.D(xx, l, -30), (xx, l) => f.D(xx, l, 22));
-      for (const x of range(0, L, 90)) b.light(f.D(x, lat, 3), 'warm', 0.55);
+      for (const x of [xa0, xa1]) bbox(b, f, 'gateFrame', x - 7, x + 7, lat - 3, lat + 3, (xx, l) => f.D(xx, l, -30), (xx, l) => f.D(xx, l, 22));
+      for (const x of range(0, f.visibleEnd, 90)) b.light(f.D(x, lat, 3), 'warm', 0.55);
     }
     return f;
   }
 
   function bayWest(b, ground, off) {
-    const f = bridgeFrame(off ? [-122.3886, 37.7870] : [-122.38932, 37.78746], [-122.3668, 37.8085], 2.6, BV, ground), L = f.L;   // (its west end on the real I-80, js/map3d/roaddata.js: it stood 80 m south-east of it, and the road met no deck; ?m3d-roads=off: where it stood, RD_OFF)
+    const f = bridgeFrame(off ? [-122.3886, 37.7870] : [-122.38932, 37.78746], [-122.3668, 37.8085], 2.03, spanScale, ground), L = f.L;   // (its west end on the real I-80, js/map3d/roaddata.js: it stood 80 m south-east of it, and the road met no deck; ?m3d-roads=off: where it stood, RD_OFF)
     const a0 = Math.max(60, (L - 2824) * 0.55), W2 = a0 + 354, W3 = W2 + 704, W4 = W3 + 354, W5 = W4 + 354, W6 = W5 + 704, a1 = W6 + 354;
     const zr = x => x <= W2 ? lerp(50, 70, sstep(x / W2)) : 70;
     f.setDeck(zr, a0 + 120, 0);
-    deckSlab(b, f, 'steel', 0, L, 10.2, 10, 80, 'road');
+    spanDeck(b,f,0,L,10.2,10,80,'west');
     for (const [x, H] of [[W2, 144], [W3, 158], [W5, 158], [W6, 144]]) {
-      for (const s of [-1, 1]) bbox(b, f, 'steel', x - 6.5, x + 6.5, s * 11.5 - 2.6, s * 11.5 + 2.6, (xx, l) => f.H(xx, l, 4), (xx, l) => f.H(xx, l, H + 3));
+      for(const s of [-1,1]) towerLeg(b,f,x,s*11.5,[[4,8.3,3.2],[72,6.7,2.5],[H+3,5.5,2.12]],'bayBeam');
+      towerLeg(b,f,x,0,[[-4,15,18],[6,15,18],[10,12,16]],'spanFoot');
       // struts and the X bracing between the legs, above the roadway
       const zd = zr(x), lv = [zd + 22, zd + 22 + (H - zd - 22) / 2, H - 3];
-      for (const zc of [zd - 16, lv[0], lv[1], lv[2]]) bbox(b, f, 'steelShade', x - 3, x + 3, -10, 10, (xx, l) => f.H(xx, l, zc - 2.5), (xx, l) => f.H(xx, l, zc + 2.5));
-      for (let i = 0; i < 2; i++) for (const s of [-1, 1]) b.beam('steelShade', f.H(x, s * 10, lv[i] + 2), f.H(x, -s * 10, lv[i + 1] - 2), 0.035, 0.05);
-      bbox(b, f, 'concrete', x - 12, x + 12, -17, 17, (xx, l) => f.H(xx, l, -4), (xx, l) => f.H(xx, l, 8));
+      for (const zc of [zd - 16, lv[0], lv[1], lv[2]]) bbox(b, f, 'bayShade', x - 3, x + 3, -10, 10, (xx, l) => f.H(xx, l, zc - 2.5), (xx, l) => f.H(xx, l, zc + 2.5));
+      for (let i = 0; i < 2; i++) for (const s of [-1, 1]) b.beam('bayShade', f.H(x, s * 10, lv[i] + 2), f.H(x, -s * 10, lv[i + 1] - 2), .023,.032,{cap:false,cap0:false});
+      for(const s of [-1,1]) b.beam('bayShade',f.H(x,s*11,11),f.H(x,-s*11,zd-16),.03,.03,{cap:false,cap0:false});
       b.light(f.H(x, 0, H + 6), 'red', 1.3);
     }
     // the centre anchorage, a concrete monolith, and the San Francisco anchorage
     const za = zr(W4);
-    b.loft('concrete', [[f.H(W4 - 33, -17, -4), f.H(W4 + 33, -17, -4), f.H(W4 + 33, 17, -4), f.H(W4 - 33, 17, -4)], [f.H(W4 - 30, -15, za - 9), f.H(W4 + 30, -15, za - 9), f.H(W4 + 30, 15, za - 9), f.H(W4 - 30, 15, za - 9)]], { flat: true });
-    for (const s of [-1, 1]) b.loft('concrete', [[f.H(W4 - 26, s * 11.5 - 3, za - 9), f.H(W4 + 26, s * 11.5 - 3, za - 9), f.H(W4 + 26, s * 11.5 + 3, za - 9), f.H(W4 - 26, s * 11.5 + 3, za - 9)], [f.H(W4 - 8, s * 11.5 - 2.4, za + 17), f.H(W4 + 8, s * 11.5 - 2.4, za + 17), f.H(W4 + 8, s * 11.5 + 2.4, za + 17), f.H(W4 - 8, s * 11.5 + 2.4, za + 17)]], { flat: true });
-    bbox(b, f, 'concrete', a0 - 30, a0 + 14, -15, 15, (xx, l) => f.H(xx, l, -4), (xx, l) => f.D(xx, l, -9));
-    const r = 0.042, tp = (x, lat, h) => f.H(x, lat, h);
+    towerLeg(b,f,W4,0,[[-4,39,19],[5,39,19],[8,34,17]],'bayShade');
+    towerLeg(b,f,W4,0,[[za-16,31,16],[za-12,31,16],[za-9,29,15]],'bayTrim');
+    b.loft('spanFoot', [[f.H(W4 - 33, -17, -4), f.H(W4 + 33, -17, -4), f.H(W4 + 33, 17, -4), f.H(W4 - 33, 17, -4)], [f.H(W4 - 30, -15, za - 9), f.H(W4 + 30, -15, za - 9), f.H(W4 + 30, 15, za - 9), f.H(W4 - 30, 15, za - 9)]], { flat: true });
+    for (const s of [-1, 1]) b.loft('spanFoot', [[f.H(W4 - 26, s * 11.5 - 3, za - 9), f.H(W4 + 26, s * 11.5 - 3, za - 9), f.H(W4 + 26, s * 11.5 + 3, za - 9), f.H(W4 - 26, s * 11.5 + 3, za - 9)], [f.H(W4 - 8, s * 11.5 - 2.4, za + 17), f.H(W4 + 8, s * 11.5 - 2.4, za + 17), f.H(W4 + 8, s * 11.5 + 2.4, za + 17), f.H(W4 - 8, s * 11.5 + 2.4, za + 17)]], { flat: true });
+    bbox(b, f, 'spanFoot', a0 - 30, a0 + 14, -15, 15, (xx, l) => f.H(xx, l, -4), (xx, l) => f.D(xx, l, -9));
+    const r = .025, tp = (x, lat, h) => f.H(x, lat, h);
     for (const s of [-1, 1]) {
       const lat = s * 11.5, run = [[f.D(a0, lat, 3), tp(W2, lat, 143), 0.05, a0, W2, 8], [tp(W2, lat, 143), tp(W3, lat, 157), 0, W2, W3, 20], [tp(W3, lat, 157), tp(W4, lat, za + 16), 0.05, W3, W4, 8], [tp(W4, lat, za + 16), tp(W5, lat, 157), 0.05, W4, W5, 8], [tp(W5, lat, 157), tp(W6, lat, 143), 0, W5, W6, 20], [tp(W6, lat, 143), f.D(a1, lat, 3), 0.05, W6, a1, 8]];
       for (const [p, q, sg, x0, x1, n] of run) {
         let sag = sg; if (!sag) sag = (p[1] + q[1]) / 2 - (f.deck((x0 + x1) / 2) + 3.5 * f.vex * K);
-        b.tube('steelCable', cablePts(p, q, sag, n), r, 5);
-        for (const x of range(x0, x1, 50).slice(1, -1)) { const t = (x - x0) / (x1 - x0), y = cableY(p, q, sag, t), d = f.D(x, lat, 0); if (y - d[1] > 0.1) { b.beam('steelCable', d, [d[0], y, d[2]], 0.024); if (s > 0) for (let k = 1; k <= 3; k++) { const yy = lerp(d[1], y, k / 3.4); if (yy - d[1] > 0.08) b.light([d[0], yy, d[2]], 'white', 0.75); } } } // the Bay Lights: white lights up the hangers of the north cable
+        b.tube('bayWire', cablePts(p, q, sag, n), r, 4);
+        for (const x of range(x0, x1, 50).slice(1, -1)) { const t = (x - x0) / (x1 - x0), y = cableY(p, q, sag, t), d = f.D(x, lat, 0); if (y - d[1] > 0.1) { b.beam('bayWire', d, [d[0], y, d[2]], .014,undefined,{cap:false,cap0:false}); if (s > 0) for (let k = 1; k <= 3; k++) { const yy = lerp(d[1], y, k / 3.4); if (yy - d[1] > 0.08) b.light([d[0], yy, d[2]], 'white', 0.75); } } } // the Bay Lights: white lights up the hangers of the north cable
         for (const x of range(x0, x1, 60)) { const t = (x - x0) / (x1 - x0), d = f.D(x, lat, 0); b.light([d[0], cableY(p, q, sag, t) + 0.03, d[2]], 'white', 0.8); }
       }
       for (const x of range(0, L, 100)) b.light(f.D(x, lat, 3), 'warm', 0.5);
@@ -214,22 +351,31 @@
   }
 
   function bayEast(b, ground, off) {
-    const f = off ? bridgeFrame([-122.3590, 37.8135], [-122.3200, 37.8230], 1.7, BV, ground) : bridgeFrame([-122.3641, 37.8110], [-122.3277, 37.8220], 1.7, BV, ground), L = f.L;   // (?m3d-roads=off: where it stood before the roads, RD_OFF)
+    const f = off ? bridgeFrame([-122.3590, 37.8135], [-122.3200, 37.8230], 1.36, spanScale, ground) : bridgeFrame([-122.3641, 37.8110], [-122.3277, 37.8220], 1.36, spanScale, ground), L = f.L;   // (?m3d-roads=off: where it stood before the roads, RD_OFF)
     const W2 = 300, Tx = 480, E2 = 865, sk1 = Math.min(L - 300, E2 + 160 * 13);
     const zr = x => x <= E2 ? 52 : x <= sk1 ? lerp(52, 12, sstep((x - E2) / (sk1 - E2))) : lerp(12, 6, (x - sk1) / (L - sk1));
     f.setDeck(zr, 0, 420);
-    deckSlab(b, f, 'white', 0, E2, 36, 6, 80, 'roadLight'); deckSlab(b, f, 'concreteLight', E2, L, 36, 5, 110, 'roadLight');
-    for (const x of range(E2, sk1, 160).slice(1)) if (zr(x) > 14) bbox(b, f, 'concreteLight', x - 5, x + 5, -22, 22, (xx, l) => f.H(xx, l, -4), (xx, l) => f.D(xx, l, -5));
-    for (const x of [W2, E2]) bbox(b, f, 'concreteLight', x - 7, x + 7, -30, 30, (xx, l) => f.H(xx, l, -4), (xx, l) => f.D(xx, l, -6));
+    spanDeck(b,f,0,E2,36,6,80,'east'); spanDeck(b,f,E2,L,36,5,110,'east');
+    for (const x of range(E2, sk1, 160).slice(1)) if (zr(x) > 14) bbox(b, f, 'spanFoot', x - 5, x + 5, -22, 22, (xx, l) => f.H(xx, l, -4), (xx, l) => f.D(xx, l, -5));
+    for (const x of [W2, E2]) bbox(b, f, 'spanFoot', x - 7, x + 7, -30, 30, (xx, l) => f.H(xx, l, -4), (xx, l) => f.D(xx, l, -6));
     // the single white tower and its cable, looped down to both edges of the deck
-    const H = 160; b.loft('white', [[f.H(Tx - 6.5, -5, 0), f.H(Tx + 6.5, -5, 0), f.H(Tx + 6.5, 5, 0), f.H(Tx - 6.5, 5, 0)], [f.H(Tx - 3.6, -3, H), f.H(Tx + 3.6, -3, H), f.H(Tx + 3.6, 3, H), f.H(Tx - 3.6, 3, H)]], { flat: true });
-    bbox(b, f, 'concreteLight', Tx - 16, Tx + 16, -12, 12, (xx, l) => f.H(xx, l, -4), (xx, l) => f.H(xx, l, 6));
+    const H=160;
+    for(const dx of [-1,1]) for(const dz of [-1,1]){
+      const leg=(h,a,r,t)=>[[-r,-t],[r,-t],[r,t],[-r,t]].map(([i,j])=>f.H(Tx+dx*a+i,dz*a*.63+j,h));
+      b.loft('bayWhite',[leg(4,6.1,2.9,1.86),leg(53,5.3,2.65,1.67),leg(156,2.4,2.25,1.42)],{flat:true,ao:[.68,1.]});
+    }
+    for(const y of [29,75,98,119,138]){
+      const half=6.8-.027*y;
+      bbox(b,f,'bayWhite',Tx-half,Tx+half,-half*.65,half*.65,(x,l)=>f.H(x,l,y-1.1),(x,l)=>f.H(x,l,y+1.1));
+    }
+    towerLeg(b,f,Tx,0,[[155,5,3.5],[160,4.6,3.2]],'bayWhite');
+    bbox(b, f, 'spanFoot', Tx - 16, Tx + 16, -12, 12, (xx, l) => f.H(xx, l, -4), (xx, l) => f.H(xx, l, 6));
     b.light(f.H(Tx, 0, H + 5), 'red', 1.3);
     for (const s of [-1, 1]) {
       const top = f.H(Tx, s * 1.5, H - 3);
       for (const [xe, sag] of [[E2 - 12, 0.3], [W2 + 8, 0.08]]) {
-        const e = f.D(xe, s * 37, 2), pts = cablePts(top, e, sag, 14); b.tube('whiteCable', pts, 0.04, 5);
-        for (let i = 2; i < pts.length - 1; i += 1) { const t = i / (pts.length - 1), x = lerp(Tx, xe, t), d = f.D(x, s * 37, 0); if (pts[i][1] - d[1] > 0.1) b.beam('whiteCable', d, pts[i], 0.02); b.light(pts[i], 'white', 0.8); }
+        const e = f.D(xe, s * 35.5, 1.7), pts = cablePts(top, e, sag, 14); b.tube('bayWhite', pts, .028, 4);
+        for (let i = 2; i < pts.length - 1; i += 1) { const t = i / (pts.length - 1), x = lerp(Tx, xe, t), d = f.D(x, s * 35.5, 1.2); if (pts[i][1] - d[1] > 0.1) b.beam('bayWhite', d, pts[i], .014,.014,{cap:false,cap0:false}); b.light(pts[i], 'white', 0.8); }
       }
       for (const x of range(0, L, 110)) b.light(f.D(x, s * 36, 3), 'white', 0.5);
     }

@@ -18,9 +18,9 @@
 
   // ---- the numbers (world units) ----
   const VERSION = 2;       // of the outline recipe below: part of the signature
-  const LAND_TOP = 0.16;   // the quiet land around and under the blocks (the floor seen in the gaps)
+  const LAND_TOP = 0.09;   // the quiet land around and under the blocks (the floor seen in the gaps)
   const FLOOR = -0.06;     // wall feet: just under the water and the land, so a lifted block shows no seam
-  const TOP0 = 0.5;        // the top of a block at sea level
+  const TOP0 = 0.235;        // the top of a block at sea level
   const KH = 0.085, KP = 0.6; // block height above TOP0 = KH * metres^KP: 10 m 0.34, 100 m 1.34, Twin Peaks (281 m) 2.5, Mount Tam 4.9
   const GAP = 0.1;         // the hairline between two blocks (each block gives half)
   const BEV = 0.085;       // the radius of the rounded top edge

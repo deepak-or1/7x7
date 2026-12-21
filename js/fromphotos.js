@@ -11,11 +11,18 @@
 // Videos (js/video.js) come along like photos: where and when from the file's own boxes (Video.meta: a few small reads, never the
 // media), a still frame for the thumbnail made one at a time and only for rows near the view, and onto the spot through the same
 // add(), which uploads the file when video storage is on for this log and otherwise adds the still as a picture.
+// Roads (js/roads.js, on the shared log only): each outing card also offers the roads it may have been taken on, nearest first: the
+// roads in the log whose line passes within 150 m of its middle (Roads.snap, nothing asked), and the named roads within 150 m
+// (Roads.nearby, map tiles: asked once a card, when it comes near the view, two at a time). Its photos go onto the road through the
+// same add(), so app.js pins each one where it was taken (photoAdded -> pinNew); a road not in the log is added first (app.js addRoad,
+// explored on the outing's day). Only the position goes out, to the map tiles' server, as for the street map.
 // app.js calls row() (the form), view(v) (render), away() (setHead), bar(id) and stars(id) (a spot's page) and placed(xy) (a map tap).
 // init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone,
-// commitSpot, removeSpot, stopPlacing, locate, onMap, ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn, photoOpts })
+// commitSpot, removeSpot, stopPlacing, locate, onMap, ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn, photoOpts,
+// roadsOn, roads, addRoad, savedRoad, areaOf, roadNameKey, ROAD_NEAR, roadIcon })
 window.FromPhotos = (() => {
   const VIEW = 'photos', HEAD = 131072, NEAR = 80, CHAIN = 150, ALTS = 250, ALTN = 5, GAP = 1100, TH = 192, POOL = 4, THMAX = 160;
+  const RD_NEAR = 150, RD_N = 3, RD_POOL = 2, ROAD_CAP = 24; // roads: within 150 m of the outing's middle, three at most, two lookups at a time; ROAD_CAP: a road's photos (js/photos.js capOf, which it does not export)
   const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3M5.5 11h13v9.5h-13z"/></svg>';
   const NOPIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11zM4 4l16 16"/></svg>';
   const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
@@ -195,7 +202,40 @@ window.FromPhotos = (() => {
     els.forEach(el => io.observe(el));
   }
   // a card near the view that waits for its name: its lookup is queued now (an outing never scrolled to is never looked up)
-  function ask(el) { const li = el.closest('li.fp-og[data-c]'), c = li && B && card(li.dataset.c); if (!c || c.state !== 'looking' || c.asked) return; c.asked = true; B.q.push(c); pump(B); }
+  function ask(el) { const li = el.closest('li.fp-og[data-c]'), c = li && B && card(li.dataset.c); if (!c) return; askRoads(c); if (c.state !== 'looking' || c.asked) return; c.asked = true; B.q.push(c); pump(B); }
+  // the roads near an outing: asked once, when its card comes near the view; a different service from the names' (map tiles, as the
+  // street map reads them), so no wait between them, but two at most in flight. A failure shows nothing (the log's roads still do)
+  const roadsWanted = () => !!(A.roadsOn && A.roadsOn() && A.state.canWrite && window.Roads);
+  function askRoads(c) { if (!roadsWanted() || c.rds !== undefined || c.state === 'done' || c.state === 'skip' || c.state === 'log' || typeof Roads.nearby !== 'function') return; c.rds = null; (B.rq = B.rq || []).push(c); pumpRoads(B); }
+  function pumpRoads(mine) {
+    while (B === mine && (mine.rin || 0) < RD_POOL && mine.rq.length) {
+      const c = mine.rq.shift(); if (c.state === 'done' || c.state === 'skip') { c.rds = undefined; continue; } // (asked again if it comes back)
+      mine.rin = (mine.rin || 0) + 1;
+      Roads.nearby(c.lon, c.lat, { radius: RD_NEAR, limit: RD_N }).then(rows => { c.rds = Array.isArray(rows) ? rows : []; }, () => { c.rds = []; })
+        .then(() => { mine.rin--; if (B !== mine) return; redraw(c); pumpRoads(mine); });
+    }
+  }
+  // the roads offered on a card, nearest first, three at most: the log's own whose line passes within 150 m of the outing's middle,
+  // then the lookup's (one a name: a road in the log by that name is that road)
+  function roadsOf(c) {
+    if (!roadsWanted()) return [];
+    const rs = A.roads(), out = [], keys = new Set(), pad = RD_NEAR / 111000, cos = Math.cos(c.lat * Math.PI / 180) || 1;
+    for (const id in rs) {
+      const r = rs[id]; if (!r || !Array.isArray(r.box) || c.lon < r.box[0] - pad / cos || c.lon > r.box[2] + pad / cos || c.lat < r.box[1] - pad || c.lat > r.box[3] + pad) continue; // (the box first: no measuring a road that cannot be near)
+      const s = Roads.snap(r, c.lon, c.lat); if (s.d <= RD_NEAR) { out.push({ id, name: r.name, d: s.d }); keys.add(A.roadNameKey(r.name)); }
+    }
+    for (const r of Array.isArray(c.rds) ? c.rds : []) {
+      if (!r || typeof r.name !== 'string' || !A.okLL(r.lat, r.lon)) continue; const k = A.roadNameKey(r.name); if (keys.has(k)) continue; keys.add(k);
+      const have = A.savedRoad(r); out.push(have && own(rs, have) ? { id: have, name: rs[have].name, d: r.d } : { r, name: r.name, d: r.d });
+    }
+    return (c.rdRows = out.sort((a, b) => a.d - b.d).slice(0, RD_N));
+  }
+  const finding = () => !!B && B.cards.some(x => x.finding);
+  function roadsHtml(c) {
+    const rows = roadsOf(c); if (!rows.length) return '';
+    const off = finding() || c.state === 'adding' ? ' disabled' : ''; // one road is looked up at a time (app.js addRoad stops the one before)
+    return `<div class="pin-roads fp-rds"><h3>Taken on a road?</h3><ul class="rows">${rows.map((x, k) => `<li><button type="button" class="row rdrow" data-fp="road" data-c="${c.id}" data-r="${k}"${off}><span class="ic rd">${A.roadIcon || ''}</span><span class="nm">${A.esc(x.name)}<small>${A.esc(far(x.d) + ' away' + (x.id ? ' · in your log' : ''))}</small></span><span class="rt pin-action">${x.id ? 'Add to road' : 'Add road'}</span></button></li>`).join('')}</ul>${c.finding ? `<p class="fp-gm fp-look" role="status">Finding ${A.esc(c.finding)}…</p>` : ''}</div>`;
+  }
   // up to k squares, the last one "+N" when there are more; src is filled by observe()
   // (a video's square carries the play mark and its length, filled in once known)
   const thumbs = (ps, k, cls) => { const n = Math.min(ps.length, k), more = ps.length - n; let h = ''; for (let j = 0; j < n; j++) { const p = ps[j]; h += `<span class="fp-th"><img data-fpth="${p.i}" alt="">${p.v ? `<span class="vd-b">${TRI}<span data-fplen="${p.i}">${p.dur ? clock(p.dur) : ''}</span></span>` : ''}${j === n - 1 && more > 0 ? `<b>+${more}</b>` : ''}</span>`; } return `<span class="fp-ths${cls ? ' ' + cls : ''}" data-fpths aria-hidden="true">${h}</span>`; };
@@ -300,9 +340,9 @@ window.FromPhotos = (() => {
     const where = c.hood || 'this part of the map', title = !c.name ? `Somewhere in <b>${A.esc(where)}</b>` : c.src === 'typed' || c.src === 'pin' ? `<b>${A.esc(c.name)}</b>` : `Looks like <b>${A.esc(c.name)}</b>`; // a name typed here is not a guess
     const meta = [c.name ? c.hood : '', c.day ? dayName(c.day) : 'No date', kinds(c.ph, ' · ')].filter(Boolean).map(A.esc).join(' · ') + (c.spot ? ' · in your log' : '');
     const alt = c.open ? altHtml(c) : '';
-    const main = c.name ? `<button type="button" class="btn primary fp-add" data-fp="add" data-c="${c.id}"${w}${busy ? ' disabled aria-busy="true"' : ''}>${busy ? 'Adding…' : 'Add'}</button>` : `<button type="button" class="btn primary fp-add" data-fp="nameit" data-c="${c.id}"${w}>Name it</button>`;
+    const main = c.name ? `<button type="button" class="btn primary fp-add" data-fp="add" data-c="${c.id}"${w}${busy ? ' disabled aria-busy="true"' : ''}${c.finding ? ' disabled' : ''}>${busy ? 'Adding…' : 'Add'}</button>` : `<button type="button" class="btn primary fp-add" data-fp="nameit" data-c="${c.id}"${w}>Name it</button>`;
     const other = c.name ? `<button type="button" class="fp-tl${c.open ? ' on' : ''}" data-fp="alt-open" data-c="${c.id}" aria-expanded="${c.open}">Not this place</button>` : '';
-    return `<li class="fp-og" data-c="${c.id}">${thumbs(c.ph, 4)}<p class="fp-gl">${title}</p><p class="fp-gm">${meta}${looking ? '<span class="fp-look"> · Looking up the name…</span>' : ''}</p>${vNotes(c)}${alt}<div class="fp-ga">${main}${other}<button type="button" class="fp-tl fp-skip" data-fp="skip" data-c="${c.id}">Skip</button></div></li>`;
+    return `<li class="fp-og" data-c="${c.id}">${thumbs(c.ph, 4)}<p class="fp-gl">${title}</p><p class="fp-gm">${meta}${looking ? '<span class="fp-look"> · Looking up the name…</span>' : ''}</p>${vNotes(c)}${alt}${roadsHtml(c)}<div class="fp-ga">${main}${other}<button type="button" class="fp-tl fp-skip" data-fp="skip" data-c="${c.id}"${c.finding ? ' disabled' : ''}>Skip</button></div></li>`; // (while its road is looked up the card waits: the road is saved when the lookup lands)
   }
   function altHtml(c) {
     const alts = altsOf(c), on = a => !!c.name && A.nameKey(a.name) === A.nameKey(c.name);
@@ -324,15 +364,24 @@ window.FromPhotos = (() => {
   const bigTail = c => (c.big ? ` · ${plural(c.big, 'video')} over 50 MB left off` : '') + (c.unread ? ` · ${plural(c.unread, 'video')} this browser cannot read left off` : '') + (c.vdown ? ` · ${plural(c.vdown, 'video')} left off: video storage did not answer` : '') + (c.vfail ? ` · ${plural(c.vfail, 'video')} could not be uploaded` : '');
   function gotLine(c, lim) {
     const n = c.ph.length - (c.big || 0), vs = c.ph.some(p => p.v);
-    return (c.capped ? `${c.np} of ${vs ? plural(n, 'photo and video', 'photos and videos') : plural(n, 'photo')}${lim ? ` (${window.Photos ? Photos.MAX : 8} is the limit for a spot)` : ''}` : words(c.np - (c.nv || 0), c.nv || 0, ', '));
+    return (c.capped ? `${c.np} of ${vs ? plural(n, 'photo and video', 'photos and videos') : plural(n, 'photo')}${lim ? ` (${limit(c)})` : ''}` : words(c.np - (c.nv || 0), c.nv || 0, ', '));
   }
+  const limit = c => c.rid ? `${ROAD_CAP} is the limit for a road` : `${window.Photos ? Photos.MAX : 8} is the limit for a spot`;
   const upLine = c => c.prog != null ? `Adding the video · ${Math.round(c.prog * 100)}%` : c.ph.some(p => p.v) ? 'Adding photos and videos…' : 'Adding photos…';
   function doneLine(c) {
     const d = A.niceDate(c.day || A.today());
     const ph = c.up ? upLine(c) : c.np != null ? ((c.np || c.capped ? gotLine(c, true) : 'No photos attached') + bigTail(c)) : `${c.ph.some(p => p.v) ? 'Photos and videos' : 'Photos'} not attached: ${noPhotos()}`;
     return c.into ? `Visit on ${d} added · ${ph}` : `${ph} · ${d}`;
   }
+  // a road's done line: what went on and how many of them were pinned where they were taken
+  function roadLine(c) {
+    const d = A.niceDate(c.day || A.today()); if (c.up) return upLine(c);
+    if (c.np == null) return `${c.ph.some(p => p.v) ? 'Photos and videos' : 'Photos'} not attached: ${noPhotos()} · ${d}`;
+    const all = c.np || c.capped ? gotLine(c, true) : 'No photos attached', k = c.pinned || 0;
+    return (k && k === c.np && !c.capped ? `${words(c.np - (c.nv || 0), c.nv || 0, ', ')} pinned along it` : k ? `${all} · ${k} pinned along it` : all) + bigTail(c) + ' · ' + d;
+  }
   function doneHtml(c) {
+    if (c.rid) { const r = own(A.roads(), c.rid), nm = r ? r.name : c.rname || ''; return `<li class="fp-og fp-done" data-c="${c.id}"><button type="button" class="fp-dl" data-fp="see-road" data-c="${c.id}"${r ? '' : ' disabled'}><span class="fp-ck">${TICK}</span><span class="fp-dt"><b>${A.esc(nm)}</b> ${c.into ? 'was in your log' : 'added'}<small data-fpl="${c.id}">${A.esc(roadLine(c))}</small></span><span class="fp-chev">${CHEV}</span></button>${r ? `<button type="button" class="fp-tl fp-undo" data-fp="see-road" data-c="${c.id}">See road</button>` : ''}</li>`; }
     const s = own(A.state.spots, c.sid), nm = s ? s.name : c.name, line = doneLine(c);
     return `<li class="fp-og fp-done" data-c="${c.id}"><button type="button" class="fp-dl" data-fp="see" data-c="${c.id}"${s ? '' : ' disabled'}><span class="fp-ck">${TICK}</span><span class="fp-dt"><b>${A.esc(nm)}</b> ${c.into ? 'was in your log' : 'added'}<small data-fpl="${c.id}">${A.esc(line)}</small></span><span class="fp-chev">${CHEV}</span></button>${c.into || !s || c.up ? '' : `<button type="button" class="fp-tl fp-undo" data-fp="undo" data-c="${c.id}">Undo</button>`}</li>`;
   }
@@ -401,13 +450,13 @@ window.FromPhotos = (() => {
   // visit itself. Held by a count: with two uploads at once it comes back only when the last one ends (or throws).
   // add() names each file it is done with (onFile), so the one it stopped on is known even after a video it skipped; onProgress: a
   // video going up (0..1, null when it ends)
-  async function attach(owner, files, onProgress, skipped) { // skipped(file, why): one left off or failed (add()'s why: said on the card)
+  async function attach(owner, files, onProgress, skipped, went) { // skipped(file, why): one left off or failed (add()'s why: said on the card); went(file): one that went on
     const ids = []; let rest = files.slice(), miss = 0;
     if (!hold++) { const o = A.photoOpts(); held = (o && o.onTaken) || null; if (held) Photos.init({ onTaken: null }); }
     try {
       while (rest.length) {
         const done = new Set(); let failed = false, gone = false;
-        const got = await Photos.add(owner, rest, undefined, { onProgress, onFile: (f, id, why) => { done.add(f); if (id) return; if (why === 'gone') gone = true; else { if (why === 'failed') failed = true; if (skipped) skipped(f, why); } } }).catch(() => []); ids.push(...got);
+        const got = await Photos.add(owner, rest, undefined, { onProgress, onFile: (f, id, why) => { done.add(f); if (id) { if (went) went(f); return; } if (why === 'gone') gone = true; else { if (why === 'failed') failed = true; if (skipped) skipped(f, why); } } }).catch(() => []); ids.push(...got);
         const left = rest.filter(f => !done.has(f)); if (gone || got.length >= rest.length || !left.length) break; // gone: the spot was deleted meanwhile
         if (!got.length && ++miss >= 2) break; if (got.length) miss = 0; // two failures in a row on a first file: not the file, the network
         rest = failed ? left : left.slice(1); // past the file it stopped on (named already when it failed)
@@ -415,18 +464,19 @@ window.FromPhotos = (() => {
     } finally { if (!--hold && held) { Photos.init({ onTaken: held }); held = null; } }
     return ids;
   }
-  async function room(owner) { const have = await Photos.list(owner).then(l => l.length, () => 0); return Math.max(0, Photos.MAX - have); }
+  async function room(owner, cap) { const have = await Photos.list(owner).then(l => l.length, () => 0); return Math.max(0, (cap || Photos.MAX) - have); }
   // an outing's photos onto a spot, after any upload to that spot still running (one at a time, so two never pass its cap together).
   // fresh: a spot this Add made, all its room free. Its spot gone by the end (deleted meanwhile): what went up comes off again (a video's
   // file too: Photos.remove deletes it). Videos over 50 MB are left off first (c.big), so the room goes to the rest, in capture order.
   // c: the card, which shows a video's upload progress. { got, nv: of them videos, n: the room there was, capped, gone }
-  function upload(sid, c, fresh) {
-    const owner = A.ownerKey.spot(sid), ps = c.ph.filter(p => !tooBig(p)), run = async () => {
+  // rid: a road's id instead (its owner key, its cap of 24); went: the photos that went on (a road's are pinned by where they were taken)
+  function upload(sid, c, fresh, rid) {
+    const owner = rid ? A.ownerKey.road(rid) : A.ownerKey.spot(sid), there = () => rid ? !!own(A.roads(), rid) : Object.hasOwn(A.state.spots, sid), ps = c.ph.filter(p => !tooBig(p)), went = [], run = async () => {
       c.big = c.ph.length - ps.length; c.unread = c.vdown = c.vfail = 0;
-      const n = fresh ? Photos.MAX : await room(owner), ids = n ? await attach(owner, ps.slice(0, n).map(q => q.f), progress(c), (f, why) => { if (why === 'down') c.vdown++; else if (why === 'failed') { if (isV(f)) c.vfail++; } else if (why) c.unread++; }) : []; // a failed video: said on the card, the rest of the outing still goes on
+      const n = fresh ? Photos.MAX : await room(owner, rid ? ROAD_CAP : 0), ids = n ? await attach(owner, ps.slice(0, n).map(q => q.f), progress(c), (f, why) => { if (why === 'down') c.vdown++; else if (why === 'failed') { if (isV(f)) c.vfail++; } else if (why) c.unread++; }, f => { const p = ps.find(q => q.f === f); if (p) went.push(p); }) : []; // a failed video: said on the card, the rest of the outing still goes on
       const nv = ids.length && c.ph.some(p => p.v) ? (await Photos.list(owner).catch(() => [])).filter(p => p.v && ids.includes(p.id)).length : 0; // went on as videos (not as their pictures)
-      if (!Object.hasOwn(A.state.spots, sid)) { for (const id of ids) Photos.remove(owner, id).catch(() => {}); return { got: 0, nv: 0, n, capped: false, gone: true }; } // best effort
-      return { got: ids.length, nv, n, capped: ps.length > n, gone: false };
+      if (!there()) { for (const id of ids) Photos.remove(owner, id).catch(() => {}); return { got: 0, nv: 0, n, capped: false, gone: true, went: [] }; } // best effort
+      return { got: ids.length, nv, n, capped: ps.length > n, gone: false, went };
     };
     const p = (lanes.get(owner) || Promise.resolve()).then(run), t = p.catch(() => {}); lanes.set(owner, t); t.then(() => { if (lanes.get(owner) === t) lanes.delete(owner); });
     return p;
@@ -434,10 +484,10 @@ window.FromPhotos = (() => {
   // a video's upload on the card, in words, without drawing the list again (the done line, or the in-log row's button)
   const progress = c => x => {
     c.prog = x; if (c.pr) return;
-    c.pr = requestAnimationFrame(() => { c.pr = 0; if (!shown()) return; const l = A.panel.querySelector(`[data-fpl="${c.id}"]`); if (l && c.up) l.textContent = doneLine(c); const b = A.panel.querySelector(`[data-fp="photos"][data-c="${c.id}"]`); if (b && c.up) b.textContent = c.prog != null ? upLine(c) : 'Adding…'; });
+    c.pr = requestAnimationFrame(() => { c.pr = 0; if (!shown()) return; const l = A.panel.querySelector(`[data-fpl="${c.id}"]`); if (l && c.up) l.textContent = c.rid ? roadLine(c) : doneLine(c); const b = A.panel.querySelector(`[data-fp="photos"][data-c="${c.id}"]`); if (b && c.up) b.textContent = c.prog != null ? upLine(c) : 'Adding…'; });
   };
   async function add(c) { // a new spot: Been on that day, its kind guessed, no rating; then its photos
-    if (!A.state.canWrite || c.state === 'adding' || !c.name) return;
+    if (!A.state.canWrite || c.state === 'adding' || c.finding || !c.name) return;
     if (c.spot) return toSpot(c);
     if (A.needsName()) { await A.beforeWrite(); if (!A.state.canWrite || !B || !B.cards.includes(c)) return; }
     const p = at(c), w = A.locate(p.lon, p.lat), [x, y] = window.Geom.proj([p.lon, p.lat]), day = okDay(c.day) ? c.day : A.today();
@@ -464,6 +514,29 @@ window.FromPhotos = (() => {
     if (!A.state.canWrite || (c.snap && snap(s) !== c.snap)) { A.toast(`${s.name} changed since. Open it to delete it`, 3200); return; }
     const sid = c.sid; Object.assign(c, { state: 'new', sid: null, np: null, run: null }); B.focus = `[data-fp="add"][data-c="${c.id}"]`;
     await A.removeSpot(sid, { stay: true }); // app.js: out of the log, saved, then its photos removed
+  }
+  // an outing onto a road: one in the log as it is; one not yet is added first (explored on the outing's day; the lookup of its shape
+  // can take a while, the card stays usable meanwhile and is left as it was when it fails: app.js toasts why). Then its photos, through
+  // add(), so app.js pins each one where it was taken; the done line counts them by the same rule (within its ROAD_NEAR of the line)
+  async function toRoad(c, k) {
+    const x = c.rdRows && c.rdRows[k]; if (!x || finding() || c.state === 'adding' || c.state === 'done' || !A.state.canWrite) return;
+    if (A.needsName()) { await A.beforeWrite(); if (!A.state.canWrite || !B || !B.cards.includes(c)) return; }
+    let rid = x.id || null, fresh = false;
+    if (!rid) {
+      const mine = B, was = new Set(Object.keys(A.roads())); c.finding = x.name; update(); // the whole list: every card's road rows wait, and this card's Add and Skip
+      rid = await A.addRoad(x.r, A.areaOf(x.r.lon, x.r.lat), { st: 'been', at: okDay(c.day) ? c.day : A.today(), quiet: true });
+      c.finding = null; fresh = !!rid && !was.has(rid); // (a road of that name added meanwhile is the log's own: 'was in your log')
+      if (B !== mine || !B.cards.includes(c)) { const r = fresh && own(A.roads(), rid); if (r) A.toast(`${r.name} added to your log`, 5000); if (B) update(); return; } // other photos were picked meanwhile: the road is in the log all the same, and said
+      if (!rid || !own(A.roads(), rid)) { update(); return; } // failed (said by app.js)
+    }
+    const r = own(A.roads(), rid); if (!r) return;
+    const ph = canPhoto() && A.state.canWrite, run = {};
+    Object.assign(c, { state: 'done', rid, rname: r.name, sid: null, into: !fresh, open: false, np: null, capped: false, pinned: 0, up: ph, run }); B.focus = `[data-fp="see-road"][data-c="${c.id}"]`; update();
+    if (!ph) return;
+    const u = await upload(null, c, false, rid);
+    if (c.run !== run) return;
+    const rd = own(A.roads(), rid), near = A.ROAD_NEAR || RD_NEAR;
+    Object.assign(c, { up: false, prog: null, np: u.got, nv: u.nv, capped: u.capped, pinned: rd ? u.went.filter(p => Roads.snap(rd, p.lon, p.lat).d <= near).length : 0 }); update();
   }
   async function toSpot(c) { // a name picked from the log (Not this place): the day as a visit and the photos, on that spot
     const sp = own(A.state.spots, c.spot); if (!sp) return;
@@ -516,7 +589,7 @@ window.FromPhotos = (() => {
     if (k === 'fold') { B.fold = !B.fold; B.focus = '[data-fp="fold"]'; paint(); return; }
     if (!c) return;
     if (k === 'add') add(c);
-    else if (k === 'skip') { c.state = 'skip'; c.open = false; const nx = left()[0]; B.focus = nx ? `[data-fp="add"][data-c="${nx.id}"],[data-fp="nameit"][data-c="${nx.id}"]` : '[data-fp="again"]'; paint(); }
+    else if (k === 'skip') { if (c.finding) return; c.state = 'skip'; c.open = false; const nx = left()[0]; B.focus = nx ? `[data-fp="add"][data-c="${nx.id}"],[data-fp="nameit"][data-c="${nx.id}"]` : '[data-fp="again"]'; paint(); }
     else if (k === 'alt-open') { c.open = !c.open; B.focus = `[data-fp="alt-open"][data-c="${c.id}"]`; promote(c); paint(); }
     else if (k === 'nameit') { c.open = true; B.focus = `[data-fp-name="${c.id}"]`; promote(c); paint(); }
     else if (k === 'alt') { const a = c.alts && c.alts[+b.dataset.a]; if (a) { name(c, a); B.focus = `[data-fp="alt"][data-c="${c.id}"][data-a="${b.dataset.a}"]`; paint(); } }
@@ -526,6 +599,8 @@ window.FromPhotos = (() => {
     else if (k === 'see') { if (!own(A.state.spots, c.sid)) return; B.scroll = A.panel.scrollTop; B.at = c.sid; A.go({ spot: c.sid }, { sheet: A.isPhone() ? 'full' : undefined }); A.panel.scrollTop = 0; } // the spot from its top: the bar first
     else if (k === 'visit') visit(c);
     else if (k === 'photos') photosTo(c);
+    else if (k === 'road') toRoad(c, +b.dataset.r);
+    else if (k === 'see-road') { if (!own(A.roads(), c.rid)) return; B.scroll = A.panel.scrollTop; A.go({ road: c.rid }, { sheet: A.isPhone() ? 'full' : undefined }); A.panel.scrollTop = 0; }
   }
   function promote(c) { if (c.state !== 'looking') return; if (B.q.includes(c)) B.q.splice(B.q.indexOf(c), 1); c.asked = true; B.q.unshift(c); pump(B); } // opened while waiting for its name: it is looked up next
   function named(c) { const el = A.panel.querySelector(`[data-fp-name="${c.id}"]`), v = (el ? el.value : c.typed || '').replace(/[\x00-\x1f\x7f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!v) { if (el) el.focus(); return; } const pinned = c.src === 'pin'; Object.assign(c, { name: v, typed: v, kind: 'other', src: pinned ? 'pin' : 'typed', spot: null, where: '', open: false }); if (!pinned) c.plat = c.plon = null; const s = sameSpot(c); if (s) c.spot = s; B.focus = `[data-fp="add"][data-c="${c.id}"]`; paint(); } // a typed name goes at the middle of the outing, or at the pin dropped for it
@@ -539,10 +614,10 @@ window.FromPhotos = (() => {
 
   // ---------- hooks for app.js ----------
   // the entry row in the add-a-spot form (a log that can be written only)
-  function row() {
+  function row(o) { // o.road: the + sheet's Road mode (only the small line changes)
     if (!A || !A.state.canWrite) return '';
     const n = B && !B.reading ? left().length : 0;
-    return `<button type="button" class="fp-row" data-fp="pick"><span class="fp-fan" aria-hidden="true"><i></i><i></i></span><span class="fp-rt"><b>From your photos and videos</b><small>${n ? `${plural(n, 'place')} left from your last pick` : 'We find the places in them'}</small></span><span class="fp-chev">${CHEV}</span></button>`;
+    return `<button type="button" class="fp-row" data-fp="pick"><span class="fp-fan" aria-hidden="true"><i></i><i></i></span><span class="fp-rt"><b>From your photos and videos</b><small>${n ? `${plural(n, 'place')} left from your last pick` : o && o.road ? 'We find the roads they were taken on' : 'We find the places in them'}</small></span><span class="fp-chev">${CHEV}</span></button>`;
   }
   // at the top of a spot opened from the list: how many are left and the next one, and Next back to the list where it was
   function bar(id) {

@@ -703,8 +703,11 @@
       ${window.FromPhotos ? FromPhotos.stars(id) : ''}${by ? `<p class="vby">Logged by ${esc(by)}</p>` : ''}${window.Lookback ? Lookback.spotBlock(id) : ''}
       ${sp.note ? `<p class="pull">${esc(sp.note)}</p>` : ''}
       ${okLL(sp.lat, sp.lon) ? streetMap(sv) : ''}${mapBtns(mq, aq)}
-      <div class="actions" style="margin-top:18px">${sp.status === 'want' ? `<button type="button" class="btn primary" id="been-now">Mark as been</button>` : ''}<button type="button" class="btn quiet" id="del" style="color:var(--bad)">Delete</button></div>
+      <div class="actions" style="margin-top:18px">${sp.status === 'want' ? `<button type="button" class="btn primary" id="been-now">Mark as been</button>` : ''}${canMove(sp) ? '<button type="button" class="btn" id="mv-road" aria-expanded="false" aria-controls="mv-roads">Move to a road</button>' : ''}<button type="button" class="btn quiet" id="del" style="color:var(--bad)">Delete</button></div>
+      <div class="pin-roads" id="mv-roads" aria-live="polite" hidden></div>
       <div class="actions" id="del-confirm" hidden><span style="font-size:13.5px;align-self:center">Remove ${esc(sp.name)} from your log?</span><button type="button" class="btn sm" id="del-yes" style="color:var(--bad);border-color:var(--bad)">Delete</button><button type="button" class="btn sm quiet" id="del-no">Keep</button></div>`)) return false;
+    if (mv && mv.id !== id) dropMove(); // (another spot's list)
+    { const b = panel.querySelector('#mv-road'); if (b) { b.addEventListener('click', () => openMove(id)); drawMove(id); } }
     mountStreet(Object.assign(sv, { dots: spotDots(id) })); // the other spots in the log, as small dots
     { const st = panel.querySelector('.pstamp'), key = id + ':' + sp.status; if (st && stamped !== key) { st.classList.add('thunk'); st.addEventListener('animationend', () => st.classList.remove('thunk'), { once: true }); } stamped = key; } // a fresh spot (or a new status): the stamp lands
     // listeners can outlive this render (an identical re-render keeps the panel), so they look the spot up when used
@@ -712,6 +715,136 @@
     panel.querySelector('#del-no').addEventListener('click', () => { panel.querySelector('#del-confirm').hidden = true; panel.querySelector('#del').hidden = false; });
     panel.querySelector('#del-yes').addEventListener('click', () => removeSpot(id));
     const bn = panel.querySelector('#been-now'); if (bn) bn.addEventListener('click', async () => { if (!state.spots[id]) return; await beforeWrite(); const s = state.spots[id]; if (!s || s.status === 'been') return; const hi = IDX[s.hood], fresh = hi != null && !isDone(hi), b0 = window.Stamps ? Stamps.snap() : null; s.status = 'been'; delete s.bm; if (window.Lookback) Lookback.markBeen(s, today()); else s.at = today(); const st = b0 ? Stamps.toastLine(b0) : ''; const ok = await persist(); render(); if (fresh && isDone(hi)) { map.pop(hi); if (state.lens === 'done') recolor(true); } map.redraw(); toast((fresh && isDone(hi) ? `${s.name}: been there. ${s.hood} explored.` : `${s.name}: been there.`) + (st ? ' ' + st : '')); if (ok !== false) logEvent('been', { id, name: s.name, hood: s.hood }); });
+  }
+  // ---- a spot that is really a road: "Move to a road" on its page, beside Delete (the shared log only, where roads exist) ----
+  // The roads offered, nearest first, three at most: the log's own whose line passes within 150 m of the spot, then the named roads
+  // the map tiles have within 150 m (Roads.nearby: only the position goes out, as for the street map). A tap moves the spot: a road
+  // not in the log is added first (explored on the spot's day when the spot was been, with its note), the spot's photos are copied
+  // onto the road (js/photos.js copy: all or nothing; those of the entries folded into it too) and pinned at the spot's point of the
+  // road, a road in the log that was not explored becomes explored on that day and takes the note when it has none, and the spot
+  // leaves the log (removeSpot: its own photos go once that is saved). Nothing of the spot is lost before its photos are on the road:
+  // a road that cannot be found, or photos that cannot be copied, leave the spot as it was. Undo, in the toast: the spot back as it
+  // was, its photos copied back and taken off the road, a road this move added removed, another's stamp and note as they were.
+  const MV_NEAR = 150, MV_N = 3;
+  let mv = null; // { id: the spot, ac, found: null (looking) | false (failed) | [Roads.nearby rows], busy: the road's name while moving }
+  const canMove = sp => !!sp && roadsOn() && state.canWrite && okLL(sp.lat, sp.lon) && typeof Roads.nearby === 'function' && !!window.Photos && typeof Photos.copy === 'function' && typeof Photos.owed === 'function';
+  function dropMove() { if (!mv || mv.busy) return; mv.ac.abort(); mv = null; } // (a move under way ends by itself)
+  function openMove(id) {
+    const sp = state.spots[id]; if (!canMove(sp)) return;
+    if (mv && mv.id === id) { if (mv.busy) return; if (mv.found !== false) { dropMove(); drawMove(id); return; } dropMove(); } // a second tap closes the list (after a failure: asks again)
+    else if (mv) { if (mv.busy) return; dropMove(); }
+    const m = mv = { id, ac: new AbortController(), found: null, busy: null };
+    Roads.nearby(sp.lon, sp.lat, { signal: m.ac.signal, radius: MV_NEAR, limit: MV_N }).then(rows => Array.isArray(rows) ? rows : [], () => false).then(rows => { if (mv !== m) return; m.found = rows; drawMove(id); });
+    drawMove(id);
+  }
+  function moveRows(sp, found) {
+    const out = [], keys = new Set(), pad = MV_NEAR / 111000, cos = Math.cos(sp.lat * Math.PI / 180) || 1;
+    for (const rid in state.roads) {
+      const r = state.roads[rid]; if (sp.lon < r.box[0] - pad / cos || sp.lon > r.box[2] + pad / cos || sp.lat < r.box[1] - pad || sp.lat > r.box[3] + pad) continue; // (the box first: no measuring a road that cannot be near)
+      const d = Roads.snap(r, sp.lon, sp.lat).d; if (d <= MV_NEAR) { out.push({ id: rid, name: r.name, d }); keys.add(roadNameKey(r.name)); }
+    }
+    for (const r of Array.isArray(found) ? found : []) {
+      if (!r || typeof r.name !== 'string' || !okLL(r.lat, r.lon)) continue; const k = roadNameKey(r.name); if (keys.has(k)) continue; keys.add(k);
+      const have = savedRoad(r, k); out.push(have ? { id: have, name: state.roads[have].name, d: r.d } : { r, name: r.name, d: r.d }); // a road of that name in the log is that road
+    }
+    return out.sort((a, b) => a.d - b.d).slice(0, MV_N);
+  }
+  const awayM = d => d < 1000 ? Math.max(1, Math.round(d)) + ' m away' : (d / 1000).toFixed(1) + ' km away';
+  function drawMove(id) {
+    const slot = panel.querySelector('#mv-roads'), btn = panel.querySelector('#mv-road'), sp = state.spots[id]; if (!slot || !btn) return;
+    const m = mv && mv.id === id && sp ? mv : null; slot.hidden = !m; btn.setAttribute('aria-expanded', String(!!m)); if (!m) { slot.innerHTML = ''; return; }
+    if (m.found === null) { slot.innerHTML = '<h3>Which road?</h3><p class="empty">Looking for roads…</p>'; return; }
+    const rows = m.rows = moveRows(sp, m.found);
+    if (!rows.length && m.found === false) { slot.innerHTML = '<h3>Couldn’t load roads <button type="button" class="act">Retry</button></h3>'; slot.querySelector('button').onclick = () => openMove(id); return; }
+    if (!rows.length) { slot.innerHTML = `<h3>Which road?</h3><p class="empty">No named road within ${MV_NEAR} m of this spot.</p>`; return; }
+    slot.innerHTML = `<h3>Which road?</h3><ul class="rows">${rows.map((x, i) => `<li><button type="button" class="row rdrow" data-mv="${i}"${m.busy ? ' disabled' : ''}><span class="ic rd">${ICON.road}</span><span class="nm">${esc(x.name)}<small>${esc(awayM(x.d) + (x.id ? ' · in your log' : ''))}</small></span><span class="rt pin-action">Move to road</span></button></li>`).join('')}</ul>`
+      + (m.busy ? `<p class="mv-say" role="status">Moving to ${esc(m.busy)}…</p>` : '<p class="mv-say">Moving puts this spot’s photos and its date on the road and takes the spot out of your log. You can undo it.</p>');
+    slot.querySelectorAll('[data-mv]').forEach(b => b.addEventListener('click', () => moveToRoad(id, m.rows[+b.dataset.mv])));
+  }
+  // every photo of these [from, to, only] pairs, or none: what was copied comes off again when a later pair fails
+  async function copyAll(pairs) {
+    const made = [];
+    try { for (const [from, to, only] of pairs) { const g = await Photos.copy(from, to, only); if (g.ids.length) made.push({ from, to, ids: g.ids, nv: g.nv }); } return made; }
+    catch (e) { for (const g of made) for (const pid of g.ids) await Photos.remove(g.to, pid).catch(() => {}); throw e; }
+  }
+  const liveRoad = rid => roadsOn() && Object.hasOwn(state.roads, rid) ? state.roads[rid] : null;
+  async function moveToRoad(id, x) {
+    const m = mv; if (!m || m.id !== id || m.busy || !x || !canMove(state.spots[id])) return;
+    if (needsName()) { await beforeWrite(); if (mv !== m || m.busy || !canMove(state.spots[id])) return; }
+    const end = say => { m.busy = null; if (mv === m) { if (state.spots[id]) drawMove(id); else mv = null; } if (say) toast(say, 5000); };
+    m.busy = x.name; drawMove(id);
+    try { await moveNow(m, id, x, end); } catch (e) { console.warn('move to a road failed', e); end('Could not move it. Try again.'); } // (never left busy: the list would stay shut)
+  }
+  async function moveNow(m, id, x, end) {
+    const sp0 = state.spots[id], been = sp0.status !== 'want', day = realDay(sp0.at) && sp0.at <= today() ? sp0.at : today();
+    let rid = x.id && liveRoad(x.id) ? x.id : null, fresh = false;
+    if (!rid) {
+      if (!x.r) return end('');
+      const was = new Set(Object.keys(state.roads));
+      rid = await addRoad(x.r, (boxAt(x.r.lon, x.r.lat) || {}).area || areaKey(state.loc.region), Object.assign({ quiet: true, note: sp0.note }, been ? { st: 'been', at: day } : null));
+      fresh = !!rid && !was.has(rid);
+      if (!rid || !liveRoad(rid)) return end(''); // not found, stopped or not saved: addRoad said why, and the spot is as it was
+    }
+    const sp = state.spots[id]; if (!sp || !state.canWrite) return end(fresh && liveRoad(rid) ? `${state.roads[rid].name} added to your log` : ''); // the spot went meanwhile (another phone): nothing to move
+    // the entries folded into it too, but not one that is a live entry again or folded into another spot as well (removeSpot's rule: those keep their photos)
+    const to = ownerKey.road(rid), olds = [id].concat(alsoOf(id).filter(o => !Object.hasOwn(state.spots, o) && !Object.keys(state.spots).some(k => k !== id && alsoOf(k).includes(o)))); let made;
+    try { made = await copyAll(olds.map(o => [ownerKey.spot(o), to])); }
+    catch (e) {
+      const nm = liveRoad(rid) ? state.roads[rid].name : x.name; if (fresh && liveRoad(rid)) await removeRoad(rid); // the road was added for this move alone
+      return end(e && e.reason === 'room' ? `${nm} has no room for this spot’s photos (a road holds 24). Nothing was moved.` : e && e.reason === 'video' ? 'Could not move the video. Nothing was moved.' : 'Could not move the photos. Nothing was moved.');
+    }
+    const pids = made.flatMap(g => g.ids), u = { id, sp: null, rid, fresh, made, put: [], prev: null };
+    let rd = liveRoad(rid); if (!rd || !state.spots[id] || !state.canWrite) { await offRoad(u); return end(rd && state.spots[id] ? 'Could not move it. Nothing was moved.' : ''); } // the road or the spot went while the photos were on their way
+    if (!fresh) u.prev = { st: rd.st, at: rd.at, note: rd.note };
+    const sn = Roads.snap(rd, sp.lon, sp.lat), pins = Object.assign(bare(), rd.pins), put = u.put;
+    if (sn.d <= NEAR_M) for (const pid of pids) { if (Object.keys(pins).length >= PIN_MAX) break; pins[pid] = Math.round(sn.m); put.push(pid); }
+    if (put.length) await roadWrite(rid, Object.assign({}, rd, { pins }), () => Promise.all(put.map(pid => roadApi.pin(rid, pid, pins[pid]))), 'Could not pin the photos on the road. Drag them into place.'); // (not pinned: they wait at the road's middle)
+    rd = liveRoad(rid);
+    if (rd && !fresh) { // a road already in the log: explored on the spot's day if it was not yet, and the spot's note when it has none
+      const note = roadNote(sp.note), next = Object.assign({}, rd, been && rd.st !== 'been' ? { st: 'been', at: day } : null, note && !rd.note ? { note } : null), ch = roadFields(rd, next);
+      if (ch && await roadWrite(rid, next, () => roadApi.patch(rid, ch), `Could not save the day on ${rd.name}.`) && next.st !== rd.st) logEvent('roadbeen', { id: rid, name: next.name, hood: next.hood || '' });
+    }
+    if (!liveRoad(rid) || !state.spots[id]) { await offRoad(u); return end(''); }
+    const name = state.roads[rid].name, n = pids.length, what = n ? roadMediaCount(n, made.reduce((k, g) => k + g.nv, 0)) : '', here = state.loc.spot === id; u.sp = clone(state.spots[id]);
+    m.busy = null; if (mv === m) mv = null;
+    // on its page still: on to the road's; moved on meanwhile (the road's lookup can take a minute): left where they are
+    if (!await removeSpot(id, Object.assign({ quiet: true, wait: true }, here ? { to: { road: rid } } : { stay: true }))) {
+      // the spot's delete was not saved: it is still in the shared log with its photos, so it is put back here and the copies come off the road
+      if (!Object.hasOwn(state.spots, id) && !keptIn(id)) { state.spots[id] = u.sp; reflag(); map.redraw(); }
+      await offRoad(u); if (here && Object.hasOwn(state.spots, id)) go({ spot: id }, { replace: true, fly: false }); else render();
+      toast('Could not save the move. Nothing was moved.', 5000); return;
+    }
+    toast(n ? `Moved to ${shortRoad(name)} · ${what}${put.length === n ? ' pinned' : ''}` : `Moved to ${shortRoad(name)}`, 12000, { label: 'Undo', run: () => unmove(u) });
+  }
+  // a move's copies off the road again (Undo, once they are back on the spot; or a move that could not be finished): a road the move
+  // added goes whole, unless it holds other photos by now or its delete fails; otherwise the copies, their pins, and the stamp and note
+  // the move set, each only while it still stands
+  async function offRoad(u) {
+    const to = ownerKey.road(u.rid), pids = u.made.flatMap(g => g.ids); if (!liveRoad(u.rid)) return; // (gone, its photos with it)
+    const list = await Photos.list(to).catch(() => null), others = Array.isArray(list) ? list.some(p => !pids.includes(p.id)) : true;
+    if (u.fresh && !others && await removeRoad(u.rid)) return;
+    for (const pid of pids) await Photos.remove(to, pid).catch(() => {});
+    const r1 = liveRoad(u.rid); if (!r1) return;
+    const pins = Object.assign(bare(), r1.pins), off = u.put.filter(pid => Object.hasOwn(pins, pid)); off.forEach(pid => { delete pins[pid]; });
+    const back = u.prev && r1.st === 'been' && u.prev.st !== 'been' ? { st: u.prev.st, at: u.prev.at } : null, note = u.prev && u.sp && !u.prev.note && r1.note && r1.note === roadNote(u.sp.note) ? { note: '' } : null;
+    const next = Object.assign({}, r1, { pins }, back, note), ch = roadFields(r1, next);
+    if (off.length || ch) await roadWrite(u.rid, next, () => Promise.all(off.map(pid => roadApi.pin(u.rid, pid, null)).concat(ch ? [roadApi.patch(u.rid, ch)] : [])), `Could not tidy ${r1.name}.`);
+  }
+  // Undo of a move: the spot back in the log as it was, then its photos back from the road (each to the entry it came from). Only once
+  // they are back do they come off the road (offRoad). Not while the delete of the spot's own photos is still owed (js/photos.js
+  // owed): the copies coming back would be deleted with them
+  async function unmove(u) {
+    if (!state.canWrite || Object.hasOwn(state.spots, u.id) || keptIn(u.id)) return;
+    if (u.made.some(g => Photos.owed(g.from))) { toast('Cannot undo yet. Try again in a moment.', 12000, { label: 'Undo', run: () => unmove(u) }); return; }
+    toast('Putting it back…', 600000);
+    state.spots[u.id] = u.sp; reflag(); go({ spot: u.id }, { replace: true, fly: false }); map.redraw();
+    if (await persist() === false) { toast('Could not put it back. Try again.', 9000, { label: 'Retry', run: () => { delete state.spots[u.id]; unmove(u); } }); return; }
+    const rd = liveRoad(u.rid), to = ownerKey.road(u.rid);
+    if (!rd) { toast(`${u.sp.name} is back in your log`, 4200); return; } // the road went meanwhile, its photos with it
+    try { await copyAll(u.made.map(g => [to, g.from, g.ids])); }
+    catch (e) { toast(`${u.sp.name} is back in your log. Its photos stayed on ${shortRoad(rd.name)}.`, 9000); return; }
+    await offRoad(u);
+    toast(`${u.sp.name} is back in your log`, 4200);
   }
   // ---- a road: its photos, length and stamp, and the road as one line with each photo where it was taken ----
   const RD_LOOK = { c: 'var(--k-view)', e: '🛣️' }; // the cover: a cool slate under the orange road, the motorway emoji
@@ -2031,7 +2164,7 @@
     toast(on ? `${s.name} bookmarked` : 'Bookmark removed'); await persist();
   }
   // o.stay: the panel stays where it is (the guide's Undo), redrawn
-  async function removeSpot(id, o = {}) { const sp = state.spots[id]; if (!sp) return; const olds = [id].concat(alsoOf(id)); delete state.spots[id]; if (o.stay) { render(); if (state.bmOnly) map.invalidate(); } else go({ hood: sp.hood, sub: sp.sub }, { replace: true, fly: false }); map.redraw(); const ok = await persist(); if (ok !== false && state.store === 'sync' && window.Photos) { for (const o of olds) if (!Object.hasOwn(state.spots, o) && !keptIn(o)) { try { Photos.removeAll(ownerKey.spot(o)); } catch (e) {} } } toast(`${sp.name} removed`); } // its photos go too (and those of the entries folded into it, unless one is a live entry again), best effort, once the delete is saved
+  async function removeSpot(id, o = {}) { const sp = state.spots[id]; if (!sp) return; const olds = [id].concat(alsoOf(id)); delete state.spots[id]; if (o.stay) { render(); if (state.bmOnly) map.invalidate(); } else go(o.to || { hood: sp.hood, sub: sp.sub }, { replace: true, fly: false }); map.redraw(); const ok = await persist(), jobs = []; if (ok !== false && state.store === 'sync' && window.Photos) { for (const o of olds) if (!Object.hasOwn(state.spots, o) && !keptIn(o)) { try { jobs.push(Photos.removeAll(ownerKey.spot(o))); } catch (e) {} } } if (o.wait) await Promise.all(jobs).catch(() => {}); if (!o.quiet) toast(`${sp.name} removed`); return ok !== false; } // its photos go too (and those of the entries folded into it, unless one is a live entry again), best effort, once the delete is saved
 
   // ---------- where am I ----------
   // o.quiet: no message on failure, o.fail() instead (the log form's own lookup)

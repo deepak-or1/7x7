@@ -9,7 +9,7 @@
   const qn = (k, d) => { const q = new RegExp('[?&]m3d-p' + k + '=([\\d.]+)').exec(location.search); return q ? +q[1] : d; };
   const HK = {
     sat: qn('hsat', 0.66), shade: qn('hshade', 1.5), wall: qn('hwall', 0.25), band: qn('hband', 0.2),
-    lift: qn('hlift', 0.45), roof: qn('hroof', 0.075), sun: qn('hsun', 1.25), tower: qn('htower', qn('gtown', 1) > 0 ? 1 : 0.88)
+    lift: qn('hlift', 0.45), roof: qn('hroof', 0.075), sun: qn('hsun', 1.25), bounce: qn('hbounce', 0.7), grade: qn('hgrade', 0.3), glass: Math.min(1, qn('hglass', 1)), tower: qn('htower', qn('gtown', 1) > 0 ? 1 : 0.88)
   };
   // Optional detail in the shared terrain, shadow and water shaders.
   const GK = (() => { const full = qn('gfull', 1) > 0, on = k => qn('g' + k, 1) > 0; return { water: on('water'), fix: on('fix'), full, ground: full && on('ground'), shade: full && on('shade'), trees: full && on('trees'), cloud: full && on('cloud'), boats: full && on('boats') }; })();
@@ -248,6 +248,15 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
     C.lights_fragment_end += `
 { float m3dDl = dot(reflectedLight.directDiffuse, vec3(0.3, 0.59, 0.11)), m3dIl = dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.59, 0.11));
   reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, m3dIl * m3d_vt, m3d_k1.x * (1.0 + m3dTwn * m3d_tw.x) * (1.0 - clamp(m3dDl / max(m3dIl, 0.0001), 0.0, 1.0))); }`;
+    // the bounce: by plain day a wall the sun does not face takes the warm light the sunlit ground and the walls across the street throw back, so a view
+    // across or towards the sun is not one flat shade (half on a wall side-on to the sun, all on one turned from it; none on flat ground, under a deck
+    // or by night; ?m3d-phbounce=0 without)
+    if (HK.bounce > 0) C.lights_fragment_end += `
+#if NUM_DIR_LIGHTS > 0
+{ vec3 m3dUp = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, m3dLd = directionalLights[0].direction;
+  vec3 m3dNh = geometryNormal - m3dUp * dot(geometryNormal, m3dUp), m3dLh = m3dLd - m3dUp * dot(m3dLd, m3dUp); float m3dWl = dot(m3dNh, m3dNh);
+  reflectedLight.indirectDiffuse += vec3(1.0, 0.86, 0.7) * BRDF_Lambert(material.diffuseColor) * (${HK.bounce.toFixed(3)} * m3d_k1.y * m3dWl * clamp(0.5 - 0.5 * dot(m3dNh, m3dLh) / max(sqrt(m3dWl) * length(m3dLh), 0.001), 0.0, 1.0)); }
+#endif`;
     // A second, shorter depth interval separates headlands at low angles.
     // The existing fog still determines the horizon. Preserve water and the overview.
     const distanceTint = `
@@ -263,7 +272,8 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
 #endif
 `;
     sub('fog_fragment', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `{ float f = fogFactor${GK.water ? ' * \n#ifdef M3D_WATER\n' + qn('gwfog', 1.02).toFixed(3) + '\n#else\n1.0\n#endif\n' : ''}, fs = mix(f, (smoothstep(0.08, 0.16, f) + smoothstep(0.36, 0.46, f) + smoothstep(0.66, 0.78, f)) / 3.0, ${qn('step', 0.12).toFixed(3)});
-		vec3 c0 = gl_FragColor.rgb, far = mix(vec3(dot(c0, vec3(0.3, 0.59, 0.11))), c0, 0.12) * m3d_ft + m3d_fa;   // (the far land a soft blue-green, its places' colours left behind; the sky: the state's, after())
+		${HK.grade > 0 ? `{ vec3 m3dGc = clamp(gl_FragColor.rgb, 0.0, 1.0), m3dGs = m3dGc * m3dGc * (3.0 - 2.0 * m3dGc); m3dGs = mix(vec3(dot(m3dGs, vec3(0.3, 0.59, 0.11))), m3dGs, 1.06); gl_FragColor.rgb = mix(gl_FragColor.rgb, m3dGs, ${HK.grade.toFixed(3)} * m3d_k1.y * (1.0 - smoothstep(60.0, 200.0, cameraPosition.y))); }   // (the grade: by plain day, close in, what is near is given a little more contrast, its lights lighter and its shade deeper, before the haze is laid over it, so the near stands off the far; none from high up, where the places' colours lead; ?m3d-phgrade=0 without)
+		` : ''}		vec3 c0 = gl_FragColor.rgb, far = mix(vec3(dot(c0, vec3(0.3, 0.59, 0.11))), c0, 0.12) * m3d_ft + m3d_fa;   // (the far land a soft blue-green, its places' colours left behind; the sky: the state's, after())
 		gl_FragColor.rgb = mix(mix(c0, far, smoothstep(0.0, 0.42, fs)), fogColor, smoothstep(0.4, 1.0, fs));
 		// Ease the distant shore into the same light as the low sky.
     #ifdef STANDARD
@@ -431,8 +441,9 @@ ${SK.town ? `  if (!top) { vec3 tc = mix(${v3('#eee0c6')}, ${v3('#e2dccf')}, fra
       float slope = .52+.23*n.x+.17*seed;
       float shine = 1.-smoothstep(.007,.095,abs(yf-slope));
       vec3 ink = mix(vec3(.065,.41,.59),vec3(.05,.143,.328),seed);
-      ink = mix(ink,vec3(.56,.78,.89),heightK*.59+shine*.24);
-      vec3 room = mix(vec3(.54,.41,.37),vec3(.74,.87,.88),seed);
+      // By day the glass keeps a deeper blue up the face and the masonry runs from brick to a warm stone, so the two read apart (?m3d-phglass=0 the paler towers).
+      ink = mix(ink,mix(vec3(.56,.78,.89),vec3(.36,.64,.90),${HK.glass.toFixed(3)}),heightK*.59+shine*.24);
+      vec3 room = mix(mix(vec3(.54,.41,.37),vec3(.60,.40,.32),${HK.glass.toFixed(3)}),mix(vec3(.74,.87,.88),vec3(.84,.80,.70),${HK.glass.toFixed(3)}),seed);
       vec3 facade = mix(room,ink,glass+.49*china);
       float depth = mix(.69,1.,smoothstep(.015,.84,yf));
       // Open the shadows of the lower floors without erasing window contrast.
@@ -452,7 +463,7 @@ ${SK.town ? `  if (!top) { vec3 tc = mix(${v3('#eee0c6')}, ${v3('#e2dccf')}, fra
       float windows = m3dBox(fract(grid.x),.18,.82,aa.x)*m3dBox(fract(grid.y),.23,.86,aa.y);
       float rib = m3dBox(fract(grid.x*.333),.08,.22,aa.x*.333);
       float clean = step(st,3.5)*day*mid*wall;
-      diffuseColor.rgb *= 1. - clean * ((.275-.115*glass)*windows*vec3(1.,.83,.59)+(.14-.063*glass)*rib);
+      diffuseColor.rgb *= 1. - clean * ((.275-.115*glass)*${(1 + 0.5 * HK.glass).toFixed(3)}*windows*vec3(1.,.83,.59)+(.14-.063*glass)*rib);
       float sky = wall * (glass + .56*china) * day * .5;
       diffuseColor.rgb *= 1.-sky;
       totalEmissiveRadiance += sky * ink * mix(.115,.55,heightK) * (1.+.31*n.x);

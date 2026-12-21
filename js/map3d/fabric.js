@@ -617,11 +617,14 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
       };
       worker.onerror=()=>console.warn('City streets unavailable');
     }
+    // The leaned view sees streets a long way off. Paint them further out, each until it is too thin to draw
+    // cleanly (?m3d-lanes=near: near the middle of the view only, as before).
+    const far=!/[?&]m3d-lanes=near(?:&|$)/.test(location.search);
     let requested=false;
     function update(x,z,d,grow,redraw) {
-      U.uLaneK.value=grow*(1-THREE.MathUtils.smoothstep(d,11,26));
+      U.uLaneK.value=grow*(1-THREE.MathUtils.smoothstep(d,far?16:11,far?46:26));
       loadCity(x,z,redraw);
-      const core=grow*(1-THREE.MathUtils.smoothstep(d,14,36));
+      const core=grow*(1-THREE.MathUtils.smoothstep(d,far?20:14,far?56:36));
       U.uCoreK.value=core;
       if (requested || core<=0 || x<414 || x>468 || z<816 || z>870 || !window.DecompressionStream) return;
       requested=true;
@@ -682,7 +685,7 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
       float border=min(min(cityUV.x,1.-cityUV.x),min(cityUV.y,1.-cityUV.y));
       float d=texture2D(uPaving,cityUV).r/3.;
       float strength=(1.-smoothstep(.14,.31,d))*(1.-parkZone)*smoothstep(.0,.04,border)*uCoreK;
-      float focus=1.-smoothstep(8.,26.,length(vViewPosition));
+      float focus=1.-smoothstep(${far?'14.,46.':'8.,26.'},length(vViewPosition));
       float walk=1.-smoothstep(.008,.051,d);
       vec3 road=mix(vec3(.194,.229,.266),vec3(.058,.07,.127),m3dS.x);
       vec3 paving=mix(vec3(.39,.36,.326),vec3(.15,.18,.27),m3dS.x);
@@ -715,7 +718,7 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
       float lane=1.-smoothstep(.093-aa,.093+aa,d);
       float curb=1.-smoothstep(.005,.005+aa,abs(d-.099));
       float shade=1.-smoothstep(.003,.003+aa,abs(d-.090));
-      float visibility=uLaneK*(1.-smoothstep(8.,22.,length(vViewPosition)))*(1.-parkZone);
+      float visibility=uLaneK*${far?'(1.-smoothstep(14.,44.,length(vViewPosition)))*(1.-smoothstep(.07,.15,fwidth(d)))':'(1.-smoothstep(8.,22.,length(vViewPosition)))'}*(1.-parkZone);
       vec3 walk=mix(vec3(.492,.468,.411),vec3(.19,.215,.32),m3dS.x);
       vec3 street=mix(vec3(.199,.234,.257),vec3(.067,.079,.13),m3dS.x);
       // Soften the edge behind the curb and cool the asphalt in the shade.

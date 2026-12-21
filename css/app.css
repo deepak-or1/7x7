@@ -297,6 +297,11 @@ a.btn { text-decoration: none; }
 .row .ic.rd { width: 16px; height: 16px; margin: 0 -3px; background: none; border-radius: 0; display: grid; place-items: center; color: var(--accent); }
 .row .ic.rd svg { width: 16px; height: 16px; display: block; }
 .gd .row .ic.rd { margin-top: 1px; }
+.row .ic.rd.sh { width: 30px; height: 24px; flex: none; margin: 0 -3px 0 -5px; } .row .ic.rd.sh svg { width: auto; height: 24px; } /* a road's route shield in place of the sign (js/roads.js shield): a 30 px column, the width of a three-digit shield, so every numbered road's name starts at one line */
+.rows:has(.ic.rd.sh) .row .ic.rd:not(.sh) { width: 30px; margin: 0 -3px 0 -5px; } /* and in a list that holds a shield, the plain road sign takes the same column */
+.gd .row .ic.rd.sh { margin-top: -3px; }
+.head h2 .rtitle { display: flex; align-items: flex-start; gap: 9px; } .head h2 .rtitle > span:last-child { min-width: 0; } /* a road's title: its shield beside the first line, a long name wrapping beside it */
+.head h2 .rsh { flex: none; display: block; width: auto; height: 30px; margin-top: -2px; } .head h2 .rsh svg { display: block; width: auto; height: 30px; }
 .eyebrow .ktag svg { width: 13px; height: 13px; flex: none; color: var(--accent); }
 .rrow { margin-top: 4px; flex-wrap: wrap; row-gap: 6px; } /* too narrow for both: the stamp takes its own line, at the right */
 .rcount { flex: none; font-size: 15px; color: var(--muted); white-space: nowrap; }

@@ -422,6 +422,42 @@ window.Photos = (() => {
     return files.then(list => api.delAll(owner).then(() => { sweep.delete(owner); list.forEach(id => V().remove(owner, id)); }, err => { sweep.set(owner, list); throw err; }), err => { if (!sweep.has(owner)) sweep.set(owner, null); throw err; })
       .catch(err => console.warn('photo cleanup failed, kept for later', err));
   }
+  // An owner's photos copied onto another owner (js/app.js: a spot moved to a road, and back again on Undo): each record as it is
+  // (its day, its name, a video's mark) under a new id, in the order shown, so the copies sort after what is there; a video's file is
+  // read from the helper and sent again under the new owner. only: just these ids. All or nothing: when one cannot be copied, the
+  // copies made come off again and it rejects with a .reason: 'room' (`to` cannot hold them all), 'video' (a video's file could not be
+  // read or sent), else 'failed'. No hooks and no toast: the caller says what happened. Resolves to { ids: the new ids, nv: videos }
+  const oops = r => Object.assign(new Error(r), { reason: r });
+  async function copy(from, to, only) {
+    if (!api || from === to || sweep.has(from) || sweep.has(to)) throw oops('failed'); // (an owner whose cleanup is still owed would lose the copies to it)
+    const a = entry(from), b = entry(to), made = []; let nv = 0;
+    try { await load(from, true); await load(to, true); } catch (err) { throw oops('failed'); }
+    const src = ordered(from).filter(p => !only || only.includes(p.id));
+    if (src.length > capOf(to) - Object.keys(b.ids || {}).length) throw oops('room');
+    const gen = b.gone, vid = V();
+    try {
+      for (const p of src) {
+        const rec = okRec(a.full[p.id] || await api.get(from, p.id)); if (!rec) continue; // deleted meanwhile
+        const t0 = a.th[p.id], th = t0 ? Object.assign({}, t0) : null, v = rec.v || (th && th.v), id = newId();
+        if (v) {
+          let file = null;
+          try { const u = vid && vidOn() ? await vid.url(from, p.id) : '', r = u ? await fetch(u, { credentials: 'omit' }) : null; if (r && r.ok) file = new File([await r.blob()], 'video', { type: v.type }); } catch (err) {}
+          if (!file) throw oops('video');
+          try { await vid.upload(to, id, file); } catch (err) { throw oops('video'); }
+        }
+        try { await api.put(to, id, rec); } catch (err) { if (v) vid.remove(to, id); throw err; } // the file is not left without its record
+        made.push(id); if (v) nv++;
+        if (b.gone !== gen) throw oops('failed'); // `to` was deleted meanwhile
+        b.ver++; b.ids = Object.assign({}, b.ids, { [id]: true }); b.full[id] = rec; b.fk.add(id); idb.put('f', to, id, rec);
+        if (th) { b.th[id] = th; idb.put('t', to, id, th); await api.putThumb(to, id, th).catch(err => console.warn('thumb upload failed', err)); } // awaited: a copy taken off again at once never leaves its thumb behind
+        refresh(to);
+      }
+    } catch (err) {
+      for (const id of made) { try { await remove(to, id); } catch (e) { if (vidOn()) vid.remove(to, id); } }
+      throw err && err.reason ? err : oops('failed');
+    }
+    return { ids: made, nv };
+  }
   let sweeping = false;
   function sweepNow() { // a list read just worked: the deleted owners left over are cleaned up again, one after another
     if (sweeping || !sweep.size) return; sweeping = true;
@@ -1009,7 +1045,7 @@ window.Photos = (() => {
   }
 
   return {
-    MAX, init, block, cover, mount, isVideoCover: isCover, preload, add, remove, removeAll, reorder, downscale, open, close,
+    MAX, init, block, cover, mount, isVideoCover: isCover, preload, add, remove, removeAll, copy, owed: owner => sweep.has(owner), reorder, downscale, open, close,
     list: owner => (entry(owner).known ? Promise.resolve() : load(owner)).then(() => ordered(owner)), // [{ id, d: best copy in memory, w, h, q: 'f' | 't' | '', t: thumb, at, by, taken, v: a video's { dur, type, size } }]
     // tests: fill the cache without the network. recs: {id: full record, or true for a photo whose full copy is not in}; thumbs: {id: thumb}; order: [id]
     prime(owner, recs, thumbs, order) {

@@ -1503,11 +1503,41 @@
 
   // ---------- tracker ----------
   let docRef = null, writing = Promise.resolve(), lastSent = null;
+  // The shared log is saved entry by entry (js/sync.js, "saving only what changed"), so a phone that missed the other's last change
+  // no longer erases it with its next save. seen: the record as this device last read it, plus what it has saved since; a save sends
+  // only where the log here differs from it. read: the same record as the database sent it, to know one that brings nothing new.
+  // adopted: the copy adopt() takes of each record it reads, before it folds doubles or lays this device's unsaved changes over it.
+  // reads counts the records taken in. A save that was answered after a record came in while it was on its way cannot tell whether
+  // that record held it, or held another device's later word on the same entry: its changes wait in landed, counted as saved and
+  // not laid over anything, and the record is read once more and believed.
+  let seen = null, read = null, adopted = null, again = 0, wait = 5000, reads = 0, landed = null;
   const clone = o => JSON.parse(JSON.stringify(o || {}));
+  const snapshot = () => { const spots = {}; for (const id in state.spots) { const { _xy, ...rest } = state.spots[id]; spots[id] = rest; } return { hoods: { ...state.done }, want: { ...state.want }, spots, ...(state.pv ? { pv: 1 } : {}) }; }; // pv: the photos already in the log have been made visits (visitsFromPhotos)
+  const unsaved = () => state.store === 'sync' && seen ? Sync.changes(landed ? Sync.lay(Sync.record(seen), landed) : seen, snapshot()) : {}; // what this device changed and the database has not taken yet
+  function resave() { // a save that failed, or changes made while a newer record was on its way: sent once more
+    if (state.store !== 'sync' || !docRef || !state.canWrite || !Object.keys(unsaved()).length) return;
+    persist().then(ok => { const el = $('savestate'); if (ok && el && /^Could not save/.test(el.textContent)) el.textContent = 'Saved'; });
+  }
+  window.addEventListener('online', resave);
   function persist() {
-    reflag(); const spots = {}; for (const id in state.spots) { const { _xy, ...rest } = state.spots[id]; spots[id] = rest; }
-    const payload = { hoods: { ...state.done }, want: { ...state.want }, spots, ...(state.pv ? { pv: 1 } : {}), updatedAt: new Date().toISOString() }; // pv: the photos already in the log have been made visits (visitsFromPhotos)
+    reflag(); const payload = { ...snapshot(), updatedAt: new Date().toISOString() };
     if (state.store !== 'db') { try { localStorage.setItem('sbs-explored', JSON.stringify(payload)); } catch (e) {} }
+    if (docRef && state.store === 'sync' && seen) {
+      writing = writing.then(() => { // worked out when its turn comes, so the saves waiting behind one another send each change once
+        const ch = unsaved(); if (!Object.keys(ch).length) return true;
+        const at = reads;
+        return docRef.patch({ ...ch, updatedAt: new Date().toISOString() }).then(() => {
+          if (at === reads || Sync.same(Sync.lay(Sync.record(seen), ch), seen)) { Sync.lay(seen, ch); if (read) Sync.lay(read, ch); if (landed) { for (const k of Object.keys(ch)) delete landed[k]; if (!Object.keys(landed).length) landed = null; } } // no record since, or one that holds this save
+          else { landed = { ...landed, ...ch }; docRef.read(); }
+          clearTimeout(again); wait = 5000; return true;
+        });
+      }).then(ok => ok, e => {
+        if (e && e.code === 'invalid_argument') { state.canWrite = false; render(); }
+        else { clearTimeout(again); again = setTimeout(resave, wait); wait = Math.min(wait * 2, 120000); } // the changes stay unsaved here and are sent again: then, when the phone is back online, or with the next record read
+        setSaveState('Could not save. Try again in a moment.'); console.warn('save failed', e); return false;
+      });
+      return writing;
+    }
     if (docRef) { lastSent = payload.updatedAt; writing = writing.then(() => docRef.set(payload)).then(() => true, e => { if (e && e.code === 'invalid_argument') { state.canWrite = false; render(); } setSaveState('Could not save. Try again in a moment.'); console.warn('save failed', e); return false; }); return writing; }
     try { localStorage.setItem('sbs-explored', JSON.stringify(payload)); } catch (e) {}
     return Promise.resolve();
@@ -1562,9 +1592,16 @@
   }
   const foldLine = f => f.length === 1 ? `${f[0].name} was logged ${f[0].n > 2 ? 'more than once' : 'twice'}: now one entry` : `${f.length} double entries merged`;
   function saveFolded(f) { if (!f.length || !state.canWrite) return; persist(); toast(foldLine(f), 3200); } // a log that arrived with doubles: folded here, saved once
-  function adopt(body) { // returns the folds made (see mergeSpots)
+  function layMine(ch) { // this device's unsaved changes (Sync.changes), over the record just read
+    const to = { hoods: state.done, want: state.want, spots: state.spots };
+    if (ch.pv === 1) state.pv = 1;
+    for (const path of Object.keys(ch)) { const i = path.indexOf('/'), m = i > 0 ? to[path.slice(0, i)] : null, k = path.slice(i + 1); if (!m || !Object.hasOwn(to, path.slice(0, i)) || k === '__proto__') continue; if (ch[path] === null) delete m[k]; else m[k] = clone(ch[path]); }
+  }
+  function adopt(body, mine) { // returns the folds made (see mergeSpots). mine: what this device changed and has not saved yet, kept over the record
     state.done = bare(clone(body.hoods)); state.want = bare(clone(body.want)); state.spots = bare(clone(body.spots)); state.pv = body.pv === 1 || pvHere() ? 1 : 0; // (a device on older code saves the log without pv: this one writes it back)
     for (const id in state.spots) { const sp = state.spots[id]; if (!sp || typeof sp !== 'object' || Array.isArray(sp)) { delete state.spots[id]; continue; } if (!sp.status) sp.status = 'been'; if (!sp.sub && IDX[sp.hood] != null) { const [x, y] = Geom.proj([sp.lon, sp.lat]); const j = map.subIndexAt(IDX[sp.hood], x, y); if (j >= 0) sp.sub = subs(sp.hood)[j].name; } if (Object.hasOwn(sp, 'also')) { const a = okAlso(sp.also, id); if (a.length) sp.also = a; else delete sp.also; } }
+    adopted = snapshot();
+    if (mine) layMine(mine);
     const folded = mergeSpots();
     for (const id in state.spots) { const sp = state.spots[id]; if (sp.also) { const a = sp.also.filter(x => !Object.hasOwn(state.spots, x)); if (a.length) sp.also = a; else delete sp.also; } } // an id that is a live entry of its own is not a folded one
     reflag(); return folded;
@@ -1891,7 +1928,7 @@
 
   function connectSync() {
     if (!window.Sync || !Sync.ready()) { state.store = 'local'; return; }
-    const key = syncKey(); state.store = 'sync';
+    const key = syncKey(); state.store = 'sync'; seen = Sync.record(snapshot()); // until the record is read: the log as this device last kept it, so a save made before then sends only what was changed
     if (Sync.events) { feed = Sync.events(key); feedKey = key; }
     if (window.Photos && Sync.photos) Photos.init(photoOpts = { api: Sync.photos(key), toast, canWrite: () => state.canWrite, who, onAdded: photoAdded, onTaken: photoTaken });
     if (window.Video) Video.init({ key, toast }); // videos on photos (js/video.js): its code is worked out from this key, never shown
@@ -1906,10 +1943,18 @@
     const unwatch = feed && feed.watch ? feed.watch(feedSoon) : null; // any device's new event (a photo too): read the feed again
     docRef = Sync.connect(key, data => {
       if (!fed) { fed = true; readFeed(false); } // the first record, even our own write coming back: what is new since last time
-      if (data && data.updatedAt && data.updatedAt === lastSent) return; // our own write coming back
+      if (data && read && !landed && Sync.same(data, read)) { resave(); return; } // nothing new in it (our own save coming back, mostly): a re-render would take the focus off the note
       if (data && !pvAsked) { pvAsked = true; setTimeout(() => { visitsFromPhotos().catch(e => console.warn('visits from photos', e)); }, 5000); } // the log is in: a few seconds on, the photos already in it, once (see visitsFromPhotos)
-      if (data) saveFolded(adopt(data)); // doubles in the log as it arrived: folded and saved once (our own save coming back returned above)
-      else if (!seeded) { seeded = true; if (local && local.hoods && Object.keys(local.hoods).length) persist(); }
+      if (data) {
+        const mine = unsaved(), first = !read, was = { done: state.done, want: state.want, spots: state.spots }, before = snapshot();
+        const f = adopt(data, mine); reads++; landed = null; // the record, with what this device has not saved yet kept over it
+        read = Sync.record(data); seen = Sync.record(adopted); if (data.pv === 1) seen.pv = 1; else delete seen.pv; // (adopt keeps this device's own pv mark; a record without it gets it back with the next save)
+        if (f.length) saveFolded(f); else resave(); // doubles in the log as it arrived: folded and saved once; changes of this device's own the record lacks: sent again
+        if (!first && !state.bootLoc && Sync.same(snapshot(), before)) { state.done = was.done; state.want = was.want; state.spots = was.spots; reflag(); return; } // it changes nothing shown here (another device's save crossing ours): the log's own objects stay, an open form still writes to them, and nothing is drawn again
+      } else {
+        read = Sync.record(null); seen = Sync.record(null); // no record yet: the first save sends all there is
+        if (!seeded) { seeded = true; if (local && local.hoods && Object.keys(local.hoods).length) persist(); }
+      }
       if (state.lens === 'done') recolor(false); map.redraw();
       const boot = state.bootLoc; state.bootLoc = null;
       if (boot && normalize(boot).spot && !state.loc.spot) go(boot, { replace: true });
@@ -1930,7 +1975,8 @@
     if (!file) return;
     try {
       const body = JSON.parse(await file.text()); if (!body || typeof body !== 'object' || !(body.hoods || body.spots)) throw new Error('not a log');
-      let n = 0; for (const k in body.hoods || {}) if (!state.done[k]) { state.done[k] = body.hoods[k]; n++; } for (const k in body.want || {}) if (!state.want[k] && !state.done[k]) { state.want[k] = body.want[k]; n++; } for (const id in body.spots || {}) if (!state.spots[id]) { state.spots[id] = body.spots[id]; n++; }
+      const takes = k => state.store !== 'sync' || Sync.named(k); // the shared log saves no entry under a name the database refuses: left out here, so the count is true
+      let n = 0; for (const k in body.hoods || {}) if (takes(k) && !state.done[k]) { state.done[k] = body.hoods[k]; n++; } for (const k in body.want || {}) if (takes(k) && !state.want[k] && !state.done[k]) { state.want[k] = body.want[k]; n++; } for (const id in body.spots || {}) if (takes(id) && !state.spots[id]) { state.spots[id] = body.spots[id]; n++; }
       if (body.roads && typeof body.roads === 'object' && roadsOn() && state.canWrite) for (const id of Object.keys(body.roads)) { if (Object.hasOwn(state.roads, id) || Object.keys(state.roads).length >= ROAD_MAX) continue; const r = okRoad(id, body.roads[id]); if (r) { n++; roadWrite(id, r, () => roadApi.put(id, rawOf(r)), `Could not import ${r.name}. Try again.`); } } // each road through the same check as one read from the database
       const f = adopt({ hoods: state.done, want: state.want, spots: state.spots, pv: state.pv }); await persist(); if (state.lens === 'done') recolor(true); map.redraw(); render(); toast(`Imported ${n} ${n === 1 ? 'thing' : 'things'}${f.length && state.canWrite ? '. ' + foldLine(f) : ''}`, f.length ? 3600 : undefined); // the import's own save carries the folds: one save, one toast
     } catch (e) { toast('That file is not a Seven by Seven log', 3000); }

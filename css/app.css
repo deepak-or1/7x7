@@ -727,6 +727,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 .fp-nm input { flex: 1; min-width: 0; height: 44px; border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 0 12px; background: var(--sheet-bg, var(--paper)); color: var(--ink); font-size: 16px; }
 .fp-nm input:focus { outline: none; border-color: var(--ink); }
 .fp-nm .btn { height: 44px; }
+.fp-alt .fp-sm { padding: 10px 0 8px; } .panel .fp-alt .fp-sm .fp-gm { margin: 0; } /* what the field found, under it: a quiet line while it looks, or when there is nothing */
 .fp-done { padding: 6px 0; display: flex; align-items: center; gap: 12px; }
 .fp-dl { flex: 1; min-width: 0; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 52px; border: 0; background: none; padding: 6px 0; text-align: left; color: var(--ink); font-size: 15px; }
 .fp-dl small { display: block; font-size: 13px; color: var(--muted); }

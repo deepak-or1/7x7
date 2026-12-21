@@ -24,7 +24,7 @@
 // app.js calls row() (the form), view(v) (render), away() (setHead), bar(id) and stars(id) (a spot's page) and placed(xy) (a map tap).
 // init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone,
 // commitSpot, removeSpot, stopPlacing, locate, onMap, ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn, photoOpts,
-// roadsOn, roads, addRoad, savedRoad, areaOf, boxOf, roadNameKey, ROAD_NEAR, roadIcon })
+// roadsOn, roads, addRoad, savedRoad, areaOf, boxOf, roadNameKey, ROAD_NEAR, roadIcon(row): a road row's icon, its route shield when it has one })
 window.FromPhotos = (() => {
   const VIEW = 'photos', HEAD = 131072, NEAR = 80, CHAIN = 150, ALTS = 250, ALTN = 5, GAP = 1100, TH = 192, POOL = 4, THMAX = 160;
   const RD_NEAR = 150, RD_N = 3, RD_POOL = 2, ROAD_CAP = 24; // roads: within 150 m of the outing's middle, three at most, two lookups at a time; ROAD_CAP: a road's photos (js/photos.js capOf, which it does not export)
@@ -239,7 +239,7 @@ window.FromPhotos = (() => {
   function roadsHtml(c) {
     const rows = roadsOf(c); if (!rows.length) return '';
     const off = finding() || c.state === 'adding' ? ' disabled' : ''; // one road is looked up at a time (app.js addRoad stops the one before)
-    return `<div class="pin-roads fp-rds"><h3>Taken on a road?</h3><ul class="rows">${rows.map((x, k) => `<li><button type="button" class="row rdrow" data-fp="road" data-c="${c.id}" data-r="${k}"${off}><span class="ic rd">${A.roadIcon || ''}</span><span class="nm">${A.esc(x.name)}<small>${A.esc(far(x.d) + ' away' + (x.id ? ' · in your log' : ''))}</small></span><span class="rt pin-action">${x.id ? 'Add to road' : 'Add road'}</span></button></li>`).join('')}</ul>${c.finding ? `<p class="fp-gm fp-look" role="status">Finding ${A.esc(c.finding)}…</p>` : ''}</div>`;
+    return `<div class="pin-roads fp-rds"><h3>Taken on a road?</h3><ul class="rows">${rows.map((x, k) => `<li><button type="button" class="row rdrow" data-fp="road" data-c="${c.id}" data-r="${k}"${off}>${typeof A.roadIcon === 'function' ? A.roadIcon(x) : '<span class="ic rd"></span>'}<span class="nm">${A.esc(x.name)}<small>${A.esc(far(x.d) + ' away' + (x.id ? ' · in your log' : ''))}</small></span><span class="rt pin-action">${x.id ? 'Add to road' : 'Add road'}</span></button></li>`).join('')}</ul>${c.finding ? `<p class="fp-gm fp-look" role="status">Finding ${A.esc(c.finding)}…</p>` : ''}</div>`;
   }
   // up to k squares, the last one "+N" when there are more; src is filled by observe()
   // (a video's square carries the play mark and its length, filled in once known)

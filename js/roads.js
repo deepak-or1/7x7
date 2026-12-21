@@ -557,12 +557,14 @@
       return r.shape;
     } finally { S.close(); }
   }
-  // Find names in the tiles intersecting the pin's search box. Measure to the actual lines, and keep the pin as the find() seed.
-  async function nearby(lon, lat, { signal, fetch: f } = {}) {
+  // Find names in the tiles intersecting the pin's search box. Measure to the actual lines, and keep the pin as the find() seed;
+  // near: the closest point on that road (a better seed when the pin is far off it). radius: metres, 1..400 (default 30); limit: 1..8 (3)
+  const within = (v, lo, hi, d) => typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
+  async function nearby(lon, lat, { signal, fetch: f, radius: rad, limit: lim } = {}) {
     if (signal && signal.aborted) throw fail('stopped');
     if (!okLL(lon, lat)) throw fail('bad', 'that position cannot be looked up');
     if (offline() || !(f || typeof fetch === 'function')) throw fail('offline');
-    const radius = 30, angular = radius / R, dy = angular / RAD;
+    const radius = within(rad, 1, 400, 30), limit = Math.round(within(lim, 1, 8, 3)), angular = radius / R, dy = angular / RAD;
     if (Math.abs(lat) > toLL(0, 0)[1] + dy) return []; // beyond the Mercator map
     const dx = Math.asin(Math.sin(angular) / Math.cos(lat * RAD)) / RAD;
     const [w, n] = world(lon - dx, lat + dy), [e, s] = world(lon + dx, lat - dy), queue = [];
@@ -591,12 +593,12 @@
           if (!q) continue;
           const d = hav(seed, q);
           if (d > radius) continue;
-          const name = clean(f.name).trim(), k = norm(name), result = { name, lon, lat, d }, prior = got.get(k);
+          const name = clean(f.name).trim(), k = norm(name), result = { name, lon, lat, d, near: q }, prior = got.get(k);
           if (!prior || order(result, prior) < 0) got.set(k, result);
         }
       });
       if (S.signal.aborted) throw fail('stopped');
-      return [...got.values()].sort(order).slice(0, 3);
+      return [...got.values()].sort(order).slice(0, limit);
     } finally { S.close(); }
   }
   // Tiles first; when they fail for any reason but an abort (unreachable, an unusable TileJSON, no line of that name, no shape),

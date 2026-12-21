@@ -19,6 +19,9 @@
   // the map data has one result per stretch of a street: results of one name within 3 km of each other are one row (the first)
   const metres = (a, b) => Math.hypot((a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180) * 111320, (a.lat - b.lat) * 110540);
   const oneRoad = list => list.filter((r, i) => !r.road || !list.slice(0, i).some(o => o.road && o.name.trim().toLowerCase() === r.name.trim().toLowerCase() && metres(o, r) <= 3000));
+  // and one result per place: the map data can hold a place under two of its tags (a brewery that is also a restaurant), and the search
+  // then gives it twice, at one point: results of one name within 30 m of each other are one row (the first)
+  const onePlace = list => list.filter((r, i) => r.road || !list.slice(0, i).some(o => !o.road && o.name.trim().toLowerCase() === r.name.trim().toLowerCase() && metres(o, r) <= 30));
   let ctrl = null;
   // Fallback for when Photon is unreachable: Nominatim, whose usage policy rules out per-keystroke
   // autocomplete, so it is only called for an explicit search (Enter), never while typing.
@@ -36,7 +39,7 @@
       const kind = KIND_BY_OSM[r.type] || (r.category === 'shop' ? 'shop' : r.category === 'leisure' ? 'park' : r.category === 'tourism' ? 'view' : null);
       return Object.assign({ name, where, lon, lat, kind, osm: (r.type || '').replace(/_/g, ' ') }, isRoad(r.category, r.type) ? { road: true } : null);
     }).filter(Boolean);
-    return oneRoad(out);
+    return oneRoad(onePlace(out));
   }
   // the streets the app adds as roads: the general search's top 8 can be all shops and stops named after a street (the owner's
   // "market st"), so when roads are wanted (opts.roads, with opts.onRoads) Photon is also asked for streets only. Common endings
@@ -103,7 +106,7 @@
       const osm = p.osm_value || p.osm_key, kind = KIND_BY_OSM[osm] || (p.osm_key === 'shop' ? 'shop' : p.osm_key === 'leisure' ? 'park' : p.osm_key === 'tourism' ? 'view' : null);
       return Object.assign({ name, where, lon, lat, kind, osm: (p.osm_value || '').replace(/_/g, ' ') }, isRoad(p.osm_key, p.osm_value) ? { road: true } : null);
     }).filter(Boolean);
-    return o.streets ? out : oneRoad(out); // (streets: every stretch, for roadRows to merge by name and city)
+    return o.streets ? out : oneRoad(onePlace(out)); // (streets: every stretch, for roadRows to merge by name and city)
   }
   // what is at a position (js/fromphotos.js names an outing by it): the named places near it, nearest first, never a street or a bare
   // address. Only the position goes out, rounded to 4 decimals (about 11 m). Photon's reverse lookup; after two failures in a row

@@ -5366,15 +5366,21 @@ window.LANDMARKS = [
     // a mouse released off the header never ends the wait above there: without this, plain hovering over the header later dragged the sheet
     for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { side = null; });
     // content: touch events, so native scrolling keeps working when the sheet is open and scrolled
-    let touch = null;
-    panel.addEventListener('touchstart', e => { if (!isPhone() || e.touches.length !== 1) return; touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, took: false, side: !!e.target.closest('.hero-track, .chips'), vs: e.target.closest('.news-scroll') }; }, { passive: true }); // side: the touch began on a sideways scroller (the photo carousel, a chip row); vs: on an up-and-down one (the open news list)
-    panel.addEventListener('touchmove', e => {
+    // A touch's events go to the node it began on, and when that node has left the page (the panel was drawn again under the finger:
+    // a search answer landing, a change from another phone) they no longer reach the panel: the drag never ended, and the sheet stayed
+    // where the finger had left it. So the node itself is heard too, only once it is out of the page (in it, the panel hears as before)
+    let touch = null, tnode = null;
+    const offNode = () => { if (!tnode) return; tnode.removeEventListener('touchmove', gone); tnode.removeEventListener('touchend', goneEnd); tnode.removeEventListener('touchcancel', goneEnd); tnode = null; };
+    const gone = e => { if (tnode && !tnode.isConnected) onMove(e); }, goneEnd = () => { const out = tnode && !tnode.isConnected; offNode(); if (out) endTouch(); };
+    panel.addEventListener('touchstart', e => { if (!isPhone() || e.touches.length !== 1) return; offNode(); tnode = e.target; tnode.addEventListener('touchmove', gone, { passive: false }); tnode.addEventListener('touchend', goneEnd); tnode.addEventListener('touchcancel', goneEnd); touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, took: false, side: !!e.target.closest('.hero-track, .chips'), vs: e.target.closest('.news-scroll') }; }, { passive: true }); // side: the touch began on a sideways scroller (the photo carousel, a chip row); vs: on an up-and-down one (the open news list)
+    const onMove = e => {
       if (!touch || e.touches.length !== 1) return; const y = e.touches[0].clientY, dy = y - touch.y;
       if (!touch.took) { const canScroll = detent === 'full' && !(panel.scrollTop <= 0 && dy > 0); if (canScroll) { touch = null; return; }
         { const v = touch.vs; if (v && detent !== 'peek' && Math.abs(dy) >= 3 && (dy < 0 ? v.scrollTop + v.clientHeight < v.scrollHeight - 1 : v.scrollTop > 0)) { touch = null; return; } } // the news list scrolls itself while it can; at its end the sheet moves
         if (touch.side) { const dx = e.touches[0].clientX - touch.x; if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return; if (Math.abs(dx) > Math.abs(dy)) { touch = null; return; } } if (Math.abs(dy) < 3) return; touch.took = true; startDrag(touch.y); } // a sideways swipe there scrolls it, not the sheet
       e.preventDefault(); moveDrag(y);
-    }, { passive: false });
+    };
+    panel.addEventListener('touchmove', onMove, { passive: false });
     const endTouch = () => { if (touch && touch.took) endDrag(false); touch = null; };
     panel.addEventListener('touchend', endTouch); panel.addEventListener('touchcancel', endTouch);
     panel.addEventListener('click', e => { if (isPhone() && detent === 'peek' && !e.target.closest('button, a, input, select, textarea, label, summary')) set('half'); });
@@ -5423,6 +5429,9 @@ window.LANDMARKS = [
   // the map data has one result per stretch of a street: results of one name within 3 km of each other are one row (the first)
   const metres = (a, b) => Math.hypot((a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180) * 111320, (a.lat - b.lat) * 110540);
   const oneRoad = list => list.filter((r, i) => !r.road || !list.slice(0, i).some(o => o.road && o.name.trim().toLowerCase() === r.name.trim().toLowerCase() && metres(o, r) <= 3000));
+  // and one result per place: the map data can hold a place under two of its tags (a brewery that is also a restaurant), and the search
+  // then gives it twice, at one point: results of one name within 30 m of each other are one row (the first)
+  const onePlace = list => list.filter((r, i) => r.road || !list.slice(0, i).some(o => !o.road && o.name.trim().toLowerCase() === r.name.trim().toLowerCase() && metres(o, r) <= 30));
   let ctrl = null;
   // Fallback for when Photon is unreachable: Nominatim, whose usage policy rules out per-keystroke
   // autocomplete, so it is only called for an explicit search (Enter), never while typing.
@@ -5440,7 +5449,7 @@ window.LANDMARKS = [
       const kind = KIND_BY_OSM[r.type] || (r.category === 'shop' ? 'shop' : r.category === 'leisure' ? 'park' : r.category === 'tourism' ? 'view' : null);
       return Object.assign({ name, where, lon, lat, kind, osm: (r.type || '').replace(/_/g, ' ') }, isRoad(r.category, r.type) ? { road: true } : null);
     }).filter(Boolean);
-    return oneRoad(out);
+    return oneRoad(onePlace(out));
   }
   // the streets the app adds as roads: the general search's top 8 can be all shops and stops named after a street (the owner's
   // "market st"), so when roads are wanted (opts.roads, with opts.onRoads) Photon is also asked for streets only. Common endings
@@ -5507,7 +5516,7 @@ window.LANDMARKS = [
       const osm = p.osm_value || p.osm_key, kind = KIND_BY_OSM[osm] || (p.osm_key === 'shop' ? 'shop' : p.osm_key === 'leisure' ? 'park' : p.osm_key === 'tourism' ? 'view' : null);
       return Object.assign({ name, where, lon, lat, kind, osm: (p.osm_value || '').replace(/_/g, ' ') }, isRoad(p.osm_key, p.osm_value) ? { road: true } : null);
     }).filter(Boolean);
-    return o.streets ? out : oneRoad(out); // (streets: every stretch, for roadRows to merge by name and city)
+    return o.streets ? out : oneRoad(onePlace(out)); // (streets: every stretch, for roadRows to merge by name and city)
   }
   // what is at a position (js/fromphotos.js names an outing by it): the named places near it, nearest first, never a street or a bare
   // address. Only the position goes out, rounded to 4 decimals (about 11 m). Photon's reverse lookup; after two failures in a row
@@ -10987,7 +10996,7 @@ window.Pick = (() => {
   // canDismiss: something is open that a swipe down may close (never the log form, a pin drop, the name or join dialog, search or the quiz)
   const dialogOpen = () => !!document.querySelector('dialog[open]');
   const canDismiss = () => isPhone() && !state.quiz && !state.query && !state.placing && state.view !== 'log' && state.view !== 'roadedit' && !dialogOpen() && (!!state.view || level(state.loc) > 0);
-  const sheet = window.Sheet(sheetEl, { grip: $('grip'), head, panel, canDismiss, onDismiss: () => dismiss(), onChange(detent, vis, o) { if (o && (o.resize || o.quiet)) return; if (isPhone() && detent !== 'full' && document.documentElement.classList.contains('searching')) { q.blur(); endSearch(); } if (isPhone() && detent !== 'full' && !map.userMoved && !state.quiz) flyToLoc(); } }); // dragging the sheet down leaves search mode so the controls come back
+  const sheet = window.Sheet(sheetEl, { grip: $('grip'), head, panel, canDismiss, onDismiss: () => dismiss(), onChange(detent, vis, o) { if (o && (o.resize || o.quiet)) return; const sc = document.documentElement.classList; if (isPhone() && detent !== 'full' && sc.contains('searching')) { q.blur(); endSearch(); } else if (isPhone() && detent === 'full' && state.query && !sc.contains('searching')) { sc.add('searching'); sheet.set('full', { quiet: true }); } if (isPhone() && detent !== 'full' && !map.userMoved && !state.quiz) flyToLoc(); } }); // dragging the sheet down leaves search mode so the controls come back; pulled up again with results still in it, the field comes back over them, the text in it (no focus: no keyboard), so results are never left at full with no field to change or clear
 
   // ---------- navigation ----------
   const hoodOfSpot = id => state.spots[id] ? state.spots[id].hood : null;
@@ -11208,7 +11217,7 @@ window.Pick = (() => {
   $('zoom-in').addEventListener('click', () => map.zoom(1 / 1.6)); $('zoom-out').addEventListener('click', () => map.zoom(1.6));
   document.addEventListener('keydown', e => { if (dialogOpen()) return; if (e.key === 'Escape' && areasOpen()) { openAreas(false, true); return; } if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { if (state.view || level(state.loc) > 0) up(); } else if (e.key === '+' || e.key === '=') map.zoom(1 / 1.6); else if (e.key === '-') map.zoom(1.6); });
   const q = $('q');
-  q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); if (shownSearch && window.Motion) Motion.arm('up'); render(); } }); // (results in the panel: the "+" goes, as in render)
+  q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); if (shownSearch && window.Motion) Motion.arm('up'); render(); if (isPhone() && document.activeElement !== q) endSearch('peek'); } }); // (results in the panel: the "+" goes, as in render; cleared by its x with no focus, the field pinned over the results: no blur will come to end search mode)
   // Enter: the first result, as before; with none, the explicit place search (js/places.js: Nominatim when Photon is down), as the
   // log form does. A "More places" row only when nothing local matched
   q.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const first = panel.querySelector('[data-first]') || panel.querySelector('[data-more]'); if (first) first.click(); else if (searchCtx && searchCtx.term.length >= 2 && !searchCtx.only && !searchCtx.link) { askMore(searchCtx, true); fillMore(); } });

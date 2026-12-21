@@ -79,15 +79,21 @@
     // a mouse released off the header never ends the wait above there: without this, plain hovering over the header later dragged the sheet
     for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { side = null; });
     // content: touch events, so native scrolling keeps working when the sheet is open and scrolled
-    let touch = null;
-    panel.addEventListener('touchstart', e => { if (!isPhone() || e.touches.length !== 1) return; touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, took: false, side: !!e.target.closest('.hero-track, .chips'), vs: e.target.closest('.news-scroll') }; }, { passive: true }); // side: the touch began on a sideways scroller (the photo carousel, a chip row); vs: on an up-and-down one (the open news list)
-    panel.addEventListener('touchmove', e => {
+    // A touch's events go to the node it began on, and when that node has left the page (the panel was drawn again under the finger:
+    // a search answer landing, a change from another phone) they no longer reach the panel: the drag never ended, and the sheet stayed
+    // where the finger had left it. So the node itself is heard too, only once it is out of the page (in it, the panel hears as before)
+    let touch = null, tnode = null;
+    const offNode = () => { if (!tnode) return; tnode.removeEventListener('touchmove', gone); tnode.removeEventListener('touchend', goneEnd); tnode.removeEventListener('touchcancel', goneEnd); tnode = null; };
+    const gone = e => { if (tnode && !tnode.isConnected) onMove(e); }, goneEnd = () => { const out = tnode && !tnode.isConnected; offNode(); if (out) endTouch(); };
+    panel.addEventListener('touchstart', e => { if (!isPhone() || e.touches.length !== 1) return; offNode(); tnode = e.target; tnode.addEventListener('touchmove', gone, { passive: false }); tnode.addEventListener('touchend', goneEnd); tnode.addEventListener('touchcancel', goneEnd); touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, took: false, side: !!e.target.closest('.hero-track, .chips'), vs: e.target.closest('.news-scroll') }; }, { passive: true }); // side: the touch began on a sideways scroller (the photo carousel, a chip row); vs: on an up-and-down one (the open news list)
+    const onMove = e => {
       if (!touch || e.touches.length !== 1) return; const y = e.touches[0].clientY, dy = y - touch.y;
       if (!touch.took) { const canScroll = detent === 'full' && !(panel.scrollTop <= 0 && dy > 0); if (canScroll) { touch = null; return; }
         { const v = touch.vs; if (v && detent !== 'peek' && Math.abs(dy) >= 3 && (dy < 0 ? v.scrollTop + v.clientHeight < v.scrollHeight - 1 : v.scrollTop > 0)) { touch = null; return; } } // the news list scrolls itself while it can; at its end the sheet moves
         if (touch.side) { const dx = e.touches[0].clientX - touch.x; if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return; if (Math.abs(dx) > Math.abs(dy)) { touch = null; return; } } if (Math.abs(dy) < 3) return; touch.took = true; startDrag(touch.y); } // a sideways swipe there scrolls it, not the sheet
       e.preventDefault(); moveDrag(y);
-    }, { passive: false });
+    };
+    panel.addEventListener('touchmove', onMove, { passive: false });
     const endTouch = () => { if (touch && touch.took) endDrag(false); touch = null; };
     panel.addEventListener('touchend', endTouch); panel.addEventListener('touchcancel', endTouch);
     panel.addEventListener('click', e => { if (isPhone() && detent === 'peek' && !e.target.closest('button, a, input, select, textarea, label, summary')) set('half'); });

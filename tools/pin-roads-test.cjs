@@ -138,3 +138,34 @@ test('find still builds an ordinary road from the same tiles', async () => {
   assert.ok(Roads.snap(shape, ...seed).d < 3);
   assert.deepEqual(mock.calls, [TJ, ...urls([one, one])]);
 });
+
+test('widens the radius when asked, up to 400 metres, and keeps the default at 30', async () => {
+  const mock = () => fixture({ [one]: tile([
+    ['Sixty Metres', across(P + 100)],
+    ['One Eighty', across(P + 300)],
+    ['Three Ninety', down(P + 650)],
+    ['Four Twenty', down(P - 700)],
+  ]) });
+  assert.deepEqual(await Roads.nearby(...seed, mock()), []);
+  assert.deepEqual((await Roads.nearby(...seed, { ...mock(), radius: 200 })).map(r => r.name), ['Sixty Metres', 'One Eighty']);
+  assert.deepEqual((await Roads.nearby(...seed, { ...mock(), radius: 5000, limit: 8 })).map(r => r.name), ['Sixty Metres', 'One Eighty', 'Three Ninety']);
+  assert.deepEqual(await Roads.nearby(...seed, { ...mock(), radius: -5 }), []);
+});
+
+test('returns up to the limit asked, between one and eight', async () => {
+  const many = () => fixture({ [one]: tile(Array.from({ length: 10 }, (_, i) => ['Street ' + i, across(P + 2 * i)])) });
+  assert.equal((await Roads.nearby(...seed, many())).length, 3);
+  assert.deepEqual((await Roads.nearby(...seed, { ...many(), limit: 5 })).map(r => r.name), ['Street 0', 'Street 1', 'Street 2', 'Street 3', 'Street 4']);
+  assert.equal((await Roads.nearby(...seed, { ...many(), limit: 20 })).length, 8);
+  assert.equal((await Roads.nearby(...seed, { ...many(), limit: 0 })).length, 1);
+});
+
+test('gives the nearest point on each road as near, and keeps the pin as lon and lat', async () => {
+  const mock = fixture({ [one]: tile([['Sixth Street', across(P)], ['Market Street', down(P + 30)]]) });
+  const [sixth, market] = await Roads.nearby(...seed, mock);
+  assert.deepEqual([market.lon, market.lat], seed);
+  assert.ok(Math.abs(sixth.near[0] - seed[0]) < 1e-6 && Math.abs(sixth.near[1] - seed[1]) < 1e-6);
+  assert.ok(market.near[0] > seed[0] && Math.abs(market.near[1] - seed[1]) < 1e-6);
+  const gap = Roads.measure([seed, market.near])[1];
+  assert.ok(market.d > 17 && market.d < 19 && Math.abs(gap - market.d) < 0.01);
+});

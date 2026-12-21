@@ -282,7 +282,7 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
   // The cloud bank packs coverage, lighting and wisps into a single repeating texture.
   function skyR(THREE) {
     const bank = new THREE.TextureLoader().load('js/map3d/bank.png');
-    bank.wrapS = THREE.RepeatWrapping;
+    bank.wrapS = THREE.RepeatWrapping; bank.generateMipmaps = false; bank.minFilter = THREE.LinearFilter;   // (no smaller copies: the bearing it is read at jumps a whole turn due south, and a smaller copy picked from that jump drew a thin line up the sky there; it is drawn at about its own size)
     const U = { uBank: {value:bank}, uFlat: { value: 0 }, uF: { value: new THREE.Vector3() }, uR: { value: new THREE.Vector3() }, uU: { value: new THREE.Vector3() }, uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uT: { value: 0 },
       uBand: { value: new THREE.Color(0, 0, 0) }, uBandK: { value: 0 }, uBandDir: { value: new THREE.Vector2(-1, 0) }, uDither: { value: 0 }, uSpan: { value: 1 }, uSoft: { value: 0 }, m3dS: { value: SS }, m3dP: { value: PC }, m3dG: { value: SH } };
     const mat = new THREE.ShaderMaterial({ uniforms: U, depthTest: true, depthWrite: false, fog: false,

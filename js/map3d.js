@@ -40,6 +40,14 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
   const ZOOM = (() => { const m = /[?&]m3d-zoom=([\d.]+)(?:&|$)/.exec(location.search); return m && +m[1] >= 1 ? Math.min(+m[1], 6) : 2.5; })();
   const D_MIN = 12 / ZOOM, D_NEAR = 110, PH_MIN = 0.03, PH_MAX = 1.45, PH_FIT = 1.27, PH_NEAR = 1.0, PH_FAR = 0.16, PH_ADD = 0.45, CAM_CLEAR = 3.55; // the camera's distance and tilt (radians from straight down): by hand it leans as far as PH_MAX (the sky shows over the skyline), never so low that it would stand inside a hill (CAM_CLEAR above the ground it looks at; closer in than that allows, the zoom's own tilt and no more by hand); a fit leans no further than PH_FIT, so the box it frames stays under the horizon
   const PAN_TILT = 1.05, GLIDE_MS = 150, GLIDE_PX = 32;
+  // the lean: closer in than a city's width the zoom's own tilt goes on towards the horizon, so the sky and its clouds stand over the
+  // far end of the view without a tilt by hand: none at D_LEAN1 (about 9 km of ground across a phone), all of it from D_LEAN0 (about
+  // 2.5 km) in. A fit holds it off (a state's hk, 1: all of it), so an opened place is framed from the angle it always was, whole and
+  // not a sliver under the sky; a zoom in by hand gives it back, all of it by LEAN_BACK times closer. A tilt by hand takes from the
+  // lean first (down) or gives it back first (up), and what the hand holds off stays off (a state's hs) through zooms and fits, until
+  // the hand tilts back up or the compass is pressed. ?m3d-lean=0 the angle it had, 0 to 1 part of the way, to compare
+  const LEAN = (() => { const m = /[?&]m3d-lean=([\d.]+)(?:&|$)/.exec(location.search); return m && isFinite(+m[1]) ? Math.min(+m[1], 1) : 1; })();
+  const PH_LEAN = 1.42, D_LEAN0 = 45, D_LEAN1 = 160, LEAN_BACK = 1.5;
   const AMBIENT = true, AMB_MS = 20000, AMB_GAP = 1000 / 30; // what moves by itself (water, fog, ferries, traffic): while the map is in sight, for 20 s after the last touch, 30 frames a second at most; never under reduced motion
   const FOG_ON = true;                            // the fog bank over the foggy places: false takes it out
   const FK0 = 5.5, FK1 = 10, FAB_MAX = 420;       // the city fabric rises between these scales (pixels to a map unit at the middle of the view); the most chunks of it kept
@@ -165,7 +173,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
     let W = 1, H = 1, dpr = 1, pr = 1, dFar = 1500, camV = 0;
     let area = AREAS[0];
     const cam = { x: 0, y: 0, w: Geom.NX };                               // what the app reads: the flat rectangle
-    const cur = { cx: Geom.NX / 2, cz: Geom.NY / 2, w: Geom.NX, th: 0, off: 0 }, goal = Object.assign({}, cur); // the centre, the width there, the heading, the tilt added by hand
+    const cur = { cx: Geom.NX / 2, cz: Geom.NY / 2, w: Geom.NX, th: 0, off: 0, hk: 0, hs: false }, goal = Object.assign({}, cur); // the centre, the width there, the heading, the tilt added by hand, how much of the lean is held off (0 to 1) and whether by the hand (else by a fit)
     let mode = 'still', fly = null, vel = { x: 0, z: 0 }, glide = null, raf = 0, lastT = 0, govT = 0, userMoved = false, needs = true, ready = false, moving = false;
     let region = 'all', sel = -1, selSub = -1, hover = -1, hoverSub = -1, hoverSpot = null, quiz = false, press = -1;
     const colNow = HOODS.map(() => [200, 200, 200]), colTo = HOODS.map(() => [200, 200, 200]); let colAnim = false, paintAll = true;
@@ -321,9 +329,11 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
 
     // ---- the camera ----
     const dOf = w => w * F * H / (2 * W);                                 // how far the camera stands for a ground width w at the centre
-    const phAuto = d => lerp(PH_NEAR, PH_FAR, smooth(Math.log(d), Math.log(D_NEAR), Math.log(dFar)));
+    const phBase = d => lerp(PH_NEAR, PH_FAR, smooth(Math.log(d), Math.log(D_NEAR), Math.log(dFar)));
+    const phAuto = (d, hk) => phBase(d) + (1 - (hk || 0)) * LEAN * (PH_LEAN - PH_NEAR) * (1 - smooth(Math.log(d), Math.log(D_LEAN0), Math.log(D_LEAN1)));   // (the zoom's own tilt: the lean on it, less what a fit holds off)
+    const leanBack = (s, w) => { if (s.hk > 0 && !s.hs && w < s.w) s.hk = Math.max(0, s.hk - Math.log(s.w / w) / Math.log(LEAN_BACK)); };   // a zoom in by hand from s.w to w gives back the lean a fit held off
     const phTop = (d, a) => Math.min(PH_MAX, a + PH_ADD, Math.max(a, Math.acos(Math.min(1, CAM_CLEAR / d)))); // (closer in than CAM_CLEAR allows the zoom's own tilt, ZOOM: the view does not tip down as it comes in)
-    const phOf = (w, off) => { const d = dOf(w), a = phAuto(d); return clamp(a + off, PH_MIN, phTop(d, a)); };
+    const phOf = (w, off, hk) => { const d = dOf(w), a = phAuto(d, hk); return clamp(a + off, PH_MIN, phTop(d, a)); };
     const vexOf = d => RL ? 1 + (VEX_HILLS - 1) * smooth(Math.log(d), Math.log(220), Math.log(1400)) : 1 + (VEX_FAR - 1) * smooth(Math.log(d), Math.log(240), Math.log(1700)); // heights stretch as the map zooms out, so the hills still stand up when they are a few pixels wide (real ground, which no longer stands at each place's highest point all over, is stretched further)
     // position and axes for a state { cx, cz, w, th, off }
     // (over real ground a low, close camera also keeps clear of the hill it stands over: the tilt comes up until it is CAM_OVER
@@ -333,7 +343,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
     // above its top, easing back to its own tilt by three times that, so the view never stands inside one; camTall: the landmarks tall enough to matter)
     let camTall = []; const CAM_LM = 0.3;
     function camOf(s) {
-      const d = dOf(s.w), st = Math.sin(s.th), ct = Math.cos(s.th); let ph = phOf(s.w, s.off);
+      const d = dOf(s.w), st = Math.sin(s.th), ct = Math.cos(s.th); let ph = phOf(s.w, s.off, s.hk);
       for (let q = 0; q < 2 && camTall.length && d < 60; q++) { const r = d * Math.sin(ph), x = s.cx + r * st, z = s.cz + r * ct, y = FOCUS_Y + d * Math.cos(ph); let need = -Infinity;
         for (const ic of camTall) { const top = ic.y + ic.h * (ic.sv || ic.tv) + CAM_LM, e = Math.hypot(x - ic.x, z - ic.z) - ic.r * (ic.sh || ic.tk); if (top > y && e < CAM_LM * 3) need = Math.max(need, ic.y + (top - ic.y) * (1 - smooth(e, CAM_LM, CAM_LM * 3))); }
         if (!(need > y)) break; ph = Math.max(PH_MIN, Math.acos(clamp((need - FOCUS_Y) / d, -1, 1))); }
@@ -349,8 +359,8 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
     function planeAt(c, sx, sy, y) { const r = rayOf(c, sx, sy), far = c.d * 12, dy = r[1] < -1e-4 ? r[1] : -1e-4; let t = (y - c.py) / dy; const hl = Math.hypot(r[0], r[2]); if (t * hl > far) t = far / hl; return [c.px + r[0] * t, c.pz + r[2] * t]; }
     const groundAt = (s, sx, sy) => planeAt(camOf(s), sx, sy, FOCUS_Y);
     const camNow = () => { const c = camOf(cur); if (ready) c.vex = vex; return c; }; // the view on screen, with the height stretch the scene was last drawn with
-    const stateOf = v => ({ cx: v.x + v.w / 2, cz: v.y + v.w * H / W / 2, w: v.w, th: v.th != null ? v.th : goal.th, off: v.off != null ? v.off : goal.off });
-    const viewOf = s => ({ x: s.cx - s.w / 2, y: s.cz - s.w * H / W / 2, w: s.w, th: s.th, off: s.off });
+    const stateOf = v => ({ cx: v.x + v.w / 2, cz: v.y + v.w * H / W / 2, w: v.w, th: v.th != null ? v.th : goal.th, off: v.off != null ? v.off : goal.off, hk: v.hk != null ? v.hk : goal.hk, hs: v.hs != null ? v.hs : goal.hs });
+    const viewOf = s => ({ x: s.cx - s.w / 2, y: s.cz - s.w * H / W / 2, w: s.w, th: s.th, off: s.off, hk: s.hk, hs: s.hs });
     let lastV = null, lastC = null, lastK = -1;
     const camFor = v => { if (!v) return camNow(); if (v !== lastV || lastK !== camV) { lastV = v; lastK = camV; lastC = camOf(stateOf(v)); } return lastC; }; // a view's camera, kept while the same view is asked about
     const maxW = (a = area) => Math.max(a.r[2] - a.r[0], (a.r[3] - a.r[1]) * W / H) * 2.2;
@@ -426,8 +436,9 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
       const I = insets(), vw = Math.max(80, W - I.left - I.right), vh = Math.max(80, H - I.top - I.bottom), mx = (x0 + x1) / 2, my = (y0 + y1) / 2, hx = (x1 - x0) / 2 * pad, hy = (y1 - y0) / 2 * pad;
       const ta = areaObj(mx, my), cut = ta !== area;
       let top = 0; for (let i = 0; i < HOODS.length; i++) { const b = BB[i]; if (b[2] >= x0 && b[0] <= x1 && b[3] >= y0 && b[1] <= y1) top = Math.max(top, HT[i] + (i === sel ? LIFT : 0)); }
-      const s = { cx: mx, cz: my, w: Math.max(hx * 2, 1), th: cut ? 0 : goal.th, off: cut ? 0 : goal.off }; // another area is a cut, and a cut faces north
-      const capOff = () => { if (!cut) s.off = Math.min(goal.off, PH_FIT - phAuto(dOf(s.w))); }; // a fit keeps the tilt by hand, and comes back up only where the angle at its own distance would pass PH_FIT
+      const gd = dOf(goal.w), keep = !cut && goal.hs && goal.hk > 0, offG = cut ? 0 : goal.off + (keep ? phAuto(gd, goal.hk) - phBase(gd) : 0);   // (the hand's tilt, reckoned from the angle a fit frames from: with it, what is left of a lean the hand took from)
+      const s = { cx: mx, cz: my, w: Math.max(hx * 2, 1), th: cut ? 0 : goal.th, off: offG, hk: 1, hs: keep }; // another area is a cut, and a cut faces north; a fit holds the lean off
+      const capOff = () => { if (!cut) s.off = Math.min(offG, PH_FIT - phBase(dOf(s.w))); }; // a fit keeps the tilt by hand, and comes back up only where the angle at its own distance would pass PH_FIT
       const ext = () => { capOff(); const c = camOf(s), e = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, bad: false };
         for (const X of [mx - hx, mx + hx]) for (const Z of [my - hy, my + hy]) for (const Y of [0, top]) { const p = project(c, X, Y * c.vex, Z); if (p[2] <= 1e-6) e.bad = true; e.x0 = Math.min(e.x0, p[0]); e.x1 = Math.max(e.x1, p[0]); e.y0 = Math.min(e.y0, p[1]); e.y1 = Math.max(e.y1, p[1]); }
         return e; };
@@ -458,7 +469,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
     function stepFly(t) {
       const e = easeOut(clamp((t - fly.t0) / fly.dur, 0, 1)), f = fly.from, g = fly.to;
       cur.w = Math.exp(lerp(Math.log(f.w), Math.log(g.w), e) + fly.bump * Math.sin(Math.PI * e));
-      cur.cx = lerp(f.cx, g.cx, e); cur.cz = lerp(f.cz, g.cz, e); cur.th = f.th + fly.dth * e; cur.off = lerp(f.off, g.off, e);
+      cur.cx = lerp(f.cx, g.cx, e); cur.cz = lerp(f.cz, g.cz, e); cur.th = f.th + fly.dth * e; cur.off = lerp(f.off, g.off, e); cur.hk = lerp(f.hk, g.hk, e); cur.hs = g.hs;
       if (e >= 1) { Object.assign(cur, g); fly = null; mode = 'still'; }
     }
     // what is under a screen point for a state (the top of a block, or the water) and its height, and the move of the centre that
@@ -471,7 +482,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
     // camera that move gives, three times at most, until the point is within half a pixel of the finger. Each time the better of
     // two corrections is kept: the plain one, and one that allows for how the point under the finger moves with the centre there)
     function hold(s, g, sx, sy) {
-      const at = (cx, cz) => { const c = camOf({ cx, cz, w: s.w, th: s.th, off: s.off }), y = underSky(c, sy), p = planeAt(c, sx, y, g.h * c.vex), e = project(c, g.x, g.h * c.vex, g.z); return { f: [p[0] - g.x, p[1] - g.z], px: Math.hypot(e[0] - sx, e[1] - y) }; };
+      const at = (cx, cz) => { const c = camOf({ cx, cz, w: s.w, th: s.th, off: s.off, hk: s.hk }), y = underSky(c, sy), p = planeAt(c, sx, y, g.h * c.vex), e = project(c, g.x, g.h * c.vex, g.z); return { f: [p[0] - g.x, p[1] - g.z], px: Math.hypot(e[0] - sx, e[1] - y) }; };
       let r = at(s.cx, s.cz); s.cx -= r.f[0]; s.cz -= r.f[1];
       for (let q = 0; q < 3; q++) {
         r = at(s.cx, s.cz); if (!(r.px >= 0.5)) break;
@@ -483,13 +494,13 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
     }
     function zoomState(b, sx, sy, w) {
       let weight = 1, maxShift = Infinity;
-      const c = camOf(b), next = camOf({ ...b, w });
+      const c = camOf(b), nb = { ...b }; leanBack(nb, w); nb.w = w; const next = camOf(nb);
       if (Math.max(c.ph, next.ph) >= PAN_TILT) {
         // Ease to centre zoom toward the sky, where a ray on the horizon can land several widths away.
         const edge = Math.max(skyEdge(c), skyEdge(next));
         weight = smooth(sy, edge, edge + H * 0.15); maxShift = Math.abs(w - b.w) * 0.5;
       }
-      const x = b.cx, z = b.cz, a = weight && grabAt(b, sx, sy); b.w = w;
+      const x = b.cx, z = b.cz, a = weight && grabAt(b, sx, sy); b.hk = nb.hk; b.w = w;
       if (a) {
         hold(b, a, sx, sy);
         const shift = Math.hypot(b.cx - x, b.cz - z);
@@ -502,7 +513,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
       if (mode !== 'smooth') { fly = null; mode = 'smooth'; }
       userMoved = true; kick();
     }
-    function setTilt(s, d) { const dd = dOf(s.w), a = phAuto(dd); s.off = clamp(camOf(s).ph + d, PH_MIN, phTop(dd, a)) - a; s.off = camOf(s).ph - a; } // from the tilt drawn, and only as far as it is drawn (over a hill, less than asked for): no tilt is stored up there to fall on the view when it leaves the hill
+    function setTilt(s, d) { const dd = dOf(s.w); let a = phAuto(dd, s.hk); const A = clamp(camOf(s).ph + d, PH_MIN, phTop(dd, phAuto(dd, 0))), full = phAuto(dd, 0) - phBase(dd); if (full > 1e-3 && (A < a || s.hk > 0)) { s.hk = clamp((phBase(dd) + full - A) / full, 0, 1); s.hs = s.hk > 0; a = phAuto(dd, s.hk); } s.off = A - a; s.off = camOf(s).ph - a; } // from the tilt drawn, and only as far as it is drawn (over a hill, less than asked for): no tilt is stored up there to fall on the view when it leaves the hill
 
     // ---- the scene ----
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
@@ -2111,7 +2122,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       raf = 0; const gap = t - lastT, dt = Math.min(50, gap || 16), fgap = direct ? Infinity : t - govT; lastT = t; if (!direct) govT = t; let busy = false; // fgap: the time between two screen refreshes that drew, for the governor (kick resets lastT on every touch)
       if (g2 && g2.dirty && ptrs.size >= 2) twoFingers();
       if (mode === 'fly' && fly) { stepFly(t); busy = true; }
-      else if (mode === 'smooth') { const a = 1 - Math.exp(-dt / 90); let d = 0; for (const p of ['cx', 'cz']) { const dd = goal[p] - cur[p]; d += Math.abs(dd) / cur.w; cur[p] += dd * a; } for (const p of ['th', 'off']) { const dd = goal[p] - cur[p]; d += Math.abs(dd); cur[p] += dd * a; } const lw = Math.log(goal.w / cur.w); d += Math.abs(lw); cur.w *= Math.exp(lw * a); if (d < 0.0005) { Object.assign(cur, goal); mode = 'still'; } else busy = true; }
+      else if (mode === 'smooth') { const a = 1 - Math.exp(-dt / 90); let d = 0; for (const p of ['cx', 'cz']) { const dd = goal[p] - cur[p]; d += Math.abs(dd) / cur.w; cur[p] += dd * a; } for (const p of ['th', 'off', 'hk']) { const dd = goal[p] - cur[p]; d += Math.abs(dd); cur[p] += dd * a; } cur.hs = goal.hs; const lw = Math.log(goal.w / cur.w); d += Math.abs(lw); cur.w *= Math.exp(lw * a); if (d < 0.0005) { Object.assign(cur, goal); mode = 'still'; } else busy = true; }
       else if (mode === 'inertia') {
         if (!RM.matches) {
           const p = Math.max(glide.p, easeOut(clamp((t - glide.t) / GLIDE_MS, 0, 1))), d = p - glide.p;
@@ -2122,7 +2133,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       }
       if (colAnim) { const a = 1 - Math.exp(-dt / 140); let left = false; for (let i = 0; i < HOODS.length; i++) { const c = colNow[i], g = colTo[i]; for (let j = 0; j < 3; j++) { const d = g[j] - c[j]; if (Math.abs(d) > 1) { c[j] += d * a; left = true; } else c[j] = g[j]; } } colAnim = left; busy = busy || left; paintAll = true; }
       if (busy) needs = true; sync();
-      const turned = Math.abs(cur.th) > 0.02 || Math.abs(cur.off) > 0.02; if (north.hidden === turned) { north.hidden = !turned; } if (turned) north.firstChild.style.transform = `rotate(${-cur.th * 180 / Math.PI}deg)`;
+      const turned = Math.abs(cur.th) > 0.02 || Math.abs(cur.off) > 0.02 || (cur.hs && cur.hk > 0.02); if (north.hidden === turned) { north.hidden = !turned; } if (turned) north.firstChild.style.transform = `rotate(${-cur.th * 180 / Math.PI}deg)`;
       if (!ready) { if (busy) raf = requestAnimationFrame(frame); if (busy && o.onMove) o.onMove(); return; }
       const t0 = now(); C = camOf(cur); const vx = C.vex; C.vex = vex; // names and hits use the stretch the scene was last drawn with
       // ambient motion has its own seconds, which stand still when it stops; the light theme's sun is looked up again every few minutes
@@ -2190,10 +2201,11 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       else if (g2.mode === 'pinch') {
         const w = clamp(cur.w * g2.s / q.s, minW(), maxW()), sx = g2.cx - r.left, sy = g2.cy - r.top;
         const c = camOf(cur);
-        const low = c && (c.ph >= PAN_TILT || camOf({ ...cur, w }).ph >= PAN_TILT);
+        const nx = { ...cur }; leanBack(nx, w); nx.w = w;
+        const low = c && (c.ph >= PAN_TILT || camOf(nx).ph >= PAN_TILT);
         const before = low ? null : grabAt(cur, sx, sy);
         if (low) zoomState(cur, sx, sy, w);
-        else cur.w = w;
+        else { cur.hk = nx.hk; cur.w = w; }
         if (!g2.turn && Math.abs(da) > 0.13) g2.turn = true; else if (g2.turn) { let d = q.a - g2.a; d = Math.atan2(Math.sin(d), Math.cos(d)); cur.th += d; }
         if (low) panDrag(cur, panBasis(c, g2.cx, g2.cy), q.cx, q.cy);
         else hold(cur, before, q.cx - r.left, q.cy - r.top);
@@ -2297,7 +2309,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       let d = e.deltaY; if (e.deltaMode === 1) d *= 16; else if (e.deltaMode === 2) d *= 120; d = clamp(d, -160, 160);
       zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(d * (e.ctrlKey ? 0.01 : 0.0028)));
     }, { passive: false, signal: sig });
-    north.addEventListener('click', () => { poke(); const to = Object.assign({}, goal, { th: 0, off: 0 }); let th = cur.th % (Math.PI * 2); if (th > Math.PI) th -= Math.PI * 2; if (th < -Math.PI) th += Math.PI * 2; cur.th = th; startFly(viewOf(to), 600); });
+    north.addEventListener('click', () => { poke(); const to = Object.assign({}, goal, { th: 0, off: 0 }, goal.hs ? { hk: 0, hs: false } : null); let th = cur.th % (Math.PI * 2); if (th > Math.PI) th -= Math.PI * 2; if (th < -Math.PI) th += Math.PI * 2; cur.th = th; startFly(viewOf(to), 600); });
     // out of sight: the ambient motion stops at once; back in sight within its time, it picks up where it stood
     document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(ambTimer); ambTimer = 0; clearTimeout(skyTm); skyTm = 0; } else { if (ambOn()) ambTick = true; if (skyS) skyDirty = true; kick(); } rainGo(); }, { signal: sig }); // (the Sky appearance: its look again on coming back, the rain's loop stopped while hidden)
     if (window.Sky && o.sky) Sky.listen(() => { if (!dead && skyS) { skyDirty = true; kick(); } });   // (a weather answer that changes the sky: the look again at the next frame at rest)
@@ -2355,7 +2367,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       get look() { return LOOK.v; }, get roads() { const N = rd.net; return roads && N ? { lines: N.lines, metres: Math.round(N.metres), flat: RFLAT, streets: STREETS, structure: !RFLAT && !rd.off, chunks: [...rd.chunks.values()].filter(c => c.mesh).length, triangles: rd.tris, ribbons: rd.far.reduce((s, f) => s + f.tris, 0), ribbonMeshes: rd.far.length, lamps: rd.lamps.map(l => l ? l.n : 0), held: rdHold.children.length, piers: N.piers, portals: N.portals, frames: N.frames.length, busy: rdWork(), slow: +N.slow.toFixed(2), times: rd.t } : null; },
       // for tests and the console: what was built and how long it took, what a frame draws, and the cost of frames along a flight
       stats(lite) { const info = renderer.info; let tris = 0; const seen = q => { for (let p = q; p; p = p.parent) if (!p.visible) return false; return true; }; if (!lite) scene.traverse(q => { if ((q.isMesh || q.isPoints) && seen(q) && q.geometry) { const g = q.geometry, n = q.isPoints ? 0 : Math.min(g.drawRange.count, g.index ? g.index.count : g.attributes.position.count) / 3; tris += n * (q.isInstancedMesh ? q.count : g.isInstancedBufferGeometry ? g.instanceCount : 1); } });
-        return { ready, blocks: stat.blocks, build: stat.build, firstFrame: stat.firstFrame ? Math.round(stat.firstFrame - stat.t0) : 0, sinceNav: stat.firstFrame ? Math.round(stat.firstFrame) : 0, frames: stat.frames, lastMs: +stat.lastMs.toFixed(2), sceneTriangles: Math.round(tris), calls: info.render.calls, triangles: info.render.triangles, pr, size: [W, H], dark, area: area.id, quality: Q.level, gov: { last: gov.last || 0, good: gov.good, fails: gov.fails.slice(), idle: +(gov.idle || 0).toFixed(1), cap: +(gov.cap || 0).toFixed(1), trial: gov.try ? gov.try.from : -1, min: gov.min === Infinity ? 0 : +gov.min.toFixed(1) }, fog: fogBank ? +fogBank.U.uK.value.toFixed(3) : 0, land: { relief: !!RL, close: fineOn, closeReady: !!fineMesh, closeWaits: !!fineMesh && upQ.includes(fineMesh), fineY: fineMesh ? fineMesh.position.y : null, parked, places: RL ? RL.fineList.length : 0 }, outline: { sel, sub: selSub, edge: sel >= 0 && edgeMeshes.has(sel) ? edgeMeshes.get(sel).key.split('|')[0] === P.accent : null, line: selKey.split('|').slice(0, 2).join('|'), lines: selMeshes.length }, real: { on: !!rb.gen, chunks: rb.live, buildings: rb.n, triangles: rb.tris, queue: rb.queue.length, tall: { groups: rb.tall.length, of: rb.gen ? rb.gen.tallCount : 0, buildings: rb.tall.reduce((s, t) => s + t.n, 0), triangles: rb.tall.reduce((s, t) => s + t.tris, 0), rise: rb.tallU ? +rb.tallU.uGrow.value.toFixed(2) : 0 } }, fabric: { chunks: fab.live, buildings: fab.nb, trees: fab.nt, grow: +fabU.uGrow.value.toFixed(2), queue: fab.queue.length + addQ.length, waiting: addQ.length }, why: stat.why, ambient: { on: ambOn(), t: +ambT.toFixed(2), frames: stat.amb, left: Math.max(0, Math.round(ambUntil - now())), ferry: ferries[0] ? [+ferries[0].mesh.position.x.toFixed(3), +ferries[0].mesh.position.z.toFixed(3)] : null }, view: Object.assign({ ph: +camOf(cur).ph.toFixed(3) }, cur),
+        return { ready, blocks: stat.blocks, build: stat.build, firstFrame: stat.firstFrame ? Math.round(stat.firstFrame - stat.t0) : 0, sinceNav: stat.firstFrame ? Math.round(stat.firstFrame) : 0, frames: stat.frames, lastMs: +stat.lastMs.toFixed(2), sceneTriangles: Math.round(tris), calls: info.render.calls, triangles: info.render.triangles, pr, size: [W, H], dark, area: area.id, tilt: +camOf(cur).ph.toFixed(3), leanHeld: +cur.hk.toFixed(3), quality: Q.level, gov: { last: gov.last || 0, good: gov.good, fails: gov.fails.slice(), idle: +(gov.idle || 0).toFixed(1), cap: +(gov.cap || 0).toFixed(1), trial: gov.try ? gov.try.from : -1, min: gov.min === Infinity ? 0 : +gov.min.toFixed(1) }, fog: fogBank ? +fogBank.U.uK.value.toFixed(3) : 0, land: { relief: !!RL, close: fineOn, closeReady: !!fineMesh, closeWaits: !!fineMesh && upQ.includes(fineMesh), fineY: fineMesh ? fineMesh.position.y : null, parked, places: RL ? RL.fineList.length : 0 }, outline: { sel, sub: selSub, edge: sel >= 0 && edgeMeshes.has(sel) ? edgeMeshes.get(sel).key.split('|')[0] === P.accent : null, line: selKey.split('|').slice(0, 2).join('|'), lines: selMeshes.length }, real: { on: !!rb.gen, chunks: rb.live, buildings: rb.n, triangles: rb.tris, queue: rb.queue.length, tall: { groups: rb.tall.length, of: rb.gen ? rb.gen.tallCount : 0, buildings: rb.tall.reduce((s, t) => s + t.n, 0), triangles: rb.tall.reduce((s, t) => s + t.tris, 0), rise: rb.tallU ? +rb.tallU.uGrow.value.toFixed(2) : 0 } }, fabric: { chunks: fab.live, buildings: fab.nb, trees: fab.nt, grow: +fabU.uGrow.value.toFixed(2), queue: fab.queue.length + addQ.length, waiting: addQ.length }, why: stat.why, ambient: { on: ambOn(), t: +ambT.toFixed(2), frames: stat.amb, left: Math.max(0, Math.round(ambUntil - now())), ferry: ferries[0] ? [+ferries[0].mesh.position.x.toFixed(3), +ferries[0].mesh.position.z.toFixed(3)] : null }, view: Object.assign({ ph: +camOf(cur).ph.toFixed(3) }, cur),
           shadows: Q.shadows, fab: Q.fab, dpr, gpu: gpuName(), moving, shadowDraws: stat.shadowDraws, tune: Object.assign({}, T, TQ), sky: skyS ? skyKey : null, rain: rain.cv ? { k: rain.k, frames: stat.rainFrames || 0, running: !!rain.raf } : null }; }, // (sky: the Sky appearance's key in use; rain: its strength, the frames its loop drew, whether it runs)
       bench(n = 60) { // n frames spread along the flight in progress or, at rest, a small orbit; each forced to finish on the GPU
         const gl = renderer.getContext(), px = new Uint8Array(4), keep = Object.assign({}, cur), times = [], mv0 = moving; moving = true; // (drawn as moving frames: the shadow rule and the rest as under a finger)

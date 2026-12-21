@@ -908,6 +908,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 .fp-nm input { flex: 1; min-width: 0; height: 44px; border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 0 12px; background: var(--sheet-bg, var(--paper)); color: var(--ink); font-size: 16px; }
 .fp-nm input:focus { outline: none; border-color: var(--ink); }
 .fp-nm .btn { height: 44px; }
+.fp-alt .fp-sm { padding: 10px 0 8px; } .panel .fp-alt .fp-sm .fp-gm { margin: 0; } /* what the field found, under it: a quiet line while it looks, or when there is nothing */
 .fp-done { padding: 6px 0; display: flex; align-items: center; gap: 12px; }
 .fp-dl { flex: 1; min-width: 0; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 52px; border: 0; background: none; padding: 6px 0; text-align: left; color: var(--ink); font-size: 15px; }
 .fp-dl small { display: block; font-size: 13px; color: var(--muted); }
@@ -8565,10 +8566,15 @@ window.Photos = (() => {
 // (Roads.nearby, map tiles: asked once a card, when it comes near the view, two at a time). Its photos go onto the road through the
 // same add(), so app.js pins each one where it was taken (photoAdded -> pinNew); a road not in the log is added first (app.js addRoad,
 // explored on the outing's day). Only the position goes out, to the map tiles' server, as for the street map.
+// A place the lookup did not offer: the field under "Not this place" finds it. Text typed there is searched for near the outing (the
+// place search, js/places.js: the text and the outing's position go out, as for the app's own search), and an Apple or Google Maps
+// link pasted there is read for its place (js/link.js: a short link through the link helper; the link itself never goes to the place
+// search, only a name or a street address it gave, when it gave no position). A row picked
+// names the outing and puts its spot at that place's own position; Use still keeps the text as a name, at the middle of the outing.
 // app.js calls row() (the form), view(v) (render), away() (setHead), bar(id) and stars(id) (a spot's page) and placed(xy) (a map tap).
 // init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone,
 // commitSpot, removeSpot, stopPlacing, locate, onMap, ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn, photoOpts,
-// roadsOn, roads, addRoad, savedRoad, areaOf, roadNameKey, ROAD_NEAR, roadIcon })
+// roadsOn, roads, addRoad, savedRoad, areaOf, boxOf, roadNameKey, ROAD_NEAR, roadIcon })
 window.FromPhotos = (() => {
   const VIEW = 'photos', HEAD = 131072, NEAR = 80, CHAIN = 150, ALTS = 250, ALTN = 5, GAP = 1100, TH = 192, POOL = 4, THMAX = 160;
   const RD_NEAR = 150, RD_N = 3, RD_POOL = 2, ROAD_CAP = 24; // roads: within 150 m of the outing's middle, three at most, two lookups at a time; ROAD_CAP: a road's photos (js/photos.js capOf, which it does not export)
@@ -8581,13 +8587,13 @@ window.FromPhotos = (() => {
   let A = null, B = null, input = null, pinFor = null, io = null, seq = 0, hold = 0, held = null; // hold: uploads holding off the capture-date hook (held)
   const lanes = new Map(); // owner -> the upload running for it: one upload per spot at a time, so two never pass its cap together
   // B, the batch: { n files, k read, reading, ps: photos with a position on the map, noLoc, offMap, bad, cards, q: lookups waiting,
-  // stop: lookups given up, looked: any lookup asked, fold: the in-log list open, scroll, at: the spot opened from the list, t0, t1 }
+  // stop: lookups given up, looked: any lookup asked, sought: the field searched or read a link, fold: the in-log list open, scroll, at: the spot opened from the list, t0, t1 }
   // a photo: { f: File, i, lat, lon, t: capture time (ms, local), day 'YYYY-MM-DD' or '', o: EXIF orientation, th: [offset, length] of the
   // JPEG's own small thumbnail, or null; a video also v: true, dur: its length in seconds (0 until known); its t is Video.meta's
   // capture time, read as this device's clock time like a photo's, so the two sort together }. B also: nv videos picked, vNoLoc of them with no location.
   // A card (an outing): { id, ph, lat, lon (the middle), day, hood, state: 'looking' | 'new' |
   // 'log' | 'adding' | 'done' | 'skip', name, kind, src, plat, plon (the place's own position), where, spot (a spot in the log),
-  // found (the lookup's places), open (Not this place), typed, sid (the spot Add made), into, np (photos attached), nv (of them videos),
+  // found (the lookup's places), open (Not this place), typed, sr (what the field found: findSoon), sid (the spot Add made), into, np (photos attached), nv (of them videos),
   // big / unread / vdown (videos left off: over 50 MB, not readable here, the video storage did not answer), vfail (videos whose upload
   // failed), up / prog (attaching; a video's upload 0..1), snap }
   const plural = (n, one, many) => n.toLocaleString('en-US') + ' ' + (n === 1 ? one : many || one + 's');
@@ -8872,6 +8878,7 @@ window.FromPhotos = (() => {
     for (const g of B.pins) if (A.metres(g, p) <= ALTS) more.push(g);
     for (const id in A.state.spots) { const sp = A.state.spots[id]; if (sp && typeof sp.name === 'string' && A.okLL(sp.lat, sp.lon) && A.metres(sp, p) <= ALTS) more.push({ name: sp.name.slice(0, 80), lat: sp.lat, lon: sp.lon, kind: sp.kind, spot: id }); }
     more.map(a => Object.assign({ d: A.metres(a, p) }, a)).sort((a, b) => a.d - b.d).forEach(push);
+    if (c.name && c.src === 'find' && !out.some(a => A.nameKey(a.name) === A.nameKey(c.name))) { if (out.length >= ALTN) out.pop(); out.push({ name: c.name, lat: at(c).lat, lon: at(c).lon, kind: c.kind, where: c.where, spot: c.spot, src: c.src, d: A.metres(at(c), p) }); } // a place found farther off than the five nearest is still the row picked
     return (c.alts = out);
   }
 
@@ -8886,7 +8893,7 @@ window.FromPhotos = (() => {
   function cardHtml(c) {
     if (c.state === 'done') return doneHtml(c);
     const looking = c.state === 'looking', busy = c.state === 'adding', w = A.state.canWrite ? '' : ' disabled';
-    const where = c.hood || 'this part of the map', title = !c.name ? `Somewhere in <b>${A.esc(where)}</b>` : c.src === 'typed' || c.src === 'pin' ? `<b>${A.esc(c.name)}</b>` : `Looks like <b>${A.esc(c.name)}</b>`; // a name typed here is not a guess
+    const where = c.hood || 'this part of the map', title = !c.name ? `Somewhere in <b>${A.esc(where)}</b>` : c.src === 'typed' || c.src === 'pin' || c.src === 'find' ? `<b>${A.esc(c.name)}</b>` : `Looks like <b>${A.esc(c.name)}</b>`; // a name typed or a place found here is not a guess
     const meta = [c.name ? c.hood : '', c.day ? dayName(c.day) : 'No date', kinds(c.ph, ' · ')].filter(Boolean).map(A.esc).join(' · ') + (c.spot ? ' · in your log' : '');
     const alt = c.open ? altHtml(c) : '';
     const main = c.name ? `<button type="button" class="btn primary fp-add" data-fp="add" data-c="${c.id}"${w}${busy ? ' disabled aria-busy="true"' : ''}${c.finding ? ' disabled' : ''}>${busy ? 'Adding…' : 'Add'}</button>` : `<button type="button" class="btn primary fp-add" data-fp="nameit" data-c="${c.id}"${w}>Name it</button>`;
@@ -8897,7 +8904,72 @@ window.FromPhotos = (() => {
     const alts = altsOf(c), on = a => !!c.name && A.nameKey(a.name) === A.nameKey(c.name);
     return `<ul class="fp-alt" aria-label="Places near where these were taken">${alts.map((a, k) => `<li><button type="button" data-fp="alt" data-c="${c.id}" data-a="${k}" aria-pressed="${on(a)}"><span class="fp-rd"></span><span class="fp-an">${A.esc(a.name)}${a.spot ? '<small>in your log</small>' : ''}</span><span class="fp-ad">${far(a.d)}</span></button></li>`).join('')}`
       + `<li><button type="button" data-fp="pin" data-c="${c.id}" aria-pressed="${c.src === 'pin' && !c.name}"><span class="fp-rd"></span><span class="fp-an">Somewhere else: drop a pin</span></button></li>`
-      + `<li class="fp-nm"><input type="text" data-fp-name="${c.id}" maxlength="80" placeholder="Or type its name" aria-label="Name of this place" enterkeyhint="done" autocomplete="off" value="${A.esc(c.typed || '')}"><button type="button" class="btn" data-fp="name" data-c="${c.id}">Use</button></li></ul>`;
+      + `<li class="fp-nm"><input type="text" data-fp-name="${c.id}" maxlength="${FIND_MAX}" placeholder="${pinned(c) ? 'Name this place' : 'Search, or paste a Maps link'}" aria-label="${pinned(c) ? 'Name of this place' : 'Search for this place, type its name, or paste a Maps link'}" enterkeyhint="done" autocomplete="off" value="${A.esc(c.typed || '')}"><button type="button" class="btn" data-fp="name" data-c="${c.id}">Use</button></li>${findHtml(c)}</ul>`;
+  }
+  // ---------- the field finds a place: text is searched near the outing, a Maps link is read ----------
+  // c.sr: null, or { st: 'busy' | 'done' | 'msg', rows: [{ name ('' for a link's pin without one), lat, lon, kind, where, line, d }], msg,
+  // term (a link's name, when it gave no position) }. One search at a time (find.n: a newer one, or other photos, drops an older
+  // answer). The rows go in under the field in place: nothing else is drawn again, so the typing, the caret and the keyboard stay
+  const FIND_MAX = 600, FIND_WAIT = 350, FIND_N = 4, find = { n: 0, timer: 0, ac: null, c: null }; // c: the card whose search is waiting or in flight
+  const pinned = c => c.src === 'pin' && !c.name; // a pin waiting for its name: the field is only that
+  const isLink = t => /https?:\/\//i.test(t);
+  function stopFind() { // the card left waiting is not left saying "Searching…": its line goes
+    clearTimeout(find.timer); find.n++; if (find.ac) find.ac.abort(); find.ac = null;
+    const c = find.c; find.c = null; if (c && c.sr && c.sr.st === 'busy') { c.sr = null; drawFind(c); }
+  }
+  function findHtml(c) {
+    const r = c.sr; if (!r) return '';
+    if (r.st === 'busy') return `<li class="fp-sr fp-sm"><p class="fp-gm fp-look" role="status">${r.link ? 'Reading the link…' : 'Searching…'}</p></li>`;
+    if (r.st === 'msg') return `<li class="fp-sr fp-sm"><p class="fp-gm" role="status">${A.esc(r.msg)}</p></li>`;
+    return r.rows.map((x, k) => `<li class="fp-sr"><button type="button" data-fp="sr" data-c="${c.id}" data-k="${k}"><span class="fp-rd"></span><span class="fp-an">${A.esc(x.name || 'Pin from your link')}${x.line ? `<small>${A.esc(x.line)}</small>` : ''}</span><span class="fp-ad">${far(x.d)}</span></button></li>`).join('');
+  }
+  function drawFind(c) {
+    if (!shown()) return; const ul = A.panel.querySelector(`li.fp-og[data-c="${c.id}"] .fp-alt`); if (!ul) return;
+    ul.querySelectorAll('.fp-sr').forEach(x => x.remove()); ul.insertAdjacentHTML('beforeend', findHtml(c));
+  }
+  const say1 = (c, msg, term) => { c.sr = { st: 'msg', msg, term: term || '' }; drawFind(c); };
+  function findSoon(c) {
+    stopFind(); const text = (c.typed || '').trim(), lk = window.Link ? Link.parse(text) : { t: 'other' }, my = find.n;
+    if (pinned(c)) { c.sr = null; drawFind(c); return; } // naming a pin: no search
+    if (lk.t === 'other' && isLink(text)) return say1(c, 'That is not a Maps link.');
+    if (lk.t === 'other' && text.length < 3) { c.sr = null; drawFind(c); return; }
+    c.sr = { st: 'busy', link: lk.t !== 'other' }; find.c = c; drawFind(c);
+    find.timer = setTimeout(() => runFind(c, text, lk, my), lk.t === 'other' ? FIND_WAIT : 0);
+  }
+  async function runFind(c, text, lk, my) {
+    const mine = B, live = () => B === mine && my === find.n && mine.cards.includes(c), mid = { lat: c.lat, lon: c.lon }; let term = text;
+    if (!live()) return; if (!shown()) return stopFind(); // the list was left meanwhile (the app's own search, a spot): nothing is asked
+    mine.sought = true; // (the list's small print says so from its next paint)
+    if (lk.t !== 'other') { // a Maps link: its place, read as app.js's search reads one
+      const ac = find.ac = new AbortController(); let got = lk;
+      if (lk.t === 'short') got = await Link.read(lk.url, ac.signal).catch(() => null);
+      if (got && got.t === 'name' && got.addr && window.Places && Places.locate) { const ll = await Places.locate(got.addr, ac.signal).catch(() => null); if (ll) got = { t: 'place', name: got.name, lat: ll.lat, lon: ll.lon, where: got.where || '' }; }
+      if (!live()) return;
+      if (got && got.t === 'place') {
+        if (!A.okLL(got.lat, got.lon) || !A.onMap(got.lon, got.lat)) return say1(c, 'That place is outside your maps.');
+        const w = A.locate(got.lon, got.lat), nm = typeof got.name === 'string' ? got.name.trim().slice(0, 80) : '';
+        c.sr = { st: 'done', rows: [{ name: nm, lat: got.lat, lon: got.lon, kind: null, where: typeof got.where === 'string' ? got.where.slice(0, 120) : '', line: ['From your link', w.sub || w.hood].filter(Boolean).join(' · '), d: A.metres(got, mid) }] }; drawFind(c); return;
+      }
+      if (!(got && got.t === 'name' && got.name)) return say1(c, 'Could not read that link. Open it, then copy the full link from the address bar and paste that.');
+      term = String(got.name).trim().slice(0, 80); if (term.length < 2) return say1(c, 'Could not read that link. Open it, then copy the full link from the address bar and paste that.'); // a name and no position: the name, searched
+    }
+    let res = null; const keeps = lk.t !== 'other' ? `Use keeps the name “${term}”.` : 'Use keeps the name as typed.';
+    try { if (!window.Places) throw new Error('no place search'); res = await Places.search(term, [c.lon, c.lat], { bbox: A.boxOf(c.lon, c.lat) }); }
+    catch (e) { if (!live()) return; if (e && e.name === 'AbortError') { c.sr = null; drawFind(c); return; } return say1(c, `The place search is not answering. ${keeps}`, lk.t !== 'other' ? term : ''); } // (aborted: the app's own search took its turn)
+    if (!live()) return;
+    const rows = (Array.isArray(res) ? res : []).filter(r => r && !r.road && typeof r.name === 'string' && r.name.trim() && A.okLL(r.lat, r.lon) && A.onMap(r.lon, r.lat))
+      .map(r => ({ name: r.name.trim().slice(0, 80), lat: r.lat, lon: r.lon, kind: Object.hasOwn(A.KINDS, r.kind) ? r.kind : null, where: typeof r.where === 'string' ? r.where.slice(0, 120) : '', line: [typeof r.osm === 'string' && r.osm ? r.osm[0].toUpperCase() + r.osm.slice(1, 40) : '', typeof r.where === 'string' ? r.where.split(' · ')[0].slice(0, 60) : ''].filter(Boolean).join(' · '), d: A.metres(r, mid) }))
+      .sort((a, b) => a.d - b.d).slice(0, FIND_N); // nearest the photos first
+    if (!rows.length) return say1(c, `Nothing called “${term}” in the map data. ${keeps}`, lk.t !== 'other' ? term : '');
+    c.sr = { st: 'done', rows, term: lk.t !== 'other' ? term : '' }; drawFind(c);
+  }
+  // a row picked: the outing is that place, at the place's own position (a spot in the log by that name there is that spot). A link's
+  // pin without a name is a pin dropped: its name is asked for next
+  function pickFind(c, k) {
+    const r = c.sr && c.sr.rows && c.sr.rows[k]; if (!r || c.state === 'adding' || c.state === 'done' || c.finding) return; stopFind(); c.sr = null; c.typed = ''; // (not under a save or a road lookup in flight)
+    if (!r.name) { const w = A.locate(r.lon, r.lat); Object.assign(c, { plat: r.lat, plon: r.lon, hood: w.hood || c.hood, sub: w.sub, spot: null, where: '', src: 'pin', open: true, name: '' }); B.focus = `[data-fp-name="${c.id}"]`; paint(); return; }
+    name(c, { name: r.name, kind: r.kind, lat: r.lat, lon: r.lon, where: r.where, src: 'find' }); const s = sameSpot(c); if (s) c.spot = s;
+    c.open = false; B.focus = `[data-fp="add"][data-c="${c.id}"]`; paint();
   }
   // an outing with videos, before Add (photos attached here only): the ones over 50 MB that will be left off, and, when this log's video
   // storage is known not to take them, that they go on as pictures
@@ -8946,7 +9018,7 @@ window.FromPhotos = (() => {
     const cards = B.cards.filter(c => c.state !== 'skip' && c.state !== 'log'), logs = inLog(), news = B.cards.filter(c => c.state !== 'log').length;
     const total = B.n, noLoc = B.vNoLoc ? plural(B.noLoc, 'photo and video', 'photos and videos') : plural(B.noLoc, 'photo'), sub = [logs.length ? `${new Set(logs.map(c => c.spot)).size} already in your log` : '', B.noLoc ? `${noLoc} with no location` : '', B.offMap ? `${B.offMap} off the map` : '', B.bad ? `${B.bad} not readable` : ''].filter(Boolean).join(' · ');
     const help = B.noLoc >= 3 && B.noLoc * 5 >= total; // a fifth or more without a position: likely the picker left it out
-    const note = B.nv && canPhoto() && Video.state() === 'on' ? 'Adding a video shares the original file, which may include its location. Place names are looked up by position.' : B.q.length || B.looked || B.cards.some(c => c.state === 'looking') ? 'Only the position is looked up to name a place. Files stay here until you add them.' : 'Your photos and videos stay on this device until you add them.';
+    const note = B.nv && canPhoto() && Video.state() === 'on' ? 'Adding a video shares the original file, which may include its location. Place names are looked up by position.' : B.sought ? 'A place is looked up by its position, or by what you search for. Files stay here until you add them.' : B.q.length || B.looked || B.cards.some(c => c.state === 'looking') ? 'Only the position is looked up to name a place. Files stay here until you add them.' : 'Your photos and videos stay on this device until you add them.';
     const these = !B.nv ? plural(total, 'photo') : B.nv === total ? plural(total, 'video') : plural(total, 'photo and video', 'photos and videos'); // the empty state's words
     if (!B.cards.length) return `<div class="fp-empty"><p class="fp-big">${B.noLoc === total ? `None of ${total === 1 ? 'this ' + (B.nv ? 'video' : 'photo') : 'these ' + these} has a location` : B.nv ? 'No places in these photos and videos' : 'No places in these photos'}</p><p>${A.esc(sub || 'Nothing to place.')}</p>${B.noLoc ? `<p class="fp-help">${HELP}</p>` : ''}<div class="fp-foot"><button type="button" class="btn primary" data-fp="again">Choose other photos</button></div></div>`;
     const lg = logs.length ? `<li><button type="button" class="row fp-fold" data-fp="fold" aria-expanded="${B.fold}">${thumbs(logs.slice(0, 3).map(c => c.ph[0]), 3, 'sm')}<span class="nm">${A.esc(foldName(logs))}<small>Add their ${kinds(logs.flatMap(c => c.ph), ', ')} and visit dates</small></span><span class="rt"><span class="chev"></span></span></button></li>${B.fold ? logs.map(logHtml).join('') : ''}` : '';
@@ -9041,7 +9113,7 @@ window.FromPhotos = (() => {
     if (A.needsName()) { await A.beforeWrite(); if (!A.state.canWrite || !B || !B.cards.includes(c)) return; }
     const p = at(c), w = A.locate(p.lon, p.lat), [x, y] = window.Geom.proj([p.lon, p.lat]), day = okDay(c.day) ? c.day : A.today();
     c.state = 'adding'; update();
-    const d = { id: null, name: c.name, kind: Object.hasOwn(A.KINDS, c.kind) ? c.kind : 'other', status: 'been', rating: 0, note: '', at: day, lon: p.lon, lat: p.lat, x, y, hood: w.hood, sub: w.sub, src: c.src === 'look' || c.src === 'guide' ? 'search' : 'photo', where: c.where || '' };
+    const d = { id: null, name: c.name, kind: Object.hasOwn(A.KINDS, c.kind) ? c.kind : 'other', status: 'been', rating: 0, note: '', at: day, lon: p.lon, lat: p.lat, x, y, hood: w.hood, sub: w.sub, src: c.src === 'look' || c.src === 'guide' || c.src === 'find' ? 'search' : 'photo', where: c.where || '' };
     let r = null; const was = new Set(Object.keys(A.state.spots));
     const sid = await A.commitSpot(d, c.name, { stay: true, say: x => { r = x; } });
     const into = (r ? r.into : was.has(sid)) || [...was].some(id => !Object.hasOwn(A.state.spots, id)); // folded with a spot already there, whichever entry stays: not this Add's own, so no Undo
@@ -9117,14 +9189,14 @@ window.FromPhotos = (() => {
   }
   // a pin for an outing: the map takes the tap (app.js placePending asks placed() first), then back to the list
   function startPin(c) {
-    pinFor = c; const st = A.state; st.placing = true; st.pending = null; A.stage.classList.add('placing'); if (A.isPhone()) A.sheet.set('peek');
+    pinFor = c; stopFind(); c.sr = null; const st = A.state; st.placing = true; st.pending = null; A.stage.classList.add('placing'); if (A.isPhone()) A.sheet.set('peek');
     A.setHead({ eyebrow: 'Drop a pin', title: 'Tap the map', onBack: () => { pinFor = null; A.stopPlacing(); open(); }, tools: [] }); A.toast('Tap the map where it is', 3200); A.map.redraw();
   }
   function placed(xy) {
     if (!pinOn()) return false; const c = pinFor; pinFor = null; // a stale one (its pin drop left another way) is dropped, and the tap is the form's
     const [lon, lat] = window.Geom.unproj(xy[0], xy[1]), w = A.locate(lon, lat); A.stopPlacing(); document.getElementById('toast').classList.remove('on'); // the 'tap the map' hint is done
     Object.assign(c, { plat: lat, plon: lon, hood: w.hood || c.hood, sub: w.sub, spot: null, where: '', src: 'pin', open: true });
-    if (c.typed && c.typed.trim()) { c.name = c.typed.trim().slice(0, 80); c.open = false; B.focus = `[data-fp="add"][data-c="${c.id}"]`; } else { c.name = ''; B.focus = `[data-fp-name="${c.id}"]`; }
+    if (c.typed && c.typed.trim() && !isLink(c.typed)) { c.name = c.typed.trim().slice(0, 80); c.open = false; B.focus = `[data-fp="add"][data-c="${c.id}"]`; } else { c.name = ''; B.focus = `[data-fp-name="${c.id}"]`; }
     open(); const el = A.panel.querySelector(`[data-c="${c.id}"]`); if (el) el.scrollIntoView({ block: 'center' });
     return true;
   }
@@ -9143,6 +9215,7 @@ window.FromPhotos = (() => {
     else if (k === 'nameit') { c.open = true; B.focus = `[data-fp-name="${c.id}"]`; promote(c); paint(); }
     else if (k === 'alt') { const a = c.alts && c.alts[+b.dataset.a]; if (a) { name(c, a); B.focus = `[data-fp="alt"][data-c="${c.id}"][data-a="${b.dataset.a}"]`; paint(); } }
     else if (k === 'pin') startPin(c);
+    else if (k === 'sr') pickFind(c, +b.dataset.k);
     else if (k === 'name') named(c);
     else if (k === 'undo') undo(c);
     else if (k === 'see') { if (!own(A.state.spots, c.sid)) return; B.scroll = A.panel.scrollTop; B.at = c.sid; A.go({ spot: c.sid }, { sheet: A.isPhone() ? 'full' : undefined }); A.panel.scrollTop = 0; } // the spot from its top: the bar first
@@ -9152,9 +9225,13 @@ window.FromPhotos = (() => {
     else if (k === 'see-road') { if (!own(A.roads(), c.rid)) return; B.scroll = A.panel.scrollTop; A.go({ road: c.rid }, { sheet: A.isPhone() ? 'full' : undefined }); A.panel.scrollTop = 0; }
   }
   function promote(c) { if (c.state !== 'looking') return; if (B.q.includes(c)) B.q.splice(B.q.indexOf(c), 1); c.asked = true; B.q.unshift(c); pump(B); } // opened while waiting for its name: it is looked up next
-  function named(c) { const el = A.panel.querySelector(`[data-fp-name="${c.id}"]`), v = (el ? el.value : c.typed || '').replace(/[\x00-\x1f\x7f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!v) { if (el) el.focus(); return; } const pinned = c.src === 'pin'; Object.assign(c, { name: v, typed: v, kind: 'other', src: pinned ? 'pin' : 'typed', spot: null, where: '', open: false }); if (!pinned) c.plat = c.plon = null; const s = sameSpot(c); if (s) c.spot = s; B.focus = `[data-fp="add"][data-c="${c.id}"]`; paint(); } // a typed name goes at the middle of the outing, or at the pin dropped for it
+  function named(c) {
+    const el = A.panel.querySelector(`[data-fp-name="${c.id}"]`), raw = (el ? el.value : c.typed || '').replace(/[\x00-\x1f\x7f]/g, '').replace(/\s+/g, ' ').trim(); let v = raw.slice(0, 80);
+    if (isLink(raw)) { const r = c.sr; if (r && r.st === 'done' && r.rows.length === 1) return pickFind(c, 0); if (r && r.term && r.st !== 'busy') v = r.term; else { if (el) el.focus(); return; } } // a link is never a name: its one place, or the name it gave; still being read, it waits
+    if (!v) { if (el) el.focus(); return; } stopFind(); c.sr = null; const pinned = c.src === 'pin'; Object.assign(c, { name: v, typed: v, kind: 'other', src: pinned ? 'pin' : 'typed', spot: null, where: '', open: false }); if (!pinned) c.plat = c.plon = null; const s = sameSpot(c); if (s) c.spot = s; B.focus = `[data-fp="add"][data-c="${c.id}"]`; paint(); // a typed name goes at the middle of the outing, or at the pin dropped for it
+  }
   function onKey(e) { const t = e.target; if (!t.dataset || !t.dataset.fpName) return; if (e.key === 'Enter') { e.preventDefault(); const c = card(t.dataset.fpName); if (c) named(c); } else if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); const c = card(t.dataset.fpName); if (c) { c.open = false; B.focus = `[data-fp="${c.name ? 'alt-open' : 'nameit'}"][data-c="${c.id}"]`; paint(); } } }
-  function onInput(e) { const t = e.target; if (t.dataset && t.dataset.fpName) { const c = card(t.dataset.fpName); if (c) c.typed = t.value; } }
+  function onInput(e) { const t = e.target; if (t.dataset && t.dataset.fpName) { const c = card(t.dataset.fpName); if (c) { c.typed = t.value; findSoon(c); } } }
   async function rate(id, n) { // the star row on a spot just added: the rating, saved
     const sp = own(A.state.spots, id); if (!sp || !A.state.canWrite || !(n >= 1 && n <= 5)) return;
     if (A.needsName()) { await A.beforeWrite(); if (!own(A.state.spots, id)) return; }
@@ -13215,7 +13292,7 @@ window.Pick = (() => {
   if (window.Lookback) Lookback.init({ state, panel, go, render, persist, beforeWrite, toast, setHead, esc, attr, KINDS, IDX, BY_SLUG, ownerKey, cleanName, niceDate, isPhone, look: vibeLook, VERDICT });
   if (window.Pick) Pick.init({ state, panel, go, render, setHead, toast, esc, KINDS, GUIDE_K, IDX, HOODS, INFO, GUIDE, AWAY, Geom, map, sheet, isPhone, inPlay, isDone, isBm, guideMatch, nameKey, okLL, metres, niceDate, flagOf, commitSpot, toggleBm, removeSpot, spotSnap, needsName, beforeWrite, locateXY, locate, spotPhoto, spotQuery, spotApple, mapsLink, APPLE, today, ICON, who, cleanName,
     nextStamp: hood => window.Stamps ? Stamps.nextFor(hood) : null }); // the stamp a first visit to this place brings closest, and how many more it takes (js/stamps.js); null when it moves none
-  if (window.FromPhotos) FromPhotos.init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone, commitSpot, removeSpot, stopPlacing, locate: (lon, lat) => { const [x, y] = Geom.proj([lon, lat]); return locateXY(x, y); }, onMap: (lon, lat) => !!boxAt(lon, lat), ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn: () => state.store === 'sync' && !!photoOpts, photoOpts: () => photoOpts, roadsOn, roads: () => state.roads, addRoad, savedRoad, areaOf: (lon, lat) => (boxAt(lon, lat) || {}).area || areaKey(state.loc.region), roadNameKey, ROAD_NEAR: NEAR_M, roadIcon: ICON.road }); // roads: the outings' cards offer the roads they were taken on
+  if (window.FromPhotos) FromPhotos.init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone, commitSpot, removeSpot, stopPlacing, locate: (lon, lat) => { const [x, y] = Geom.proj([lon, lat]); return locateXY(x, y); }, onMap: (lon, lat) => !!boxAt(lon, lat), ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn: () => state.store === 'sync' && !!photoOpts, photoOpts: () => photoOpts, roadsOn, roads: () => state.roads, addRoad, savedRoad, areaOf: (lon, lat) => (boxAt(lon, lat) || {}).area || areaKey(state.loc.region), boxOf: (lon, lat) => (boxAt(lon, lat) || {}).b || null, roadNameKey, ROAD_NEAR: NEAR_M, roadIcon: ICON.road }); // roads: the outings' cards offer the roads they were taken on
   window.__sbs = { map, state, go, sheet, maps: { spotQuery, areaQuery, mapsLink, appleLink, spotApple, areaApple }, photos: window.Photos ? Object.assign(Object.create(window.Photos), { ownerKey }) : null, get photoOpts() { return photoOpts; }, visitsFromPhotos, roads: { get all() { return state.roads; }, add: r => addRoad(r, (r && okLL(r.lat, r.lon) && boxAt(r.lon, r.lat) || { area: 'bay' }).area), remove: id => removeRoad(id), pinsOf, setPin }, feed: { read: readFeed, get news() { return state.news; }, get hist() { return state.hist; } } }; // for tests and the console
   window.claude?.hot?.snapshot?.(() => ({ loc: state.loc }));
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});

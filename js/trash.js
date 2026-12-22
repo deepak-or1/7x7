@@ -111,7 +111,7 @@ window.Trash = (() => {
     if (!Object.hasOwn(st.spots, id)) return; // gone meanwhile
     delete st.spots[id]; A.go({ hood: sp.hood, sub: sp.sub }, { replace: true, fly: false }); A.refresh();
     await A.persist(); // a save that fails is sent again (js/app.js); until then the spot is live in the shared log and wins there
-    A.toast(`${sp.name} removed`, 6000, { label: 'Undo', run: () => restore(id, true) });
+    A.toast(`Removed ${sp.name}`, 6000, { label: 'Undo', run: () => restore(id, true) });
   }
   async function restore(id, back) {
     const st = S(), e = node.s[id]; if (!e || !st.canWrite) return;
@@ -126,7 +126,7 @@ window.Trash = (() => {
   async function forever(id, quiet) {
     const st = S(), e = node.s[id]; if (!e || !st.canWrite) return;
     try { await dropSpot(id); } catch (err) { if (!quiet) A.toast('Could not delete it. Try again.', 3000); return; }
-    if (!quiet) { shown(); A.toast('Deleted for good'); }
+    if (!quiet) { shown(); A.toast('Deleted forever'); }
     if (where() !== 'sync' || !window.Photos) return;
     const olds = [id].concat(Array.isArray(e.spot.also) ? e.spot.also : []).filter(o => okSpotId(o) && !Object.hasOwn(st.spots, o) && !Object.hasOwn(node.s, o) && !Object.keys(st.spots).some(k => Array.isArray(st.spots[k].also) && st.spots[k].also.includes(o)));
     for (const o of olds) {
@@ -157,7 +157,7 @@ window.Trash = (() => {
     if (!hidden(o, id) || !S().canWrite || !window.Photos) return;
     try { await Photos.list(o).catch(() => {}); await Photos.remove(o, id); await api.delPhoto(o, id); } // its order known first, so the delete takes it out of the order too
     catch (e) { if (!quiet) A.toast('Could not delete the photo. Try again.', 3000); return; }
-    unlist(o, id); if (!quiet) { shown(); A.toast('Deleted for good'); }
+    unlist(o, id); if (!quiet) { shown(); A.toast('Deleted forever'); }
   }
 
   // ---------- the clean-up: older than 30 days, on a device that may write ----------
@@ -184,7 +184,7 @@ window.Trash = (() => {
   }
 
   // ---------- the page ----------
-  let ask = null; // the item whose "Delete for good" waits for a yes
+  let ask = null; // the item whose "Delete forever" waits for a yes
   const photoCount = () => where() === 'sync' ? Object.keys(node.p).reduce((n, o) => n + Object.keys(node.p[o]).length, 0) : 0; // the photos in here
   const count = () => spotsShown(node, S().spots).length + photoCount();
   const button = () => { const n = count(); return `<button type="button" class="btn sm" id="trash-btn" data-view="trash"${n ? '' : ' hidden'}>Recently deleted${n ? ' · ' + n : ''}</button>`; };
@@ -192,8 +192,8 @@ window.Trash = (() => {
   const by = n => n ? 'removed by ' + n : 'removed';
   function btns(k, what) {
     const e = A.esc(k);
-    return ask === k ? `<div class="actions tr-ask"><span>${what}</span><button type="button" class="btn sm tr-yes" data-tr="yes" data-k="${e}">Delete for good</button><button type="button" class="btn sm quiet" data-tr="no" data-k="${e}">Keep</button></div>`
-      : `<div class="actions"><button type="button" class="btn sm" data-tr="restore" data-k="${e}">Restore</button><button type="button" class="btn sm quiet tr-bad" data-tr="forever" data-k="${e}">Delete for good</button></div>`;
+    return ask === k ? `<div class="actions tr-ask"><span>${what}</span><button type="button" class="btn sm tr-yes" data-tr="yes" data-k="${e}">Delete forever</button><button type="button" class="btn sm quiet" data-tr="no" data-k="${e}">Keep</button></div>`
+      : `<div class="actions"><button type="button" class="btn sm" data-tr="restore" data-k="${e}">Restore</button><button type="button" class="btn sm quiet tr-bad" data-tr="forever" data-k="${e}">Delete forever</button></div>`;
   }
   function view(v) {
     if (v !== 'trash') return false;

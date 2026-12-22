@@ -1006,7 +1006,7 @@
         <div class="field" style="margin-top:12px"><label>Appearance</label><div class="seg">${['sky', 'system', 'light', 'dark'].map(t => `<button type="button" data-theme-pick="${t}" aria-pressed="${state.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div>
         ${state.store === 'sync' ? `<div class="field"><label for="who-in">Your name on this device</label><input id="who-in" maxlength="${WHO_MAX}" autocomplete="given-name" enterkeyhint="done" placeholder="Shown on what you add" value="${esc(who())}"></div>` : ''}
         <div class="actions" style="margin-top:4px"><button type="button" class="btn sm" id="export">Export log</button><button type="button" class="btn sm" id="import">Import</button><input type="file" id="import-file" accept="application/json" hidden>${state.store === 'sync' ? '<button type="button" class="btn sm primary" id="share-log">Share this log</button><button type="button" class="btn sm" id="join-log">Join a log</button>' + (prevKeys().length ? '<button type="button" class="btn sm quiet" id="back-log">Back to the previous log</button>' : '') : ''}${window.Trash ? Trash.button() : ''}</div>
-        ${state.store === 'sync' && photoOpts ? `<div class="field st-store"><label>Storage</label><p class="st-line" id="st-photos">Counting photos…</p>${window.Video ? Video.line() : ''}</div>` : state.store === 'sync' && window.Video ? Video.line() : ''}
+        ${state.store === 'sync' && photoOpts ? `<div class="field st-store"><label>Storage</label><div class="st-part" id="st-photos"><div class="bar st-bar"><i></i></div><p class="st-line">Counting photos…</p></div>${window.Video ? Video.line() : ''}</div>` : state.store === 'sync' && window.Video ? Video.line() : ''}
         <p class="fine">${state.store === 'db' ? 'Your log, list, spots and notes are saved with this artifact and shared with everyone it is shared with.' : state.store === 'sync' ? 'This log is shared: everyone who opens your link sees it and adds to it, live. Keep the link private, and bookmark it on each phone. Photos are shared with the log the same way, but Export log does not include them.' : 'Your log is saved in this browser. Export it now and then to keep a copy, or to move it to another device.'}</p>
         <details class="credits"><summary>About and credits</summary><p class="fine">San Francisco boundaries from the SF Planning Department, high points from Mapzen elevation data. Boundaries everywhere else in the Bay Area from the US Census; their high points are approximate. The Las Vegas Strip is drawn between I-15 and Paradise Road, cut at its cross streets. Place search by Photon, © OpenStreetMap contributors. Weather by Open-Meteo.</p>
         ${window.MapView3D ? '<p class="fine m3d-credit">3D map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.</p>' : ''}</details>
@@ -1028,15 +1028,42 @@
     const wi = panel.querySelector('#who-in'); if (wi) { wi.addEventListener('keydown', e => { if (e.key === 'Enter') wi.blur(); }); wi.addEventListener('change', () => { setWho(wi.value); wi.value = who(); toast(who() ? `You are ${who()} on this device` : 'No name on this device'); }); }
   }
   // Storage: how many photos the shared log holds, counted from the id lists alone (a shallow read of the owners, then of each
-  // owner's ids: no photo's bytes). Videos are photos with a mark, so they count too. Kept for a minute. Nothing else is shown:
-  // the database reports no size or cap to the app, and the video helper's usage is not read by js/video.js.
-  let photoN = null;
-  function photoLine(el) {
-    const api = photoOpts && photoOpts.api; if (!el || !api) return;
-    const show = n => { if (!el.isConnected) return; const k = window.Trash ? Trash.photoCount() : 0, vid = window.Video && Video.line(); el.textContent = n === null ? 'Photos could not be counted just now' : `${n} ${vid ? (n === 1 ? 'photo or video' : 'photos and videos') : n === 1 ? 'photo' : 'photos'}${k ? ` · ${k} in Recently deleted` : ''}`; };
-    if (photoN && photoN.key === api.key && Date.now() - photoN.at < 60000) { show(photoN.n); return; }
-    const count = async () => { const owners = Object.keys(await api.owners()); let n = 0, i = 0; await Promise.all(Array.from({ length: Math.min(6, owners.length) }, async () => { while (i < owners.length) { const k = Object.keys(await api.ids(owners[i++])).length; n += k; } })); return n; };
-    count().then(n => { photoN = { key: api.key, at: Date.now(), n }; show(n); }, e => { console.warn('photo count failed', e); show(null); });
+  // owner's ids: no photo's bytes), and the room they take: the sizes kept beside them (js/sync.js sizes), a few of the missing ones
+  // measured each time, the rest taken as the average. Videos are photos with a mark, so they count too (their files are the video
+  // bar's, js/video.js). Kept for a minute.
+  // PHOTO_ROOM: the database's free allowance, as far as is known. The database reports no cap to the app, and all of it (every log,
+  // the thumbs, the logs themselves) shares that room, so the line says "about".
+  const PHOTO_ROOM = 1024 ** 3, MEASURE_N = 12, STALE_N = 50;
+  let photoN = null, photoJob = null; // photoJob: the count on its way. Settings is drawn again whenever the log changes, and every drawing joins that one count: none starts its own
+  function photoLine(el) { // the Storage line: one request for the owners that have photos, then one an owner for its ids (no photo is downloaded)
+    const api = photoOpts && photoOpts.api, R = window.Video && Video.room; if (!el || !api) return;
+    const why = e => { const m = e && /failed (\d+)/.exec(e.message || ''); return !m ? 'no answer from the database' : m[1] === '401' || m[1] === '403' ? 'the database refused' : 'the database answered ' + m[1]; };
+    const show = (c, e) => { if (!el.isConnected) return; const k = window.Trash ? Trash.photoCount() : 0, vid = window.Video && Video.line(), n = c && c.n, sized = !!(c && c.bytes), bar = el.querySelector('.st-bar'); bar.hidden = !sized; if (sized) R.fill(bar, c.bytes / PHOTO_ROOM, 'Photos: ' + R.share(c.bytes / PHOTO_ROOM)); el.querySelector('.st-line').innerHTML = !c ? `Photos could not be counted just now (${why(e)})` : `${c.miss ? 'At least ' : ''}<b>${n}</b> ${vid ? (n === 1 ? 'photo or video' : 'photos and videos') : n === 1 ? 'photo' : 'photos'}${c.miss ? ', some could not be counted' : ''}${sized ? ' · ' + R.photosSay(c.bytes, c.about, PHOTO_ROOM) : ''}${k ? ` · ${k} in Recently deleted` : ''}`; };
+    if (photoN && photoN.key === api.key && Date.now() - photoN.at < 60000) { show(photoN); return; }
+    const slow = (ms = 10000) => new Promise((_, no) => setTimeout(() => no(new Error('no answer in time')), ms));
+    const again = async f => { for (let t = 1; ; t++) { try { return await Promise.race([f(), slow()]); } catch (e) { if (t >= 3) throw e; await new Promise(r => setTimeout(r, 500 * t * t)); } } }; // a request that fails, or is silent for ten seconds, is asked twice more: one dropped answer among many is not "could not be counted"
+    // the room they take: { bytes, about } (about: some are estimates), or null when no size is known. Never in the count's way: a request that fails here is not asked again
+    const weigh = async ids => {
+      if (!R || !api.sizes) return null;
+      const had = await Promise.race([api.sizes(), slow(5000)]).catch(e => { console.warn('photo sizes not read', e); return {}; }), t = R.tally(ids, had), ask = t.miss.slice(0, MEASURE_N), got = []; let i = 0, bad = 0; // bad: not measured, in a row (four: the rest are not asked)
+      await Promise.all(Array.from({ length: Math.min(4, ask.length) }, async () => { while (i < ask.length && bad < 4) { const [o, id] = ask[i++], b = await api.measure(o, id); if (b) { got.push([o, id, b]); bad = 0; } else bad++; } }));
+      const list = got.concat(t.stale.slice(0, STALE_N).map(([o, id]) => [o, id, null]));
+      if (list.length && state.canWrite) api.setSizes(list).catch(e => console.warn('photo sizes not kept', e)); // measured once each: the next count reads them
+      return R.estimate(t.sum + got.reduce((a, x) => a + x[2], 0), t.known + got.length, t.miss.length - got.length);
+    };
+    const count = async () => {
+      const owners = Object.keys(await again(() => api.owners())); const ids = {}; let n = 0, i = 0, miss = 0, run = 0, last = null; // run: failures in a row (three: the connection has gone, the rest are not asked)
+      // k first, then n += k: the others add to n while this one waits, and `n += await …` would read n before the wait
+      await Promise.all(Array.from({ length: Math.min(4, owners.length) }, async () => { while (i < owners.length && run < 3) { const o = owners[i++]; try { const l = await again(() => api.ids(o)), k = Object.keys(l).length; ids[o] = l; n += k; run = 0; } catch (e) { miss++; run++; last = e; } } }));
+      miss += owners.length - i; // those never asked
+      if (miss && miss === owners.length) throw last; // none answered: not a count at all
+      if (miss) console.warn('photo count: ' + miss + ' of ' + owners.length + ' could not be read', last);
+      return { n, miss, ids };
+    };
+    // the count first, shown as soon as it is in; then the room it takes (a count with a part missing has no room to tell)
+    const sized = c => c.miss || !c.n ? { n: c.n, miss: c.miss } : weigh(c.ids).catch(e => { console.warn('photo sizes failed', e); return null; }).then(w => Object.assign({ n: c.n, miss: c.miss }, w));
+    if (!photoJob || photoJob.key !== api.key) { const first = count(), job = photoJob = { key: api.key, first, p: first.then(sized) }; job.p.then(c => { if (!c.miss) photoN = Object.assign({ key: api.key, at: Date.now() }, c); }, e => console.warn('photo count failed', e)).then(() => { if (photoJob === job) photoJob = null; }); }
+    const job = photoJob; let done = false; job.first.then(c => { if (!done) show({ n: c.n, miss: c.miss }); }, () => {}); job.p.then(c => { done = true; show(c); }, e => { done = true; show(null, e); });
   }
   function toggleSettings() { if (state.view === 'settings') go(state.loc, { replace: true, fly: false }); else go(state.loc, { view: 'settings', fly: false, replace: true, sheet: isPhone() ? 'full' : undefined }); }
   $('settings-btn').addEventListener('click', toggleSettings);
@@ -2563,7 +2590,7 @@
   if (window.Pick) Pick.init({ state, panel, go, render, setHead, toast, esc, KINDS, GUIDE_K, IDX, HOODS, INFO, GUIDE, AWAY, Geom, map, sheet, isPhone, inPlay, isDone, isBm, guideMatch, nameKey, okLL, metres, niceDate, flagOf, commitSpot, toggleBm, removeSpot, spotSnap, needsName, beforeWrite, locateXY, locate, spotPhoto, spotQuery, spotApple, mapsLink, APPLE, today, ICON, who, cleanName,
     nextStamp: hood => window.Stamps ? Stamps.nextFor(hood) : null }); // the stamp a first visit to this place brings closest, and how many more it takes (js/stamps.js); null when it moves none
   if (window.FromPhotos) FromPhotos.init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone, commitSpot, removeSpot, stopPlacing, locate: (lon, lat) => { const [x, y] = Geom.proj([lon, lat]); return locateXY(x, y); }, onMap: (lon, lat) => !!boxAt(lon, lat), ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn: () => state.store === 'sync' && !!photoOpts, photoOpts: () => photoOpts, roadsOn, roads: () => state.roads, addRoad, savedRoad, areaOf: (lon, lat) => (boxAt(lon, lat) || {}).area || areaKey(state.loc.region), boxOf: (lon, lat) => (boxAt(lon, lat) || {}).b || null, roadNameKey, ROAD_NEAR: NEAR_M, roadIcon: x => roadIc(x.id ? roadMark(x.id) : x.r ? rowMark(x.r) : null) }); // roads: the outings' cards offer the roads they were taken on
-  if (window.WhereTo) WhereTo.init({ state, panel, map, sheet, Geom, U, KINDS, REGIONS, HOODS, IDX, AWAY, ICON, esc, setHead, render, go, locate, surprise, okLL, metres, isBm, isPhone, spotQuery, extBtn, areaKey, areaAt: (lon, lat) => (boxAt(lon, lat) || {}).area || null });
+  if (window.WhereTo) WhereTo.init({ state, panel, map, sheet, toast, Geom, U, KINDS, REGIONS, HOODS, IDX, AWAY, ICON, esc, setHead, render, go, locate, surprise, okLL, metres, isBm, isPhone, spotQuery, extBtn, areaKey, areaAt: (lon, lat) => (boxAt(lon, lat) || {}).area || null });
   window.__sbs = { map, state, go, sheet, maps: { spotQuery, areaQuery, mapsLink, appleLink, spotApple, areaApple }, photos: window.Photos ? Object.assign(Object.create(window.Photos), { ownerKey }) : null, get photoOpts() { return photoOpts; }, visitsFromPhotos, roads: { get all() { return state.roads; }, add: r => addRoad(r, (r && okLL(r.lat, r.lon) && boxAt(r.lon, r.lat) || { area: 'bay' }).area), remove: id => removeRoad(id), pinsOf, setPin }, feed: { read: readFeed, get news() { return state.news; }, get hist() { return state.hist; } } }; // for tests and the console
   window.claude?.hot?.snapshot?.(() => ({ loc: state.loc }));
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});

@@ -50,7 +50,7 @@
     [[-122.3780, 37.9160], [-122.3600, 37.9160], [-122.3600, 37.9040], [-122.3780, 37.9040]]];
   // Decks by hand under what stands beyond the data's pier (lon, lat): the Ferry Building's plan as placed (js/map3d/icons-sf.js), 6 m grown, so
   // no end of it hangs over the water
-  const FEET = [[[-122.39456, 37.79478], [-122.39343, 37.79647], [-122.39284, 37.79622], [-122.39397, 37.79453]]];
+  const FEET = [[[-122.39249, 37.7949], [-122.39392, 37.79644], [-122.39445, 37.79613], [-122.39303, 37.79459]]];
   // Pools with a built edge by hand (lon, lat: a point in each): the Palace of Fine Arts' lagoon. They, the data's reservoirs, ponds and basins,
   // lagoons (Lake Merritt's wall, the bay's bulkheaded ones), pools and fountains and every lake on the Strip keep a quay's edge where the other lakes have soft banks
   const FORMAL = [[-122.4476, 37.8028]];

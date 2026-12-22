@@ -71,8 +71,8 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // th
       zenith: '#05080d', skyGlow: '#4b4a66', glowK: 0.3, wave: 0.05, glint: 0.3, wash: '#8fb4cc', washK: 0.4, sand: '#5d5a52', pale: '#aebcd0', roofK: 0.2, wallK: 0.3, tree: '#35584a', treeK: 0.42, win: '#ffc680', fogC: '#7f91ab', fogK: 0.15 },
   };
   const BUILT = { // colours of everything built, by material name (the Golden Gate, the steel, the flag and the bookmark take the app's tokens instead)
-    paper: { whiteCable: '#eef0ee', white: '#f8f4ec', whiteShade: '#e4ddcf', stone: '#ebe4d5', stoneShade: '#cdc4b0', metal: '#dcdcd8', glass: '#b4c5ce', glassTop: '#d6e0e5', glassDark: '#74858f', roof: '#98a2a8', glassRoof: '#c4d3d8', red: '#d4563a', concrete: '#d2cbbb', concreteLight: '#e6e0d2', road: '#6c7075', roadLight: '#b3b0a8', dark: '#3c4a57', rust: '#b3765a', ochre: '#dcae80', ochreShade: '#b98a5e', dome: '#cc7a50', lagoon: '#a9c9d2', lamp: '#fff3c4', clock: '#fdf9ee', p0: '#9db8cc', p1: '#e6c97a', p2: '#dd9c90', p3: '#a8c096', p4: '#f1e5ca', p5: '#b8a3c5', p6: '#8cb6b1', trim: '#fdfaf2', sphere: '#394655', bronze: '#8e6d51', bronzeShade: '#70553f', wheel: '#f4f1ea', wheelShade: '#c6c2b8', cabin: '#dfe7ec', luxor: '#3a434e', sand: '#d9bc8e', bldg0: '#f4f0e7', bldg1: '#ece6da', bldg2: '#e2dccf', bldg3: '#d6dee1', resort0: '#f3eee4', resort1: '#dcc48e', resort2: '#e8decb', resort3: '#cfd8dc', resort4: '#c4a575', podium: '#e4ddcd', boulevard: '#fdfbf6', pole: '#4f4a41', poleBase: '#3c4a57', roofTop: '#d6cfbf' },
-    night: { whiteCable: '#77828e', white: '#55606d', whiteShade: '#454f5b', stone: '#4d5764', stoneShade: '#3c4651', metal: '#6a7480', glass: '#3c5266', glassTop: '#7fb6d8', glassDark: '#2a3a4a', roof: '#343e4b', glassRoof: '#3d5560', red: '#a3463a', concrete: '#444e5a', concreteLight: '#525c68', road: '#1c242d', roadLight: '#3a444f', dark: '#1a232c', rust: '#7a5140', ochre: '#8a6f55', ochreShade: '#6e573f', dome: '#96583a', lagoon: '#1d3a4a', lamp: '#fff3c4', clock: '#fff4d6', p0: '#55708a', p1: '#8f7c48', p2: '#8b5e58', p3: '#5f7556', p4: '#857d68', p5: '#6f6082', p6: '#4b6f6c', trim: '#7d8690', sphere: '#4f66ff', bronze: '#6b523d', bronzeShade: '#523f2e', wheel: '#6a7480', wheelShade: '#4d5764', cabin: '#b9d8ff', luxor: '#1b222b', sand: '#77664c', bldg0: '#5d6878', bldg1: '#566170', bldg2: '#4f5a68', bldg3: '#55667a', resort0: '#646a74', resort1: '#7d6b44', resort2: '#666159', resort3: '#53616f', resort4: '#6d5a43', podium: '#46505c', boulevard: '#6a5a3a', pole: '#c3ccd4', poleBase: '#8e9ca8', roofTop: '#414a56' },
+    paper: { whiteCable: '#eef0ee', white: '#f8f4ec', whiteShade: '#e4ddcf', stone: '#ebe4d5', stoneShade: '#cdc4b0', metal: '#dcdcd8', glass: '#b4c5ce', glassTop: '#d6e0e5', glassDark: '#74858f', roof: '#98a2a8', glassRoof: '#c4d3d8', red: '#d4563a', concrete: '#d2cbbb', concreteLight: '#e6e0d2', road: '#6c7075', roadLight: '#b3b0a8', dark: '#3c4a57', rust: '#b3765a', ochre: '#dcae80', ochreShade: '#b98a5e', twGlass: '#86b3c6', twFin: '#eef5f6', twCrown: '#cfeaf2', twQuartz: '#fffaf0', twAlu: '#c9d3da', dome: '#cc7a50', lagoon: '#a9c9d2', lamp: '#fff3c4', clock: '#fdf9ee', p0: '#9db8cc', p1: '#e6c97a', p2: '#dd9c90', p3: '#a8c096', p4: '#f1e5ca', p5: '#b8a3c5', p6: '#8cb6b1', lady0: '#a9d0f0', lady1: '#ffdc72', lady2: '#ffab9c', lady3: '#b0e093', lady4: '#fff0c4', lady5: '#d3b4ef', lady6: '#86dccf', trim: '#fdfaf2', sphere: '#394655', bronze: '#8e6d51', bronzeShade: '#70553f', wheel: '#f4f1ea', wheelShade: '#c6c2b8', cabin: '#dfe7ec', luxor: '#3a434e', sand: '#d9bc8e', bldg0: '#f4f0e7', bldg1: '#ece6da', bldg2: '#e2dccf', bldg3: '#d6dee1', resort0: '#f3eee4', resort1: '#dcc48e', resort2: '#e8decb', resort3: '#cfd8dc', resort4: '#c4a575', podium: '#e4ddcd', boulevard: '#fdfbf6', pole: '#4f4a41', poleBase: '#3c4a57', roofTop: '#d6cfbf' },
+    night: { whiteCable: '#77828e', white: '#55606d', whiteShade: '#454f5b', stone: '#4d5764', stoneShade: '#3c4651', metal: '#6a7480', glass: '#3c5266', glassTop: '#7fb6d8', glassDark: '#2a3a4a', roof: '#343e4b', glassRoof: '#3d5560', red: '#a3463a', concrete: '#444e5a', concreteLight: '#525c68', road: '#1c242d', roadLight: '#3a444f', dark: '#1a232c', rust: '#7a5140', ochre: '#8a6f55', ochreShade: '#6e573f', twGlass: '#27475f', twFin: '#61788c', twCrown: '#8fd0ff', twQuartz: '#69707f', twAlu: '#7b8794', dome: '#96583a', lagoon: '#1d3a4a', lamp: '#fff3c4', clock: '#fff4d6', p0: '#55708a', p1: '#8f7c48', p2: '#8b5e58', p3: '#5f7556', p4: '#857d68', p5: '#6f6082', p6: '#4b6f6c', lady0: '#4a6c90', lady1: '#96803f', lady2: '#93594f', lady3: '#5a7a4e', lady4: '#8a7f62', lady5: '#6f5a8c', lady6: '#3f7770', trim: '#7d8690', sphere: '#4f66ff', bronze: '#6b523d', bronzeShade: '#523f2e', wheel: '#6a7480', wheelShade: '#4d5764', cabin: '#b9d8ff', luxor: '#1b222b', sand: '#77664c', bldg0: '#5d6878', bldg1: '#566170', bldg2: '#4f5a68', bldg3: '#55667a', resort0: '#646a74', resort1: '#7d6b44', resort2: '#666159', resort3: '#53616f', resort4: '#6d5a43', podium: '#46505c', boulevard: '#6a5a3a', pole: '#c3ccd4', poleBase: '#8e9ca8', roofTop: '#414a56' },
   };
   // the colours the extra landmarks bring (js/map3d/icons-*.js); a name already here keeps its colour
   const adoptMats = () => (window.M3D.extra || []).forEach(e => e && e.mats && Object.keys(e.mats).forEach(k => { if (!BUILT.paper[k]) { BUILT.paper[k] = e.mats[k][0]; BUILT.night[k] = e.mats[k][1]; } }));
@@ -590,7 +590,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         if (m === tileMat && lanes) {
           Object.assign(s.uniforms,lanes.U);
           s.vertexShader = 'attribute vec4 aBlock; varying vec4 vBlock;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlock=aBlock;');
-          f += 'uniform sampler2D uAvenues; uniform sampler2D uCorners; uniform sampler2D uPaving; uniform float uCoreK; uniform float uLaneK; varying vec4 vBlock;\n';
+          f += lanes.head + 'uniform sampler2D uAvenues; uniform sampler2D uCorners; uniform sampler2D uPaving; uniform float uCoreK; uniform float uLaneK; varying vec4 vBlock;\n';
           g += lanes.shader;
         }
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + f).replace('#include <color_fragment>', '#include <color_fragment>\n' + g); };
@@ -623,13 +623,65 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     })();
     const paneTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#fff'; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) g.fillRect(x * 8 + 1.5, y * 8 + 2, 5, 4.5); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; })();
     const paneU = { uPane: { value: paneTex }, uPaneK: { value: 0.16 }, uAmb: { value: 0 } };
+    // a crisp facade drawn from the wall's own cells, for a model's wall whose glow is 10 k + its glow (js/map3d/models.js, the builder's o.face): k 1 punched windows in stone,
+    // 2 a curtain wall under fine silver fins, 3 tall bay windows in granite (4, 5: plain stone and silver beside such walls), 6 the Salesforce crown's pale screen of bars, lit from within by night. Each line goes over to its plain average before it is under a pixel, so nothing shimmers from afar
+    // twLit: where in a cell a window may be lit (not the texture's one solid cell, nor what its edge spills on the cells beside it)
+    const TWR_FN = `float twLit(vec2 c) { vec2 f = fract(c), i = mod(floor(c), 8.0); return i.x < 0.5 && i.y > 6.5 ? 0.0 : step(0.05, f.x) * step(f.x, 0.95) * step(0.2, f.y) * step(f.y, 0.8); }
+float twB(float f, float a, float b, float w) { float e = min(w, 0.3) + 0.0001; return mix(b - a, smoothstep(a - e, a + e, f) * (1.0 - smoothstep(b - e, b + e, f)), 1.0 - clamp(w * 1.7 - 0.2, 0.0, 1.0)); }
+${PT.GLASS}// a line b of a cell wide, from its start: over to its even tone while a cell is still three pixels wide
+float twL(float f, float b, float w) { return mix(b, twB(f, 0.0, b, w), 1.0 - smoothstep(0.12, 0.34, w)); }
+void twFace(float k, vec2 c, float nx, vec3 N, vec3 V, vec3 L, float wy, inout vec3 col, inout vec3 em) {
+  vec2 f = fract(c), w = fwidth(c); float day = 1.0 - m3dS.x, r = fract(sin(dot(floor(c), vec2(12.9898, 78.233))) * 43758.5453), n = 1.0 - smoothstep(0.25, 0.7, max(w.x, w.y)), soft = 1.0 - m3dGk();
+  if (k < 1.5) { float x = twB(f.x, 0.2, 0.8, w.x), g = x * twB(f.y, 0.24, 0.76, w.y);
+    vec3 pane = mix(vec3(0.075, 0.13, 0.20), vec3(0.17, 0.27, 0.36), r * n); pane = mix(pane, mix(vec3(0.035, 0.085, 0.17), vec3(0.13, 0.31, 0.50), clamp(0.75 * c.y / 46.0 + 0.35 * (r - 0.5) * n, 0.0, 1.0)), 0.9 * soft); col = mix(col, mix(col * 0.3, pane, 0.35 + 0.45 * day), mix(0.78, 0.9, M3DGD) * g); col *= 1.0 + day * n * ((0.10 + 0.10 * soft) * x * twB(f.y, 0.13, 0.24, w.y) - 0.35 * x * twB(f.y, 0.66, 0.76, w.y));
+    col *= 1.0 - 0.10 * twB(f.y, 0.0, 0.07, w.y); }
+  else if (k < 2.5) { float h = clamp(c.y / 62.0, 0.0, 1.0); vec3 base = col;
+    vec3 gl = mix(base * vec3(0.40, 0.56, 0.70), base * vec3(0.96, 1.0, 1.04), smoothstep(0.0, 0.95, h)); if (M3DGD > 0.99) gl *= 0.90 + 0.2 * r * n; gl = mix(base * 0.8, gl, 0.3 + 0.7 * day);
+    float sheen = (1.0 - smoothstep(0.02, 0.34, abs(h - 0.62 - 0.34 * nx))) * (1.0 - M3DRF), fin = twB(f.y, 0.0, 0.20, w.y), mul = twB(f.x, 0.0, 0.13, w.x), sh = twB(f.y, 0.8, 1.0, w.y);
+    if (M3DGD > 0.99) { col = gl * (1.0 - 0.28 * sh); col = mix(col, mix(vec3(0.17, 0.23, 0.31), vec3(0.80, 0.90, 0.93), day), clamp(0.60 * fin + 0.24 * mul * (1.0 - fin), 0.0, 1.0)); } else { col = gl; fin = 0.0; }
+    em += day * (1.0 - 0.6 * m3dS.y) * (1.0 - fin) * (gl * vec3(0.08, 0.10, 0.14) + sheen * vec3(0.13, 0.17, 0.19));
+    if (M3DFM > 0.0) col = m3dForm(col, N, L, wy, h);
+    if (M3DRF > 0.0) { vec3 own = mix(vec3(0.17, 0.46, 0.56), vec3(0.40, 0.66, 0.70), smoothstep(0.55, 1.0, h)); float sm = smoothstep(0.7, 1.0, c.x / 56.0); vec4 gm = m3dGlass(N, V, L, vec2(c.x * 0.045, h * 4.2), 4.2, 0.55, w.y * 0.0677, own); if (sm > 0.0) gm = mix(gm, m3dGlass(N, V, L, vec2(c.x * 0.045 - 2.52, h * 4.2), 4.2, 0.55, w.y * 0.0677, own), sm);
+      col *= 1.0 - 0.92 * gm.a; em = em * (1.0 - gm.a) + gm.rgb * gm.a * 0.9; }   // (the glass: the sky, js/map3d/paint.js GLASS; its last stretch round the wall eased into its first, so there is no seam; the top pales towards the silver crown)
+    // its silver members, in front of the reflection: a hoop at each floor, a firmer one at every fourth, a pale fin up every other bay; each goes over to its even tone while it is still some pixels apart
+    if (M3DGD < 0.99) { float G = min(1.0, 1.6 * m3dGk()), l1 = twL(f.y, 0.22, w.y), l4 = twL(fract(c.y * 0.25), 0.09, w.y * 0.25), v2 = twL(fract(c.x * 0.5), 0.13, w.x * 0.5), a = G * clamp(0.17 * l1 + 0.22 * l4 + 0.36 * v2, 0.0, 0.6);
+      col = mix(col, mix(vec3(0.17, 0.23, 0.31), vec3(0.72, 0.85, 0.90), day), a); em *= 1.0 - 0.8 * a; em += day * a * mix(vec3(0.16, 0.20, 0.22), vec3(0.30, 0.17, 0.10), smoothstep(0.0, 0.32, m3d_k3.y)); } }
+  else if (k < 3.5) { float x = twB(f.x, 0.14, 0.86, w.x), g = x * twB(f.y, 0.20, 0.84, w.y); vec3 pane = mix(vec3(0.045, 0.055, 0.085), vec3(0.15, 0.20, 0.28), 0.25 + 0.6 * r * n); col = mix(col, mix(col * 0.25, pane, day), 0.88 * g); col *= 1.0 + day * n * (0.22 * twB(f.y, 0.06, 0.20, w.y) - 0.2 * twB(f.y, 0.84, 0.92, w.y)); }
+  else if (k > 5.5) { float open = smoothstep(7.6, 8.0, c.y), bar = max(twL(fract(c.x * 0.5), 0.26, w.x * 0.5), twL(f.y, 0.30, w.y)); vec3 pale = mix(col * 0.30, mix(vec3(0.80, 0.84, 0.85), vec3(1.0, 0.74, 0.52), 0.7 * smoothstep(0.0, 0.32, m3d_k3.y)), day);   // (the crown's screen: pale bars over a pale drum; its top fifth stands open, the sky between them)
+    col = mix(mix(col * vec3(0.34, 0.50, 0.55), mix(m3d_sm, col, 0.35), open * day), pale, bar); em += day * col * 0.16; }
+  if (M3DFM > 0.0 && (k < 1.5 || k > 2.5)) { float fk = M3DFM * day; vec3 c0 = col; if (k > 2.5 && k < 3.5) col = mix(col, mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.42) * vec3(0.98, 0.88, 0.80), fk);   // (polished granite: a dark red-brown, not a red)
+    col = m3dForm(col, N, L, wy, clamp(wy / 4.5, 0.0, 1.0)); if (k < 1.5 || k > 3.5) col = mix(col, c0, 0.6);
+    if (k < 1.5 || (k > 3.5 && k < 4.5)) em += c0 * mix(vec3(0.17, 0.215, 0.26), vec3(0.16, 0.14, 0.10), smoothstep(-0.1, 0.4, dot(normalize(N.xz + 1e-5), normalize(L.xz + 1e-5)))) * fk; }   // (white quartz keeps its light in the shade, and the sky's blue with it: white in shade, not grey)
+  if (k < 1.5 || k > 3.5) em += col * (k > 4.5 ? vec3(0.20, 0.25, 0.28) : vec3(0.15, 0.145, 0.135)) * day;   // (white stone keeps some light on its shaded sides; 4: plain stone beside such a wall; 5: silver fins)
+}`;
+    const DECK_FN = `// how much of a pixel w wide at x a line of half width h covers; and of a row of dashes (p: the period, k: the part painted)
+float laneLine(float x, float h, float w) { return (clamp(x + .5 * w, -h, h) - clamp(x - .5 * w, -h, h)) / w; }
+float laneSum(float x, float k) { return floor(x) * k + min(fract(x), k); }
+float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w) / p, k) - laneSum((s - .5 * w) / p, k)) * p / w; }
+`, DECK_GLSL = `if (vLane.w > 0.5) {
+  float x = vLane.x, hw = vLane.z, n = floor(vLane.w + .5);
+  float wx = max(length(vec2(dFdx(x), dFdy(x))), 1e-5), ws = max(length(vec2(dFdx(vLane.y), dFdy(vLane.y))), 1e-5);
+  float inset = .0125, lw = 2. * (hw - inset) / n, q = (x + hw - inset) / lw, near = floor(q + .5);
+  float mid = near > .5 && near < n - .5 ? laneLine((q - near) * lw, .0034, wx) * laneDash(vLane.y, .2, .45, ws) : 0.;
+  float left = laneLine(x - (hw - inset), .0030, wx) * smoothstep(.45, .55, vSide.x), right = laneLine(x + (hw - inset), .0030, wx) * smoothstep(.45, .55, vSide.y);
+  mid *= 1. - smoothstep(.006, .011, wx); float fade = 1. - smoothstep(.007, .012, wx);   // (the dashes go first, the edges last; seen from about 2 km across, none)
+  vec3 pale = mix(vec3(.80, .765, .66), vec3(.30, .34, .44), m3dS.x), gold = mix(vec3(.80, .56, .20), vec3(.36, .31, .24), m3dS.x);
+  diffuseColor.rgb = mix(diffuseColor.rgb, pale, clamp(mid + right + left * (1. - vSide.z), 0., 1.) * fade * DECK_K);
+  diffuseColor.rgb = mix(diffuseColor.rgb, gold, clamp(left * vSide.z, 0., 1.) * fade * DECK_K);
+}
+`.replace(/DECK_K/g, /[?&]m3d-marks=full(?:&|$)/.test(location.search) ? '.9' : '.46');   // (a little faint, as the streets' own paint is, js/map3d/fabric.js; ?m3d-marks=full: at full strength)
     const builtMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: 0 });
     builtMat.onBeforeCompile = s => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
       s.uniforms.uPane = paneU.uPane; s.uniforms.uPaneK = paneU.uPaneK; s.uniforms.uAmb = paneU.uAmb;
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;\nuniform sampler2D uPane;\nuniform float uPaneK;\nuniform float uAmb;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vGlow < 0.0 ? -vGlow * vColor.rgb * 2.4 : vec3(vGlow);\ntotalEmissiveRadiance += vColor.rgb * uAmb;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - uPaneK * step(0.01, vGlow) * texture2D(uPane, vEmissiveMapUv).g;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;\nuniform sampler2D uPane;\nuniform float uPaneK;\nuniform float uAmb;\n' + TWR_FN).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vGlow < 0.0 ? -vGlow * vColor.rgb * 2.4 : (twK > 5.5 ? vColor.rgb * 3.4 * mix(0.7, 1.5, clamp(vEmissiveMapUv.y * 0.8, 0.0, 1.0)) * (1.0 - 0.45 * max(twL(fract(vEmissiveMapUv.x * 8.0), 0.34, fwidth(vEmissiveMapUv.x * 8.0)), twL(fract(vEmissiveMapUv.y * 8.0), 0.30, fwidth(vEmissiveMapUv.y * 8.0)))) : vec3(twK > 0.5 ? twG * twLit(vEmissiveMapUv * 8.0) : twG));\ntotalEmissiveRadiance += vColor.rgb * uAmb + twE;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat twK = vGlow > 0.0 ? floor(vGlow / 10.0 + 0.02) : 0.0, twG = vGlow - 10.0 * twK; vec3 twE = vec3(0.0);\nif (twK < 0.5) diffuseColor.rgb *= 1.0 - uPaneK * step(0.01, vGlow) * texture2D(uPane, vEmissiveMapUv).g;\nelse { ' + PT.SUNW + 'twFace(twK, vEmissiveMapUv * 8.0, normalize(vNormal).x, m3dToW(normalize(vNormal)), normalize(m3dToW(vViewPosition)), m3dSl, m3dWorld(-vViewPosition).y, diffuseColor.rgb, twE); }');
     };
+    // the roads' structure: the same material, with the road paint drawn on the roadway from its own coordinates (js/map3d/roads.js Mesh.lane).
+    // Each line is averaged over the ground a pixel covers, so it thins out evenly with the distance and never flickers
+    const deckMat = builtMat.clone(); deckMat.customProgramCacheKey = () => 'm3d-deck'; deckMat.onBeforeCompile = s => { builtMat.onBeforeCompile(s);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aLane;\nattribute vec4 aSide;\nvarying vec4 vLane;\nvarying vec3 vSide;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = aLane; vSide = aSide.xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLane;\nvarying vec3 vSide;\n' + DECK_FN).replace('#include <color_fragment>', '#include <color_fragment>\n' + DECK_GLSL); };
     const built = []; // { mesh, mat (material index per vertex), names, shade }
     const addBuilt = (b, shadow = true, parent = landG) => { const m = new THREE.Mesh(b.geometry, builtMat); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); built.push({ mesh: m, mat: b.mat, names: b.names, shade: b.shade }); return m; };
     // night lights: soft additive points (bridge cables, beacons, the Strip) and a scatter of city lights over the places
@@ -856,7 +908,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     function applyAir() { const L = LK; if (wash) wash.U.uCol.value.set(L.wash); if (fogBank) fogBank.U.uCol.value.set(L.fogC); if (L.fogWide && fogWide === null && fogBank) { try { fogWide = buildFog(true); } catch (e) { fogWide = false; console.warn('3D map, the wide fog bank left out: ' + (e && e.message || e)); } } if (fogWide) fogWide.U.uCol.value.set(L.fogC); for (const f of ferries) f.wake.material.uniforms.uCol.value.set(L.wash); }
 
     // ---- the city fabric: chunks of it made as the camera comes near, a few milliseconds at a time, kept while they are near ----
-    const CS = FB ? FB.CS : 8, Q = { level: 0, life: true, fabShadow: true, post: true, shadows: SW.shadows, fab: 1, cap: [2, 3] }; // Q: what the frame rate allows (the governor below)
+    const CS = FB ? FB.CS : 8, Q = { level: 0, life: true, fabShadow: true, near: true, post: true, shadows: SW.shadows, fab: 1, cap: [2, 3] }; // Q: what the frame rate allows (the governor below)
     const T = {}, TQ = {}; let plainMat = null, onDraw = null, EVa = null; // the speed test's settings (tune below): T the pixel ratio and the rules, TQ what it sets of Q; onDraw: told of every frame drawn; EVa: what happened since the last frame (only with onDraw)
     // a chunk's geometry shares the unit building's and tree's position, normal and uv (js/map3d/fabric.js inst): detached first, so
     // dispose frees only the chunk's own buffer, not the GL buffers the other chunks draw with
@@ -888,12 +940,42 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // the real buildings' chunks: made the same way, a few milliseconds at a time; the furthest dropped when there are many
     const RCS = RB ? RB.CS : 6, RB_MAX = 56, TALL_D = [650, 900]; // RB_MAX: under the 60 slots the tall groups leave the chunks (72 less 12), so the furthest are dropped before the slots run out; TALL_D: the camera's distances at which the tall real buildings have risen, and from which they start to rise (the first screen is further off)
     const rbDist = (ch, f) => Math.hypot((ch.ix + 0.5) * RCS - f.x, (ch.iz + 0.5) * RCS - f.y);
-    function rbDrop(k, ch) { if (ch.m) { landG.remove(ch.m); ch.m.geometry.dispose(); placeData[(TW + ch.slot) * 4] = 0; rb.slots.push(ch.slot); rb.live--; rb.n -= ch.n; rb.tris -= ch.tris; } rb.chunks.delete(k); }
+    // the near form of a chunk or of a tall group (real.js: parapets, what stands on the roofs, awnings): made in the chunks' own turns, a chunk's in four
+    // parts, once it is in or close by the view and the camera is within NEAR_D[0] of its box; drawn in place of the far one, all of it at once, until the camera is past NEAR_D[1]; kept
+    // hidden after that and let go past NEAR_D[2]. Nothing is near from the governor's second step down (qSet), nor with ?m3d-detail=0 (real.js DETAIL).
+    // o: the chunk or the group, whose slot, and so whose rise, both forms share
+    const NEAR_D = [17, 20, 34];
+    function rbNear(o, box, c) {
+      const d = Math.hypot(Math.max(box[0] - c.px, 0, c.px - box[2]), c.py, Math.max(box[1] - c.pz, 0, c.pz - box[3])), n = o.near; let want = Q.near && RB.DETAIL && LOOK.v !== '0' && d < NEAR_D[n && n.on ? 1 : 0];
+      if (want && !(n && n.on)) { const l = Math.hypot(c.fx, c.fz) || 1, fx = c.fx / l, fz = c.fz / l, dx = (box[0] + box[2]) / 2 - c.px, dz = (box[1] + box[3]) / 2 - c.pz, go = dx * fx + dz * fz, r = Math.hypot(box[2] - box[0], box[3] - box[1]) / 2; want = go > -r && Math.abs(dx * fz - dz * fx) < r * 1.3 + Math.max(0, go) * W / (H * F); }   // (go: how far ahead of the camera its middle is; r: its half diagonal)
+      if (want && (!n || n.q < n.parts) && rb.gen && !rb.queue.some(q => q.near === o)) rb.queue.push({ near: o });
+      if (n && (d > NEAR_D[2] || !Q.near)) { nearDrop(o); shadowDirty = true; return false; }
+      const on = !!n && want && n.q >= n.parts && !n.wait && n.ms.length > 0; if (n && n.on !== on) { n.on = on; shadowDirty = true; } return on;
+    }
+    // A big street's ribbon gives way to the road paint (rdFarMat) only where the ground does paint that street under all of it: its middle and
+    // both its edges on one block of a place whose ground paints its streets (not the hairline between two places, whose floor paints nothing,
+    // though js/map3d/roads.js gives a station there its neighbour's place), and a big street in the paint itself (js/map3d/fabric.js big).
+    // 0.56: the mark read by rdFarMat, a hair over the class's own 0.55. Once the worker has answered (whenMarks), as the ribbons may be made first
+    function rdGive(f) { const A = f.geometry.attributes, P = A.position.array, O = A.aOff.array, w = A.aW.array; let any = false, lx = NaN, lz = NaN, ok = false;
+      for (let q = 0; q < f.mat.length; q++) { if (f.mat[q] !== 2) continue; const x = P[q * 3], z = P[q * 3 + 2];
+        if (x !== lx || z !== lz) { lx = x; lz = z; const e = Math.max(w[q * 2], 0.06) + 0.03, ox = O[q * 2] * e, oz = O[q * 2 + 1] * e, h = hoodAt(x, z); ok = h >= 0 && lanes.paved(HOODS[h].name) && hoodAt(x + ox, z + oz) === h && hoodAt(x - ox, z - oz) === h && lanes.big(x, z) === true; }
+        if (ok) { w[q * 2 + 1] = f.w0[q * 2 + 1] = 0.56; any = true; } }
+      if (any) { A.aW.needsUpdate = true; needs = true; kick(); } }
+    function nearShow(o, on) { if (o.near) for (const m of o.near.ms) { m.visible = on; m.castShadow = Q.fabShadow; } }
+    function nearDrop(o) { const n = o.near; o.near = null; if (n) for (const m of n.ms) { m.removeFromParent(); m.geometry.dispose(); } }
+    function nearMake(o) {
+      const tall = o.gi != null; if (!o.m || !(tall ? rb.tall.includes(o) : rb.chunks.get(o.ix * 65536 + o.iz) === o)) return;   // (gone, or made again, since it was asked for)
+      const n = o.near || (o.near = { ms: [], q: 0, parts: tall ? 1 : 4, wait: 0, on: false }); if (n.q >= n.parts) return;
+      const c = tall ? rb.gen.tall(o.gi, true) : rb.gen.chunk(o.ix, o.iz, n.q); n.q++; if (!c) return;
+      const m = (tall ? rb.tallGl : rb.gl).mesh(c, o.slot), g = m.geometry; g.computeBoundingSphere(); g.boundingSphere.radius += (c.y1 - c.y0) * 1.7 + LIFT + 1; m.visible = false;
+      const nB = CAP || EVa ? bytesOf([m]) : 0; n.ms.push(m); n.wait++; addLater([m], () => o.near === n && n.wait-- > 0, nB); if (EVa) evMade('near', [m], false, nB);
+    }
+    function rbDrop(k, ch) { nearDrop(ch); if (ch.m) { landG.remove(ch.m); ch.m.geometry.dispose(); placeData[(TW + ch.slot) * 4] = 0; rb.slots.push(ch.slot); rb.live--; rb.n -= ch.n; rb.tris -= ch.tris; } rb.chunks.delete(k); }
     function rbPump(end) {
       if (!end) rb.timer = 0; if (dead || !rb.gen || (!end && byFrame())) return; const t0 = now(), budget = moving ? 2.5 : 6, f = fabU.uFocus.value; let made = false;
       try {
         while (rb.queue.length && (end ? now() < end : now() - t0 < budget)) {
-          const q = rb.queue.shift(); if (rb.chunks.has(q.k) || rbDist(q, f) > f.w + RCS * 2) continue;
+          const q = rb.queue.shift(); if (q.near) { nearMake(q.near); made = true; continue; } if (rb.chunks.has(q.k) || rbDist(q, f) > f.w + RCS * 2) continue;
           const c = rb.gen.chunk(q.ix, q.iz); if (!c) { rb.chunks.set(q.k, { ix: q.ix, iz: q.iz }); continue; }
           if (!rb.slots.length) { rb.queue.length = 0; break; }
           const slot = rb.slots.pop(), m = rb.gl.mesh(c, slot), ch = { ix: q.ix, iz: q.iz, slot, m, g: rb.keep && rb.keep.get(q.k) || 0, n: c.count, tris: c.idx.length / 3, half: c.half, quarter: c.quarter, wait: CAP }, k = q.k; if (rb.keep) rb.keep.delete(k); placeData[(TW + slot) * 4] = ch.g ? 1 - Math.pow(1 - ch.g, 3) : 0; placeTex.needsUpdate = true; const nB = CAP || EVa ? bytesOf([m]) : 0; addLater([m], () => rb.chunks.get(k) === ch && !(ch.wait = false), nB);
@@ -910,7 +992,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       try {
         while (rb.redo && (end ? now() < end : now() - t0 < budget) && !(CAP && made)) { const t = rb.tall.find(q => q.redo); if (!t) { rb.redo = false; break; } t.redo = false;   // (a group made before the coast's questions could be asked, or before it gave up, on a square that holds shore: made again, swapped in for the old one in the frame it joins, at the height it has grown to)
           const c = rb.gen.tall(t.gi), tg = c && { m: rb.tallGl.mesh(c, t.slot), slot: t.slot, g: t.g, n: c.count, tris: c.idx.length / 3, wait: false, gi: t.gi }; if (tg) { const g = tg.m.geometry; tg.box = tallBox(g); g.computeBoundingSphere(); g.boundingSphere.radius += (c.y1 - c.y0) * 1.7 + LIFT + 1; tg.m.visible = t.m.visible; }
-          addLater(tg ? [tg.m] : [], () => { const j = rb.tall.indexOf(t); if (j < 0) return false; t.m.removeFromParent(); t.m.geometry.dispose(); if (!tg) { rb.tall.splice(j, 1); placeData[(TW + t.slot) * 4] = 0; rb.slots.push(t.slot); placeTex.needsUpdate = true; } else { rb.tall[j] = tg; if (t.redo) { tg.redo = rb.redo = true; } } shadowDirty = true; return true; }, tg && (CAP || EVa) ? bytesOf([tg.m]) : 0); made = true; }
+          addLater(tg ? [tg.m] : [], () => { const j = rb.tall.indexOf(t); if (j < 0) return false; nearDrop(t); t.m.removeFromParent(); t.m.geometry.dispose(); if (!tg) { rb.tall.splice(j, 1); placeData[(TW + t.slot) * 4] = 0; rb.slots.push(t.slot); placeTex.needsUpdate = true; } else { rb.tall[j] = tg; if (t.redo) { tg.redo = rb.redo = true; } } shadowDirty = true; return true; }, tg && (CAP || EVa) ? bytesOf([tg.m]) : 0); made = true; }
         while (rb.tallNext < rb.gen.tallCount && (end ? now() < end : now() - t0 < budget) && rb.slots.length && !(CAP && made)) { // (with the cap: one group a turn)
           const c = rb.gen.tall(rb.tallNext++); if (!c) continue;
           const slot = rb.slots.pop(), m = rb.tallGl.mesh(c, slot), g = m.geometry; placeData[(TW + slot) * 4] = 0; placeTex.needsUpdate = true;
@@ -953,7 +1035,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // slice, at rest (a finger down, a flight or a moving map: later); the fabric's and the real buildings' own were warmed by their steps
     function warmUp() {
       const list = [() => rim, () => wash && wash.mesh, () => fogBank && fogBank.group, () => ferries[0] && ferries[0].mesh, () => traffic && traffic.pts, () => { const g = new THREE.CylinderGeometry(0.2, 0.05, 1, 6, 1, true); return Object.assign(new THREE.Mesh(g, beamMat), { done: () => g.dispose() }); },
-        () => { if (!ROADS || !M3D.roads) return null; if (!rdMat) rdMat = rdFarMat(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); return Object.assign(new THREE.Mesh(g, rdMat), { renderOrder: -1, done: () => g.dispose() }); }]; // (the roads' ribbons, js/map3d/roads.js; their structure, lamps and the parks' trees use programs made already or warmed by their own steps)
+        () => { if (!ROADS || !M3D.roads) return null; if (!rdMat) rdMat = rdFarMat(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); return Object.assign(new THREE.Mesh(g, rdMat), { renderOrder: -1, done: () => g.dispose() }); },
+        () => { if (!ROADS || !M3D.roads || /[?&]m3d-marks=0(?:&|$)/.test(location.search)) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); return Object.assign(new THREE.Mesh(g, deckMat), { renderOrder: -1, done: () => g.dispose() }); }]; // (the roads' ribbons, js/map3d/roads.js, and their structure with its road paint, deckMat; the lamps and the parks' trees use programs made already or warmed by their own steps)
       for (const gp of [() => rb.plain, () => fab.plain]) for (const k of ['mat', 'depth', 'bld', 'bldDepth', 'tree', 'treeDepth']) list.push(() => { const g = gp(), m = g && g.mats[k]; if (!m || LOOK.v === '0') return null; const geo = new THREE.BufferGeometry(); return Object.assign(new THREE.Mesh(geo, m), { done: () => geo.dispose() }); });   // (the plain buildings' programs, should a look's fail: lookGiveUp)
       let q = 0; stat.build.warmPlan = list.length; stat.build.warmAll = 0; upQ.push(rim); if (wash) upQ.push(wash.mesh); upQ.push(...upAway()); needs = true; kick(); // (the blocks' rim and the wash show only from close in: their buffers now, a frame at rest each; the areas away: upAway)
       const go = () => { if (dead) return; if (ptrs.size || fly || moving) return void setTimeout(go, 150); const t1 = now(), o = list[q++](); if (o) { try { renderer.compile(o, camera, scene); } catch (e) {} if (o.done) o.done(); }
@@ -963,10 +1046,10 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // the real buildings fail while they are made: they are all taken away, and the fabric made so far with them (it kept clear of
     // them) is made again, now in their place (its wrappers of solid and dense answer "nothing real here" from now on)
     const tallBox = g => { const a = g.attributes.position, A = a.array, S = a.itemSize; let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let k = 0; k < A.length; k += S) { const x = A[k], z = A[k + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return [x0, z0, x1, z1]; };   // (a tall group's plan: csAgain)
-    function rbTallDrop() { for (const t of rb.tall) { t.m.removeFromParent(); t.m.geometry.dispose(); placeData[(TW + t.slot) * 4] = 0; rb.slots.push(t.slot); } rb.tall.length = 0; rb.tallNext = 0; placeTex.needsUpdate = true; }   // (made again from the first group: tallPump)
+    function rbTallDrop() { for (const t of rb.tall) { nearDrop(t); t.m.removeFromParent(); t.m.geometry.dispose(); placeData[(TW + t.slot) * 4] = 0; rb.slots.push(t.slot); } rb.tall.length = 0; rb.tallNext = 0; placeTex.needsUpdate = true; }   // (made again from the first group: tallPump)
     function rbGiveUp(e) {
       console.warn('3D map, the real buildings stopped: ' + (e && e.stack || e)); rb.queue.length = 0; rb.gen = null; rb.key = '';
-      for (const [k, ch] of [...rb.chunks]) rbDrop(k, ch); for (const t of rb.tall) { landG.remove(t.m); t.m.geometry.dispose(); placeData[(TW + t.slot) * 4] = 0; rb.slots.push(t.slot); } rb.tall.length = 0; placeTex.needsUpdate = true;
+      for (const [k, ch] of [...rb.chunks]) rbDrop(k, ch); for (const t of rb.tall) { nearDrop(t); landG.remove(t.m); t.m.geometry.dispose(); placeData[(TW + t.slot) * 4] = 0; rb.slots.push(t.slot); } rb.tall.length = 0; placeTex.needsUpdate = true;
       for (const [k, ch] of [...fab.chunks]) fabDrop(k, ch); fab.queue.length = 0; fab.key = ''; shadowDirty = true;
     }
     // ---- the parks (js/map3d/parks.js, its data js/map3d/parkdata.js): asked for after the first frame by two script tags, then made in
@@ -987,7 +1070,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       for (let q = 0; q < 4; q++) pkU['uPk' + q].value = pkBlank; shadowDirty = true; needs = true; kick();
     }
     // the park ground of a shader that cannot be made here (onShaderError): the land's three materials back to their plain shader, and no parks
-    function pkGroundOff() { if (pkGOff) return; pkGOff = true; for (const m of [tileMat, landMat, farMat, csMat]) { delete m.customProgramCacheKey; m.onBeforeCompile = THREE.Material.prototype.onBeforeCompile; m.needsUpdate = true; } parksGiveUp(new Error('the park ground could not be made')); }
+    function pkGroundOff() { if (pkGOff) return; pkGOff = true; if (lanes && lanes.marksOff) lanes.marksOff(); for (const m of [tileMat, landMat, farMat, csMat]) { delete m.customProgramCacheKey; m.onBeforeCompile = THREE.Material.prototype.onBeforeCompile; m.needsUpdate = true; } parksGiveUp(new Error('the park ground could not be made')); }
     function parksMake() {
       const MP = window.M3D.parks; if (dead || pk || pkOff || !MP || !tiles) return; const t0 = now();
       pk = { P: null, gl: null, U: null, chunks: new Map(), queue: [], want: [], r: PK_R, key: '', timer: 0, n: 0, made: 0, worst: 0, ready: false, tex: [], t0, bornLast: -1e9, dirty: false, slices: 0, slowest: 0, cj: null, job: null, lean: false };
@@ -1215,11 +1298,17 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // At night, taper the far ribbons away as the hills enter the horizon haze.
     function rdFarMat() {
       const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+      const give = !!(lanes && lanes.marks);   // (a big street's ribbon gives way to the road paint on the ground under it, below)
       m.onBeforeCompile = s => { s.uniforms.uInvG = rdU.uInvG; s.uniforms.uPlace = fabU.uPlace; s.uniforms.uTexW = fabU.uTexW;
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aOff;\nattribute vec2 aW;\nuniform float fogNear;\nuniform float fogFar;\nattribute float aHood;\nuniform float uInvG;\nuniform sampler2D uPlace;\nuniform float uTexW;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (aHood >= 0.0) transformed.y += texture2D(uPlace, vec2((aHood + 0.5) / uTexW, 0.25)).a;\n{ float d = -(modelViewMatrix * vec4(transformed, 1.0)).z; float farFade = m3dS.x * smoothstep(mix(fogNear, fogFar, 0.15), mix(fogNear, fogFar, 0.47), d); transformed.xz += aOff * max(aW.y * d * uInvG, aW.x) * (1.0 - farFade); }')
           .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 up = projectionMatrix * modelViewMatrix * vec4(transformed + vec3(0.0, 0.06, 0.0), 1.0); gl_Position.z = up.z / up.w * gl_Position.w; }');
-        s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear * 0.8, fogNear + (fogFar - fogNear) * 0.45, vFogDepth));\n#endif'); };   // (gone into the haze at half the land's distance: far off the pale land is the haze's own colour, and a ribbon on it would hang in the sky)
+        s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear * 0.8, fogNear + (fogFar - fogNear) * 0.45, vFogDepth));\n#endif');
+        if (give) {   // a big street over ground that paints its own streets (aW.y .56): the ribbon is left out close in, so the painted ground shows. (.07: from there the ground fades its streets out, js/map3d/fabric.js visibility)
+          s.uniforms.uMarksOn = lanes.U.uMarksOn; s.uniforms.uLaneK = lanes.U.uLaneK;
+          s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vGive;').replace('#include <project_vertex>', '#include <project_vertex>\nvGive = vec4(step(0.555, aW.y) * step(aW.y, 0.565), -mvPosition.z, transformed.xz);');
+          s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGive;\nuniform float uMarksOn;\nuniform float uLaneK;').replace('#include <color_fragment>', '#include <color_fragment>\nif (uMarksOn > 0.5 && uLaneK > 0.6 && vGive.x > 0.99 && vGive.y < 15.0 && 1.5 * (length(dFdx(vGive.zw)) + length(dFdy(vGive.zw))) < 0.07) discard;\n');
+        } };   // (gone into the haze at half the land's distance: far off the pale land is the haze's own colour, and a ribbon on it would hang in the sky)
       return m;
     }
     // after the first frame: the list is added to the page (it is not in index.html's chain); the buildings wait for the plan, 4 s at most
@@ -1285,13 +1374,14 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
           if (rd.job.kind !== 'chunk' && !still) break; kind = rd.job.kind; const t1 = now(), r = rd.job.g.next(); rd.t[kind + 'Step'] = Math.max(rd.t[kind + 'Step'] || 0, +(now() - t1).toFixed(1)); if (!r.done) { if (r.value === 'turn') break; continue; }
           const j = rd.job, v = r.value; rd.job = null; made = true;
           if (j.kind === 'far') { if (!v.length) continue; if (!rdMat) rdMat = rdFarMat();
-            for (const f of v) { const mesh = new THREE.Mesh(f.geometry, rdMat), b = { mesh, mat: f.mat, names: f.names }, e = { mesh, b, groups: f.groups, w0: f.w0, tris: f.tris, a: j.a }; mesh.visible = !quiz; mesh.renderOrder = -1; mesh.matrixAutoUpdate = false; built.push(b); paintOne(b); rd.far.push(e); addLater([mesh], () => rd.far.includes(e), bytesOf([mesh]), true); }   // (joins the scene in a frame at rest: addOne)
+            for (const f of v) { if (lanes && lanes.marks) lanes.whenMarks(() => rdGive(f));
+              const mesh = new THREE.Mesh(f.geometry, rdMat), b = { mesh, mat: f.mat, names: f.names }, e = { mesh, b, groups: f.groups, w0: f.w0, tris: f.tris, a: j.a }; mesh.visible = !quiz; mesh.renderOrder = -1; mesh.matrixAutoUpdate = false; built.push(b); paintOne(b); rd.far.push(e); addLater([mesh], () => rd.far.includes(e), bytesOf([mesh]), true); }   // (joins the scene in a frame at rest: addOne)
             for (const ch of rd.chunks.values()) if (ch.mesh && ch.mesh.parent === landG) rdFold(ch.fk, true); rd.t['far' + j.a] = Math.round(now() - rd.t.t0); }
           else if (j.kind === 'lamps') { const pts = pointsOf(v, rdHold); if (!pts) continue; const runs = new Map(); v.forEach((l, k) => { const r2 = runs.get(l.hood); if (r2) r2[1] = k + 1; else runs.set(l.hood, [k, k + 1]); }); pts.visible = !quiz && !!LK.lights;
             const l = rd.lamps[j.a] = { pts, runs, y0: Float32Array.from(v, q => q.y), n: v.length }; addLater([pts], () => rd.lamps[j.a] === l, bytesOf([pts]), true); for (const [i, r2] of runs) if (i >= 0 && liftV[i]) { const a = pts.geometry.attributes.position; for (let k = r2[0]; k < r2[1]; k++) a.array[k * 3 + 1] = l.y0[k] + liftV[i]; } }
           else if (!rd.want.has(j.k)) { if (v.geometry) v.geometry.dispose(); }   // (no longer asked for while it was made: not kept)
           else if (!v.tris) rd.chunks.set(j.k, { ix: j.ix, iz: j.iz });
-          else { const mesh = addBuilt(v, true, rdHold), ch = { ix: j.ix, iz: j.iz, mesh, lifts: v.lifts, tris: v.tris, fk: (j.ix + 2048) * 16384 + (j.iz + 2048), y0: null }, k = j.k; paintOne(built[built.length - 1]); mesh.geometry.boundingSphere.radius += 1; mesh.renderOrder = -1; mesh.matrixAutoUpdate = false;   // (drawn before the land: the ground under a road is then not shaded at all)
+          else { const mesh = addBuilt(v, true, rdHold); if (v.geometry.attributes.aLane) mesh.material = deckMat; const ch = { ix: j.ix, iz: j.iz, mesh, lifts: v.lifts, tris: v.tris, fk: (j.ix + 2048) * 16384 + (j.iz + 2048), y0: null }, k = j.k; paintOne(built[built.length - 1]); mesh.geometry.boundingSphere.radius += 1; mesh.renderOrder = -1; mesh.matrixAutoUpdate = false;   // (drawn before the land: the ground under a road is then not shaded at all)
             rd.chunks.set(j.k, ch); rd.tris += v.tris; addLater([mesh], () => rd.chunks.get(k) === ch && (rdFold(ch.fk, true), moving ? (rd.shade = true) : (shadowDirty = true), true), bytesOf([mesh])); for (let q = 0, seen = -1; q < v.lifts.length; q += 3) { const i = v.lifts[q]; if (i !== seen && liftV[i]) rdLiftChunk(ch, i, liftV[i]); seen = i; } if (moving) rd.shade = true; else shadowDirty = true; }   // (while the map moves: into the shadows at the next rest, rdStep, not by a redraw of its own)
         }
       } catch (e) { if (kind === 'chunk') rdFlat(e); else rdFail(e); made = true; }
@@ -1351,14 +1441,17 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       for (const ch of rb.chunks.values()) { // the real buildings: the same rise; a lighter picture keeps the tallest half, then quarter, of each chunk
         if (!ch.m) continue;
         if (ch.g < 1 && tgt > 0 && !ch.wait) { ch.g = RM.matches ? 1 : Math.min(1, ch.g + dt / 450); placeData[(TW + ch.slot) * 4] = 1 - Math.pow(1 - ch.g, 3); placeTex.needsUpdate = true; anim = true; shadowDirty = true; }
-        ch.m.visible = tgt > 0 && rbDist(ch, f) < R1 + RCS; ch.m.castShadow = Q.fabShadow; ch.m.geometry.setDrawRange(0, Q.fab >= 1 ? Infinity : Q.fab >= 0.5 ? ch.half : ch.quarter);
+        const vis = tgt > 0 && rbDist(ch, f) < R1 + RCS, near = vis && rbNear(ch, [ch.ix * RCS, ch.iz * RCS, (ch.ix + 1) * RCS, (ch.iz + 1) * RCS], c);
+        if (!vis && ch.near) nearDrop(ch); nearShow(ch, near); ch.m.visible = vis && !near; ch.m.castShadow = Q.fabShadow; ch.m.geometry.setDrawRange(0, Q.fab >= 1 ? Infinity : Q.fab >= 0.5 ? ch.half : ch.quarter);
       }
       // the tall real buildings: from the city-wide view inwards (they rise between these distances), everywhere they are, each group grown in when it is new
       if (rb.tallGl) { const tt = quiz ? 0 : 1 - smooth(Math.log(c.d), Math.log(TALL_D[0]), Math.log(TALL_D[1]));
         if (tt !== rb.tallU.uGrow.value) { rb.tallU.uGrow.value = tt; shadowDirty = true; }
         if (tt > 0 && rb.gen && rb.tallNext < rb.gen.tallCount) { rb.tallGo = true; if (!rb.tallTimer && !byFrame()) rb.tallTimer = pumpT(tallPump); }
         for (const t of rb.tall) { if (t.g < 1 && tt > 0 && !t.wait) { t.g = RM.matches ? 1 : Math.min(1, t.g + dt / 450); placeData[(TW + t.slot) * 4] = 1 - Math.pow(1 - t.g, 3); placeTex.needsUpdate = true; anim = true; shadowDirty = true; }
-          t.m.visible = tt > 0.02; t.m.castShadow = Q.fabShadow; } }
+          const near = tt > 0.02 && rbNear(t, t.box, c); if (!(tt > 0.02) && t.near) nearDrop(t);
+          nearShow(t, near); t.m.visible = tt > 0.02 && !near; t.m.castShadow = Q.fabShadow; } }
+      if (rb.queue.length && !rb.timer && !byFrame()) rb.timer = pumpT(rbPump);   // (the near forms just asked for)
       return anim;
     }
 
@@ -1445,7 +1538,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       { const a = landMesh.geometry.attributes.color, c = L.land; for (let v = 0; v < landS.n; v++) { a.array[v * 3] = c[0] * landS.shade[v]; a.array[v * 3 + 1] = c[1] * landS.shade[v]; a.array[v * 3 + 2] = c[2] * landS.shade[v]; } a.needsUpdate = true; }
       farMat.color.set(L.landHex); inlandMat.color.set(L.water); rim.material.color.set(P.paper);
       const wk = [L.water, L.deep, L.shallow, L.rim, L.shore, L.sand, Math.round(L.key.az / 6), Math.round(L.key.el / 5)].join('|'); if (wk !== waterKey) { waterKey = wk; paintWater(); }
-      tileMat.roughness = L.tileRough; builtMat.roughness = L.builtRough; waterMat.roughness = L.waterRough; waterMat.metalness = L.waterMetal; builtMat.emissiveIntensity = L.glow; paneU.uPaneK.value = L.pane; paneU.uAmb.value = L.amb;
+      tileMat.roughness = L.tileRough; builtMat.roughness = deckMat.roughness = L.builtRough; waterMat.roughness = L.waterRough; waterMat.metalness = L.waterMetal; builtMat.emissiveIntensity = deckMat.emissiveIntensity = L.glow; paneU.uPaneK.value = L.pane; paneU.uAmb.value = L.amb;
       hemi.color.set(L.hemi.sky); hemi.groundColor.set(L.hemi.ground); hemi.intensity = L.hemi.i; key.color.set(L.key.c); key.intensity = L.key.i; key.shadow.radius = L.shadowR;
       paintBuilt(); for (const m of secMeshes.values()) m.dirty = true; selKey = ''; for (const e of edgeMeshes.values()) e.key = '~'; // (stale: kept until replaced, updateSections)
       if (L.lights) buildNight(); lightSets.forEach(p => { p.visible = L.lights; }); for (const l of rd.lamps) if (l) l.pts.visible = !quiz && !!L.lights; if (beam) beam.visible = L.lights;   // (the roads' lamps as the roads: hidden in the quiz)
@@ -2070,7 +2163,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     window.addEventListener('keydown', e => { if (e.key === 'Escape' && lrPtr && lrPtr.on) { e.stopPropagation(); e.preventDefault(); lrEnd('cancel'); } }, { capture: true, signal: sig }); // before the app's Escape (which would close the road)
 
     // ---- the governor: when frames run long while the map moves, something is given up, in this order: what moves (1), the
-    // shadows of the fabric and of the real buildings (2: from there down the frame's last stage, js/map3d/post.js, is off too; see postDrop), every shadow (3), half the fabric and the lower half of the real
+    // shadows of the fabric and of the real buildings (2: from there down the small things on their roofs and at the street are gone (rbNear), and the frame's last stage, js/map3d/post.js, is off too; see postDrop), every shadow (3), half the fabric and the lower half of the real
     // buildings in each chunk (4), three quarters of both and a coarser picture (5), a coarser one still (6); when they run well
     // for a while, one step back, and not again to a step that failed twice ----
     const gov = { ts: [], good: 0, at: 0, skip: 0, fresh: false, fails: [], was: false, min: Infinity, idle: 0, probeAt: 0, probing: false, try: null, cap: 0 };
@@ -2079,7 +2172,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       key.castShadow = Q.shadows; setPR(prOf()); shadowDirty = true; needs = true; gov.ts.length = 0; gov.good = 0; gov.skip = 10; gov.at = now();
       if (SW.q < 0) try { sessionStorage.setItem('sbs-map3d-q2', String(n)); } catch (e) {}
     }
-    function qSet(n) { Q.level = n; Q.life = n < 1; Q.fabShadow = n < 2; Q.post = n < 2; if (!Q.post && POST) POST.free(); Q.shadows = n < 3 && SW.shadows; Q.fab = n < 4 ? 1 : n < 5 ? 0.5 : 0.25; Q.cap = n < 5 ? [2, 3] : n < 6 ? [1.5, 2] : [1, 1.5]; Object.assign(Q, TQ); }
+    function qSet(n) { Q.level = n; Q.life = n < 1; Q.fabShadow = n < 2; Q.near = n < 2; Q.post = n < 2; if (!Q.post && POST) POST.free(); Q.shadows = n < 3 && SW.shadows; Q.fab = n < 4 ? 1 : n < 5 ? 0.5 : 0.25; Q.cap = n < 5 ? [2, 3] : n < 6 ? [1.5, 2] : [1, 1.5]; Object.assign(Q, TQ); }
     // gap: the time since the frame before (draw's own clock, not reset by input), when both were frames of a moving map; judged by
     // the middle one of every 24, against the shortest gap seen: a screen held to 30 frames a second (Low Power Mode) is not a slow
     // device. A step up stays fresh until its first judgement: a slow one counts it as failed. On a touch screen a gap is judged only when the

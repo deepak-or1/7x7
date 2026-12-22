@@ -533,7 +533,7 @@
   // ---- photos (hosted shared log only): owner keys are Firebase-safe (no . $ # [ ] / or control characters)
   const okey = s => String(s).replace(/[.$#[\]/\x00-\x1f\x7f]/g, '_');
   const ownerKey = { spot: id => okey(id), place: hood => okey('h-' + slug(hood)), section: (hood, sub) => okey('h-' + slug(hood) + '--' + slug(sub)), road: id => okey('r-' + id) }; // a road's photos may number 24 (js/photos.js)
-  // the photo hero at the top of a spot, section or place; o: { c, e, badge, extras } (see js/photos.js). Without shared photos
+  // the photo hero at the top of a spot, section or place; o: { c, e, badge, extras, art } (see js/photos.js). Without shared photos
   // (a local log, the artifact) it is the same coloured cover with the emoji, purely decorative, so every mode looks alike.
   const hero = (owner, label, o) => !window.Photos ? '' : state.store === 'sync' ? Photos.block(owner, label, state.canWrite, o) : Photos.cover(o);
   const spotSrc = id => ({ owner: ownerKey.spot(id), label: state.spots[id].name });
@@ -649,7 +649,7 @@
     const extras = mine.flatMap(spotSrcs).concat(secs.slice().sort((a, b) => !!b.star - !!a.star).map(s => ({ owner: ownerKey.section(name, s.name), label: s.name }))); // spots first, newest first (photos mostly live there and the hero caps its sources), then sections in list order
     panel.innerHTML = `
       <div class="pstats" role="group" aria-label="Spots in ${esc(name)}"><span><b>${beenN}</b><small>Been</small></span><span class="bm"><b>${bmN}</b><small>Bookmarked</small></span><button type="button" class="btn" id="add-spot" aria-label="Add a spot in ${esc(name)}" ${dis}>${ICON.plus}Add a spot</button></div>
-      ${hero(ownerKey.place(name), name, Object.assign(vibeLook(name), { extras }))}
+      ${hero(ownerKey.place(name), name, Object.assign(vibeLook(name), { extras, art: heroArt(name) }))}
       <p class="lead">${esc(g && typeof g.intro === 'string' && g.intro ? g.intro : info.line)}</p>
       ${done && !beenN ? `<p class="handflag">Flagged by hand${niceDate(done.at) ? ' · ' + niceDate(done.at) : ''}${state.canWrite ? ' · <button type="button" id="explore">Remove flag</button>' : ''}</p>` : ''}
       ${done ? `<textarea class="note" id="note" placeholder="What did you eat, see, or climb?" aria-label="Notes for ${esc(name)}">${esc(keepNote ?? done.note ?? '')}</textarea>` : ''}<div class="savestate" id="savestate">${state.canWrite ? '' : 'Sign in to keep a list'}</div>${nTodo ? `<h3>What to do <span class="n">${nTodo}</span></h3><ul class="rows gd">${rds.map(id => rowRoad(id, false)).join('')}${todo.map((it, j) => rowGuide(name, it, j)).join('')}</ul>` : ''}${g && typeof g.tip === 'string' && g.tip ? `<p class="gnote"><b>Good to know.</b> ${esc(g.tip)}</p>` : ''}
@@ -674,7 +674,7 @@
     const sv = { key: 'sub:' + hood + '/' + subName, name: subName, href: tapLink(mq, aq), q: mq, z: 16, seed: [s.lon, s.lat], zoom: 15 };
     if (!paint(`
       ${s.star ? `<p class="starnote"><b aria-hidden="true">★</b><span>${esc(s.star)}</span></p>` : ''}
-      ${hero(ownerKey.section(hood, subName), subName, Object.assign(vibeLook(hood), { extras: mine.flatMap(spotSrcs) }))}
+      ${hero(ownerKey.section(hood, subName), subName, Object.assign(vibeLook(hood), { extras: mine.flatMap(spotSrcs), art: heroArt(hood) }))}
       <p class="lead">${esc(s.line)}</p>
       ${s.tags && s.tags.length ? `<div class="tags">${s.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
       ${streetMap(sv)}${mapBtns(mq, aq)}
@@ -686,11 +686,15 @@
   }
   // ---- a spot ----
   // The same illustration goes on the image and the linked page (helper/share-helper.mjs).
+  // a place's illustration (icons/share-<name>.jpg): its own scene for a City neighborhood, else its region's, Las Vegas's, or the Bay's
+  const artOf = (hood, reg) => isSF(hood) ? slug(hood) : hood ? HOODS[IDX[hood]].region : reg && reg.away ? 'vegas' : 'bay';
+  // on a place, section or spot with no photos the block shows that illustration (not in the artifact, which carries no image files)
+  const heroArt = (hood, sp) => state.store === 'db' ? '' : artOf(IDX[hood] != null ? hood : '', regOf(hood, sp));
   function sharePlace(sp, kind) {
     if (!sp || !okLL(sp.lat, sp.lon)) return;
     const reg = regOf(sp.hood, sp), hood = IDX[sp.hood] != null ? sp.hood : '';
     const area = [hood, isSF(hood) ? 'San Francisco' : reg.city || reg.label].filter(Boolean).join(' · ');
-    const art = isSF(hood) ? slug(hood) : hood ? HOODS[IDX[hood]].region : reg.away ? 'vegas' : 'bay';
+    const art = artOf(hood, reg);
     SpotShare.open({ name: sp.name, area, kind, pin: ll(sp.lat, sp.lon), art }, panel, ICON);
   }
   function renderSpot(id) {
@@ -702,7 +706,7 @@
     const mq = spotQuery(sp), aq = spotApple(sp), want = sp.status === 'want', r = want ? 0 : Math.max(0, Math.min(5, sp.rating | 0)), by = cleanName(sp.by);
     const sv = { key: 'spot:' + id + '@' + ll(sp.lat, sp.lon), name: sp.name, href: tapLink(mq, aq), q: mq, z: 17, lat: sp.lat, lon: sp.lon, zoom: 16, pin: { c: k.c, e: k.e } };
     if (!paint(`${window.FromPhotos ? FromPhotos.bar(id) : ''}
-      ${hero(ownerKey.spot(id), sp.name, { c: k.c, e: k.e, badge: { e: k.e, t: k.label }, extras: foldSrc(id) })}
+      ${hero(ownerKey.spot(id), sp.name, { c: k.c, e: k.e, badge: { e: k.e, t: k.label }, extras: foldSrc(id), art: heroArt(sp.hood, sp) })}
       ${sp.where ? `<p class="lead"><span class="kbody" hidden><i style="--c:${k.c}"></i>${esc(k.label)} · </span>${esc(sp.where)}</p>` : `<p class="lead kbody" hidden><i style="--c:${k.c}"></i>${esc(k.label)}</p>`}
       <div class="vrow">${r ? `<span class="vstars" role="img" aria-label="${r} of 5 stars"><span aria-hidden="true">${'★'.repeat(r)}<i>${'★'.repeat(5 - r)}</i></span></span><b class="vword">${VERDICT[r]}</b>` : ''}<span class="pstamp ${want ? 'want' : 'been'}">${want ? 'Not been yet' : window.Lookback ? esc(Lookback.stamp(sp)) : `Been${niceDate(sp.at) ? ' · ' + esc(niceDate(sp.at)) : ''}`}</span></div>
       ${window.FromPhotos ? FromPhotos.stars(id) : ''}${by ? `<p class="vby">Logged by ${esc(by)}</p>` : ''}${window.Lookback ? Lookback.spotBlock(id) : ''}

@@ -1580,6 +1580,20 @@ dialog.share-spot { width: min(94vw, 390px); max-height: 94dvh; padding: 20px; b
   .searching .panel { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: 0; }
   .searching .toast { bottom: calc(var(--kb, 0px) + 24px + env(safe-area-inset-bottom, 0px)); } /* a toast while searching sits above the keyboard (later than .sheet-full .toast, the same weight, so it wins) */
 }
+/* ---- the empty photo block with the place's illustration (js/photos.js: the share card's icons/share-*.jpg): the whole scene at its
+   own shape, "No photos yet" and the button along its foot over a shade, in the share card's cream on its deep green. The image
+   sits under the words and shows once it has loaded (.art); until then, or if it cannot load, the plain coloured cover stays ---- */
+.hero-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; pointer-events: none; }
+.hero.cover.art { height: auto; aspect-ratio: 1200 / 630; flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 0 var(--hx) 12px; text-align: left; background: #153637; }
+.hero.cover.art .hero-art { opacity: 1; }
+.hero.cover.art .hero-e { display: none; }
+.hero.cover.art::after { content: ""; inset: 45% 0 0; font-size: 0; transform: none; opacity: 1; background: linear-gradient(to bottom, rgba(18, 44, 45, 0), rgba(18, 44, 45, .78)); }
+.hero.cover.art.deco::after { content: none; }
+.hero.cover.art .hero-msg { z-index: 1; margin: 0 0 8px; font-size: 16px; color: #fff2cf; text-shadow: 0 1px 8px rgba(0, 0, 0, .4); }
+.hero.cover.art .hero-cta { z-index: 1; flex: none; margin: 0; background: #fff2cf; color: #153637; }
+.hero.cover.art .hero-cta:hover { background: #fff; color: #153637; }
+@media (max-width: 880px) { .hero.cover.art .hero-msg { margin-bottom: 10px; } }
+.pk-cover .hero.cover.art { height: 100%; aspect-ratio: auto; }
 
 </style>
 <div class="app m-boot" id="app"><!-- m-boot: the first paint's entrance starts from here (css/app.css, Motion M9; js/motion.js) -->
@@ -7473,9 +7487,16 @@ window.Photos = (() => {
   // app.js writes block() into the panel HTML; mount() fills it, and refresh() redraws it in place when the cache changes,
   // so a panel re-render never refetches or flickers, and the panel HTML never depends on photo state.
   // o: { c: cover colour (CSS), e: cover emoji, badge: { e, t } over the photos (bottom left),
-  //      extras: [{ owner, label }] whose photos follow the panel's own, in order (a section's spots, a place's sections and spots) }
-  const look = o => ` style="--hc:${esc(o.c || 'var(--accent)')}" data-e="${esc(o.e || '')}"`;
-  const cover = (o = {}) => `<div class="hero cover deco"${look(o)} aria-hidden="true"><span class="hero-e">${esc(o.e || '')}</span></div>`; // photos unavailable here: the same cover, decorative only; needs no init
+  //      extras: [{ owner, label }] whose photos follow the panel's own, in order (a section's spots, a place's sections and spots),
+  //      art: the name of the place's illustration (icons/share-<art>.jpg, the share card's), shown while there are no photos }
+  const look = o => ` style="--hc:${esc(o.c || 'var(--accent)')}" data-e="${esc(o.e || '')}"` + (/^[a-z0-9-]+$/.test(o.art || '') ? ` data-art="${o.art}"` : '');
+  // the illustration on a cover with no photos: an image under the words. Until it has loaded once the cover is the plain coloured one
+  // (so a file that is missing or out of reach leaves today's cover); after that the cover is drawn with it from the start
+  const artSeen = new Set(), artImg = a => a ? `<img class="hero-art" src="icons/share-${a}.jpg" alt="" decoding="async">` : '';
+  const artOf = el => el.dataset.art || '', artCls = a => a && artSeen.has(a) ? ' art' : '';
+  if (document.addEventListener) { document.addEventListener('load', e => { const t = e.target; if (!t.classList || !t.classList.contains('hero-art')) return; const h = t.parentNode; if (!h || !h.classList.contains('cover') || h.classList.contains('loading')) return; artSeen.add(h.dataset.art); h.classList.add('art'); }, true);
+    document.addEventListener('error', e => { const t = e.target; if (t.classList && t.classList.contains('hero-art')) t.remove(); }, true); }
+  const cover = (o = {}) => `<div class="hero cover deco${artCls(o.art)}"${look(o)} aria-hidden="true">${artImg(/^[a-z0-9-]+$/.test(o.art || '') ? o.art : '')}<span class="hero-e">${esc(o.e || '')}</span></div>`; // photos unavailable here: the same cover, decorative only; needs no init
   const block = (owner, label, writable, o = {}) => `<div class="hero cover loading"${look(o)} data-owner="${esc(owner)}" data-label="${esc(label)}" data-w="${writable ? 1 : 0}"`
     + (o.badge ? ` data-be="${esc(o.badge.e || '')}" data-bt="${esc(o.badge.t || '')}"` : '')
     + (o.extras && o.extras.length ? ` data-x="${esc(JSON.stringify(o.extras.slice(0, XMAX).map(x => ({ owner: x.owner, label: x.label }))))}"` : '') + '></div>';
@@ -7525,10 +7546,10 @@ window.Photos = (() => {
         + (n > 1 ? (n <= DOTS ? `<span class="hero-dots" aria-hidden="true">${list.map(() => '<i></i>').join('')}</span>` : '<span class="hero-chip hero-count" aria-hidden="true"></span>')
           + `<button type="button" class="hero-nav prev" aria-label="Previous photo">${CHEV('M15 5l-7 7 7 7')}</button><button type="button" class="hero-nav next" aria-label="Next photo">${CHEV('M9 5l7 7-7 7')}</button>` : '')
         + (write ? `<button type="button" class="hero-chip hero-add" data-ph-add ${addTxt ? 'disabled' : ''} aria-label="${esc(full ? `${cap} of ${cap} photos, the limit` : busy ? 'Adding photos' : (vs === 'on' ? 'Add photos or videos of ' : 'Add photos of ') + own.label)}">${addTxt || (vs === 'on' ? '+ Photo<span class="vd-or"> or video</span>' : '+ Photo')}</button>` : '');
-    } else if (mode === 'empty') html = `<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
+    } else if (mode === 'empty') html = `${artImg(artOf(el))}<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
       + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? addLabel(e) : vs === 'on' ? 'Add a photo or video' : 'Add the first photo'}</button>` : '');
     const mk = [...el.classList].filter(c => /^m-/.test(c)); // a screen's entrance still playing on the hero (js/motion.js) carries on through this redraw
-    el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : ''); if (mk.length) el.classList.add(...mk);
+    el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : mode === 'empty' ? artCls(artOf(el)) : ''); if (mk.length) el.classList.add(...mk);
     el.innerHTML = html; if (mode === 'photos') fadeIn(el);
     if (write) el.querySelectorAll('[data-ph-add]').forEach(b => b.addEventListener('click', () => pick(own.owner, own.label)));
     const track = el.querySelector('.hero-track');
@@ -11769,7 +11790,7 @@ window.Pick = (() => {
   // ---- photos (hosted shared log only): owner keys are Firebase-safe (no . $ # [ ] / or control characters)
   const okey = s => String(s).replace(/[.$#[\]/\x00-\x1f\x7f]/g, '_');
   const ownerKey = { spot: id => okey(id), place: hood => okey('h-' + slug(hood)), section: (hood, sub) => okey('h-' + slug(hood) + '--' + slug(sub)), road: id => okey('r-' + id) }; // a road's photos may number 24 (js/photos.js)
-  // the photo hero at the top of a spot, section or place; o: { c, e, badge, extras } (see js/photos.js). Without shared photos
+  // the photo hero at the top of a spot, section or place; o: { c, e, badge, extras, art } (see js/photos.js). Without shared photos
   // (a local log, the artifact) it is the same coloured cover with the emoji, purely decorative, so every mode looks alike.
   const hero = (owner, label, o) => !window.Photos ? '' : state.store === 'sync' ? Photos.block(owner, label, state.canWrite, o) : Photos.cover(o);
   const spotSrc = id => ({ owner: ownerKey.spot(id), label: state.spots[id].name });
@@ -11885,7 +11906,7 @@ window.Pick = (() => {
     const extras = mine.flatMap(spotSrcs).concat(secs.slice().sort((a, b) => !!b.star - !!a.star).map(s => ({ owner: ownerKey.section(name, s.name), label: s.name }))); // spots first, newest first (photos mostly live there and the hero caps its sources), then sections in list order
     panel.innerHTML = `
       <div class="pstats" role="group" aria-label="Spots in ${esc(name)}"><span><b>${beenN}</b><small>Been</small></span><span class="bm"><b>${bmN}</b><small>Bookmarked</small></span><button type="button" class="btn" id="add-spot" aria-label="Add a spot in ${esc(name)}" ${dis}>${ICON.plus}Add a spot</button></div>
-      ${hero(ownerKey.place(name), name, Object.assign(vibeLook(name), { extras }))}
+      ${hero(ownerKey.place(name), name, Object.assign(vibeLook(name), { extras, art: heroArt(name) }))}
       <p class="lead">${esc(g && typeof g.intro === 'string' && g.intro ? g.intro : info.line)}</p>
       ${done && !beenN ? `<p class="handflag">Flagged by hand${niceDate(done.at) ? ' · ' + niceDate(done.at) : ''}${state.canWrite ? ' · <button type="button" id="explore">Remove flag</button>' : ''}</p>` : ''}
       ${done ? `<textarea class="note" id="note" placeholder="What did you eat, see, or climb?" aria-label="Notes for ${esc(name)}">${esc(keepNote ?? done.note ?? '')}</textarea>` : ''}<div class="savestate" id="savestate">${state.canWrite ? '' : 'Sign in to keep a list'}</div>${nTodo ? `<h3>What to do <span class="n">${nTodo}</span></h3><ul class="rows gd">${rds.map(id => rowRoad(id, false)).join('')}${todo.map((it, j) => rowGuide(name, it, j)).join('')}</ul>` : ''}${g && typeof g.tip === 'string' && g.tip ? `<p class="gnote"><b>Good to know.</b> ${esc(g.tip)}</p>` : ''}
@@ -11910,7 +11931,7 @@ window.Pick = (() => {
     const sv = { key: 'sub:' + hood + '/' + subName, name: subName, href: tapLink(mq, aq), q: mq, z: 16, seed: [s.lon, s.lat], zoom: 15 };
     if (!paint(`
       ${s.star ? `<p class="starnote"><b aria-hidden="true">★</b><span>${esc(s.star)}</span></p>` : ''}
-      ${hero(ownerKey.section(hood, subName), subName, Object.assign(vibeLook(hood), { extras: mine.flatMap(spotSrcs) }))}
+      ${hero(ownerKey.section(hood, subName), subName, Object.assign(vibeLook(hood), { extras: mine.flatMap(spotSrcs), art: heroArt(hood) }))}
       <p class="lead">${esc(s.line)}</p>
       ${s.tags && s.tags.length ? `<div class="tags">${s.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
       ${streetMap(sv)}${mapBtns(mq, aq)}
@@ -11922,11 +11943,15 @@ window.Pick = (() => {
   }
   // ---- a spot ----
   // The same illustration goes on the image and the linked page (helper/share-helper.mjs).
+  // a place's illustration (icons/share-<name>.jpg): its own scene for a City neighborhood, else its region's, Las Vegas's, or the Bay's
+  const artOf = (hood, reg) => isSF(hood) ? slug(hood) : hood ? HOODS[IDX[hood]].region : reg && reg.away ? 'vegas' : 'bay';
+  // on a place, section or spot with no photos the block shows that illustration (not in the artifact, which carries no image files)
+  const heroArt = (hood, sp) => state.store === 'db' ? '' : artOf(IDX[hood] != null ? hood : '', regOf(hood, sp));
   function sharePlace(sp, kind) {
     if (!sp || !okLL(sp.lat, sp.lon)) return;
     const reg = regOf(sp.hood, sp), hood = IDX[sp.hood] != null ? sp.hood : '';
     const area = [hood, isSF(hood) ? 'San Francisco' : reg.city || reg.label].filter(Boolean).join(' · ');
-    const art = isSF(hood) ? slug(hood) : hood ? HOODS[IDX[hood]].region : reg.away ? 'vegas' : 'bay';
+    const art = artOf(hood, reg);
     SpotShare.open({ name: sp.name, area, kind, pin: ll(sp.lat, sp.lon), art }, panel, ICON);
   }
   function renderSpot(id) {
@@ -11938,7 +11963,7 @@ window.Pick = (() => {
     const mq = spotQuery(sp), aq = spotApple(sp), want = sp.status === 'want', r = want ? 0 : Math.max(0, Math.min(5, sp.rating | 0)), by = cleanName(sp.by);
     const sv = { key: 'spot:' + id + '@' + ll(sp.lat, sp.lon), name: sp.name, href: tapLink(mq, aq), q: mq, z: 17, lat: sp.lat, lon: sp.lon, zoom: 16, pin: { c: k.c, e: k.e } };
     if (!paint(`${window.FromPhotos ? FromPhotos.bar(id) : ''}
-      ${hero(ownerKey.spot(id), sp.name, { c: k.c, e: k.e, badge: { e: k.e, t: k.label }, extras: foldSrc(id) })}
+      ${hero(ownerKey.spot(id), sp.name, { c: k.c, e: k.e, badge: { e: k.e, t: k.label }, extras: foldSrc(id), art: heroArt(sp.hood, sp) })}
       ${sp.where ? `<p class="lead"><span class="kbody" hidden><i style="--c:${k.c}"></i>${esc(k.label)} · </span>${esc(sp.where)}</p>` : `<p class="lead kbody" hidden><i style="--c:${k.c}"></i>${esc(k.label)}</p>`}
       <div class="vrow">${r ? `<span class="vstars" role="img" aria-label="${r} of 5 stars"><span aria-hidden="true">${'★'.repeat(r)}<i>${'★'.repeat(5 - r)}</i></span></span><b class="vword">${VERDICT[r]}</b>` : ''}<span class="pstamp ${want ? 'want' : 'been'}">${want ? 'Not been yet' : window.Lookback ? esc(Lookback.stamp(sp)) : `Been${niceDate(sp.at) ? ' · ' + esc(niceDate(sp.at)) : ''}`}</span></div>
       ${window.FromPhotos ? FromPhotos.stars(id) : ''}${by ? `<p class="vby">Logged by ${esc(by)}</p>` : ''}${window.Lookback ? Lookback.spotBlock(id) : ''}

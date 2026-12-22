@@ -502,9 +502,16 @@ window.Photos = (() => {
   // app.js writes block() into the panel HTML; mount() fills it, and refresh() redraws it in place when the cache changes,
   // so a panel re-render never refetches or flickers, and the panel HTML never depends on photo state.
   // o: { c: cover colour (CSS), e: cover emoji, badge: { e, t } over the photos (bottom left),
-  //      extras: [{ owner, label }] whose photos follow the panel's own, in order (a section's spots, a place's sections and spots) }
-  const look = o => ` style="--hc:${esc(o.c || 'var(--accent)')}" data-e="${esc(o.e || '')}"`;
-  const cover = (o = {}) => `<div class="hero cover deco"${look(o)} aria-hidden="true"><span class="hero-e">${esc(o.e || '')}</span></div>`; // photos unavailable here: the same cover, decorative only; needs no init
+  //      extras: [{ owner, label }] whose photos follow the panel's own, in order (a section's spots, a place's sections and spots),
+  //      art: the name of the place's illustration (icons/share-<art>.jpg, the share card's), shown while there are no photos }
+  const look = o => ` style="--hc:${esc(o.c || 'var(--accent)')}" data-e="${esc(o.e || '')}"` + (/^[a-z0-9-]+$/.test(o.art || '') ? ` data-art="${o.art}"` : '');
+  // the illustration on a cover with no photos: an image under the words. Until it has loaded once the cover is the plain coloured one
+  // (so a file that is missing or out of reach leaves today's cover); after that the cover is drawn with it from the start
+  const artSeen = new Set(), artImg = a => a ? `<img class="hero-art" src="icons/share-${a}.jpg" alt="" decoding="async">` : '';
+  const artOf = el => el.dataset.art || '', artCls = a => a && artSeen.has(a) ? ' art' : '';
+  if (document.addEventListener) { document.addEventListener('load', e => { const t = e.target; if (!t.classList || !t.classList.contains('hero-art')) return; const h = t.parentNode; if (!h || !h.classList.contains('cover') || h.classList.contains('loading')) return; artSeen.add(h.dataset.art); h.classList.add('art'); }, true);
+    document.addEventListener('error', e => { const t = e.target; if (t.classList && t.classList.contains('hero-art')) t.remove(); }, true); }
+  const cover = (o = {}) => `<div class="hero cover deco${artCls(o.art)}"${look(o)} aria-hidden="true">${artImg(/^[a-z0-9-]+$/.test(o.art || '') ? o.art : '')}<span class="hero-e">${esc(o.e || '')}</span></div>`; // photos unavailable here: the same cover, decorative only; needs no init
   const block = (owner, label, writable, o = {}) => `<div class="hero cover loading"${look(o)} data-owner="${esc(owner)}" data-label="${esc(label)}" data-w="${writable ? 1 : 0}"`
     + (o.badge ? ` data-be="${esc(o.badge.e || '')}" data-bt="${esc(o.badge.t || '')}"` : '')
     + (o.extras && o.extras.length ? ` data-x="${esc(JSON.stringify(o.extras.slice(0, XMAX).map(x => ({ owner: x.owner, label: x.label }))))}"` : '') + '></div>';
@@ -554,10 +561,10 @@ window.Photos = (() => {
         + (n > 1 ? (n <= DOTS ? `<span class="hero-dots" aria-hidden="true">${list.map(() => '<i></i>').join('')}</span>` : '<span class="hero-chip hero-count" aria-hidden="true"></span>')
           + `<button type="button" class="hero-nav prev" aria-label="Previous photo">${CHEV('M15 5l-7 7 7 7')}</button><button type="button" class="hero-nav next" aria-label="Next photo">${CHEV('M9 5l7 7-7 7')}</button>` : '')
         + (write ? `<button type="button" class="hero-chip hero-add" data-ph-add ${addTxt ? 'disabled' : ''} aria-label="${esc(full ? `${cap} of ${cap} photos, the limit` : busy ? 'Adding photos' : (vs === 'on' ? 'Add photos or videos of ' : 'Add photos of ') + own.label)}">${addTxt || (vs === 'on' ? '+ Photo<span class="vd-or"> or video</span>' : '+ Photo')}</button>` : '');
-    } else if (mode === 'empty') html = `<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
+    } else if (mode === 'empty') html = `${artImg(artOf(el))}<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
       + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? addLabel(e) : vs === 'on' ? 'Add a photo or video' : 'Add the first photo'}</button>` : '');
     const mk = [...el.classList].filter(c => /^m-/.test(c)); // a screen's entrance still playing on the hero (js/motion.js) carries on through this redraw
-    el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : ''); if (mk.length) el.classList.add(...mk);
+    el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : mode === 'empty' ? artCls(artOf(el)) : ''); if (mk.length) el.classList.add(...mk);
     el.innerHTML = html; if (mode === 'photos') fadeIn(el);
     if (write) el.querySelectorAll('[data-ph-add]').forEach(b => b.addEventListener('click', () => pick(own.owner, own.label)));
     const track = el.querySelector('.hero-track');

@@ -1399,3 +1399,17 @@ dialog.share-spot { width: min(94vw, 390px); max-height: 94dvh; padding: 20px; b
   .searching .panel { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: 0; }
   .searching .toast { bottom: calc(var(--kb, 0px) + 24px + env(safe-area-inset-bottom, 0px)); } /* a toast while searching sits above the keyboard (later than .sheet-full .toast, the same weight, so it wins) */
 }
+/* ---- the empty photo block with the place's illustration (js/photos.js: the share card's icons/share-*.jpg): the whole scene at its
+   own shape, "No photos yet" and the button along its foot over a shade, in the share card's cream on its deep green. The image
+   sits under the words and shows once it has loaded (.art); until then, or if it cannot load, the plain coloured cover stays ---- */
+.hero-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; pointer-events: none; }
+.hero.cover.art { height: auto; aspect-ratio: 1200 / 630; flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 0 var(--hx) 12px; text-align: left; background: #153637; }
+.hero.cover.art .hero-art { opacity: 1; }
+.hero.cover.art .hero-e { display: none; }
+.hero.cover.art::after { content: ""; inset: 45% 0 0; font-size: 0; transform: none; opacity: 1; background: linear-gradient(to bottom, rgba(18, 44, 45, 0), rgba(18, 44, 45, .78)); }
+.hero.cover.art.deco::after { content: none; }
+.hero.cover.art .hero-msg { z-index: 1; margin: 0 0 8px; font-size: 16px; color: #fff2cf; text-shadow: 0 1px 8px rgba(0, 0, 0, .4); }
+.hero.cover.art .hero-cta { z-index: 1; flex: none; margin: 0; background: #fff2cf; color: #153637; }
+.hero.cover.art .hero-cta:hover { background: #fff; color: #153637; }
+@media (max-width: 880px) { .hero.cover.art .hero-msg { margin-bottom: 10px; } }
+.pk-cover .hero.cover.art { height: 100%; aspect-ratio: auto; }

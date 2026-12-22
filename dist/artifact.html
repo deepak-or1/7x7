@@ -6018,6 +6018,7 @@ window.Sync = (() => {
       key,
       ids: owner => get(ph(owner) + '?shallow=true').then(d => Object.fromEntries(Object.keys(obj(d)).filter(k => d[k] != null).map(k => [k, true]))), // whatever shape comes back (an array for number-like ids), {id: true}
       thumbs: owner => get(pt(owner)).then(obj),
+      thumbsAll: () => get(pt()).then(obj), // every owner's thumbs in one answer ({ owner: { id: thumb } }): the ids that have one, for the Storage count, which may not ask once an owner (the database refuses requests that come too fast)
       owners: () => get(ph() + '?shallow=true').then(obj), // every owner that has a photo ({owner: true}), without the photos
       taken: (owner, id) => get(ph(owner, id, 'taken')), // one photo's capture day and nothing else of it; null when it has none
       get: (owner, id) => get(ph(owner, id)), // null once deleted
@@ -13103,43 +13104,57 @@ window.Trash = (() => {
     photoLine(panel.querySelector('#st-photos'));
     const wi = panel.querySelector('#who-in'); if (wi) { wi.addEventListener('keydown', e => { if (e.key === 'Enter') wi.blur(); }); wi.addEventListener('change', () => { setWho(wi.value); wi.value = who(); toast(who() ? `You are ${who()} on this device` : 'No name on this device'); }); }
   }
-  // Storage: how many photos the shared log holds, counted from the id lists alone (a shallow read of the owners, then of each
-  // owner's ids: no photo's bytes), and the room they take: the sizes kept beside them (js/sync.js sizes), a few of the missing ones
-  // measured each time, the rest taken as the average. Videos are photos with a mark, so they count too (their files are the video
+  // Storage: how many photos the shared log holds, and the room they take: the sizes kept beside them (js/sync.js sizes), which is
+  // also the list of every photo's id; a few of the missing sizes measured each time, the rest taken as the average. Videos are photos with a mark, so they count too (their files are the video
   // bar's, js/video.js). Kept for a minute.
   // PHOTO_ROOM: the database's free allowance, as far as is known. The database reports no cap to the app, and all of it (every log,
   // the thumbs, the logs themselves) shares that room, so the line says "about".
-  const PHOTO_ROOM = 1024 ** 3, MEASURE_N = 12, STALE_N = 50;
-  let photoN = null, photoJob = null; // photoJob: the count on its way. Settings is drawn again whenever the log changes, and every drawing joins that one count: none starts its own
-  function photoLine(el) { // the Storage line: one request for the owners that have photos, then one an owner for its ids (no photo is downloaded)
+  // The database refuses requests that come fast on a connection kept open (after about twenty, then about one a second: a 429 the
+  // page cannot read, so it looks like no answer), and a browser keeps its connections open. So a count may not ask once an owner.
+  // It asks three things at most: the owners that have photos, the size list (every id it knows), and, when an owner is missing
+  // from that list, the thumbs (every id that has one). A few owners a count are then checked against their real id lists, in
+  // turn, so what the size list holds comes right by itself; and a few sizes are measured. All of it one request at a time.
+  const PHOTO_ROOM = 1024 ** 3, MEASURE_N = 6, CHECK_N = 3, STALE_N = 50, GAP = 400;
+  const photoTurn = {}; let photoN = null, photoJob = null; // photoJob: the count on its way. Settings is drawn again whenever the log changes, and every drawing joins that one count: none starts its own
+  function photoLine(el) { // the Storage line (no photo is downloaded)
     const api = photoOpts && photoOpts.api, R = window.Video && Video.room; if (!el || !api) return;
-    const why = e => { const m = e && /failed (\d+)/.exec(e.message || ''); return !m ? 'no answer from the database' : m[1] === '401' || m[1] === '403' ? 'the database refused' : 'the database answered ' + m[1]; };
-    const show = (c, e) => { if (!el.isConnected) return; const k = window.Trash ? Trash.photoCount() : 0, vid = window.Video && Video.line(), n = c && c.n, sized = !!(c && c.bytes), bar = el.querySelector('.st-bar'); bar.hidden = !sized; if (sized) R.fill(bar, c.bytes / PHOTO_ROOM, 'Photos: ' + R.share(c.bytes / PHOTO_ROOM)); el.querySelector('.st-line').innerHTML = !c ? `Photos could not be counted just now (${why(e)})` : `${c.miss ? 'At least ' : ''}<b>${n}</b> ${vid ? (n === 1 ? 'photo or video' : 'photos and videos') : n === 1 ? 'photo' : 'photos'}${c.miss ? ', some could not be counted' : ''}${sized ? ' · ' + R.photosSay(c.bytes, c.about, PHOTO_ROOM) : ''}${k ? ` · ${k} in Recently deleted` : ''}`; };
+    const why = e => { const m = e && /failed (\d+)/.exec(e.message || ''); return !m ? 'no answer from the database' : m[1] === '401' || m[1] === '403' ? 'the database refused' : m[1] === '429' ? 'the database is busy, try in a minute' : 'the database answered ' + m[1]; };
+    const show = (c, e) => { if (!el.isConnected) return; const k = window.Trash ? Trash.photoCount() : 0, vid = window.Video && Video.line(), n = c && c.n, sized = !!(c && c.bytes), bar = el.querySelector('.st-bar'); bar.hidden = !sized; if (sized) R.fill(bar, c.bytes / PHOTO_ROOM, 'Photos: ' + R.share(c.bytes / PHOTO_ROOM)); el.querySelector('.st-line').innerHTML = !c ? `Photos could not be counted just now (${why(e)})` : `${c.miss ? 'At least ' : ''}<b>${n}</b> ${vid ? (n === 1 ? 'photo or video' : 'photos and videos') : n === 1 ? 'photo' : 'photos'}${c.miss ? `, some could not be counted${c.why ? ` (${why(c.why)})` : ' yet'}` : ''}${sized ? ' · ' + R.photosSay(c.bytes, c.about, PHOTO_ROOM) : ''}${k ? ` · ${k} in Recently deleted` : ''}`; };
     if (photoN && photoN.key === api.key && Date.now() - photoN.at < 60000) { show(photoN); return; }
-    const slow = (ms = 10000) => new Promise((_, no) => setTimeout(() => no(new Error('no answer in time')), ms));
-    const again = async f => { for (let t = 1; ; t++) { try { return await Promise.race([f(), slow()]); } catch (e) { if (t >= 3) throw e; await new Promise(r => setTimeout(r, 500 * t * t)); } } }; // a request that fails, or is silent for ten seconds, is asked twice more: one dropped answer among many is not "could not be counted"
-    // the room they take: { bytes, about } (about: some are estimates), or null when no size is known. Never in the count's way: a request that fails here is not asked again
-    const weigh = async ids => {
-      if (!R || !api.sizes) return null;
-      const had = await Promise.race([api.sizes(), slow(5000)]).catch(e => { console.warn('photo sizes not read', e); return {}; }), t = R.tally(ids, had), ask = t.miss.slice(0, MEASURE_N), got = []; let i = 0, bad = 0; // bad: not measured, in a row (four: the rest are not asked)
-      await Promise.all(Array.from({ length: Math.min(4, ask.length) }, async () => { while (i < ask.length && bad < 4) { const [o, id] = ask[i++], b = await api.measure(o, id); if (b) { got.push([o, id, b]); bad = 0; } else bad++; } }));
-      const list = got.concat(t.stale.slice(0, STALE_N).map(([o, id]) => [o, id, null]));
-      if (list.length && state.canWrite) api.setSizes(list).catch(e => console.warn('photo sizes not kept', e)); // measured once each: the next count reads them
-      return R.estimate(t.sum + got.reduce((a, x) => a + x[2], 0), t.known + got.length, t.miss.length - got.length);
-    };
+    const pause = ms => new Promise(r => setTimeout(r, ms)), slow = ms => new Promise((_, no) => setTimeout(() => no(new Error('no answer in time')), ms));
+    const again = async (f, ms = 10000) => { for (let t = 1; ; t++) { try { return await Promise.race([f(), slow(ms)]); } catch (e) { if (t >= 3) throw e; await pause(1500 * t * t); } } }; // a request that fails, or is silent, is asked twice more, after a wait long enough for a busy database to take it
+    const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x), keysOf = x => (isObj(x) ? Object.keys(x).filter(k => x[k] != null) : []), setOf = l => Object.fromEntries(l.map(id => [id, true]));
+    const ls = (k, v) => { if (v !== undefined) photoTurn[k] = v; try { if (v === undefined) return +localStorage.getItem(k) || photoTurn[k] || 0; localStorage.setItem(k, String(v)); } catch (e) { return photoTurn[k] || 0; } return 0; }; // (photoTurn: where the device keeps nothing)
     const count = async () => {
-      const owners = Object.keys(await again(() => api.owners())); const ids = {}; let n = 0, i = 0, miss = 0, run = 0, last = null; // run: failures in a row (three: the connection has gone, the rest are not asked)
-      // k first, then n += k: the others add to n while this one waits, and `n += await …` would read n before the wait
-      await Promise.all(Array.from({ length: Math.min(4, owners.length) }, async () => { while (i < owners.length && run < 3) { const o = owners[i++]; try { const l = await again(() => api.ids(o)), k = Object.keys(l).length; ids[o] = l; n += k; run = 0; } catch (e) { miss++; run++; last = e; } } }));
-      miss += owners.length - i; // those never asked
-      if (miss && miss === owners.length) throw last; // none answered: not a count at all
-      if (miss) console.warn('photo count: ' + miss + ' of ' + owners.length + ' could not be read', last);
-      return { n, miss, ids };
+      let had = {}, hadOk = false; // the sizes before the owners: a photo added in between is then an owner with no size yet, never a size with no owner (which would be taken off)
+      if (api.sizes) { try { had = await again(() => api.sizes()); hadOk = true; } catch (e) { console.warn('photo sizes not read', e); } }
+      const owners = Object.keys(await again(() => api.owners())).sort();
+      // the thumbs, in one request, asked once (it is the large one): when an owner is not in the size list yet (photos from before it, or added by a phone on older code)
+      const need = owners.some(o => !keysOf(had[o]).length); let th = null, last = null;
+      if (need && api.thumbsAll) { try { th = await Promise.race([api.thumbsAll(), slow(30000)]); } catch (e) { last = e; console.warn('photo thumbs not read', e); } }
+      const ids = {}; for (const o of owners) { const l = (th ? keysOf(th[o]) : []).concat(keysOf(had[o])); if (l.length) ids[o] = setOf(l); } // both: a photo whose thumb is not made yet is in the size list, one from before the size list has a thumb
+      // a few owners against their real id lists, one at a time: first those nothing is known of, then the others in turn
+      const rotK = 'sbs-pz-rot-' + api.key, blank = owners.filter(o => !ids[o]), known = owners.filter(o => ids[o]), at = known.length ? ls(rotK) % known.length : 0;
+      const turn = blank.concat(known.slice(at), known.slice(0, at)).slice(0, CHECK_N), sure = new Set(); let checked = 0;
+      for (const o of turn) { try { await pause(GAP); ids[o] = setOf(keysOf(await Promise.race([api.ids(o), slow(10000)]))); sure.add(o); if (known.includes(o)) checked++; } catch (e) { last = e; break; } } // one refused: the database is busy, the rest wait for the next count
+      if (checked) ls(rotK, at + checked);
+      const miss = owners.filter(o => !ids[o]).length; if (miss && miss === owners.length) throw last || new Error('photos request failed 0');
+      if (miss) console.warn('photo count: ' + miss + ' of ' + owners.length + ' not listed yet', last);
+      return { n: owners.reduce((n, o) => n + (ids[o] ? Object.keys(ids[o]).length : 0), 0), miss, why: last, ids, had, hadOk, owners, sure };
     };
-    // the count first, shown as soon as it is in; then the room it takes (a count with a part missing has no room to tell)
-    const sized = c => c.miss || !c.n ? { n: c.n, miss: c.miss } : weigh(c.ids).catch(e => { console.warn('photo sizes failed', e); return null; }).then(w => Object.assign({ n: c.n, miss: c.miss }, w));
-    if (!photoJob || photoJob.key !== api.key) { const first = count(), job = photoJob = { key: api.key, first, p: first.then(sized) }; job.p.then(c => { if (!c.miss) photoN = Object.assign({ key: api.key, at: Date.now() }, c); }, e => console.warn('photo count failed', e)).then(() => { if (photoJob === job) photoJob = null; }); }
-    const job = photoJob; let done = false; job.first.then(c => { if (!done) show({ n: c.n, miss: c.miss }); }, () => {}); job.p.then(c => { done = true; show(c); }, e => { done = true; show(null, e); });
+    // then the room they take, and the size list brought up to date in one write: ids it lacked (no size yet: 0), those gone, and the sizes measured now
+    const sized = async c => {
+      const out = { n: c.n, miss: c.miss, why: c.why }; if (!R || !api.sizes || !c.hadOk) return out;
+      const t = R.tally(c.ids, c.had), got = [], put = new Map(); let bad = 0;
+      for (const [o, id] of t.miss) if (!(isObj(c.had[o]) && c.had[o][id] === 0)) put.set(o + '/' + id, [o, id, 0]); // known of now, not weighed yet
+      for (const [o, id] of t.stale.filter(([o]) => c.sure.has(o) || !c.owners.includes(o)).slice(0, STALE_N)) put.set(o + '/' + id, [o, id, null]); // its photo is gone (only where the real ids were read just now, or the owner has no photo left)
+      const m0 = t.miss.length ? Math.floor(Math.random() * t.miss.length) : 0; // from anywhere in the list: one that cannot be measured (its photo went meanwhile) never holds the others up
+      for (const [o, id] of t.miss.slice(m0).concat(t.miss.slice(0, m0)).slice(0, MEASURE_N)) { if (bad >= 2) break; await pause(GAP); const b = await api.measure(o, id); if (b) { got.push(b); put.set(o + '/' + id, [o, id, b]); bad = 0; } else bad++; } // a few a count, one at a time
+      if (put.size && state.canWrite) api.setSizes([...put.values()]).catch(e => console.warn('photo sizes not kept', e));
+      return Object.assign(out, c.miss || !c.n ? null : R.estimate(t.sum + got.reduce((a, b) => a + b, 0), t.known + got.length, t.miss.length - got.length)); // a count with a part missing has no room to tell
+    };
+    if (!photoJob || photoJob.key !== api.key) { const first = count(), job = photoJob = { key: api.key, first, p: first.then(c => sized(c).catch(e => { console.warn('photo sizes failed', e); return { n: c.n, miss: c.miss, why: c.why }; })) }; job.p.then(c => { if (!c.miss) photoN = Object.assign({ key: api.key, at: Date.now() }, c); }, e => console.warn('photo count failed', e)).then(() => { if (photoJob === job) photoJob = null; }); }
+    const job = photoJob; let done = false; job.first.then(c => { if (!done) show({ n: c.n, miss: c.miss, why: c.why }); }, () => {}); job.p.then(c => { done = true; show(c); }, e => { done = true; show(null, e); });
   }
   function toggleSettings() { if (state.view === 'settings') go(state.loc, { replace: true, fly: false }); else go(state.loc, { view: 'settings', fly: false, replace: true, sheet: isPhone() ? 'full' : undefined }); }
   $('settings-btn').addEventListener('click', toggleSettings);

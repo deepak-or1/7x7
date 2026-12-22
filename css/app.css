@@ -1498,3 +1498,7 @@ details.credits .fine + .fine { margin-top: 8px; }
 .vtoo:hover { text-decoration: underline; }
 .panel .vby.vmore { margin-top: 12px; } /* a longer line, clear of the tilted stamp's low end */
 @media (pointer: coarse) { .vtoo { padding: 12px 4px; margin: -12px 0 -12px 4px; } .vmine button { padding: 6px 0; margin: -6px 0; } }
+
+/* ---------- offline: the "Update ready · Reload" prompt (js/offline.js, sw.js) ---------- */
+/* the app's toast, as its own element: it stays until tapped, and steps aside while the app's own toast shows */
+.toast.on ~ .toast.upd.on { opacity: 0; pointer-events: none; }

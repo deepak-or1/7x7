@@ -26,6 +26,8 @@ Open [the 3D map](http://localhost:8123/?map=3d) and zoom into Noe Valley or the
 
 The repo ships a GitHub Pages workflow (`.github/workflows/pages.yml`). Once, in the repository settings, set **Pages → Source** to **GitHub Actions**. Every push to `main` then deploys; the workflow can also be run by hand from the Actions tab. A hosted copy is what lets the "Where am I?" button use the phone's location, which browsers block inside an embedded frame.
 
+The hosted copy keeps a saved copy of the app (`sw.js`, registered by `js/offline.js`), so it opens with the map and the log when the phone has no signal. Every visit still asks the network first and uses the saved copy only when the network fails or is slower than three seconds, so a deploy is never hidden; bump `VERSION` in `sw.js` when a deploy should offer open apps "Update ready · Reload". The log's database, other hosts and the 3D map are never saved, the `?log=` key never reaches the saved copy, and neither the artifact nor `localhost` (unless the URL has `?sw=1`) registers the worker.
+
 ## Layout
 
 | Path | What it is |

@@ -11,6 +11,13 @@
     sat: qn('hsat', 0.66), shade: qn('hshade', 1.5), wall: qn('hwall', 0.25), band: qn('hband', 0.2),
     lift: qn('hlift', 0.45), roof: qn('hroof', 0.075), sun: qn('hsun', 1.25), bounce: qn('hbounce', 0.7), grade: qn('hgrade', 0.3), glass: Math.min(1, qn('hglass', 1)), tower: qn('htower', qn('gtown', 1) > 0 ? 1 : 0.88)
   };
+  // The plain day's sun, lower and from the south-west (222 degrees round, 33 up), so every building shows a lit side and a shaded
+  // one and throws a long shadow across its street; with it a softer shadow edge (r, against 2.5), a wider bias so the grazing light
+  // does not stripe the walls (nb), a little less sun, which now meets the walls nearly square on (i), and a little more of the sky's
+  // light so the long shadows are shade, not black (h).
+  // ?m3d-sun=high: the high southern sun as before (172 round, 46 up). The night keeps its own light, and js/map3d.js skyLook gives
+  // all of it back as the golden hour, the cloud or the fog comes in (whole by four tenths of any), so those hours are lit as before
+  const LOW = /[?&]m3d-sun=high(?:&|$)/.test(location.search) ? null : { az: 222, el: 33, i: 0.93, h: 1.14, r: 3.4, nb: 2 };
   // Optional detail in the shared terrain, shadow and water shaders.
   const GK = (() => { const full = qn('gfull', 1) > 0, on = k => qn('g' + k, 1) > 0; return { water: on('water'), fix: on('fix'), full, ground: full && on('ground'), shade: full && on('shade'), trees: full && on('trees'), cloud: full && on('cloud'), boats: full && on('boats') }; })();
   // The shared uniform (m3dG, in every standard material: x the ambient motion's seconds, y 1 at the governor's best level, 0 below it, where
@@ -72,13 +79,14 @@ float ${P}bank(float A) { float m = ${P}n1(A / 15.0, 24.0), t = smoothstep(0.3, 
   function look(L, f, S, dark) {
     MW = [L.deep, L.water, L.shallow];
     if (dark) { nightLook(L, f); return; }
-    const T = { key: L.key, hemi: L.hemi, castA: L.castA };   // (today's light at this hour, before the look's own)
+    const T = { key: L.key, hemi: L.hemi, castA: L.castA }, low = dark ? null : LOW;   // (today's light at this hour, before the look's own)
     L.haze = COL.haze; L.zenith = COL.zenith; L.glowK = 0;
-    L.key = { c: COL.keyC, i: COL.keyI, az: dark ? T.key.az : qn('gaz', COL.keyAz), el: dark ? T.key.el : qn('gel', COL.keyEl) }; L.hemi = { sky: COL.hemiSky, ground: COL.hemiGround, i: COL.hemiI };   // (by day the look's own sun, in the south, so the faces most views see are the lit ones: main's daytime light comes from the north and leaves them in shade; js/map3d.js skyLook still swings it to the real sun at golden hour and lifts it under cloud. By night main's light. Dials ?m3d-pgaz, ?m3d-pgel)
+    L.key = { c: COL.keyC, i: COL.keyI, az: dark ? T.key.az : qn('gaz', low ? low.az : COL.keyAz), el: dark ? T.key.el : qn('gel', low ? low.el : COL.keyEl) }; L.hemi = { sky: COL.hemiSky, ground: COL.hemiGround, i: COL.hemiI };   // (by day the look's own sun, in the south, so the faces most views see are the lit ones: main's daytime light comes from the north and leaves them in shade; js/map3d.js skyLook still swings it to the real sun at golden hour and lifts it under cloud. By night main's light. Dials ?m3d-pgaz, ?m3d-pgel)
     {   // the sun and the sky's light at today's strengths (each scaled for its own colour's weight), so the shade is as dark as today's; the hues stay the look's
       const yl = h => { const q = rgb(h).map(toLin); return q[0] * .2126 + q[1] * .7152 + q[2] * .0722; }, s = HK.shade;
       const ki = T.key.i * yl(T.key.c) / yl(COL.keyC), hi = T.hemi.i * (3 * yl(T.hemi.sky) + yl(T.hemi.ground)) / (3 * yl(COL.hemiSky) + yl(COL.hemiGround));   // (the sky's colour weighs most: most of what is seen faces up)
-      L.key.i = (COL.keyI + (ki - COL.keyI) * s) * HK.sun; L.hemi.i = COL.hemiI + (hi - COL.hemiI) * s;
+      L.key.i = (COL.keyI + (ki - COL.keyI) * s) * HK.sun * (low ? low.i : 1); L.hemi.i = (COL.hemiI + (hi - COL.hemiI) * s) * (low ? low.h : 1);
+      L.low = low ? { r: L.shadowR, i: low.i, h: low.h, az: qn('gaz', COL.keyAz), el: qn('gel', COL.keyEl) } : null; L.shadowNB = 1; if (low) { L.shadowR = low.r; L.shadowNB = low.nb; }   // (L.low: what the low sun changed, as it was before, for skyLook to give back)
     }
     L.side = COL.side; L.sideK = COL.sideK; L.sideC = f.lin(COL.side);
     L.water = COL.water; L.deep = COL.deep; L.shallow = COL.shallow; L.shore = COL.shore; L.wash = COL.wash; L.washK = COL.washK;
@@ -243,6 +251,26 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
   float cl = smoothstep(0.42, 0.6, m3dN(wp.xz / 9.0 + 11.0)), t = mix(smoothstep(0.6, 0.72, m3dN(wp.xz / s0 + 4.0)), smoothstep(0.6, 0.72, m3dN(wp.xz / (s0 * 2.0) + 4.0)), ls - fl);
   return mix(c, c * ${tint([0.62, 0.74, 0.7], 1)}, t * cl * gk * ${qn('gfar', 0.75).toFixed(3)}); }`;
     sub('lights_physical_fragment', 'PhysicalMaterial material;', '\n#ifndef M3D_WATER\ndiffuseColor.rgb = m3dWash(diffuseColor.rgb, -vViewPosition);' + (GK.trees ? '\n#if !defined(PAINT_TERRAIN) && !defined(PAINT_BUILDING)\ndiffuseColor.rgb = m3dFar(diffuseColor.rgb, -vViewPosition, normal);\n#endif' : '') + '\n#endif\nPhysicalMaterial material;');
+    // The low sun's shadows, smooth-edged. three's own edge filter reads 17 single texels of the shadow map on a fixed grid, each a plain yes or
+    // no: close in, where one texel covers several pixels of the screen, a long shadow's edge shows the texels as a lattice of diamonds (the map
+    // lies turned against the view), in steps. In its place, by the low sun's share (the edge radius above the themes' own 2.5 says how much of it
+    // there is: 0 at night and by golden hour or under cloud, where three's filter stays as it was), the mean of a square three steps wide, a
+    // step ?m3d-pgshs texels (2; 0 leaves three's filter), read at 16 texels and weighted by where the point lies between them, so the shade
+    // changes evenly from one texel to the next. No more readings than before (16 for 17); ?m3d-sun=high leaves the shader untouched.
+    const SHS = LOW ? qn('gshs', 2) : 0;
+    if (SHS > 0) {
+      const tap = (i, j) => `texture2DCompare( shadowMap, m3dB + vec2( ${i}.0, ${j}.0 ) * m3dP, shadowCoord.z )`, row = j => `dot( m3dX, vec4( ${[-1, 0, 1, 2].map(i => tap(i, j)).join(', ')} ) )`;
+      sub('shadowmap_pars_fragment', 'vec2 texelSize = vec2( 1.0 ) / shadowMapSize;\n\t\t\tfloat dx0 = - texelSize.x * shadowRadius;', `vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
+			float m3dK = clamp( ( shadowRadius - 2.5 ) / ${(LOW.r - 2.5).toFixed(3)}, 0.0, 1.0 ), m3dSh = 1.0;
+			if ( m3dK > 0.0 ) {
+				vec2 m3dP = texelSize * ${SHS.toFixed(3)}, m3dF = fract( shadowCoord.xy / m3dP - ${(0.5 / SHS).toFixed(4)} ), m3dB = shadowCoord.xy - m3dF * m3dP;
+				vec4 m3dX = vec4( 1.0 - m3dF.x, 1.0, 1.0, m3dF.x );
+				m3dSh = ( ( 1.0 - m3dF.y ) * ${row(-1)} + ${row(0)} + ${row(1)} + m3dF.y * ${row(2)} ) * ( 1.0 / 9.0 );
+			}
+			if ( m3dK < 1.0 ) {
+			float dx0 = - texelSize.x * shadowRadius;`);
+      sub('shadowmap_pars_fragment', ') * ( 1.0 / 17.0 );', ') * ( 1.0 / 17.0 );\n\t\t\t}\n\t\t\tshadow = mix( shadow, m3dSh, m3dK );');
+    }
     sub('lights_physical_pars_fragment', 'vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance = ' + `mix(mix(dotNL, m3dSoft(dotNL), ${HK.lift.toFixed(3)}), m3dBand(dotNL), ${HK.band.toFixed(3)})` + ' * m3dCloud(geometryPosition) * directLight.color;');
     // the shade: where the sun does not reach, part of what the sky's light shows is given to a blue-violet of the same weight, whatever the ground's own colour
     C.lights_fragment_end += `

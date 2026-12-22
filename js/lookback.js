@@ -554,7 +554,8 @@ window.Lookback = (() => {
     try { if (localStorage.getItem(YEAR_OFF) === yr) return ''; } catch (e) {}
     const s = stats(yr); if (s.visits + s.places < YMIN) return '';
     const n = (k, one, many) => k + ' ' + (k === 1 ? one : many);
-    const line = [s.spots && n(s.spots, 'new spot', 'new spots'), s.visits && n(s.visits, 'visit', 'visits'), s.places && n(s.places, 'place walked', 'places walked')].filter(Boolean).slice(0, 2).join(' · ');
+    const hoods = new Set(s.ents.filter(e => e.t === 'spot' && e.n === 0 && Object.hasOwn(A.IDX, e.hood)).map(e => e.hood)).size; // the neighborhoods the year's new spots are in
+    const line = s.spots ? `${n(s.spots, 'spot', 'spots')} in ${n(hoods, 'neighborhood', 'neighborhoods')}` : [s.visits && n(s.visits, 'visit', 'visits'), s.places && n(s.places, 'place walked', 'places walked')].filter(Boolean).join(' · '); // "10 spots in 6 neighborhoods"; a year of revisits and walks alone says those
     return `<div class="lk-otd" id="lk-yr"><button type="button" class="lk-otd-go" data-lk-recap="${yr}"><span class="lk-th" style="--c:var(--accent)" aria-hidden="true"><i>🗓️</i></span><span class="lk-otd-t"><small>Your ${yr}</small><b>${line}</b><span>See the year and share it</span></span></button><button type="button" class="lk-otd-x" data-lk="yr-off" data-lk-y="${yr}" aria-label="Hide the ${yr} card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
   }
 

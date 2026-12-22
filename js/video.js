@@ -11,13 +11,14 @@
 // init({ key, toast }) from app.js beside Photos.init (the shared log only); state(), check(), onChange(fn); url(owner, id) → Promise
 // of the address ('' when videos are off), urlNow(owner, id) the same at once once worked out ('' before); is(file), typeOf(file);
 // meta(file) → where and when ({ lat, lon, day, t: capture time in ms, dur }) from the file's own boxes; still(file) → one frame as a canvas; upload(owner, id, file, onProgress);
-// remove(owner, id); line() and wire(root): the Settings line.
+// remove(owner, id); usage() → { used, room } in bytes, or null; line() and wire(root): the Settings lines; room: the words and sums of
+// the Storage bars, the photos' too (js/app.js photoLine).
 window.Video = (() => {
   const MAX = 50 * 1024 * 1024, PREVIEW = 6; // the helper's limit for one video; the hero's silent loop plays this many seconds
   const MOOV_MAX = 8 * 1024 * 1024, TOP = 32, BOXES = 512; // a moov past this is given up; boxes read at the top level, and inside any one box (the nesting is fixed: moov > udta > meta > ilst > item > data, never followed further)
   const STILL_MS = 10000, ASK_MS = 8000, AGAIN = 60000, STALL = 60000, EDGE = 2560; // a still gives up after this; the helper's answer is waited for this long; a helper that did not answer is asked again after a minute; a still's longest edge
   const TYPES = ['video/mp4', 'video/quicktime', 'video/webm'], NAME = /^[A-Za-z0-9_-]{1,64}$/, EXT = /\.(mp4|m4v|mov|webm)$/i;
-  let key = null, toast = () => {}, st = 'unknown', downAt = 0, asked = null, code = '', wkey = '', codeP = null, noCrypto = false, baseV = null;
+  let key = null, toast = () => {}, st = 'unknown', downAt = 0, asked = null, use = null, code = '', wkey = '', codeP = null, noCrypto = false, baseV = null;
   const names = new Map(), subs = new Set(); // names: an owner or id that the helper would refuse → its stand-in
 
   // ---------- where the helper is ----------
@@ -35,7 +36,7 @@ window.Video = (() => {
   }
   function init(o) { // a new key (tests, another log) starts over
     if (o.toast) toast = o.toast;
-    if ('key' in o && o.key !== key) { key = typeof o.key === 'string' && o.key ? o.key : null; code = ''; wkey = ''; codeP = null; asked = null; st = 'unknown'; downAt = 0; names.clear(); }
+    if ('key' in o && o.key !== key) { key = typeof o.key === 'string' && o.key ? o.key : null; code = ''; wkey = ''; codeP = null; asked = null; use = null; st = 'unknown'; downAt = 0; names.clear(); }
   }
 
   // ---------- the video code and names ----------
@@ -61,16 +62,24 @@ window.Video = (() => {
   function check() { // asks once a session (a 'down' again after a minute); never at load
     if (state() === 'off') return Promise.resolve('off');
     if (st === 'on' || st === 'no' || (st === 'down' && Date.now() - downAt < AGAIN)) { if (st === 'on') retryUndone(); return Promise.resolve(st); } // (each time Settings opens: deletes that failed earlier this session are tried again)
+    return ask();
+  }
+  function ask() { // one request, shared by everyone who asks meanwhile; its answer also says how much room there is, kept in use for usage()
     if (asked) return asked;
-    const k = key;
+    const k = key, was = st; let got = null;
     asked = codeOf().then(c => {
       if (!c) return 'off';
       const ac = typeof AbortController === 'function' ? new AbortController() : null, t = setTimeout(() => ac && ac.abort(), ASK_MS);
       return fetch(base() + '/' + c, { cache: 'no-store', credentials: 'omit', headers: { 'X-Video-Key': wkey }, signal: ac ? ac.signal : undefined })
-        .then(r => r.ok ? r.json().then(j => j && j.ok === true ? 'on' : 'down', () => 'down') : r.status === 403 ? 'no' : 'down', () => 'down')
+        .then(r => r.ok ? r.json().then(j => { if (!j || j.ok !== true) return 'down'; if ([j.used, j.room].every(n => Number.isFinite(n) && n >= 0) && j.used + j.room > 0) got = { used: j.used, room: j.room }; return 'on'; }, () => 'down') : r.status === 403 ? 'no' : 'down', () => 'down')
         .finally(() => clearTimeout(t));
-    }).then(s => { if (key !== k) return state(); asked = null; if (s !== 'off') set(s); if (s === 'on') retryUndone(); return state(); });
+    }).then(s => { if (key !== k) return state(); asked = null; use = { at: Date.now(), v: got }; if (s !== 'off' && !(s === 'down' && was === 'on')) set(s); if (s === 'on') retryUndone(); return state(); }); // (only usage() asks when videos are on already: one answer missed there does not turn them off)
     return asked;
+  }
+  // this log's bytes and the bytes still free, null when videos are off, not let in or silent. check()'s own answer when it is under a
+  // minute old, else asked again (each request costs the helper one listing)
+  function usage() {
+    return check().then(s => s !== 'on' ? null : use && Date.now() - use.at < AGAIN ? use.v : ask().then(() => use && use.v));
   }
   const onChange = fn => { subs.add(fn); return () => subs.delete(fn); };
 
@@ -247,7 +256,7 @@ window.Video = (() => {
       let stall = 0; const alive = () => { clearTimeout(stall); stall = setTimeout(() => x.abort(), STALL); }; // nothing sent for a minute: given up, so the uploads waiting behind it are not held for good
       x.open('PUT', u); x.setRequestHeader('Content-Type', type); x.setRequestHeader('X-Video-Key', wkey);
       x.upload.onprogress = ev => { alive(); if (ev.lengthComputable && ev.total) tell(ev.loaded / ev.total); };
-      x.onload = () => { clearTimeout(stall); if (x.status === 201) { tell(1); res(); return; } if (x.status === 403) set('no'); if (x.status === 409) remove(owner, id); rej(why(x.status === 429 ? 'daily' : x.status === 507 ? 'full' : x.status === 403 ? 'no' : x.status === 413 ? 'big' : x.status === 415 ? 'type' : 'failed')); };
+      x.onload = () => { clearTimeout(stall); if (x.status === 201) { tell(1); use = null; res(); return; } if (x.status === 403) set('no'); if (x.status === 409) remove(owner, id); rej(why(x.status === 429 ? 'daily' : x.status === 507 ? 'full' : x.status === 403 ? 'no' : x.status === 413 ? 'big' : x.status === 415 ? 'type' : 'failed')); };
       // no answer at all (the connection dropped, the phone slept, the stall above): the helper may have stored the file before the
       // answer was lost, so it is asked to drop it. The same after "already there" (409): the id was made for this upload alone, so
       // what is there is this upload's own earlier copy, stored when a browser sent the request a second time by itself after a
@@ -269,7 +278,7 @@ window.Video = (() => {
   function remove(owner, id) {
     const s = state(); if (s === 'off' || s === 'no') return Promise.resolve();
     owner = String(owner); id = String(id);
-    return del(owner, id).catch(err => { console.warn('video file not deleted yet', err && err.message); if (code) { const l = undone().filter(x => !(x[1] === owner && x[2] === id)); l.push([code.slice(0, 12), owner, id]); keep(l); } });
+    return del(owner, id).then(() => { use = null; }).catch(err => { console.warn('video file not deleted yet', err && err.message); if (code) { const l = undone().filter(x => !(x[1] === owner && x[2] === id)); l.push([code.slice(0, 12), owner, id]); keep(l); } });
   }
   let retrying = false;
   function retryUndone() { // this log's remembered deletes, one after another; what fails again stays remembered
@@ -278,10 +287,39 @@ window.Video = (() => {
     mine.reduce((p, x) => p.then(() => del(x[1], x[2]).then(() => { if (code === c) keep(undone().filter(y => !(y[0] === x[0] && y[1] === x[1] && y[2] === x[2]))); }, () => {})), Promise.resolve()).then(() => { retrying = false; });
   }
 
-  // ---------- Settings: one quiet line under the log's buttons, only with a helper address on the shared log ----------
-  const settingsLine = () => base() && key ? '<p class="vd-set" data-vd-set hidden></p>' : '';
+  // ---------- Storage in Settings: the sums and the words, no page needed (tools/storage-test.cjs) ----------
+  const MB = 1024 ** 2, GB = 1024 ** 3, ONE_MAX = 10 * MB; // ONE_MAX: the most the database takes in one item, so a size past it is not one
+  const SHARES = [[.02, 'hardly any'], [.075, 'about a twentieth'], [.15, 'about a tenth'], [.225, 'about a fifth'], [.29, 'about a quarter'], [.42, 'about a third'], [.58, 'about half'], [.71, 'about two thirds'], [.85, 'about three quarters'], [.97, 'nearly all']];
+  const share = f => (SHARES.find(([x]) => f < x) || [0, 'all'])[1] + ' of the room';
+  const bytes = b => b > 0 && b < MB ? 'under 1 MB' : Math.round(b / MB) < 1024 ? Math.round(b / MB) + ' MB' : (b / GB).toFixed(1) + ' GB';
+  // ids: { owner: { id: true } } as listed, sizes: { owner: { id: bytes } } as read (anyone with the link writes it) → the sum of the
+  // sizes known, how many, the ids with none (miss) and the sizes whose photo is gone (stale), both as [owner, id]
+  function tally(ids, sizes) {
+    const out = { sum: 0, known: 0, miss: [], stale: [] }, own = (o, k) => !!o && typeof o === 'object' && Object.hasOwn(o, k) ? o[k] : undefined;
+    for (const o of Object.keys(ids)) for (const id of Object.keys(ids[o])) { const n = own(own(sizes, o), id); if (Number.isFinite(n) && n > 0 && n <= ONE_MAX) { out.sum += n; out.known++; } else out.miss.push([o, id]); }
+    for (const o of Object.keys(sizes || {})) { const l = sizes[o]; if (l && typeof l === 'object') for (const id of Object.keys(l)) if (l[id] != null && !own(own(ids, o), id)) out.stale.push([o, id]); }
+    return out;
+  }
+  const estimate = (sum, known, missing) => known ? { bytes: Math.round(sum + missing * sum / known), about: missing > 0 } : null; // the ones not known count as the average of those that are
+  const photosSay = (b, about, all) => `${about && b >= MB ? 'about ' : ''}${bytes(b)}, ${share(b / all)}`;
+  function videoSay(u) { // '<b>1.2</b> of 5 GB of video'; under a gigabyte in MB
+    const all = u.used + u.room, n = bytes(u.used), of = all < GB ? bytes(all) : (all / GB).toFixed(1).replace(/\.0$/, '') + ' GB';
+    return `<b>${!u.used ? '0' : all >= GB ? n.replace(/ GB$/, '') : n}</b> of ${of} of video`;
+  }
+  function fill(bar, f, label) { // a bar's filled part, and what it says to a screen reader
+    const i = bar.firstElementChild; i.style.width = Math.min(100, Math.max(0, f * 100)).toFixed(1) + '%'; i.classList.toggle('some', f > 0);
+    i.setAttribute('role', 'img'); i.setAttribute('aria-label', label);
+  }
+
+  // ---------- Settings: the video bar and one quiet line under it, only with a helper address on the shared log ----------
+  const settingsLine = () => base() && key ? '<div class="st-part" data-vd-use hidden><div class="bar st-bar"><i></i></div><p class="st-line"></p></div><p class="vd-set" data-vd-set hidden></p>' : '';
   function wire(root) {
     const el = root && root.querySelector('[data-vd-set]'); if (!el) return;
+    const bar = root.querySelector('[data-vd-use]');
+    if (bar) usage().then(u => { // the same request as check() below
+      if (!u || !bar.isConnected) return; const say = videoSay(u), p = bar.querySelector('.st-line');
+      p.innerHTML = say; fill(bar.querySelector('.st-bar'), u.used / (u.used + u.room), 'Video: ' + p.textContent); bar.hidden = false;
+    });
     check().then(s => {
       if (!el.isConnected || s === 'off' || s === 'unknown') return;
       el.textContent = s === 'on' ? 'Videos: on for this log. Original files may include location data. Anyone with a video link can watch it.' : s === 'no' ? 'Videos: not set up for this log yet' : 'Videos: the video storage did not answer';
@@ -293,5 +331,5 @@ window.Video = (() => {
     });
   }
 
-  return { MAX, PREVIEW, TYPES, init, state, check, onChange, url, urlNow, is, typeOf, meta, still, upload, remove, line: settingsLine, wire };
+  return { MAX, PREVIEW, TYPES, init, state, check, usage, onChange, url, urlNow, is, typeOf, meta, still, upload, remove, line: settingsLine, wire, room: { share, bytes, tally, estimate, photosSay, videoSay, fill } };
 })();

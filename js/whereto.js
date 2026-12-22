@@ -10,7 +10,7 @@ window.WhereTo = (() => {
   const SIGN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V3"/><path class="as" d="M12 5h6l2.5 2.5L18 10h-6"/><path d="M12 12H6l-2.5 2.5L6 17h6"/></svg>';
   let A = null, shown = false, was = null, live = null, dragging = false; // was: the sheet's height when the view opened (back to it on leaving)
   // this session's choices: they survive leaving the view and coming back, not a reload. pos: { lon, lat }, never stored
-  const S = { kind: null, region: null, hood: null, fav: false, near: false, radius: 'any', pos: null, locErr: false, retryErr: false, locating: false, mode: 'list', sel: [], route: null, manual: false, shown: null };
+  const S = { kind: null, region: null, hood: null, fav: false, near: false, radius: 'any', pos: null, locErr: false, retryErr: false, locating: false, mode: 'list', sel: [], route: null, manual: false, shown: null, seen: new Set(), seenKey: '', round: 1, last: null }; // seen, round, last: Pick for us
   const own = (o, k) => !!o && typeof o === 'object' && typeof k === 'string' && Object.hasOwn(o, k);
   const spots = () => A.state.spots;
   // the map in play: an away map's own area, else the Bay's
@@ -103,7 +103,49 @@ window.WhereTo = (() => {
     queueMicrotask(() => { if (shown) frame(); }); // once go() has settled the sheet
   }
   // left (Back, Escape, the X, a spot opened): the status line empties; the focus, when it was in the view, goes back to the row that opened it
+  // ---------- Pick for us ----------
+  // one at random from the list as filtered now, never the same twice until every one was shown (then round 2, 3, ..., which does
+  // not start with the last one shown). A change of filters counts from round 1 again, and the spots shown already that are still
+  // listed stay shown
+  function pick() {
+    const ids = filtered().map(x => x.id); if (!ids.length) { const d = document.getElementById('wt-pick-dlg'); if (d && d.open) d.close(); return; } // every one went meanwhile (another phone)
+    const key = ids.slice().sort().join('\n'); if (key !== S.seenKey) { S.seenKey = key; S.seen = new Set(ids.filter(id => S.seen.has(id))); S.round = 1; }
+    let pool = ids.filter(id => !S.seen.has(id)), fresh = false;
+    if (!pool.length) { S.seen = new Set(); S.round++; fresh = true; pool = ids.length > 1 ? ids.filter(id => id !== S.last) : ids; }
+    const id = pool[Math.floor(Math.random() * pool.length)]; S.seen.add(id); S.last = id;
+    showPick(id, ids.length, fresh);
+  }
+  function showPick(id, n, fresh) {
+    const sp = spots()[id], k = A.KINDS[kindOf(sp)], x = filtered().find(y => y.id === id), e = A.esc, r = rating(sp);
+    let dlg = document.getElementById('wt-pick-dlg');
+    if (!dlg) {
+      dlg = document.createElement('dialog'); dlg.id = 'wt-pick-dlg'; dlg.className = 'who wt-card'; dlg.setAttribute('aria-labelledby', 'wt-pick-t');
+      dlg.addEventListener('click', ev => { if (ev.target === dlg) dlg.close(); }); // a tap on the backdrop closes it
+      dlg.addEventListener('close', () => { const b = A.panel.querySelector('#wt-pick'); if (b && A.state.view === 'whereto') b.focus({ preventScroll: true }); });
+      document.body.appendChild(dlg);
+    }
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const meta = [k.label, areaOf(sp), x && x.d != null ? walk(x.d) : ''].filter(Boolean).join(' · ');
+    const stamp = sp.status === 'want' ? '<span class="pstamp want">Want to go</span>' : `<span class="vstars" role="img" aria-label="${r} of 5 stars"><span aria-hidden="true">${'★'.repeat(r)}<i>${'★'.repeat(5 - r)}</i></span></span><span class="pstamp been">Been</span>`;
+    const note = typeof sp.note === 'string' && sp.note.trim() ? `<p class="wt-note">${e(sp.note.slice(0, 160))}</p>` : '';
+    dlg.innerHTML = `<div class="wt-pc${still ? '' : ' deal'}">
+      ${window.Photos ? Photos.cover({ c: k.c, e: k.e }) : ''}
+      <button type="button" class="wt-x" id="wt-x" aria-label="Close">${A.ICON.close}</button>
+      <p class="eyebrow">${fresh ? `All ${n} shown · round ${S.round}` : `${S.round > 1 ? 'Round ' + S.round : 'Our pick'} · ${S.seen.size} of ${n}`}</p>
+      <h2 id="wt-pick-t">${e(nameOf(sp))}</h2>
+      <p class="wt-meta">${e(meta)}</p>
+      <div class="vrow">${stamp}</div>${note}
+      <div class="actions wt-pick-acts"><button type="button" class="btn" id="wt-again" ${n > 1 ? '' : 'disabled'}>Not this one</button><button type="button" class="btn primary" id="wt-go">Let’s go</button></div>
+    </div>`;
+    dlg.querySelector('#wt-x').addEventListener('click', () => dlg.close());
+    dlg.querySelector('#wt-again').addEventListener('click', pick);
+    dlg.querySelector('#wt-go').addEventListener('click', () => { dlg.close(); if (own(spots(), id)) open(id); else A.toast('That is no longer in the log', 3000); });
+    if (!dlg.open) dlg.showModal();
+    dlg.querySelector(n > 1 ? '#wt-again' : '#wt-go').focus();
+  }
+
   function leave() {
+    const dlg = document.getElementById('wt-pick-dlg'); if (dlg && dlg.open) dlg.close();
     shown = false; dragging = false; if (live) live.textContent = '';
     const a = document.activeElement, lost = !a || a === document.body || !a.isConnected || A.panel.contains(a) || !!(a.closest && a.closest('#head'));
     if (lost) queueMicrotask(() => { const b = document.getElementById('whereto'); if (b && A.state.view !== 'whereto') b.focus({ preventScroll: true }); });
@@ -140,7 +182,7 @@ window.WhereTo = (() => {
       <div class="textlinks chips wt-chips" role="group" aria-label="Distance">${chip('id="wt-near"', 'Near me', S.near)}${nearOn() ? Object.keys(RADIUS).map(r => chip(`data-wt="radius:${r}"`, RLABEL[r], S.radius === r)).join('') : ''}</div>
       ${locLine()}
       <h3 class="wt-count"><span>${n}</span>${filters ? '<button type="button" class="act" id="wt-clear">Clear filters</button>' : ''}</h3>
-      ${selecting || list.length < 2 ? '' : '<div class="actions wt-acts"><button type="button" class="btn" id="wt-day">Make a day of it</button></div>'}
+      ${selecting || !list.length ? '' : `<div class="actions wt-acts"><button type="button" class="btn primary" id="wt-pick">Pick for us</button><button type="button" class="btn" id="wt-day" ${list.length >= 2 ? '' : 'disabled'}>Make a day of it</button></div>`}
       ${list.length ? `<ul class="rows wt-list">${list.map(x => row(x, selecting)).join('')}</ul>` : emptyLine(all)}
       ${selecting ? `<div class="wt-bar">${hidden.length ? `<p class="wt-hid">+${hidden.length} chosen under other filters <button type="button" class="act" id="wt-unhide">Clear</button></p>` : ''}<span><b>${S.sel.length}</b> of ${MAX} chosen${S.sel.length < 2 ? ' · choose at least 2' : ''}</span><button type="button" class="btn quiet" id="wt-cancel">Cancel</button><button type="button" class="btn primary" id="wt-plan" ${S.sel.length >= 2 ? '' : 'disabled'}>Plan the walk</button></div>` : ''}`;
     say(n);
@@ -165,6 +207,7 @@ window.WhereTo = (() => {
     on('#wt-near', () => { if (S.locating) return; if (S.near) { S.near = false; S.pos = null; S.retryErr = false; S.radius = 'any'; changed(); } else findMe(); });
     on('#wt-relocate', findMe); on('#wt-clear', clear); on('#wt-clear2', clear);
     on('#wt-suggest', () => A.surprise());
+    on('#wt-pick', pick);
     on('#wt-day', () => { S.mode = 'select'; A.render(); const c = p.querySelector('[data-wt-sel]'); if (c) c.focus({ preventScroll: true }); });
     on('#wt-cancel', () => { S.mode = 'list'; changed(); });
     on('#wt-unhide', () => { S.sel = S.sel.filter(id => ids.has(id)); A.render(); const b = p.querySelector('#wt-plan:not([disabled])') || p.querySelector('#wt-cancel'); if (b) b.focus({ preventScroll: true }); });

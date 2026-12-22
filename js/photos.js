@@ -381,6 +381,7 @@ window.Photos = (() => {
         try { await api.put(owner, id, rec); } catch (err) { if (v) { vid.remove(owner, id); vfail = 'Could not save the video to the log. Try again.'; } throw err; } // the file is not left without its record
         if (e.gone !== gen) { api.del(owner, id).catch(() => {}); if (v) vid.remove(owner, id); dead(f); break; } // deleted while the record went in
         e.ver++; e.ids = Object.assign({}, e.ids, { [id]: true }); e.full[id] = rec; e.th[id] = th; e.fk.add(id); idb.put('f', owner, id, rec); idb.put('t', owner, id, th);
+        sized([[owner, id, sizeOf(rec)]]);
         api.putThumb(owner, id, th).catch(err => console.warn('thumb upload failed', err)); // right after its photo; without it, the first viewer who may write makes one
         added.push(id); if (v) nv++; if (taken) { days.push(taken); shots.push([taken, spot || null]); } if (spot) where[id] = spot; refresh(owner); call(o && o.onFile, f, id);
       }
@@ -401,11 +402,16 @@ window.Photos = (() => {
   // memory, which may be a video; asking the helper to delete a file that is not there costs nothing
   const isVid = (e, id) => !!((e.th[id] && e.th[id].v) || (e.full[id] && e.full[id].v));
   const vidOn = () => { const v = V(), s = v ? v.state() : 'off'; return s !== 'off' && s !== 'no'; };
+  // each full photo's size is kept beside it, for the Storage line in Settings (js/app.js photoLine). Best effort and never waited for:
+  // a size that is missing is measured there, and one left behind is ignored
+  const sizeOf = rec => JSON.stringify(rec).length;
+  const sized = list => { try { if (api && api.setSizes) api.setSizes(list).catch(err => console.warn('photo size not kept', err)); } catch (err) { console.warn('photo size not kept', err); } };
   async function remove(owner, id) {
     if (!api) throw new Error('photos are not available');
     const e0 = entry(owner), file = vidOn() && (isVid(e0, id) || (!e0.th[id] && !e0.full[id]));
     await api.del(owner, id); // the photo, then its thumb
     const e = entry(owner); e.ver++; forget(e, owner, id);
+    sized([[owner, id, null]]);
     if (file) V().remove(owner, id);
     if (e.order && e.order.includes(id)) { // and out of the order, so a stale id never sits in it
       const ids = e.order.filter(x => x !== id); e.order = ids.length ? ids : null; keepOrder(owner, ids);
@@ -429,7 +435,7 @@ window.Photos = (() => {
     if (!api) return Promise.resolve();
     const read = () => Promise.all([api.ids(owner), api.thumbs(owner).catch(() => ({}))]);
     const files = !vidOn() ? Promise.resolve([]) : known ? Promise.resolve(known) : read().catch(() => read()).then(([ids, th]) => Object.keys(ids).filter(id => { const t = th && typeof th === 'object' && Object.hasOwn(th, id) ? okRec(th[id]) : null; return !t || !!t.v; }));
-    return files.then(list => api.delAll(owner).then(() => { sweep.delete(owner); list.forEach(id => V().remove(owner, id)); }, err => { sweep.set(owner, list); throw err; }), err => { if (!sweep.has(owner)) sweep.set(owner, null); throw err; })
+    return files.then(list => api.delAll(owner).then(() => { sweep.delete(owner); sized([[owner]]); list.forEach(id => V().remove(owner, id)); }, err => { sweep.set(owner, list); throw err; }), err => { if (!sweep.has(owner)) sweep.set(owner, null); throw err; })
       .catch(err => console.warn('photo cleanup failed, kept for later', err));
   }
   // An owner's photos copied onto another owner (js/app.js: a spot moved to a road, and back again on Undo): each record as it is
@@ -456,7 +462,7 @@ window.Photos = (() => {
           try { await vid.upload(to, id, file); } catch (err) { throw oops('video'); }
         }
         try { await api.put(to, id, rec); } catch (err) { if (v) vid.remove(to, id); throw err; } // the file is not left without its record
-        made.push(id); if (v) nv++;
+        made.push(id); if (v) nv++; sized([[to, id, sizeOf(rec)]]);
         if (b.gone !== gen) throw oops('failed'); // `to` was deleted meanwhile
         b.ver++; b.ids = Object.assign({}, b.ids, { [id]: true }); b.full[id] = rec; b.fk.add(id); idb.put('f', to, id, rec);
         if (th) { b.th[id] = th; idb.put('t', to, id, th); await api.putThumb(to, id, th).catch(err => console.warn('thumb upload failed', err)); } // awaited: a copy taken off again at once never leaves its thumb behind
@@ -504,7 +510,9 @@ window.Photos = (() => {
     if (lb && lb.o === owner && lb.id === old) lb.id = id; // the lightbox follows the new copy
     try { await api.putOrder(owner, { ids }); e.ver++; } // a list read that started before the order landed must not bring the old one back
     catch (err) { e.ver++; e.order = before; keepOrder(owner, before); if (lb && lb.id === id) lb.id = old; await api.del(owner, id).catch(() => {}); forget(e, owner, id); refresh(owner); throw err; }
-    try { await api.del(owner, old); e.ver++; forget(e, owner, old); } catch (err) { console.warn('old photo not deleted', err); } // left behind, it shows after the others
+    const sz = [[owner, id, sizeOf(rec)]];
+    try { await api.del(owner, old); sz.push([owner, old, null]); e.ver++; forget(e, owner, old); } catch (err) { console.warn('old photo not deleted', err); } // left behind, it shows after the others
+    sized(sz);
     refresh(owner);
     return id;
   }

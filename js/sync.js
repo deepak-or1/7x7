@@ -76,8 +76,8 @@ window.Sync = (() => {
   // Photos sit in sibling records, so the log's live stream never carries them: logs/<key>-ph/<owner>/<photoId> is the
   // full photo (the source of truth) and logs/<key>-pt/<owner>/<photoId> its small thumb. A shallow read lists an
   // owner's ids ({id: true}) without their bytes.
-  function photos(key) { // and logs/<key>-po/<owner> = { ids: [...] }, the order a writer chose
-    const at = node => (...p) => `${base}/logs/${[key + node, ...p].map(encodeURIComponent).join('/')}.json`, ph = at('-ph'), pt = at('-pt'), po = at('-po');
+  function photos(key) { // and logs/<key>-po/<owner> = { ids: [...] }, the order a writer chose; and logs/<key>-pz = { <owner>: { <photoId>: bytes } }, how big each full photo is (the database reports no size), for the Storage line in Settings: a size may be missing, or left behind by a photo that is gone
+    const at = node => (...p) => `${base}/logs/${[key + node, ...p].map(encodeURIComponent).join('/')}.json`, ph = at('-ph'), pt = at('-pt'), po = at('-po'), pz = at('-pz');
     const req = (u, o) => fetch(u, o).then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'photos request failed ' + r.status); return r; });
     const get = u => req(u).then(r => r.json()), obj = d => (d && typeof d === 'object' ? d : {});
     const put = (u, rec) => req(u, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }).then(() => {});
@@ -95,6 +95,14 @@ window.Sync = (() => {
       order: owner => get(po(owner)), // null when no order was chosen
       putOrder: (owner, rec) => put(po(owner), rec), // null removes it
       del: (owner, id) => del(ph(owner, id)).then(() => del(pt(owner, id)).catch(() => {})).then(() => {}), // the thumb after the photo: a thumb left behind is ignored, a photo left without one gets a new one
+      sizes: () => get(pz()).then(obj), // every size, in one read
+      // list: [owner, id, bytes], or [owner, id, null] to remove that one, or [owner] to remove all of an owner's. One patch, so the sizes it does not name stay
+      setSizes: list => list.length ? req(pz(), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(list.map(([o, id, n]) => [id === undefined ? o : o + '/' + id, n === undefined ? null : n]))) }).then(() => {}) : Promise.resolve(),
+      // one photo's size without the photo: the answer's Content-Length, and the request is dropped before its body is read (the database refuses HEAD). null when it is not known
+      measure: (owner, id) => {
+        const ac = new AbortController(), t = setTimeout(() => ac.abort(), 5000);
+        return fetch(ph(owner, id), { cache: 'no-store', signal: ac.signal }).then(r => { const n = r.ok ? Number(r.headers.get('content-length')) : 0; return Number.isSafeInteger(n) && n > 4 ? n : null; }).catch(() => null).finally(() => { clearTimeout(t); ac.abort(); }); // (4: the word null, a photo that is gone)
+      },
       delAll: owner => Promise.all([del(ph(owner)), del(pt(owner)).catch(() => {}), del(po(owner)).catch(() => {})]).then(() => {}),
     };
   }

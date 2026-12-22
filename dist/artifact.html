@@ -478,6 +478,11 @@ a.btn { text-decoration: none; }
 .row .ic.rd { width: 16px; height: 16px; margin: 0 -3px; background: none; border-radius: 0; display: grid; place-items: center; color: var(--accent); }
 .row .ic.rd svg { width: 16px; height: 16px; display: block; }
 .gd .row .ic.rd { margin-top: 1px; }
+.row .ic.rd.sh { width: 30px; height: 24px; flex: none; margin: 0 -3px 0 -5px; } .row .ic.rd.sh svg { width: auto; height: 24px; } /* a road's route shield in place of the sign (js/roads.js shield): a 30 px column, the width of a three-digit shield, so every numbered road's name starts at one line */
+.rows:has(.ic.rd.sh) .row .ic.rd:not(.sh) { width: 30px; margin: 0 -3px 0 -5px; } /* and in a list that holds a shield, the plain road sign takes the same column */
+.gd .row .ic.rd.sh { margin-top: -3px; }
+.head h2 .rtitle { display: flex; align-items: flex-start; gap: 9px; } .head h2 .rtitle > span:last-child { min-width: 0; } /* a road's title: its shield beside the first line, a long name wrapping beside it */
+.head h2 .rsh { flex: none; display: block; width: auto; height: 30px; margin-top: -2px; } .head h2 .rsh svg { display: block; width: auto; height: 30px; }
 .eyebrow .ktag svg { width: 13px; height: 13px; flex: none; color: var(--accent); }
 .rrow { margin-top: 4px; flex-wrap: wrap; row-gap: 6px; } /* too narrow for both: the stamp takes its own line, at the right */
 .rcount { flex: none; font-size: 15px; color: var(--muted); white-space: nowrap; }
@@ -908,6 +913,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 .fp-nm input { flex: 1; min-width: 0; height: 44px; border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 0 12px; background: var(--sheet-bg, var(--paper)); color: var(--ink); font-size: 16px; }
 .fp-nm input:focus { outline: none; border-color: var(--ink); }
 .fp-nm .btn { height: 44px; }
+.fp-alt .fp-sm { padding: 10px 0 8px; } .panel .fp-alt .fp-sm .fp-gm { margin: 0; } /* what the field found, under it: a quiet line while it looks, or when there is nothing */
 .fp-done { padding: 6px 0; display: flex; align-items: center; gap: 12px; }
 .fp-dl { flex: 1; min-width: 0; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 52px; border: 0; background: none; padding: 6px 0; text-align: left; color: var(--ink); font-size: 15px; }
 .fp-dl small { display: block; font-size: 13px; color: var(--muted); }
@@ -4307,6 +4313,7 @@ window.LANDMARKS = [
   const RD_W = [[0.7, 1.3], [6, 2.2], [20, 3.4], [80, 4.4]], RD_A = [[1, .9], [6, 1]]; // an explored road's width (px) and opacity
   const RD_CASE = [12, 14], RD_ND = [13, 14.5], RD_NAME_K = 14, RD_HIT_K = 6;        // casing fades in over k 12-14; roads not explored yet over 13-14.5; names from 14; taps from 6
   const RD_NAME = 10.5, RD_BEND = .9, RD_GAP = 4, RD_KNOCK = .4, RD_PAD = 2;          // name size, most bend over a name (rad), clearance (px); 40% under names (boxes padded 2)
+  const RD_SH = [15, 16], RD_SH_A = .9, RD_SH_ON = 90;                                   // a route shield: its size (phone, desktop px), opacity; only on a road this long on screen (px)
   const byLogK = (pts, k) => { if (!(k > pts[0][0])) return pts[0][1]; for (let i = 1; i < pts.length; i++) if (k <= pts[i][0]) { const a = Math.log(pts[i - 1][0]), t = (Math.log(k) - a) / (Math.log(pts[i][0]) - a); return pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t; } return pts[pts.length - 1][1]; };
   const rampLog = (k, a, b) => k <= a ? 0 : k >= b ? 1 : Math.log(k / a) / Math.log(b / a);
   // a road's lines as one Path2D (map units), each line's points and box, and the whole box: cached by the xy array, which the app
@@ -4674,10 +4681,10 @@ window.LANDMARKS = [
       rnFrom = placed.length;
       if (k < RD_NAME_K || !lblOn) { rnList = NONE; return; }
       let h = 0; for (const b of placed.concat(rnGhost)) h = (h * 31 + Math.round(b[0] * 2) * 7 + Math.round(b[1] * 2) * 13 + Math.round(b[2] * 2) * 3 + Math.round(b[3] * 2)) % 1000000007;
-      const roads = o.roads(), key = [cam.x, cam.y, cam.w, W, H, h, fontRev, rdSel ? rdSel.r : null, roads, rdVis.length];
+      const roads = o.roads(), key = [cam.x, cam.y, cam.w, W, H, h, fontRev, rdSel ? rdSel.r : null, roads, rdVis.length, !o.roadShields || o.roadShields()];
       let same = rnK.length === key.length; for (let i = 0; same && i < key.length; i++) if (rnK[i] !== key[i]) same = false;
       if (!same) { rnK.length = 0; rnK.push(...key); rnList = layoutNames(k, placed); }
-      for (const rec of rnList) for (const b of rec.boxes) placed.push(b);
+      for (const rec of rnList) { for (const b of rec.boxes) placed.push(b); if (rec.sh) placed.push(rec.sh.box); }
       if (!rnList.length) return;
       ctx.font = `600 ${RD_NAME}px Figtree, system-ui, sans-serif`; if (supportsLS) ctx.letterSpacing = '0px'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = P.paper; ctx.fillStyle = P.road;
       for (const rec of rnList) {
@@ -4685,16 +4692,17 @@ window.LANDMARKS = [
         ctx.textAlign = 'center'; const q = rec.q;
         for (let i = 0; i < rec.ch.length; i++) { const c = Math.cos(q[i * 3 + 2]), s = Math.sin(q[i * 3 + 2]); ctx.setTransform(dpr * c, dpr * s, -dpr * s, dpr * c, dpr * q[i * 3] + tx, dpr * q[i * 3 + 1] + ty); ctx.strokeText(rec.ch[i], 0, 0); ctx.fillText(rec.ch[i], 0, 0); }
       }
+      for (const rec of rnList) { const sh = rec.sh, spr = sh && shSprite(sh.net, sh.ref, sh.px); if (!spr) continue; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = RD_SH_A; ctx.drawImage(spr, Math.round(sh.x * dpr + tx - spr.width / 2), Math.round(sh.y * dpr + ty - spr.height / 2)); ctx.globalAlpha = 1; }
       ctx.setTransform(dpr, 0, 0, dpr, tx, ty);
     }
     function layoutNames(k, placed) {
-      const out = [], nb = [], all = rdSel ? rdVis.concat([rdSel]) : rdVis.slice(), sz = RD_NAME, off = sz * .95, hh = sz * .6;
+      const out = [], nb = [], all = rdSel ? rdVis.concat([rdSel]) : rdVis.slice(), sz = RD_NAME, off = sz * .95, hh = sz * .6, shOn = !o.roadShields || !!o.roadShields();
       for (const v of all) v.runs = screenRuns(v.g, k);
       const named = all.filter(v => (v === rdSel || v.r.been) && typeof v.r.name === 'string' && v.r.name).map(v => ({ v, on: v.runs.reduce((s, r) => s + r.on, 0) })).filter(x => x.on > 40).sort((a, b) => (b.v === rdSel) - (a.v === rdSel) || b.on - a.on);
       const clear = (x0, y0, x1, y1) => x0 >= 2 && y0 >= 2 && x1 <= W - 2 && y1 <= H - 2 && !hitBoxes(x0, y0, x1, y1, placed, RD_GAP) && !hitBoxes(x0, y0, x1, y1, nb, RD_GAP) && !hitBoxes(x0, y0, x1, y1, rnGhost, RD_GAP);
       for (const { v } of named) {
         const text = v.r.name, ch = Array.from(text), cw = ch.map(c => measure(c, 600, sz) + sz * .02), tw = cw.reduce((s, x) => s + x, 0);
-        let rec = null;
+        let rec = null, sr = null; // sr: the run the name is set along
         // along the line: the straightest clear stretch of the longest on-screen run that has one. A glyph sits 0.95 of the size off
         // the line (above it as read, else below), turned with it; rev: the stretch runs right to left, so the name is set from its far end
         const glyphs = (r, s, rev, side, emit) => { let acc = 0; for (let i = 0; i < ch.length; i++) { const u = rev ? s + tw - (acc + cw[i] / 2) : s + acc + cw[i] / 2; acc += cw[i]; runAt(r, u, RA); const a = runAng(r, u) + (rev ? Math.PI : 0), sn = Math.sin(a), cs = Math.cos(a), x = RA[0] + sn * off * side, y = RA[1] - cs * off * side, ex = Math.abs(cs) * cw[i] / 2 + Math.abs(sn) * hh, ey = Math.abs(sn) * cw[i] / 2 + Math.abs(cs) * hh; if (emit(i, x, y, a, ex, ey) === false) return false; } return true; };
@@ -4713,7 +4721,7 @@ window.LANDMARKS = [
           if (bs < 0) continue;
           const q = new Float64Array(ch.length * 3), boxes = [];
           glyphs(r, bs, brev, bside, (i, x, y, a, ex, ey) => { q[i * 3] = x; q[i * 3 + 1] = y; q[i * 3 + 2] = a; boxes.push([x - ex, y - ey, x + ex, y + ey]); });
-          rec = { id: v.r.id, text, ch, q, boxes, level: false }; break;
+          rec = { id: v.r.id, text, ch, q, boxes, level: false, s0: bs, tw }; sr = r; break;
         }
         if (!rec) { // level, beside the road, outward from the middle of its on-screen part, off every road
           const lw = measure(text, 600, sz) + 2, lh = sz * 1.3, pts = [];
@@ -4725,9 +4733,36 @@ window.LANDMARKS = [
             search: for (let i = 0; i < pts.length; i += 2) { const [x, y] = pts[i]; for (const al of ['left', 'right']) { const bx = al === 'left' ? x + 8 : x - 8, b = al === 'left' ? [bx, y - lh / 2, bx + lw, y + lh / 2] : [bx - lw, y - lh / 2, bx, y + lh / 2]; if (b[0] < 6 || b[2] > W - 6 || !clear(b[0], b[1], b[2], b[3]) || onRoad(b[0], b[1], b[2], b[3])) continue; rec = { id: v.r.id, text, level: true, align: al, x: bx, y, boxes: [b] }; break search; } }
           }
         }
-        if (rec) { out.push(rec); for (const b of rec.boxes) nb.push(b); }
+        if (rec) { out.push(rec); for (const b of rec.boxes) nb.push(b); const sh = shOn && v.r.ref ? placeShield(v, rec, sr, clear) : null; if (sh) { rec.sh = sh; nb.push(sh.box); } }
       }
       return out;
+    }
+    // ---- a named road's route shield (net, ref on o.roads()' entries; js/roads.js shieldArt: the real sign, never its legend here): one
+    // small shield on its own line, only with its name and only on a road at least 90 px long on screen: just before the name, else just
+    // after it, else a third or two thirds along its longest run on screen, clear of every reserved box, every road name and its own. A
+    // three-digit sign is wider than tall, so the box is its own width by its height. It takes no taps (roadAt reads the lines only)
+    function placeShield(v, rec, run, clear) {
+      if (v.runs.reduce((s, r) => s + r.on, 0) < RD_SH_ON) return null;
+      const a = window.Roads && Roads.shieldArt ? Roads.shieldArt(v.r.net, v.r.ref, false) : null; if (!a) return null;
+      const px = RD_SH[isPhone() ? 0 : 1], hh = px / 2 + 1, hw = px * a.w / a.h / 2 + 1, r = run || v.runs.slice().sort((a, b) => b.on - a.on)[0]; if (!r) return null;
+      const own = (x0, y0, x1, y1) => hitBoxes(x0, y0, x1, y1, rec.boxes, 3);
+      const at = run ? [rec.s0 - 10 - hw, rec.s0 + rec.tw + 10 + hw, r.L / 3, r.L * 2 / 3] : [r.L / 3, r.L * 2 / 3, r.L / 2];
+      for (const s of at) {
+        if (s < hw || s > r.L - hw) continue; runAt(r, s, RA); const x = RA[0], y = RA[1], b = [x - hw, y - hh, x + hw, y + hh];
+        if (b[0] < 6 || b[1] < 6 || b[2] > W - 6 || b[3] > H - 6 || own(b[0], b[1], b[2], b[3]) || !clear(b[0], b[1], b[2], b[3])) continue;
+        return { net: v.r.net, ref: v.r.ref, px, x, y, box: b };
+      }
+      return null;
+    }
+    const shTex = new Map(); // a shield's sprite at its height and the screen's pixel ratio, drawn once: filled paths, no font
+    function shSprite(net, ref, px) {
+      const a = window.Roads && Roads.shieldArt ? Roads.shieldArt(net, ref, false) : null; if (!a) return null;
+      const key = net + ' ' + ref + ' ' + px + ' ' + dpr; let c = shTex.get(key); if (c) return c;
+      if (shTex.size > 64) shTex.clear();
+      const n = Math.ceil(px * dpr), cw = Math.ceil(n * a.w / a.h), k = n / (a.h + 12), g = (c = document.createElement('canvas')).getContext('2d'); c.width = cw; c.height = n;
+      g.translate((cw - (a.w + 12) * k) / 2, 0); g.scale(k, k); g.translate(6, 6); // the sign's box padded by 6 for its edge, as the page's SVG
+      for (const p of a.parts) { const path = new Path2D(p.d); g.save(); if (p.t) g.transform(p.t[0], 0, 0, p.t[1], p.t[2], p.t[3]); g.fillStyle = p.fill; g.fill(path, p.rule || 'nonzero'); if (p.edge) { g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 10; g.stroke(path); } g.restore(); }
+      shTex.set(key, c); return c;
     }
 
     // ---- the open road's photos as pinned prints (o.roadPins(): [{ pid, x, y, placed }], map units; o.roadPhoto(pid): { d }). Once
@@ -5367,15 +5402,21 @@ window.LANDMARKS = [
     // a mouse released off the header never ends the wait above there: without this, plain hovering over the header later dragged the sheet
     for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { side = null; });
     // content: touch events, so native scrolling keeps working when the sheet is open and scrolled
-    let touch = null;
-    panel.addEventListener('touchstart', e => { if (!isPhone() || e.touches.length !== 1) return; touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, took: false, side: !!e.target.closest('.hero-track, .chips'), vs: e.target.closest('.news-scroll') }; }, { passive: true }); // side: the touch began on a sideways scroller (the photo carousel, a chip row); vs: on an up-and-down one (the open news list)
-    panel.addEventListener('touchmove', e => {
+    // A touch's events go to the node it began on, and when that node has left the page (the panel was drawn again under the finger:
+    // a search answer landing, a change from another phone) they no longer reach the panel: the drag never ended, and the sheet stayed
+    // where the finger had left it. So the node itself is heard too, only once it is out of the page (in it, the panel hears as before)
+    let touch = null, tnode = null;
+    const offNode = () => { if (!tnode) return; tnode.removeEventListener('touchmove', gone); tnode.removeEventListener('touchend', goneEnd); tnode.removeEventListener('touchcancel', goneEnd); tnode = null; };
+    const gone = e => { if (tnode && !tnode.isConnected) onMove(e); }, goneEnd = () => { const out = tnode && !tnode.isConnected; offNode(); if (out) endTouch(); };
+    panel.addEventListener('touchstart', e => { if (!isPhone() || e.touches.length !== 1) return; offNode(); tnode = e.target; tnode.addEventListener('touchmove', gone, { passive: false }); tnode.addEventListener('touchend', goneEnd); tnode.addEventListener('touchcancel', goneEnd); touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, took: false, side: !!e.target.closest('.hero-track, .chips'), vs: e.target.closest('.news-scroll') }; }, { passive: true }); // side: the touch began on a sideways scroller (the photo carousel, a chip row); vs: on an up-and-down one (the open news list)
+    const onMove = e => {
       if (!touch || e.touches.length !== 1) return; const y = e.touches[0].clientY, dy = y - touch.y;
       if (!touch.took) { const canScroll = detent === 'full' && !(panel.scrollTop <= 0 && dy > 0); if (canScroll) { touch = null; return; }
         { const v = touch.vs; if (v && detent !== 'peek' && Math.abs(dy) >= 3 && (dy < 0 ? v.scrollTop + v.clientHeight < v.scrollHeight - 1 : v.scrollTop > 0)) { touch = null; return; } } // the news list scrolls itself while it can; at its end the sheet moves
         if (touch.side) { const dx = e.touches[0].clientX - touch.x; if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return; if (Math.abs(dx) > Math.abs(dy)) { touch = null; return; } } if (Math.abs(dy) < 3) return; touch.took = true; startDrag(touch.y); } // a sideways swipe there scrolls it, not the sheet
       e.preventDefault(); moveDrag(y);
-    }, { passive: false });
+    };
+    panel.addEventListener('touchmove', onMove, { passive: false });
     const endTouch = () => { if (touch && touch.took) endDrag(false); touch = null; };
     panel.addEventListener('touchend', endTouch); panel.addEventListener('touchcancel', endTouch);
     panel.addEventListener('click', e => { if (isPhone() && detent === 'peek' && !e.target.closest('button, a, input, select, textarea, label, summary')) set('half'); });
@@ -5424,6 +5465,9 @@ window.LANDMARKS = [
   // the map data has one result per stretch of a street: results of one name within 3 km of each other are one row (the first)
   const metres = (a, b) => Math.hypot((a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180) * 111320, (a.lat - b.lat) * 110540);
   const oneRoad = list => list.filter((r, i) => !r.road || !list.slice(0, i).some(o => o.road && o.name.trim().toLowerCase() === r.name.trim().toLowerCase() && metres(o, r) <= 3000));
+  // and one result per place: the map data can hold a place under two of its tags (a brewery that is also a restaurant), and the search
+  // then gives it twice, at one point: results of one name within 30 m of each other are one row (the first)
+  const onePlace = list => list.filter((r, i) => r.road || !list.slice(0, i).some(o => !o.road && o.name.trim().toLowerCase() === r.name.trim().toLowerCase() && metres(o, r) <= 30));
   let ctrl = null;
   // Fallback for when Photon is unreachable: Nominatim, whose usage policy rules out per-keystroke
   // autocomplete, so it is only called for an explicit search (Enter), never while typing.
@@ -5441,7 +5485,7 @@ window.LANDMARKS = [
       const kind = KIND_BY_OSM[r.type] || (r.category === 'shop' ? 'shop' : r.category === 'leisure' ? 'park' : r.category === 'tourism' ? 'view' : null);
       return Object.assign({ name, where, lon, lat, kind, osm: (r.type || '').replace(/_/g, ' ') }, isRoad(r.category, r.type) ? { road: true } : null);
     }).filter(Boolean);
-    return oneRoad(out);
+    return oneRoad(onePlace(out));
   }
   // the streets the app adds as roads: the general search's top 8 can be all shops and stops named after a street (the owner's
   // "market st"), so when roads are wanted (opts.roads, with opts.onRoads) Photon is also asked for streets only. Common endings
@@ -5508,7 +5552,7 @@ window.LANDMARKS = [
       const osm = p.osm_value || p.osm_key, kind = KIND_BY_OSM[osm] || (p.osm_key === 'shop' ? 'shop' : p.osm_key === 'leisure' ? 'park' : p.osm_key === 'tourism' ? 'view' : null);
       return Object.assign({ name, where, lon, lat, kind, osm: (p.osm_value || '').replace(/_/g, ' ') }, isRoad(p.osm_key, p.osm_value) ? { road: true } : null);
     }).filter(Boolean);
-    return o.streets ? out : oneRoad(out); // (streets: every stretch, for roadRows to merge by name and city)
+    return o.streets ? out : oneRoad(onePlace(out)); // (streets: every stretch, for roadRows to merge by name and city)
   }
   // what is at a position (js/fromphotos.js names an outing by it): the named places near it, nearest first, never a street or a bare
   // address. Only the position goes out, rounded to 4 decimals (about 11 m). Photon's reverse lookup; after two failures in a row
@@ -7952,6 +7996,82 @@ window.Photos = (() => {
 
 </script>
 <script>
+// Route shield art for js/roads.js (shield, shieldArt). Generated data: do not edit by hand.
+// Outlines: the real signs, on a box 600 high. I: the Interstate shield (FHWA M1-1), two-digit and three-digit widths. US: California's cut-out
+// US route shield (Caltrans G26-2), two-digit and three-digit widths. CA: California's state route spade (Caltrans G28-2), and the same
+// widened for three digits. ST: any other state's route, the plain circle or oval on a black square (FHWA M1-5).
+// The sign designs are public works; their outlines were taken from the drawings on Wikimedia Commons.
+// Figures and letters: the outlines of Overpass Bold (The Overpass Project Authors, SIL Open Font License 1.1: vendor/LICENSE-overpass.txt),
+// an open face drawn after the highway sign alphabet. Each on a box 1000 high (cap top at 0, baseline at 1000), from x = 0: [path, width].
+// A width (n: one or two characters, w: three or four): { w, h: the box; p: [[path, fill, 1 for the outer edge, fill rule]];
+// lg: [the legend's centre x, its fill]; num: [centre x, centre y, height, widest, fill] with the legend drawn; sm: the same without it (small sizes) }.
+// leg: the legend (INTERSTATE, US, CALIFORNIA) centred on x = 0.
+(function () {
+  const ART = {
+    I: {
+      n: { w: 600, h: 600, p: [['M81.1 0.5C115.7 11.1 152.5 16.8 190.6 16.8 228.6 16.8 265.4 11.1 300 0.5 334.6 11.1 371.4 16.8 409.4 16.8 447.5 16.8 484.3 11.1 518.9 0.5 569.4 64.3 599.5 144.9 599.5 232.6 599.5 413.7 470.9 564.8 300 599.5 129.1 564.8 0.5 413.7 0.5 232.6 0.5 144.9 30.6 64.3 81.1 0.5Z', '#fff', 1], ['M13 231.2C13 198.9 17.2 167.6 25.1 137.8L574.9 137.8C582.8 167.6 587 198.9 587 231.2 587 406.1 464 552.2 300 587 136 552.2 13 406.1 13 231.2Z', '#003f87'], ['M27.9 125.3C40.4 85 59.4 47.7 83.7 14.6 117.2 24 152.5 29 189 29 227.5 29 264.8 23.4 300 13 335.2 23.4 372.5 29 411 29 447.5 29 482.8 24 516.3 14.6 540.6 47.7 559.6 85 572 125.3L27.9 125.3 27.9 125.3Z', '#af1e2d']], lg: [300, '#fff'], num: [300, 316, 259, 400, '#fff'], sm: [300, 336, 285, 410] },
+      w: { w: 750, h: 600, p: [['M39.4 0.4C92.6 15.9 148.9 24.2 207.2 24.2 265.4 24.2 321.8 15.9 375 0.4 428.3 15.9 484.6 24.2 542.8 24.2 601.1 24.2 657.4 15.9 710.6 0.4 735.6 54.5 749.5 114.6 749.5 178.1 749.5 395.6 585.9 574.9 375 599.6 164.1 574.9 0.5 395.6 0.5 178.1 0.5 114.6 14.4 54.5 39.4 0.4Z', '#fff', 1], ['M13 176C13 163.1 13.6 150.3 14.7 137.7L735.3 137.7C736.4 150.3 737 163.1 737 176 737 387.6 579 562.2 375 587.1 171 562.2 13 387.6 13 176Z', '#003f87'], ['M45.4 15.3C96.6 29.3 150.4 36.8 205.9 36.8 264.6 36.8 321.3 28.4 375 12.9 428.7 28.4 485.4 36.8 544.1 36.8 599.6 36.8 653.4 29.3 704.6 15.3 719 49.8 728.9 86.7 733.8 125.2L16.2 125.2C21.1 86.7 31.1 49.8 45.4 15.3Z', '#af1e2d']], lg: [375, '#fff'], num: [375, 316, 259, 500, '#fff'], sm: [375, 330, 280, 520] },
+      leg: 'M-191.1 112.8L-191.1 50.4-182.4 50.4-182.4 112.8-191.1 112.8ZM-140.4 112.8L-159.7 71-159.7 112.8-168.6 112.8-168.6 50.4-159.7 50.4-142.6 87.8-142.6 50.4-133.6 50.4-133.6 112.8-140.4 112.8ZM-104.6 58.7L-104.6 112.8-113.6 112.8-113.6 58.7-124.9 58.7-124.9 50.4-93.2 50.4-93.2 58.7-104.6 58.7ZM-84.7 112.8L-84.7 50.4-55.4 50.4-55.4 59.2-75.8 59.2-75.8 74.9-62.8 74.9-62.8 83.5-75.8 83.5-75.8 104.1-53 104.1-53 112.8-84.7 112.8ZM-16.8 112.8L-25.1 83.5-33.6 83.5-33.6 112.8-42.6 112.8-42.6 50.4-24 50.4C-21.5 50.4-19.3 50.8-17.3 51.6-15.3 52.4-13.6 53.5-12.1 55-10.6 56.4-9.5 58.2-8.8 60.2-8 62.3-7.6 64.6-7.6 67.1-7.6 70.8-8.3 74-9.8 76.6-11.3 79.2-13.5 81.1-16.5 82.2L-7.6 112.8-16.8 112.8ZM-16.3 67.1C-16.3 64.7-17.1 62.7-18.6 61.3-20.1 59.9-22 59.2-24.4 59.2L-33.6 59.2-33.6 74.9-24.4 74.9C-21.8 74.9-19.8 74.2-18.4 72.9-17 71.6-16.3 69.6-16.3 67.1L-16.3 67.1ZM34.6 95.8C34.6 98.3 34.1 100.7 33.2 102.9 32.3 105.1 31.1 107 29.5 108.6 27.9 110.2 26.1 111.5 24 112.5 21.9 113.5 19.7 113.9 17.3 113.9 14.5 113.9 12.1 113.4 9.9 112.3 7.8 111.3 5.9 109.9 4.4 108.1 2.9 106.3 1.8 104.2 1 101.8 0.2 99.5-0.2 97-0.2 94.5L8.5 94.5C8.5 95.8 8.7 97.1 9 98.3 9.4 99.6 9.9 100.8 10.6 101.8 11.3 102.8 12.2 103.6 13.3 104.2 14.4 104.9 15.7 105.2 17.3 105.2 18.4 105.2 19.6 104.9 20.7 104.4 21.8 103.9 22.7 103.3 23.4 102.4 24.2 101.5 24.9 100.5 25.3 99.3 25.8 98.2 26 97 26 95.8 26 94 25.6 92.4 24.9 91 24.1 89.6 22.9 88.2 21 86.7 20.7 86.4 20.6 86.3 20.6 86.2 20.7 86.2 20.5 86 20.1 85.7 19.6 85.4 18.7 84.8 17.3 83.9 15.9 83 13.6 81.5 10.5 79.3 7.9 77.5 6 75.5 4.8 73.2 3.5 70.9 2.9 68.3 2.9 65.5 2.9 63.3 3.3 61.2 4.1 59.2 4.9 57.3 6 55.5 7.5 54 8.9 52.6 10.6 51.4 12.5 50.6 14.4 49.7 16.5 49.3 18.8 49.3 21 49.3 23.1 49.7 24.9 50.5 26.8 51.3 28.5 52.4 29.9 53.9 31.3 55.3 32.4 57 33.2 59 34.1 61 34.5 63.1 34.6 65.5L26 65.5C25.9 63.3 25.1 61.6 23.8 60.3 22.4 59 20.7 58.3 18.8 58.3 16.7 58.3 15 59 13.6 60.4 12.1 61.8 11.4 63.5 11.4 65.5 11.4 67.1 11.8 68.4 12.6 69.4 13.4 70.5 15 71.7 17.3 73 23.3 76.4 27.7 80 30.4 83.6 33.2 87.2 34.6 91.2 34.6 95.8L34.6 95.8ZM60.5 58.7L60.5 112.8 51.5 112.8 51.5 58.7 40.2 58.7 40.2 50.4 71.9 50.4 71.9 58.7 60.5 58.7ZM106.4 112.8L102.1 95.8 88.7 95.8 84.6 112.8 75.6 112.8 91.1 50.4 99.9 50.4 115.4 112.8 106.4 112.8ZM95.3 69L90.9 87 99.9 87 95.3 69ZM139.5 58.7L139.5 112.8 130.5 112.8 130.5 58.7 119.2 58.7 119.2 50.4 150.9 50.4 150.9 58.7 139.5 58.7ZM159.4 112.8L159.4 50.4 188.7 50.4 188.7 59.2 168.4 59.2 168.4 74.9 181.3 74.9 181.3 83.5 168.4 83.5 168.4 104.1 191.1 104.1 191.1 112.8 159.4 112.8Z',
+    },
+    US: {
+      w: { w: 700, h: 600, p: [['M350 600C312.5 569.7 264.7 551.6 212.7 551.6L164.1 551.6C73.5 551.6 0 478.1 0 387.5 0 353.2 10.6 321.2 28.6 294.9 42.1 275.1 50 251.2 50 225.4 50 184.8 30.3 148.7 0 126.2L125 0C157 21.8 195.8 34.6 237.5 34.6 279.2 34.6 318 21.8 350 0 382 21.8 420.8 34.6 462.5 34.6S543 21.8 575 0L700 126.2C669.7 148.7 650 184.8 650 225.4 650 251.2 657.9 275.1 671.4 294.9 689.4 321.2 700 353.2 700 387.5 700 478.1 626.5 551.6 535.9 551.6L487.3 551.6C435.3 551.6 387.5 569.7 350 600Z', '#fff', 1], ['M164.1 518.8C91.6 518.8 32.8 460 32.8 387.5 32.8 360 41.3 334.5 55.7 313.4 72.8 288.3 82.8 258 82.8 225.4 82.8 187.5 69.3 152.7 46.8 125.6L130.3 41.3C162.4 58 198.9 67.4 237.5 67.4 278.3 67.4 316.6 56.9 350 38.5 383.4 56.9 421.8 67.4 462.5 67.4 501.1 67.4 537.6 58 569.7 41.3L653.2 125.6C630.8 152.7 617.2 187.5 617.2 225.4 617.2 258 627.2 288.3 644.3 313.4 658.7 334.5 667.2 360 667.2 387.5 667.2 460 608.4 518.8 535.9 518.8L487.3 518.8C436.7 518.8 389.5 533.7 350 559.5 310.5 533.7 263.3 518.8 212.7 518.8L164.1 518.8ZM212.7 537.5L164.1 537.5C81.2 537.5 14.1 470.3 14.1 387.5 14.1 356.1 23.8 326.9 40.2 302.8 55.3 280.8 64.1 254.1 64.1 225.4 64.1 185.9 47.4 150.3 20.7 125.3L127 18C159.3 37.5 197.1 48.7 237.5 48.7 278.8 48.7 317.3 37 350 16.8 382.7 37 421.3 48.7 462.5 48.7 502.9 48.7 540.8 37.5 573 18L679.3 125.3C652.6 150.3 635.9 185.9 635.9 225.4 635.9 254.1 644.7 280.8 659.8 302.8 676.2 326.9 685.9 356.1 685.9 387.5 685.9 470.3 618.8 537.5 535.9 537.5L487.3 537.5C436 537.5 388.5 554.1 350 582.3 311.5 554.1 264 537.5 212.7 537.5Z', '#000', 0, 'evenodd']], lg: [350, '#000'], num: [350, 347, 245, 409, '#000'], sm: [350, 306, 291, 463] },
+      n: { w: 600, h: 600, p: [['M300 0C276.8 22 245.4 35.4 210.9 35.4 176.5 35.4 145.1 22 121.9 0L0 126.2C30.3 148.7 50 184.8 50 225.4 50 251.2 42.1 275.1 28.6 294.9 10.6 321.2 0 353.2 0 387.5 0 477.8 72.9 551 163.1 551.6 215.1 551.6 262.5 569.7 300 600 337.5 569.7 384.9 551.6 436.9 551.6 527.1 551 600 477.8 600 387.5 600 353.2 589.4 321.2 571.4 294.9 557.9 275.1 550 251.2 550 225.4 550 184.8 569.7 148.7 600 126.2L478.1 0C454.9 22 423.5 35.4 389.1 35.4 354.6 35.4 323.2 22 300 0Z', '#fff', 1], ['M474.8 43.8L553.5 125.3C530.9 152.4 517.2 187.3 517.2 225.4 517.2 258 527.2 288.3 544.3 313.4 558.7 334.5 567.2 360 567.2 387.5 567.2 459.7 508.8 518.3 436.7 518.8 386.1 518.8 339.3 533.8 300 559.5 260.6 533.8 213.8 518.8 163.1 518.8 91.1 518.2 32.8 459.7 32.8 387.5 32.8 360 41.3 334.5 55.7 313.4 72.8 288.3 82.8 258 82.8 225.4 82.8 187.3 69.1 152.4 46.5 125.3L125.2 43.8C150.1 59.3 179.5 68.2 210.9 68.2 243.8 68.2 274.4 58.5 300 41.7 325.6 58.5 356.2 68.2 389.1 68.2 420.5 68.2 449.9 59.3 474.8 43.8ZM389.1 49.5C422.3 49.5 452.9 38.2 477.2 19.3L579.4 125.1C552.7 150.2 535.9 185.9 535.9 225.4 535.9 254.1 544.7 280.8 559.8 302.8 576.2 326.9 585.9 356.1 585.9 387.5 585.9 470 519.3 537 436.8 537.5 385.5 537.5 338.4 554.1 300 582.3 261.6 554.1 214.5 537.5 163.1 537.5 80.7 537 14.1 470 14.1 387.5 14.1 356.1 23.8 326.9 40.2 302.8 55.3 280.8 64.1 254.1 64.1 225.4 64.1 185.9 47.3 150.2 20.6 125.1L122.8 19.3C147.1 38.2 177.7 49.5 210.9 49.5 244.6 49.5 275.5 37.9 300 18.6 324.5 37.9 355.4 49.5 389.1 49.5Z', '#000', 0, 'evenodd']], lg: [300, '#000'], num: [300, 347, 245, 328, '#000'], sm: [300, 306, 291, 375] },
+      leg: 'M-7.3 147.4C-7.3 156.3-10 163.7-15.6 169.5-21.1 175.2-28.1 178.1-36.7 178.1S-52.3 175.2-57.9 169.5C-63.4 163.7-66.1 156.3-66.1 147.4V103.8H-53.1V147.4C-53.1 151.1-52.3 154.3-50.8 156.9-47.6 162.2-42.9 164.8-36.7 164.8-30.5 164.8-25.8 162.2-22.7 156.9-21 154.3-20.3 151.1-20.3 147.4V103.8H-7.3V147.4ZM66.1 155.5C66.1 162.8 62.7 168.5 55.9 172.6 50.5 175.8 44.4 177.5 37.5 177.5 25.5 177.5 15.4 172.8 7.3 163.5L17.8 155.3C22.9 161.5 29.4 164.5 37.3 164.5 41.8 164.5 45.6 163.6 48.7 161.8 51.7 160 53.2 157.7 53.2 155 53.2 152 51.6 149.8 48.5 148.4 47.9 148.1 45 147.2 39.8 145.6L36.5 144.6 33.1 143.8 29.5 142.7C22.4 140.7 17.6 138.3 15.2 135.7 12.2 132.2 10.7 128.1 10.7 123.4 10.7 117.3 13 112.5 17.6 108.7 22.2 105 28.3 103.1 35.7 103.1 46.6 103.1 55.6 106.9 62.9 114.4L53.2 123.1C48.6 118.3 42.8 115.9 35.7 115.9 27.9 115.9 24 118.3 24 123.3 24 125.3 24.8 126.9 26.4 128 28 129.1 31 130.2 35.4 131.2 45.1 133.3 51.8 135.4 55.7 137.3 58.9 139 61.4 141.4 63.3 144.7 65.2 147.9 66.1 151.5 66.1 155.5Z',
+    },
+    CA: {
+      n: { w: 576, h: 600, p: [['M0.7 392C0.7 208.4 121.5 52.9 288 0.7 454.5 52.9 575.3 208.4 575.3 392V487.3C575.3 532.2 543.4 569.6 501.1 578.2L500.8 578.2 500.5 578.3 500.2 578.3C431.5 592.1 360.6 599.3 288 599.3 215.4 599.3 144.5 592.1 75.8 578.3L75.5 578.3 75.2 578.2 75 578.2C32.6 569.6 0.7 532.2 0.7 487.3 0.7 436 0.7 575.7 0.7 392Z', '#fff', 1], ['M288 19.6C444.5 71.1 557.4 218.4 557.4 392V487.3C557.4 523.4 531.7 553.7 497.5 560.6 430 574.1 359.4 581.3 288 581.3S146.9 574.2 79.3 560.8C45.2 553.8 18.7 523.4 18.7 487.3V392C18.7 218.4 131.6 71.1 288 19.6Z', '#006b54']], lg: [288, '#fff'], num: [288, 384, 231, 374, '#fff'], sm: [288, 347, 299, 434] },
+      w: { w: 672, h: 600, p: [['M0.9 392C0.9 208.4 141.8 52.9 336 0.7 530.3 52.9 671.2 208.4 671.2 392V487.3C671.2 532.2 634 569.6 584.6 578.2L584.3 578.2 584 578.3 583.6 578.3C503.5 592.1 420.7 599.3 336 599.3 251.3 599.3 168.6 592.1 88.5 578.3L88.1 578.3 87.8 578.2 87.5 578.2C38.1 569.6 0.9 532.2 0.9 487.3 0.9 436 0.9 575.7 0.9 392Z', '#fff', 1], ['M336 19.6C518.5 71.1 650.2 218.4 650.2 392V487.3C650.2 523.4 620.3 553.7 580.5 560.6 501.6 574.1 419.3 581.3 336 581.3S171.4 574.2 92.5 560.8C52.7 553.8 21.8 523.4 21.8 487.3V392C21.8 218.4 153.5 71.1 336 19.6Z', '#006b54']], lg: [336, '#fff'], num: [336, 384, 231, 449, '#fff'], sm: [336, 353, 284, 524] },
+      leg: 'M-167.1 218C-167.2 219.8-167.7 221.6-168.4 223.2-169.1 224.9-170 226.4-171.1 227.8-172.2 229.2-173.5 230.4-175 231.5-176.5 232.6-178.1 233.5-179.8 234.2-182.6 235.3-185.4 235.8-188 235.7S-193.2 234.8-195.6 233.5C-197.9 232.2-200.1 230.3-202 227.9-204 225.5-205.6 222.6-207 219.3-208.3 215.9-209.1 212.7-209.4 209.6S-209.4 203.7-208.6 201.2-206.5 196.4-204.7 194.4C-202.9 192.5-200.6 190.9-197.7 189.8-194.3 188.4-190.7 187.9-187.1 188.4-183.5 188.8-180.2 190.2-177.4 192.6L-182.7 199C-183.6 198.3-184.4 197.9-185 197.6-185.5 197.3-186.2 197.1-187 197-188.1 196.6-189.4 196.5-190.8 196.6-192.2 196.7-193.5 197-194.6 197.5-196.6 198.3-198.1 199.4-199 200.8-200 202.2-200.6 203.7-200.9 205.4-201.1 207.1-201.1 208.9-200.8 210.7-200.4 212.5-199.9 214.3-199.2 215.9-197.3 220.6-195 223.9-192.1 225.7-189.2 227.6-186.1 227.8-182.9 226.5-181.9 226.1-181.1 225.7-180.4 225.2-179.7 224.6-179 224-178.4 223.3-177.8 222.6-177.3 221.8-176.8 220.8-176.3 219.7-175.8 218.5-175.3 217.1L-167.1 218ZM-121 213.1L-128.5 204-147.8 209.9-148.9 221.6-157.6 224.3-152.5 174.4-144.4 171.9-112.5 210.5-121 213.1ZM-145.1 184.2L-146.7 201-134.3 197.2-145.1 184.2ZM-104.5 209.5L-113.3 164.1-105.2 162.6-97.8 200.9-72 195.9-70.6 202.9ZM-60.1 155.4L-54.5 201.2-62.7 202.2-68.4 156.4ZM-36.9 161.5L-36.2 170.9-21.8 169.9-21.2 178.3-35.6 179.3-34.2 199.4-42.6 200-45.8 153.9-11.4 151.5-10.8 159.7ZM37.9 175.8C37.8 179.5 37.2 182.8 36.2 185.7 35.2 188.6 33.8 191.1 32.1 193.2S28.3 196.8 25.9 197.9C23.5 199 20.8 199.5 17.9 199.4 14.5 199.3 11.6 198.4 9.1 197S4.8 193.6 3.2 191.2C1.7 188.9 0.6 186.3 0 183.4-0.7 180.5-1 177.6-0.9 174.7-0.7 171-0.2 167.7 0.8 164.8 1.8 161.9 3.2 159.4 5 157.4 6.7 155.4 8.9 153.9 11.3 152.9S16.5 151.4 19.5 151.5C22.4 151.6 25 152.3 27.3 153.5 29.6 154.7 31.5 156.4 33.2 158.6 34.8 160.7 36 163.2 36.8 166.2 37.7 169.1 38 172.4 37.9 175.8ZM29.6 175.8C29.8 170.9 29 167 27.2 164.2S22.7 159.9 19.2 159.8 13 161 10.9 163.6C8.8 166.3 7.7 170.1 7.5 175 7.4 180 8.2 183.8 10.1 186.7 12 189.5 14.7 191 18.1 191.1 20.4 191.2 22.2 190.8 23.6 189.8 25 188.9 26.2 187.7 27.1 186.2 27.9 184.7 28.5 183.1 28.9 181.2 29.3 179.4 29.5 177.6 29.6 175.8ZM75.6 204.2L70.7 185.2 58.5 183.4 56 201.4 47.8 200.3 54.2 154.5 75.2 157.4C76.9 157.7 78.3 158 79.5 158.5S81.8 159.6 82.8 160.5C84.9 162 86.3 163.9 87.3 166.2 88.3 168.5 88.6 170.9 88.2 173.6 87.9 176.1 86.9 178.4 85.3 180.3 83.7 182.3 81.6 183.7 79.1 184.7L84.7 205.5 75.6 204.2ZM80 172.4C80.3 170.6 79.9 169.1 78.9 167.9 77.8 166.7 76.3 166 74.2 165.7L61.3 163.8 59.6 175.2 72.6 177.1C74.7 177.4 76.4 177.1 77.7 176.2 79 175.3 79.8 174.1 80 172.4ZM123.2 214.4L109.5 178.2 101.8 209 93.9 207.1 105.1 162.2 113 164.2 126.2 198.9 133.6 169.3 141.3 171.3 130.1 216.1ZM163.8 178.1L149.5 222.1 141.6 219.5 155.9 175.6ZM192.6 238.2L192.4 226.4 173.8 218.9 165.5 227.3 157.1 223.9 192.4 188.3 200.2 191.5 200.8 241.6 192.6 238.2ZM192 200.6L180.2 212.6 192.2 217.5 192 200.6Z',
+    },
+    ST: {
+      n: { w: 600, h: 600, p: [['M45 0H555A45 45 0 0 1 600 45V555A45 45 0 0 1 555 600H45A45 45 0 0 1 0 555V45A45 45 0 0 1 45 0Z', '#000', 1], ['M25 300A275 275 0 1 0 575 300A275 275 0 1 0 25 300Z', '#fff']], num: [300, 300, 290, 400, '#000'] },
+      w: { w: 750, h: 600, p: [['M45 0H705A45 45 0 0 1 750 45V555A45 45 0 0 1 705 600H45A45 45 0 0 1 0 555V45A45 45 0 0 1 45 0Z', '#000', 1], ['M25 300A350 275 0 1 0 725 300A350 275 0 1 0 25 300Z', '#fff']], num: [375, 300, 290, 520, '#000'] },
+    },
+    G: {
+      0: ['M366 1017Q259 1017 189 972 118 926 76 851 35 775 18 684 0 592 0 500 0 427 11 353 21 279 46 213 71 146 113 95 155 43 218 13 280-17 366-17 473-17 544 28 615 73 656 148 697 223 715 315 732 406 732 500 732 573 721 646 711 720 686 786 661 853 619 905 576 957 514 987 452 1017 366 1017ZM366 843Q419 843 454 813 489 784 509 734 529 685 538 624 546 564 546 500 546 436 538 375 529 314 509 265 489 215 454 186 419 157 366 157 313 157 278 186 243 216 222 265 201 315 193 376 184 436 184 500 184 564 193 625 201 686 222 735 243 784 278 814 314 843 366 843Z', 732],
+      1: ['M154 1000V254H0V109Q48 109 86 99 125 89 152 65 179 41 192 0H339V1000Z', 339],
+      2: ['M0 1000Q0 890 26 807 53 724 99 660 146 596 207 548 268 499 336 461 377 438 413 412 449 386 471 354 493 322 493 280 493 224 455 190 418 157 355 157 289 157 247 188 204 219 181 274L16 199Q56 101 148 42 239-17 353-17 456-17 528 22 601 61 639 127 677 193 677 276 677 363 646 421 615 480 562 523 509 566 443 604 378 643 333 675 287 708 259 743 230 777 216 822H686V1000Z', 686],
+      3: ['M354 1017Q228 1017 136 956 44 895 0 781L166 714Q229 842 354 842 427 842 469 806 511 771 511 709 511 650 468 615 425 581 353 581H256V404H350Q409 404 443 370 476 336 476 279 476 225 441 191 406 157 350 157 301 157 263 183 224 208 197 256L30 191Q76 92 160 38 244-17 351-17 443-17 513 18 583 54 622 117 661 180 661 262 661 331 630 389 598 446 541 482 613 511 654 576 696 642 696 728 696 812 652 878 609 943 531 980 454 1017 354 1017Z', 696],
+      4: ['M511 1000V793H0V677L514 0H691V622H818V793H691V1000ZM240 622H511V256Z', 818],
+      5: ['M316 1017Q240 1017 179 1002 119 986 74 963 29 939 0 914L99 769Q125 789 157 805 189 822 228 833 266 844 315 844 373 844 417 822 461 801 486 761 511 722 511 669 511 622 493 587 476 551 443 531 411 511 364 511 304 511 264 532 224 553 195 586L31 507 65 0H632V176H234L216 374Q250 356 288 346 326 336 369 336 474 336 547 380 620 424 658 499 696 574 696 666 696 771 648 850 599 929 513 973 427 1017 316 1017Z', 696],
+      6: ['M362 1017Q274 1017 206 988 138 959 92 907 46 854 23 784 0 714 0 631 0 475 62 340 124 205 253 111 381 16 580-17V154Q505 169 433 203 361 237 304 291 248 346 221 420 249 396 292 382 335 367 389 367 483 367 556 409 629 451 672 524 714 597 714 690 714 786 669 860 623 934 543 975 464 1017 362 1017ZM361 843Q411 843 449 824 488 806 509 773 531 739 531 693 531 624 483 583 436 541 361 541 311 541 273 560 234 579 211 614 189 648 189 693 189 739 212 773 234 806 273 824 312 843 361 843Z', 714],
+      7: ['M196 1000Q197 839 225 698 252 556 310 428 367 299 458 176H0V0H674V151Q591 244 535 356 479 469 445 587 411 704 396 811 381 919 381 1000Z', 674],
+      8: ['M356 1017Q248 1017 168 977 88 937 44 866 0 794 0 700 0 613 45 549 91 485 167 451 135 435 106 406 76 378 58 338 40 297 40 246 40 169 78 110 116 51 188 17 259-17 356-17 455-17 526 17 597 51 636 110 674 169 674 246 674 296 656 336 637 376 608 405 579 434 546 450 621 483 668 549 715 614 715 700 715 794 671 866 628 937 547 977 466 1017 356 1017ZM356 851Q406 851 446 832 485 812 508 777 530 741 530 695 530 650 508 615 486 579 446 559 407 539 356 539 305 539 266 559 227 579 206 615 184 650 184 695 184 741 206 777 228 812 267 832 306 851 356 851ZM356 376Q417 376 454 343 491 310 491 261 491 209 453 177 416 145 356 145 295 145 259 177 224 209 224 261 224 310 259 343 294 376 356 376Z', 715],
+      9: ['M159 1017V846Q234 840 305 810 376 780 430 721 484 661 509 568 479 594 434 610 389 626 332 626 236 626 161 588 86 549 43 477 0 405 0 306 0 209 46 136 92 64 173 23 254-17 359-17 483-17 563 33 644 84 682 171 721 259 721 370 721 554 658 696 596 838 471 922 346 1006 159 1017ZM356 456Q405 456 443 438 480 420 501 386 522 351 522 303 522 259 501 224 479 190 442 171 405 151 357 151 303 151 264 171 224 190 203 224 182 259 182 302 182 351 203 385 224 419 263 438 302 456 356 456Z', 721],
+      A: ['M0 1000L381 0H556L939 1000H739L660 789H278L200 1000ZM338 619H599L499 351Q494 339 488 324 482 309 477 294 472 279 469 267 465 279 460 294 455 309 449 324 444 339 439 351Z', 939],
+      B: ['M0 1000V0H431Q554 0 624 39 695 78 725 140 755 201 755 269 755 336 726 391 696 446 630 476 684 496 720 532 755 568 772 613 789 659 789 705 789 758 771 810 754 863 714 906 675 949 610 974 546 1000 451 1000ZM185 826H464Q517 826 548 808 578 789 590 761 603 733 603 705 603 671 588 640 574 609 535 589 496 569 422 569H185ZM185 402H409Q490 402 529 370 568 339 568 286 568 259 558 233 548 206 519 189 491 172 435 172H185Z', 789],
+      C: ['M419 1016Q303 1016 223 971 142 926 93 851 44 776 22 685 0 594 0 500 0 411 23 320 45 229 95 153 144 76 224 29 304-17 419-17 514-17 584 15 654 46 700 97 746 147 771 202L605 279Q581 242 555 215 529 189 497 174 464 159 419 159 355 159 311 190 268 221 241 272 215 323 204 383 192 443 192 500 192 561 205 621 218 681 246 730 274 779 316 809 359 839 419 839 484 839 528 803 571 766 606 710L775 774Q743 843 694 898 646 953 578 984 510 1016 419 1016Z', 775],
+      D: ['M0 1000V0H337Q467 0 559 43 650 85 707 157 764 229 790 318 816 406 816 500 816 586 791 674 766 761 711 835 655 909 562 955 469 1000 331 1000ZM185 824H351Q427 824 479 795 531 766 563 719 595 671 610 614 624 556 624 500 624 440 609 382 594 324 563 277 531 230 483 202 434 174 366 174H185Z', 816],
+      E: ['M0 1000V0H676V176H185V396H476V571H185V823H706V1000Z', 706],
+      F: ['M0 1000V0H665V176H185V396H492V571H185V1000Z', 665],
+      G: ['M436 1017Q321 1017 238 974 155 931 103 857 51 783 25 690 0 598 0 500 0 406 26 315 52 224 105 149 159 74 241 28 323-17 436-17 531-17 598 13 664 43 709 91 754 139 788 193L625 286Q592 235 548 197 503 159 436 159 366 159 319 191 272 222 244 273 216 324 204 383 192 443 192 500 192 565 206 626 219 686 249 735 278 784 324 812 371 840 436 840 485 840 525 818 566 796 589 758 613 721 613 674V655H443V480H804V624Q804 751 755 839 706 926 623 972 539 1017 436 1017Z', 804],
+      H: ['M0 1000V0H185V396H608V0H793V1000H608V573H185V1000Z', 793],
+      I: ['M0 1000V0H185V1000Z', 185],
+      J: ['M324 1017Q217 1017 131 959 46 901 0 799L160 724Q190 779 228 809 266 839 325 839 354 839 381 831 407 822 429 801 451 781 463 743 476 706 476 647V0H661V655Q661 761 631 832 600 902 550 943 499 983 440 1000 381 1017 324 1017Z', 661],
+      K: ['M0 1000V0H185V479L565 0H784L494 357 847 1000H631L368 513 185 740V1000Z', 847],
+      L: ['M0 1000V0H185V821H669V1000Z', 669],
+      M: ['M460 1017L204 460Q199 449 194 435 188 421 184 406 184 418 185 434 185 449 185 461V1000H0V0H185L439 567Q446 583 452 598 458 614 464 630 469 614 475 598 481 582 487 567L746 0H919V1000H734V460Q734 447 735 431 735 416 735 406 731 419 725 433 719 448 713 460Z', 919],
+      N: ['M0 1000V0H173L567 589Q575 601 588 623 600 645 609 663 606 647 605 625 604 602 604 589V0H789V1000H624L221 407Q214 395 201 373 189 351 180 333 182 351 183 371 184 392 184 407V1000Z', 789],
+      O: ['M436 1017Q316 1017 233 972 149 926 98 851 47 776 24 684 0 593 0 500 0 407 24 316 47 224 98 149 149 74 233 28 316-17 436-17 556-17 640 28 723 74 774 149 825 224 848 316 871 407 871 500 871 593 848 684 825 776 774 851 723 926 640 972 556 1017 436 1017ZM436 839Q504 839 550 808 597 776 626 726 654 675 667 615 680 556 680 500 680 440 668 380 655 319 627 270 599 220 552 190 505 159 436 159 367 159 320 191 274 222 245 273 217 324 205 384 192 444 192 500 192 559 205 619 217 679 246 729 275 779 322 809 369 839 436 839Z', 871],
+      P: ['M0 1000V0H422Q549 0 623 46 697 92 729 164 761 236 761 314 761 368 743 423 724 479 683 525 643 571 578 599 514 627 422 627H185V1000ZM185 453H431Q482 453 513 432 544 411 558 379 571 346 571 314 571 284 559 251 546 219 516 196 485 174 431 174H185Z', 761],
+      Q: ['M670 1109L591 992Q556 1004 519 1010 481 1017 437 1017 317 1017 234 972 150 926 99 851 47 776 24 684 0 593 0 500 0 407 24 316 47 224 99 149 150 74 234 28 317-17 437-17 557-17 640 28 724 74 775 149 826 224 850 316 873 407 873 500 873 575 858 649 844 723 812 789 780 855 729 906L806 1019ZM436 839Q450 839 461 837 473 834 483 830L406 716 544 626 619 739Q652 691 666 625 681 559 681 500 681 440 668 380 656 319 628 270 599 220 553 190 506 159 437 159 368 159 321 191 274 222 245 273 217 324 205 384 192 444 192 500 192 559 205 619 217 679 246 729 275 779 322 809 369 839 436 839Z', 873],
+      R: ['M0 1000V0H455Q580 0 653 43 725 86 756 157 787 228 787 309 787 366 765 424 744 481 699 528 655 574 588 596L785 1000H577L388 621H185V1000ZM185 447H458Q510 447 540 428 571 408 584 376 596 345 596 310 596 279 584 247 572 216 542 195 512 174 458 174H185Z', 787],
+      S: ['M383 1017Q289 1017 213 984 136 951 82 891 27 831 0 749L168 686Q200 755 258 799 315 843 387 843 464 843 509 811 554 779 554 717 554 675 528 647 501 619 455 598 410 578 353 559 298 540 242 517 186 494 140 461 94 428 65 377 37 326 37 253 37 179 76 118 116 56 190 20 265-17 371-17 459-17 526 13 594 42 638 93 682 144 699 208L534 263Q514 218 473 188 431 157 361 157 296 157 259 183 223 209 223 256 223 288 248 310 272 333 314 351 356 369 409 387 468 407 527 433 586 458 634 494 682 531 711 585 741 639 741 716 741 812 693 879 646 946 565 982 484 1017 383 1017Z', 741],
+      T: ['M284 1000V178H0V0H754V178H469V1000Z', 754],
+      U: ['M397 1017Q271 1017 183 970 94 924 47 834 0 745 0 619V0H185V619Q185 732 236 786 286 839 397 839 467 839 514 817 561 795 585 746 609 697 609 619V0H794V619Q794 724 763 800 732 876 678 924 623 972 551 995 479 1017 397 1017Z', 794],
+      V: ['M355 1000L0 0H200L424 662Q429 677 434 693 439 709 443 723 445 711 450 695 454 679 460 662L682 0H880L526 1000Z', 880],
+      W: ['M210 1000L0 0H191L300 563Q304 586 307 604 310 621 312 643 315 623 319 603 324 584 329 563L471 0H630L773 562Q779 582 782 601 786 621 789 641 791 621 795 603 798 585 801 566L915 0H1106L889 1000H721L563 400Q558 383 555 367 551 351 549 331 545 352 542 367 539 382 534 399L379 1000Z', 1106],
+      X: ['M0 1000L321 484 20 0H235L429 314 621 0H836L535 481 857 1000H641L427 653 215 1000Z', 857],
+      Y: ['M366 1000V610L0 0H209L458 417 708 0H915L550 609V1000Z', 915],
+      Z: ['M0 1000V861L521 175H31V0H766V139L241 825H766V1000Z', 766],
+    },
+  };
+  if (typeof window !== 'undefined') window.ShieldArt = ART;
+  if (typeof module !== 'undefined' && module.exports) module.exports = ART;
+})();
+
+</script>
+<script>
 // Roads: a road's shape from OpenStreetMap, one road at a time (no road database ships with the app). find() gathers the lines of
 // one name around a point, from (1) OpenFreeMap's vector tiles (the street map's own source, read at zoom 14 from the seed's tile
 // outwards; fast), or, when the tiles fail for any reason but an abort, (2) Overpass (the public servers; often slow or busy).
@@ -8183,7 +8303,7 @@ window.Photos = (() => {
     const rest = joinChains(net.edges.filter((e, i) => !on.has(i)), net.n).map(e => ({ l: tidy(e.pts, TOL), m: lenOf(e.pts) })).filter(x => x.l.length >= 2)
       .sort((a, b) => b.m - a.m || (key(a.l[0]) < key(b.l[0]) ? -1 : 1));
     for (const x of rest) { if (lines.length >= MAXL || pts + x.l.length > MAXP || x.m > left) continue; lines.push(x.l); pts += x.l.length; left -= x.m; }
-    return { shape: { name: c.seedWay.name, lines, len: lenOf(ml), box: boxOf(lines) } };
+    return { shape: { name: c.seedWay.name, lines, len: lenOf(ml), box: boxOf(lines) }, ids: c.ways.map(w => w.id) }; // ids: the ways of the chosen road (viaTiles reads their route numbers)
   }
   const build = (ways, seed) => make(ways, seed).shape || null;
 
@@ -8391,8 +8511,14 @@ window.Photos = (() => {
   // the tile class -> the highway class build() keeps, or '' to drop it (footways, steps, bridleways, raceways, busways, the unknown)
   const kind = (c, s) => typeof c !== 'string' ? '' : /^(motorway|trunk|primary|secondary|tertiary|service|track)$/.test(c) ? c : c === 'minor' ? 'residential'
     : c === 'path' ? (s === 'pedestrian' || s === 'cycleway' ? s : '') : c.endsWith('_construction') ? 'construction' : '';
+  // a route number as the tiles give it (ref, network, route_1_network) -> { net, ref } or null. Only 1 to 4 capital letters and digits,
+  // at least one a digit, are taken (the number is drawn inside an SVG and on the map, and comes from an outside service; a name's
+  // letters such as Las Vegas' 'FSE' are not a route); net: 'I' an Interstate, 'US' a US
+  // route, 'CA' a California route, 'ST' any other numbered road
+  const REF = /^(?=.*[0-9])[0-9A-Z]{1,4}$/, NETS = ['I', 'US', 'CA', 'ST'];
+  const markOf = (ref, nw, r1) => { const f = typeof ref === 'string' ? ref.trim().toUpperCase() : ''; if (!REF.test(f)) return null; return { net: nw === 'us-interstate' ? 'I' : nw === 'us-highway' ? 'US' : nw === 'us-state' && r1 === 'US:CA' ? 'CA' : 'ST', ref: f }; };
   // the lines of the transportation_name layer whose name want() accepts (2: exactly, 1: once normalised): { ext, f: [{ name, hw,
-  // exact, lines: [[[x, y], ...], ...] }] } in tile units. Other layers are stepped over by their length, never decoded.
+  // exact, mk: its route number or null, lines: [[[x, y], ...], ...] }] } in tile units. Other layers are stepped over by their length, never decoded.
   function decode(b, want, strict) {
     try {
       const r = { b, p: 0, e: b.length }; let L = null;
@@ -8411,18 +8537,18 @@ window.Photos = (() => {
       else if (f === 5 && w === 0) { ext = vi(r); if (!(ext >= 1 && ext <= 1048576)) no(); }
       else skip(r, w);
     }
-    const kn = keys.indexOf('name'), kc = keys.indexOf('class'), ks = keys.indexOf('subclass'), memo = new Map(), out = [];
+    const kn = keys.indexOf('name'), kc = keys.indexOf('class'), ks = keys.indexOf('subclass'), kr = keys.indexOf('ref'), kw = keys.indexOf('network'), k1 = keys.indexOf('route_1_network'), memo = new Map(), out = [];
     if (kn < 0) return { ext, f: out };
     for (const q of feats) {
       let tags = null, type = 0, geo = null;
       while (q.p < q.e) { const [f, w] = field(q); if (f === 2 && w === 2) tags = sub(q); else if (f === 3 && w === 0) type = vi(q); else if (f === 4 && w === 2) geo = sub(q); else skip(q, w); }
       if (type !== 2 || !tags || !geo) continue; // line strings only
-      let nm = null, cl = null, sc = null;
-      while (tags.p < tags.e) { const k = vi(tags), v = vi(tags), val = v < vals.length ? vals[v] : null; if (k === kn) nm = val; else if (k === kc) cl = val; else if (k === ks) sc = val; }
+      let nm = null, cl = null, sc = null, rf = null, nw = null, r1 = null;
+      while (tags.p < tags.e) { const k = vi(tags), v = vi(tags), val = v < vals.length ? vals[v] : null; if (k === kn) nm = val; else if (k === kc) cl = val; else if (k === ks) sc = val; else if (k === kr) rf = val; else if (k === kw) nw = val; else if (k === k1) r1 = val; }
       if (typeof nm !== 'string' || !nm) continue;
       const hw = kind(cl, sc); if (!hw) continue;
       let m = memo.get(nm); if (m === undefined) memo.set(nm, m = want(nm)); if (!m) continue;
-      const ls = geom(geo); if (ls && ls.length) out.push({ name: nm, hw, exact: m === 2, lines: ls });
+      const ls = geom(geo); if (ls && ls.length) out.push({ name: nm, hw, exact: m === 2, mk: sc === 'junction' ? null : markOf(rf, nw, r1), lines: ls }); // a junction's ref is an exit number
     }
     return { ext, f: out };
   }
@@ -8468,6 +8594,7 @@ window.Photos = (() => {
   // pieces that only continue each other (two ends within 1 m, the same class, no third end there: a seam, or where the map split a
   // line) joined back into one, so dedupe()'s longest first weighs whole carriageways, not tile-sized pieces (else the kept side of
   // a divided road can swap at every seam). Ends 0.1 m apart (each tile cuts its copy at its own buffer edge) keep both points.
+  // Pieces join whatever their route numbers; each joined piece keeps its pieces with theirs (parts: [[mark or null, points], ...]) for viaTiles.
   function rejoin(list) {
     const cell = 1e-5, grid = new Map(), gk = (x, y) => Math.floor(x / cell) + ',' + Math.floor(y / cell), end = (g, s) => s ? g.pts[g.pts.length - 1] : g.pts[0];
     list.forEach((g, i) => [0, 1].forEach(s => { const p = end(g, s), k = gk(p[0], p[1]); if (!grid.has(k)) grid.set(k, []); grid.get(k).push([i, s]); }));
@@ -8475,17 +8602,36 @@ window.Photos = (() => {
     list.forEach((g, i) => [0, 1].forEach(s => { const o = near(i, s); if (o.length === 1 && o[0][0] !== i && list[o[0][0]].f.hw === g.f.hw && near(o[0][0], o[0][1]).length === 1) mate[i][s] = o[0]; }));
     const used = new Uint8Array(list.length), out = [];
     const walk = (i, s) => { // from piece i entered at end s, onwards through the mates
-      const pts = [], f = list[i].f;
+      const pts = [], f = list[i].f, parts = [];
       for (;;) {
-        used[i] = 1; const p = s ? list[i].pts.slice().reverse() : list[i].pts, z = pts[pts.length - 1];
+        used[i] = 1; const p = s ? list[i].pts.slice().reverse() : list[i].pts, z = pts[pts.length - 1]; parts.push([list[i].f.mk || null, list[i].pts]);
         for (let k = z && z[0] === p[0][0] && z[1] === p[0][1] ? 1 : 0; k < p.length; k++) pts.push(p[k]);
         const m = mate[i][1 - s]; if (!m || used[m[0]]) break; i = m[0]; s = m[1];
       }
-      out.push({ f, pts });
+      out.push({ f, pts, parts });
     };
     list.forEach((g, i) => { if (!used[i] && !mate[i][0]) walk(i, 0); else if (!used[i] && !mate[i][1]) walk(i, 1); }); // chains from a free end
     list.forEach((g, i) => { if (!used[i]) walk(i, 0); }); // closed loops
     return out;
+  }
+  // the route number that runs along at least half of the kept shape's length, when one does (Mission Street carries US 101 for a few
+  // blocks only): each stretch of the shape (10 m at most) takes the number of the nearest tile line of the chosen road (ways: rejoin()'s,
+  // with their parts), found through a 20 m grid of their segments. -> the shape, with net and ref when one does
+  function markRoad(shape, ways, lat) {
+    const M = frame(lat), C = 20, grid = new Map(), gk = (x, y) => Math.floor(x / C) + ',' + Math.floor(y / C), segs = [];
+    for (const g of ways) for (const [mk, pts] of g.parts) { const m = pts.map(M); for (let k = 1; k < m.length; k++) { const a = m[k - 1], b = m[k], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / C)), i = segs.push([a, b, mk]) - 1, seen = new Set(); for (let q = 0; q <= n; q++) { const key = gk(a[0] + (b[0] - a[0]) * q / n, a[1] + (b[1] - a[1]) * q / n); if (seen.has(key)) continue; seen.add(key); if (!grid.has(key)) grid.set(key, []); grid.get(key).push(i); } } }
+    const n = new Map(); let all = 0;
+    for (const l of shape.lines) for (let k = 1; k < l.length; k++) {
+      const a = M(l[k - 1]), b = M(l[k]), L = Math.hypot(b[0] - a[0], b[1] - a[1]), steps = Math.max(1, Math.ceil(L / 10));
+      for (let q = 0; q < steps; q++) {
+        const t = (q + .5) / steps, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], cx = Math.floor(p[0] / C), cy = Math.floor(p[1] / C); let best = null, bd = Infinity;
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const i of grid.get((cx + dx) + ',' + (cy + dy)) || []) { const d = foot(p, segs[i][0], segs[i][1])[1]; if (d < bd) { bd = d; best = segs[i][2]; } }
+        all += L / steps; if (best) { const key = best.net + ' ' + best.ref; n.set(key, (n.get(key) || 0) + L / steps); }
+      }
+    }
+    let top = null; for (const [key, m] of n) if (!top || m > top[1]) top = [key, m];
+    if (!top || top[1] * 2 < all) return shape;
+    const [net, ref] = top[0].split(' '); return Object.assign(shape, { ref, net });
   }
   // the road from tiles: the seed's tile, its eight neighbours when it holds no line of that name, then every tile a matching line
   // runs into (an edge touched or crossed: the neighbour on that side, the diagonal at a corner), at most 120 tiles; then the
@@ -8505,29 +8651,27 @@ window.Photos = (() => {
         if (!d.f.length && x === X && y === Y) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) add(X + dx, Y + dy);
       });
       got.sort((a, b) => a.x - b.x || a.y - b.y || a.i - b.i); // the order the tiles arrived in never matters
-      const ex = got.some(g => g.f.exact), els = rejoin(got.filter(g => g.f.exact || !ex)).map((g, i) => ({ type: 'way', id: i + 1, tags: { name: g.f.name, highway: g.f.hw, oneway: 'maybe' }, geometry: g.pts.map(p => ({ lat: p[1], lon: p[0] })) }));
+      const ex = got.some(g => g.f.exact), rejoined = rejoin(got.filter(g => g.f.exact || !ex)), els = rejoined.map((g, i) => ({ type: 'way', id: i + 1, tags: { name: g.f.name, highway: g.f.hw, oneway: 'maybe' }, geometry: g.pts.map(p => ({ lat: p[1], lon: p[0] })) }));
       if (!els.length) throw fail('none');
       const r = make(els, [lon, lat]); if (r.why) throw fail(r.why);
-      return r.shape;
+      return markRoad(r.shape, r.ids.map(id => id >= 1 && id <= els.length ? rejoined[id - 1] : null).filter(Boolean), lat);
     } finally { S.close(); }
   }
-  // Find names in the tiles intersecting the pin's search box. Measure to the actual lines, and keep the pin as the find() seed;
-  // near: the closest point on that road (a better seed when the pin is far off it). radius: metres, 1..400 (default 30); limit: 1..8 (3)
+  // the lines want() accepts in the tiles intersecting a box radius metres round a point: each(f, d, q) with the feature, its distance
+  // in metres and its nearest point [lon, lat], for every feature within radius. Rejects as nearby() does
   const within = (v, lo, hi, d) => typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
-  async function nearby(lon, lat, { signal, fetch: f, radius: rad, limit: lim } = {}) {
+  async function scan(lon, lat, radius, want, { signal, fetch: f } = {}, each) {
     if (signal && signal.aborted) throw fail('stopped');
     if (!okLL(lon, lat)) throw fail('bad', 'that position cannot be looked up');
     if (offline() || !(f || typeof fetch === 'function')) throw fail('offline');
-    const radius = within(rad, 1, 400, 30), limit = Math.round(within(lim, 1, 8, 3)), angular = radius / R, dy = angular / RAD;
-    if (Math.abs(lat) > toLL(0, 0)[1] + dy) return []; // beyond the Mercator map
+    const angular = radius / R, dy = angular / RAD;
+    if (Math.abs(lat) > toLL(0, 0)[1] + dy) return; // beyond the Mercator map
     const dx = Math.asin(Math.sin(angular) / Math.cos(lat * RAD)) / RAD;
     const [w, n] = world(lon - dx, lat + dy), [e, s] = world(lon + dx, lat - dy), queue = [];
     for (let x = Math.floor(w); x <= Math.floor(e); x++) {
       for (let y = Math.floor(n); y <= Math.floor(s); y++) queue.push([x, y]);
     }
-    const S = open({ signal, fetch: f }), M = frame(lat), seed = [lon, lat], P = M(seed), got = new Map();
-    const want = raw => { const name = clean(raw).trim(); return name && Array.from(name).length <= NAME ? 2 : 0; };
-    const order = (a, b) => a.d - b.d || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    const S = open({ signal, fetch: f }), M = frame(lat), seed = [lon, lat], P = M(seed);
     try {
       S.tpl = await template(S, false);
       await pool(S, queue, async ([x, y]) => {
@@ -8546,14 +8690,33 @@ window.Photos = (() => {
           }
           if (!q) continue;
           const d = hav(seed, q);
-          if (d > radius) continue;
-          const name = clean(f.name).trim(), k = norm(name), result = { name, lon, lat, d, near: q }, prior = got.get(k);
-          if (!prior || order(result, prior) < 0) got.set(k, result);
+          if (d <= radius) each(f, d, q);
         }
       });
       if (S.signal.aborted) throw fail('stopped');
-      return [...got.values()].sort(order).slice(0, limit);
     } finally { S.close(); }
+  }
+  // Find names in the tiles intersecting the pin's search box. Measure to the actual lines, and keep the pin as the find() seed;
+  // near: the closest point on that road (a better seed when the pin is far off it); ref, net: its route number, when its nearest
+  // line has one (the nearest line only: a street's nearest piece unnumbered is unnumbered). radius: metres, 1..400 (default 30); limit: 1..8 (3)
+  async function nearby(lon, lat, o = {}) {
+    const radius = within(o.radius, 1, 400, 30), limit = Math.round(within(o.limit, 1, 8, 3)), seed = [lon, lat], got = new Map(), mks = new Map();
+    const want = raw => { const name = clean(raw).trim(); return name && Array.from(name).length <= NAME ? 2 : 0; };
+    const order = (a, b) => a.d - b.d || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    await scan(lon, lat, radius, want, o, (f, d, q) => {
+      const name = clean(f.name).trim(), k = norm(name), result = { name, lon, lat, d, near: q }, prior = got.get(k);
+      if (!prior || order(result, prior) < 0) { got.set(k, result); mks.set(k, f.mk); }
+    });
+    return [...got.entries()].map(([k, r]) => mks.get(k) ? Object.assign(r, { ref: mks.get(k).ref, net: mks.get(k).net }) : r).sort(order).slice(0, limit);
+  }
+  // A road's route number where it runs: the route number of the nearest line within 60 m of the point named as name (as find() matches
+  // names) -> { net, ref }; false when that line has none; null when no line of that name is there. One tile in the usual case
+  const REF_M = 60;
+  async function refAt(name, lon, lat, o = {}) {
+    if (typeof name !== 'string' || !clean(name).trim()) throw fail('bad', 'that name cannot be looked up');
+    let best = null;
+    await scan(lon, lat, REF_M, matcher(name), o, (f, d) => { if (!best || d < best.d) best = { d, mk: f.mk }; });
+    return !best ? null : best.mk ? { net: best.mk.net, ref: best.mk.ref } : false;
   }
   // Tiles first; when they fail for any reason but an abort (unreachable, an unusable TileJSON, no line of that name, no shape),
   // Overpass. opts: { signal, fetch, wait, onTry, source: 'tiles' | 'overpass' to use only one }. onTry(1) is the tile attempt and
@@ -8574,7 +8737,31 @@ window.Photos = (() => {
       return r.shape;
     });
   }
-  const Roads = { build, pack, unpack, measure, snap, at, ends, miles, query, find, nearby };
+  // ---------- route shields: the real signs (js/shieldart.js: the outlines, and the figures as Overpass Bold outlines), one drawing for
+  // the page (shield(): an inline SVG of filled paths, no text and no font) and the map (shieldArt(): the same parts, for a canvas)
+  const ART = typeof ShieldArt !== 'undefined' ? ShieldArt : typeof require === 'function' ? (() => { try { return require('./shieldart.js'); } catch (e) { return null; } })() : null;
+  const GAP = 110, LEG = 26; // the space between two figures (on their 1000 box); the legend (INTERSTATE, US, CALIFORNIA) from 26 px high up
+  const okMark = (net, ref) => { const r = typeof ref === 'string' || typeof ref === 'number' ? String(ref).toUpperCase() : ''; return NETS.includes(net) && REF.test(r) ? { net, ref: r } : null; }; // a clean mark, or null
+  // -> { w, h: the sign's box (600 high); parts: [{ d, fill, edge: the outer edge (drawn with a faint dark stroke), rule: a fill rule or
+  // undefined, t: [sx, sy, tx, ty] or undefined, an SVG matrix(sx 0 0 sy tx ty) }] }, or null. One or two characters on the narrow sign,
+  // three or four on the wide one; the figures squeezed across (never taller) when they would not fit. legend: the sign's word too
+  function shieldArt(net, ref, legend) {
+    const m = okMark(net, ref), A = m && ART && ART[m.net]; if (!A || !ART.G) return null;
+    const v = A[m.ref.length > 2 ? 'w' : 'n'], ink = v.num[4], [cx, cy, nh, maxW] = legend || !v.sm ? v.num : v.sm, k = nh / 1000, parts = v.p.map(([d, fill, edge, rule]) => ({ d, fill, edge: !!edge, rule }));
+    if (legend && A.leg) parts.push({ d: A.leg, fill: v.lg[1], t: [1, 1, v.lg[0], 0] });
+    const gs = Array.from(m.ref, c => ART.G[c]).filter(Boolean); if (!gs.length) return { w: v.w, h: v.h, parts }; // (every character okMark lets through has a glyph)
+    const w0 = gs.reduce((s, g) => s + g[1], 0) + GAP * (gs.length - 1), kx = Math.min(k, maxW / w0); let x = cx - w0 * kx / 2;
+    for (const g of gs) { parts.push({ d: g[0], fill: ink, t: [+kx.toFixed(4), +k.toFixed(4), +x.toFixed(1), +(cy - nh / 2).toFixed(1)] }); x += (g[1] + GAP) * kx; }
+    return { w: v.w, h: v.h, parts };
+  }
+  // the inline SVG, px high (8..96, default 24) and as wide as the sign is (a three-digit sign is wider than tall); '' when not clean
+  function shield(net, ref, px) {
+    const h = within(px, 8, 96, 24), a = shieldArt(net, ref, h >= LEG); if (!a) return ''; const w = +(h * a.w / a.h).toFixed(2);
+    return `<svg class="shield" viewBox="-6 -6 ${a.w + 12} ${a.h + 12}" width="${w}" height="${h}" aria-hidden="true" focusable="false">` + a.parts.map(p => `<path d="${p.d}" fill="${p.fill}"${p.rule ? ` fill-rule="${p.rule}"` : ''}${p.edge ? ' stroke="rgba(0,0,0,.3)" stroke-width="10"' : ''}${p.t ? ` transform="matrix(${p.t[0]} 0 0 ${p.t[1]} ${p.t[2]} ${p.t[3]})"` : ''}/>`).join('') + '</svg>';
+  }
+  // the route in words, for a title or a label ('Interstate 280', 'US 101', 'California 1', 'Route 35'), '' when not clean
+  const shieldLabel = (net, ref) => { const m = okMark(net, ref); return m ? { I: 'Interstate ', US: 'US ', CA: 'California ', ST: 'Route ' }[m.net] + m.ref : ''; };
+  const Roads = { build, pack, unpack, measure, snap, at, ends, miles, query, find, nearby, refAt, shield, shieldArt, shieldLabel, shieldMark: okMark };
   if (typeof window !== 'undefined') window.Roads = Roads;
   if (typeof module !== 'undefined' && module.exports) module.exports = Roads;
 })();
@@ -8599,10 +8786,15 @@ window.Photos = (() => {
 // (Roads.nearby, map tiles: asked once a card, when it comes near the view, two at a time). Its photos go onto the road through the
 // same add(), so app.js pins each one where it was taken (photoAdded -> pinNew); a road not in the log is added first (app.js addRoad,
 // explored on the outing's day). Only the position goes out, to the map tiles' server, as for the street map.
+// A place the lookup did not offer: the field under "Not this place" finds it. Text typed there is searched for near the outing (the
+// place search, js/places.js: the text and the outing's position go out, as for the app's own search), and an Apple or Google Maps
+// link pasted there is read for its place (js/link.js: a short link through the link helper; the link itself never goes to the place
+// search, only a name or a street address it gave, when it gave no position). A row picked
+// names the outing and puts its spot at that place's own position; Use still keeps the text as a name, at the middle of the outing.
 // app.js calls row() (the form), view(v) (render), away() (setHead), bar(id) and stars(id) (a spot's page) and placed(xy) (a map tap).
 // init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone,
 // commitSpot, removeSpot, stopPlacing, locate, onMap, ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn, photoOpts,
-// roadsOn, roads, addRoad, savedRoad, areaOf, roadNameKey, ROAD_NEAR, roadIcon })
+// roadsOn, roads, addRoad, savedRoad, areaOf, boxOf, roadNameKey, ROAD_NEAR, roadIcon(row): a road row's icon, its route shield when it has one })
 window.FromPhotos = (() => {
   const VIEW = 'photos', HEAD = 131072, NEAR = 80, CHAIN = 150, ALTS = 250, ALTN = 5, GAP = 1100, TH = 192, POOL = 4, THMAX = 160;
   const RD_NEAR = 150, RD_N = 3, RD_POOL = 2, ROAD_CAP = 24; // roads: within 150 m of the outing's middle, three at most, two lookups at a time; ROAD_CAP: a road's photos (js/photos.js capOf, which it does not export)
@@ -8615,13 +8807,13 @@ window.FromPhotos = (() => {
   let A = null, B = null, input = null, pinFor = null, io = null, seq = 0, hold = 0, held = null; // hold: uploads holding off the capture-date hook (held)
   const lanes = new Map(); // owner -> the upload running for it: one upload per spot at a time, so two never pass its cap together
   // B, the batch: { n files, k read, reading, ps: photos with a position on the map, noLoc, offMap, bad, cards, q: lookups waiting,
-  // stop: lookups given up, looked: any lookup asked, fold: the in-log list open, scroll, at: the spot opened from the list, t0, t1 }
+  // stop: lookups given up, looked: any lookup asked, sought: the field searched or read a link, fold: the in-log list open, scroll, at: the spot opened from the list, t0, t1 }
   // a photo: { f: File, i, lat, lon, t: capture time (ms, local), day 'YYYY-MM-DD' or '', o: EXIF orientation, th: [offset, length] of the
   // JPEG's own small thumbnail, or null; a video also v: true, dur: its length in seconds (0 until known); its t is Video.meta's
   // capture time, read as this device's clock time like a photo's, so the two sort together }. B also: nv videos picked, vNoLoc of them with no location.
   // A card (an outing): { id, ph, lat, lon (the middle), day, hood, state: 'looking' | 'new' |
   // 'log' | 'adding' | 'done' | 'skip', name, kind, src, plat, plon (the place's own position), where, spot (a spot in the log),
-  // found (the lookup's places), open (Not this place), typed, sid (the spot Add made), into, np (photos attached), nv (of them videos),
+  // found (the lookup's places), open (Not this place), typed, sr (what the field found: findSoon), sid (the spot Add made), into, np (photos attached), nv (of them videos),
   // big / unread / vdown (videos left off: over 50 MB, not readable here, the video storage did not answer), vfail (videos whose upload
   // failed), up / prog (attaching; a video's upload 0..1), snap }
   const plural = (n, one, many) => n.toLocaleString('en-US') + ' ' + (n === 1 ? one : many || one + 's');
@@ -8817,7 +9009,7 @@ window.FromPhotos = (() => {
   function roadsHtml(c) {
     const rows = roadsOf(c); if (!rows.length) return '';
     const off = finding() || c.state === 'adding' ? ' disabled' : ''; // one road is looked up at a time (app.js addRoad stops the one before)
-    return `<div class="pin-roads fp-rds"><h3>Taken on a road?</h3><ul class="rows">${rows.map((x, k) => `<li><button type="button" class="row rdrow" data-fp="road" data-c="${c.id}" data-r="${k}"${off}><span class="ic rd">${A.roadIcon || ''}</span><span class="nm">${A.esc(x.name)}<small>${A.esc(far(x.d) + ' away' + (x.id ? ' · in your log' : ''))}</small></span><span class="rt pin-action">${x.id ? 'Add to road' : 'Add road'}</span></button></li>`).join('')}</ul>${c.finding ? `<p class="fp-gm fp-look" role="status">Finding ${A.esc(c.finding)}…</p>` : ''}</div>`;
+    return `<div class="pin-roads fp-rds"><h3>Taken on a road?</h3><ul class="rows">${rows.map((x, k) => `<li><button type="button" class="row rdrow" data-fp="road" data-c="${c.id}" data-r="${k}"${off}>${typeof A.roadIcon === 'function' ? A.roadIcon(x) : '<span class="ic rd"></span>'}<span class="nm">${A.esc(x.name)}<small>${A.esc(far(x.d) + ' away' + (x.id ? ' · in your log' : ''))}</small></span><span class="rt pin-action">${x.id ? 'Add to road' : 'Add road'}</span></button></li>`).join('')}</ul>${c.finding ? `<p class="fp-gm fp-look" role="status">Finding ${A.esc(c.finding)}…</p>` : ''}</div>`;
   }
   // up to k squares, the last one "+N" when there are more; src is filled by observe()
   // (a video's square carries the play mark and its length, filled in once known)
@@ -8906,6 +9098,7 @@ window.FromPhotos = (() => {
     for (const g of B.pins) if (A.metres(g, p) <= ALTS) more.push(g);
     for (const id in A.state.spots) { const sp = A.state.spots[id]; if (sp && typeof sp.name === 'string' && A.okLL(sp.lat, sp.lon) && A.metres(sp, p) <= ALTS) more.push({ name: sp.name.slice(0, 80), lat: sp.lat, lon: sp.lon, kind: sp.kind, spot: id }); }
     more.map(a => Object.assign({ d: A.metres(a, p) }, a)).sort((a, b) => a.d - b.d).forEach(push);
+    if (c.name && c.src === 'find' && !out.some(a => A.nameKey(a.name) === A.nameKey(c.name))) { if (out.length >= ALTN) out.pop(); out.push({ name: c.name, lat: at(c).lat, lon: at(c).lon, kind: c.kind, where: c.where, spot: c.spot, src: c.src, d: A.metres(at(c), p) }); } // a place found farther off than the five nearest is still the row picked
     return (c.alts = out);
   }
 
@@ -8920,7 +9113,7 @@ window.FromPhotos = (() => {
   function cardHtml(c) {
     if (c.state === 'done') return doneHtml(c);
     const looking = c.state === 'looking', busy = c.state === 'adding', w = A.state.canWrite ? '' : ' disabled';
-    const where = c.hood || 'this part of the map', title = !c.name ? `Somewhere in <b>${A.esc(where)}</b>` : c.src === 'typed' || c.src === 'pin' ? `<b>${A.esc(c.name)}</b>` : `Looks like <b>${A.esc(c.name)}</b>`; // a name typed here is not a guess
+    const where = c.hood || 'this part of the map', title = !c.name ? `Somewhere in <b>${A.esc(where)}</b>` : c.src === 'typed' || c.src === 'pin' || c.src === 'find' ? `<b>${A.esc(c.name)}</b>` : `Looks like <b>${A.esc(c.name)}</b>`; // a name typed or a place found here is not a guess
     const meta = [c.name ? c.hood : '', c.day ? dayName(c.day) : 'No date', kinds(c.ph, ' · ')].filter(Boolean).map(A.esc).join(' · ') + (c.spot ? ' · in your log' : '');
     const alt = c.open ? altHtml(c) : '';
     const main = c.name ? `<button type="button" class="btn primary fp-add" data-fp="add" data-c="${c.id}"${w}${busy ? ' disabled aria-busy="true"' : ''}${c.finding ? ' disabled' : ''}>${busy ? 'Adding…' : 'Add'}</button>` : `<button type="button" class="btn primary fp-add" data-fp="nameit" data-c="${c.id}"${w}>Name it</button>`;
@@ -8931,7 +9124,72 @@ window.FromPhotos = (() => {
     const alts = altsOf(c), on = a => !!c.name && A.nameKey(a.name) === A.nameKey(c.name);
     return `<ul class="fp-alt" aria-label="Places near where these were taken">${alts.map((a, k) => `<li><button type="button" data-fp="alt" data-c="${c.id}" data-a="${k}" aria-pressed="${on(a)}"><span class="fp-rd"></span><span class="fp-an">${A.esc(a.name)}${a.spot ? '<small>in your log</small>' : ''}</span><span class="fp-ad">${far(a.d)}</span></button></li>`).join('')}`
       + `<li><button type="button" data-fp="pin" data-c="${c.id}" aria-pressed="${c.src === 'pin' && !c.name}"><span class="fp-rd"></span><span class="fp-an">Somewhere else: drop a pin</span></button></li>`
-      + `<li class="fp-nm"><input type="text" data-fp-name="${c.id}" maxlength="80" placeholder="Or type its name" aria-label="Name of this place" enterkeyhint="done" autocomplete="off" value="${A.esc(c.typed || '')}"><button type="button" class="btn" data-fp="name" data-c="${c.id}">Use</button></li></ul>`;
+      + `<li class="fp-nm"><input type="text" data-fp-name="${c.id}" maxlength="${FIND_MAX}" placeholder="${pinned(c) ? 'Name this place' : 'Search, or paste a Maps link'}" aria-label="${pinned(c) ? 'Name of this place' : 'Search for this place, type its name, or paste a Maps link'}" enterkeyhint="done" autocomplete="off" value="${A.esc(c.typed || '')}"><button type="button" class="btn" data-fp="name" data-c="${c.id}">Use</button></li>${findHtml(c)}</ul>`;
+  }
+  // ---------- the field finds a place: text is searched near the outing, a Maps link is read ----------
+  // c.sr: null, or { st: 'busy' | 'done' | 'msg', rows: [{ name ('' for a link's pin without one), lat, lon, kind, where, line, d }], msg,
+  // term (a link's name, when it gave no position) }. One search at a time (find.n: a newer one, or other photos, drops an older
+  // answer). The rows go in under the field in place: nothing else is drawn again, so the typing, the caret and the keyboard stay
+  const FIND_MAX = 600, FIND_WAIT = 350, FIND_N = 4, find = { n: 0, timer: 0, ac: null, c: null }; // c: the card whose search is waiting or in flight
+  const pinned = c => c.src === 'pin' && !c.name; // a pin waiting for its name: the field is only that
+  const isLink = t => /https?:\/\//i.test(t);
+  function stopFind() { // the card left waiting is not left saying "Searching…": its line goes
+    clearTimeout(find.timer); find.n++; if (find.ac) find.ac.abort(); find.ac = null;
+    const c = find.c; find.c = null; if (c && c.sr && c.sr.st === 'busy') { c.sr = null; drawFind(c); }
+  }
+  function findHtml(c) {
+    const r = c.sr; if (!r) return '';
+    if (r.st === 'busy') return `<li class="fp-sr fp-sm"><p class="fp-gm fp-look" role="status">${r.link ? 'Reading the link…' : 'Searching…'}</p></li>`;
+    if (r.st === 'msg') return `<li class="fp-sr fp-sm"><p class="fp-gm" role="status">${A.esc(r.msg)}</p></li>`;
+    return r.rows.map((x, k) => `<li class="fp-sr"><button type="button" data-fp="sr" data-c="${c.id}" data-k="${k}"><span class="fp-rd"></span><span class="fp-an">${A.esc(x.name || 'Pin from your link')}${x.line ? `<small>${A.esc(x.line)}</small>` : ''}</span><span class="fp-ad">${far(x.d)}</span></button></li>`).join('');
+  }
+  function drawFind(c) {
+    if (!shown()) return; const ul = A.panel.querySelector(`li.fp-og[data-c="${c.id}"] .fp-alt`); if (!ul) return;
+    ul.querySelectorAll('.fp-sr').forEach(x => x.remove()); ul.insertAdjacentHTML('beforeend', findHtml(c));
+  }
+  const say1 = (c, msg, term) => { c.sr = { st: 'msg', msg, term: term || '' }; drawFind(c); };
+  function findSoon(c) {
+    stopFind(); const text = (c.typed || '').trim(), lk = window.Link ? Link.parse(text) : { t: 'other' }, my = find.n;
+    if (pinned(c)) { c.sr = null; drawFind(c); return; } // naming a pin: no search
+    if (lk.t === 'other' && isLink(text)) return say1(c, 'That is not a Maps link.');
+    if (lk.t === 'other' && text.length < 3) { c.sr = null; drawFind(c); return; }
+    c.sr = { st: 'busy', link: lk.t !== 'other' }; find.c = c; drawFind(c);
+    find.timer = setTimeout(() => runFind(c, text, lk, my), lk.t === 'other' ? FIND_WAIT : 0);
+  }
+  async function runFind(c, text, lk, my) {
+    const mine = B, live = () => B === mine && my === find.n && mine.cards.includes(c), mid = { lat: c.lat, lon: c.lon }; let term = text;
+    if (!live()) return; if (!shown()) return stopFind(); // the list was left meanwhile (the app's own search, a spot): nothing is asked
+    mine.sought = true; // (the list's small print says so from its next paint)
+    if (lk.t !== 'other') { // a Maps link: its place, read as app.js's search reads one
+      const ac = find.ac = new AbortController(); let got = lk;
+      if (lk.t === 'short') got = await Link.read(lk.url, ac.signal).catch(() => null);
+      if (got && got.t === 'name' && got.addr && window.Places && Places.locate) { const ll = await Places.locate(got.addr, ac.signal).catch(() => null); if (ll) got = { t: 'place', name: got.name, lat: ll.lat, lon: ll.lon, where: got.where || '' }; }
+      if (!live()) return;
+      if (got && got.t === 'place') {
+        if (!A.okLL(got.lat, got.lon) || !A.onMap(got.lon, got.lat)) return say1(c, 'That place is outside your maps.');
+        const w = A.locate(got.lon, got.lat), nm = typeof got.name === 'string' ? got.name.trim().slice(0, 80) : '';
+        c.sr = { st: 'done', rows: [{ name: nm, lat: got.lat, lon: got.lon, kind: null, where: typeof got.where === 'string' ? got.where.slice(0, 120) : '', line: ['From your link', w.sub || w.hood].filter(Boolean).join(' · '), d: A.metres(got, mid) }] }; drawFind(c); return;
+      }
+      if (!(got && got.t === 'name' && got.name)) return say1(c, 'Could not read that link. Open it, then copy the full link from the address bar and paste that.');
+      term = String(got.name).trim().slice(0, 80); if (term.length < 2) return say1(c, 'Could not read that link. Open it, then copy the full link from the address bar and paste that.'); // a name and no position: the name, searched
+    }
+    let res = null; const keeps = lk.t !== 'other' ? `Use keeps the name “${term}”.` : 'Use keeps the name as typed.';
+    try { if (!window.Places) throw new Error('no place search'); res = await Places.search(term, [c.lon, c.lat], { bbox: A.boxOf(c.lon, c.lat) }); }
+    catch (e) { if (!live()) return; if (e && e.name === 'AbortError') { c.sr = null; drawFind(c); return; } return say1(c, `The place search is not answering. ${keeps}`, lk.t !== 'other' ? term : ''); } // (aborted: the app's own search took its turn)
+    if (!live()) return;
+    const rows = (Array.isArray(res) ? res : []).filter(r => r && !r.road && typeof r.name === 'string' && r.name.trim() && A.okLL(r.lat, r.lon) && A.onMap(r.lon, r.lat))
+      .map(r => ({ name: r.name.trim().slice(0, 80), lat: r.lat, lon: r.lon, kind: Object.hasOwn(A.KINDS, r.kind) ? r.kind : null, where: typeof r.where === 'string' ? r.where.slice(0, 120) : '', line: [typeof r.osm === 'string' && r.osm ? r.osm[0].toUpperCase() + r.osm.slice(1, 40) : '', typeof r.where === 'string' ? r.where.split(' · ')[0].slice(0, 60) : ''].filter(Boolean).join(' · '), d: A.metres(r, mid) }))
+      .sort((a, b) => a.d - b.d).slice(0, FIND_N); // nearest the photos first
+    if (!rows.length) return say1(c, `Nothing called “${term}” in the map data. ${keeps}`, lk.t !== 'other' ? term : '');
+    c.sr = { st: 'done', rows, term: lk.t !== 'other' ? term : '' }; drawFind(c);
+  }
+  // a row picked: the outing is that place, at the place's own position (a spot in the log by that name there is that spot). A link's
+  // pin without a name is a pin dropped: its name is asked for next
+  function pickFind(c, k) {
+    const r = c.sr && c.sr.rows && c.sr.rows[k]; if (!r || c.state === 'adding' || c.state === 'done' || c.finding) return; stopFind(); c.sr = null; c.typed = ''; // (not under a save or a road lookup in flight)
+    if (!r.name) { const w = A.locate(r.lon, r.lat); Object.assign(c, { plat: r.lat, plon: r.lon, hood: w.hood || c.hood, sub: w.sub, spot: null, where: '', src: 'pin', open: true, name: '' }); B.focus = `[data-fp-name="${c.id}"]`; paint(); return; }
+    name(c, { name: r.name, kind: r.kind, lat: r.lat, lon: r.lon, where: r.where, src: 'find' }); const s = sameSpot(c); if (s) c.spot = s;
+    c.open = false; B.focus = `[data-fp="add"][data-c="${c.id}"]`; paint();
   }
   // an outing with videos, before Add (photos attached here only): the ones over 50 MB that will be left off, and, when this log's video
   // storage is known not to take them, that they go on as pictures
@@ -8980,7 +9238,7 @@ window.FromPhotos = (() => {
     const cards = B.cards.filter(c => c.state !== 'skip' && c.state !== 'log'), logs = inLog(), news = B.cards.filter(c => c.state !== 'log').length;
     const total = B.n, noLoc = B.vNoLoc ? plural(B.noLoc, 'photo and video', 'photos and videos') : plural(B.noLoc, 'photo'), sub = [logs.length ? `${new Set(logs.map(c => c.spot)).size} already in your log` : '', B.noLoc ? `${noLoc} with no location` : '', B.offMap ? `${B.offMap} off the map` : '', B.bad ? `${B.bad} not readable` : ''].filter(Boolean).join(' · ');
     const help = B.noLoc >= 3 && B.noLoc * 5 >= total; // a fifth or more without a position: likely the picker left it out
-    const note = B.nv && canPhoto() && Video.state() === 'on' ? 'Adding a video shares the original file, which may include its location. Place names are looked up by position.' : B.q.length || B.looked || B.cards.some(c => c.state === 'looking') ? 'Only the position is looked up to name a place. Files stay here until you add them.' : 'Your photos and videos stay on this device until you add them.';
+    const note = B.nv && canPhoto() && Video.state() === 'on' ? 'Adding a video shares the original file, which may include its location. Place names are looked up by position.' : B.sought ? 'A place is looked up by its position, or by what you search for. Files stay here until you add them.' : B.q.length || B.looked || B.cards.some(c => c.state === 'looking') ? 'Only the position is looked up to name a place. Files stay here until you add them.' : 'Your photos and videos stay on this device until you add them.';
     const these = !B.nv ? plural(total, 'photo') : B.nv === total ? plural(total, 'video') : plural(total, 'photo and video', 'photos and videos'); // the empty state's words
     if (!B.cards.length) return `<div class="fp-empty"><p class="fp-big">${B.noLoc === total ? `None of ${total === 1 ? 'this ' + (B.nv ? 'video' : 'photo') : 'these ' + these} has a location` : B.nv ? 'No places in these photos and videos' : 'No places in these photos'}</p><p>${A.esc(sub || 'Nothing to place.')}</p>${B.noLoc ? `<p class="fp-help">${HELP}</p>` : ''}<div class="fp-foot"><button type="button" class="btn primary" data-fp="again">Choose other photos</button></div></div>`;
     const lg = logs.length ? `<li><button type="button" class="row fp-fold" data-fp="fold" aria-expanded="${B.fold}">${thumbs(logs.slice(0, 3).map(c => c.ph[0]), 3, 'sm')}<span class="nm">${A.esc(foldName(logs))}<small>Add their ${kinds(logs.flatMap(c => c.ph), ', ')} and visit dates</small></span><span class="rt"><span class="chev"></span></span></button></li>${B.fold ? logs.map(logHtml).join('') : ''}` : '';
@@ -9075,7 +9333,7 @@ window.FromPhotos = (() => {
     if (A.needsName()) { await A.beforeWrite(); if (!A.state.canWrite || !B || !B.cards.includes(c)) return; }
     const p = at(c), w = A.locate(p.lon, p.lat), [x, y] = window.Geom.proj([p.lon, p.lat]), day = okDay(c.day) ? c.day : A.today();
     c.state = 'adding'; update();
-    const d = { id: null, name: c.name, kind: Object.hasOwn(A.KINDS, c.kind) ? c.kind : 'other', status: 'been', rating: 0, note: '', at: day, lon: p.lon, lat: p.lat, x, y, hood: w.hood, sub: w.sub, src: c.src === 'look' || c.src === 'guide' ? 'search' : 'photo', where: c.where || '' };
+    const d = { id: null, name: c.name, kind: Object.hasOwn(A.KINDS, c.kind) ? c.kind : 'other', status: 'been', rating: 0, note: '', at: day, lon: p.lon, lat: p.lat, x, y, hood: w.hood, sub: w.sub, src: c.src === 'look' || c.src === 'guide' || c.src === 'find' ? 'search' : 'photo', where: c.where || '' };
     let r = null; const was = new Set(Object.keys(A.state.spots));
     const sid = await A.commitSpot(d, c.name, { stay: true, say: x => { r = x; } });
     const into = (r ? r.into : was.has(sid)) || [...was].some(id => !Object.hasOwn(A.state.spots, id)); // folded with a spot already there, whichever entry stays: not this Add's own, so no Undo
@@ -9151,14 +9409,14 @@ window.FromPhotos = (() => {
   }
   // a pin for an outing: the map takes the tap (app.js placePending asks placed() first), then back to the list
   function startPin(c) {
-    pinFor = c; const st = A.state; st.placing = true; st.pending = null; A.stage.classList.add('placing'); if (A.isPhone()) A.sheet.set('peek');
+    pinFor = c; stopFind(); c.sr = null; const st = A.state; st.placing = true; st.pending = null; A.stage.classList.add('placing'); if (A.isPhone()) A.sheet.set('peek');
     A.setHead({ eyebrow: 'Drop a pin', title: 'Tap the map', onBack: () => { pinFor = null; A.stopPlacing(); open(); }, tools: [] }); A.toast('Tap the map where it is', 3200); A.map.redraw();
   }
   function placed(xy) {
     if (!pinOn()) return false; const c = pinFor; pinFor = null; // a stale one (its pin drop left another way) is dropped, and the tap is the form's
     const [lon, lat] = window.Geom.unproj(xy[0], xy[1]), w = A.locate(lon, lat); A.stopPlacing(); document.getElementById('toast').classList.remove('on'); // the 'tap the map' hint is done
     Object.assign(c, { plat: lat, plon: lon, hood: w.hood || c.hood, sub: w.sub, spot: null, where: '', src: 'pin', open: true });
-    if (c.typed && c.typed.trim()) { c.name = c.typed.trim().slice(0, 80); c.open = false; B.focus = `[data-fp="add"][data-c="${c.id}"]`; } else { c.name = ''; B.focus = `[data-fp-name="${c.id}"]`; }
+    if (c.typed && c.typed.trim() && !isLink(c.typed)) { c.name = c.typed.trim().slice(0, 80); c.open = false; B.focus = `[data-fp="add"][data-c="${c.id}"]`; } else { c.name = ''; B.focus = `[data-fp-name="${c.id}"]`; }
     open(); const el = A.panel.querySelector(`[data-c="${c.id}"]`); if (el) el.scrollIntoView({ block: 'center' });
     return true;
   }
@@ -9177,6 +9435,7 @@ window.FromPhotos = (() => {
     else if (k === 'nameit') { c.open = true; B.focus = `[data-fp-name="${c.id}"]`; promote(c); paint(); }
     else if (k === 'alt') { const a = c.alts && c.alts[+b.dataset.a]; if (a) { name(c, a); B.focus = `[data-fp="alt"][data-c="${c.id}"][data-a="${b.dataset.a}"]`; paint(); } }
     else if (k === 'pin') startPin(c);
+    else if (k === 'sr') pickFind(c, +b.dataset.k);
     else if (k === 'name') named(c);
     else if (k === 'undo') undo(c);
     else if (k === 'see') { if (!own(A.state.spots, c.sid)) return; B.scroll = A.panel.scrollTop; B.at = c.sid; A.go({ spot: c.sid }, { sheet: A.isPhone() ? 'full' : undefined }); A.panel.scrollTop = 0; } // the spot from its top: the bar first
@@ -9186,9 +9445,13 @@ window.FromPhotos = (() => {
     else if (k === 'see-road') { if (!own(A.roads(), c.rid)) return; B.scroll = A.panel.scrollTop; A.go({ road: c.rid }, { sheet: A.isPhone() ? 'full' : undefined }); A.panel.scrollTop = 0; }
   }
   function promote(c) { if (c.state !== 'looking') return; if (B.q.includes(c)) B.q.splice(B.q.indexOf(c), 1); c.asked = true; B.q.unshift(c); pump(B); } // opened while waiting for its name: it is looked up next
-  function named(c) { const el = A.panel.querySelector(`[data-fp-name="${c.id}"]`), v = (el ? el.value : c.typed || '').replace(/[\x00-\x1f\x7f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!v) { if (el) el.focus(); return; } const pinned = c.src === 'pin'; Object.assign(c, { name: v, typed: v, kind: 'other', src: pinned ? 'pin' : 'typed', spot: null, where: '', open: false }); if (!pinned) c.plat = c.plon = null; const s = sameSpot(c); if (s) c.spot = s; B.focus = `[data-fp="add"][data-c="${c.id}"]`; paint(); } // a typed name goes at the middle of the outing, or at the pin dropped for it
+  function named(c) {
+    const el = A.panel.querySelector(`[data-fp-name="${c.id}"]`), raw = (el ? el.value : c.typed || '').replace(/[\x00-\x1f\x7f]/g, '').replace(/\s+/g, ' ').trim(); let v = raw.slice(0, 80);
+    if (isLink(raw)) { const r = c.sr; if (r && r.st === 'done' && r.rows.length === 1) return pickFind(c, 0); if (r && r.term && r.st !== 'busy') v = r.term; else { if (el) el.focus(); return; } } // a link is never a name: its one place, or the name it gave; still being read, it waits
+    if (!v) { if (el) el.focus(); return; } stopFind(); c.sr = null; const pinned = c.src === 'pin'; Object.assign(c, { name: v, typed: v, kind: 'other', src: pinned ? 'pin' : 'typed', spot: null, where: '', open: false }); if (!pinned) c.plat = c.plon = null; const s = sameSpot(c); if (s) c.spot = s; B.focus = `[data-fp="add"][data-c="${c.id}"]`; paint(); // a typed name goes at the middle of the outing, or at the pin dropped for it
+  }
   function onKey(e) { const t = e.target; if (!t.dataset || !t.dataset.fpName) return; if (e.key === 'Enter') { e.preventDefault(); const c = card(t.dataset.fpName); if (c) named(c); } else if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); const c = card(t.dataset.fpName); if (c) { c.open = false; B.focus = `[data-fp="${c.name ? 'alt-open' : 'nameit'}"][data-c="${c.id}"]`; paint(); } } }
-  function onInput(e) { const t = e.target; if (t.dataset && t.dataset.fpName) { const c = card(t.dataset.fpName); if (c) c.typed = t.value; } }
+  function onInput(e) { const t = e.target; if (t.dataset && t.dataset.fpName) { const c = card(t.dataset.fpName); if (c) { c.typed = t.value; findSoon(c); } } }
   async function rate(id, n) { // the star row on a spot just added: the rating, saved
     const sp = own(A.state.spots, id); if (!sp || !A.state.canWrite || !(n >= 1 && n <= 5)) return;
     if (A.needsName()) { await A.beforeWrite(); if (!own(A.state.spots, id)) return; }
@@ -11038,7 +11301,7 @@ window.Pick = (() => {
     insets() { const c = document.querySelector('#ctl .stack').getBoundingClientRect(), right = Math.max(0, window.innerWidth - c.left) + 8; if (isPhone()) return { top: sheet && sheet.detent === 'full' ? 0 : Math.max(c.top + 4, insetPill ? $('areas').getBoundingClientRect().bottom + 8 : 0), right: insetClear ? right : 0, bottom: (sheet ? sheet.visible : 0) + 12, left: 0 }; return { top: document.querySelector('.top .search').getBoundingClientRect().bottom + 10, right, bottom: 12, left: 0 }; },
     spots: spotList, marks: marksFor, selectedSpot: () => state.loc.spot, spotPhoto,
     sky: area => state.theme === 'sky' && window.Sky ? Sky.state(area) : null, // the Sky appearance: the real sun and weather at the map's area (js/sky.js; the 3D map builds its look from it), else null
-    roads: roadList, selectedRoad: openRoadId, roadPins: roadPinList, roadPhoto, onPinDrag, // the log's roads and the open road's pinned photos (js/map.js; on the 3D map js/map3d/logroads.js)
+    roads: roadList, selectedRoad: openRoadId, roadPins: roadPinList, roadPhoto, onPinDrag, roadShields: () => !state.placing, // roadShields: the route shields beside the names (none during a pin drop) // the log's roads and the open road's pinned photos (js/map.js; on the 3D map js/map3d/logroads.js)
     onRoadsDrawn() { setTimeout(() => { if (state.loc.road && !state.view && !state.query && !state.quiz) render(); }, 0); }, // the 3D map's roads failed with a road's page on screen: its wording follows at once (roadsDrawn); later, as the map may be mid-frame or not yet made
     alphaFor(i) { if (state.quiz) return 1; const sa = window.Stamps ? Stamps.alpha(i) : null; if (sa != null) return sa; /* a stamp on the map (js/stamps.js): its places bright, the rest dim */ const filtered = (state.filters.size > 0 && !matches(i)) || (state.bmOnly && !isWant(i)) ? .25 : 1; const veil = !state.showAll && state.lens !== 'done' && !isDone(i) ? .35 : 1; return filtered * veil; },
     onTap, onHover, onGestureStart() { fingerOn = true; mapBusyT = fingerT = performance.now(); closeLenses(); openAreas(false); }, onGestureEnd() { fingerOn = false; mapBusyT = performance.now(); }, onMove() { mapBusyT = fingerT = performance.now(); }, // (the map in use: the street map waits, streetGate)
@@ -11067,7 +11330,7 @@ window.Pick = (() => {
   // canDismiss: something is open that a swipe down may close (never the log form, a pin drop, the name or join dialog, search or the quiz)
   const dialogOpen = () => !!document.querySelector('dialog[open]');
   const canDismiss = () => isPhone() && !state.quiz && !state.query && !state.placing && state.view !== 'log' && state.view !== 'roadedit' && !dialogOpen() && (!!state.view || level(state.loc) > 0);
-  const sheet = window.Sheet(sheetEl, { grip: $('grip'), head, panel, canDismiss, onDismiss: () => dismiss(), onChange(detent, vis, o) { if (o && (o.resize || o.quiet)) return; if (isPhone() && detent !== 'full' && document.documentElement.classList.contains('searching')) { q.blur(); endSearch(); } if (isPhone() && detent !== 'full' && !map.userMoved && !state.quiz) flyToLoc(); } }); // dragging the sheet down leaves search mode so the controls come back
+  const sheet = window.Sheet(sheetEl, { grip: $('grip'), head, panel, canDismiss, onDismiss: () => dismiss(), onChange(detent, vis, o) { if (o && (o.resize || o.quiet)) return; const sc = document.documentElement.classList; if (isPhone() && detent !== 'full' && sc.contains('searching')) { q.blur(); endSearch(); } else if (isPhone() && detent === 'full' && state.query && !sc.contains('searching')) { sc.add('searching'); sheet.set('full', { quiet: true }); } if (isPhone() && detent !== 'full' && !map.userMoved && !state.quiz) flyToLoc(); } }); // dragging the sheet down leaves search mode so the controls come back; pulled up again with results still in it, the field comes back over them, the text in it (no focus: no keyboard), so results are never left at full with no field to change or clear
 
   // ---------- navigation ----------
   const hoodOfSpot = id => state.spots[id] ? state.spots[id].hood : null;
@@ -11288,7 +11551,7 @@ window.Pick = (() => {
   $('zoom-in').addEventListener('click', () => map.zoom(1 / 1.6)); $('zoom-out').addEventListener('click', () => map.zoom(1.6));
   document.addEventListener('keydown', e => { if (dialogOpen()) return; if (e.key === 'Escape' && areasOpen()) { openAreas(false, true); return; } if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { if (state.view || level(state.loc) > 0) up(); } else if (e.key === '+' || e.key === '=') map.zoom(1 / 1.6); else if (e.key === '-') map.zoom(1.6); });
   const q = $('q');
-  q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); if (shownSearch && window.Motion) Motion.arm('up'); render(); } }); // (results in the panel: the "+" goes, as in render)
+  q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); if (shownSearch && window.Motion) Motion.arm('up'); render(); if (isPhone() && document.activeElement !== q) endSearch('peek'); } }); // (results in the panel: the "+" goes, as in render; cleared by its x with no focus, the field pinned over the results: no blur will come to end search mode)
   // Enter: the first result, as before; with none, the explicit place search (js/places.js: Nominatim when Photon is down), as the
   // log form does. A "More places" row only when nothing local matched
   q.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const first = panel.querySelector('[data-first]') || panel.querySelector('[data-more]'); if (first) first.click(); else if (searchCtx && searchCtx.term.length >= 2 && !searchCtx.only && !searchCtx.link) { askMore(searchCtx, true); fillMore(); } });
@@ -11769,7 +12032,8 @@ window.Pick = (() => {
     const tools = [];
     if (window.SpotShare && okLL(r.lat, r.lon) && !(window.claude && window.claude.use)) tools.push({ id: 'share', label: 'Share road', icon: SpotShare.icon, run: () => sharePlace(state.roads[id], 'Road') });
     if (state.canWrite) tools.push({ id: 'edit', label: 'Edit', icon: ICON.edit, run: () => editRoad(id) });
-    setHead({ path: { crumbs: crumbsOf(state.loc), tag: `${ICON.road}Road` }, title: esc(r.name), tools });
+    const mk = roadMark(id); refsWant(id); // its route shield before the name (or later, in place, when it is looked up now)
+    setHead({ path: { crumbs: crumbsOf(state.loc), tag: `${ICON.road}Road` }, title: `<span class="rtitle" data-rt="${id}">${mk ? shieldSpan(mk, 30, 'rsh') : ''}<span>${esc(r.name)}</span></span>`, tools });
     const mq = joinQ([r.name, regOf(r.hood, r).city || (isSF(r.hood) ? 'San Francisco' : r.hood), stOf(r.hood, r)]), aq = appleLink(r.name, { ll: ll(r.lat, r.lon), z: 15 }); // Apple: a pin at the road's middle, labelled with its name
     if (!paint(`
       ${hero(owner, r.name, { c: RD_LOOK.c, e: RD_LOOK.e, badge: { e: RD_LOOK.e, t: 'Road' } })}
@@ -11870,6 +12134,7 @@ window.Pick = (() => {
     if (needsName()) { await beforeWrite(); if (roadDraft !== d || !state.canWrite) return; }
     const r = state.roads[d.id]; if (!r) { cancelRoadEdit(); return; }
     const next = Object.assign({}, r, { name, note: roadNote(d.note), st: d.been ? 'been' : 'want', at: d.been ? at : r.at }), fresh = r.st !== 'been' && next.st === 'been', ch = roadFields(r, next);
+    if (name !== r.name) refForget(d.id); // a new name: its route is looked up again
     roadDraft = null; go({ road: d.id }, { replace: true, fly: false }); toast('Saved');
     if (!ch) return; // nothing changed: nothing to send
     if (await roadWrite(d.id, next, () => roadApi.patch(d.id, ch), 'Could not save the changes. Try again.') && fresh) logEvent('roadbeen', { id: d.id, name: next.name, hood: next.hood || '' });
@@ -12010,7 +12275,7 @@ window.Pick = (() => {
     if (c.link) return c.n ? '' : '<p class="empty">That is not a Maps link.</p>';
     const st = more.key === c.key ? more.st : '', res = st === 'done' ? more.res : [], al = esc(areaLabel(c.area)), label = c.kw ? 'In ' + al : 'More places · ' + al;
     const note = c.kw ? `<p class="fine" style="margin-top:18px">“${esc(c.kw)}” searched the ${al} map.${res.length && state.canWrite ? ' Tap a place to see it on the map and save it as been or want to go.' : ''}</p>` : '';
-    if (res.length) return `<h3>${label} <span class="n">${res.length}</span></h3><ul class="rows">${res.map((r, i) => `<li><button type="button" class="row${asRoad(r) ? ' rdrow' : ''}" data-more="${i}">${asRoad(r) ? `<span class="ic rd">${ICON.road}</span>` : '<span class="ic none"></span>'}<span class="nm">${esc(r.name)}<small>${asRoad(r) ? `<em>Road</em>${esc(placeLine(Object.assign({}, r, { osm: '' })))}` : esc(placeLine(r))}</small></span><span class="rt">${state.canWrite ? '<span class="add" role="img" aria-label="Add"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>' : ''}</span></button></li>`).join('')}</ul>${note}`;
+    if (res.length) return `<h3>${label} <span class="n">${res.length}</span></h3><ul class="rows">${res.map((r, i) => `<li><button type="button" class="row${asRoad(r) ? ' rdrow' : ''}" data-more="${i}">${asRoad(r) ? roadIc(rowMark(r)) : '<span class="ic none"></span>'}<span class="nm">${esc(r.name)}<small>${asRoad(r) ? `<em>Road</em>${esc(placeLine(Object.assign({}, r, { osm: '' })))}` : esc(placeLine(r))}</small></span><span class="rt">${state.canWrite ? '<span class="add" role="img" aria-label="Add"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>' : ''}</span></button></li>`).join('')}</ul>${note}`;
     if (c.n) return note;
     if (st === 'busy') return '<p class="empty">Searching…</p>';
     return `${c.kw ? `<h3>${label} <span class="n">0</span></h3>` : ''}<p class="empty">Nothing called “${esc(c.shown)}” in the map data for ${al}.</p>
@@ -12076,7 +12341,7 @@ window.Pick = (() => {
       slot.innerHTML = '<p class="empty">No named roads near this pin.</p>';
     } else {
       const eb = head.querySelector('.eyebrow'); if (eb) eb.textContent = `Search · ${rows.length + 1} results`;
-      slot.innerHTML = `<h3>Roads at this pin</h3><ul class="rows">${rows.map((r, i) => `<li><button type="button" class="row rdrow" data-pin-road="${i}"><span class="ic rd">${ICON.road}</span><span class="nm">${esc(r.name)}</span><span class="rt pin-action">${savedRoad(r) ? 'Open road' : 'Add road'}</span></button></li>`).join('')}</ul>`;
+      slot.innerHTML = `<h3>Roads at this pin</h3><ul class="rows">${rows.map((r, i) => `<li><button type="button" class="row rdrow" data-pin-road="${i}">${roadIc(rowMark(r))}<span class="nm">${esc(r.name)}</span><span class="rt pin-action">${savedRoad(r) ? 'Open road' : 'Add road'}</span></button></li>`).join('')}</ul>`;
       slot.querySelectorAll('[data-pin-road]').forEach(b => b.addEventListener('click', () => addRoad(rows[+b.dataset.pinRoad], area)));
     }
   }
@@ -12190,7 +12455,7 @@ window.Pick = (() => {
   function roadsChanged() { // what shows roads follows: the page (a road gone: up to its place), the lists, the map
     const l = state.loc;
     if (l.road && !(roadsOn() && Object.hasOwn(state.roads, l.road))) go(l.hood ? { hood: l.hood } : { region: l.region }, { replace: true, fly: false }); else if (state.view !== 'log') render(); // (the log form shows no roads: left as it is, typing and focus)
-    map.redraw();
+    map.redraw(); refsWant(l.road); // a new road's route shield
   }
   // a #road-- link at boot: opened once its road is known; final: the roads are in and it is not one of them (the first screen stays)
   function roadBootCheck(final) {
@@ -12229,9 +12494,61 @@ window.Pick = (() => {
   const roadsIn = hood => roadsOn() ? Object.keys(state.roads).filter(id => state.roads[id].hood === hood).sort((a, b) => state.roads[a].name.localeCompare(state.roads[b].name)) : [];
   const roadArea = r => r.hood ? areaKey(HOODS[IDX[r.hood]].region) : (boxAt(r.lon, r.lat) || {}).area || null;
   const asRoad = r => !!(r && r.road) && roadsOn(); // a place-search result that is a street, added as a road (only where roads exist)
+  // ---- route shields: each road's route number (js/roads.js refAt) kept on this device only, never in the log (sbs-road-refs-v1: road id ->
+  // [net, ref], or 0 for "looked, none"), read as Roads reads the tiles. A road with no entry is looked up in the background, the open road
+  // first, two at a time, once a session; a lookup that fails or disagrees waits for the next session. A mark that lands redraws the map and
+  // puts the shield into the open road's title in place (the page is never built again for it: its photos would start over). The entries of
+  // every log this device has shown are kept (switching logs keeps the first one's): one goes only when its road is deleted or renamed here,
+  // or as the oldest once there are more than REF_MAX
+  const REF_KEY = 'sbs-road-refs-v1', REF_MAX = 2 * ROAD_MAX; let refs = null, refQ = [], refBusy = 0; const refTried = new Set();
+  const markOf = (net, ref) => window.Roads && Roads.shieldMark ? Roads.shieldMark(net, ref) : null; // a clean { net, ref }, or null
+  function refsRead() {
+    if (refs) return refs; refs = bare(); let o = null; try { o = JSON.parse(localStorage.getItem(REF_KEY) || 'null'); } catch (e) {}
+    if (o && typeof o === 'object' && !Array.isArray(o)) for (const id of Object.keys(o).slice(-REF_MAX)) { const v = o[id], m = Array.isArray(v) && v.length === 2 && typeof v[1] === 'string' ? markOf(v[0], v[1]) : null; if (ROAD_ID.test(id) && (v === 0 || (m && m.ref === v[1]))) refs[id] = v === 0 ? 0 : [m.net, m.ref]; }
+    return refs;
+  }
+  function refsKeep() { const ids = Object.keys(refsRead()); for (const id of ids.slice(0, Math.max(0, ids.length - REF_MAX))) delete refs[id]; try { localStorage.setItem(REF_KEY, JSON.stringify(refs)); } catch (e) {} } // the newest REF_MAX (in the order they were set)
+  const refPut = (id, v) => { const o = refsRead(); delete o[id]; o[id] = v; }; // set last, so it is the newest
+  const roadMark = id => { const v = Object.hasOwn(refsRead(), id) ? refs[id] : null; return Array.isArray(v) ? { net: v[0], ref: v[1] } : null; };
+  let refRev = 0;
+  function setMark(id, mk) {
+    const m = mk ? markOf(mk.net, mk.ref) : null; refPut(id, m ? [m.net, m.ref] : 0); refRev++; refsKeep(); map.redraw();
+    const t = m && head.querySelector(`.rtitle[data-rt="${id}"]`); if (t && !t.querySelector('.rsh')) t.insertAdjacentHTML('afterbegin', shieldSpan(m, 30, 'rsh')); // the open road's title, in place
+  }
+  const refForget = id => { if (Object.hasOwn(refsRead(), id)) { delete refs[id]; refRev++; refsKeep(); } refTried.delete(id); }; // deleted or renamed here (renamed: looked up again)
+  function refsWant(first) {
+    if (!roadsOn() || typeof Roads.refAt !== 'function') return;
+    if (navigator.onLine === false) return;
+    const ids = Object.keys(state.roads).filter(id => !Object.hasOwn(refsRead(), id) && !refTried.has(id)); if (!ids.length) return;
+    const i = ids.indexOf(first); if (i > 0) ids.unshift(ids.splice(i, 1)[0]);
+    refQ = ids; refPump();
+  }
+  function refPump() {
+    while (refBusy < 2 && refQ.length) {
+      const id = refQ.shift(); if (!roadsOn() || !Object.hasOwn(state.roads, id) || Object.hasOwn(refsRead(), id) || refTried.has(id)) continue;
+      refTried.add(id); refBusy++; refLook(id, state.roads[id]).catch(() => {}).finally(() => { refBusy--; refPump(); });
+    }
+  }
+  // its middle, a quarter and three quarters along, one after the other: kept once two of them agree (a route, or false: the road is
+  // there, not numbered); mixed answers or failures (null: no line of its name there, or the lookup failed) keep nothing, so the next session tries again
+  async function refLook(id, r) {
+    const votes = new Map(), fs = [.5, .25, .75];
+    for (let i = 0; i < fs.length; i++) {
+      const [lon, lat] = Roads.at(r, r.len * fs[i]); let mk = null; try { mk = await Roads.refAt(r.name, lon, lat); } catch (e) {}
+      if (!roadsOn() || !Object.hasOwn(state.roads, id)) return;
+      if (state.roads[id].name !== r.name) { refTried.delete(id); setTimeout(() => refsWant(id)); return; } // renamed while it was looked up: asked again under its new name
+      const m = mk ? markOf(mk.net, mk.ref) : null, k = m ? m.net + ' ' + m.ref : mk === false ? 'none' : '';
+      if (k) { const c = (votes.get(k) || 0) + 1; votes.set(k, c); if (c >= 2) return setMark(id, m); }
+      if (Math.max(0, ...votes.values()) + fs.length - 1 - i < 2) return; // two can no longer agree
+    }
+  }
+  // a road's icon in a row: its route shield (title: the route in words) when it has one, else the road sign
+  const shieldSpan = (m, px, cls) => { const svg = Roads.shield(m.net, m.ref, px); return svg ? `<span class="${cls}" title="${esc(Roads.shieldLabel(m.net, m.ref))}">${svg}</span>` : ''; }; // '' when the shield art did not load
+  const roadIc = mk => { const m = mk ? markOf(mk.net, mk.ref) : null; return (m && shieldSpan(m, 24, 'ic rd sh')) || `<span class="ic rd">${ICON.road}</span>`; };
+  const rowMark = r => { if (r && r.ref) return markOf(r.net, r.ref); const id = r && typeof r.name === 'string' && okLL(r.lat, r.lon) ? savedRoad(r) : null; return id ? roadMark(id) : null; }; // a found road (Roads.nearby), else the logged road it is
   // a row: the road sign, the name, "ROAD" and its length (and its note, on one line), "explored" or a chevron at the right
   const rowRoad = (id, withPlace) => { const r = state.roads[id], meta = [Roads.miles(r.len), withPlace ? r.hood : '', r.note].filter(Boolean).join(' · ');
-    return `<li><button type="button" class="row rdrow" data-go='${attr({ road: id })}'><span class="ic rd">${ICON.road}</span><span class="nm">${esc(r.name)}<small><em>Road</em>${esc(meta)}</small></span><span class="rt">${r.st === 'been' ? '<span class="gbeen">explored</span>' : '<span class="chev"></span>'}</span></button></li>`; };
+    return `<li><button type="button" class="row rdrow" data-go='${attr({ road: id })}'>${roadIc(roadMark(id))}<span class="nm">${esc(r.name)}<small><em>Road</em>${esc(meta)}</small></span><span class="rt">${r.st === 'been' ? '<span class="gbeen">explored</span>' : '<span class="chev"></span>'}</span></button></li>`; };
   // a road's photos as js/photos.js last listed them (its cache), for the line on the page and pinsOf: null until listed. A change of
   // the photo cache lists them again, and a list that differs redraws the page and the map
   const rdPh = new Map();
@@ -12275,13 +12592,13 @@ window.Pick = (() => {
   }
   // ---- the map's side of roads (js/map.js): the roads in map units, the open road's pins and their thumbs, a pin dragged along its road.
   // Each array is kept until what it is built from changes (roadSig, the open road, its photo list, a drag), so the map caches by identity
-  const NO_ROADS = Object.freeze([]), rlEls = new Map(); let rlKey = null, rlArr = NO_ROADS;
+  const NO_ROADS = Object.freeze([]), rlEls = new Map(); let rlKey = null, rlRev = -1, rlArr = NO_ROADS;
   function roadList() {
-    if (!roadsOn()) return NO_ROADS; if (roadSig === rlKey) return rlArr;
+    if (!roadsOn()) return NO_ROADS; if (roadSig === rlKey && refRev === rlRev) return rlArr;
     const out = [];
-    for (const id of Object.keys(state.roads)) { const r = state.roads[id]; let c = rlEls.get(id); if (!c || c.src !== r) { c = { src: r, el: { id, xy: r.xy, been: r.st === 'been', name: r.name, len: r.len } }; rlEls.set(id, c); } out.push(c.el); }
+    for (const id of Object.keys(state.roads)) { const r = state.roads[id], mk = roadMark(id), ms = mk ? mk.net + ' ' + mk.ref : ''; let c = rlEls.get(id); if (!c || c.src !== r || c.ms !== ms) { c = { src: r, ms, el: Object.assign({ id, xy: r.xy, been: r.st === 'been', name: r.name, len: r.len }, mk ? { net: mk.net, ref: mk.ref } : null) }; rlEls.set(id, c); } out.push(c.el); } // net, ref: the route shield the flat map draws beside the name
     for (const id of [...rlEls.keys()]) if (!Object.hasOwn(state.roads, id)) rlEls.delete(id);
-    rlKey = roadSig; rlArr = out; return out;
+    rlKey = roadSig; rlRev = refRev; rlArr = out; return out;
   }
   function openRoadId() { const id = state.loc.road; return id && roadsOn() && Object.hasOwn(state.roads, id) ? id : null; }
   let rpDrag = null, rpRev = 0; const rpC = { id: null, sig: null, list: undefined, rev: -1, arr: NO_ROADS }, rphC = { list: undefined, m: new Map() };
@@ -12386,7 +12703,8 @@ window.Pick = (() => {
     if (!road) { toast("Couldn't find that road's shape.", 3200); return null; }
     // moved on meanwhile (another place or screen, a form or view, the quiz, a pin drop, a search): saved, and a toast to open it
     const away = navN !== n0 || state.view !== v0 || !!state.quiz || !!state.placing || !!state.query;
-    const p = roadWrite(id, road, () => roadApi.put(id, rawOf(road)), `Could not save ${road.name}. Try again.`); let undone = false;
+    const sm = shape.ref ? markOf(shape.net, shape.ref) : null; if (sm) { refPut(id, [sm.net, sm.ref]); refTried.add(id); refRev++; } // its route shield, from the shape (no lookup for it)
+    const p = roadWrite(id, road, () => roadApi.put(id, rawOf(road)), `Could not save ${road.name}. Try again.`); let undone = false; if (sm) refsKeep();
     if (q0) { const t = $('toast'); if (/^(Finding |Still looking)/.test(t.textContent)) { t.classList.remove('on'); clearTimeout(toastTimer); } } // the Finding toast only (another toast shown meanwhile keeps its Undo): the list says what happened
     else if (away) toast(`Added ${road.name}`, 9000, { label: 'View', run: () => { if (roadsOn() && Object.hasOwn(state.roads, id)) { clearQ(isPhone() ? 'half' : null); go({ road: id }, { tap: true }); } } });
     else {
@@ -12409,7 +12727,7 @@ window.Pick = (() => {
     const r = roadsOn() && Object.hasOwn(state.roads, id) ? state.roads[id] : null; if (!r || !state.canWrite) return false;
     if (state.loc.road === id) go(r.hood ? { hood: r.hood } : { region: state.loc.region }, { replace: true, fly: false });
     const ok = await roadWrite(id, null, () => roadApi.del(id), `Could not delete ${r.name}. Try again.`);
-    if (ok) { if (window.Photos && Photos.removeAll) { try { Photos.removeAll(ownerKey.road(id)); } catch (e) {} } toast(`${r.name} removed`); }
+    if (ok) { refForget(id); if (window.Photos && Photos.removeAll) { try { Photos.removeAll(ownerKey.road(id)); } catch (e) {} } toast(`${r.name} removed`); }
     return ok;
   }
 
@@ -12951,7 +13269,7 @@ window.Pick = (() => {
     const slot = openForm(d) && panel.querySelector('#lf-near'); if (!slot) return;
     const ln = logNear && logNear.d === d && d.lon != null ? logNear : null, rows = ln && ln.st === 'done' ? ln.rows : null;
     slot.innerHTML = !ln ? '' : ln.st === 'busy' ? '<h3>Roads near you</h3><p class="empty">Looking for roads…</p>' : ln.st === 'fail' ? '<h3>Couldn’t load roads near you <button type="button" class="act" data-near-retry>Retry</button></h3>' : !rows.length ? '<p class="empty">No named roads near here.</p>'
-      : `<h3>Roads near you</h3><ul class="rows">${rows.map((r, i) => { const have = savedRoad(r); return `<li><button type="button" class="row rdrow" data-near-road="${i}"><span class="ic rd">${ICON.road}</span><span class="nm">${esc(r.name)}<small>${esc(farM(r.d) + ' away' + (have ? ' · in your log' : ''))}</small></span><span class="rt pin-action">${have ? 'Open road' : 'Add road'}</span></button></li>`; }).join('')}</ul>`;
+      : `<h3>Roads near you</h3><ul class="rows">${rows.map((r, i) => { const have = savedRoad(r); return `<li><button type="button" class="row rdrow" data-near-road="${i}">${roadIc(have ? roadMark(have) || rowMark(r) : rowMark(r))}<span class="nm">${esc(r.name)}<small>${esc(farM(r.d) + ' away' + (have ? ' · in your log' : ''))}</small></span><span class="rt pin-action">${have ? 'Open road' : 'Add road'}</span></button></li>`; }).join('')}</ul>`;
     const rt = slot.querySelector('[data-near-retry]'); if (rt) rt.addEventListener('click', () => nearRoads(d, true));
     slot.querySelectorAll('[data-near-road]').forEach(b => b.addEventListener('click', () => { const r = rows && rows[+b.dataset.nearRoad]; if (r) roadFromForm(d, r); }));
   }
@@ -13295,7 +13613,7 @@ window.Pick = (() => {
   if (window.Lookback) Lookback.init({ state, panel, go, render, persist, beforeWrite, toast, setHead, esc, attr, KINDS, IDX, BY_SLUG, ownerKey, cleanName, niceDate, isPhone, look: vibeLook, VERDICT });
   if (window.Pick) Pick.init({ state, panel, go, render, setHead, toast, esc, KINDS, GUIDE_K, IDX, HOODS, INFO, GUIDE, AWAY, Geom, map, sheet, isPhone, inPlay, isDone, isBm, guideMatch, nameKey, okLL, metres, niceDate, flagOf, commitSpot, toggleBm, removeSpot, spotSnap, needsName, beforeWrite, locateXY, locate, spotPhoto, spotQuery, spotApple, mapsLink, APPLE, today, ICON, who, cleanName,
     nextStamp: hood => window.Stamps ? Stamps.nextFor(hood) : null }); // the stamp a first visit to this place brings closest, and how many more it takes (js/stamps.js); null when it moves none
-  if (window.FromPhotos) FromPhotos.init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone, commitSpot, removeSpot, stopPlacing, locate: (lon, lat) => { const [x, y] = Geom.proj([lon, lat]); return locateXY(x, y); }, onMap: (lon, lat) => !!boxAt(lon, lat), ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn: () => state.store === 'sync' && !!photoOpts, photoOpts: () => photoOpts, roadsOn, roads: () => state.roads, addRoad, savedRoad, areaOf: (lon, lat) => (boxAt(lon, lat) || {}).area || areaKey(state.loc.region), roadNameKey, ROAD_NEAR: NEAR_M, roadIcon: ICON.road }); // roads: the outings' cards offer the roads they were taken on
+  if (window.FromPhotos) FromPhotos.init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone, commitSpot, removeSpot, stopPlacing, locate: (lon, lat) => { const [x, y] = Geom.proj([lon, lat]); return locateXY(x, y); }, onMap: (lon, lat) => !!boxAt(lon, lat), ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn: () => state.store === 'sync' && !!photoOpts, photoOpts: () => photoOpts, roadsOn, roads: () => state.roads, addRoad, savedRoad, areaOf: (lon, lat) => (boxAt(lon, lat) || {}).area || areaKey(state.loc.region), boxOf: (lon, lat) => (boxAt(lon, lat) || {}).b || null, roadNameKey, ROAD_NEAR: NEAR_M, roadIcon: x => roadIc(x.id ? roadMark(x.id) : x.r ? rowMark(x.r) : null) }); // roads: the outings' cards offer the roads they were taken on
   window.__sbs = { map, state, go, sheet, maps: { spotQuery, areaQuery, mapsLink, appleLink, spotApple, areaApple }, photos: window.Photos ? Object.assign(Object.create(window.Photos), { ownerKey }) : null, get photoOpts() { return photoOpts; }, visitsFromPhotos, roads: { get all() { return state.roads; }, add: r => addRoad(r, (r && okLL(r.lat, r.lon) && boxAt(r.lon, r.lat) || { area: 'bay' }).area), remove: id => removeRoad(id), pinsOf, setPin }, feed: { read: readFeed, get news() { return state.news; }, get hist() { return state.hist; } } }; // for tests and the console
   window.claude?.hot?.snapshot?.(() => ({ loc: state.loc }));
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});

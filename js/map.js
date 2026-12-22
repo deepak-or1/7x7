@@ -105,6 +105,7 @@
   const RD_W = [[0.7, 1.3], [6, 2.2], [20, 3.4], [80, 4.4]], RD_A = [[1, .9], [6, 1]]; // an explored road's width (px) and opacity
   const RD_CASE = [12, 14], RD_ND = [13, 14.5], RD_NAME_K = 14, RD_HIT_K = 6;        // casing fades in over k 12-14; roads not explored yet over 13-14.5; names from 14; taps from 6
   const RD_NAME = 10.5, RD_BEND = .9, RD_GAP = 4, RD_KNOCK = .4, RD_PAD = 2;          // name size, most bend over a name (rad), clearance (px); 40% under names (boxes padded 2)
+  const RD_SH = [15, 16], RD_SH_A = .9, RD_SH_ON = 90;                                   // a route shield: its size (phone, desktop px), opacity; only on a road this long on screen (px)
   const byLogK = (pts, k) => { if (!(k > pts[0][0])) return pts[0][1]; for (let i = 1; i < pts.length; i++) if (k <= pts[i][0]) { const a = Math.log(pts[i - 1][0]), t = (Math.log(k) - a) / (Math.log(pts[i][0]) - a); return pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t; } return pts[pts.length - 1][1]; };
   const rampLog = (k, a, b) => k <= a ? 0 : k >= b ? 1 : Math.log(k / a) / Math.log(b / a);
   // a road's lines as one Path2D (map units), each line's points and box, and the whole box: cached by the xy array, which the app
@@ -472,10 +473,10 @@
       rnFrom = placed.length;
       if (k < RD_NAME_K || !lblOn) { rnList = NONE; return; }
       let h = 0; for (const b of placed.concat(rnGhost)) h = (h * 31 + Math.round(b[0] * 2) * 7 + Math.round(b[1] * 2) * 13 + Math.round(b[2] * 2) * 3 + Math.round(b[3] * 2)) % 1000000007;
-      const roads = o.roads(), key = [cam.x, cam.y, cam.w, W, H, h, fontRev, rdSel ? rdSel.r : null, roads, rdVis.length];
+      const roads = o.roads(), key = [cam.x, cam.y, cam.w, W, H, h, fontRev, rdSel ? rdSel.r : null, roads, rdVis.length, !o.roadShields || o.roadShields()];
       let same = rnK.length === key.length; for (let i = 0; same && i < key.length; i++) if (rnK[i] !== key[i]) same = false;
       if (!same) { rnK.length = 0; rnK.push(...key); rnList = layoutNames(k, placed); }
-      for (const rec of rnList) for (const b of rec.boxes) placed.push(b);
+      for (const rec of rnList) { for (const b of rec.boxes) placed.push(b); if (rec.sh) placed.push(rec.sh.box); }
       if (!rnList.length) return;
       ctx.font = `600 ${RD_NAME}px Figtree, system-ui, sans-serif`; if (supportsLS) ctx.letterSpacing = '0px'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = P.paper; ctx.fillStyle = P.road;
       for (const rec of rnList) {
@@ -483,16 +484,17 @@
         ctx.textAlign = 'center'; const q = rec.q;
         for (let i = 0; i < rec.ch.length; i++) { const c = Math.cos(q[i * 3 + 2]), s = Math.sin(q[i * 3 + 2]); ctx.setTransform(dpr * c, dpr * s, -dpr * s, dpr * c, dpr * q[i * 3] + tx, dpr * q[i * 3 + 1] + ty); ctx.strokeText(rec.ch[i], 0, 0); ctx.fillText(rec.ch[i], 0, 0); }
       }
+      for (const rec of rnList) { const sh = rec.sh, spr = sh && shSprite(sh.net, sh.ref, sh.px); if (!spr) continue; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = RD_SH_A; ctx.drawImage(spr, Math.round(sh.x * dpr + tx - spr.width / 2), Math.round(sh.y * dpr + ty - spr.height / 2)); ctx.globalAlpha = 1; }
       ctx.setTransform(dpr, 0, 0, dpr, tx, ty);
     }
     function layoutNames(k, placed) {
-      const out = [], nb = [], all = rdSel ? rdVis.concat([rdSel]) : rdVis.slice(), sz = RD_NAME, off = sz * .95, hh = sz * .6;
+      const out = [], nb = [], all = rdSel ? rdVis.concat([rdSel]) : rdVis.slice(), sz = RD_NAME, off = sz * .95, hh = sz * .6, shOn = !o.roadShields || !!o.roadShields();
       for (const v of all) v.runs = screenRuns(v.g, k);
       const named = all.filter(v => (v === rdSel || v.r.been) && typeof v.r.name === 'string' && v.r.name).map(v => ({ v, on: v.runs.reduce((s, r) => s + r.on, 0) })).filter(x => x.on > 40).sort((a, b) => (b.v === rdSel) - (a.v === rdSel) || b.on - a.on);
       const clear = (x0, y0, x1, y1) => x0 >= 2 && y0 >= 2 && x1 <= W - 2 && y1 <= H - 2 && !hitBoxes(x0, y0, x1, y1, placed, RD_GAP) && !hitBoxes(x0, y0, x1, y1, nb, RD_GAP) && !hitBoxes(x0, y0, x1, y1, rnGhost, RD_GAP);
       for (const { v } of named) {
         const text = v.r.name, ch = Array.from(text), cw = ch.map(c => measure(c, 600, sz) + sz * .02), tw = cw.reduce((s, x) => s + x, 0);
-        let rec = null;
+        let rec = null, sr = null; // sr: the run the name is set along
         // along the line: the straightest clear stretch of the longest on-screen run that has one. A glyph sits 0.95 of the size off
         // the line (above it as read, else below), turned with it; rev: the stretch runs right to left, so the name is set from its far end
         const glyphs = (r, s, rev, side, emit) => { let acc = 0; for (let i = 0; i < ch.length; i++) { const u = rev ? s + tw - (acc + cw[i] / 2) : s + acc + cw[i] / 2; acc += cw[i]; runAt(r, u, RA); const a = runAng(r, u) + (rev ? Math.PI : 0), sn = Math.sin(a), cs = Math.cos(a), x = RA[0] + sn * off * side, y = RA[1] - cs * off * side, ex = Math.abs(cs) * cw[i] / 2 + Math.abs(sn) * hh, ey = Math.abs(sn) * cw[i] / 2 + Math.abs(cs) * hh; if (emit(i, x, y, a, ex, ey) === false) return false; } return true; };
@@ -511,7 +513,7 @@
           if (bs < 0) continue;
           const q = new Float64Array(ch.length * 3), boxes = [];
           glyphs(r, bs, brev, bside, (i, x, y, a, ex, ey) => { q[i * 3] = x; q[i * 3 + 1] = y; q[i * 3 + 2] = a; boxes.push([x - ex, y - ey, x + ex, y + ey]); });
-          rec = { id: v.r.id, text, ch, q, boxes, level: false }; break;
+          rec = { id: v.r.id, text, ch, q, boxes, level: false, s0: bs, tw }; sr = r; break;
         }
         if (!rec) { // level, beside the road, outward from the middle of its on-screen part, off every road
           const lw = measure(text, 600, sz) + 2, lh = sz * 1.3, pts = [];
@@ -523,9 +525,36 @@
             search: for (let i = 0; i < pts.length; i += 2) { const [x, y] = pts[i]; for (const al of ['left', 'right']) { const bx = al === 'left' ? x + 8 : x - 8, b = al === 'left' ? [bx, y - lh / 2, bx + lw, y + lh / 2] : [bx - lw, y - lh / 2, bx, y + lh / 2]; if (b[0] < 6 || b[2] > W - 6 || !clear(b[0], b[1], b[2], b[3]) || onRoad(b[0], b[1], b[2], b[3])) continue; rec = { id: v.r.id, text, level: true, align: al, x: bx, y, boxes: [b] }; break search; } }
           }
         }
-        if (rec) { out.push(rec); for (const b of rec.boxes) nb.push(b); }
+        if (rec) { out.push(rec); for (const b of rec.boxes) nb.push(b); const sh = shOn && v.r.ref ? placeShield(v, rec, sr, clear) : null; if (sh) { rec.sh = sh; nb.push(sh.box); } }
       }
       return out;
+    }
+    // ---- a named road's route shield (net, ref on o.roads()' entries; js/roads.js shieldArt: the real sign, never its legend here): one
+    // small shield on its own line, only with its name and only on a road at least 90 px long on screen: just before the name, else just
+    // after it, else a third or two thirds along its longest run on screen, clear of every reserved box, every road name and its own. A
+    // three-digit sign is wider than tall, so the box is its own width by its height. It takes no taps (roadAt reads the lines only)
+    function placeShield(v, rec, run, clear) {
+      if (v.runs.reduce((s, r) => s + r.on, 0) < RD_SH_ON) return null;
+      const a = window.Roads && Roads.shieldArt ? Roads.shieldArt(v.r.net, v.r.ref, false) : null; if (!a) return null;
+      const px = RD_SH[isPhone() ? 0 : 1], hh = px / 2 + 1, hw = px * a.w / a.h / 2 + 1, r = run || v.runs.slice().sort((a, b) => b.on - a.on)[0]; if (!r) return null;
+      const own = (x0, y0, x1, y1) => hitBoxes(x0, y0, x1, y1, rec.boxes, 3);
+      const at = run ? [rec.s0 - 10 - hw, rec.s0 + rec.tw + 10 + hw, r.L / 3, r.L * 2 / 3] : [r.L / 3, r.L * 2 / 3, r.L / 2];
+      for (const s of at) {
+        if (s < hw || s > r.L - hw) continue; runAt(r, s, RA); const x = RA[0], y = RA[1], b = [x - hw, y - hh, x + hw, y + hh];
+        if (b[0] < 6 || b[1] < 6 || b[2] > W - 6 || b[3] > H - 6 || own(b[0], b[1], b[2], b[3]) || !clear(b[0], b[1], b[2], b[3])) continue;
+        return { net: v.r.net, ref: v.r.ref, px, x, y, box: b };
+      }
+      return null;
+    }
+    const shTex = new Map(); // a shield's sprite at its height and the screen's pixel ratio, drawn once: filled paths, no font
+    function shSprite(net, ref, px) {
+      const a = window.Roads && Roads.shieldArt ? Roads.shieldArt(net, ref, false) : null; if (!a) return null;
+      const key = net + ' ' + ref + ' ' + px + ' ' + dpr; let c = shTex.get(key); if (c) return c;
+      if (shTex.size > 64) shTex.clear();
+      const n = Math.ceil(px * dpr), cw = Math.ceil(n * a.w / a.h), k = n / (a.h + 12), g = (c = document.createElement('canvas')).getContext('2d'); c.width = cw; c.height = n;
+      g.translate((cw - (a.w + 12) * k) / 2, 0); g.scale(k, k); g.translate(6, 6); // the sign's box padded by 6 for its edge, as the page's SVG
+      for (const p of a.parts) { const path = new Path2D(p.d); g.save(); if (p.t) g.transform(p.t[0], 0, 0, p.t[1], p.t[2], p.t[3]); g.fillStyle = p.fill; g.fill(path, p.rule || 'nonzero'); if (p.edge) { g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 10; g.stroke(path); } g.restore(); }
+      shTex.set(key, c); return c;
     }
 
     // ---- the open road's photos as pinned prints (o.roadPins(): [{ pid, x, y, placed }], map units; o.roadPhoto(pid): { d }). Once

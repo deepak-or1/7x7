@@ -229,7 +229,7 @@
     const rest = joinChains(net.edges.filter((e, i) => !on.has(i)), net.n).map(e => ({ l: tidy(e.pts, TOL), m: lenOf(e.pts) })).filter(x => x.l.length >= 2)
       .sort((a, b) => b.m - a.m || (key(a.l[0]) < key(b.l[0]) ? -1 : 1));
     for (const x of rest) { if (lines.length >= MAXL || pts + x.l.length > MAXP || x.m > left) continue; lines.push(x.l); pts += x.l.length; left -= x.m; }
-    return { shape: { name: c.seedWay.name, lines, len: lenOf(ml), box: boxOf(lines) } };
+    return { shape: { name: c.seedWay.name, lines, len: lenOf(ml), box: boxOf(lines) }, ids: c.ways.map(w => w.id) }; // ids: the ways of the chosen road (viaTiles reads their route numbers)
   }
   const build = (ways, seed) => make(ways, seed).shape || null;
 
@@ -437,8 +437,14 @@
   // the tile class -> the highway class build() keeps, or '' to drop it (footways, steps, bridleways, raceways, busways, the unknown)
   const kind = (c, s) => typeof c !== 'string' ? '' : /^(motorway|trunk|primary|secondary|tertiary|service|track)$/.test(c) ? c : c === 'minor' ? 'residential'
     : c === 'path' ? (s === 'pedestrian' || s === 'cycleway' ? s : '') : c.endsWith('_construction') ? 'construction' : '';
+  // a route number as the tiles give it (ref, network, route_1_network) -> { net, ref } or null. Only 1 to 4 capital letters and digits,
+  // at least one a digit, are taken (the number is drawn inside an SVG and on the map, and comes from an outside service; a name's
+  // letters such as Las Vegas' 'FSE' are not a route); net: 'I' an Interstate, 'US' a US
+  // route, 'CA' a California route, 'ST' any other numbered road
+  const REF = /^(?=.*[0-9])[0-9A-Z]{1,4}$/, NETS = ['I', 'US', 'CA', 'ST'];
+  const markOf = (ref, nw, r1) => { const f = typeof ref === 'string' ? ref.trim().toUpperCase() : ''; if (!REF.test(f)) return null; return { net: nw === 'us-interstate' ? 'I' : nw === 'us-highway' ? 'US' : nw === 'us-state' && r1 === 'US:CA' ? 'CA' : 'ST', ref: f }; };
   // the lines of the transportation_name layer whose name want() accepts (2: exactly, 1: once normalised): { ext, f: [{ name, hw,
-  // exact, lines: [[[x, y], ...], ...] }] } in tile units. Other layers are stepped over by their length, never decoded.
+  // exact, mk: its route number or null, lines: [[[x, y], ...], ...] }] } in tile units. Other layers are stepped over by their length, never decoded.
   function decode(b, want, strict) {
     try {
       const r = { b, p: 0, e: b.length }; let L = null;
@@ -457,18 +463,18 @@
       else if (f === 5 && w === 0) { ext = vi(r); if (!(ext >= 1 && ext <= 1048576)) no(); }
       else skip(r, w);
     }
-    const kn = keys.indexOf('name'), kc = keys.indexOf('class'), ks = keys.indexOf('subclass'), memo = new Map(), out = [];
+    const kn = keys.indexOf('name'), kc = keys.indexOf('class'), ks = keys.indexOf('subclass'), kr = keys.indexOf('ref'), kw = keys.indexOf('network'), k1 = keys.indexOf('route_1_network'), memo = new Map(), out = [];
     if (kn < 0) return { ext, f: out };
     for (const q of feats) {
       let tags = null, type = 0, geo = null;
       while (q.p < q.e) { const [f, w] = field(q); if (f === 2 && w === 2) tags = sub(q); else if (f === 3 && w === 0) type = vi(q); else if (f === 4 && w === 2) geo = sub(q); else skip(q, w); }
       if (type !== 2 || !tags || !geo) continue; // line strings only
-      let nm = null, cl = null, sc = null;
-      while (tags.p < tags.e) { const k = vi(tags), v = vi(tags), val = v < vals.length ? vals[v] : null; if (k === kn) nm = val; else if (k === kc) cl = val; else if (k === ks) sc = val; }
+      let nm = null, cl = null, sc = null, rf = null, nw = null, r1 = null;
+      while (tags.p < tags.e) { const k = vi(tags), v = vi(tags), val = v < vals.length ? vals[v] : null; if (k === kn) nm = val; else if (k === kc) cl = val; else if (k === ks) sc = val; else if (k === kr) rf = val; else if (k === kw) nw = val; else if (k === k1) r1 = val; }
       if (typeof nm !== 'string' || !nm) continue;
       const hw = kind(cl, sc); if (!hw) continue;
       let m = memo.get(nm); if (m === undefined) memo.set(nm, m = want(nm)); if (!m) continue;
-      const ls = geom(geo); if (ls && ls.length) out.push({ name: nm, hw, exact: m === 2, lines: ls });
+      const ls = geom(geo); if (ls && ls.length) out.push({ name: nm, hw, exact: m === 2, mk: sc === 'junction' ? null : markOf(rf, nw, r1), lines: ls }); // a junction's ref is an exit number
     }
     return { ext, f: out };
   }
@@ -514,6 +520,7 @@
   // pieces that only continue each other (two ends within 1 m, the same class, no third end there: a seam, or where the map split a
   // line) joined back into one, so dedupe()'s longest first weighs whole carriageways, not tile-sized pieces (else the kept side of
   // a divided road can swap at every seam). Ends 0.1 m apart (each tile cuts its copy at its own buffer edge) keep both points.
+  // Pieces join whatever their route numbers; each joined piece keeps its pieces with theirs (parts: [[mark or null, points], ...]) for viaTiles.
   function rejoin(list) {
     const cell = 1e-5, grid = new Map(), gk = (x, y) => Math.floor(x / cell) + ',' + Math.floor(y / cell), end = (g, s) => s ? g.pts[g.pts.length - 1] : g.pts[0];
     list.forEach((g, i) => [0, 1].forEach(s => { const p = end(g, s), k = gk(p[0], p[1]); if (!grid.has(k)) grid.set(k, []); grid.get(k).push([i, s]); }));
@@ -521,17 +528,36 @@
     list.forEach((g, i) => [0, 1].forEach(s => { const o = near(i, s); if (o.length === 1 && o[0][0] !== i && list[o[0][0]].f.hw === g.f.hw && near(o[0][0], o[0][1]).length === 1) mate[i][s] = o[0]; }));
     const used = new Uint8Array(list.length), out = [];
     const walk = (i, s) => { // from piece i entered at end s, onwards through the mates
-      const pts = [], f = list[i].f;
+      const pts = [], f = list[i].f, parts = [];
       for (;;) {
-        used[i] = 1; const p = s ? list[i].pts.slice().reverse() : list[i].pts, z = pts[pts.length - 1];
+        used[i] = 1; const p = s ? list[i].pts.slice().reverse() : list[i].pts, z = pts[pts.length - 1]; parts.push([list[i].f.mk || null, list[i].pts]);
         for (let k = z && z[0] === p[0][0] && z[1] === p[0][1] ? 1 : 0; k < p.length; k++) pts.push(p[k]);
         const m = mate[i][1 - s]; if (!m || used[m[0]]) break; i = m[0]; s = m[1];
       }
-      out.push({ f, pts });
+      out.push({ f, pts, parts });
     };
     list.forEach((g, i) => { if (!used[i] && !mate[i][0]) walk(i, 0); else if (!used[i] && !mate[i][1]) walk(i, 1); }); // chains from a free end
     list.forEach((g, i) => { if (!used[i]) walk(i, 0); }); // closed loops
     return out;
+  }
+  // the route number that runs along at least half of the kept shape's length, when one does (Mission Street carries US 101 for a few
+  // blocks only): each stretch of the shape (10 m at most) takes the number of the nearest tile line of the chosen road (ways: rejoin()'s,
+  // with their parts), found through a 20 m grid of their segments. -> the shape, with net and ref when one does
+  function markRoad(shape, ways, lat) {
+    const M = frame(lat), C = 20, grid = new Map(), gk = (x, y) => Math.floor(x / C) + ',' + Math.floor(y / C), segs = [];
+    for (const g of ways) for (const [mk, pts] of g.parts) { const m = pts.map(M); for (let k = 1; k < m.length; k++) { const a = m[k - 1], b = m[k], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / C)), i = segs.push([a, b, mk]) - 1, seen = new Set(); for (let q = 0; q <= n; q++) { const key = gk(a[0] + (b[0] - a[0]) * q / n, a[1] + (b[1] - a[1]) * q / n); if (seen.has(key)) continue; seen.add(key); if (!grid.has(key)) grid.set(key, []); grid.get(key).push(i); } } }
+    const n = new Map(); let all = 0;
+    for (const l of shape.lines) for (let k = 1; k < l.length; k++) {
+      const a = M(l[k - 1]), b = M(l[k]), L = Math.hypot(b[0] - a[0], b[1] - a[1]), steps = Math.max(1, Math.ceil(L / 10));
+      for (let q = 0; q < steps; q++) {
+        const t = (q + .5) / steps, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], cx = Math.floor(p[0] / C), cy = Math.floor(p[1] / C); let best = null, bd = Infinity;
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const i of grid.get((cx + dx) + ',' + (cy + dy)) || []) { const d = foot(p, segs[i][0], segs[i][1])[1]; if (d < bd) { bd = d; best = segs[i][2]; } }
+        all += L / steps; if (best) { const key = best.net + ' ' + best.ref; n.set(key, (n.get(key) || 0) + L / steps); }
+      }
+    }
+    let top = null; for (const [key, m] of n) if (!top || m > top[1]) top = [key, m];
+    if (!top || top[1] * 2 < all) return shape;
+    const [net, ref] = top[0].split(' '); return Object.assign(shape, { ref, net });
   }
   // the road from tiles: the seed's tile, its eight neighbours when it holds no line of that name, then every tile a matching line
   // runs into (an edge touched or crossed: the neighbour on that side, the diagonal at a corner), at most 120 tiles; then the
@@ -551,29 +577,27 @@
         if (!d.f.length && x === X && y === Y) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) add(X + dx, Y + dy);
       });
       got.sort((a, b) => a.x - b.x || a.y - b.y || a.i - b.i); // the order the tiles arrived in never matters
-      const ex = got.some(g => g.f.exact), els = rejoin(got.filter(g => g.f.exact || !ex)).map((g, i) => ({ type: 'way', id: i + 1, tags: { name: g.f.name, highway: g.f.hw, oneway: 'maybe' }, geometry: g.pts.map(p => ({ lat: p[1], lon: p[0] })) }));
+      const ex = got.some(g => g.f.exact), rejoined = rejoin(got.filter(g => g.f.exact || !ex)), els = rejoined.map((g, i) => ({ type: 'way', id: i + 1, tags: { name: g.f.name, highway: g.f.hw, oneway: 'maybe' }, geometry: g.pts.map(p => ({ lat: p[1], lon: p[0] })) }));
       if (!els.length) throw fail('none');
       const r = make(els, [lon, lat]); if (r.why) throw fail(r.why);
-      return r.shape;
+      return markRoad(r.shape, r.ids.map(id => id >= 1 && id <= els.length ? rejoined[id - 1] : null).filter(Boolean), lat);
     } finally { S.close(); }
   }
-  // Find names in the tiles intersecting the pin's search box. Measure to the actual lines, and keep the pin as the find() seed;
-  // near: the closest point on that road (a better seed when the pin is far off it). radius: metres, 1..400 (default 30); limit: 1..8 (3)
+  // the lines want() accepts in the tiles intersecting a box radius metres round a point: each(f, d, q) with the feature, its distance
+  // in metres and its nearest point [lon, lat], for every feature within radius. Rejects as nearby() does
   const within = (v, lo, hi, d) => typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
-  async function nearby(lon, lat, { signal, fetch: f, radius: rad, limit: lim } = {}) {
+  async function scan(lon, lat, radius, want, { signal, fetch: f } = {}, each) {
     if (signal && signal.aborted) throw fail('stopped');
     if (!okLL(lon, lat)) throw fail('bad', 'that position cannot be looked up');
     if (offline() || !(f || typeof fetch === 'function')) throw fail('offline');
-    const radius = within(rad, 1, 400, 30), limit = Math.round(within(lim, 1, 8, 3)), angular = radius / R, dy = angular / RAD;
-    if (Math.abs(lat) > toLL(0, 0)[1] + dy) return []; // beyond the Mercator map
+    const angular = radius / R, dy = angular / RAD;
+    if (Math.abs(lat) > toLL(0, 0)[1] + dy) return; // beyond the Mercator map
     const dx = Math.asin(Math.sin(angular) / Math.cos(lat * RAD)) / RAD;
     const [w, n] = world(lon - dx, lat + dy), [e, s] = world(lon + dx, lat - dy), queue = [];
     for (let x = Math.floor(w); x <= Math.floor(e); x++) {
       for (let y = Math.floor(n); y <= Math.floor(s); y++) queue.push([x, y]);
     }
-    const S = open({ signal, fetch: f }), M = frame(lat), seed = [lon, lat], P = M(seed), got = new Map();
-    const want = raw => { const name = clean(raw).trim(); return name && Array.from(name).length <= NAME ? 2 : 0; };
-    const order = (a, b) => a.d - b.d || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    const S = open({ signal, fetch: f }), M = frame(lat), seed = [lon, lat], P = M(seed);
     try {
       S.tpl = await template(S, false);
       await pool(S, queue, async ([x, y]) => {
@@ -592,14 +616,33 @@
           }
           if (!q) continue;
           const d = hav(seed, q);
-          if (d > radius) continue;
-          const name = clean(f.name).trim(), k = norm(name), result = { name, lon, lat, d, near: q }, prior = got.get(k);
-          if (!prior || order(result, prior) < 0) got.set(k, result);
+          if (d <= radius) each(f, d, q);
         }
       });
       if (S.signal.aborted) throw fail('stopped');
-      return [...got.values()].sort(order).slice(0, limit);
     } finally { S.close(); }
+  }
+  // Find names in the tiles intersecting the pin's search box. Measure to the actual lines, and keep the pin as the find() seed;
+  // near: the closest point on that road (a better seed when the pin is far off it); ref, net: its route number, when its nearest
+  // line has one (the nearest line only: a street's nearest piece unnumbered is unnumbered). radius: metres, 1..400 (default 30); limit: 1..8 (3)
+  async function nearby(lon, lat, o = {}) {
+    const radius = within(o.radius, 1, 400, 30), limit = Math.round(within(o.limit, 1, 8, 3)), seed = [lon, lat], got = new Map(), mks = new Map();
+    const want = raw => { const name = clean(raw).trim(); return name && Array.from(name).length <= NAME ? 2 : 0; };
+    const order = (a, b) => a.d - b.d || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    await scan(lon, lat, radius, want, o, (f, d, q) => {
+      const name = clean(f.name).trim(), k = norm(name), result = { name, lon, lat, d, near: q }, prior = got.get(k);
+      if (!prior || order(result, prior) < 0) { got.set(k, result); mks.set(k, f.mk); }
+    });
+    return [...got.entries()].map(([k, r]) => mks.get(k) ? Object.assign(r, { ref: mks.get(k).ref, net: mks.get(k).net }) : r).sort(order).slice(0, limit);
+  }
+  // A road's route number where it runs: the route number of the nearest line within 60 m of the point named as name (as find() matches
+  // names) -> { net, ref }; false when that line has none; null when no line of that name is there. One tile in the usual case
+  const REF_M = 60;
+  async function refAt(name, lon, lat, o = {}) {
+    if (typeof name !== 'string' || !clean(name).trim()) throw fail('bad', 'that name cannot be looked up');
+    let best = null;
+    await scan(lon, lat, REF_M, matcher(name), o, (f, d) => { if (!best || d < best.d) best = { d, mk: f.mk }; });
+    return !best ? null : best.mk ? { net: best.mk.net, ref: best.mk.ref } : false;
   }
   // Tiles first; when they fail for any reason but an abort (unreachable, an unusable TileJSON, no line of that name, no shape),
   // Overpass. opts: { signal, fetch, wait, onTry, source: 'tiles' | 'overpass' to use only one }. onTry(1) is the tile attempt and
@@ -620,7 +663,31 @@
       return r.shape;
     });
   }
-  const Roads = { build, pack, unpack, measure, snap, at, ends, miles, query, find, nearby };
+  // ---------- route shields: the real signs (js/shieldart.js: the outlines, and the figures as Overpass Bold outlines), one drawing for
+  // the page (shield(): an inline SVG of filled paths, no text and no font) and the map (shieldArt(): the same parts, for a canvas)
+  const ART = typeof ShieldArt !== 'undefined' ? ShieldArt : typeof require === 'function' ? (() => { try { return require('./shieldart.js'); } catch (e) { return null; } })() : null;
+  const GAP = 110, LEG = 26; // the space between two figures (on their 1000 box); the legend (INTERSTATE, US, CALIFORNIA) from 26 px high up
+  const okMark = (net, ref) => { const r = typeof ref === 'string' || typeof ref === 'number' ? String(ref).toUpperCase() : ''; return NETS.includes(net) && REF.test(r) ? { net, ref: r } : null; }; // a clean mark, or null
+  // -> { w, h: the sign's box (600 high); parts: [{ d, fill, edge: the outer edge (drawn with a faint dark stroke), rule: a fill rule or
+  // undefined, t: [sx, sy, tx, ty] or undefined, an SVG matrix(sx 0 0 sy tx ty) }] }, or null. One or two characters on the narrow sign,
+  // three or four on the wide one; the figures squeezed across (never taller) when they would not fit. legend: the sign's word too
+  function shieldArt(net, ref, legend) {
+    const m = okMark(net, ref), A = m && ART && ART[m.net]; if (!A || !ART.G) return null;
+    const v = A[m.ref.length > 2 ? 'w' : 'n'], ink = v.num[4], [cx, cy, nh, maxW] = legend || !v.sm ? v.num : v.sm, k = nh / 1000, parts = v.p.map(([d, fill, edge, rule]) => ({ d, fill, edge: !!edge, rule }));
+    if (legend && A.leg) parts.push({ d: A.leg, fill: v.lg[1], t: [1, 1, v.lg[0], 0] });
+    const gs = Array.from(m.ref, c => ART.G[c]).filter(Boolean); if (!gs.length) return { w: v.w, h: v.h, parts }; // (every character okMark lets through has a glyph)
+    const w0 = gs.reduce((s, g) => s + g[1], 0) + GAP * (gs.length - 1), kx = Math.min(k, maxW / w0); let x = cx - w0 * kx / 2;
+    for (const g of gs) { parts.push({ d: g[0], fill: ink, t: [+kx.toFixed(4), +k.toFixed(4), +x.toFixed(1), +(cy - nh / 2).toFixed(1)] }); x += (g[1] + GAP) * kx; }
+    return { w: v.w, h: v.h, parts };
+  }
+  // the inline SVG, px high (8..96, default 24) and as wide as the sign is (a three-digit sign is wider than tall); '' when not clean
+  function shield(net, ref, px) {
+    const h = within(px, 8, 96, 24), a = shieldArt(net, ref, h >= LEG); if (!a) return ''; const w = +(h * a.w / a.h).toFixed(2);
+    return `<svg class="shield" viewBox="-6 -6 ${a.w + 12} ${a.h + 12}" width="${w}" height="${h}" aria-hidden="true" focusable="false">` + a.parts.map(p => `<path d="${p.d}" fill="${p.fill}"${p.rule ? ` fill-rule="${p.rule}"` : ''}${p.edge ? ' stroke="rgba(0,0,0,.3)" stroke-width="10"' : ''}${p.t ? ` transform="matrix(${p.t[0]} 0 0 ${p.t[1]} ${p.t[2]} ${p.t[3]})"` : ''}/>`).join('') + '</svg>';
+  }
+  // the route in words, for a title or a label ('Interstate 280', 'US 101', 'California 1', 'Route 35'), '' when not clean
+  const shieldLabel = (net, ref) => { const m = okMark(net, ref); return m ? { I: 'Interstate ', US: 'US ', CA: 'California ', ST: 'Route ' }[m.net] + m.ref : ''; };
+  const Roads = { build, pack, unpack, measure, snap, at, ends, miles, query, find, nearby, refAt, shield, shieldArt, shieldLabel, shieldMark: okMark };
   if (typeof window !== 'undefined') window.Roads = Roads;
   if (typeof module !== 'undefined' && module.exports) module.exports = Roads;
 })();

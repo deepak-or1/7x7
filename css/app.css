@@ -1485,3 +1485,16 @@ details.credits .fine + .fine { margin-top: 8px; }
   .tr-list .row + .actions .btn { flex: 1 1 0; } /* two 44 pt buttons share the line */
   details.credits summary { min-height: 44px; padding: 0; font-size: 14px; }
 }
+
+/* ---- A rating each: a spot's other people (spot.too), one row of stars a person; the viewer's own row is stars to tap ---- */
+.voices { display: grid; grid-template-columns: auto auto auto; align-items: center; column-gap: 12px; row-gap: 4px; }
+.voices .vwho { font-size: 13.5px; color: var(--muted); max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voices .vword.vnone { font-weight: 600; font-size: 14px; color: var(--muted); }
+.vmine button { border: 0; background: transparent; padding: 0; margin: 0; font: inherit; letter-spacing: inherit; line-height: 1; color: var(--line-2); cursor: pointer; }
+.vmine button.on { color: var(--star); }
+.vmine button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.vtoo { border: 0; background: transparent; padding: 2px 0; margin-left: 8px; font: inherit; font-weight: 600; color: var(--accent-deep, var(--accent)); cursor: pointer; }
+.vtoo::before { content: "+\00a0"; }
+.vtoo:hover { text-decoration: underline; }
+.panel .vby.vmore { margin-top: 12px; } /* a longer line, clear of the tilted stamp's low end */
+@media (pointer: coarse) { .vtoo { padding: 12px 4px; margin: -12px 0 -12px 4px; } .vmine button { padding: 6px 0; margin: -6px 0; } }

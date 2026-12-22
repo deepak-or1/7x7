@@ -117,6 +117,28 @@ test('a refused save is an error the app can act on', async () => {
   await assert.rejects(Sync.connect('k', () => {}).patch({ 'spots/s1': spot('One') }), e => e.code === 'unavailable');
 });
 
+test('a rating each: the others\' ratings (spot.too) travel inside their spot, names with any character included', async () => {
+  const { Sync, db } = load();
+  const read = { hoods: {}, want: {}, spots: { s1: spot('Tartine', { by: 'Sam', rating: 5 }), s2: spot('Other') } };
+  db.record = plain(read);
+  const now = plain(read); now.spots.s1.too = [{ by: 'Ria' }, { by: 'Dr. J/o #1 $' }]; // names are values, never keys: no character in them can fail a save
+  let ch = Sync.changes(read, now);
+  assert.deepEqual(plain(ch), { 'spots/s1': now.spots.s1 });
+  const seen = Sync.lay(Sync.record(read), ch);
+  assert.equal(Sync.same(seen, now), true);
+  await Sync.connect('k', () => {}).patch({ ...ch, updatedAt: 'a1' });
+  assert.deepEqual(db.record.spots.s1.too, now.spots.s1.too); // read back as saved
+  now.spots.s1.too[0].r = 4; // Ria rates it: Sam's rating is untouched
+  ch = Sync.changes(seen, now);
+  assert.deepEqual(Object.keys(ch), ['spots/s1']);
+  assert.equal(ch['spots/s1'].rating, 5);
+  assert.deepEqual(ch['spots/s1'].too, [{ by: 'Ria', r: 4 }, { by: 'Dr. J/o #1 $' }]);
+  now.spots.s1.too[0].r = 3; assert.equal(ch['spots/s1'].too[0].r, 4); // a copy: a later change does not reach it
+  const rec = Sync.record(now); now.spots.s1.too.push({ by: 'Max' }); assert.equal(rec.spots.s1.too.length, 2);
+  assert.equal(Sync.same(Sync.lay(Sync.record(seen), Sync.changes(seen, now)), now), true);
+  assert.deepEqual(plain(Sync.changes(now, plain(now))), {});
+});
+
 // ---- Recently deleted (js/trash.js): a sibling beside the log, logs/<key>-tr, in a stand-in for the database that keeps every path
 function loadTree() {
   const db = { root: {} };

@@ -1667,6 +1667,19 @@ details.credits .fine + .fine { margin-top: 8px; }
   details.credits summary { min-height: 44px; padding: 0; font-size: 14px; }
 }
 
+/* ---- A rating each: a spot's other people (spot.too), one row of stars a person; the viewer's own row is stars to tap ---- */
+.voices { display: grid; grid-template-columns: auto auto auto; align-items: center; column-gap: 12px; row-gap: 4px; }
+.voices .vwho { font-size: 13.5px; color: var(--muted); max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voices .vword.vnone { font-weight: 600; font-size: 14px; color: var(--muted); }
+.vmine button { border: 0; background: transparent; padding: 0; margin: 0; font: inherit; letter-spacing: inherit; line-height: 1; color: var(--line-2); cursor: pointer; }
+.vmine button.on { color: var(--star); }
+.vmine button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.vtoo { border: 0; background: transparent; padding: 2px 0; margin-left: 8px; font: inherit; font-weight: 600; color: var(--accent-deep, var(--accent)); cursor: pointer; }
+.vtoo::before { content: "+\00a0"; }
+.vtoo:hover { text-decoration: underline; }
+.panel .vby.vmore { margin-top: 12px; } /* a longer line, clear of the tilted stamp's low end */
+@media (pointer: coarse) { .vtoo { padding: 12px 4px; margin: -12px 0 -12px 4px; } .vmine button { padding: 6px 0; margin: -6px 0; } }
+
 </style>
 <div class="app m-boot" id="app"><!-- m-boot: the first paint's entrance starts from here (css/app.css, Motion M9; js/motion.js) -->
   <div class="stage" id="stage">
@@ -12588,13 +12601,13 @@ window.Trash = (() => {
     if (window.SpotShare && okLL(sp.lat, sp.lon) && !(window.claude && window.claude.use)) tools.push({ id: 'share', label: 'Share spot', icon: SpotShare.icon, run: () => sharePlace(state.spots[id], k.label) });
     tools.push({ id: 'edit', label: 'Edit', icon: ICON.edit, run: () => { const s = state.spots[id]; if (s) startLog({ hood: s.hood, sub: s.sub, edit: id }); } });
     setHead({ path: { crumbs: crumbsOf(state.loc), tag: `<i style="--c:${k.c}"></i>${k.label}` }, title: esc(sp.name), act: { cls: 'bmb', label: isBm(sp) ? 'Remove bookmark' : 'Bookmark', pressed: isBm(sp), html: ICON.bookmark, off: !state.canWrite, run: () => toggleBm(id) }, tools });
-    const mq = spotQuery(sp), aq = spotApple(sp), want = sp.status === 'want', r = want ? 0 : Math.max(0, Math.min(5, sp.rating | 0)), by = cleanName(sp.by);
+    const mq = spotQuery(sp), aq = spotApple(sp), want = sp.status === 'want', r = want ? 0 : Math.max(0, Math.min(5, sp.rating | 0)), by = cleanName(sp.by), too = want ? [] : okToo(sp.too, by), me = otherWho(sp);
     const sv = { key: 'spot:' + id + '@' + ll(sp.lat, sp.lon), name: sp.name, href: tapLink(mq, aq), q: mq, z: 17, lat: sp.lat, lon: sp.lon, zoom: 16, pin: { c: k.c, e: k.e } };
     if (!paint(`${window.FromPhotos ? FromPhotos.bar(id) : ''}
       ${hero(ownerKey.spot(id), sp.name, { c: k.c, e: k.e, badge: { e: k.e, t: k.label }, extras: foldSrc(id), art: heroArt(sp.hood, sp) })}
       ${sp.where ? `<p class="lead"><span class="kbody" hidden><i style="--c:${k.c}"></i>${esc(k.label)} · </span>${esc(sp.where)}</p>` : `<p class="lead kbody" hidden><i style="--c:${k.c}"></i>${esc(k.label)}</p>`}
-      <div class="vrow">${r ? `<span class="vstars" role="img" aria-label="${r} of 5 stars"><span aria-hidden="true">${'★'.repeat(r)}<i>${'★'.repeat(5 - r)}</i></span></span><b class="vword">${VERDICT[r]}</b>` : ''}<span class="pstamp ${want ? 'want' : 'been'}">${want ? 'Not been yet' : window.Lookback ? esc(Lookback.stamp(sp)) : `Been${niceDate(sp.at) ? ' · ' + esc(niceDate(sp.at)) : ''}`}</span></div>
-      ${window.FromPhotos ? FromPhotos.stars(id) : ''}${by ? `<p class="vby">Logged by ${esc(by)}</p>` : ''}${window.Lookback ? Lookback.spotBlock(id) : ''}
+      <div class="vrow${too.length ? ' vtwo' : ''}">${too.length ? voices(by, r, too, me) : r ? `<span class="vstars" role="img" aria-label="${r} of 5 stars"><span aria-hidden="true">${'★'.repeat(r)}<i>${'★'.repeat(5 - r)}</i></span></span><b class="vword">${VERDICT[r]}</b>` : ''}<span class="pstamp ${want ? 'want' : 'been'}">${want ? 'Not been yet' : window.Lookback ? esc(Lookback.stamp(sp)) : `Been${niceDate(sp.at) ? ' · ' + esc(niceDate(sp.at)) : ''}`}</span></div>
+      ${window.FromPhotos ? FromPhotos.stars(id) : ''}${by ? `<p class="vby${too.length || me && !want && state.canWrite ? ' vmore' : ''}">Logged by ${esc(by)}${too.length ? ` · ${esc(andList(too.map(e => e.by)))} too` : ''}${me && !want && state.canWrite && !too.some(e => sameWho(e.by, me)) ? ` <button type="button" class="vtoo" id="me-too" aria-label="I have been here too">Me too</button>` : ''}</p>` : ''}${window.Lookback ? Lookback.spotBlock(id) : ''}
       ${sp.note ? `<p class="pull">${esc(sp.note)}</p>` : ''}
       ${okLL(sp.lat, sp.lon) ? streetMap(sv) : ''}${mapBtns(mq, aq)}
       <div class="actions" style="margin-top:18px">${sp.status === 'want' ? `<button type="button" class="btn primary" id="been-now">Mark as been</button>` : ''}${canMove(sp) ? '<button type="button" class="btn" id="mv-road" aria-expanded="false" aria-controls="mv-roads">Move to a road</button>' : ''}<button type="button" class="btn quiet" id="del" style="color:var(--bad)">Delete</button></div>
@@ -12608,7 +12621,21 @@ window.Trash = (() => {
     panel.querySelector('#del').addEventListener('click', () => { panel.querySelector('#del-confirm').hidden = false; panel.querySelector('#del').hidden = true; });
     panel.querySelector('#del-no').addEventListener('click', () => { panel.querySelector('#del-confirm').hidden = true; panel.querySelector('#del').hidden = false; });
     panel.querySelector('#del-yes').addEventListener('click', () => window.Trash ? Trash.spot(id) : removeSpot(id)); // to Recently deleted, with an Undo (js/trash.js)
+    { const b = panel.querySelector('#me-too'); if (b) b.addEventListener('click', () => rateToo(id, 0)); panel.querySelectorAll('[data-vr]').forEach(b => b.addEventListener('click', () => rateToo(id, +b.dataset.vr))); }
     const bn = panel.querySelector('#been-now'); if (bn) bn.addEventListener('click', async () => { if (!state.spots[id]) return; await beforeWrite(); const s = state.spots[id]; if (!s || s.status === 'been') return; const hi = IDX[s.hood], fresh = hi != null && !isDone(hi), b0 = window.Stamps ? Stamps.snap() : null; s.status = 'been'; delete s.bm; if (window.Lookback) Lookback.markBeen(s, today()); else s.at = today(); const st = b0 ? Stamps.toastLine(b0) : ''; const ok = await persist(); render(); if (fresh && isDone(hi)) { map.pop(hi); if (state.lens === 'done') recolor(true); } map.redraw(); toast((fresh && isDone(hi) ? `${s.name}: been there. ${s.hood} explored.` : `${s.name}: been there.`) + (st ? ' ' + st : '')); if (ok !== false) logEvent('been', { id, name: s.name, hood: s.hood }); });
+  }
+  // a rating each (spot.too): one row a person, the logger's first; the viewer's own row is stars to tap, when the log can be written
+  const andList = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  const starRow = n => `<span class="vstars" role="img" aria-label="${n} of 5 stars"><span aria-hidden="true">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span></span>`;
+  function voices(by, r, too, me) {
+    const row = (n, v, own) => `<span class="vwho">${esc(n)}</span>${own ? `<span class="vstars vmine" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(k => `<button type="button" data-vr="${k}" class="${k <= v ? 'on' : ''}" aria-pressed="${k === v}" aria-label="${k} star${k > 1 ? 's' : ''}: ${VERDICT[k]}">★</button>`).join('')}</span>` : starRow(v)}<b class="vword${v ? '' : ' vnone'}">${v ? VERDICT[v] : own ? 'Tap to rate' : 'Not rated'}</b>`;
+    return `<div class="voices">${row(by, r, false)}${too.map(e => row(e.by, e.r || 0, state.canWrite && sameWho(e.by, me))).join('')}</div>`;
+  }
+  async function rateToo(id, n) { // Me too (n 0), or the viewer's own stars: their entry in spot.too, never the logger's rating
+    const s = state.spots[id], me = s && otherWho(s); if (!me || !state.canWrite || s.status !== 'been') return;
+    const too = okToo(s.too, s.by), i = too.findIndex(e => sameWho(e.by, me)), e = n >= 1 && n <= 5 ? { by: me, r: n } : i >= 0 ? too[i] : { by: me };
+    if (i >= 0) too[i] = e; else too.push(e); s.too = too;
+    const a = document.activeElement, kept = a && panel.contains(a) && a.matches('#me-too, [data-vr]'); render(); if (kept) { const f = panel.querySelector(`[data-vr="${n || 1}"]`); if (f) f.focus(); } toast(n ? `${s.name}: ${VERDICT[n]}` : `${s.name}: you have been too`, 2000); await persist();
   }
   // ---- a spot that is really a road: "Move to a road" on its page, beside Delete (the shared log only, where roads exist) ----
   // The roads offered, nearest first, three at most: the log's own whose line passes within 150 m of the spot, then the named roads
@@ -13588,6 +13615,13 @@ window.Trash = (() => {
   // the log is anyone's to write: `also` keeps only id-shaped strings, never the entry's own id, a place's or section's owner key ('h-…') or a name every object has ('constructor')
   const okAlso = (a, self) => Array.isArray(a) ? [...new Set(a.slice(0, 200).filter(x => typeof x === 'string' && ALSO_ID.test(x) && x !== self && !x.startsWith('h-') && !(x in Object.prototype)))].slice(0, ALSO_MAX) : [];
   const alsoOf = id => { const sp = Object.hasOwn(state.spots, id) ? state.spots[id] : null; return sp && Array.isArray(sp.also) ? sp.also : []; };
+  // a rating each: spot.too = [{ by, r }], the others who have been to a spot its logger (`by`) logged, each with a rating of their own
+  // (r, 1 to 5; none until they give one). `rating` stays the logger's, the one number lists, filters, pins, stamps and the share card
+  // read. Names are free text, so they are values in a list here, never keys. The log is anyone's to write: okToo keeps a named,
+  // unrepeated entry that is not the logger's, and nothing for a spot with no logger
+  const TOO_MAX = 12, sameWho = (a, b) => !!a && a.toLowerCase() === String(b || '').toLowerCase();
+  const okToo = (a, by) => { const out = [], b = cleanName(by); if (!b || !Array.isArray(a)) return out; for (const e of a.slice(0, 100)) { const n = e && typeof e === 'object' ? cleanName(e.by) : '', r = e ? e.r | 0 : 0; if (!n || sameWho(n, b) || out.some(o => sameWho(o.by, n))) continue; out.push(r >= 1 && r <= 5 ? { by: n, r } : { by: n }); if (out.length >= TOO_MAX) break; } return out; };
+  const otherWho = sp => { const me = who(), b = cleanName(sp && sp.by); return me && b && !sameWho(me, b) ? me : ''; }; // a named viewer who did not log this spot: their rating goes in spot.too
   // the entry an old id was folded into; null for a live id or an unknown one (every lookup by own key only)
   const keptIn = id => { if (typeof id !== 'string' || Object.hasOwn(state.spots, id)) return null; for (const k in state.spots) if (alsoOf(k).includes(id)) return k; return null; };
   function firstLogged(g) { // the group in the order it was logged: by the time in the app's ids when they all have it, else by date, then by id
@@ -13607,6 +13641,7 @@ window.Trash = (() => {
     for (const s of others) { const n = typeof s.note === 'string' ? s.note.trim() : '', who = cleanName(s.by); if (n && !said.has(n)) { said.add(n); note += (note ? ' · ' : '') + (who ? who + ': ' : '') + n; } }
     sp.note = note.slice(0, NOTE_MAX);
     const also = okAlso(alsoOf(keep).concat(...rest.map(id => [id].concat(alsoOf(id)))), keep); if (also.length) sp.also = also; else delete sp.also;
+    const too = okToo((Array.isArray(sp.too) ? sp.too : []).concat(...others.map(s => (s.status === 'been' ? [{ by: s.by, r: s.rating }] : []).concat(Array.isArray(s.too) ? s.too : []))), sp.by); if (too.length) sp.too = too; else delete sp.too; // each other entry's logger who has been, with their rating, beside the first's
     for (const id of rest) delete state.spots[id];
     return { keep, gone: rest, name: sp.name, n: g.length };
   }
@@ -13633,7 +13668,7 @@ window.Trash = (() => {
   }
   function adopt(body, mine) { // returns the folds made (see mergeSpots). mine: what this device changed and has not saved yet, kept over the record
     state.done = bare(clone(body.hoods)); state.want = bare(clone(body.want)); state.spots = bare(clone(body.spots)); state.pv = body.pv === 1 || pvHere() ? 1 : 0; // (a device on older code saves the log without pv: this one writes it back)
-    for (const id in state.spots) { const sp = state.spots[id]; if (!sp || typeof sp !== 'object' || Array.isArray(sp)) { delete state.spots[id]; continue; } if (!sp.status) sp.status = 'been'; if (!sp.sub && IDX[sp.hood] != null) { const [x, y] = Geom.proj([sp.lon, sp.lat]); const j = map.subIndexAt(IDX[sp.hood], x, y); if (j >= 0) sp.sub = subs(sp.hood)[j].name; } if (Object.hasOwn(sp, 'also')) { const a = okAlso(sp.also, id); if (a.length) sp.also = a; else delete sp.also; } }
+    for (const id in state.spots) { const sp = state.spots[id]; if (!sp || typeof sp !== 'object' || Array.isArray(sp)) { delete state.spots[id]; continue; } if (!sp.status) sp.status = 'been'; if (!sp.sub && IDX[sp.hood] != null) { const [x, y] = Geom.proj([sp.lon, sp.lat]); const j = map.subIndexAt(IDX[sp.hood], x, y); if (j >= 0) sp.sub = subs(sp.hood)[j].name; } if (Object.hasOwn(sp, 'also')) { const a = okAlso(sp.also, id); if (a.length) sp.also = a; else delete sp.also; } if (Object.hasOwn(sp, 'too')) { const t = okToo(sp.too, sp.by); if (t.length) sp.too = t; else delete sp.too; } }
     adopted = snapshot();
     if (mine) layMine(mine);
     const folded = mergeSpots();
@@ -14029,7 +14064,7 @@ window.Trash = (() => {
     state.draft = sp ? Object.assign({}, sp, { hood: IDX[sp.hood] != null ? sp.hood : null, sub: IDX[sp.hood] != null ? sp.sub : null, id: ctx.edit, x: sp._xy ? sp._xy[0] : null, y: sp._xy ? sp._xy[1] : null }) : { id: null, name: ctx.name || '', kind: 'food', status: 'been', rating: 0, note: '', at: today(), hood: pl ? null : ctx.hood || state.loc.hood || null, sub: pl ? null : ctx.sub || (ctx.hood ? null : state.loc.sub) || null, lon: null, lat: null, x: null, y: null, where: '', src: null };
     // no place chosen (the first screen, a region): most likely it is where you stand, so the location lookup starts at once. With no
     // location (refused, unavailable, timed out, off the map) the form simply stays as it is, with no message
-    dropLogNear(); const d = state.draft; if (pl) pickPlace(d, pl); if (ctx.pin) d.pinning = true; // pinning: no autofocus (on the phone a focus opens the sheet over the map)
+    dropLogNear(); const d = state.draft; if (pl) pickPlace(d, pl); if (sp && otherWho(sp)) { const e = okToo(sp.too, sp.by).find(e => sameWho(e.by, who())); d.rating = e && e.r || 0; /* their own rating, not the logger's */ } if (ctx.pin) d.pinning = true; // pinning: no autofocus (on the phone a focus opens the sheet over the map)
     if (!sp && !d.hood && !pl && !ctx.pin && navigator.geolocation) d.locating = true;
     go(state.loc, { view: 'log', fly: false, replace: true, sheet: isPhone() ? (pl ? 'half' : ctx.pin ? 'peek' : 'full') : undefined });
     if (ctx.pin) startPin();
@@ -14124,7 +14159,7 @@ window.Trash = (() => {
       <div class="field"><label>Kind</label><div class="seg" id="lf-kind">${Object.entries(KINDS).filter(([k]) => k !== 'other').map(([k, v]) => `<button type="button" data-k="${k}" aria-pressed="${d.kind === k}">${v.label}</button>`).join('')}</div></div>
       <div class="field"><label>Status</label><div class="seg" id="lf-status"><button type="button" data-s="been" aria-pressed="${d.status === 'been'}">Been</button><button type="button" data-s="want" aria-pressed="${d.status === 'want'}">Bookmark for later</button></div></div>
       <div class="two lf-been" id="lf-been" ${d.status === 'been' ? '' : 'hidden'}>
-        <div class="field" style="margin:0"><label>Rating</label><div class="rate" id="lf-rate">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" class="${n <= d.rating ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</div></div>
+        <div class="field" style="margin:0"><label>${d.id && state.spots[d.id] && otherWho(state.spots[d.id]) ? 'Your rating' : 'Rating'}</label><div class="rate" id="lf-rate">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" class="${n <= d.rating ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</div></div>
         <div class="field lf-when" style="margin:0"><label for="lf-date">When</label><input type="date" id="lf-date" value="${esc(d.at || today())}"></div>
       </div>
       <div class="field"><label for="lf-note">Note</label><textarea id="lf-note" rows="2" placeholder="What to order, who to bring, what to skip">${esc(d.note || '')}</textarea></div>
@@ -14225,7 +14260,9 @@ window.Trash = (() => {
     const by = prev ? cleanName(prev.by) : who(), was = prev ? prev.status : null; // by: who first logged it, kept through every edit
     const before = window.Stamps ? Stamps.snap() : null;
     const bm = prev && typeof prev.bm === 'boolean' && was === (d.status === 'want' ? 'want' : 'been') ? { bm: prev.bm } : {}; // a bookmark set by hand survives an edit, not a change of status
-    state.spots[id] = { ...(by ? { by } : {}), ...bm, ...(prev && Array.isArray(prev.also) ? { also: prev.also } : {}), name: name.slice(0, 80), kind: KINDS[d.kind] ? d.kind : 'other', status: d.status === 'want' ? 'want' : 'been', rating: d.status === 'been' ? (d.rating | 0) : 0, note: (d.note || '').trim().slice(0, NOTE_MAX), lon: +d.lon.toFixed(5), lat: +d.lat.toFixed(5), hood: d.hood, sub: d.sub || null, at: d.at || today(), where: (d.where || '').slice(0, 120), src: d.src || null };
+    const me = prev ? otherWho(prev) : '', too = prev ? okToo(prev.too, by) : []; // me: a named viewer who did not log it edits their own rating (spot.too), never the logger's
+    if (me && d.status === 'been') { const r = d.rating | 0, i = too.findIndex(e => sameWho(e.by, me)); if (i >= 0 || r) too.splice(i >= 0 ? i : too.length, i >= 0 ? 1 : 0, r ? { by: me, r } : { by: me }); }
+    state.spots[id] = { ...(by ? { by } : {}), ...bm, ...(prev && Array.isArray(prev.also) ? { also: prev.also } : {}), ...(too.length ? { too } : {}), name: name.slice(0, 80), kind: KINDS[d.kind] ? d.kind : 'other', status: d.status === 'want' ? 'want' : 'been', rating: d.status === 'been' ? (me ? prev.rating | 0 : d.rating | 0) : 0, note: (d.note || '').trim().slice(0, NOTE_MAX), lon: +d.lon.toFixed(5), lat: +d.lat.toFixed(5), hood: d.hood, sub: d.sub || null, at: d.at || today(), where: (d.where || '').slice(0, 120), src: d.src || null };
     const said = window.Lookback ? Lookback.carry(prev, state.spots[id]) : ''; // the date edits the latest visit (js/lookback.js keeps spot.visits)
     // the same spot logged already (or an edit that made it the same as another): one entry, the first logged; sid is the one that stays
     const folded = mergeSpots(), fd = folded.find(f => f.gone.includes(id)), sid = fd ? fd.keep : id, s0 = state.spots[sid], into = sid !== id;

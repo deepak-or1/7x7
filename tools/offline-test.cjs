@@ -29,10 +29,10 @@ test('the page and the app\'s own files are handled; the rest of the site is not
   assert.equal(route(SITE + 'data/x.json?log=SECRETKEY', 'GET', 'cors'), null, 'a file request with the key is never handled');
 });
 
-test('nothing is saved under a name with the key or a query in it', () => {
+test('nothing is saved under a name with the key in it', () => {
   assert.equal(keyOf(SITE + '?log=SECRETKEY', 'page'), SITE);
   assert.equal(keyOf(SITE + 'index.html?log=SECRETKEY&sw=1', 'page'), SITE);
-  assert.equal(keyOf(SITE + 'js/app.js?v=shield1', 'own'), SITE + 'js/app.js');
+  assert.equal(keyOf(SITE + 'js/app.js?v=shield1', 'own'), SITE + 'js/app.js?v=shield1'); // a file under its whole address: a newer ?v= is never answered with the older copy
 });
 
 test('install saves the page\'s own scripts and styles, not the 3D map or other hosts', () => {

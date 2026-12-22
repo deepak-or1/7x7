@@ -6082,6 +6082,7 @@ window.Sync = (() => {
       all: () => req(at()).then(r => r.json()).then(d => (d && typeof d === 'object' ? d : {})),
       put: (id, rec) => put(at('s', id), rec),
       del: id => del(at('s', id)),
+      one: id => req(at('s', id)).then(r => r.json()), // null once restored or gone
       putPhoto: (owner, id, rec) => put(at('p', owner, id), rec),
       delPhoto: (owner, id) => del(at('p', owner, id)),
       photo: (owner, id) => req(at('p', owner, id)).then(r => r.json()), // null once restored or gone
@@ -7616,7 +7617,7 @@ window.Photos = (() => {
   const artSeen = new Set(), artImg = a => a ? `<img class="hero-art" src="icons/share-${a}.jpg" alt="" decoding="async">` : '';
   const artOf = el => el.dataset.art || '', artCls = a => a && artSeen.has(a) ? ' art' : '';
   if (document.addEventListener) { document.addEventListener('load', e => { const t = e.target; if (!t.classList || !t.classList.contains('hero-art')) return; const h = t.parentNode; if (!h || !h.classList.contains('cover') || h.classList.contains('loading')) return; artSeen.add(h.dataset.art); h.classList.add('art'); }, true);
-    document.addEventListener('error', e => { const t = e.target; if (t.classList && t.classList.contains('hero-art')) t.remove(); }, true); }
+    document.addEventListener('error', e => { const t = e.target; if (!t.classList || !t.classList.contains('hero-art')) return; const h = t.parentNode; t.remove(); if (h && h.classList) { h.classList.remove('art'); artSeen.delete(h.dataset.art); } }, true); } // (an image that fails: back to the plain cover, also when it had loaded before)
   const cover = (o = {}) => `<div class="hero cover deco${artCls(o.art)}"${look(o)} aria-hidden="true">${artImg(/^[a-z0-9-]+$/.test(o.art || '') ? o.art : '')}<span class="hero-e">${esc(o.e || '')}</span></div>`; // photos unavailable here: the same cover, decorative only; needs no init
   const block = (owner, label, writable, o = {}) => `<div class="hero cover loading"${look(o)} data-owner="${esc(owner)}" data-label="${esc(label)}" data-w="${writable ? 1 : 0}"`
     + (o.badge ? ` data-be="${esc(o.badge.e || '')}" data-bt="${esc(o.badge.t || '')}"` : '')
@@ -11426,7 +11427,7 @@ window.WhereTo = (() => {
     return out;
   }
   // app.js spotList(): the dots the map draws while the view is open (every one when it is not)
-  const onMap = id => !shown || !S.shown || S.shown.has(id);
+  const onMap = id => !shown || A.state.view !== 'whereto' || !!A.state.query || !!A.state.quiz || !S.shown || S.shown.has(id); // only while this view is the one in the panel: Settings, a search or the quiz over it show every dot
 
   // ---------- the list ----------
   const chip = (attrs, label, on) => `<button type="button" ${attrs} aria-pressed="${!!on}">${A.esc(label)}</button>`;
@@ -11682,6 +11683,7 @@ window.Trash = (() => {
   const ID = /^[^.$#[\]/\u0000-\u001f\u007f]{1,256}$/; // a name the database takes
   const BAD = new Set(['__proto__', 'constructor', 'prototype', 'toString', 'toLocaleString', 'valueOf', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__']);
   const okId = k => typeof k === 'string' && ID.test(k) && !BAD.has(k);
+  const okSpotId = k => okId(k) && !/^[hr]-/.test(k); // h-… and r-… name a place's and a road's photos (js/app.js ownerKey): never a spot, so nothing here can reach them
   const okAt = s => typeof s === 'string' && s.length <= 40 && isFinite(Date.parse(s)) ? s : null;
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   const dict = () => Object.create(null);
@@ -11692,7 +11694,7 @@ window.Trash = (() => {
   function clean(raw) {
     const out = { s: dict(), p: dict() }, r = isObj(raw) ? raw : {};
     const s = isObj(r.s) ? r.s : {}, p = isObj(r.p) ? r.p : {};
-    for (const id of Object.keys(s)) { const e = s[id], at = isObj(e) && okAt(e.at); if (okId(id) && at && isObj(e.spot) && typeof e.spot.name === 'string') out.s[id] = { spot: e.spot, at, by: name24(e.by) }; }
+    for (const id of Object.keys(s)) { const e = s[id], at = isObj(e) && okAt(e.at); if (!okSpotId(id) || !at || !isObj(e.spot) || typeof e.spot.name !== 'string') continue; const spot = Object.assign({}, e.spot); if ('also' in spot) { const a = Array.isArray(spot.also) ? [...new Set(spot.also.filter(x => okSpotId(x) && x !== id))].slice(0, 50) : []; if (a.length) spot.also = a; else delete spot.also; } out.s[id] = { spot, at, by: name24(e.by) }; }
     for (const o of Object.keys(p)) { if (!okId(o) || !isObj(p[o])) continue; for (const id of Object.keys(p[o])) { const e = p[o][id], at = isObj(e) && okAt(e.at); if (okId(id) && id.length <= 64 && at) (out.p[o] || (out.p[o] = dict()))[id] = { at, by: name24(e.by) }; } }
     return out;
   }
@@ -11743,17 +11745,17 @@ window.Trash = (() => {
     if (first) { booted = w === 'sync' ? api.key : w; if (w !== 'sync') { fromLocal(); shown(); } }
     if (w === 'sync' && (first || now !== ids)) read();
     ids = now;
-    if (first) setTimeout(purge, 800);
+    if (first) setTimeout(purge, 800); // (on the shared log it reads the trash again itself first)
   }
   function read() {
     if (where() !== 'sync') return Promise.resolve();
     const a = api;
-    return a.all().then(raw => {
-      if (a !== api) return;
+    return a.all().then(raw => { // true once the trash here is the database's
+      if (a !== api) return false;
       const was = node; node = clean(raw); keep(); if (seenM) saveSeen();
       for (const o of new Set([...Object.keys(was.p), ...Object.keys(node.p)])) if (JSON.stringify(was.p[o] || {}) !== JSON.stringify(node.p[o] || {})) redrawOwner(o);
-      shown();
-    }, e => console.warn('trash read failed', e));
+      shown(); return true;
+    }, e => { console.warn('trash read failed', e); return false; });
   }
   function shown() { // what shows the trash follows it: its page, the Settings button and the photo count there
     if (S().view === 'trash') A.render();
@@ -11767,7 +11769,7 @@ window.Trash = (() => {
   // ---------- spots ----------
   async function spot(id) { // the spot page's Delete
     const st = S(); if (!Object.hasOwn(st.spots, id) || !st.canWrite) return;
-    if (!okId(id) || !where()) return A.removeSpot(id); // a name the trash cannot hold: deleted the old way
+    if (!okSpotId(id) || !where()) return A.removeSpot(id); // a name the trash cannot hold: deleted the old way
     const sp = st.spots[id], { _xy, ...copy } = sp, by = A.who();
     try { await putSpot(id, { spot: JSON.parse(JSON.stringify(copy)), at: new Date().toISOString(), by }); }
     catch (e) { console.warn('trash write failed', e); A.toast('Could not delete it. Try again.', 3000); return; }
@@ -11791,7 +11793,7 @@ window.Trash = (() => {
     try { await dropSpot(id); } catch (err) { if (!quiet) A.toast('Could not delete it. Try again.', 3000); return; }
     if (!quiet) { shown(); A.toast('Deleted for good'); }
     if (where() !== 'sync' || !window.Photos) return;
-    const olds = [id].concat(Array.isArray(e.spot.also) ? e.spot.also : []).filter(o => okId(o) && !Object.hasOwn(st.spots, o) && !Object.hasOwn(node.s, o) && !Object.keys(st.spots).some(k => Array.isArray(st.spots[k].also) && st.spots[k].also.includes(o)));
+    const olds = [id].concat(Array.isArray(e.spot.also) ? e.spot.also : []).filter(o => okSpotId(o) && !Object.hasOwn(st.spots, o) && !Object.hasOwn(node.s, o) && !Object.keys(st.spots).some(k => Array.isArray(st.spots[k].also) && st.spots[k].also.includes(o)));
     for (const o of olds) {
       let live; try { live = await api.alive(o); } catch (err) { continue; } // not known: its photos stay (an orphan, never a loss)
       if (live !== null || Object.hasOwn(S().spots, o)) continue;
@@ -11828,8 +11830,14 @@ window.Trash = (() => {
   async function purge() {
     if (purging || !S().canWrite || !where()) return; purging = true; purgedAt = Date.now();
     try {
+      // the shared log: only on the trash as the database holds it now, never on the copy this device kept (another phone may have
+      // restored an entry and deleted it again since), and each spot's entry is read once more just before it goes
+      if (where() === 'sync' && !(await read())) { purging = false; return; }
       const now = Date.now(); let n = 0;
-      for (const id of Object.keys(node.s)) if (ripe(node.s[id].at, seen('s:' + id), now)) { if (Object.hasOwn(S().spots, id)) await dropSpot(id).catch(() => {}); else await forever(id, true); n++; }
+      for (const id of Object.keys(node.s)) if (ripe(node.s[id].at, seen('s:' + id), now)) {
+        if (where() === 'sync') { const cur = await api.one(id).catch(() => undefined); if (!isObj(cur) || cur.at !== node.s[id].at) continue; } // restored or deleted again meanwhile: it stays
+        if (Object.hasOwn(S().spots, id)) await dropSpot(id).catch(() => {}); else await forever(id, true); n++;
+      }
       if (where() === 'sync') for (const o of Object.keys(node.p)) for (const id of Object.keys(node.p[o] || {})) {
         const e = node.p[o] && node.p[o][id]; if (!e || !ripe(e.at, seen('p:' + o + '/' + id), now)) continue;
         const cur = await api.photo(o, id).catch(() => undefined); if (!isObj(cur) || cur.at !== e.at) continue; // restored or changed on another phone meanwhile: it stays
@@ -11895,7 +11903,8 @@ window.Trash = (() => {
       thumbCache.get(k).then(put);
     });
   }
-  return { init, connect, logIn, read, spot, view, button, hidden, photoCount, _: { clean, spotsShown, ripe, daysLeft, DAYS } };
+  const holds = o => where() === 'sync' && !!node.p[o] && Object.keys(node.p[o]).length > 0; // an owner with photos in here
+  return { init, connect, logIn, read, spot, view, button, hidden, holds, photoCount, _: { clean, spotsShown, ripe, daysLeft, DAYS } };
 })();
 
 </script>
@@ -12741,6 +12750,7 @@ window.Trash = (() => {
   }
   async function moveNow(m, id, x, end) {
     const sp0 = state.spots[id], been = sp0.status !== 'want', day = realDay(sp0.at) && sp0.at <= today() ? sp0.at : today();
+    if (window.Trash && [id].concat(alsoOf(id)).some(o => Trash.holds(ownerKey.spot(o)))) return end('This spot has photos in Recently deleted. Restore them or delete them for good first (Settings), then move it.'); // the move would take them with the spot
     let rid = x.id && liveRoad(x.id) ? x.id : null, fresh = false;
     if (!rid) {
       if (!x.r) return end('');
@@ -13105,7 +13115,7 @@ window.Trash = (() => {
   function townNow() {
     const c = centreLL(); if (!okLL(c[1], c[0])) return ''; const lon = +c[0].toFixed(2), lat = +c[1].toFixed(2), key = lon + ',' + lat;
     if (townC.has(key)) return townC.get(key);
-    if (!townAsk && window.Places && Places.town) { townAsk = key; townC.set(key, ''); Places.town(lon, lat).then(t => { if (typeof t !== 'string' || !t) return; townC.set(key, t); const eb = head.querySelector('.eyebrow'); if (eb && state.query && !emptyOn) eb.textContent = searchEb(); }, () => {}); }
+    if (!townAsk && window.Places && Places.town) { townAsk = key; townC.set(key, ''); Places.town(lon, lat).then(t => { if (typeof t !== 'string' || !t) { townC.delete(key); return; } townC.set(key, t); const eb = head.querySelector('.eyebrow'); if (eb && state.query && !emptyOn) eb.textContent = searchEb(); }, () => {}); }
     return '';
   }
   const searchEb = () => { const t = townNow(); return t ? 'Search · near ' + t : 'Search'; };
@@ -14200,7 +14210,7 @@ window.Trash = (() => {
       ${placed ? '' : `<div class="actions" style="margin:0 0 14px"><button type="button" class="btn sm" id="lf-pin">${ICON.pin} Drop a pin on the map</button><button type="button" class="btn sm" id="lf-gps" ${d.locating ? 'disabled aria-busy="true"' : ''}>${d.locating ? 'Finding your location…' : 'Use my location'}</button></div>`}
       ${!d.id && !placed && window.FromPhotos ? FromPhotos.row() : ''}
       <div class="field"><label>Kind</label><div class="seg" id="lf-kind">${Object.entries(KINDS).filter(([k]) => k !== 'other').map(([k, v]) => `<button type="button" data-k="${k}" aria-pressed="${d.kind === k}">${v.label}</button>`).join('')}</div></div>
-      <div class="field"><label>Status</label><div class="seg" id="lf-status"><button type="button" data-s="been" aria-pressed="${d.status === 'been'}">Been</button><button type="button" data-s="want" aria-pressed="${d.status === 'want'}">Bookmark for later</button></div></div>
+      <div class="field"${d.id && state.spots[d.id] && state.spots[d.id].status !== 'want' && otherWho(state.spots[d.id]) ? ' hidden' : ''}><label>Status</label><div class="seg" id="lf-status"><button type="button" data-s="been" aria-pressed="${d.status === 'been'}">Been</button><button type="button" data-s="want" aria-pressed="${d.status === 'want'}">Bookmark for later</button></div></div>
       <div class="two lf-been" id="lf-been" ${d.status === 'been' ? '' : 'hidden'}>
         <div class="field" style="margin:0"><label>${d.id && state.spots[d.id] && otherWho(state.spots[d.id]) ? 'Your rating' : 'Rating'}</label><div class="rate" id="lf-rate">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" class="${n <= d.rating ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</div></div>
         <div class="field lf-when" style="margin:0"><label for="lf-date">When</label><input type="date" id="lf-date" value="${esc(d.at || today())}"></div>
@@ -14287,7 +14297,7 @@ window.Trash = (() => {
     const d = state.draft; if (!d) return; if (roadMode(d)) return saveRoadDraft(d); const name = (d.name || '').trim(); if (!name) { panel.querySelector('#lf-q').focus(); return; }
     const di = panel.querySelector('#lf-date'); if (di) d.at = di.value || today(); // the field as it is now: iOS may not have fired change before the tap
     if (!d.id && d.lon == null && !d.hood) { toast('Where is it? Pick a result, drop a pin or use your location', 4200); const b = panel.querySelector('#lf-pin'); if (b) b.focus(); return; } // no place at all (from the first screen, a region): asked for, never guessed into the middle of the map
-    if (needsName()) { await beforeWrite(); if (state.draft !== d) return; }
+    if (needsName()) { const sp = d.id && state.spots[d.id]; await beforeWrite(); if (state.draft !== d) return; if (sp && otherWho(sp) && (d.rating | 0) === (sp.rating | 0)) { const e = okToo(sp.too, sp.by).find(e => sameWho(e.by, who())); d.rating = e && e.r || 0; } } // named only now, on a spot another name logged: the stars the form showed were the logger's, so untouched they are not this person's rating
     if (d.lon == null) { // no pin: the centre of the section, or the neighborhood
       let x, y; if (d.hood && d.sub && subByName(d.hood, d.sub)) [x, y] = subByName(d.hood, d.sub).c; else if (d.hood) { const h = HOODS[IDX[d.hood]]; x = h.cx; y = h.cy; } else { const c = map.cam; x = c.x + c.w / 2; y = c.y + c.w * map.H / map.W / 2; }
       x += (Math.random() - .5) * 0.6; y += (Math.random() - .5) * 0.6; const [lon, lat] = Geom.unproj(x, y); const w = locateXY(x, y); Object.assign(d, { lon, lat, x, y, hood: w.hood || d.hood, sub: w.sub || d.sub, src: 'approx' });
@@ -14304,6 +14314,7 @@ window.Trash = (() => {
     const before = window.Stamps ? Stamps.snap() : null;
     const bm = prev && typeof prev.bm === 'boolean' && was === (d.status === 'want' ? 'want' : 'been') ? { bm: prev.bm } : {}; // a bookmark set by hand survives an edit, not a change of status
     const me = prev ? otherWho(prev) : '', too = prev ? okToo(prev.too, by) : []; // me: a named viewer who did not log it edits their own rating (spot.too), never the logger's
+    if (me && prev.status !== 'want') d.status = 'been'; // a visit someone else logged is theirs: another name adds a rating of their own, and cannot turn it back into a bookmark (which would drop the logger's stars)
     if (me && d.status === 'been') { const r = d.rating | 0, i = too.findIndex(e => sameWho(e.by, me)); if (i >= 0 || r) too.splice(i >= 0 ? i : too.length, i >= 0 ? 1 : 0, r ? { by: me, r } : { by: me }); }
     state.spots[id] = { ...(by ? { by } : {}), ...bm, ...(prev && Array.isArray(prev.also) ? { also: prev.also } : {}), ...(too.length ? { too } : {}), name: name.slice(0, 80), kind: KINDS[d.kind] ? d.kind : 'other', status: d.status === 'want' ? 'want' : 'been', rating: d.status === 'been' ? (me ? prev.rating | 0 : d.rating | 0) : 0, note: (d.note || '').trim().slice(0, NOTE_MAX), lon: +d.lon.toFixed(5), lat: +d.lat.toFixed(5), hood: d.hood, sub: d.sub || null, at: d.at || today(), where: (d.where || '').slice(0, 120), src: d.src || null };
     const said = window.Lookback ? Lookback.carry(prev, state.spots[id]) : ''; // the date edits the latest visit (js/lookback.js keeps spot.visits)

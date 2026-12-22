@@ -521,7 +521,7 @@ window.Photos = (() => {
   const artSeen = new Set(), artImg = a => a ? `<img class="hero-art" src="icons/share-${a}.jpg" alt="" decoding="async">` : '';
   const artOf = el => el.dataset.art || '', artCls = a => a && artSeen.has(a) ? ' art' : '';
   if (document.addEventListener) { document.addEventListener('load', e => { const t = e.target; if (!t.classList || !t.classList.contains('hero-art')) return; const h = t.parentNode; if (!h || !h.classList.contains('cover') || h.classList.contains('loading')) return; artSeen.add(h.dataset.art); h.classList.add('art'); }, true);
-    document.addEventListener('error', e => { const t = e.target; if (t.classList && t.classList.contains('hero-art')) t.remove(); }, true); }
+    document.addEventListener('error', e => { const t = e.target; if (!t.classList || !t.classList.contains('hero-art')) return; const h = t.parentNode; t.remove(); if (h && h.classList) { h.classList.remove('art'); artSeen.delete(h.dataset.art); } }, true); } // (an image that fails: back to the plain cover, also when it had loaded before)
   const cover = (o = {}) => `<div class="hero cover deco${artCls(o.art)}"${look(o)} aria-hidden="true">${artImg(/^[a-z0-9-]+$/.test(o.art || '') ? o.art : '')}<span class="hero-e">${esc(o.e || '')}</span></div>`; // photos unavailable here: the same cover, decorative only; needs no init
   const block = (owner, label, writable, o = {}) => `<div class="hero cover loading"${look(o)} data-owner="${esc(owner)}" data-label="${esc(label)}" data-w="${writable ? 1 : 0}"`
     + (o.badge ? ` data-be="${esc(o.badge.e || '')}" data-bt="${esc(o.badge.t || '')}"` : '')

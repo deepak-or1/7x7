@@ -178,6 +178,7 @@ window.Sync = (() => {
       all: () => req(at()).then(r => r.json()).then(d => (d && typeof d === 'object' ? d : {})),
       put: (id, rec) => put(at('s', id), rec),
       del: id => del(at('s', id)),
+      one: id => req(at('s', id)).then(r => r.json()), // null once restored or gone
       putPhoto: (owner, id, rec) => put(at('p', owner, id), rec),
       delPhoto: (owner, id) => del(at('p', owner, id)),
       photo: (owner, id) => req(at('p', owner, id)).then(r => r.json()), // null once restored or gone

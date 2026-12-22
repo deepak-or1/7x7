@@ -800,6 +800,7 @@
   }
   async function moveNow(m, id, x, end) {
     const sp0 = state.spots[id], been = sp0.status !== 'want', day = realDay(sp0.at) && sp0.at <= today() ? sp0.at : today();
+    if (window.Trash && [id].concat(alsoOf(id)).some(o => Trash.holds(ownerKey.spot(o)))) return end('This spot has photos in Recently deleted. Restore them or delete them for good first (Settings), then move it.'); // the move would take them with the spot
     let rid = x.id && liveRoad(x.id) ? x.id : null, fresh = false;
     if (!rid) {
       if (!x.r) return end('');
@@ -1164,7 +1165,7 @@
   function townNow() {
     const c = centreLL(); if (!okLL(c[1], c[0])) return ''; const lon = +c[0].toFixed(2), lat = +c[1].toFixed(2), key = lon + ',' + lat;
     if (townC.has(key)) return townC.get(key);
-    if (!townAsk && window.Places && Places.town) { townAsk = key; townC.set(key, ''); Places.town(lon, lat).then(t => { if (typeof t !== 'string' || !t) return; townC.set(key, t); const eb = head.querySelector('.eyebrow'); if (eb && state.query && !emptyOn) eb.textContent = searchEb(); }, () => {}); }
+    if (!townAsk && window.Places && Places.town) { townAsk = key; townC.set(key, ''); Places.town(lon, lat).then(t => { if (typeof t !== 'string' || !t) { townC.delete(key); return; } townC.set(key, t); const eb = head.querySelector('.eyebrow'); if (eb && state.query && !emptyOn) eb.textContent = searchEb(); }, () => {}); }
     return '';
   }
   const searchEb = () => { const t = townNow(); return t ? 'Search · near ' + t : 'Search'; };
@@ -2259,7 +2260,7 @@
       ${placed ? '' : `<div class="actions" style="margin:0 0 14px"><button type="button" class="btn sm" id="lf-pin">${ICON.pin} Drop a pin on the map</button><button type="button" class="btn sm" id="lf-gps" ${d.locating ? 'disabled aria-busy="true"' : ''}>${d.locating ? 'Finding your location…' : 'Use my location'}</button></div>`}
       ${!d.id && !placed && window.FromPhotos ? FromPhotos.row() : ''}
       <div class="field"><label>Kind</label><div class="seg" id="lf-kind">${Object.entries(KINDS).filter(([k]) => k !== 'other').map(([k, v]) => `<button type="button" data-k="${k}" aria-pressed="${d.kind === k}">${v.label}</button>`).join('')}</div></div>
-      <div class="field"><label>Status</label><div class="seg" id="lf-status"><button type="button" data-s="been" aria-pressed="${d.status === 'been'}">Been</button><button type="button" data-s="want" aria-pressed="${d.status === 'want'}">Bookmark for later</button></div></div>
+      <div class="field"${d.id && state.spots[d.id] && state.spots[d.id].status !== 'want' && otherWho(state.spots[d.id]) ? ' hidden' : ''}><label>Status</label><div class="seg" id="lf-status"><button type="button" data-s="been" aria-pressed="${d.status === 'been'}">Been</button><button type="button" data-s="want" aria-pressed="${d.status === 'want'}">Bookmark for later</button></div></div>
       <div class="two lf-been" id="lf-been" ${d.status === 'been' ? '' : 'hidden'}>
         <div class="field" style="margin:0"><label>${d.id && state.spots[d.id] && otherWho(state.spots[d.id]) ? 'Your rating' : 'Rating'}</label><div class="rate" id="lf-rate">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" class="${n <= d.rating ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</div></div>
         <div class="field lf-when" style="margin:0"><label for="lf-date">When</label><input type="date" id="lf-date" value="${esc(d.at || today())}"></div>
@@ -2346,7 +2347,7 @@
     const d = state.draft; if (!d) return; if (roadMode(d)) return saveRoadDraft(d); const name = (d.name || '').trim(); if (!name) { panel.querySelector('#lf-q').focus(); return; }
     const di = panel.querySelector('#lf-date'); if (di) d.at = di.value || today(); // the field as it is now: iOS may not have fired change before the tap
     if (!d.id && d.lon == null && !d.hood) { toast('Where is it? Pick a result, drop a pin or use your location', 4200); const b = panel.querySelector('#lf-pin'); if (b) b.focus(); return; } // no place at all (from the first screen, a region): asked for, never guessed into the middle of the map
-    if (needsName()) { await beforeWrite(); if (state.draft !== d) return; }
+    if (needsName()) { const sp = d.id && state.spots[d.id]; await beforeWrite(); if (state.draft !== d) return; if (sp && otherWho(sp) && (d.rating | 0) === (sp.rating | 0)) { const e = okToo(sp.too, sp.by).find(e => sameWho(e.by, who())); d.rating = e && e.r || 0; } } // named only now, on a spot another name logged: the stars the form showed were the logger's, so untouched they are not this person's rating
     if (d.lon == null) { // no pin: the centre of the section, or the neighborhood
       let x, y; if (d.hood && d.sub && subByName(d.hood, d.sub)) [x, y] = subByName(d.hood, d.sub).c; else if (d.hood) { const h = HOODS[IDX[d.hood]]; x = h.cx; y = h.cy; } else { const c = map.cam; x = c.x + c.w / 2; y = c.y + c.w * map.H / map.W / 2; }
       x += (Math.random() - .5) * 0.6; y += (Math.random() - .5) * 0.6; const [lon, lat] = Geom.unproj(x, y); const w = locateXY(x, y); Object.assign(d, { lon, lat, x, y, hood: w.hood || d.hood, sub: w.sub || d.sub, src: 'approx' });
@@ -2363,6 +2364,7 @@
     const before = window.Stamps ? Stamps.snap() : null;
     const bm = prev && typeof prev.bm === 'boolean' && was === (d.status === 'want' ? 'want' : 'been') ? { bm: prev.bm } : {}; // a bookmark set by hand survives an edit, not a change of status
     const me = prev ? otherWho(prev) : '', too = prev ? okToo(prev.too, by) : []; // me: a named viewer who did not log it edits their own rating (spot.too), never the logger's
+    if (me && prev.status !== 'want') d.status = 'been'; // a visit someone else logged is theirs: another name adds a rating of their own, and cannot turn it back into a bookmark (which would drop the logger's stars)
     if (me && d.status === 'been') { const r = d.rating | 0, i = too.findIndex(e => sameWho(e.by, me)); if (i >= 0 || r) too.splice(i >= 0 ? i : too.length, i >= 0 ? 1 : 0, r ? { by: me, r } : { by: me }); }
     state.spots[id] = { ...(by ? { by } : {}), ...bm, ...(prev && Array.isArray(prev.also) ? { also: prev.also } : {}), ...(too.length ? { too } : {}), name: name.slice(0, 80), kind: KINDS[d.kind] ? d.kind : 'other', status: d.status === 'want' ? 'want' : 'been', rating: d.status === 'been' ? (me ? prev.rating | 0 : d.rating | 0) : 0, note: (d.note || '').trim().slice(0, NOTE_MAX), lon: +d.lon.toFixed(5), lat: +d.lat.toFixed(5), hood: d.hood, sub: d.sub || null, at: d.at || today(), where: (d.where || '').slice(0, 120), src: d.src || null };
     const said = window.Lookback ? Lookback.carry(prev, state.spots[id]) : ''; // the date edits the latest visit (js/lookback.js keeps spot.visits)

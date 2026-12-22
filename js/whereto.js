@@ -47,7 +47,7 @@ window.WhereTo = (() => {
     return out;
   }
   // app.js spotList(): the dots the map draws while the view is open (every one when it is not)
-  const onMap = id => !shown || !S.shown || S.shown.has(id);
+  const onMap = id => !shown || A.state.view !== 'whereto' || !!A.state.query || !!A.state.quiz || !S.shown || S.shown.has(id); // only while this view is the one in the panel: Settings, a search or the quiz over it show every dot
 
   // ---------- the list ----------
   const chip = (attrs, label, on) => `<button type="button" ${attrs} aria-pressed="${!!on}">${A.esc(label)}</button>`;

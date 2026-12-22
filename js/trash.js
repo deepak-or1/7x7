@@ -18,6 +18,7 @@ window.Trash = (() => {
   const ID = /^[^.$#[\]/\u0000-\u001f\u007f]{1,256}$/; // a name the database takes
   const BAD = new Set(['__proto__', 'constructor', 'prototype', 'toString', 'toLocaleString', 'valueOf', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__']);
   const okId = k => typeof k === 'string' && ID.test(k) && !BAD.has(k);
+  const okSpotId = k => okId(k) && !/^[hr]-/.test(k); // h-… and r-… name a place's and a road's photos (js/app.js ownerKey): never a spot, so nothing here can reach them
   const okAt = s => typeof s === 'string' && s.length <= 40 && isFinite(Date.parse(s)) ? s : null;
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   const dict = () => Object.create(null);
@@ -28,7 +29,7 @@ window.Trash = (() => {
   function clean(raw) {
     const out = { s: dict(), p: dict() }, r = isObj(raw) ? raw : {};
     const s = isObj(r.s) ? r.s : {}, p = isObj(r.p) ? r.p : {};
-    for (const id of Object.keys(s)) { const e = s[id], at = isObj(e) && okAt(e.at); if (okId(id) && at && isObj(e.spot) && typeof e.spot.name === 'string') out.s[id] = { spot: e.spot, at, by: name24(e.by) }; }
+    for (const id of Object.keys(s)) { const e = s[id], at = isObj(e) && okAt(e.at); if (!okSpotId(id) || !at || !isObj(e.spot) || typeof e.spot.name !== 'string') continue; const spot = Object.assign({}, e.spot); if ('also' in spot) { const a = Array.isArray(spot.also) ? [...new Set(spot.also.filter(x => okSpotId(x) && x !== id))].slice(0, 50) : []; if (a.length) spot.also = a; else delete spot.also; } out.s[id] = { spot, at, by: name24(e.by) }; }
     for (const o of Object.keys(p)) { if (!okId(o) || !isObj(p[o])) continue; for (const id of Object.keys(p[o])) { const e = p[o][id], at = isObj(e) && okAt(e.at); if (okId(id) && id.length <= 64 && at) (out.p[o] || (out.p[o] = dict()))[id] = { at, by: name24(e.by) }; } }
     return out;
   }
@@ -79,17 +80,17 @@ window.Trash = (() => {
     if (first) { booted = w === 'sync' ? api.key : w; if (w !== 'sync') { fromLocal(); shown(); } }
     if (w === 'sync' && (first || now !== ids)) read();
     ids = now;
-    if (first) setTimeout(purge, 800);
+    if (first) setTimeout(purge, 800); // (on the shared log it reads the trash again itself first)
   }
   function read() {
     if (where() !== 'sync') return Promise.resolve();
     const a = api;
-    return a.all().then(raw => {
-      if (a !== api) return;
+    return a.all().then(raw => { // true once the trash here is the database's
+      if (a !== api) return false;
       const was = node; node = clean(raw); keep(); if (seenM) saveSeen();
       for (const o of new Set([...Object.keys(was.p), ...Object.keys(node.p)])) if (JSON.stringify(was.p[o] || {}) !== JSON.stringify(node.p[o] || {})) redrawOwner(o);
-      shown();
-    }, e => console.warn('trash read failed', e));
+      shown(); return true;
+    }, e => { console.warn('trash read failed', e); return false; });
   }
   function shown() { // what shows the trash follows it: its page, the Settings button and the photo count there
     if (S().view === 'trash') A.render();
@@ -103,7 +104,7 @@ window.Trash = (() => {
   // ---------- spots ----------
   async function spot(id) { // the spot page's Delete
     const st = S(); if (!Object.hasOwn(st.spots, id) || !st.canWrite) return;
-    if (!okId(id) || !where()) return A.removeSpot(id); // a name the trash cannot hold: deleted the old way
+    if (!okSpotId(id) || !where()) return A.removeSpot(id); // a name the trash cannot hold: deleted the old way
     const sp = st.spots[id], { _xy, ...copy } = sp, by = A.who();
     try { await putSpot(id, { spot: JSON.parse(JSON.stringify(copy)), at: new Date().toISOString(), by }); }
     catch (e) { console.warn('trash write failed', e); A.toast('Could not delete it. Try again.', 3000); return; }
@@ -127,7 +128,7 @@ window.Trash = (() => {
     try { await dropSpot(id); } catch (err) { if (!quiet) A.toast('Could not delete it. Try again.', 3000); return; }
     if (!quiet) { shown(); A.toast('Deleted for good'); }
     if (where() !== 'sync' || !window.Photos) return;
-    const olds = [id].concat(Array.isArray(e.spot.also) ? e.spot.also : []).filter(o => okId(o) && !Object.hasOwn(st.spots, o) && !Object.hasOwn(node.s, o) && !Object.keys(st.spots).some(k => Array.isArray(st.spots[k].also) && st.spots[k].also.includes(o)));
+    const olds = [id].concat(Array.isArray(e.spot.also) ? e.spot.also : []).filter(o => okSpotId(o) && !Object.hasOwn(st.spots, o) && !Object.hasOwn(node.s, o) && !Object.keys(st.spots).some(k => Array.isArray(st.spots[k].also) && st.spots[k].also.includes(o)));
     for (const o of olds) {
       let live; try { live = await api.alive(o); } catch (err) { continue; } // not known: its photos stay (an orphan, never a loss)
       if (live !== null || Object.hasOwn(S().spots, o)) continue;
@@ -164,8 +165,14 @@ window.Trash = (() => {
   async function purge() {
     if (purging || !S().canWrite || !where()) return; purging = true; purgedAt = Date.now();
     try {
+      // the shared log: only on the trash as the database holds it now, never on the copy this device kept (another phone may have
+      // restored an entry and deleted it again since), and each spot's entry is read once more just before it goes
+      if (where() === 'sync' && !(await read())) { purging = false; return; }
       const now = Date.now(); let n = 0;
-      for (const id of Object.keys(node.s)) if (ripe(node.s[id].at, seen('s:' + id), now)) { if (Object.hasOwn(S().spots, id)) await dropSpot(id).catch(() => {}); else await forever(id, true); n++; }
+      for (const id of Object.keys(node.s)) if (ripe(node.s[id].at, seen('s:' + id), now)) {
+        if (where() === 'sync') { const cur = await api.one(id).catch(() => undefined); if (!isObj(cur) || cur.at !== node.s[id].at) continue; } // restored or deleted again meanwhile: it stays
+        if (Object.hasOwn(S().spots, id)) await dropSpot(id).catch(() => {}); else await forever(id, true); n++;
+      }
       if (where() === 'sync') for (const o of Object.keys(node.p)) for (const id of Object.keys(node.p[o] || {})) {
         const e = node.p[o] && node.p[o][id]; if (!e || !ripe(e.at, seen('p:' + o + '/' + id), now)) continue;
         const cur = await api.photo(o, id).catch(() => undefined); if (!isObj(cur) || cur.at !== e.at) continue; // restored or changed on another phone meanwhile: it stays
@@ -231,5 +238,6 @@ window.Trash = (() => {
       thumbCache.get(k).then(put);
     });
   }
-  return { init, connect, logIn, read, spot, view, button, hidden, photoCount, _: { clean, spotsShown, ripe, daysLeft, DAYS } };
+  const holds = o => where() === 'sync' && !!node.p[o] && Object.keys(node.p[o]).length > 0; // an owner with photos in here
+  return { init, connect, logIn, read, spot, view, button, hidden, holds, photoCount, _: { clean, spotsShown, ripe, daysLeft, DAYS } };
 })();

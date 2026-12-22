@@ -228,6 +228,15 @@ test('trash: what anyone with the link wrote is checked before it is used', () =
   assert.deepEqual(plain(T.clean('junk')), { s: {}, p: {} });
 });
 
+test('trash: an entry can never name a place\'s or a road\'s photos, itself or through the spots folded into it', () => {
+  const { T } = loadTree();
+  const node = T.clean({ s: { 'h-mission': entry(spot('Place')), 'r-abc': entry(spot('Road')),
+    s1: entry(Object.assign(spot('Folded'), { also: ['s2', 'h-mission', 'r-abc', 's1', 's2', 7, 'a/b'] })), s3: entry(Object.assign(spot('None left'), { also: ['h-noe-valley'] })) } });
+  assert.deepEqual(Object.keys(node.s).sort(), ['s1', 's3']);
+  assert.deepEqual(plain(node.s.s1.spot.also), ['s2']);
+  assert.equal('also' in node.s.s3.spot, false);
+});
+
 test('trash: 30 days, counted from the later of the delete and when this phone first saw it', () => {
   const { T } = loadTree();
   const day = 864e5, now = Date.parse('2026-12-22T12:00:00Z'), ago = d => new Date(now - d * day).toISOString();

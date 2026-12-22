@@ -331,7 +331,6 @@ a.btn { text-decoration: none; }
 .panel .rflat { margin: 2px 0 10px; font-size: 13.5px; } /* the 3D map: roads show on the flat map only, for now */
 .rdrow .nm em, .gd .row.rdrow .nm em { font-style: normal; font-weight: 600; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-deep, var(--accent)); margin-right: 6px; }
 .gd .row.rdrow .nm small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line, the note cut short */
-.gd .row.rdrow:hover .nm { color: var(--accent); }
 .rows .rdrow .rt .gbeen { display: inline; min-width: 0; min-height: 0; margin: 0; padding: 0; cursor: inherit; background: none; }
 
 /* rows: sections, spots, entries */
@@ -339,7 +338,6 @@ a.btn { text-decoration: none; }
 .rows li { margin: 0; border-bottom: 1px solid var(--line); }
 .rows li:last-child { border-bottom: 0; }
 .row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; padding: 9px 0; color: inherit; }
-.row:hover .nm { color: var(--accent); }
 .row .ic { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--line-2)); position: relative; }
 .row .ic.sq { border-radius: 2px; }
 .row .ic.starb { width: 14px; height: 14px; margin: 0 -2px; background: var(--star); border-radius: 0; clip-path: polygon(50% 0, 61.8% 35.4%, 100% 36.3%, 69% 59.6%, 79.4% 95.5%, 50% 74.5%, 20.6% 95.5%, 31% 59.6%, 0 36.3%, 38.2% 35.4%); } /* starred section: a gold star where the dot was */
@@ -832,7 +830,7 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
   /* the logbook: near-opaque warm paper, a soft warm shadow */
   .sheet { right: max(var(--m), env(safe-area-inset-right, 0px)); top: max(var(--m), env(safe-area-inset-top, 0px)); bottom: calc(var(--m) + env(safe-area-inset-bottom, 0px)); background: var(--sheet-bg); -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 18px; box-shadow: var(--panel-shadow); }
   .sheet .suggest button:hover { background: var(--paper-2); }
-  .panel h3 .act, .progress small .act, .textlinks .done, .textlinks button[aria-pressed="true"], .row:hover .nm, .stamp.got b, .head h2 em { color: var(--accent-deep); } /* small accent text: 4.7:1 on the paper (the plain accent is 3.3:1) */
+  .panel h3 .act, .progress small .act, .textlinks .done, .textlinks button[aria-pressed="true"], .stamp.got b, .head h2 em { color: var(--accent-deep); } /* small accent text: 4.7:1 on the paper (the plain accent is 3.3:1) */
   .pstamp:not(.want) { color: color-mix(in srgb, var(--accent) 60%, var(--ink)); } /* the stamp prints at 86% opacity: a deeper ink keeps it at 4.5:1 */
   .progress small .act { border: 0; background: transparent; padding: 0; font: inherit; font-weight: 600; cursor: pointer; }
   .quiz .verdict.good { color: color-mix(in srgb, var(--good) 80%, var(--ink)); } /* 5:1 on the paper (the plain green is 4:1) */
@@ -1031,7 +1029,9 @@ dialog.who::backdrop { transition: opacity var(--t-dialog) var(--ease); }
 @media (hover: hover) {
   .row .rt .chev { transition: translate var(--t-release) var(--ease); }
   .row:hover .rt .chev, .panel .qlist .row:hover .rt svg { translate: 2px 0; }
+  .row:hover .nm, .gd .row.rdrow:hover .nm { color: var(--accent); } /* a row's name under the pointer: only where a pointer hovers (a touched row's name stayed orange on a phone) */
 }
+@media (hover: hover) and (min-width: 881px) { .row:hover .nm { color: var(--accent-deep); } } /* small accent text on the desktop paper: 4.7:1 */
 .switch input::after { transition: transform var(--t-release) var(--ease); }
 /* M6 the toast: in over 240ms, out over 160ms, easing in */
 .toast { transition: opacity var(--t-fast) var(--ease-in), transform var(--t-fast) var(--ease-in); }
@@ -1374,3 +1374,131 @@ dialog.share-spot { width: min(94vw, 390px); max-height: 94dvh; padding: 20px; b
 .share-spot p { font-size: 14px; line-height: 1.4; color: var(--muted); margin: 16px 2px; }
 .share-spot .btn { height: 44px; flex: 1; padding: 0 5px; font-size: 15px; border-radius: 13px; }
 .share-spot small:not(:empty) { display: block; margin-top: 10px; text-align: center; }
+/* search, option A ("quiet list", js/app.js renderSearch): a small heading per group and no count; each row a mark for its kind, the
+   name, one line, and the distance from the map's centre at the right; the whole row is the target (52px, 44 at least) */
+.sx h3 { margin: 20px 0 0; } .sx > h3:first-child, .sx > #more:first-child > h3:first-child { margin-top: 2px; } .sx > h3 ~ #more > h3:first-child { margin-top: 20px; } /* a group in the found slot after the local ones keeps the gap (.panel h3:first-child would make it 4px) */
+.sx .rows .row { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 12px; min-height: 52px; padding: 8px 0; }
+.sx .row .ic { justify-self: center; }
+.sx .row .ic.rd, .sx .rows:has(.ic.rd.sh) .row .ic.rd:not(.sh) { width: 18px; height: 18px; margin: 0; } .sx .row .ic.rd svg { width: 18px; height: 18px; }
+.sx .row .ic.rd.sh { width: 30px; height: 24px; margin: 0 -6px; } .sx .row .ic.rd.sh svg { width: auto; height: 24px; } /* a route shield (js/app.js roadIc): wider than the mark column, centred over it */
+.sx .row .nm small, .sheet:not(.full) .sx .row .nm small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; }
+.sx .row .rt { font-size: 12.5px; color: var(--muted); align-self: center; }
+.sx .row .stz { margin-left: 6px; color: var(--star); font-size: 11px; letter-spacing: 1px; vertical-align: 1px; }
+.sx .row .nm .bmk { margin-left: 8px; }
+.sx .rows li { position: relative; }
+.sx .stops { display: flex; flex-wrap: wrap; align-items: center; gap: 0; margin: 0; font-size: 13px; color: var(--muted); }
+.sx .stops button { min-height: 44px; border: 0; background: none; padding: 0 2px 0 5px; font: inherit; color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+.sx .miss { font-size: 15px; color: var(--ink); margin: 2px 0 0; }
+.sx .ways { margin-top: 14px; gap: 0 22px; }
+.sx .ways a, .sx .ways button { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; color: var(--accent-deep, var(--accent)); font-size: 15px; font-weight: 600; text-decoration: none; }
+@media (max-width: 880px) {
+  .sx .row .nm small { font-size: 13px; }
+  /* search with the keyboard up: the sheet ends at the keyboard's top edge (js/sheet.js heights() takes --kb off its height), so the list
+     scrolls in the part that shows and no row is left under the keyboard; the panel needs no keyboard padding of its own */
+  .searching .sheet { bottom: var(--kb, 0px); }
+  .searching .panel { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: 0; }
+  .searching .toast { bottom: calc(var(--kb, 0px) + 24px + env(safe-area-inset-bottom, 0px)); } /* a toast while searching sits above the keyboard (later than .sheet-full .toast, the same weight, so it wins) */
+}
+/* ---- the empty photo block with the place's illustration (js/photos.js: the share card's icons/share-*.jpg): the whole scene at its
+   own shape, "No photos yet" and the button along its foot over a shade, in the share card's cream on its deep green. The image
+   sits under the words and shows once it has loaded (.art); until then, or if it cannot load, the plain coloured cover stays ---- */
+.hero-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; pointer-events: none; }
+.hero.cover.art { height: auto; aspect-ratio: 1200 / 630; flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 0 var(--hx) 12px; text-align: left; background: #153637; }
+.hero.cover.art .hero-art { opacity: 1; }
+.hero.cover.art .hero-e { display: none; }
+.hero.cover.art::after { content: ""; inset: 45% 0 0; font-size: 0; transform: none; opacity: 1; background: linear-gradient(to bottom, rgba(18, 44, 45, 0), rgba(18, 44, 45, .78)); }
+.hero.cover.art.deco::after { content: none; }
+.hero.cover.art .hero-msg { z-index: 1; margin: 0 0 8px; font-size: 16px; color: #fff2cf; text-shadow: 0 1px 8px rgba(0, 0, 0, .4); }
+.hero.cover.art .hero-cta { z-index: 1; flex: none; margin: 0; background: #fff2cf; color: #153637; }
+.hero.cover.art .hero-cta:hover { background: #fff; color: #153637; }
+@media (max-width: 880px) { .hero.cover.art .hero-msg { margin-bottom: 10px; } }
+.pk-cover .hero.cover.art { height: 100%; aspect-ratio: auto; }
+
+/* ---------- Where to? (js/whereto.js): the bookmarked spots as a way to decide where to go ---------- */
+/* its row in a first screen's actions: a fifth row (with Timeline) spans both columns, and the rows above it keep their rules */
+.panel .qlist li:nth-child(5):last-child { grid-column: 1 / -1; } .panel .qlist:has(> li:nth-child(5)) li:nth-child(-n+4) { border-bottom: 1px solid var(--line); }
+.wt-fav { margin: 0 0 10px; } .wt-fav small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.panel .wt-loc { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.wt-loc .act, .wt-hid .act { border: 0; background: transparent; padding: 0; font: inherit; font-weight: 600; color: var(--accent-deep, var(--accent)); cursor: pointer; }
+.panel h3.wt-count { margin-top: 14px; }
+.wt-acts { margin: 0 0 6px; } .wt-acts .btn { flex: 1 1 0; }
+.wt-sel { grid-template-columns: auto auto 1fr auto; cursor: pointer; }
+.wt-sel input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.wt-sel.off { opacity: .5; cursor: default; }
+.wt-bar { position: sticky; bottom: -24px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px -18px -24px; padding: 10px 18px 34px; background: var(--sheet-bg, var(--paper)); border-top: 1px solid var(--line); font-size: 13.5px; color: var(--ink-2); }
+.wt-bar span { flex: 1; min-width: 0; } .wt-bar b { color: var(--ink); }
+.panel .wt-hid { flex: 1 0 100%; margin: 0; font-size: 12.5px; color: var(--muted); } /* chosen spots the filters hide, above the count */
+/* the day's walk: numbered stops, a handle to drag, arrows to step */
+.panel .wt-total { margin: 0 0 6px; font-size: 13.5px; color: var(--muted); } .wt-total b { color: var(--ink); font-family: var(--display); font-size: 17px; letter-spacing: -.01em; }
+.wt-route:focus { outline: none; }
+.wt-route li { position: relative; background: var(--sheet-bg, var(--paper)); transition: transform .18s var(--ease); }
+.wt-route li.lift { z-index: 2; transition: none; box-shadow: 0 10px 24px -12px rgba(40, 30, 15, .45); border-radius: var(--r-sm); }
+.wt-stop { grid-template-columns: auto auto minmax(0, 1fr) auto auto; gap: 8px; }
+.wt-grab { position: relative; width: 22px; height: 40px; margin-left: -6px; cursor: grab; touch-action: none; }
+.wt-grab::before { content: ""; position: absolute; left: 6px; top: 13px; width: 10px; height: 14px; background: radial-gradient(circle, var(--muted) 1.3px, transparent 1.7px) 0 0 / 5px 5px; opacity: .7; }
+.wt-route li.lift .wt-grab { cursor: grabbing; }
+.wt-n { width: 24px; height: 24px; border-radius: 50%; background: var(--c, var(--ink)); color: #fff; display: grid; place-items: center; font: 700 12.5px/1 var(--display); font-variant-numeric: tabular-nums; }
+.wt-name { border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.wt-name:hover { color: var(--accent-deep, var(--accent)); }
+.wt-route .wt-stop:hover .nm { color: inherit; } /* a stop's row is not one control: only its name lights up */
+.wt-mv { display: flex; gap: 4px; }
+.wt-mv button { width: 30px; height: 30px; padding: 0; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--sheet-bg, var(--paper)); color: var(--ink); font-size: 14px; line-height: 1; }
+.wt-mv button:not([disabled]):hover { border-color: var(--ink); } .wt-mv button[disabled] { opacity: .35; }
+.panel .wt-fine { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+@media not all and (max-width: 880px) { .wt-chips { margin: 0 0 8px; } }
+@media (max-width: 880px) {
+  .wt-fav { padding: 4px 0 10px; }
+  .wt-sel input { width: 22px; height: 22px; }
+  .wt-hid .act { padding: 14px 8px; margin: -14px -8px; } /* a 44pt target around the word */
+  .wt-bar { bottom: calc(-32px - env(safe-area-inset-bottom, 0px)); margin: 12px -16px calc(-32px - env(safe-area-inset-bottom, 0px)); padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(42px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+  .wt-grab { width: 32px; height: 44px; margin-left: -10px; } .wt-grab::before { left: 11px; top: 15px; }
+  .wt-mv button { width: 44px; height: 44px; font-size: 16px; }
+  .wt-stop { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 0 6px; } .wt-stop .wt-mv { grid-column: 4; } .wt-stop .wt-grab, .wt-stop .wt-n, .wt-stop .wt-mv { grid-row: 1 / span 2; } .wt-stop .nm { grid-column: 3; } /* the leg goes under the name: the arrows need the width */
+  .wt-stop .rt { grid-column: 3; grid-row: 2; text-align: left; margin-top: 2px; }
+  .wt-maps { flex-direction: column; } .wt-maps .btn { flex: none; }
+}
+/* ---- Recently deleted and the Settings tidy-up (js/trash.js; Storage and About and credits in renderSettings) ---- */
+.tr-list li { padding-bottom: 12px; }
+.tr-list .row { padding-bottom: 6px; cursor: default; }
+.tr-list .row:hover .nm { color: inherit; } /* a row here is not a link */
+.tr-list .row + .actions { margin: 0 0 0 20px; } /* under the name, past the dot */
+.tr-list li:has(.tr-th) .row + .actions { margin-left: 54px; } /* past the thumbnail */
+.tr-th { flex: none; width: 44px; height: 44px; border-radius: 6px; overflow: hidden; background: var(--paper-2); box-shadow: 0 0 0 1px var(--line) inset; }
+.tr-th img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tr-th img:not([src]) { visibility: hidden; }
+.tr-bad { color: var(--bad); }
+.btn.tr-yes { color: var(--bad); border-color: var(--bad); }
+.tr-ask > span { flex-basis: 100%; font-size: 13.5px; color: var(--ink-2); }
+.tr-ro { margin-top: 12px; }
+.st-store { margin: 18px 0 0; }
+.st-store .st-line { margin: 2px 0 0; font-size: 14px; color: var(--ink-2); }
+.st-store .vd-set { margin: 2px 0 -10px; }
+details.credits { margin-top: 18px; border-top: 1px solid var(--line); }
+details.credits summary { list-style: none; cursor: pointer; padding: 12px 0; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+details.credits summary::-webkit-details-marker { display: none; }
+details.credits summary::before { content: ""; border: 5px solid transparent; border-left: 7px solid currentColor; border-right: 0; transition: transform .15s; }
+details.credits[open] summary::before { transform: rotate(90deg); }
+details.credits summary:hover { color: var(--ink-2); }
+details.credits .fine { margin-top: 0; padding-top: 0; border-top: 0; }
+details.credits .fine + .fine { margin-top: 8px; }
+@media (max-width: 880px) {
+  .tr-list .row + .actions .btn { flex: 1 1 0; } /* two 44 pt buttons share the line */
+  details.credits summary { min-height: 44px; padding: 0; font-size: 14px; }
+}
+
+/* ---- A rating each: a spot's other people (spot.too), one row of stars a person; the viewer's own row is stars to tap ---- */
+.voices { display: grid; grid-template-columns: auto auto auto; align-items: center; column-gap: 12px; row-gap: 4px; }
+.voices .vwho { font-size: 13.5px; color: var(--muted); max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voices .vword.vnone { font-weight: 600; font-size: 14px; color: var(--muted); }
+.vmine button { border: 0; background: transparent; padding: 0; margin: 0; font: inherit; letter-spacing: inherit; line-height: 1; color: var(--line-2); cursor: pointer; }
+.vmine button.on { color: var(--star); }
+.vmine button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.vtoo { border: 0; background: transparent; padding: 2px 0; margin-left: 8px; font: inherit; font-weight: 600; color: var(--accent-deep, var(--accent)); cursor: pointer; }
+.vtoo::before { content: "+\00a0"; }
+.vtoo:hover { text-decoration: underline; }
+.panel .vby.vmore { margin-top: 12px; } /* a longer line, clear of the tilted stamp's low end */
+@media (pointer: coarse) { .vtoo { padding: 12px 4px; margin: -12px 0 -12px 4px; } .vmine button { padding: 6px 0; margin: -6px 0; } }
+
+/* ---------- offline: the "Update ready · Reload" prompt (js/offline.js, sw.js) ---------- */
+/* the app's toast, as its own element: it stays until tapped, and steps aside while the app's own toast shows */
+.toast.on ~ .toast.upd.on { opacity: 0; pointer-events: none; }

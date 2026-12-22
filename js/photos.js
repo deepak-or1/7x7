@@ -37,7 +37,11 @@ window.Photos = (() => {
   const pad2 = n => String(n).padStart(2, '0');
   const V = () => window.Video || null;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  let api = null, toast = () => {}, canWrite = () => true, who = null, onAdded = null, onTaken = null;
+  let api = null, toast = () => {}, canWrite = () => true, who = null, onAdded = null, onTaken = null, hidden = null, onDelete = null;
+  // hidden(owner, id): a photo in Recently deleted (js/trash.js), shown nowhere and not counted toward the limit; onDelete(owner, id, isVideo):
+  // what the lightbox's Delete does instead of deleting (it says so itself, or rejects)
+  const shown = (o, id) => { try { return !(hidden && hidden(o, id)); } catch (err) { return true; } };
+  const count = (o, e) => Object.keys(e.ids || {}).filter(id => shown(o, id)).length;
   // owner -> { ids: {id: true} | null, known: ids came from the server (not only the local copy), th / full: {id: rec},
   //            bad: {id: true} (not a photo), fk: ids whose full photo is in IndexedDB, got / miss: full photo in flight / failed at,
   //            order: [id] a writer chose | null, at, ver, loading, busy, local: IndexedDB was read, ow: order writes in flight,
@@ -53,15 +57,20 @@ window.Photos = (() => {
   const okOrder = r => r && typeof r === 'object' && Array.isArray(r.ids) ? [...new Set(r.ids.slice(0, OMAX).filter(s => typeof s === 'string' && s.length <= 64 && !/[.$#[\]/]/.test(s)))] : null;
   // one owner's photos in display order (the chosen order, then id order); d is the best copy in memory (the full photo,
   // else the thumb, else '': a loading slide), q says which; t: the thumb, for the strip
-  const ordered = o => {
+  const allOrdered = o => { // every id in display order, the hidden ones too: what an order written now keeps
     const e = cache[o]; if (!e || !e.ids) return [];
     const rank = new Map(); (e.order || []).forEach((id, i) => rank.has(id) || rank.set(id, i));
     const at = id => rank.has(id) ? rank.get(id) : Infinity;
-    return Object.keys(e.ids).filter(id => !e.bad[id]).sort((a, b) => at(a) - at(b) || (a < b ? -1 : a > b ? 1 : 0)).map(id => {
+    return Object.keys(e.ids).filter(id => !e.bad[id]).sort((a, b) => at(a) - at(b) || (a < b ? -1 : a > b ? 1 : 0));
+  };
+  const ordered = o => {
+    const e = cache[o]; if (!e || !e.ids) return [];
+    return allOrdered(o).filter(id => shown(o, id)).map(id => {
       const f = e.full[id], t = e.th[id], r = f || t;
       return { id, d: r ? r.d : '', w: r ? r.w : 0, h: r ? r.h : 0, q: f ? 'f' : r ? 't' : '', t: t ? t.d : '', at: f && f.at, by: (f && f.by) || (t && t.by), taken: (f && f.taken) || (t && t.taken), v: (t && t.v) || (f && f.v) };
     });
   };
+  const withHidden = (o, next) => { const out = next.slice(); let after = null; allOrdered(o).forEach(id => { if (shown(o, id)) { after = id; return; } out.splice(after === null ? 0 : out.indexOf(after) + 1, 0, id); after = id; }); return out; }; // a hidden photo keeps its place after the one it followed, so a restore puts it back there
   const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4).padEnd(2, '0');
   const later = ms => new Promise(r => setTimeout(() => r(null), ms));
   const call = (fn, ...a) => { if (typeof fn === 'function') { try { fn(...a); } catch (err) { console.warn('photos hook failed', err); } } };
@@ -71,6 +80,7 @@ window.Photos = (() => {
     if (o.toast) toast = o.toast; if (o.canWrite) canWrite = o.canWrite;
     if ('who' in o) who = typeof o.who === 'function' ? o.who : null;
     if ('onAdded' in o) onAdded = o.onAdded; if ('onTaken' in o) onTaken = o.onTaken;
+    if ('hidden' in o) hidden = typeof o.hidden === 'function' ? o.hidden : null; if ('onDelete' in o) onDelete = typeof o.onDelete === 'function' ? o.onDelete : null;
   }
 
   // ---------- the local copy: IndexedDB stores t (thumbs, and the order under OKEY) and f (full photos), keyed <log key>/<owner>/<id> ----------
@@ -335,7 +345,7 @@ window.Photos = (() => {
     if (!api) { toast('Could not add the photo. Try again.', 3000); throw new Error('photos are not available'); }
     const e = entry(owner);
     try { await load(owner); } catch (err) {} // count what is there first; offline, the add itself fails below
-    const cap = capOf(owner), had = Object.keys(e.ids || {}).length, room = Math.max(0, cap - had), take = files.slice(0, room);
+    const cap = capOf(owner), had = count(owner, e), room = Math.max(0, cap - had), take = files.slice(0, room);
     if (!take.length) { toast(`${cap} photos is the limit here`, 2600); return []; }
     const nvid = take.filter(isV).length;
     e.busy++; refresh(owner);
@@ -433,7 +443,7 @@ window.Photos = (() => {
     const a = entry(from), b = entry(to), made = []; let nv = 0;
     try { await load(from, true); await load(to, true); } catch (err) { throw oops('failed'); }
     const src = ordered(from).filter(p => !only || only.includes(p.id));
-    if (src.length > capOf(to) - Object.keys(b.ids || {}).length) throw oops('room');
+    if (src.length > capOf(to) - count(to, b)) throw oops('room');
     const gen = b.gone, vid = V();
     try {
       for (const p of src) {
@@ -469,8 +479,9 @@ window.Photos = (() => {
   async function reorder(owner, ids) {
     if (!api || !api.putOrder || !canWrite()) return false;
     const e = entry(owner), have = ordered(owner).map(p => p.id), before = e.order;
-    const next = (okOrder({ ids }) || []).filter(id => have.includes(id)); have.forEach(id => next.includes(id) || next.push(id));
+    let next = (okOrder({ ids }) || []).filter(id => have.includes(id)); have.forEach(id => next.includes(id) || next.push(id));
     if (next.join() === have.join()) return true;
+    next = withHidden(owner, next); // the order written keeps the hidden ones in their places
     const w = e.ow || (e.ow = { p: Promise.resolve(), n: 0, saved: before }), me = ++w.n; w.ids = next; // e.ow: this owner's order writes; saved: the order the server holds
     e.ver++; e.order = next; keepOrder(owner, next); refresh(owner);
     let err = null;
@@ -483,7 +494,7 @@ window.Photos = (() => {
   // An edited photo: a new id (records never change), put in the old one's place in the order, then the old one goes.
   async function replace(owner, old, rec, th) {
     if (!api || !api.putOrder) throw new Error('photos are not available');
-    const e = entry(owner), id = newId(), base = ordered(owner).map(p => p.id);
+    const e = entry(owner), id = newId(), base = allOrdered(owner); // the hidden ones too, so they keep their places
     if (isVid(e, old) || (rec && rec.v)) throw new Error('a video is not edited'); // its file sits at the old id: a new id would lose it
     await api.put(owner, id, rec);
     e.ver++; e.ids = Object.assign({}, e.ids, { [id]: true }); e.full[id] = rec; e.th[id] = th; e.fk.add(id); idb.put('f', owner, id, rec); idb.put('t', owner, id, th);
@@ -502,9 +513,16 @@ window.Photos = (() => {
   // app.js writes block() into the panel HTML; mount() fills it, and refresh() redraws it in place when the cache changes,
   // so a panel re-render never refetches or flickers, and the panel HTML never depends on photo state.
   // o: { c: cover colour (CSS), e: cover emoji, badge: { e, t } over the photos (bottom left),
-  //      extras: [{ owner, label }] whose photos follow the panel's own, in order (a section's spots, a place's sections and spots) }
-  const look = o => ` style="--hc:${esc(o.c || 'var(--accent)')}" data-e="${esc(o.e || '')}"`;
-  const cover = (o = {}) => `<div class="hero cover deco"${look(o)} aria-hidden="true"><span class="hero-e">${esc(o.e || '')}</span></div>`; // photos unavailable here: the same cover, decorative only; needs no init
+  //      extras: [{ owner, label }] whose photos follow the panel's own, in order (a section's spots, a place's sections and spots),
+  //      art: the name of the place's illustration (icons/share-<art>.jpg, the share card's), shown while there are no photos }
+  const look = o => ` style="--hc:${esc(o.c || 'var(--accent)')}" data-e="${esc(o.e || '')}"` + (/^[a-z0-9-]+$/.test(o.art || '') ? ` data-art="${o.art}"` : '');
+  // the illustration on a cover with no photos: an image under the words. Until it has loaded once the cover is the plain coloured one
+  // (so a file that is missing or out of reach leaves today's cover); after that the cover is drawn with it from the start
+  const artSeen = new Set(), artImg = a => a ? `<img class="hero-art" src="icons/share-${a}.jpg" alt="" decoding="async">` : '';
+  const artOf = el => el.dataset.art || '', artCls = a => a && artSeen.has(a) ? ' art' : '';
+  if (document.addEventListener) { document.addEventListener('load', e => { const t = e.target; if (!t.classList || !t.classList.contains('hero-art')) return; const h = t.parentNode; if (!h || !h.classList.contains('cover') || h.classList.contains('loading')) return; artSeen.add(h.dataset.art); h.classList.add('art'); }, true);
+    document.addEventListener('error', e => { const t = e.target; if (!t.classList || !t.classList.contains('hero-art')) return; const h = t.parentNode; t.remove(); if (h && h.classList) { h.classList.remove('art'); artSeen.delete(h.dataset.art); } }, true); } // (an image that fails: back to the plain cover, also when it had loaded before)
+  const cover = (o = {}) => `<div class="hero cover deco${artCls(o.art)}"${look(o)} aria-hidden="true">${artImg(/^[a-z0-9-]+$/.test(o.art || '') ? o.art : '')}<span class="hero-e">${esc(o.e || '')}</span></div>`; // photos unavailable here: the same cover, decorative only; needs no init
   const block = (owner, label, writable, o = {}) => `<div class="hero cover loading"${look(o)} data-owner="${esc(owner)}" data-label="${esc(label)}" data-w="${writable ? 1 : 0}"`
     + (o.badge ? ` data-be="${esc(o.badge.e || '')}" data-bt="${esc(o.badge.t || '')}"` : '')
     + (o.extras && o.extras.length ? ` data-x="${esc(JSON.stringify(o.extras.slice(0, XMAX).map(x => ({ owner: x.owner, label: x.label }))))}"` : '') + '></div>';
@@ -533,7 +551,7 @@ window.Photos = (() => {
   }
   function draw(el) {
     const srcs = sourcesOf(el), own = srcs[0], e = entry(own.owner), list = combined(srcs), n = list.length;
-    const cap = capOf(own.owner), full = Object.keys(e.ids || {}).length >= cap, write = el.dataset.w === '1' && canWrite() && !!api;
+    const cap = capOf(own.owner), full = count(own.owner, e) >= cap, write = el.dataset.w === '1' && canWrite() && !!api;
     const mode = n ? 'photos' : api && srcs.some(s => !entry(s.owner).ids) ? 'loading' : 'empty'; // no "No photos yet" flash before the first read
     const vid = V(), vs = vid ? vid.state() : 'off', vids = list.some(p => p.v);
     if (vs === 'unknown' && (write || vids)) vid.check(); // asked once, the first time a hero that may add (or shows a video) is drawn
@@ -554,10 +572,10 @@ window.Photos = (() => {
         + (n > 1 ? (n <= DOTS ? `<span class="hero-dots" aria-hidden="true">${list.map(() => '<i></i>').join('')}</span>` : '<span class="hero-chip hero-count" aria-hidden="true"></span>')
           + `<button type="button" class="hero-nav prev" aria-label="Previous photo">${CHEV('M15 5l-7 7 7 7')}</button><button type="button" class="hero-nav next" aria-label="Next photo">${CHEV('M9 5l7 7-7 7')}</button>` : '')
         + (write ? `<button type="button" class="hero-chip hero-add" data-ph-add ${addTxt ? 'disabled' : ''} aria-label="${esc(full ? `${cap} of ${cap} photos, the limit` : busy ? 'Adding photos' : (vs === 'on' ? 'Add photos or videos of ' : 'Add photos of ') + own.label)}">${addTxt || (vs === 'on' ? '+ Photo<span class="vd-or"> or video</span>' : '+ Photo')}</button>` : '');
-    } else if (mode === 'empty') html = `<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
+    } else if (mode === 'empty') html = `${artImg(artOf(el))}<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
       + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? addLabel(e) : vs === 'on' ? 'Add a photo or video' : 'Add the first photo'}</button>` : '');
     const mk = [...el.classList].filter(c => /^m-/.test(c)); // a screen's entrance still playing on the hero (js/motion.js) carries on through this redraw
-    el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : ''); if (mk.length) el.classList.add(...mk);
+    el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : mode === 'empty' ? artCls(artOf(el)) : ''); if (mk.length) el.classList.add(...mk);
     el.innerHTML = html; if (mode === 'photos') fadeIn(el);
     if (write) el.querySelectorAll('[data-ph-add]').forEach(b => b.addEventListener('click', () => pick(own.owner, own.label)));
     const track = el.querySelector('.hero-track');
@@ -683,7 +701,7 @@ window.Photos = (() => {
       <button type="button" class="lb-btn lb-nav lb-prev" aria-label="Previous photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="lb-btn lb-nav lb-next" aria-label="Next photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       <div class="lb-foot"><p class="lb-hint" aria-hidden="true">The first photo is the cover</p><div class="lb-strip" role="group" aria-label="All photos"></div>
         <div class="lb-tools"><button type="button" class="lb-btn lb-edit" aria-label="Crop and rotate">${SVG.crop}</button><button type="button" class="lb-btn lb-del" aria-label="Delete photo">${SVG.trash}</button></div></div>
-      <div class="lb-dlg" hidden><div class="lb-card" role="alertdialog" aria-modal="true" aria-labelledby="lb-dlg-t" aria-describedby="lb-dlg-d"><h2 id="lb-dlg-t">Delete this photo?</h2><p id="lb-dlg-d">It goes for everyone who has the link.</p><div class="lb-acts"><button type="button" class="lb-no">Keep</button><button type="button" class="lb-yes">Delete</button></div></div></div>`;
+      <div class="lb-dlg" hidden><div class="lb-card" role="alertdialog" aria-modal="true" aria-labelledby="lb-dlg-t" aria-describedby="lb-dlg-d"><h2 id="lb-dlg-t">Delete this photo?</h2><p id="lb-dlg-d">${onDelete ? 'It goes for everyone who has the link, and waits 30 days in Recently deleted.' : 'It goes for everyone who has the link.'}</p><div class="lb-acts"><button type="button" class="lb-no">Keep</button><button type="button" class="lb-yes">Delete</button></div></div></div>`;
     (document.getElementById('app') || document.body).appendChild(el);
     lb = { el, srcs, i, rail: el.querySelector('.lb-rail'), stage: el.querySelector('.lb-stage'), z: { s: 1, x: 0, y: 0 } };
     el.querySelector('.lb-x').addEventListener('click', () => fadeClose());
@@ -927,7 +945,7 @@ window.Photos = (() => {
     if (!lb || !lb.del) return; const { o: owner, id } = lb.del, yes = lb.el.querySelector('.lb-yes');
     if (!combined(lb.srcs).some(p => p.owner === owner && p.id === id)) { confirmDel(false); return; } // already gone (deleted elsewhere): nothing else is deleted in its place
     yes.disabled = true; const isV = !!(combined(lb.srcs).find(p => p.owner === owner && p.id === id) || {}).v;
-    try { await remove(owner, id); toast(isV ? 'Video deleted' : 'Photo deleted'); if (lb) { lb.el.querySelector('.lb-dlg').hidden = true; lb.el.querySelector('.lb-x').focus(); } }
+    try { if (onDelete) await onDelete(owner, id, isV); else { await remove(owner, id); toast(isV ? 'Video deleted' : 'Photo deleted'); } if (lb) { lb.el.querySelector('.lb-dlg').hidden = true; lb.el.querySelector('.lb-x').focus(); } }
     catch (err) { console.warn('photo delete failed', err); toast(isV ? 'Could not delete the video. Try again.' : 'Could not delete the photo. Try again.', 3000); }
     if (lb) yes.disabled = false;
   }
@@ -1046,6 +1064,7 @@ window.Photos = (() => {
 
   return {
     MAX, init, block, cover, mount, isVideoCover: isCover, preload, add, remove, removeAll, copy, owed: owner => sweep.has(owner), reorder, downscale, open, close,
+    refresh, // refresh(owner): its heroes and the lightbox drawn again (a photo hidden or restored, js/trash.js)
     list: owner => (entry(owner).known ? Promise.resolve() : load(owner)).then(() => ordered(owner)), // [{ id, d: best copy in memory, w, h, q: 'f' | 't' | '', t: thumb, at, by, taken, v: a video's { dur, type, size } }]
     // tests: fill the cache without the network. recs: {id: full record, or true for a photo whose full copy is not in}; thumbs: {id: thumb}; order: [id]
     prime(owner, recs, thumbs, order) {

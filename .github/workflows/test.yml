@@ -1,0 +1,24 @@
+# Runs the repository's tests on every pull request and on main. To make a failing run block a merge, add "test" as a
+# required status check in the "Protect main" ruleset (Settings → Rules → Rulesets).
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tools/*-test.cjs

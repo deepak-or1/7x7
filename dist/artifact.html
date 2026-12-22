@@ -12980,13 +12980,25 @@ window.Trash = (() => {
   // Storage: how many photos the shared log holds, counted from the id lists alone (a shallow read of the owners, then of each
   // owner's ids: no photo's bytes). Videos are photos with a mark, so they count too. Kept for a minute. Nothing else is shown:
   // the database reports no size or cap to the app, and the video helper's usage is not read by js/video.js.
-  let photoN = null;
-  function photoLine(el) {
+  let photoN = null, photoJob = null; // photoJob: the count on its way. Settings is drawn again whenever the log changes, and every drawing joins that one count: none starts its own
+  function photoLine(el) { // the Storage line: one request for the owners that have photos, then one an owner for its ids (no photo is downloaded)
     const api = photoOpts && photoOpts.api; if (!el || !api) return;
-    const show = n => { if (!el.isConnected) return; const k = window.Trash ? Trash.photoCount() : 0, vid = window.Video && Video.line(); el.textContent = n === null ? 'Photos could not be counted just now' : `${n} ${vid ? (n === 1 ? 'photo or video' : 'photos and videos') : n === 1 ? 'photo' : 'photos'}${k ? ` · ${k} in Recently deleted` : ''}`; };
-    if (photoN && photoN.key === api.key && Date.now() - photoN.at < 60000) { show(photoN.n); return; }
-    const count = async () => { const owners = Object.keys(await api.owners()); let n = 0, i = 0; await Promise.all(Array.from({ length: Math.min(6, owners.length) }, async () => { while (i < owners.length) { const k = Object.keys(await api.ids(owners[i++])).length; n += k; } })); return n; };
-    count().then(n => { photoN = { key: api.key, at: Date.now(), n }; show(n); }, e => { console.warn('photo count failed', e); show(null); });
+    const why = e => { const m = e && /failed (\d+)/.exec(e.message || ''); return !m ? 'no answer from the database' : m[1] === '401' || m[1] === '403' ? 'the database refused' : 'the database answered ' + m[1]; };
+    const show = (c, e) => { if (!el.isConnected) return; const k = window.Trash ? Trash.photoCount() : 0, vid = window.Video && Video.line(), n = c && c.n; el.textContent = !c ? `Photos could not be counted just now (${why(e)})` : `${c.miss ? 'At least ' : ''}${n} ${vid ? (n === 1 ? 'photo or video' : 'photos and videos') : n === 1 ? 'photo' : 'photos'}${c.miss ? ', some could not be counted' : ''}${k ? ` · ${k} in Recently deleted` : ''}`; };
+    if (photoN && photoN.key === api.key && Date.now() - photoN.at < 60000) { show(photoN); return; }
+    const slow = () => new Promise((_, no) => setTimeout(() => no(new Error('no answer in time')), 10000));
+    const again = async f => { for (let t = 1; ; t++) { try { return await Promise.race([f(), slow()]); } catch (e) { if (t >= 3) throw e; await new Promise(r => setTimeout(r, 500 * t * t)); } } }; // a request that fails, or is silent for ten seconds, is asked twice more: one dropped answer among many is not "could not be counted"
+    const count = async () => {
+      const owners = Object.keys(await again(() => api.owners())); let n = 0, i = 0, miss = 0, run = 0, last = null; // run: failures in a row (three: the connection has gone, the rest are not asked)
+      // k first, then n += k: the others add to n while this one waits, and `n += await …` would read n before the wait
+      await Promise.all(Array.from({ length: Math.min(4, owners.length) }, async () => { while (i < owners.length && run < 3) { const o = owners[i++]; try { const k = Object.keys(await again(() => api.ids(o))).length; n += k; run = 0; } catch (e) { miss++; run++; last = e; } } }));
+      miss += owners.length - i; // those never asked
+      if (miss && miss === owners.length) throw last; // none answered: not a count at all
+      if (miss) console.warn('photo count: ' + miss + ' of ' + owners.length + ' could not be read', last);
+      return { n, miss };
+    };
+    if (!photoJob || photoJob.key !== api.key) { const job = photoJob = { key: api.key, p: count() }; job.p.then(c => { if (!c.miss) photoN = { key: api.key, at: Date.now(), n: c.n, miss: 0 }; }, e => console.warn('photo count failed', e)).then(() => { if (photoJob === job) photoJob = null; }); }
+    photoJob.p.then(c => show(c), e => show(null, e));
   }
   function toggleSettings() { if (state.view === 'settings') go(state.loc, { replace: true, fly: false }); else go(state.loc, { view: 'settings', fly: false, replace: true, sheet: isPhone() ? 'full' : undefined }); }
   $('settings-btn').addEventListener('click', toggleSettings);

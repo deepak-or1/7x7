@@ -9833,6 +9833,7 @@ window.Lookback = (() => {
   const LIM = 4, IMGN = 24; // LIM: photo lists loading at once; IMGN: places and spots whose photos the image may use
   const CAP = 'Only the latest 60 visits are kept';
   const DISMISS = 'sbs-otd-off'; // this device: the day the on-this-day card was put away
+  const YEAR_OFF = 'sbs-year-off'; // this device: the year whose year card was put away
   const W = 1080, H = 1350; // the shared image
   const LIGHT = { paper: '#fdfbf6', paper2: '#f4efe4', paper3: '#ebe4d6', ink: '#15202b', ink2: '#3c4a57', muted: '#6b6559', line: '#e8e1d2', line2: '#d2c9b6', accent: '#e85a1f', star: '#b07d0a' }; // css/app.css :root: the image is always drawn light
   let A = null;
@@ -10347,7 +10348,8 @@ window.Lookback = (() => {
   // the first screen asks for the card on every render: the choice is kept for the day and these entries; the thumbnail is asked for
   // once and slipped into the card in place (a fixed-size square: the card keeps its height)
   let otd = { sig: null };
-  function card() {
+  function card() { return yearCard() + otdCard(); } // the year card first
+  function otdCard() {
     if (offToday()) return '';
     const cs = matches(entries()); if (!cs.length) return '';
     const sig = today() + '|' + A.state.store + '|' + cs.map(c => c.e.key).join(',');
@@ -10355,6 +10357,19 @@ window.Lookback = (() => {
     const o = otd;
     if (!o.asked && photosOn()) { o.asked = true; Promise.resolve().then(() => listOf(o.c.e.owner)).then(l => { o.th = thumbFrom(l, o.c.e.date); const el = otd === o && document.querySelector('#lk-otd .lk-th'); if (el) addImg(el, o.th); }); }
     return cardHtml(o.c, o.th);
+  }
+
+  // ---------- the year card ----------
+  // from 1 December to 31 January, on the first screen: the year ending or just ended, when its recap holds at least 5 entries (visits
+  // and places walked); its counts are the recap's own. Put away on this device for that year only
+  const YMIN = 5;
+  function yearCard() {
+    const [y, m] = ymdOf(today()), yr = m === 12 ? String(y) : m === 1 ? String(y - 1) : null; if (!yr) return '';
+    try { if (localStorage.getItem(YEAR_OFF) === yr) return ''; } catch (e) {}
+    const s = stats(yr); if (s.visits + s.places < YMIN) return '';
+    const n = (k, one, many) => k + ' ' + (k === 1 ? one : many);
+    const line = [s.spots && n(s.spots, 'new spot', 'new spots'), s.visits && n(s.visits, 'visit', 'visits'), s.places && n(s.places, 'place walked', 'places walked')].filter(Boolean).slice(0, 2).join(' · ');
+    return `<div class="lk-otd" id="lk-yr"><button type="button" class="lk-otd-go" data-lk-recap="${yr}"><span class="lk-th" style="--c:var(--accent)" aria-hidden="true"><i>🗓️</i></span><span class="lk-otd-t"><small>Your ${yr}</small><b>${line}</b><span>See the year and share it</span></span></button><button type="button" class="lk-otd-x" data-lk="yr-off" data-lk-y="${yr}" aria-label="Hide the ${yr} card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
   }
 
   // ---------- the recap ----------
@@ -10384,7 +10399,7 @@ window.Lookback = (() => {
     if (recapOwners) Promise.all([...recapOwners].map(listOf)).then(() => { if (period === p && A.state.view === 'recap') prepare(p); });
   }
   let tlY = 0; // where the timeline was scrolled to when a recap opened
-  function openRecap(p) { tlY = A.panel.scrollTop; period = p; A.go(A.state.loc, { view: 'recap', fly: false, replace: true, sheet: A.isPhone() ? 'full' : undefined }); }
+  function openRecap(p) { tlY = A.state.view === 'timeline' ? A.panel.scrollTop : 0; period = p; A.go(A.state.loc, { view: 'recap', fly: false, replace: true, sheet: A.isPhone() ? 'full' : undefined }); } // from the year card on the first screen: the timeline's top
   function backToTimeline() { const y = tlY; A.go(A.state.loc, { view: 'timeline', fly: false, replace: true }); requestAnimationFrame(() => { A.panel.scrollTop = y; }); }
 
   // ---------- the image: 1080 x 1350, light palette, drawn once the fonts are in ----------
@@ -10511,6 +10526,7 @@ window.Lookback = (() => {
     else if (k === 'add' && add) addVisit(id, add.querySelector('input').value);
     else if (k === 'dates') { const l = A.panel.querySelector('#lk-dates'); if (!l) return; l.hidden = !l.hidden; datesOpen = l.hidden ? null : id; b.setAttribute('aria-expanded', String(!l.hidden)); if (!l.hidden && window.Motion) Motion.reveal(l); }
     else if (k === 'otd-off') { try { localStorage.setItem(DISMISS, today()); } catch (e) {} const c = A.panel.querySelector('#lk-otd'); if (c) c.remove(); A.toast('Hidden until tomorrow', 2200); }
+    else if (k === 'yr-off') { try { localStorage.setItem(YEAR_OFF, b.dataset.lkY); } catch (e) {} const c = A.panel.querySelector('#lk-yr'); if (c) c.remove(); A.toast('Hidden until next December', 2200); }
     else if (k === 'share') share();
   }
   function onKey(e) {

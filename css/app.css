@@ -1457,3 +1457,31 @@ dialog.share-spot { width: min(94vw, 390px); max-height: 94dvh; padding: 20px; b
   .wt-stop .rt { grid-column: 3; grid-row: 2; text-align: left; margin-top: 2px; }
   .wt-maps { flex-direction: column; } .wt-maps .btn { flex: none; }
 }
+/* ---- Recently deleted and the Settings tidy-up (js/trash.js; Storage and About and credits in renderSettings) ---- */
+.tr-list li { padding-bottom: 12px; }
+.tr-list .row { padding-bottom: 6px; cursor: default; }
+.tr-list .row:hover .nm { color: inherit; } /* a row here is not a link */
+.tr-list .row + .actions { margin: 0 0 0 20px; } /* under the name, past the dot */
+.tr-list li:has(.tr-th) .row + .actions { margin-left: 54px; } /* past the thumbnail */
+.tr-th { flex: none; width: 44px; height: 44px; border-radius: 6px; overflow: hidden; background: var(--paper-2); box-shadow: 0 0 0 1px var(--line) inset; }
+.tr-th img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tr-th img:not([src]) { visibility: hidden; }
+.tr-bad { color: var(--bad); }
+.btn.tr-yes { color: var(--bad); border-color: var(--bad); }
+.tr-ask > span { flex-basis: 100%; font-size: 13.5px; color: var(--ink-2); }
+.tr-ro { margin-top: 12px; }
+.st-store { margin: 18px 0 0; }
+.st-store .st-line { margin: 2px 0 0; font-size: 14px; color: var(--ink-2); }
+.st-store .vd-set { margin: 2px 0 -10px; }
+details.credits { margin-top: 18px; border-top: 1px solid var(--line); }
+details.credits summary { list-style: none; cursor: pointer; padding: 12px 0; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+details.credits summary::-webkit-details-marker { display: none; }
+details.credits summary::before { content: ""; border: 5px solid transparent; border-left: 7px solid currentColor; border-right: 0; transition: transform .15s; }
+details.credits[open] summary::before { transform: rotate(90deg); }
+details.credits summary:hover { color: var(--ink-2); }
+details.credits .fine { margin-top: 0; padding-top: 0; border-top: 0; }
+details.credits .fine + .fine { margin-top: 8px; }
+@media (max-width: 880px) {
+  .tr-list .row + .actions .btn { flex: 1 1 0; } /* two 44 pt buttons share the line */
+  details.credits summary { min-height: 44px; padding: 0; font-size: 14px; }
+}

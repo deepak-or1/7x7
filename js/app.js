@@ -448,7 +448,7 @@
       const l = state.loc, v = state.view; shownSearch = false; emptyOn = false;
       if (!l.spot && !l.road) stamped = null; // back on this spot later, the stamp lands again
       if (v !== 'log' && logNear) dropLogNear(true); // the form left (its lookup in flight stops; one that landed is kept while its draft is)
-      if (v === 'log') renderLogForm(); else if (v === 'roadedit') fresh = renderRoadEdit(); else if (v === 'spots') renderSpots(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (window.Pick && Pick.view(v)) {} else if (window.WhereTo && WhereTo.view(v)) {} else if (window.Stamps && Stamps.view(v)) {} else if (window.FromPhotos && FromPhotos.view(v)) {} else if (l.road) fresh = renderRoad(l.road); else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
+      if (v === 'log') renderLogForm(); else if (v === 'roadedit') fresh = renderRoadEdit(); else if (v === 'spots') renderSpots(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (window.Pick && Pick.view(v)) {} else if (window.WhereTo && WhereTo.view(v)) {} else if (window.Stamps && Stamps.view(v)) {} else if (window.FromPhotos && FromPhotos.view(v)) {} else if (window.Trash && Trash.view(v)) {} else if (l.road) fresh = renderRoad(l.road); else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
       if (fresh !== false) { wire(panel); if (window.Photos) Photos.mount(panel); } // fresh false: the panel was left as it was, listeners and all
       if (!v && level(l) >= 2) streetSoon();
     }
@@ -722,7 +722,7 @@
     // listeners can outlive this render (an identical re-render keeps the panel), so they look the spot up when used
     panel.querySelector('#del').addEventListener('click', () => { panel.querySelector('#del-confirm').hidden = false; panel.querySelector('#del').hidden = true; });
     panel.querySelector('#del-no').addEventListener('click', () => { panel.querySelector('#del-confirm').hidden = true; panel.querySelector('#del').hidden = false; });
-    panel.querySelector('#del-yes').addEventListener('click', () => removeSpot(id));
+    panel.querySelector('#del-yes').addEventListener('click', () => window.Trash ? Trash.spot(id) : removeSpot(id)); // to Recently deleted, with an Undo (js/trash.js)
     const bn = panel.querySelector('#been-now'); if (bn) bn.addEventListener('click', async () => { if (!state.spots[id]) return; await beforeWrite(); const s = state.spots[id]; if (!s || s.status === 'been') return; const hi = IDX[s.hood], fresh = hi != null && !isDone(hi), b0 = window.Stamps ? Stamps.snap() : null; s.status = 'been'; delete s.bm; if (window.Lookback) Lookback.markBeen(s, today()); else s.at = today(); const st = b0 ? Stamps.toastLine(b0) : ''; const ok = await persist(); render(); if (fresh && isDone(hi)) { map.pop(hi); if (state.lens === 'done') recolor(true); } map.redraw(); toast((fresh && isDone(hi) ? `${s.name}: been there. ${s.hood} explored.` : `${s.name}: been there.`) + (st ? ' ' + st : '')); if (ok !== false) logEvent('been', { id, name: s.name, hood: s.hood }); });
   }
   // ---- a spot that is really a road: "Move to a road" on its page, beside Delete (the shared log only, where roads exist) ----
@@ -990,10 +990,11 @@
         <label class="switch"><span>3D map (beta)${!window.MapView3D || (window.SBS_MAP3D && !map.is3d) || map3dOff() ? '<small>Not available here</small>' : ''}</span><input type="checkbox" id="map3d" ${state.map3d || window.SBS_MAP3D ? 'checked' : ''} ${window.MapView3D ? '' : 'disabled'}></label>
         <div class="field" style="margin-top:12px"><label>Appearance</label><div class="seg">${['sky', 'system', 'light', 'dark'].map(t => `<button type="button" data-theme-pick="${t}" aria-pressed="${state.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div>
         ${state.store === 'sync' ? `<div class="field"><label for="who-in">Your name on this device</label><input id="who-in" maxlength="${WHO_MAX}" autocomplete="given-name" enterkeyhint="done" placeholder="Shown on what you add" value="${esc(who())}"></div>` : ''}
-        <div class="actions" style="margin-top:4px"><button type="button" class="btn sm" id="export">Export log</button><button type="button" class="btn sm" id="import">Import</button><input type="file" id="import-file" accept="application/json" hidden>${state.store === 'sync' ? '<button type="button" class="btn sm primary" id="share-log">Share this log</button><button type="button" class="btn sm" id="join-log">Join a log</button>' + (prevKeys().length ? '<button type="button" class="btn sm quiet" id="back-log">Back to the previous log</button>' : '') : ''}</div>
-        ${state.store === 'sync' && window.Video ? Video.line() : ''}
-        <p class="fine">${state.store === 'db' ? 'Your log, list, spots and notes are saved with this artifact and shared with everyone it is shared with.' : state.store === 'sync' ? 'This log is shared: everyone who opens your link sees it and adds to it, live. Keep the link private, and bookmark it on each phone. Photos are shared with the log the same way, but Export log does not include them.' : 'Your log is saved in this browser. Export it now and then to keep a copy, or to move it to another device.'} San Francisco boundaries from the SF Planning Department, high points from Mapzen elevation data. Boundaries everywhere else in the Bay Area from the US Census; their high points are approximate. The Las Vegas Strip is drawn between I-15 and Paradise Road, cut at its cross streets. Place search by Photon, © OpenStreetMap contributors. Weather by Open-Meteo.</p>
-        ${window.MapView3D ? '<p class="fine m3d-credit">3D map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.</p>' : ''}
+        <div class="actions" style="margin-top:4px"><button type="button" class="btn sm" id="export">Export log</button><button type="button" class="btn sm" id="import">Import</button><input type="file" id="import-file" accept="application/json" hidden>${state.store === 'sync' ? '<button type="button" class="btn sm primary" id="share-log">Share this log</button><button type="button" class="btn sm" id="join-log">Join a log</button>' + (prevKeys().length ? '<button type="button" class="btn sm quiet" id="back-log">Back to the previous log</button>' : '') : ''}${window.Trash ? Trash.button() : ''}</div>
+        ${state.store === 'sync' && photoOpts ? `<div class="field st-store"><label>Storage</label><p class="st-line" id="st-photos">Counting photos…</p>${window.Video ? Video.line() : ''}</div>` : state.store === 'sync' && window.Video ? Video.line() : ''}
+        <p class="fine">${state.store === 'db' ? 'Your log, list, spots and notes are saved with this artifact and shared with everyone it is shared with.' : state.store === 'sync' ? 'This log is shared: everyone who opens your link sees it and adds to it, live. Keep the link private, and bookmark it on each phone. Photos are shared with the log the same way, but Export log does not include them.' : 'Your log is saved in this browser. Export it now and then to keep a copy, or to move it to another device.'}</p>
+        <details class="credits"><summary>About and credits</summary><p class="fine">San Francisco boundaries from the SF Planning Department, high points from Mapzen elevation data. Boundaries everywhere else in the Bay Area from the US Census; their high points are approximate. The Las Vegas Strip is drawn between I-15 and Paradise Road, cut at its cross streets. Place search by Photon, © OpenStreetMap contributors. Weather by Open-Meteo.</p>
+        ${window.MapView3D ? '<p class="fine m3d-credit">3D map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.</p>' : ''}</details>
       </div>`;
     panel.querySelectorAll('[data-theme-pick]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.themePick, set = () => { state.theme = t; savePrefs(); applyTheme(); map.refreshPalette(); recolor(false); render(); }; if (window.Motion) Motion.theme(set); else set(); })); // a cross-fade where the browser has one
     panel.querySelector('#show-all').addEventListener('change', e => { state.showAll = e.target.checked; savePrefs(); map.invalidate(); });
@@ -1008,7 +1009,19 @@
     { const j = panel.querySelector('#join-log'); if (j) j.addEventListener('click', joinLog); }
     const bl = panel.querySelector('#back-log'); if (bl) bl.addEventListener('click', () => joinLog(true));
     if (window.Video) Video.wire(panel); // the videos line: asks the helper now, fills in when it answers
+    photoLine(panel.querySelector('#st-photos'));
     const wi = panel.querySelector('#who-in'); if (wi) { wi.addEventListener('keydown', e => { if (e.key === 'Enter') wi.blur(); }); wi.addEventListener('change', () => { setWho(wi.value); wi.value = who(); toast(who() ? `You are ${who()} on this device` : 'No name on this device'); }); }
+  }
+  // Storage: how many photos the shared log holds, counted from the id lists alone (a shallow read of the owners, then of each
+  // owner's ids: no photo's bytes). Videos are photos with a mark, so they count too. Kept for a minute. Nothing else is shown:
+  // the database reports no size or cap to the app, and the video helper's usage is not read by js/video.js.
+  let photoN = null;
+  function photoLine(el) {
+    const api = photoOpts && photoOpts.api; if (!el || !api) return;
+    const show = n => { if (!el.isConnected) return; const k = window.Trash ? Trash.photoCount() : 0, vid = window.Video && Video.line(); el.textContent = n === null ? 'Photos could not be counted just now' : `${n} ${vid ? (n === 1 ? 'photo or video' : 'photos and videos') : n === 1 ? 'photo' : 'photos'}${k ? ` · ${k} in Recently deleted` : ''}`; };
+    if (photoN && photoN.key === api.key && Date.now() - photoN.at < 60000) { show(photoN.n); return; }
+    const count = async () => { const owners = Object.keys(await api.owners()); let n = 0, i = 0; await Promise.all(Array.from({ length: Math.min(6, owners.length) }, async () => { while (i < owners.length) { const k = Object.keys(await api.ids(owners[i++])).length; n += k; } })); return n; };
+    count().then(n => { photoN = { key: api.key, at: Date.now(), n }; show(n); }, e => { console.warn('photo count failed', e); show(null); });
   }
   function toggleSettings() { if (state.view === 'settings') go(state.loc, { replace: true, fly: false }); else go(state.loc, { view: 'settings', fly: false, replace: true, sheet: isPhone() ? 'full' : undefined }); }
   $('settings-btn').addEventListener('click', toggleSettings);
@@ -1770,6 +1783,7 @@
       const mine = d.doc('data/users/' + uid + '/explored');
       let seeded = false;
       docRef.onSnapshot(async snap => {
+        if (window.Trash) Trash.logIn();
         const data = snap.exists ? (snap.data() || {}) : null;
         if (data && ((data.updatedAt && data.updatedAt === lastSent) || (snap.metadata && snap.metadata.hasPendingWrites))) return; // our own write coming back: nothing new, and a re-render would take the focus off the note
         if (data) { const f = adopt(data); if (!(snap.metadata && snap.metadata.fromCache)) saveFolded(f); } // doubles folded; saved only from the server's own copy, never from a cached one that may be behind it
@@ -2067,6 +2081,7 @@
     const key = syncKey(); state.store = 'sync'; seen = Sync.record(snapshot()); // until the record is read: the log as this device last kept it, so a save made before then sends only what was changed
     if (Sync.events) { feed = Sync.events(key); feedKey = key; }
     if (window.Photos && Sync.photos) Photos.init(photoOpts = { api: Sync.photos(key), toast, canWrite: () => state.canWrite, who, onAdded: photoAdded, onTaken: photoTaken });
+    if (window.Trash && Sync.trash) Trash.connect(Sync.trash(key)); // Recently deleted, beside the log (js/trash.js); after Photos.init, whose hooks it sets
     if (window.Video) Video.init({ key, toast }); // videos on photos (js/video.js): its code is worked out from this key, never shown
     { const sp = state.loc.spot || (state.bootLoc && state.bootLoc.spot); if (sp && window.Photos && Photos.preload) Photos.preload(ownerKey.spot(sp)); } // a #spot-- link: its photos set off now, beside the log, not after it
     if (Sync.roads && window.Roads) { // the roads: the local copy at once (a #road-- link opens on it), then the database, then its stream
@@ -2078,6 +2093,7 @@
     let seeded = false, fed = false, pvAsked = false;
     const unwatch = feed && feed.watch ? feed.watch(feedSoon) : null; // any device's new event (a photo too): read the feed again
     docRef = Sync.connect(key, data => {
+      if (window.Trash) Trash.logIn(); // the trash is read with the first record, and again when the spots change
       if (!fed) { fed = true; readFeed(false); } // the first record, even our own write coming back: what is new since last time
       if (data && read && !landed && Sync.same(data, read)) { resave(); return; } // nothing new in it (our own save coming back, mostly): a re-render would take the focus off the note
       if (data && !pvAsked) { pvAsked = true; setTimeout(() => { visitsFromPhotos().catch(e => console.warn('visits from photos', e)); }, 5000); } // the log is in: a few seconds on, the photos already in it, once (see visitsFromPhotos)
@@ -2509,13 +2525,14 @@
       else if (v) { map.jumpTo(v); } else { const bb = map.regionBBox(l.region); map.jumpTo(map.fitView(bb[0], bb[1], bb[2], bb[3], 1.06, 0)); flyToLoc(900); }
       if (window.Motion) Motion.boot({ map: ease }); else $('app').classList.remove('m-boot'); // the first paint's entrance (css/app.css, Motion M9)
     }
-    connectStore();
+    connectStore(); if (window.Trash && state.store === 'local') Trash.logIn(); // the local log is in: Recently deleted's 30-day clean-up
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { map.redraw(); fitHead(); }); // the path folds by measured width: measure again in the real font
   }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { syncThemeColor(); map.refreshPalette(); recolor(false); if (window.StreetMap) StreetMap.restyle(); });
   let wasPhone = isPhone();
   window.addEventListener('resize', () => { map.resize(); map.redraw(); if (isPhone() !== wasPhone) { wasPhone = isPhone(); if (state.quiz) renderQuiz(); else if (state.placing) fitHead(); else render(); } else fitHead(); }); // across the breakpoint the first screen reorders its panel, and the quiz's header and card change layout (not mid pin-drop, whose header a render replaces) // resize() also catches a devicePixelRatio change (browser zoom)
   if (window.Stamps) Stamps.init({ state, panel, map, sheet, go, render, setHead, toast, esc, attr, niceDate, isPhone, nameKey, metres, cleanName, BY_SLUG, KINDS, IDX, REGIONS, U, owners: id => spotSrcs(id).map(s => s.owner) });
+  if (window.Trash) Trash.init({ state, panel, go, render, persist, setHead, toast, esc, who, ownerKey, KINDS, removeSpot, storage: photoLine, photoApi: () => photoOpts && photoOpts.api, refresh: () => { if (state.lens === 'done') recolor(false); map.redraw(); render(); } }); // Recently deleted (js/trash.js)
   if (window.Lookback) Lookback.init({ state, panel, go, render, persist, beforeWrite, toast, setHead, esc, attr, KINDS, IDX, BY_SLUG, ownerKey, cleanName, niceDate, isPhone, look: vibeLook, VERDICT });
   if (window.Pick) Pick.init({ state, panel, go, render, setHead, toast, esc, KINDS, GUIDE_K, IDX, HOODS, INFO, GUIDE, AWAY, Geom, map, sheet, isPhone, inPlay, isDone, isBm, guideMatch, nameKey, okLL, metres, niceDate, flagOf, commitSpot, toggleBm, removeSpot, spotSnap, needsName, beforeWrite, locateXY, locate, spotPhoto, spotQuery, spotApple, mapsLink, APPLE, today, ICON, who, cleanName,
     nextStamp: hood => window.Stamps ? Stamps.nextFor(hood) : null }); // the stamp a first visit to this place brings closest, and how many more it takes (js/stamps.js); null when it moves none

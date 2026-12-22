@@ -163,5 +163,26 @@ window.Sync = (() => {
       watch,
     };
   }
-  return { ready, connect, url, photos, events, roads, record, same, changes, lay, named: k => KEY.test(k) };
+  // Recently deleted, a fourth sibling (js/trash.js): logs/<key>-tr/s/<spotId> = { spot, at, by? } is a deleted spot, whole, and
+  // logs/<key>-tr/p/<owner>/<photoId> = { at, by? } a deleted photo, whose bytes stay where they are (-ph, -pt, -po) until it goes
+  // for good. Beside the log, not in it: a phone on older code saves the log whole with only the parts it knows, which would drop a
+  // part of the record it has never heard of, and it never touches this. Every write names one entry, so two phones never overwrite
+  // each other's. all reads the whole node once; alive(id) reads one spot of the log itself (null when it is not live there).
+  function trash(key) {
+    const at = (...p) => `${base}/logs/${[key + '-tr', ...p].map(encodeURIComponent).join('/')}.json`;
+    const req = (u, o) => fetch(u, o).then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'trash request failed ' + r.status); return r; });
+    const put = (u, rec) => req(u, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }).then(() => {});
+    const del = u => req(u, { method: 'DELETE' }).then(() => {});
+    return {
+      key,
+      all: () => req(at()).then(r => r.json()).then(d => (d && typeof d === 'object' ? d : {})),
+      put: (id, rec) => put(at('s', id), rec),
+      del: id => del(at('s', id)),
+      putPhoto: (owner, id, rec) => put(at('p', owner, id), rec),
+      delPhoto: (owner, id) => del(at('p', owner, id)),
+      photo: (owner, id) => req(at('p', owner, id)).then(r => r.json()), // null once restored or gone
+      alive: id => req(`${base}/logs/${encodeURIComponent(key)}/spots/${encodeURIComponent(id)}.json`).then(r => r.json()),
+    };
+  }
+  return { ready, connect, url, photos, events, roads, trash, record, same, changes, lay, named: k => KEY.test(k) };
 })();

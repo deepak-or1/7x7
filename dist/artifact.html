@@ -1638,6 +1638,34 @@ dialog.share-spot { width: min(94vw, 390px); max-height: 94dvh; padding: 20px; b
   .wt-stop .rt { grid-column: 3; grid-row: 2; text-align: left; margin-top: 2px; }
   .wt-maps { flex-direction: column; } .wt-maps .btn { flex: none; }
 }
+/* ---- Recently deleted and the Settings tidy-up (js/trash.js; Storage and About and credits in renderSettings) ---- */
+.tr-list li { padding-bottom: 12px; }
+.tr-list .row { padding-bottom: 6px; cursor: default; }
+.tr-list .row:hover .nm { color: inherit; } /* a row here is not a link */
+.tr-list .row + .actions { margin: 0 0 0 20px; } /* under the name, past the dot */
+.tr-list li:has(.tr-th) .row + .actions { margin-left: 54px; } /* past the thumbnail */
+.tr-th { flex: none; width: 44px; height: 44px; border-radius: 6px; overflow: hidden; background: var(--paper-2); box-shadow: 0 0 0 1px var(--line) inset; }
+.tr-th img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tr-th img:not([src]) { visibility: hidden; }
+.tr-bad { color: var(--bad); }
+.btn.tr-yes { color: var(--bad); border-color: var(--bad); }
+.tr-ask > span { flex-basis: 100%; font-size: 13.5px; color: var(--ink-2); }
+.tr-ro { margin-top: 12px; }
+.st-store { margin: 18px 0 0; }
+.st-store .st-line { margin: 2px 0 0; font-size: 14px; color: var(--ink-2); }
+.st-store .vd-set { margin: 2px 0 -10px; }
+details.credits { margin-top: 18px; border-top: 1px solid var(--line); }
+details.credits summary { list-style: none; cursor: pointer; padding: 12px 0; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+details.credits summary::-webkit-details-marker { display: none; }
+details.credits summary::before { content: ""; border: 5px solid transparent; border-left: 7px solid currentColor; border-right: 0; transition: transform .15s; }
+details.credits[open] summary::before { transform: rotate(90deg); }
+details.credits summary:hover { color: var(--ink-2); }
+details.credits .fine { margin-top: 0; padding-top: 0; border-top: 0; }
+details.credits .fine + .fine { margin-top: 8px; }
+@media (max-width: 880px) {
+  .tr-list .row + .actions .btn { flex: 1 1 0; } /* two 44 pt buttons share the line */
+  details.credits summary { min-height: 44px; padding: 0; font-size: 14px; }
+}
 
 </style>
 <div class="app m-boot" id="app"><!-- m-boot: the first paint's entrance starts from here (css/app.css, Motion M9; js/motion.js) -->
@@ -6022,7 +6050,28 @@ window.Sync = (() => {
       watch,
     };
   }
-  return { ready, connect, url, photos, events, roads, record, same, changes, lay, named: k => KEY.test(k) };
+  // Recently deleted, a fourth sibling (js/trash.js): logs/<key>-tr/s/<spotId> = { spot, at, by? } is a deleted spot, whole, and
+  // logs/<key>-tr/p/<owner>/<photoId> = { at, by? } a deleted photo, whose bytes stay where they are (-ph, -pt, -po) until it goes
+  // for good. Beside the log, not in it: a phone on older code saves the log whole with only the parts it knows, which would drop a
+  // part of the record it has never heard of, and it never touches this. Every write names one entry, so two phones never overwrite
+  // each other's. all reads the whole node once; alive(id) reads one spot of the log itself (null when it is not live there).
+  function trash(key) {
+    const at = (...p) => `${base}/logs/${[key + '-tr', ...p].map(encodeURIComponent).join('/')}.json`;
+    const req = (u, o) => fetch(u, o).then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'trash request failed ' + r.status); return r; });
+    const put = (u, rec) => req(u, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) }).then(() => {});
+    const del = u => req(u, { method: 'DELETE' }).then(() => {});
+    return {
+      key,
+      all: () => req(at()).then(r => r.json()).then(d => (d && typeof d === 'object' ? d : {})),
+      put: (id, rec) => put(at('s', id), rec),
+      del: id => del(at('s', id)),
+      putPhoto: (owner, id, rec) => put(at('p', owner, id), rec),
+      delPhoto: (owner, id) => del(at('p', owner, id)),
+      photo: (owner, id) => req(at('p', owner, id)).then(r => r.json()), // null once restored or gone
+      alive: id => req(`${base}/logs/${encodeURIComponent(key)}/spots/${encodeURIComponent(id)}.json`).then(r => r.json()),
+    };
+  }
+  return { ready, connect, url, photos, events, roads, trash, record, same, changes, lay, named: k => KEY.test(k) };
 })();
 
 </script>
@@ -7066,7 +7115,11 @@ window.Photos = (() => {
   const pad2 = n => String(n).padStart(2, '0');
   const V = () => window.Video || null;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  let api = null, toast = () => {}, canWrite = () => true, who = null, onAdded = null, onTaken = null;
+  let api = null, toast = () => {}, canWrite = () => true, who = null, onAdded = null, onTaken = null, hidden = null, onDelete = null;
+  // hidden(owner, id): a photo in Recently deleted (js/trash.js), shown nowhere and not counted toward the limit; onDelete(owner, id, isVideo):
+  // what the lightbox's Delete does instead of deleting (it says so itself, or rejects)
+  const shown = (o, id) => { try { return !(hidden && hidden(o, id)); } catch (err) { return true; } };
+  const count = (o, e) => Object.keys(e.ids || {}).filter(id => shown(o, id)).length;
   // owner -> { ids: {id: true} | null, known: ids came from the server (not only the local copy), th / full: {id: rec},
   //            bad: {id: true} (not a photo), fk: ids whose full photo is in IndexedDB, got / miss: full photo in flight / failed at,
   //            order: [id] a writer chose | null, at, ver, loading, busy, local: IndexedDB was read, ow: order writes in flight,
@@ -7082,15 +7135,20 @@ window.Photos = (() => {
   const okOrder = r => r && typeof r === 'object' && Array.isArray(r.ids) ? [...new Set(r.ids.slice(0, OMAX).filter(s => typeof s === 'string' && s.length <= 64 && !/[.$#[\]/]/.test(s)))] : null;
   // one owner's photos in display order (the chosen order, then id order); d is the best copy in memory (the full photo,
   // else the thumb, else '': a loading slide), q says which; t: the thumb, for the strip
-  const ordered = o => {
+  const allOrdered = o => { // every id in display order, the hidden ones too: what an order written now keeps
     const e = cache[o]; if (!e || !e.ids) return [];
     const rank = new Map(); (e.order || []).forEach((id, i) => rank.has(id) || rank.set(id, i));
     const at = id => rank.has(id) ? rank.get(id) : Infinity;
-    return Object.keys(e.ids).filter(id => !e.bad[id]).sort((a, b) => at(a) - at(b) || (a < b ? -1 : a > b ? 1 : 0)).map(id => {
+    return Object.keys(e.ids).filter(id => !e.bad[id]).sort((a, b) => at(a) - at(b) || (a < b ? -1 : a > b ? 1 : 0));
+  };
+  const ordered = o => {
+    const e = cache[o]; if (!e || !e.ids) return [];
+    return allOrdered(o).filter(id => shown(o, id)).map(id => {
       const f = e.full[id], t = e.th[id], r = f || t;
       return { id, d: r ? r.d : '', w: r ? r.w : 0, h: r ? r.h : 0, q: f ? 'f' : r ? 't' : '', t: t ? t.d : '', at: f && f.at, by: (f && f.by) || (t && t.by), taken: (f && f.taken) || (t && t.taken), v: (t && t.v) || (f && f.v) };
     });
   };
+  const withHidden = (o, next) => { const out = next.slice(); let after = null; allOrdered(o).forEach(id => { if (shown(o, id)) { after = id; return; } out.splice(after === null ? 0 : out.indexOf(after) + 1, 0, id); after = id; }); return out; }; // a hidden photo keeps its place after the one it followed, so a restore puts it back there
   const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4).padEnd(2, '0');
   const later = ms => new Promise(r => setTimeout(() => r(null), ms));
   const call = (fn, ...a) => { if (typeof fn === 'function') { try { fn(...a); } catch (err) { console.warn('photos hook failed', err); } } };
@@ -7100,6 +7158,7 @@ window.Photos = (() => {
     if (o.toast) toast = o.toast; if (o.canWrite) canWrite = o.canWrite;
     if ('who' in o) who = typeof o.who === 'function' ? o.who : null;
     if ('onAdded' in o) onAdded = o.onAdded; if ('onTaken' in o) onTaken = o.onTaken;
+    if ('hidden' in o) hidden = typeof o.hidden === 'function' ? o.hidden : null; if ('onDelete' in o) onDelete = typeof o.onDelete === 'function' ? o.onDelete : null;
   }
 
   // ---------- the local copy: IndexedDB stores t (thumbs, and the order under OKEY) and f (full photos), keyed <log key>/<owner>/<id> ----------
@@ -7364,7 +7423,7 @@ window.Photos = (() => {
     if (!api) { toast('Could not add the photo. Try again.', 3000); throw new Error('photos are not available'); }
     const e = entry(owner);
     try { await load(owner); } catch (err) {} // count what is there first; offline, the add itself fails below
-    const cap = capOf(owner), had = Object.keys(e.ids || {}).length, room = Math.max(0, cap - had), take = files.slice(0, room);
+    const cap = capOf(owner), had = count(owner, e), room = Math.max(0, cap - had), take = files.slice(0, room);
     if (!take.length) { toast(`${cap} photos is the limit here`, 2600); return []; }
     const nvid = take.filter(isV).length;
     e.busy++; refresh(owner);
@@ -7462,7 +7521,7 @@ window.Photos = (() => {
     const a = entry(from), b = entry(to), made = []; let nv = 0;
     try { await load(from, true); await load(to, true); } catch (err) { throw oops('failed'); }
     const src = ordered(from).filter(p => !only || only.includes(p.id));
-    if (src.length > capOf(to) - Object.keys(b.ids || {}).length) throw oops('room');
+    if (src.length > capOf(to) - count(to, b)) throw oops('room');
     const gen = b.gone, vid = V();
     try {
       for (const p of src) {
@@ -7498,8 +7557,9 @@ window.Photos = (() => {
   async function reorder(owner, ids) {
     if (!api || !api.putOrder || !canWrite()) return false;
     const e = entry(owner), have = ordered(owner).map(p => p.id), before = e.order;
-    const next = (okOrder({ ids }) || []).filter(id => have.includes(id)); have.forEach(id => next.includes(id) || next.push(id));
+    let next = (okOrder({ ids }) || []).filter(id => have.includes(id)); have.forEach(id => next.includes(id) || next.push(id));
     if (next.join() === have.join()) return true;
+    next = withHidden(owner, next); // the order written keeps the hidden ones in their places
     const w = e.ow || (e.ow = { p: Promise.resolve(), n: 0, saved: before }), me = ++w.n; w.ids = next; // e.ow: this owner's order writes; saved: the order the server holds
     e.ver++; e.order = next; keepOrder(owner, next); refresh(owner);
     let err = null;
@@ -7512,7 +7572,7 @@ window.Photos = (() => {
   // An edited photo: a new id (records never change), put in the old one's place in the order, then the old one goes.
   async function replace(owner, old, rec, th) {
     if (!api || !api.putOrder) throw new Error('photos are not available');
-    const e = entry(owner), id = newId(), base = ordered(owner).map(p => p.id);
+    const e = entry(owner), id = newId(), base = allOrdered(owner); // the hidden ones too, so they keep their places
     if (isVid(e, old) || (rec && rec.v)) throw new Error('a video is not edited'); // its file sits at the old id: a new id would lose it
     await api.put(owner, id, rec);
     e.ver++; e.ids = Object.assign({}, e.ids, { [id]: true }); e.full[id] = rec; e.th[id] = th; e.fk.add(id); idb.put('f', owner, id, rec); idb.put('t', owner, id, th);
@@ -7569,7 +7629,7 @@ window.Photos = (() => {
   }
   function draw(el) {
     const srcs = sourcesOf(el), own = srcs[0], e = entry(own.owner), list = combined(srcs), n = list.length;
-    const cap = capOf(own.owner), full = Object.keys(e.ids || {}).length >= cap, write = el.dataset.w === '1' && canWrite() && !!api;
+    const cap = capOf(own.owner), full = count(own.owner, e) >= cap, write = el.dataset.w === '1' && canWrite() && !!api;
     const mode = n ? 'photos' : api && srcs.some(s => !entry(s.owner).ids) ? 'loading' : 'empty'; // no "No photos yet" flash before the first read
     const vid = V(), vs = vid ? vid.state() : 'off', vids = list.some(p => p.v);
     if (vs === 'unknown' && (write || vids)) vid.check(); // asked once, the first time a hero that may add (or shows a video) is drawn
@@ -7719,7 +7779,7 @@ window.Photos = (() => {
       <button type="button" class="lb-btn lb-nav lb-prev" aria-label="Previous photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="lb-btn lb-nav lb-next" aria-label="Next photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       <div class="lb-foot"><p class="lb-hint" aria-hidden="true">The first photo is the cover</p><div class="lb-strip" role="group" aria-label="All photos"></div>
         <div class="lb-tools"><button type="button" class="lb-btn lb-edit" aria-label="Crop and rotate">${SVG.crop}</button><button type="button" class="lb-btn lb-del" aria-label="Delete photo">${SVG.trash}</button></div></div>
-      <div class="lb-dlg" hidden><div class="lb-card" role="alertdialog" aria-modal="true" aria-labelledby="lb-dlg-t" aria-describedby="lb-dlg-d"><h2 id="lb-dlg-t">Delete this photo?</h2><p id="lb-dlg-d">It goes for everyone who has the link.</p><div class="lb-acts"><button type="button" class="lb-no">Keep</button><button type="button" class="lb-yes">Delete</button></div></div></div>`;
+      <div class="lb-dlg" hidden><div class="lb-card" role="alertdialog" aria-modal="true" aria-labelledby="lb-dlg-t" aria-describedby="lb-dlg-d"><h2 id="lb-dlg-t">Delete this photo?</h2><p id="lb-dlg-d">${onDelete ? 'It goes for everyone who has the link, and waits 30 days in Recently deleted.' : 'It goes for everyone who has the link.'}</p><div class="lb-acts"><button type="button" class="lb-no">Keep</button><button type="button" class="lb-yes">Delete</button></div></div></div>`;
     (document.getElementById('app') || document.body).appendChild(el);
     lb = { el, srcs, i, rail: el.querySelector('.lb-rail'), stage: el.querySelector('.lb-stage'), z: { s: 1, x: 0, y: 0 } };
     el.querySelector('.lb-x').addEventListener('click', () => fadeClose());
@@ -7963,7 +8023,7 @@ window.Photos = (() => {
     if (!lb || !lb.del) return; const { o: owner, id } = lb.del, yes = lb.el.querySelector('.lb-yes');
     if (!combined(lb.srcs).some(p => p.owner === owner && p.id === id)) { confirmDel(false); return; } // already gone (deleted elsewhere): nothing else is deleted in its place
     yes.disabled = true; const isV = !!(combined(lb.srcs).find(p => p.owner === owner && p.id === id) || {}).v;
-    try { await remove(owner, id); toast(isV ? 'Video deleted' : 'Photo deleted'); if (lb) { lb.el.querySelector('.lb-dlg').hidden = true; lb.el.querySelector('.lb-x').focus(); } }
+    try { if (onDelete) await onDelete(owner, id, isV); else { await remove(owner, id); toast(isV ? 'Video deleted' : 'Photo deleted'); } if (lb) { lb.el.querySelector('.lb-dlg').hidden = true; lb.el.querySelector('.lb-x').focus(); } }
     catch (err) { console.warn('photo delete failed', err); toast(isV ? 'Could not delete the video. Try again.' : 'Could not delete the photo. Try again.', 3000); }
     if (lb) yes.disabled = false;
   }
@@ -8082,6 +8142,7 @@ window.Photos = (() => {
 
   return {
     MAX, init, block, cover, mount, isVideoCover: isCover, preload, add, remove, removeAll, copy, owed: owner => sweep.has(owner), reorder, downscale, open, close,
+    refresh, // refresh(owner): its heroes and the lightbox drawn again (a photo hidden or restored, js/trash.js)
     list: owner => (entry(owner).known ? Promise.resolve() : load(owner)).then(() => ordered(owner)), // [{ id, d: best copy in memory, w, h, q: 'f' | 't' | '', t: thumb, at, by, taken, v: a video's { dur, type, size } }]
     // tests: fill the cache without the network. recs: {id: full record, or true for a photo whose full copy is not in}; thumbs: {id: thumb}; order: [id]
     prime(owner, recs, thumbs, order) {
@@ -11584,6 +11645,244 @@ window.WhereTo = (() => {
 
 </script>
 <script>
+// Recently deleted: a deleted spot or photo waits 30 days, with an Undo right after the delete and a Restore until then.
+//
+// Where it lives. On the shared log, beside it at logs/<key>-tr (Sync.trash): s/<spotId> = { spot, at, by? } holds the deleted spot
+// whole, and p/<owner>/<photoId> = { at, by? } lists a deleted photo, whose bytes stay where they are, so a restore uploads nothing.
+// Not inside the log record: a phone on older code saves the record whole with only the parts it knows, so a part of the record it
+// has never heard of would be dropped by its next save, and a mark inside a spot would show the spot to it as live. It never touches
+// the sibling. A delete writes the trash entry first and then takes the spot out of the log (a save of that one entry), so a failure
+// between the two leaves the spot in both places, and a spot that is live in the log always wins: Recently deleted leaves it out and
+// nothing removes it. That is also what happens when a phone on older code that had not heard of the delete saves the spot back.
+// A phone on this code that had not heard of it saves only what it changed itself (js/sync.js), so the spot stays deleted there.
+// Elsewhere (on this browser only, 'local'; inside the Claude artifact, 'db', this device only) it is kept in localStorage.
+// After 30 days a device that may write deletes it for good: the entry, and the spot's photos once the log is read again and the
+// spot is still not in it. On the shared log the 30 days count from the later of the entry's date and the day this device first
+// saw the entry, so a wrong clock on either phone can only make that later.
+// init(o): o = { state, panel, go, render, refresh, persist, setHead, toast, esc, who, cleanName, ownerKey, KINDS, removeSpot }
+window.Trash = (() => {
+  const DAYS = 30, DAY = 864e5, PMAX = 400;
+  const ID = /^[^.$#[\]/\u0000-\u001f\u007f]{1,256}$/; // a name the database takes
+  const BAD = new Set(['__proto__', 'constructor', 'prototype', 'toString', 'toLocaleString', 'valueOf', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__']);
+  const okId = k => typeof k === 'string' && ID.test(k) && !BAD.has(k);
+  const okAt = s => typeof s === 'string' && s.length <= 40 && isFinite(Date.parse(s)) ? s : null;
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const dict = () => Object.create(null);
+  const name24 = s => typeof s === 'string' ? s.replace(/[\x00-\x1f\x7f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) : '';
+
+  // ---------- the rules, no page needed (tools/log-save-test.cjs) ----------
+  // clean: the node as read (anyone with the link writes it): { s: { id: { spot, at, by } }, p: { owner: { id: { at, by } } } }, maps without a prototype
+  function clean(raw) {
+    const out = { s: dict(), p: dict() }, r = isObj(raw) ? raw : {};
+    const s = isObj(r.s) ? r.s : {}, p = isObj(r.p) ? r.p : {};
+    for (const id of Object.keys(s)) { const e = s[id], at = isObj(e) && okAt(e.at); if (okId(id) && at && isObj(e.spot) && typeof e.spot.name === 'string') out.s[id] = { spot: e.spot, at, by: name24(e.by) }; }
+    for (const o of Object.keys(p)) { if (!okId(o) || !isObj(p[o])) continue; for (const id of Object.keys(p[o])) { const e = p[o][id], at = isObj(e) && okAt(e.at); if (okId(id) && id.length <= 64 && at) (out.p[o] || (out.p[o] = dict()))[id] = { at, by: name24(e.by) }; } }
+    return out;
+  }
+  // the deleted spots Recently deleted shows, newest first: a spot that is live in the log is not deleted, whatever the entry says
+  const spotsShown = (node, live) => Object.keys(node.s).filter(id => !Object.hasOwn(live, id)).sort((a, b) => node.s[b].at.localeCompare(node.s[a].at) || (a < b ? -1 : 1));
+  const since = (at, seen) => Math.max(Date.parse(at), seen || 0);
+  const ripe = (at, seen, now) => now - since(at, seen) > DAYS * DAY;
+  const daysLeft = (at, seen, now) => Math.min(DAYS, Math.max(0, Math.ceil((since(at, seen) + DAYS * DAY - now) / DAY)));
+
+  // ---------- where it is kept ----------
+  let A = null, api = null, node = { s: dict(), p: dict() }, booted = null;
+  const S = () => A.state;
+  const where = () => S().store === 'sync' ? (api ? 'sync' : null) : S().store === 'local' || S().store === 'db' ? S().store : null;
+  const lsKey = () => where() === 'sync' ? 'sbs-trash-' + api.key : where() === 'db' ? 'sbs-trash-db' : 'sbs-trash';
+  const keep = () => { try { localStorage.setItem(lsKey(), JSON.stringify(node)); } catch (e) {} };
+  const fromLocal = () => { try { node = clean(JSON.parse(localStorage.getItem(lsKey()))); } catch (e) { node = clean(null); } };
+  // when this device first saw each entry (shared log only): s:<id>, p:<owner>/<id>
+  let seenM = null;
+  const seenKey = () => 'sbs-trash-seen-' + api.key;
+  function seen(k) {
+    if (where() !== 'sync') return 0;
+    if (!seenM) { seenM = dict(); try { const r = JSON.parse(localStorage.getItem(seenKey())); if (isObj(r)) for (const x of Object.keys(r)) if (Number.isFinite(r[x])) seenM[x] = r[x]; } catch (e) {} }
+    if (!(k in seenM)) { seenM[k] = Date.now(); saveSeen(); }
+    return seenM[k];
+  }
+  function saveSeen() { // only the entries still there
+    if (!seenM) return; const now = dict(); for (const id of Object.keys(node.s)) if (seenM['s:' + id]) now['s:' + id] = seenM['s:' + id];
+    for (const o of Object.keys(node.p)) for (const id of Object.keys(node.p[o])) { const k = 'p:' + o + '/' + id; if (seenM[k]) now[k] = seenM[k]; }
+    seenM = now; try { localStorage.setItem(seenKey(), JSON.stringify(seenM)); } catch (e) {}
+  }
+  const rec = (at, by) => by ? { at, by } : { at };
+  async function putSpot(id, e) { if (where() === 'sync') await api.put(id, Object.assign({ spot: e.spot }, rec(e.at, e.by))); node.s[id] = e; keep(); }
+  async function dropSpot(id) { if (where() === 'sync') await api.del(id); delete node.s[id]; keep(); }
+
+  function init(o) { A = o; }
+  // the shared log: its trash api, and the photo hooks (a photo deleted from the lightbox waits here too)
+  function connect(a) {
+    api = a; seenM = null; fromLocal(); // the last copy seen, so a photo in here never flashes before the read lands
+    if (window.Photos) Photos.init({ hidden, onDelete: hidePhoto });
+  }
+  // a record of the log has come in (the shared log, or the artifact's), or the local log is loaded: the first time, the trash is
+  // read and the 30-day clean-up runs; later, on the shared log, read again when the record's spots are not the ones they were
+  let ids = '', soon = 0;
+  function logIn() { clearTimeout(soon); soon = setTimeout(logged, 300); }
+  function logged() {
+    const w = where(); if (!w) return;
+    const now = Object.keys(S().spots).sort().join('\n'), first = booted !== (w === 'sync' ? api.key : w);
+    if (first) { booted = w === 'sync' ? api.key : w; if (w !== 'sync') { fromLocal(); shown(); } }
+    if (w === 'sync' && (first || now !== ids)) read();
+    ids = now;
+    if (first) setTimeout(purge, 800);
+  }
+  function read() {
+    if (where() !== 'sync') return Promise.resolve();
+    const a = api;
+    return a.all().then(raw => {
+      if (a !== api) return;
+      const was = node; node = clean(raw); keep(); if (seenM) saveSeen();
+      for (const o of new Set([...Object.keys(was.p), ...Object.keys(node.p)])) if (JSON.stringify(was.p[o] || {}) !== JSON.stringify(node.p[o] || {})) redrawOwner(o);
+      shown();
+    }, e => console.warn('trash read failed', e));
+  }
+  function shown() { // what shows the trash follows it: its page, the Settings button and the photo count there
+    if (S().view === 'trash') A.render();
+    else if (S().view === 'settings') { // in place: the name field keeps its focus
+      const b = A.panel.querySelector('#trash-btn'), n = count(); if (b) { b.hidden = !n; b.textContent = 'Recently deleted' + (n ? ' · ' + n : ''); }
+      const p = A.panel.querySelector('#st-photos'); if (p && A.storage) A.storage(p);
+    }
+  }
+  const redrawOwner = o => { if (window.Photos && Photos.refresh) { try { Photos.refresh(o); } catch (e) {} } };
+
+  // ---------- spots ----------
+  async function spot(id) { // the spot page's Delete
+    const st = S(); if (!Object.hasOwn(st.spots, id) || !st.canWrite) return;
+    if (!okId(id) || !where()) return A.removeSpot(id); // a name the trash cannot hold: deleted the old way
+    const sp = st.spots[id], { _xy, ...copy } = sp, by = A.who();
+    try { await putSpot(id, { spot: JSON.parse(JSON.stringify(copy)), at: new Date().toISOString(), by }); }
+    catch (e) { console.warn('trash write failed', e); A.toast('Could not delete it. Try again.', 3000); return; }
+    if (!Object.hasOwn(st.spots, id)) return; // gone meanwhile
+    delete st.spots[id]; A.go({ hood: sp.hood, sub: sp.sub }, { replace: true, fly: false }); A.refresh();
+    await A.persist(); // a save that fails is sent again (js/app.js); until then the spot is live in the shared log and wins there
+    A.toast(`${sp.name} removed`, 6000, { label: 'Undo', run: () => restore(id, true) });
+  }
+  async function restore(id, back) {
+    const st = S(), e = node.s[id]; if (!e || !st.canWrite) return;
+    if (!Object.hasOwn(st.spots, id)) st.spots[id] = JSON.parse(JSON.stringify(e.spot)); // the same id: its photos come back with it
+    if (back) A.go({ spot: id }, { replace: true }); else A.refresh();
+    const ok = await A.persist(); if (ok === false) return; // live here, sent again later; the entry stays until the log has it
+    try { await dropSpot(id); } catch (err) { console.warn('trash entry not removed', err); } // left behind, it is hidden: the spot is live
+    if (!back) shown();
+    A.toast(`${e.spot.name} is back`);
+  }
+  // the entry, then (shared log) its photos and those of the entries folded into it, once the log read now has none of them live
+  async function forever(id, quiet) {
+    const st = S(), e = node.s[id]; if (!e || !st.canWrite) return;
+    try { await dropSpot(id); } catch (err) { if (!quiet) A.toast('Could not delete it. Try again.', 3000); return; }
+    if (!quiet) { shown(); A.toast('Deleted for good'); }
+    if (where() !== 'sync' || !window.Photos) return;
+    const olds = [id].concat(Array.isArray(e.spot.also) ? e.spot.also : []).filter(o => okId(o) && !Object.hasOwn(st.spots, o) && !Object.hasOwn(node.s, o) && !Object.keys(st.spots).some(k => Array.isArray(st.spots[k].also) && st.spots[k].also.includes(o)));
+    for (const o of olds) {
+      let live; try { live = await api.alive(o); } catch (err) { continue; } // not known: its photos stay (an orphan, never a loss)
+      if (live !== null || Object.hasOwn(S().spots, o)) continue;
+      const ow = A.ownerKey.spot(o);
+      try { await Photos.removeAll(ow); } catch (err) {}
+      if (node.p[ow]) { for (const pid of Object.keys(node.p[ow])) await api.delPhoto(ow, pid).catch(() => {}); delete node.p[ow]; keep(); }
+    }
+  }
+
+  // ---------- photos (shared log only) ----------
+  function hidden(o, id) { return where() === 'sync' && typeof o === 'string' && typeof id === 'string' && !!node.p[o] && Object.hasOwn(node.p[o], id); }
+  async function hidePhoto(o, id, isV) {
+    if (where() !== 'sync' || !S().canWrite || !okId(o) || !okId(id)) throw new Error('not available');
+    const at = new Date().toISOString(), by = A.who();
+    await api.putPhoto(o, id, rec(at, by));
+    (node.p[o] || (node.p[o] = dict()))[id] = { at, by }; keep(); redrawOwner(o);
+    A.toast(isV ? 'Video removed' : 'Photo removed', 6000, { label: 'Undo', run: () => restorePhoto(o, id) });
+  }
+  const unlist = (o, id) => { if (node.p[o]) { delete node.p[o][id]; if (!Object.keys(node.p[o]).length) delete node.p[o]; } keep(); };
+  async function restorePhoto(o, id) {
+    if (!hidden(o, id) || !S().canWrite) return;
+    try { await api.delPhoto(o, id); } catch (e) { A.toast('Could not restore the photo. Try again.', 3000); return; }
+    unlist(o, id); redrawOwner(o); shown(); A.toast('Photo is back');
+  }
+  async function photoForever(o, id, quiet) {
+    if (!hidden(o, id) || !S().canWrite || !window.Photos) return;
+    try { await Photos.list(o).catch(() => {}); await Photos.remove(o, id); await api.delPhoto(o, id); } // its order known first, so the delete takes it out of the order too
+    catch (e) { if (!quiet) A.toast('Could not delete the photo. Try again.', 3000); return; }
+    unlist(o, id); if (!quiet) { shown(); A.toast('Deleted for good'); }
+  }
+
+  // ---------- the clean-up: older than 30 days, on a device that may write ----------
+  let purging = false, purgedAt = 0;
+  async function purge() {
+    if (purging || !S().canWrite || !where()) return; purging = true; purgedAt = Date.now();
+    try {
+      const now = Date.now(); let n = 0;
+      for (const id of Object.keys(node.s)) if (ripe(node.s[id].at, seen('s:' + id), now)) { if (Object.hasOwn(S().spots, id)) await dropSpot(id).catch(() => {}); else await forever(id, true); n++; }
+      if (where() === 'sync') for (const o of Object.keys(node.p)) for (const id of Object.keys(node.p[o] || {})) {
+        const e = node.p[o] && node.p[o][id]; if (!e || !ripe(e.at, seen('p:' + o + '/' + id), now)) continue;
+        const cur = await api.photo(o, id).catch(() => undefined); if (!isObj(cur) || cur.at !== e.at) continue; // restored or changed on another phone meanwhile: it stays
+        await photoForever(o, id, true); n++;
+      }
+      if (n) shown();
+    } catch (e) { console.warn('trash clean-up failed', e); }
+    purging = false;
+  }
+
+  // ---------- the page ----------
+  let ask = null; // the item whose "Delete for good" waits for a yes
+  const photoCount = () => where() === 'sync' ? Object.keys(node.p).reduce((n, o) => n + Object.keys(node.p[o]).length, 0) : 0; // the photos in here
+  const count = () => spotsShown(node, S().spots).length + photoCount();
+  const button = () => { const n = count(); return `<button type="button" class="btn sm" id="trash-btn" data-view="trash"${n ? '' : ' hidden'}>Recently deleted${n ? ' · ' + n : ''}</button>`; };
+  const left = (at, k) => { const d = daysLeft(at, seen(k), Date.now()); return d <= 1 ? 'goes for good within a day' : d + ' days left'; };
+  const by = n => n ? 'removed by ' + n : 'removed';
+  function btns(k, what) {
+    const e = A.esc(k);
+    return ask === k ? `<div class="actions tr-ask"><span>${what}</span><button type="button" class="btn sm tr-yes" data-tr="yes" data-k="${e}">Delete for good</button><button type="button" class="btn sm quiet" data-tr="no" data-k="${e}">Keep</button></div>`
+      : `<div class="actions"><button type="button" class="btn sm" data-tr="restore" data-k="${e}">Restore</button><button type="button" class="btn sm quiet tr-bad" data-tr="forever" data-k="${e}">Delete for good</button></div>`;
+  }
+  function view(v) {
+    if (v !== 'trash') return false;
+    const st = S(), esc = A.esc, w = st.canWrite, K = A.KINDS;
+    A.setHead({ eyebrow: 'Settings', title: 'Recently deleted', onBack: () => { ask = null; A.go(st.loc, { view: 'settings', replace: true, fly: false }); } });
+    if (w && Date.now() - purgedAt > 60000) purge();
+    const ids = spotsShown(node, st.spots), photos = [];
+    if (where() === 'sync') for (const o of Object.keys(node.p)) for (const id of Object.keys(node.p[o])) photos.push({ o, id, at: node.p[o][id].at, by: node.p[o][id].by });
+    photos.sort((a, b) => b.at.localeCompare(a.at));
+    const of = o => { for (const id of Object.keys(st.spots)) if (A.ownerKey.spot(id) === o) return st.spots[id].name; for (const id of Object.keys(node.s)) if (A.ownerKey.spot(id) === o) return node.s[id].spot.name + ' (removed)'; return ''; };
+    A.panel.innerHTML = `<p class="lead">Removed spots${where() === 'sync' ? ' and photos' : ''} wait here for ${DAYS} days, then go for good.</p>`
+      + (ids.length ? `<h3>Spots <span class="n">${ids.length}</span></h3><ul class="rows tr-list">${ids.map(id => {
+        const e = node.s[id], sp = e.spot, k = Object.hasOwn(K, sp.kind) ? K[sp.kind] : K.other;
+        return `<li><div class="row"><span class="ic" style="--c:${k.c}"></span><span class="nm">${esc(sp.name)}<small>${esc([k.label + (sp.status === 'want' ? ', want to go' : ''), sp.sub || sp.hood, by(e.by), left(e.at, 's:' + id)].filter(Boolean).join(' · '))}</small></span></div>${w ? btns('s:' + id, 'Its photos go too, and this cannot be undone.') : ''}</li>`;
+      }).join('')}</ul>` : '')
+      + (photos.length ? `<h3>Photos <span class="n">${photos.length}</span></h3><ul class="rows tr-list">${photos.slice(0, PMAX).map(x => {
+        const nm = of(x.o);
+        return `<li><div class="row"><span class="tr-th"><img alt="" data-o="${esc(x.o)}" data-id="${esc(x.id)}"></span><span class="nm">${esc(nm ? 'Photo of ' + nm : 'Photo')}<small>${esc([by(x.by), left(x.at, 'p:' + x.o + '/' + x.id)].join(' · '))}</small></span></div>${w ? btns('p:' + x.o + '/' + x.id, 'The photo goes for good, and this cannot be undone.') : ''}</li>`;
+      }).join('')}</ul>` : '')
+      + (!ids.length && !photos.length ? '<p class="empty">Nothing here.</p>' : '')
+      + (w ? '' : '<p class="empty tr-ro">This log is read-only here.</p>');
+    A.panel.querySelectorAll('[data-tr]').forEach(b => b.addEventListener('click', () => act(b.dataset.tr, b.dataset.k)));
+    thumbs();
+    const f = ask && A.panel.querySelector('.tr-ask [data-tr="no"]'); if (f) f.focus({ preventScroll: true });
+    return true;
+  }
+  function act(a, k) {
+    if (a === 'forever') { ask = k; A.render(); return; }
+    if (a === 'no') { ask = null; A.render(); return; }
+    ask = null;
+    const kind = k.slice(0, 2), rest = k.slice(2), j = rest.lastIndexOf('/');
+    if (kind === 's:') { if (a === 'restore') restore(rest, false); else if (a === 'yes') forever(rest); }
+    else if (kind === 'p:') { const o = rest.slice(0, j), id = rest.slice(j + 1); if (a === 'restore') restorePhoto(o, id); else if (a === 'yes') photoForever(o, id); }
+    A.render();
+  }
+  const thumbCache = new Map();
+  function thumbs() { // each removed photo's thumb, read once (an older photo without one: its full copy)
+    const pa = A.photoApi && A.photoApi(); if (!pa) return;
+    A.panel.querySelectorAll('.tr-th img[data-o]').forEach(img => {
+      const k = img.dataset.o + '/' + img.dataset.id, put = d => { if (typeof d === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(d) && img.isConnected) img.src = d; };
+      if (!thumbCache.has(k)) thumbCache.set(k, pa.thumb(img.dataset.o, img.dataset.id).then(t => t && t.d ? t : pa.get(img.dataset.o, img.dataset.id)).then(r => r && r.d, () => null));
+      thumbCache.get(k).then(put);
+    });
+  }
+  return { init, connect, logIn, read, spot, view, button, hidden, photoCount, _: { clean, spotsShown, ripe, daysLeft, DAYS } };
+})();
+
+</script>
+<script>
 // Seven by Seven — the app: one place in a hierarchy (the map › region › neighborhood › section › spot; the regions are the
 // Bay Area's six and, far outside it, the Las Vegas Strip),
 // a logbook that follows it, and a tracker saved per person.
@@ -12034,7 +12333,7 @@ window.WhereTo = (() => {
       const l = state.loc, v = state.view; shownSearch = false; emptyOn = false;
       if (!l.spot && !l.road) stamped = null; // back on this spot later, the stamp lands again
       if (v !== 'log' && logNear) dropLogNear(true); // the form left (its lookup in flight stops; one that landed is kept while its draft is)
-      if (v === 'log') renderLogForm(); else if (v === 'roadedit') fresh = renderRoadEdit(); else if (v === 'spots') renderSpots(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (window.Pick && Pick.view(v)) {} else if (window.WhereTo && WhereTo.view(v)) {} else if (window.Stamps && Stamps.view(v)) {} else if (window.FromPhotos && FromPhotos.view(v)) {} else if (l.road) fresh = renderRoad(l.road); else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
+      if (v === 'log') renderLogForm(); else if (v === 'roadedit') fresh = renderRoadEdit(); else if (v === 'spots') renderSpots(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (window.Pick && Pick.view(v)) {} else if (window.WhereTo && WhereTo.view(v)) {} else if (window.Stamps && Stamps.view(v)) {} else if (window.FromPhotos && FromPhotos.view(v)) {} else if (window.Trash && Trash.view(v)) {} else if (l.road) fresh = renderRoad(l.road); else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
       if (fresh !== false) { wire(panel); if (window.Photos) Photos.mount(panel); } // fresh false: the panel was left as it was, listeners and all
       if (!v && level(l) >= 2) streetSoon();
     }
@@ -12308,7 +12607,7 @@ window.WhereTo = (() => {
     // listeners can outlive this render (an identical re-render keeps the panel), so they look the spot up when used
     panel.querySelector('#del').addEventListener('click', () => { panel.querySelector('#del-confirm').hidden = false; panel.querySelector('#del').hidden = true; });
     panel.querySelector('#del-no').addEventListener('click', () => { panel.querySelector('#del-confirm').hidden = true; panel.querySelector('#del').hidden = false; });
-    panel.querySelector('#del-yes').addEventListener('click', () => removeSpot(id));
+    panel.querySelector('#del-yes').addEventListener('click', () => window.Trash ? Trash.spot(id) : removeSpot(id)); // to Recently deleted, with an Undo (js/trash.js)
     const bn = panel.querySelector('#been-now'); if (bn) bn.addEventListener('click', async () => { if (!state.spots[id]) return; await beforeWrite(); const s = state.spots[id]; if (!s || s.status === 'been') return; const hi = IDX[s.hood], fresh = hi != null && !isDone(hi), b0 = window.Stamps ? Stamps.snap() : null; s.status = 'been'; delete s.bm; if (window.Lookback) Lookback.markBeen(s, today()); else s.at = today(); const st = b0 ? Stamps.toastLine(b0) : ''; const ok = await persist(); render(); if (fresh && isDone(hi)) { map.pop(hi); if (state.lens === 'done') recolor(true); } map.redraw(); toast((fresh && isDone(hi) ? `${s.name}: been there. ${s.hood} explored.` : `${s.name}: been there.`) + (st ? ' ' + st : '')); if (ok !== false) logEvent('been', { id, name: s.name, hood: s.hood }); });
   }
   // ---- a spot that is really a road: "Move to a road" on its page, beside Delete (the shared log only, where roads exist) ----
@@ -12576,10 +12875,11 @@ window.WhereTo = (() => {
         <label class="switch"><span>3D map (beta)${!window.MapView3D || (window.SBS_MAP3D && !map.is3d) || map3dOff() ? '<small>Not available here</small>' : ''}</span><input type="checkbox" id="map3d" ${state.map3d || window.SBS_MAP3D ? 'checked' : ''} ${window.MapView3D ? '' : 'disabled'}></label>
         <div class="field" style="margin-top:12px"><label>Appearance</label><div class="seg">${['sky', 'system', 'light', 'dark'].map(t => `<button type="button" data-theme-pick="${t}" aria-pressed="${state.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div>
         ${state.store === 'sync' ? `<div class="field"><label for="who-in">Your name on this device</label><input id="who-in" maxlength="${WHO_MAX}" autocomplete="given-name" enterkeyhint="done" placeholder="Shown on what you add" value="${esc(who())}"></div>` : ''}
-        <div class="actions" style="margin-top:4px"><button type="button" class="btn sm" id="export">Export log</button><button type="button" class="btn sm" id="import">Import</button><input type="file" id="import-file" accept="application/json" hidden>${state.store === 'sync' ? '<button type="button" class="btn sm primary" id="share-log">Share this log</button><button type="button" class="btn sm" id="join-log">Join a log</button>' + (prevKeys().length ? '<button type="button" class="btn sm quiet" id="back-log">Back to the previous log</button>' : '') : ''}</div>
-        ${state.store === 'sync' && window.Video ? Video.line() : ''}
-        <p class="fine">${state.store === 'db' ? 'Your log, list, spots and notes are saved with this artifact and shared with everyone it is shared with.' : state.store === 'sync' ? 'This log is shared: everyone who opens your link sees it and adds to it, live. Keep the link private, and bookmark it on each phone. Photos are shared with the log the same way, but Export log does not include them.' : 'Your log is saved in this browser. Export it now and then to keep a copy, or to move it to another device.'} San Francisco boundaries from the SF Planning Department, high points from Mapzen elevation data. Boundaries everywhere else in the Bay Area from the US Census; their high points are approximate. The Las Vegas Strip is drawn between I-15 and Paradise Road, cut at its cross streets. Place search by Photon, © OpenStreetMap contributors. Weather by Open-Meteo.</p>
-        ${window.MapView3D ? '<p class="fine m3d-credit">3D map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.</p>' : ''}
+        <div class="actions" style="margin-top:4px"><button type="button" class="btn sm" id="export">Export log</button><button type="button" class="btn sm" id="import">Import</button><input type="file" id="import-file" accept="application/json" hidden>${state.store === 'sync' ? '<button type="button" class="btn sm primary" id="share-log">Share this log</button><button type="button" class="btn sm" id="join-log">Join a log</button>' + (prevKeys().length ? '<button type="button" class="btn sm quiet" id="back-log">Back to the previous log</button>' : '') : ''}${window.Trash ? Trash.button() : ''}</div>
+        ${state.store === 'sync' && photoOpts ? `<div class="field st-store"><label>Storage</label><p class="st-line" id="st-photos">Counting photos…</p>${window.Video ? Video.line() : ''}</div>` : state.store === 'sync' && window.Video ? Video.line() : ''}
+        <p class="fine">${state.store === 'db' ? 'Your log, list, spots and notes are saved with this artifact and shared with everyone it is shared with.' : state.store === 'sync' ? 'This log is shared: everyone who opens your link sees it and adds to it, live. Keep the link private, and bookmark it on each phone. Photos are shared with the log the same way, but Export log does not include them.' : 'Your log is saved in this browser. Export it now and then to keep a copy, or to move it to another device.'}</p>
+        <details class="credits"><summary>About and credits</summary><p class="fine">San Francisco boundaries from the SF Planning Department, high points from Mapzen elevation data. Boundaries everywhere else in the Bay Area from the US Census; their high points are approximate. The Las Vegas Strip is drawn between I-15 and Paradise Road, cut at its cross streets. Place search by Photon, © OpenStreetMap contributors. Weather by Open-Meteo.</p>
+        ${window.MapView3D ? '<p class="fine m3d-credit">3D map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.</p>' : ''}</details>
       </div>`;
     panel.querySelectorAll('[data-theme-pick]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.themePick, set = () => { state.theme = t; savePrefs(); applyTheme(); map.refreshPalette(); recolor(false); render(); }; if (window.Motion) Motion.theme(set); else set(); })); // a cross-fade where the browser has one
     panel.querySelector('#show-all').addEventListener('change', e => { state.showAll = e.target.checked; savePrefs(); map.invalidate(); });
@@ -12594,7 +12894,19 @@ window.WhereTo = (() => {
     { const j = panel.querySelector('#join-log'); if (j) j.addEventListener('click', joinLog); }
     const bl = panel.querySelector('#back-log'); if (bl) bl.addEventListener('click', () => joinLog(true));
     if (window.Video) Video.wire(panel); // the videos line: asks the helper now, fills in when it answers
+    photoLine(panel.querySelector('#st-photos'));
     const wi = panel.querySelector('#who-in'); if (wi) { wi.addEventListener('keydown', e => { if (e.key === 'Enter') wi.blur(); }); wi.addEventListener('change', () => { setWho(wi.value); wi.value = who(); toast(who() ? `You are ${who()} on this device` : 'No name on this device'); }); }
+  }
+  // Storage: how many photos the shared log holds, counted from the id lists alone (a shallow read of the owners, then of each
+  // owner's ids: no photo's bytes). Videos are photos with a mark, so they count too. Kept for a minute. Nothing else is shown:
+  // the database reports no size or cap to the app, and the video helper's usage is not read by js/video.js.
+  let photoN = null;
+  function photoLine(el) {
+    const api = photoOpts && photoOpts.api; if (!el || !api) return;
+    const show = n => { if (!el.isConnected) return; const k = window.Trash ? Trash.photoCount() : 0, vid = window.Video && Video.line(); el.textContent = n === null ? 'Photos could not be counted just now' : `${n} ${vid ? (n === 1 ? 'photo or video' : 'photos and videos') : n === 1 ? 'photo' : 'photos'}${k ? ` · ${k} in Recently deleted` : ''}`; };
+    if (photoN && photoN.key === api.key && Date.now() - photoN.at < 60000) { show(photoN.n); return; }
+    const count = async () => { const owners = Object.keys(await api.owners()); let n = 0, i = 0; await Promise.all(Array.from({ length: Math.min(6, owners.length) }, async () => { while (i < owners.length) { const k = Object.keys(await api.ids(owners[i++])).length; n += k; } })); return n; };
+    count().then(n => { photoN = { key: api.key, at: Date.now(), n }; show(n); }, e => { console.warn('photo count failed', e); show(null); });
   }
   function toggleSettings() { if (state.view === 'settings') go(state.loc, { replace: true, fly: false }); else go(state.loc, { view: 'settings', fly: false, replace: true, sheet: isPhone() ? 'full' : undefined }); }
   $('settings-btn').addEventListener('click', toggleSettings);
@@ -13356,6 +13668,7 @@ window.WhereTo = (() => {
       const mine = d.doc('data/users/' + uid + '/explored');
       let seeded = false;
       docRef.onSnapshot(async snap => {
+        if (window.Trash) Trash.logIn();
         const data = snap.exists ? (snap.data() || {}) : null;
         if (data && ((data.updatedAt && data.updatedAt === lastSent) || (snap.metadata && snap.metadata.hasPendingWrites))) return; // our own write coming back: nothing new, and a re-render would take the focus off the note
         if (data) { const f = adopt(data); if (!(snap.metadata && snap.metadata.fromCache)) saveFolded(f); } // doubles folded; saved only from the server's own copy, never from a cached one that may be behind it
@@ -13653,6 +13966,7 @@ window.WhereTo = (() => {
     const key = syncKey(); state.store = 'sync'; seen = Sync.record(snapshot()); // until the record is read: the log as this device last kept it, so a save made before then sends only what was changed
     if (Sync.events) { feed = Sync.events(key); feedKey = key; }
     if (window.Photos && Sync.photos) Photos.init(photoOpts = { api: Sync.photos(key), toast, canWrite: () => state.canWrite, who, onAdded: photoAdded, onTaken: photoTaken });
+    if (window.Trash && Sync.trash) Trash.connect(Sync.trash(key)); // Recently deleted, beside the log (js/trash.js); after Photos.init, whose hooks it sets
     if (window.Video) Video.init({ key, toast }); // videos on photos (js/video.js): its code is worked out from this key, never shown
     { const sp = state.loc.spot || (state.bootLoc && state.bootLoc.spot); if (sp && window.Photos && Photos.preload) Photos.preload(ownerKey.spot(sp)); } // a #spot-- link: its photos set off now, beside the log, not after it
     if (Sync.roads && window.Roads) { // the roads: the local copy at once (a #road-- link opens on it), then the database, then its stream
@@ -13664,6 +13978,7 @@ window.WhereTo = (() => {
     let seeded = false, fed = false, pvAsked = false;
     const unwatch = feed && feed.watch ? feed.watch(feedSoon) : null; // any device's new event (a photo too): read the feed again
     docRef = Sync.connect(key, data => {
+      if (window.Trash) Trash.logIn(); // the trash is read with the first record, and again when the spots change
       if (!fed) { fed = true; readFeed(false); } // the first record, even our own write coming back: what is new since last time
       if (data && read && !landed && Sync.same(data, read)) { resave(); return; } // nothing new in it (our own save coming back, mostly): a re-render would take the focus off the note
       if (data && !pvAsked) { pvAsked = true; setTimeout(() => { visitsFromPhotos().catch(e => console.warn('visits from photos', e)); }, 5000); } // the log is in: a few seconds on, the photos already in it, once (see visitsFromPhotos)
@@ -14095,13 +14410,14 @@ window.WhereTo = (() => {
       else if (v) { map.jumpTo(v); } else { const bb = map.regionBBox(l.region); map.jumpTo(map.fitView(bb[0], bb[1], bb[2], bb[3], 1.06, 0)); flyToLoc(900); }
       if (window.Motion) Motion.boot({ map: ease }); else $('app').classList.remove('m-boot'); // the first paint's entrance (css/app.css, Motion M9)
     }
-    connectStore();
+    connectStore(); if (window.Trash && state.store === 'local') Trash.logIn(); // the local log is in: Recently deleted's 30-day clean-up
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { map.redraw(); fitHead(); }); // the path folds by measured width: measure again in the real font
   }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { syncThemeColor(); map.refreshPalette(); recolor(false); if (window.StreetMap) StreetMap.restyle(); });
   let wasPhone = isPhone();
   window.addEventListener('resize', () => { map.resize(); map.redraw(); if (isPhone() !== wasPhone) { wasPhone = isPhone(); if (state.quiz) renderQuiz(); else if (state.placing) fitHead(); else render(); } else fitHead(); }); // across the breakpoint the first screen reorders its panel, and the quiz's header and card change layout (not mid pin-drop, whose header a render replaces) // resize() also catches a devicePixelRatio change (browser zoom)
   if (window.Stamps) Stamps.init({ state, panel, map, sheet, go, render, setHead, toast, esc, attr, niceDate, isPhone, nameKey, metres, cleanName, BY_SLUG, KINDS, IDX, REGIONS, U, owners: id => spotSrcs(id).map(s => s.owner) });
+  if (window.Trash) Trash.init({ state, panel, go, render, persist, setHead, toast, esc, who, ownerKey, KINDS, removeSpot, storage: photoLine, photoApi: () => photoOpts && photoOpts.api, refresh: () => { if (state.lens === 'done') recolor(false); map.redraw(); render(); } }); // Recently deleted (js/trash.js)
   if (window.Lookback) Lookback.init({ state, panel, go, render, persist, beforeWrite, toast, setHead, esc, attr, KINDS, IDX, BY_SLUG, ownerKey, cleanName, niceDate, isPhone, look: vibeLook, VERDICT });
   if (window.Pick) Pick.init({ state, panel, go, render, setHead, toast, esc, KINDS, GUIDE_K, IDX, HOODS, INFO, GUIDE, AWAY, Geom, map, sheet, isPhone, inPlay, isDone, isBm, guideMatch, nameKey, okLL, metres, niceDate, flagOf, commitSpot, toggleBm, removeSpot, spotSnap, needsName, beforeWrite, locateXY, locate, spotPhoto, spotQuery, spotApple, mapsLink, APPLE, today, ICON, who, cleanName,
     nextStamp: hood => window.Stamps ? Stamps.nextFor(hood) : null }); // the stamp a first visit to this place brings closest, and how many more it takes (js/stamps.js); null when it moves none

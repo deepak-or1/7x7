@@ -116,3 +116,104 @@ test('a refused save is an error the app can act on', async () => {
   db.fail = true;
   await assert.rejects(Sync.connect('k', () => {}).patch({ 'spots/s1': spot('One') }), e => e.code === 'unavailable');
 });
+
+// ---- Recently deleted (js/trash.js): a sibling beside the log, logs/<key>-tr, in a stand-in for the database that keeps every path
+function loadTree() {
+  const db = { root: {} };
+  const parts = url => new URL(url).pathname.replace(/\.json$/, '').split('/').filter(Boolean).map(decodeURIComponent); // ['logs', key, ...]
+  const at = (names, make) => { let o = db.root; for (const n of names.slice(0, -1)) { if (!o[n] || typeof o[n] !== 'object') { if (!make) return [null]; o[n] = {}; } o = o[n]; } return [o, names.at(-1)]; };
+  const set = (names, v) => { const [o, k] = at(names, v !== null); if (!o) return; if (v === null) delete o[k]; else o[k] = JSON.parse(JSON.stringify(v)); };
+  const get = names => { const [o, k] = at(names, false); return o && o[k] !== undefined ? JSON.parse(JSON.stringify(o[k])) : null; };
+  const fetch = async (url, o = {}) => {
+    const method = o.method || 'GET', names = parts(url), body = o.body ? JSON.parse(o.body) : undefined;
+    if (method === 'PUT') set(names, body);
+    if (method === 'DELETE') set(names, null);
+    if (method === 'PATCH') for (const k of Object.keys(body)) set(names.concat(k.split('/')), body[k]);
+    return { ok: true, status: 200, json: async () => get(names) };
+  };
+  class EventSource { constructor() { this.readyState = 1; } addEventListener() {} close() {} }
+  const window = { SYNC_CONFIG: { databaseURL: 'https://example.invalid' } };
+  const ctx = { window, fetch, EventSource, setTimeout, clearTimeout, encodeURIComponent, URL, JSON, Object, Set, Map, Array, Promise, Error, Math, Date, isFinite, Number, String };
+  vm.runInNewContext(readFileSync(__dirname + '/../js/sync.js', 'utf8'), ctx);
+  vm.runInNewContext(readFileSync(__dirname + '/../js/trash.js', 'utf8'), ctx);
+  return { Sync: window.Sync, T: window.Trash._, db, record: () => get(['logs', 'k']), tr: () => get(['logs', 'k-tr']) };
+}
+const entry = (sp, at = '2026-12-20T10:00:00.000Z', by = 'Sam') => ({ spot: sp, at, by });
+
+test('trash: phone A deletes, phone B (not yet heard) saves another spot: the spot stays deleted and stays in Recently deleted', async () => {
+  const { Sync, T, db, record, tr } = loadTree();
+  const start = { hoods: {}, want: {}, spots: { s1: spot('One'), s3: spot('Three', { rating: 4, visits: ['2026-11-02'], note: 'Mint' }) }, updatedAt: 'seed' };
+  db.root.logs = { k: plain(start) };
+  const a = Sync.connect('k', () => {}), b = Sync.connect('k', () => {}), ta = Sync.trash('k');
+  const seenA = Sync.record(start), seenB = Sync.record(start);
+  // A: the entry first, then the spot out of the log
+  await ta.put('s3', entry(start.spots.s3));
+  const logA = plain(start); delete logA.spots.s3;
+  await a.patch({ ...Sync.changes(seenA, logA), updatedAt: 'a1' });
+  // B never heard of the delete and adds a spot of its own
+  const logB = plain(start); logB.spots.s9 = spot('Nine');
+  await b.patch({ ...Sync.changes(seenB, logB), updatedAt: 'b1' });
+  assert.deepEqual(Object.keys(record().spots).sort(), ['s1', 's9']);
+  const node = T.clean(await ta.all());
+  assert.deepEqual(T.spotsShown(node, record().spots), ['s3']);
+  assert.deepEqual(plain(node.s.s3.spot), start.spots.s3); // whole, for a restore with the same id, rating, visits and note
+  assert.equal(tr().s.s3.by, 'Sam');
+});
+
+test('trash: a phone on older code that saves the whole log never touches Recently deleted, and a spot it saves back is live', async () => {
+  const { Sync, T, db, record, tr } = loadTree();
+  const start = { hoods: {}, want: {}, spots: { s1: spot('One'), s3: spot('Three') }, updatedAt: 'seed' };
+  db.root.logs = { k: plain(start) };
+  const ta = Sync.trash('k'), a = Sync.connect('k', () => {}), old = Sync.connect('k', () => {});
+  await ta.put('s3', entry(start.spots.s3));
+  const logA = plain(start); delete logA.spots.s3; await a.patch({ ...Sync.changes(Sync.record(start), logA), updatedAt: 'a1' });
+  await old.set({ ...plain(start), updatedAt: 'old' }); // its copy of everything, s3 included, and no part it does not know
+  assert.ok(tr().s.s3, 'the sibling is still there');
+  assert.ok(record().spots.s3, 'the spot is back in the log');
+  assert.deepEqual(T.spotsShown(T.clean(tr()), record().spots), [], 'live wins: Recently deleted leaves it out, nothing is lost');
+  // the same save over a part kept inside the record would have dropped it
+  db.root.logs.k.trash = { s3: entry(start.spots.s3) };
+  await old.set({ ...plain(start), updatedAt: 'old2' });
+  assert.equal(record().trash, undefined);
+});
+
+test('trash: two phones deleting different spots at once keep both entries', async () => {
+  const { Sync, T, db, record, tr } = loadTree();
+  const start = { hoods: {}, want: {}, spots: { s1: spot('One'), s2: spot('Two'), s3: spot('Three') }, updatedAt: 'seed' };
+  db.root.logs = { k: plain(start) };
+  const a = Sync.connect('k', () => {}), b = Sync.connect('k', () => {}), ta = Sync.trash('k'), tb = Sync.trash('k');
+  await Promise.all([ta.put('s1', entry(start.spots.s1)), tb.put('s2', entry(start.spots.s2, undefined, 'Ria'))]);
+  const la = plain(start); delete la.spots.s1; const lb = plain(start); delete lb.spots.s2;
+  await Promise.all([a.patch({ ...Sync.changes(Sync.record(start), la), updatedAt: 'a' }), b.patch({ ...Sync.changes(Sync.record(start), lb), updatedAt: 'b' })]);
+  assert.deepEqual(Object.keys(record().spots), ['s3']);
+  assert.deepEqual(T.spotsShown(T.clean(tr()), record().spots).sort(), ['s1', 's2']);
+  // a restore: the spot back in the log, then the entry gone
+  const now = plain(record()); now.spots.s1 = T.clean(tr()).s.s1.spot;
+  await a.patch({ ...Sync.changes(record(), now), updatedAt: 'r' }); await ta.del('s1');
+  assert.deepEqual(plain(record().spots.s1), start.spots.s1);
+  assert.deepEqual(T.spotsShown(T.clean(tr()), record().spots), ['s2']);
+});
+
+test('trash: what anyone with the link wrote is checked before it is used', () => {
+  const { T } = loadTree();
+  const node = T.clean({ s: { ok: entry(spot('Fine')), __proto__x: 1, constructor: entry(spot('C')), bad: { spot: spot('B'), at: 'not a date' }, arr: [1], nm: { spot: { lat: 1 }, at: '2026-12-01' } },
+    p: { 'spot-1': { p1: { at: '2026-12-01T00:00:00Z', by: 'x'.repeat(80) }, p2: { at: 7 }, 'a/b': { at: '2026-12-01' } }, toString: { p3: { at: '2026-12-01' } } } });
+  assert.deepEqual(Object.keys(node.s), ['ok']);
+  assert.deepEqual(Object.keys(node.p), ['spot-1']);
+  assert.deepEqual(Object.keys(node.p['spot-1']), ['p1']);
+  assert.equal(node.p['spot-1'].p1.by.length, 24);
+  assert.equal(Object.getPrototypeOf(node.s), null);
+  assert.deepEqual(plain(T.clean('junk')), { s: {}, p: {} });
+});
+
+test('trash: 30 days, counted from the later of the delete and when this phone first saw it', () => {
+  const { T } = loadTree();
+  const day = 864e5, now = Date.parse('2026-12-22T12:00:00Z'), ago = d => new Date(now - d * day).toISOString();
+  assert.equal(T.ripe(ago(31), 0, now), true);
+  assert.equal(T.ripe(ago(29), 0, now), false);
+  assert.equal(T.ripe(ago(31), now - 2 * day, now), false); // first seen here two days ago: it waits
+  assert.equal(T.ripe(new Date(now + 40 * day).toISOString(), 0, now), false); // a clock ahead on the deleting phone only makes it later
+  assert.equal(T.daysLeft(ago(0), 0, now), 30);
+  assert.equal(T.daysLeft(ago(29.5), 0, now), 1);
+  assert.equal(T.daysLeft(ago(40), 0, now), 0);
+});

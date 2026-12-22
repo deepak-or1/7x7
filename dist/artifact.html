@@ -7122,8 +7122,8 @@ window.Video = (() => {
 
   // ---------- Storage in Settings: the sums and the words, no page needed (tools/storage-test.cjs) ----------
   const MB = 1024 ** 2, GB = 1024 ** 3, ONE_MAX = 10 * MB; // ONE_MAX: the most the database takes in one item, so a size past it is not one
-  const SHARES = [[.02, 'hardly any'], [.075, 'about a twentieth'], [.15, 'about a tenth'], [.225, 'about a fifth'], [.29, 'about a quarter'], [.42, 'about a third'], [.58, 'about half'], [.71, 'about two thirds'], [.85, 'about three quarters'], [.97, 'nearly all']];
-  const share = f => (SHARES.find(([x]) => f < x) || [0, 'all'])[1] + ' of the room';
+  // the share taken, as a percentage: whole numbers, 'under 1%' for anything short of one, and 100% only when it is full
+  const share = f => !(f > 0) ? '0%' : f < .01 ? 'under 1%' : f >= 1 ? '100%' : Math.min(99, Math.round(f * 100)) + '%';
   const bytes = b => b > 0 && b < MB ? 'under 1 MB' : Math.round(b / MB) < 1024 ? Math.round(b / MB) + ' MB' : (b / GB).toFixed(1) + ' GB';
   // ids: { owner: { id: true } } as listed, sizes: { owner: { id: bytes } } as read (anyone with the link writes it) → the sum of the
   // sizes known, how many, the ids with none (miss) and the sizes whose photo is gone (stale), both as [owner, id]
@@ -7134,10 +7134,11 @@ window.Video = (() => {
     return out;
   }
   const estimate = (sum, known, missing) => known ? { bytes: Math.round(sum + missing * sum / known), about: missing > 0 } : null; // the ones not known count as the average of those that are
-  const photosSay = (b, about, all) => `${about && b >= MB ? 'about ' : ''}${bytes(b)}, ${share(b / all)}`;
-  function videoSay(u) { // '<b>1.2</b> of 5 GB of video'; under a gigabyte in MB
-    const all = u.used + u.room, n = bytes(u.used), of = all < GB ? bytes(all) : (all / GB).toFixed(1).replace(/\.0$/, '') + ' GB';
-    return `<b>${!u.used ? '0' : all >= GB ? n.replace(/ GB$/, '') : n}</b> of ${of} of video`;
+  const whole = all => (all < GB ? bytes(all) : (all / GB).toFixed(1).replace(/\.0$/, '') + ' GB'); // what it is measured against: '5 GB', '4.5 GB'
+  const photosSay = (b, about, all) => `${about && b >= MB ? 'about ' : ''}${bytes(b)} of ${whole(all)} · ${share(b / all)}`; // 'about 105 MB of 1 GB · 10%'
+  function videoSay(u) { // '<b>1.2</b> of 5 GB of video · 24%'; under a gigabyte in MB
+    const all = u.used + u.room, n = bytes(u.used);
+    return `<b>${!u.used ? '0' : all >= GB ? n.replace(/ GB$/, '') : n}</b> of ${whole(all)} of video · ${share(u.used / all)}`;
   }
   function fill(bar, f, label) { // a bar's filled part, and what it says to a screen reader
     const i = bar.firstElementChild; i.style.width = Math.min(100, Math.max(0, f * 100)).toFixed(1) + '%'; i.classList.toggle('some', f > 0);

@@ -16,13 +16,14 @@ function photos(answer) {
   return { api: Sync.photos('k'), calls };
 }
 
-test('storage: the words for a share change at each boundary', () => {
-  const words = [[0, 'hardly any'], [.02, 'about a twentieth'], [.075, 'about a tenth'], [.15, 'about a fifth'], [.225, 'about a quarter'], [.29, 'about a third'], [.42, 'about half'], [.58, 'about two thirds'], [.71, 'about three quarters'], [.85, 'nearly all'], [.97, 'all']];
-  words.forEach(([from, w], i) => {
-    assert.equal(room.share(from), w + ' of the room');
-    if (i) assert.equal(room.share(from - 1e-9), words[i - 1][1] + ' of the room');
-  });
-  assert.equal(room.share(1.4), 'all of the room');
+test('storage: the share as a percentage', () => {
+  assert.equal(room.share(0), '0%');
+  assert.equal(room.share(0.004), 'under 1%');
+  assert.equal(room.share(0.01), '1%');
+  assert.equal(room.share(0.1026), '10%');
+  assert.equal(room.share(0.996), '99%'); // 100% only when it is full
+  assert.equal(room.share(1), '100%');
+  assert.equal(room.share(1.4), '100%');
 });
 
 test('storage: bytes in MB under a gigabyte, with one decimal above', () => {
@@ -35,15 +36,15 @@ test('storage: bytes in MB under a gigabyte, with one decimal above', () => {
 });
 
 test('storage: the photo line says about only for a sum with estimates in it', () => {
-  assert.equal(room.photosSay(248 * MB, false, GB), '248 MB, about a quarter of the room');
-  assert.equal(room.photosSay(248 * MB, true, GB), 'about 248 MB, about a quarter of the room');
-  assert.equal(room.photosSay(5000, true, GB), 'under 1 MB, hardly any of the room');
+  assert.equal(room.photosSay(248 * MB, false, GB), '248 MB of 1 GB · 24%');
+  assert.equal(room.photosSay(248 * MB, true, GB), 'about 248 MB of 1 GB · 24%');
+  assert.equal(room.photosSay(5000, true, GB), 'under 1 MB of 1 GB · under 1%');
 });
 
 test('storage: the video line', () => {
-  assert.equal(room.videoSay({ used: 1288490188, room: 4080218931 }), '<b>1.2</b> of 5 GB of video');
-  assert.equal(room.videoSay({ used: 340 * MB, room: 5 * GB - 340 * MB }), '<b>340 MB</b> of 5 GB of video');
-  assert.equal(room.videoSay({ used: 0, room: 4.5 * GB }), '<b>0</b> of 4.5 GB of video');
+  assert.equal(room.videoSay({ used: 1288490188, room: 4080218931 }), '<b>1.2</b> of 5 GB of video · 24%');
+  assert.equal(room.videoSay({ used: 340 * MB, room: 5 * GB - 340 * MB }), '<b>340 MB</b> of 5 GB of video · 7%');
+  assert.equal(room.videoSay({ used: 0, room: 4.5 * GB }), '<b>0</b> of 4.5 GB of video · 0%');
 });
 
 test('storage: known sizes are summed, the ones missing count as their average', () => {

@@ -34,6 +34,29 @@ One SQLite-backed Durable Object reserves usage across devices, including upload
 
 Run `node --test tools/video-quota-test.cjs` locally. For a preview, `node tools/video-dev.js --port 8788` runs the same code with the bucket and budget in memory. Use `?video=http://127.0.0.1:8788` on a local preview.
 
+# Notification sender
+
+`push-helper.js` sends a notification to the other phones on a log when someone changes it. A web page cannot do this itself, because every message must be encrypted for the phone it goes to and signed with a key the page must not hold. The page reads the phones' subscriptions from the log and posts them with a short message. The Worker `sbs-push` encrypts the message for each phone, signs it and passes it to that phone's push service. It keeps and logs nothing about messages or phones. Like the other helpers it is not part of the site, and its header lists its addresses and answers.
+
+Each log is named by its notification code: 64 characters worked out on the device from the log's secret key. The Worker receives a derived write key with every request and never receives the log key. The Worker makes the signing key itself on first use and keeps it in its Durable Object, so there is no key to create or save. Deleting that object means every phone has to turn notifications on again.
+
+It refuses:
+
+- any caller other than the live site, and any code that is not in `ALLOW` or does not match the write key sent with it (403)
+- a body over 8192 bytes (413), or one that is not the expected JSON (400)
+- more than 10 phones in one request, a title over 80 characters, or a text over 240 characters (400)
+- to send to anything but the push services of Google, Mozilla, Apple and Microsoft. That phone gets the status -1 and the others still get the message
+
+It answers 503 if the signing key cannot be read.
+
+## Setup
+
+1. Restrict the GitHub Actions environment `notifications` to the `main` branch. Set its secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` with a short-lived Workers Scripts Edit token for this account. Run **Deploy notifications** on main. This deploys `sbs-push` with `helper/wrangler.push.toml`. Keep request logs off and leave `LOCAL` and `PUSH_HOSTS` unset.
+2. The first deploy without `PUSH_ALLOW` denies every log. On the hosted site open the shared log’s Settings and choose “Copy notification code”. Save the code as the environment secret `PUSH_ALLOW` and run the workflow again. Use comma-separated codes without spaces for multiple logs. Never commit codes or paste a share link. A supplied list replaces the whole list. Omitting it on later deployments preserves the existing Worker secret.
+3. Reload, then turn Notifications on in Settings on each phone. On an iPhone do this in the app opened from the Home Screen. Add a spot on one phone and check that the other shows it. Revoke the temporary Cloudflare token and remove it from the environment after deployment.
+
+Run `node --test tools/push-test.cjs` locally. It uses a stand-in push service and sends nothing over the network.
+
 # Place previews
 
 The public `sbs-share` Worker renders a read-only postcard directly from a link. It needs no database, bucket, or log credentials. The link includes the name, area, category, coordinates (up to five decimal places), and illustration identifier. Anyone can forward or modify these fields. Changes to the private log do not update or revoke a link. Keep request logging off.

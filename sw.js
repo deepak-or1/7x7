@@ -15,6 +15,8 @@
 // - Recovery: the browser fetches this file itself on every visit (registered with updateViaCache 'none'; it never passes through
 //   this worker or its cache), so a later deploy always replaces it. A broken copy can be retired at once by deploying one whose
 //   install calls self.skipWaiting() (or whose activate calls self.registration.unregister()).
+// - Notifications: 'push' shows the one the sender (helper/push-helper.js) sent, and 'notificationclick' opens the app at it: an open
+//   window is brought forward and told ({ type: 'sbs-open', hash }, js/app.js), else the app opens at its own address plus the hash.
 // Bump VERSION when a deploy should offer open apps a Reload; without a bump the next open still gets the new files.
 'use strict';
 const VERSION = 1, CACHE = 'sbs-v' + VERSION, WAIT = 3000;
@@ -91,4 +93,30 @@ async function fresh(req, kind, key, late, how, fromSaved) { // how: 'wait' (the
   fromSaved();
   if (first === 'slow') newer(hit.clone());
   return hit;
+}
+
+// ---------- notifications ----------
+// The payload is { title, body, tag, hash }. A browser requires a visible notification for every push, so one that cannot be read
+// still shows something. Of an address, only the hash is ever taken from it: a tap opens this app and nothing else.
+{
+  const LIM = { title: 80, body: 240, tag: 64, hash: 200 }, ICON = 'icons/icon-192.png';
+  const cut = (s, n) => { let o = ''; for (const ch of s) { if (o.length + ch.length > n) break; o += ch; } return o; }; // never splits an emoji
+  const okHash = h => (typeof h === 'string' && h[0] === '#' && h.length <= LIM.hash ? h : '');
+  const read = data => { try { const m = data ? data.json() : null; return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; } catch (e) { return {}; } };
+  self.addEventListener('push', e => {
+    const m = read(e.data);
+    const title = (typeof m.title === 'string' && cut(m.title.trim(), LIM.title)) || 'Seven by Seven';
+    const body = (typeof m.body === 'string' && cut(m.body, LIM.body)) || 'Something new in the logbook';
+    const tag = typeof m.tag === 'string' ? cut(m.tag, LIM.tag) : '';
+    e.waitUntil(self.registration.showNotification(title, { body, tag, renotify: false, icon: ICON, badge: ICON, data: { hash: okHash(m.hash) } }));
+  });
+  self.addEventListener('notificationclick', e => {
+    e.notification.close();
+    const d = e.notification.data, hash = okHash(d && d.hash), scope = self.registration.scope;
+    e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+      const w = list.find(c => c.url.startsWith(scope) && c.focused) || list.find(c => c.url.startsWith(scope));
+      if (w) { w.postMessage({ type: 'sbs-open', hash }); return w.focus().catch(() => {}); }
+      return self.clients.openWindow(scope + hash);
+    }));
+  });
 }

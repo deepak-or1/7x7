@@ -596,6 +596,13 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
     const blank = new THREE.DataTexture(new Uint8Array([255]),1,1,THREE.RedFormat);
     blank.needsUpdate=true;
     U.uAvenues={value:blank};
+    // The road paint (garden-worker.js): the signed distance across the street and a phase along it, and which streets are big ones. ?m3d-marks:
+    // 'quiet' (the default) the big streets' yellow middle line and pale lane dashes, a little faint; full: at full strength, with a dash down
+    // the small streets and crosswalks at the corners, at four times the texture; 0: no road paint (js/map3d/roads.js the highways' as well)
+    const MARKS=(m=>m?m[1]==='0'?'':'full':'quiet')(/[?&]m3d-marks=(0|full)(?:&|$)/.exec(location.search)), FULL=MARKS==='full';
+    const bare = new THREE.DataTexture(new Uint8Array([255,0]),1,1,THREE.RGFormat); bare.needsUpdate=true;
+    U.uMarks={value:bare}; U.uKind={value:bare}; U.uMarksOn={value:0};
+    let bigAt=null, marksDead=false; const marksHeard=[];   // (bigAt: whether the road paint has a big street at a point, once the worker has answered)
     let loading=false;
     function loadCity(x,z,redraw) {
       if (!city || loading || U.uLaneK.value<=0) return;
@@ -604,9 +611,19 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
       loading=true;
       // A page may allow the map but block workers. Keep the map interactive in that case.
       let worker;
-      try { worker=new Worker('js/map3d/garden-worker.js'); }
+      try { worker=new Worker('js/map3d/garden-worker.js',{name:MARKS}); }
       catch (error) { console.warn('City streets unavailable', error); return; }
       worker.onmessage=({data})=>{
+        if (data && data.marks && MARKS) {
+          const w=FULL?width:width/2, h=FULL?height:height/2;
+          const m=new THREE.DataTexture(data.marks,w,h,THREE.RGFormat);
+          m.magFilter=m.minFilter=THREE.LinearFilter; m.needsUpdate=true; U.uMarks.value=m;
+          const q=new THREE.DataTexture(data.kind,w/2,h/2,THREE.RedFormat);
+          q.needsUpdate=true; U.uKind.value=q;
+          const kd=data.kind, kw=w/2, kh=h/2, ux=city.scale/city.width*kw, uz=city.scale/city.height*kh;
+          bigAt=(x,z)=>{ const u=Math.floor((x-city.left)*ux), v=Math.floor((z-city.top)*uz); for (let b=v-1;b<=v+1;b++) for (let a=u-1;a<=u+1;a++) if (a>=0&&b>=0&&a<kw&&b<kh&&kd[b*kw+a]>=128) return true; return false; };
+          bare.dispose(); if (!marksDead) { U.uMarksOn.value=1; for (const f of marksHeard.splice(0)) f(); } redraw(); return;
+        }
         if (!(data instanceof Uint8Array) || data.length!==width*height) return;
         const tex=new THREE.DataTexture(data,width,height,THREE.RedFormat);
         tex.magFilter=tex.minFilter=THREE.LinearFilter;
@@ -617,11 +634,14 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
       };
       worker.onerror=()=>console.warn('City streets unavailable');
     }
+    // The leaned view sees streets a long way off. Paint them further out, each until it is too thin to draw
+    // cleanly (?m3d-lanes=near: near the middle of the view only, as before).
+    const far=!/[?&]m3d-lanes=near(?:&|$)/.test(location.search);
     let requested=false;
     function update(x,z,d,grow,redraw) {
-      U.uLaneK.value=grow*(1-THREE.MathUtils.smoothstep(d,11,26));
+      U.uLaneK.value=grow*(1-THREE.MathUtils.smoothstep(d,far?16:11,far?46:26));
       loadCity(x,z,redraw);
-      const core=grow*(1-THREE.MathUtils.smoothstep(d,14,36));
+      const core=grow*(1-THREE.MathUtils.smoothstep(d,far?20:14,far?56:36));
       U.uCoreK.value=core;
       if (requested || core<=0 || x<414 || x>468 || z<816 || z>870 || !window.DecompressionStream) return;
       requested=true;
@@ -676,13 +696,42 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
       }
       g.getAttribute('aBlock').needsUpdate = true;
     }
+    // The road paint. mk.r: the signed distance across the street, 0 on its middle; mk.g: under .4 the corner (in full a crosswalk at
+    // .133 to .24), then .2 to each dash. Each line is averaged over a pixel's ground, and all of it is gone where a pixel is so wide
+    // (wx) that the lines would only be a haze of specks: seen from about 2 km across, nothing is left.
+    const PAINT = `        if (uMarksOn>.5) {
+          vec2 mk=texture2D(uMarks,uvAve).rg;
+          float s=(mk.r*255.-128.)/127.*${FULL?'.09':'.13'}, a=abs(s), kd=texture2D(uKind,uvAve).r, big=step(.5,kd), wide=step(.8,kd);
+          float wx=clamp(length(vec2(dFdx(s),dFdy(s))),1e-5,.05), wg=clamp(length(vec2(dFdx(mk.g),dFdy(mk.g))),1e-4,.5);
+          float run=clamp((mk.g-${FULL?'.385':'.2'})/wg+.5,0.,1.);
+          // the dashes: half of each step painted, the half in its middle
+          float wp=5.*wg, ph=max(5.*mk.g-2.,0.)-.25, p0=ph+.5*wp, p1=ph-.5*wp;
+          float dash=(floor(p0)*.5+min(fract(p0),.5)-floor(p1)*.5-min(fract(p1),.5))/wp;
+          float mid=(clamp(s+.5*wx,-.0032,.0032)-clamp(s-.5*wx,-.0032,.0032))/wx;
+          float la=a-mix(.034,.048,wide), side=(clamp(la+.5*wx,-.0026,.0026)-clamp(la-.5*wx,-.0026,.0026))/wx;
+          // where the nearest street changes from one texel to the next both numbers jump: no paint on the seam
+          vec2 gx=dFdx(hill.xz), gz=dFdy(hill.xz); float det=gx.x*gz.y-gx.y*gz.x; det=abs(det)<1e-12?1e-12:det;
+          float slS=length(vec2(dFdx(s)*gz.y-dFdy(s)*gx.y,dFdy(s)*gx.x-dFdx(s)*gz.x)/det), slG=length(vec2(dFdx(mk.g)*gz.y-dFdy(mk.g)*gx.y,dFdy(mk.g)*gx.x-dFdx(mk.g)*gz.x)/det);
+          float sound=step(.6,slS)*step(slS,1.45)*step(slG,12.);
+          dash*=step(slG,3.);
+${FULL?'':'          dash*=1.-step(.04,min(min(kd,1.-kd),abs(kd-.627)));   // (a street that winds has none)\n'}          float thin=sound*(1.-smoothstep(${FULL?'.007,.026':'.005,.011'},wx));
+          vec3 pale=mix(vec3(.74,.71,.62),vec3(.27,.31,.41),m3dS.x), gold=mix(vec3(.76,.53,.19),vec3(.34,.29,.22),m3dS.x);
+          float white=mix(mid*dash,side*dash,big), yellow=mid*run*big;
+${FULL?`          // the crossing's bars: one on the middle, evenly out to the kerbs
+          float cross=clamp((mk.g-.133)/wg+.5,0.,1.)*clamp((.24-mk.g)/wg+.5,0.,1.)*step(slG,5.);
+          float out1=mix(.0495,.0825,wide); cross*=1.-smoothstep(out1-.5*wx,out1+.5*wx,a);
+          float bp=.0165, bk=.5, b0=(s+.5*wx)/bp+.5*bk, b1=(s-.5*wx)/bp+.5*bk;
+          white=max(white,cross*(floor(b0)*bk+min(fract(b0),bk)-floor(b1)*bk-min(fract(b1),bk))*bp/wx);
+`:''}          paint=vec4(mix(pale,gold,yellow/max(white+yellow,1e-4)),clamp(white+yellow,0.,1.)*thin*${FULL?'.88':'.58'});
+        }
+`;
     const shader = `
     vec2 cityUV=(hill.xz-vec2(425.,827.))/32.;
     if (uCoreK>.001 && top>.6 && all(greaterThan(cityUV,vec2(0.))) && all(lessThan(cityUV,vec2(1.)))) {
       float border=min(min(cityUV.x,1.-cityUV.x),min(cityUV.y,1.-cityUV.y));
       float d=texture2D(uPaving,cityUV).r/3.;
       float strength=(1.-smoothstep(.14,.31,d))*(1.-parkZone)*smoothstep(.0,.04,border)*uCoreK;
-      float focus=1.-smoothstep(8.,26.,length(vViewPosition));
+      float focus=1.-smoothstep(${far?'14.,46.':'8.,26.'},length(vViewPosition));
       float walk=1.-smoothstep(.008,.051,d);
       vec3 road=mix(vec3(.194,.229,.266),vec3(.058,.07,.127),m3dS.x);
       vec3 paving=mix(vec3(.39,.36,.326),vec3(.15,.18,.27),m3dS.x);
@@ -693,11 +742,11 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
     }
     // Work in street coordinates on the same ground that carries the houses.
     if(uLaneK>.001 && abs(vBlock.z)>.1 && top>.6) {
-      float d, occupied=1.;
+      float d, occupied=1.;${MARKS?' vec4 paint=vec4(0.);':''}
       if (vBlock.z<0.) {
         vec2 uvAve=(hill.xz-vec2(${city?city.left:0}.,${city?city.top:0}.))*vec2(${city?city.scale/city.width:1.1},${city?city.scale/city.height:1.1});
         d=texture2D(uAvenues,uvAve).r*.19*(vBlock.z< -1.5 ? 1.105 : 1.)*1.5;
-      } else {
+${MARKS?PAINT:''}      } else {
         vec2 key=floor(vBlock.xy+.5);
         vec2 p=(vBlock.xy-key)*vBlock.zw;
         vec4 b=texelFetch(uCorners,ivec2(key),0);
@@ -715,7 +764,7 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
       float lane=1.-smoothstep(.093-aa,.093+aa,d);
       float curb=1.-smoothstep(.005,.005+aa,abs(d-.099));
       float shade=1.-smoothstep(.003,.003+aa,abs(d-.090));
-      float visibility=uLaneK*(1.-smoothstep(8.,22.,length(vViewPosition)))*(1.-parkZone);
+      float visibility=uLaneK*${far?'(1.-smoothstep(14.,44.,length(vViewPosition)))*(1.-smoothstep(.07,.15,fwidth(d)))':'(1.-smoothstep(8.,22.,length(vViewPosition)))'}*(1.-parkZone);
       vec3 walk=mix(vec3(.492,.468,.411),vec3(.19,.215,.32),m3dS.x);
       vec3 street=mix(vec3(.199,.234,.257),vec3(.067,.079,.13),m3dS.x);
       // Soften the edge behind the curb and cool the asphalt in the shade.
@@ -725,7 +774,7 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
       }
       vec3 pigment=mix(walk,street,lane);
       pigment*=1.+(.19*curb-.23*shade)*(1.-smoothstep(.006,.028,aa));
-      // Let the paint pick up the changing light on the ground.
+${MARKS?'      pigment=mix(pigment,paint.rgb,paint.a*lane*(1.-smoothstep(.074,.084,d)));\n':''}      // Let the paint pick up the changing light on the ground.
       pigment*=mix(1.,clamp(dot(diffuseColor.rgb,vec3(.61,1.19,.22)),.70,1.16),.28*(1.-m3dS.x));
       pigment*=1.-.17*smoothstep(.128,.161,d)*step(.092,d);
       // Lower the contrast of curbs as whole blocks come into view.
@@ -736,7 +785,12 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
       float coverage=pavement;
       diffuseColor.rgb=mix(diffuseColor.rgb,pigment,coverage*visibility*.94);
     }`;
-    return { U, update, prepare, bind, mark, shader };
+    const paved = name => !!(MARKS && city && (city.lots[name] || (avenues && avenues.names.includes(name))) && !(city.open||[]).includes(name));   // (a place whose ground paints its own streets)
+    // big(x,z): the road paint has a big street there (null until the worker has answered: whenMarks calls back then); marksOff: the ground's
+    // own shader was given up (js/map3d.js pkGroundOff), so nothing paints a street and no ribbon may give way to one
+    const big = (x,z) => bigAt ? bigAt(x,z) : null, whenMarks = f => { if (bigAt) f(); else marksHeard.push(f); }, marksOff = () => { marksDead=true; U.uMarksOn.value=0; marksHeard.length=0; };
+    const head = MARKS ? 'uniform sampler2D uMarks; uniform sampler2D uKind; uniform float uMarksOn; ' : '';
+    return { U, update, prepare, bind, mark, shader, head, paved, big, whenMarks, marksOff, marks: MARKS };
   }
   window.M3D.fabric = { streets, make, gl, CS, NB, NT };
 })();

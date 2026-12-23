@@ -26,8 +26,12 @@
     lvMansard: ['#8d99a3', '#343e4b'], lvRock: ['#b39b7e', '#55493c'], lvDark: ['#46505c', '#1b232c'], lvRed: ['#cc5c48', '#8a3a30'], lvBlue: ['#7d9ccc', '#3e5a86'],
     awGold: ['#d8b56c', '#8d7443'], awBlue: ['#86a6c8', '#465f7c'], awTree: ['#7d9f72', '#33503a'], awTrunk: ['#a3907a', '#51473c'], // (the sign's, as icons-away.js has them)
     lvSpray: ['#f2f8fa', '#d6ecff'], lvNeonPink: ['#e98bb6', '#ff6fc2'], lvNeonGold: ['#ebc878', '#ffcf6a'], lvNeonRed: ['#dc6c5c', '#ff5a4a'], lvNeonBlue: ['#8fb2e0', '#5aa8ff'],
+    luxGlass0: ['#4b3626', '#2a1f18'], luxGlass1: ['#5f4530', '#33261c'], luxSheen: ['#8f6b43', '#4c3826'], luxRib: ['#a67c4a', '#6b4f30'], luxEdge: ['#dcae62', '#f2a552'], luxGold: ['#e6b84f', '#a98236'], luxCloth: ['#2f62ad', '#27497e'], // (the Luxor's, js/map3d/models.js)
     lvNeonWhite: ['#f6f2e8', '#fff2d6'], lvLed: ['#cbb0dc', '#c896ff'], lvNeonGreen: ['#8cc8a0', '#5aff9e'], lvNeonOrange: ['#efae88', '#ff9a6a'], lvNeonCyan: ['#92d0d8', '#6aeeff'],
   };
+  // the Sphere's ring of colours (js/map3d/models.js sphere): 48 steps through these and back to the first, by day and by night
+  const RING = [['#3a4fb0', '#2438c8'], ['#4a86d0', '#2f74e0'], ['#66bfc9', '#35b4cc'], ['#5f86d2', '#3f6ee0'], ['#7c62c4', '#6a45d8'], ['#b765b4', '#b04cc0'], ['#e58a8c', '#ee6f86'], ['#efb27c', '#f79a5a'], ['#d47c98', '#d85a92'], ['#8160bd', '#7440cc']], hx3 = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  for (let i = 0; i < 48; i++) { const u = i / 48 * RING.length, a = RING[Math.floor(u)], c = RING[(Math.floor(u) + 1) % RING.length], f = u % 1; MATS['sph' + i] = [0, 1].map(k => { const p = hx3(a[k]), q = hx3(c[k]); return '#' + p.map((v, j) => Math.round(v + (q[j] - v) * f).toString(16).padStart(2, '0')).join(''); }); }
   M3.lmTrue = M3.lmTrue || {};
   let B = null, OM = [0, 0], F = 0; // the builder in use, the model's origin in the table's metres, metres to the map's own (the projection at the Strip)
   const mx = (lon, lat) => [(lon - REF[0]) * KX, -(lat - REF[1]) * KY];
@@ -165,12 +169,14 @@
   });
 
   // the Luxor's two towers, 80 m (22 storeys, dark glass stepped back in tiers), behind the pyramid to the north, its garages to the west, and
-  // the obelisk sign on the Strip (the pyramid and the Sphinx are js/map3d/models.js's)
+  // the obelisk on the Strip (the pyramid and the Sphinx are js/map3d/models.js's)
   add({ id: 'luxortw', lon: -115.1759, lat: 36.09671, label: '' }, () => {
     for (const j of [136, 142]) tower(j, 80, 'lvBlack', { crown: 'band', band: 'lvNeonWhite', bh: 2.5, glow: 1.2 });
     for (const j of [127, 128, 129, 131, 132, 133, 134, 135, 139, 140, 141, 143, 144, 145, 146, 148]) { const r = R(j), h = { 127: 60, 128: 40, 129: 50, 131: 70, 132: 60, 133: 70, 134: 50, 135: 40, 139: 50, 140: 60, 141: 40, 143: 70, 144: 70, 145: 50, 146: 40, 148: 60 }[j]; pr('lvBlack', r, 18, h, { glow: 1.2 }); pr('lvNeonWhite', inset(r, -0.2), h - 1, h, { lit: 0.6, top: false }); }
     pr('lvPodium', R(126), -20, 20, { win: false }); for (const j of [20, 53, 216]) pr('lvGray', R(j), -20, j === 216 ? 25 : 15, { win: false });
-    const ob = L(-115.17332, 36.09548); keep(ob[0], ob[1], 0, RD, () => { B.box('lvBlack', 0, -2, 0, 9, 9, 8); B.frustum('lvBlack', 0, 6, 0, 6, 6, 3.4, 3.4, 30); B.frustum('lvNeonGold', 0, 36, 0, 3.4, 3.4, 0.2, 0.2, 3.5, { lit: 0.8 }); B.box('lvNeonGold', 4.6, 10, 0, 1.4, 4.2, 20, { lit: 0.9 }); });
+    const ob = L(-115.17332, 36.09548); keep(ob[0], ob[1], 0, RD, () => { // sandstone, a gold tip, a gold panel up each side
+      B.box('lvPodium', 0, -2, 0, 13, 13, 4); B.box('sand', 0, 2, 0, 9, 9, 5); B.frustum('sand', 0, 7, 0, 6.4, 6.4, 4, 4, 30); B.frustum('luxEdge', 0, 37, 0, 4.6, 4.6, 0.2, 0.2, 5, { lit: 0.9 });
+      for (let k = 0; k < 4; k++) B.place(0, 0, 0, k * 90, 1, () => B.loft('luxEdge', [[[-1.3, 10, 2.9], [1.3, 10, 2.9], [1.3, 10, 3.35], [-1.3, 10, 3.35]], [[-0.9, 34, 1.9], [0.9, 34, 1.9], [0.9, 34, 2.4], [-0.9, 34, 2.4]]], { flat: true, lit: 0.7 })); });
   });
 
   // Excalibur, 80 m: four white tower wings in two L's round a square (28 storeys, red roofs at their ends), and the castle: white walls and

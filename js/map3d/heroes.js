@@ -26,7 +26,9 @@
     gz: [0.22, 0.16, 0.12, 3], gv: [0.76, 0.88, 0.84, 1], cc: [1.05, 1.04, 1.0, 1], cb: [1.03, 1.0, 0.93, 2], cp: [0.98, 0.94, 0.86, 0], pk: [1.02, 0.82, 0.73, 0], gr: [0.84, 0.84, 0.82, 0],
     tc: [1.04, 0.86, 0.58, 1], sp: [0.88, 0.7, 0.46, 1], pb: [0.98, 0.96, 0.9, 1], mk: [0.92, 0.92, 0.9, 1], dk: [0.36, 0.34, 0.33, 1], gy: [0.64, 0.64, 0.65, 1], bk: [0.62, 0.27, 0.19, 0], tn: [0.86, 0.64, 0.42, 0],
     st: [0.86, 0.82, 0.7, 0], gn: [0.3, 0.6, 0.24, 0], cu: [0.36, 0.7, 0.56, 0], mm: [1.04, 0.84, 0.72, 2], mg: [0.3, 0.5, 0.72, 3], rs: [0.6, 0.3, 0.22, 4], fx: [0.42, 0.4, 0.38, 2],
-    sv: [0.8, 0.86, 0.92, 2], ad: [1.04, 0.94, 0.72, 1], rg: [0.7, 0.4, 0.34, 0], gp: [0.62, 0.86, 0.74, 3], tg: [0.16, 0.42, 0.18, 0], bz: [0.42, 0.34, 0.27, 0] };
+    sv: [0.8, 0.86, 0.92, 2], ad: [1.04, 0.94, 0.72, 1], rg: [0.7, 0.4, 0.34, 0], gp: [0.62, 0.86, 0.74, 3], tg: [0.16, 0.42, 0.18, 0], bz: [0.42, 0.34, 0.27, 0],
+    // (from a photograph of the block round One Sansome: its cold white, its glass and the panes of its top, dark grey ribs, pale stone, roof tile, brown brick, brown-pink granite twice, grey bands)
+    ws: [1.12, 1.2, 1.24, 0], tq: [0.3, 0.7, 0.6, 3], dg: [0.2, 0.42, 0.36, 3], gk: [0.54, 0.56, 0.58, 1], ps: [0.9, 0.89, 0.87, 0], tl: [0.78, 0.4, 0.27, 0], mb: [0.82, 0.55, 0.35, 0], pn: [0.94, 0.71, 0.57, 0], pm: [0.86, 0.68, 0.58, 0], gt: [0.52, 0.53, 0.53, 2] };
   const MI = {}, PAL = []; Object.keys(MAT).forEach((k, i) => { MI[k] = i; PAL.push(MAT[k][0], MAT[k][1], MAT[k][2], MAT[k][3]); });
   const NM = PAL.length / 4, U = { value: new Float32Array(PAL) };
   const BW = 0.05;   // a bay of an ordinary wall, in map units (js/map3d/real.js BAY): the walls here are given whole ones too, so windows end at the corners
@@ -52,6 +54,14 @@
   // its corners cut by d
   function cham(r, d) { const n = r.length, out = []; for (let k = 0; k < n; k++) { const p0 = r[(k + n - 1) % n], p1 = r[k], p2 = r[(k + 1) % n], la = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), lb = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]); if (la < 1e-7 || lb < 1e-7) continue; const e = Math.min(d, la * 0.33) / la, f = Math.min(d, lb * 0.33) / lb;
       out.push([p1[0] + (p0[0] - p1[0]) * e, p1[1] + (p0[1] - p1[1]) * e], [p1[0] + (p2[0] - p1[0]) * f, p1[1] + (p2[1] - p1[1]) * f]); } return out; }
+
+  // the ring without its small jogs: the point that makes the smallest triangle with its neighbours dropped, while that is under m square metres
+  function plain(r, m) { r = r.slice(); while (r.length > 4) { let bi = -1, ba = m * K * K; for (let k = 0; k < r.length; k++) { const a = Math.abs(area([r[(k + r.length - 1) % r.length], r[k], r[(k + 1) % r.length]])); if (a < ba) { ba = a; bi = k; } } if (bi < 0) break; r.splice(bi, 1); } return r; }
+  // every side of the ring moved in by d metres (out where d is under 0): as inset, for a ring with a court in it (no check: d less than half its narrowest wing)
+  function move(r, d) { const n = r.length; return r.map((p, k) => { const a = r[(k + n - 1) % n], c = r[(k + 1) % n], la = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, lb = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1, ax = (p[0] - a[0]) / la, az = (p[1] - a[1]) / la, bx = (c[0] - p[0]) / lb, bz = (c[1] - p[1]) / lb, e = d * K / Math.max(0.2, 1 + ax * bx + az * bz); return [p[0] - (az + bz) * e, p[1] + (ax + bx) * e]; }); }
+  // its corners rounded: d metres back from each, n flat pieces to a corner
+  function round(r, d, n) { const out = []; r.forEach((p, k) => { const a = r[(k + r.length - 1) % r.length], c = r[(k + 1) % r.length], la = Math.hypot(a[0] - p[0], a[1] - p[1]), lb = Math.hypot(c[0] - p[0], c[1] - p[1]), e = Math.min(d * K, la * 0.4, lb * 0.4), A = [p[0] + (a[0] - p[0]) * e / la, p[1] + (a[1] - p[1]) * e / la], C = [p[0] + (c[0] - p[0]) * e / lb, p[1] + (c[1] - p[1]) * e / lb];
+      for (let i = 0; i <= n; i++) { const t = i / n, u = (1 - t) * (1 - t), v = 2 * t * (1 - t), w = t * t; out.push([A[0] * u + p[0] * v + C[0] * w, A[1] * u + p[1] * v + C[1] * w]); } }); return out; }
 
   // ---- one building being made (B). Lengths given to B are metres; heights are metres above the ground at the outline's middle; rings are in map units.
   // One building at a time: b, real.js's record of the outline, and what real.js hands over with it (put below), are set by begin ----
@@ -240,6 +250,27 @@
         i0 = i1 + 1; } },
     // the banking hall at the foot of One Sansome: stone walls and the glass roof put over it
     hall(B, r, H) { B.ext(r, B.bot, H, 'st'); const q = inset(r, 3 * K); B.wall(q, H, H + 5, 'gs', { s: 0.45, kind: 2 }); B.lid(scl(q, 0.45), H + 5, 'gs', { plain: 1 }); },
+    // One Sansome: a white shaft with rounded corners and ribbons of blue-green glass (a glass wall, and over it a white belt to each of its floors as the look
+    // counts them and white piers between the windows), a square white top with leaning panes set in it, and a white screen drawn in round the roof
+    sansome(B, r, H) { r = plain(r, 8); const S = H * 0.905, T = H * 0.97, G = S + (T - S) * 0.7, c = round(r, 4.5, 3), U = 2.5 * K, hb = 0.18, top = S * U - 0.012, n = Math.floor((top - 0.012 - hb) / 0.058 + 0.5), rh = (top - 0.012 - hb) / n, out = move(c, -0.3);
+      B.wall(c, B.bot, S, 'tq'); for (let j = 0; j < n; j++) B.wall(out, (hb + rh * (j + 0.52)) / U, (hb + rh * (j + 1.06)) / U, 'ws', { kind: 2 }); B.lid(c, S, 'ws', { plain: 1 });
+      const inn = move(r, 2.6); for (let k = 0; k < r.length; k++) { const a = r[k], d = r[(k + 1) % r.length], l = Math.hypot(d[0] - a[0], d[1] - a[1]), L = l / K, u = [(d[0] - a[0]) / l, (d[1] - a[1]) / l], nr = [u[1], -u[0]], P = (s, o) => [a[0] + (u[0] * s + nr[0] * o) * K, a[1] + (u[1] * s + nr[1] * o) * K];
+        const m = Math.round((L - 9) / 6.6); for (let i = 0; i <= m; i++) B.pier(P(4.5 + (L - 9) * i / m, 0), nr, 1.9, 0.4, hb / U, S, 'ws');
+        const e = 4.6, w = Math.round((L - 2 * e) / 6.6); B.face([[...P(e, -0.2)], [...P(L - e, -0.2)], [...P(L - e, -2.6)], [...P(e, -2.6)]].map((q, i) => [q[0], B.Y(i < 2 ? S + 0.6 : G), q[1]]), [nr[0], 0.2, nr[1]], 'dg', 2, 0);
+        for (const s of [e / 2, L - e / 2]) B.pier(P(s, -2.6), nr, e, 2.6, S, G, 'ws'); for (let i = 1; i < w; i++) B.pier(P(e + (L - 2 * e) * i / w, -2.6), nr, 1.6, 2.6, S, G, 'ws'); }
+      B.wall(r, G, T, 'ws', { kind: 2 }); B.lid(r, T, 'rf', { plain: 1 }); const q = move(r, 4), f = B.fr(q, cen(q)); B.wall(q, T, H, 'ws', { kind: 2 }); B.crown(q, H, 'ws', { bare: 1, r: 'gy' });
+      B.block(B.box(f, -f.l * 0.2, 0, 4, 5), H, H + 3, 3, 22, 'ws'); B.block(B.box(f, f.l * 0.2, 0, 3, 4), H, H + 2.2, 3, 22, 'ws'); },
+    // 225 Bush: stone round a court open to the south, an open gallery of piers under the eaves, and a hipped roof of red tile over every wing (o.j: the jogs left out, plain above)
+    tile(B, r, H, o) { r = plain(r, o.j); const C = H * 0.76, L = H * 0.8, E = H * 0.885, inn = move(r, 1.4); B.wall(r, B.bot, C, o.m); B.wall(move(r, -0.8), C - 0.8, C + 0.9, o.m, { kind: 2 }); B.wall(r, C, L, o.m, { kind: 2 }); B.lid(r, L, o.m, { plain: 1 }); B.skirt(inn, L, E, 4, o.m);
+      for (let k = 0; k < r.length; k++) { const a = r[k], d = r[(k + 1) % r.length], l = Math.hypot(d[0] - a[0], d[1] - a[1]), w = Math.max(1, Math.round(l / K / 4.4)); for (let i = 0; i <= w; i++) B.pier([a[0] + (d[0] - a[0]) * i / w, a[1] + (d[1] - a[1]) * i / w], [(d[1] - a[1]) / l, -(d[0] - a[0]) / l], i % w ? 1.1 : 5, 0.1, L, E, o.m); }
+      B.wall(r, E - 1.4, E, o.m, { kind: 2 }); B.wall(move(r, -1.1), E, H * 0.95, 'tl', { top: move(r, 7), kind: 2 }); B.lid(move(r, 7), H * 0.95, 'tl', { plain: 1 }); },
+    // 333 Bush: the data has its topmost part only; the tower under it comes out in steps, o.st: [[times the outline's width, up to this share of H], ...] from the lowest
+    stair(B, r, H, o) { let m = B.bot; for (const [s, h] of o.st) { B.ext(scl(r, s), m, H * h, o.m, { r: o.r }); m = H * h; } B.wall(r, m, H, o.m); B.crown(r, H, o.m, { r: o.r }); },
+    // 101 Montgomery: a pale slab with rounded ends, deep windows, and a blank band of wall over the last of them
+    blank(B, r, H, o) { r = round(r, o.c, 3); B.wall(r, B.bot, H * 0.93, o.m); B.wall(r, H * 0.93, H, o.m, { kind: 2 }); B.crown(r, H, o.m); },
+    // the Hobart Building: the block on its lot, and over the Market Street end of it (o.at) the round tower, its belts and its little pointed roof
+    hobart(B, r, H, o) { const p = Geom.proj(o.at), N = 18, t = B.ngon(p, 8.8, N); B.ext(r, B.bot, H * 0.53, o.m); B.wall(t, H * 0.53, H * 0.9, o.m); B.lid(t, H * 0.9, 'rf', { plain: 1 }); for (const m of [0.57, 0.75, 0.89]) B.skirt(B.ngon(p, 9.4, N), H * m - 0.6, H * m + 0.7, 15, o.m);
+      const q = B.ngon(p, 6.4, 8); B.wall(q, H * 0.9, H * 0.95, o.m, { kind: 2 }); B.wall(B.ngon(p, 7, 8), H * 0.95, H + 2, 'bz', { s: 0.06, kind: 2 }); },
   };
 
   // ---- the table: [name, the outline or outlines that take the shape, the shape (a skin's options, or [a shape of F, options], or 0: not
@@ -256,7 +287,7 @@
     ['Hyatt Regency', [[-122.396319, 37.794456, 61, 8, 880], [-122.396182, 37.794505, 19, 6, 127], [-122.396001, 37.794559, 16, 6, 127], [-122.396234, 37.794559, 13, 5, 110], [-122.396234, 37.794590, 10, 4, 76], [-122.395296, 37.794532, 61, 7, 1892], [-122.395944, 37.794209, 58, 6, 280], [-122.396046, 37.794227, 54, 6, 319], [-122.396171, 37.794240, 51, 6, 237], [-122.395415, 37.794689, 48, 6, 169], [-122.396029, 37.794303, 45, 6, 250], [-122.396143, 37.794316, 42, 6, 194], [-122.396148, 37.794343, 38, 6, 221], [-122.396154, 37.794370, 35, 6, 171], [-122.396194, 37.794397, 32, 6, 206], [-122.395949, 37.794451, 29, 6, 136], [-122.396171, 37.794451, 26, 6, 163], [-122.396177, 37.794478, 22, 6, 128]], { m: 'cb' }, [[[-122.396006, 37.794038, 83, 4, 933], ['hyatt']]]],
     ['101 California', [-122.397921, 37.792870, 183, 17, 2416], ['drum', { m: 'gv' }], [[[-122.398336, 37.792794, 183, 6, 237], { m: 'gv' }], [[-122.398427, 37.792978, 13, 7, 2012], ['lean', { m: 'gs', to: T101, h0: 6, h1: 22 }]]]],
     ['345 California Center', [[-122.400711, 37.792574, 150, 4, 344], [-122.400341, 37.792533, 115, 6, 268], [-122.400245, 37.792628, 150, 4, 371], [-122.400620, 37.792663, 115, 6, 258]], { m: 'pk' }, [[[[-122.400574, 37.792592, 154, 4, 73], [-122.400381, 37.792614, 154, 4, 79]], ['spire', { tip: 212 }]]]],   // (the spires' points: 212 m, 695 ft, in life)
-    ['44 Montgomery', [-122.401938, 37.789870, 172, 6, 1550], { m: 'gy' }],
+    ['44 Montgomery', [-122.401938, 37.789870, 172, 6, 1550], { m: 'gk', r: 'bz' }],
     ['One Market Plaza', [[-122.394461, 37.793234, 172, 4, 1783], [-122.393842, 37.793355, 111, 4, 1464]], { m: 'cc', c: 4, st: [[0.96, 3]] }, [[[-122.394813, 37.793818, 60, 4, 5616], { m: 'bk' }]]],
     ['50 Fremont (Salesforce West)', [-122.397194, 37.790467, 183, 8, 1916], { m: 'pk', st: [[0.8, 3], [0.88, 6], [0.95, 10]] }],
     ['Park Tower at Transbay', [[-122.394518, 37.790350, 86, 4, 570], [-122.394182, 37.790301, 183, 4, 862], [-122.394018, 37.790431, 35, 7, 1354]], { m: 'gs' }],
@@ -269,10 +300,19 @@
     ['140 New Montgomery', [-122.399796, 37.786613, 83, 12, 1361], ['pacbell', { H: 133 }]],   // (the data: 83 m; in life 435 ft)
     ['Russ Building', [-122.402728, 37.791433, 127, 12, 552], { m: 'tc', st: [[0.9, 1.5], [0.955, 3.5]] }, [[[[-122.402898, 37.791401, 77, 4, 237], [-122.402779, 37.791716, 51, 6, 765], [-122.402648, 37.791123, 51, 6, 591], [-122.402756, 37.791244, 70, 4, 75], [-122.402762, 37.791581, 70, 4, 98]], { m: 'tc' }]]],
     ['Shell Building', [-122.399910, 37.791509, 115, 4, 692], { m: 'sp', st: [[0.74, 2], [0.84, 4.5], [0.93, 7.5]] }],
-    ['One Sansome', [-122.401296, 37.790418, 171, 5, 1732], { m: 'gr', st: [[0.13, 2.5], [0.955, 5.5]] }, [[[[-122.401268, 37.790413, 171, 4, 1227], [-122.401444, 37.790445, 171, 6, 70], [-122.401171, 37.790404, 171, 8, 80], [-122.401324, 37.790413, 171, 5, 1297]], 0], [[-122.400927, 37.790557, 14, 4, 1158], ['hall']]]],
-    ['McKesson Plaza (One Post)', [-122.402660, 37.788783, 161, 8, 1138], { m: 'mk', fl: [1.22, 14], st: [[0.965, 2]] }],
+    ['One Sansome', [-122.401296, 37.790418, 171, 5, 1732], ['sansome'], [[[[-122.401268, 37.790413, 171, 4, 1227], [-122.401444, 37.790445, 171, 6, 70], [-122.401171, 37.790404, 171, 8, 80], [-122.401324, 37.790413, 171, 5, 1297]], 0], [[-122.400927, 37.790557, 14, 4, 1158], ['hall']]]],
+    ['McKesson Plaza (One Post)', [-122.402660, 37.788783, 161, 8, 1138], { m: 'dk', fl: [1.22, 14], st: [[0.965, 2]] }],
     ['100 First Plaza', [-122.397597, 37.789304, 136, 10, 991], { m: 'sv', st: [[0.74, 2.5], [0.83, 5.5], [0.91, 9]] }],
-    ['333 Bush', [-122.403091, 37.790606, 151, 20, 365], { m: 'gr', st: [[0.9, 2], [0.96, 4]] }],
+    ['333 Bush', [-122.403091, 37.790606, 151, 20, 365], ['stair', { m: 'pn', r: 'mb', st: [[1.85, 0.76], [1.6, 0.86], [1.28, 0.94]] }]],
+    // the rest of the block round One Sansome, by a photograph of it
+    ['225 Bush', [-122.401654, 37.790876, 100, 12, 2678], ['tile', { m: 'ps', j: 70 }]],
+    ['101 Montgomery', [-122.402535, 37.790570, 123, 4, 1088], ['blank', { m: 'ps', c: 6 }]],
+    ['120 Kearny (One Montgomery Tower)', [-122.403336, 37.789192, 152, 8, 2078], { m: 'pm', r: 'wh' }],
+    ['the grey block at Bush and Montgomery, its south-east corner', [-122.402052, 37.790746, 104, 4, 1251], { m: 'gt' }],
+    ['the pale block between that and Sutter', [-122.401773, 37.790355, 108, 4, 1780], { m: 'ps' }],   // (the photograph shows a corner of it only: its colour, not its shape)
+    ['Hobart Building', [-122.401625, 37.789434, 86, 8, 698], ['hobart', { m: 'st', at: [-122.401681, 37.789376] }]],
+    ['Mills Tower', [-122.401302, 37.791424, 92, 4, 616], { m: 'mb' }],
+    ['the two small blocks on Market Street north-east of the Hobart Building', [[-122.400813, 37.790054, 38, 4, 291], [-122.401188, 37.789780, 32, 10, 698]], { m: 'gr' }],
     ['45 Fremont', [-122.397182, 37.791258, 149, 4, 1782], { m: 'gz', st: [[0.97, 3]] }],
     ['201 Spear', [-122.392887, 37.790620, 85, 4, 2095], ['spear'], [[[[-122.392404, 37.790799, 13, 8, 690], [-122.392654, 37.790889, 16, 4, 1246]], ['spear', { terr: 1, to: T201, seam: [[-122.392660, 37.790701], [-122.392307, 37.790979]], H: 21 }]]]],   // (the terraces at its back: the data's 13 m and 16 m; in life about five storeys)
     // lower, or not asked for by name

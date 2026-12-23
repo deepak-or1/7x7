@@ -1,0 +1,15 @@
+name = "sbs-push"
+main = "push-helper.js"
+compatibility_date = "2026-11-01"
+keep_vars = true
+
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "PUSH_KEYS"
+class_name = "PushKeys"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PushKeys"]

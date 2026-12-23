@@ -556,6 +556,10 @@ a.btn { text-decoration: none; }
 .news .row .nm b { font-weight: 600; }
 .news .more { display: block; border: 0; background: none; padding: 8px 0 2px 20px; font: 500 13px/1.3 var(--sans); color: var(--muted); cursor: pointer; }
 .news .more:hover { color: var(--ink); }
+.news-offer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; } /* the offer of notifications, under the list */
+.news-offer .more { color: var(--ink); font-weight: 600; text-align: left; }
+.news-offer .act { flex: none; border: 0; background: transparent; padding: 8px 0 2px 12px; font: 600 13px/1.3 var(--sans); color: var(--accent-deep, var(--accent)); cursor: pointer; } .news-offer .act:hover { text-decoration: underline; }
+@media (max-width: 880px) { .news-offer .more { padding-bottom: 17px; margin-bottom: -15px; } .news-offer .act { padding-bottom: 17px; margin-bottom: -15px; font-size: 14px; } } /* touch: taller targets, into the gap under the line */
 /* the name prompt (a dialog, asked once per device) */
 dialog.who { width: min(360px, calc(100% - 32px)); padding: 18px 18px 16px; border: 0; border-radius: 18px; background: var(--sheet-bg, var(--paper)); color: var(--ink); box-shadow: var(--panel-shadow); }
 dialog.who::backdrop { background: rgba(10, 12, 16, .4); }
@@ -5925,6 +5929,8 @@ window.Link = (() => {
 // Leave databaseURL empty to keep the log in this browser only.
 // videoURL: the video helper (helper/video-helper.js, an https address); empty keeps videos off.
 window.SYNC_CONFIG = { databaseURL: 'https://seven-by-seven-78f8f-default-rtdb.firebaseio.com', videoURL: location.origin === 'https://deepak-or1.github.io' ? 'https://sbs-video.deepak-d-or1.workers.dev' : '' };
+// The notification sender (helper/push-helper.js, an https address); empty keeps notifications off.
+window.SYNC_CONFIG.pushURL = location.origin === 'https://deepak-or1.github.io' ? 'https://sbs-push.deepak-d-or1.workers.dev' : '';
 // The public postcard page. If unavailable, share a labelled Maps pin instead.
 window.SYNC_CONFIG.shareURL = 'https://sbs-share.deepak-d-or1.workers.dev';
 
@@ -5934,7 +5940,7 @@ window.SYNC_CONFIG.shareURL = 'https://sbs-share.deepak-d-or1.workers.dev';
 // Database, read live over its REST streaming endpoint (EventSource) and written with PUT. No SDK: the
 // database rules allow reads and writes only below a key, never a listing, and the key is a long random
 // string carried in the link people bookmark. Photos: Sync.photos(key), see js/photos.js. The feed: Sync.events(key).
-// Roads: Sync.roads(key), see js/roads.js. Config: js/sync-config.js.
+// Roads: Sync.roads(key), see js/roads.js. Notifications: Sync.push(key), see js/push.js. Config: js/sync-config.js.
 window.Sync = (() => {
   const base = ((window.SYNC_CONFIG && window.SYNC_CONFIG.databaseURL) || '').replace(/\/+$/, '');
   const url = key => `${base}/logs/${encodeURIComponent(key)}.json`;
@@ -6126,7 +6132,19 @@ window.Sync = (() => {
       alive: id => req(`${base}/logs/${encodeURIComponent(key)}/spots/${encodeURIComponent(id)}.json`).then(r => r.json()),
     };
   }
-  return { ready, connect, url, photos, events, roads, trash, record, same, changes, lay, named: k => KEY.test(k) };
+  // Phone notifications, a fifth sibling: logs/<key>-pu/<device id> = { sub, who, at }, one child per device that turned them on
+  // (js/push.js). Anyone with the link can write it: push.js checks every record before using it.
+  function push(key) {
+    const at = (...p) => `${base}/logs/${[key + '-pu', ...p].map(encodeURIComponent).join('/')}.json`;
+    const req = (u, o) => fetch(u, o).then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'push request failed ' + r.status); return r; });
+    const dev = id => (typeof id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(id) ? Promise.resolve(id) : Promise.reject(err('invalid_argument', 'bad device id')));
+    return {
+      list: () => req(at()).then(r => r.json()).then(d => (d && typeof d === 'object' ? d : {})), // { <device id>: record }
+      put: (id, rec) => dev(id).then(id => req(at(id), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) })).then(() => {}),
+      del: id => dev(id).then(id => req(at(id), { method: 'DELETE', keepalive: true })).then(() => {}), // (keepalive: a device leaving the log deletes its record as the page goes)
+    };
+  }
+  return { ready, connect, url, photos, events, roads, trash, push, record, same, changes, lay, named: k => KEY.test(k) };
 })();
 
 </script>
@@ -12037,6 +12055,254 @@ window.Trash = (() => {
 
 </script>
 <script>
+// Phone notifications (hosted site only): when one device adds something to a shared log, the other devices that turned them on get
+// a Web Push. A static site cannot send one, so a small Cloudflare Worker does, the sender (helper/push-helper.js). Each device that
+// turns notifications on keeps its browser's subscription beside the log, at logs/<key>-pu/<device id> = { sub, who, at }
+// (js/sync.js push); the device that adds something reads the others' records, hands them to the sender with a short message, and
+// deletes the ones the push service says are gone (404, 410). sw.js shows the notification and opens the app on a tap.
+// Two values are worked out once on this device from the log's secret key, which never leaves it: the write key (SHA-256 of
+// "sbs-push-w:" + key), sent only in a request's body, and the notification code (SHA-256 of "sbs-push:" + write key), which names
+// the log in the sender's addresses and is what its owner approves. Neither is ever logged or shown.
+// init({ key, store, dev, who }) from app.js (the shared log only): store is Sync.push(key), dev this device's id, who() its name.
+// state() → 'off' (no sender, or it does not answer: nothing is shown anywhere), 'no' (it answers, this log is not approved),
+// 'needs-install', 'unsupported', 'blocked', 'ready' or 'on'; onChange(fn): the sender's answer changed; enable() and disable(), from
+// a tap; refresh() at app start; mine(): they were turned on on this device; code(): the notification code; queue(event): something was added here; combine(events): the
+// message a batch of them makes.
+window.Push = (() => {
+  const LIM = { title: 80, body: 240, tag: 64, hash: 200 }, MAX = 10, BODY = 8192; // the sender's limits: its message, devices a request, bytes a request
+  const EP = 1024, NAME = 24, WAIT = 10000, ASK_MS = 10000; // longest endpoint and stored name; longest wait for the service worker, and for the sender
+  const QUIET = 6000, CAP = 30000; // a batch goes out when nothing was added for QUIET, or CAP after its first event
+  const ID = /^[A-Za-z0-9_-]{1,40}$/;
+  const HOSTS = ['fcm.googleapis.com', 'updates.push.services.mozilla.com'], SUFFIXES = ['.push.apple.com', '.notify.windows.com']; // the push services, the sender's own list: any other endpoint could never be delivered
+  let key = null, store = null, dev = '', who = () => '', baseV = null, noCrypto = false;
+  let ans = 'unknown', vkey = '', asked = null, codeP = null, wkey = '', code = ''; // ans: the sender's answer for this log ('unknown', 'yes', 'no', 'off'); vkey: its public key, which a subscription is made for
+  const subs = new Set();
+  const own = (o, k) => !!o && typeof o === 'object' && Object.hasOwn(o, k);
+  const cut = (s, n) => { let o = ''; for (const ch of s) { if (o.length + ch.length > n) break; o += ch; } return o; }; // by code point, never splitting an emoji, at most n UTF-16 units (what the sender counts)
+  const clean = s => s.replace(/[\x00-\x1f\x7f]/g, ''); // control characters: one would cost the sender six bytes of JSON
+  const bytes = s => { try { const t = String(s).replace(/=+$/, ''); if (!/^[A-Za-z0-9_-]*$/.test(t)) return null; return Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); } catch (e) { return null; } };
+  const point = s => { const b = typeof s === 'string' && s.length <= 100 ? bytes(s) : null; return !!b && b.length === 65 && b[0] === 4; }; // a P-256 public key: the sender's, or a device's p256dh
+  const later = (ms, v) => new Promise(r => setTimeout(() => r(v), ms));
+
+  // ---------- where the sender is ----------
+  // SYNC_CONFIG.pushURL; on a local preview only, ?push=<address> overrides it, and only with this machine (js/video.js does the same)
+  function base() {
+    if (baseV !== null) return baseV;
+    const local = /^(localhost|127\.0\.0\.1)$/; let u = (window.SYNC_CONFIG && window.SYNC_CONFIG.pushURL) || '', mine = false;
+    if (local.test(location.hostname)) { try { const q = new URLSearchParams(location.search).get('push'); if (q) { u = q; mine = true; } } catch (e) {} }
+    baseV = '';
+    try { const x = new URL(String(u)); if (!x.username && !x.password && !x.search && !x.hash && (mine ? local.test(x.hostname) && /^https?:$/.test(x.protocol) : x.protocol === 'https:')) baseV = x.origin + x.pathname.replace(/\/+$/, ''); } catch (e) {} // a crafted link cannot send the devices' records elsewhere
+    return baseV;
+  }
+  const available = () => !!base() && !!key && !noCrypto;
+  const slot = () => 'sbs-push-' + key; // the last good public key for this log, so the switch shows at once the next time
+  function init(o) {
+    key = typeof o.key === 'string' && o.key ? o.key : null; store = o.store || null;
+    dev = typeof o.dev === 'string' && ID.test(o.dev) ? o.dev : ''; who = typeof o.who === 'function' ? o.who : () => '';
+    ans = 'unknown'; vkey = ''; asked = null; codeP = null; wkey = ''; code = ''; kept = null;
+    if (available()) try { const k = localStorage.getItem(slot()); if (point(k)) { vkey = k; ans = 'yes'; } } catch (e) {}
+  }
+
+  // ---------- the code, and the sender's answer ----------
+  const sha = s => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)).then(b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join(''));
+  function codes() { // once per key; no crypto (an http page that is not this machine): notifications are off
+    if (!codeP) { const k = key; codeP = Promise.resolve().then(() => sha('sbs-push-w:' + k)).then(w => sha('sbs-push:' + w).then(c => { if (key === k) { wkey = w; code = c; } return true; })).catch(() => { noCrypto = true; return false; }); }
+    return codeP;
+  }
+  // text/plain keeps it a simple request (no preflight), which one sent as the page closes is most likely to survive
+  const post = (what, body, o) => fetch(base() + '/' + code + '/' + what, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body, ...o });
+  // One question an app start, shared by everyone who asks. No answer at all (no signal, mostly) leaves the last good one standing;
+  // an answer that is neither yes nor no turns notifications off until the next start.
+  function ask() {
+    if (asked) return asked;
+    const k = key, was = ans + vkey;
+    return asked = codes().then(ok => {
+      if (!ok || key !== k) return 'off';
+      const ac = typeof AbortController === 'function' ? new AbortController() : null, t = setTimeout(() => ac && ac.abort(), ASK_MS);
+      return post('key', JSON.stringify({ w: wkey }), ac ? { signal: ac.signal } : {})
+        .then(r => r.status === 403 ? 'no' : r.status !== 200 ? 'off' : r.json().then(j => own(j, 'ok') && j.ok === true && own(j, 'key') && point(j.key) ? j.key : 'off', () => 'off'), () => '')
+        .finally(() => clearTimeout(t));
+    }).then(a => {
+      if (key !== k) return;
+      if (a === '') { if (ans === 'unknown') ans = 'off'; }
+      else if (a === 'no' || a === 'off') { ans = a; vkey = ''; if (a === 'no') try { localStorage.removeItem(slot()); } catch (e) {} }
+      else { ans = 'yes'; vkey = a; try { localStorage.setItem(slot(), a); } catch (e) {} }
+      if (ans + vkey !== was) subs.forEach(fn => { try { fn(); } catch (e) {} });
+    });
+  }
+  const onChange = fn => { subs.add(fn); return () => subs.delete(fn); };
+
+  // ---------- this device ----------
+  const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPadOS reports a Mac
+  const supported = () => 'serviceWorker' in navigator && typeof PushManager === 'function' && typeof Notification === 'function';
+  const sameKey = sub => { const k = sub && sub.options && sub.options.applicationServerKey, want = bytes(vkey); if (!k || !want) return true; const a = new Uint8Array(k); return a.length === want.length && a.every((b, i) => b === want[i]); }; // a subscription made for another sender's key cannot be used
+  const current = async () => { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); return sub && sameKey(sub) ? sub : null; };
+  async function subscribe(reg) { // the subscription there is, or a new one in place of one made for another key
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && !sameKey(sub)) { await sub.unsubscribe(); sub = null; }
+    return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(vkey) });
+  }
+  const name = () => { try { const n = who(); return typeof n === 'string' ? cut(clean(n).trim(), NAME) : ''; } catch (e) { return ''; } };
+  const save = sub => store && dev ? store.put(dev, { sub: sub.toJSON(), who: name(), at: Date.now() }) : Promise.resolve();
+  function early() { // the part of state() known at once: everything but whether this device is subscribed
+    if (!available() || ans === 'off' || ans === 'unknown') return 'off';
+    if (ans === 'no') return 'no';
+    if (navigator.standalone === false && ios()) return 'needs-install'; // iPhone and iPad Safari: web push works only for a Home Screen app
+    if (!supported()) return 'unsupported';
+    if (Notification.permission === 'denied') return 'blocked';
+    return '';
+  }
+  async function state() {
+    if (!available()) return 'off';
+    const p = ask(); if (ans === 'unknown') await p; // a kept answer is used at once; if the sender now says otherwise, onChange tells
+    const s = early(); if (s) return s;
+    try { return Notification.permission === 'granted' && await current() ? 'on' : 'ready'; } catch (e) { return 'unsupported'; }
+  }
+  // the choice made on this device, kept apart from the browser's subscription, which can be lost without anyone turning it off
+  const MARK = 'sbs-push-on';
+  const mine = () => { try { return localStorage.getItem(MARK) === '1'; } catch (e) { return false; } };
+  const mark = on => { try { if (on) localStorage.setItem(MARK, '1'); else localStorage.removeItem(MARK); } catch (e) {} };
+  let turns = 0; // every enable() and disable(): a refresh() that one of them overtook changes nothing more
+  // the first deploy with notifications: the worker in charge may still be the one from before, which shows nothing when a push
+  // arrives, so the newer one takes over now (sw.js 'skip'; the page itself reloads only on a tap, js/offline.js)
+  function takeOver(reg) {
+    const skip = w => { try { w.postMessage({ type: 'skip' }); } catch (e) {} }, w = reg.installing;
+    if (reg.waiting) skip(reg.waiting);
+    else if (w) w.addEventListener('statechange', function on() { if (w.state === 'installing') return; w.removeEventListener('statechange', on); if (w.state === 'installed') skip(w); });
+  }
+  async function enable() { // from a tap: the permission prompt is asked before anything is awaited, so Safari still sees the tap
+    const s = early(); if (s) return s; turns++;
+    try {
+      const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      if (perm !== 'granted') return perm === 'denied' ? 'blocked' : 'ready';
+      const reg = await Promise.race([navigator.serviceWorker.ready, later(WAIT, null)]);
+      if (!reg) return 'unsupported';
+      takeOver(reg); // (not waited for: the subscription belongs to the registration, whichever worker is in charge)
+      const sub = await subscribe(reg); mark(true);
+      await save(sub).catch(() => {}); // a failed write is retried by refresh() at the next start
+      return 'on';
+    } catch (e) { return state(); }
+  }
+  async function disable() {
+    turns++; mark(false); // first: whatever fails below, refresh() finishes it at the next start
+    if (!available() || !supported()) return state();
+    try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
+    if (store && dev) await store.del(dev).catch(() => {});
+    return state();
+  }
+  // At app start: this device's record is kept in step with the browser, never with a prompt. Turned on here but with no subscription
+  // the sender can use (the browser dropped it, or the sender's key changed): made again, and when that fails the record stays and
+  // the next start tries again. Turned off here: a record left behind is deleted
+  async function refresh() {
+    try {
+      if (!available() || !store || !dev) return;
+      const t = turns; await ask(); if (ans !== 'yes') return;
+      const all = await store.list(), rec = own(all, dev) ? all[dev] : null; kept = others(all); // (a device that cannot show notifications still sends them)
+      if (!supported() || t !== turns) return;
+      let sub = null;
+      if (Notification.permission === 'granted') {
+        const reg = await navigator.serviceWorker.getRegistration(); sub = reg ? await reg.pushManager.getSubscription() : null;
+        if (sub && !sameKey(sub)) sub = null;
+        if (!sub && reg && mine() && t === turns) { sub = await subscribe(reg).catch(() => null); if (sub && !mine()) { await sub.unsubscribe(); return; } } // (turned off meanwhile: it stays off)
+      }
+      if (t !== turns) return;
+      if (sub) { // stored again when the endpoint or either key differs (a browser may renew them), or this device's name
+        mark(true);
+        const ms = own(rec, 'sub') ? rec.sub : null, mk = own(ms, 'keys') ? ms.keys : null, j = sub.toJSON(), k = (j && j.keys) || {};
+        if (!(own(ms, 'endpoint') && ms.endpoint === sub.endpoint && own(mk, 'p256dh') && mk.p256dh === k.p256dh && own(mk, 'auth') && mk.auth === k.auth && (own(rec, 'who') ? rec.who : '') === name())) await save(sub);
+      } else if (rec && !mine()) await store.del(dev);
+    } catch (e) {}
+  }
+
+  // ---------- the other devices ----------
+  const okHost = ep => { let u; try { u = new URL(ep); } catch (e) { return false; } if (u.protocol !== 'https:' || u.port || u.username || u.password) return false; const h = u.hostname.toLowerCase(); return HOSTS.includes(h) || SUFFIXES.some(x => h.endsWith(x) && h.length > x.length); };
+  // one record from the shared log, or null: data there is written by anyone with the link
+  function okSub(rec) {
+    if (!own(rec, 'sub')) return null;
+    const s = rec.sub;
+    if (!own(s, 'endpoint') || !own(s, 'keys') || typeof s.endpoint !== 'string' || s.endpoint.length > EP || !okHost(s.endpoint)) return null;
+    const k = s.keys; if (!own(k, 'p256dh') || !own(k, 'auth') || !point(k.p256dh) || typeof k.auth !== 'string' || k.auth.length > 40) return null;
+    const a = bytes(k.auth);
+    return a && a.length === 16 ? { endpoint: s.endpoint, keys: { p256dh: k.p256dh, auth: k.auth } } : null;
+  }
+  let kept = null; // the other devices as last read (refresh() reads them at the start)
+  const targets = async () => (kept = others(await store.list()));
+  function others(all) { // who gets it: [device id, subscription], never this device
+    const out = []; if (!all || typeof all !== 'object') return out;
+    for (const id of Object.keys(all)) {
+      if (id === dev || !ID.test(id) || id === '__proto__') continue;
+      const s = okSub(all[id]); if (s) out.push([id, s]);
+      if (out.length === MAX) break;
+    }
+    return out;
+  }
+  function okMsg(m) {
+    const title = cut(clean(m.title).trim(), LIM.title); if (!title) return null;
+    const out = { title, body: typeof m.body === 'string' ? cut(clean(m.body), LIM.body) : '' };
+    const tag = typeof m.tag === 'string' ? cut(clean(m.tag), LIM.tag) : ''; if (tag) out.tag = tag;
+    if (typeof m.hash === 'string' && m.hash[0] === '#' && m.hash.length <= LIM.hash) out.hash = m.hash;
+    return out;
+  }
+  async function send(msg, to) { // (nothing is awaited before the request: it may be the last thing a closing page does)
+    to = to.slice(); let body = '';
+    const small = () => { body = JSON.stringify({ w: wkey, subs: to.map(t => t[1]), msg }); return new Blob([body]).size <= BODY; };
+    while (to.length && !small()) to.pop();
+    if (!to.length) return;
+    const r = await post('notify', body, { keepalive: true }); if (r.status !== 200) return;
+    const out = await r.json(), res = own(out, 'results') && Array.isArray(out.results) ? out.results : [];
+    const gone = to.filter((t, i) => { const s = res[i] && res[i].status; return s === 404 || s === 410; }); // only these: -1 and 0 say nothing about the device
+    if (!gone.length) return;
+    const now = await store.list(); // read again: the other device may have replaced its record since
+    for (const [id, s] of gone) { const rec = own(now, id) ? now[id] : null; if (own(rec, 'sub') && own(rec.sub, 'endpoint') && rec.sub.endpoint === s.endpoint) Promise.resolve().then(() => store.del(id)).catch(() => {}); }
+  }
+
+  // ---------- one message for a burst ----------
+  // Logging a place with three photos is several events within seconds: they go out as one notification. An event is { k, spot, n,
+  // line, tag, hash }: its kind, the spot it is about (if any), how many photos, and what the notification would say of it alone.
+  // Photos of a spot that was itself logged in the batch join that line; the first line left is the message, the rest are counted.
+  function combine(evs) {
+    const lines = [], at = new Map(); // at: a spot → its own line
+    for (const e of evs) if (e.k === 'spot' || e.k === 'been') { if (e.spot && !at.has(e.spot)) at.set(e.spot, { n: 0 }); }
+    for (const e of evs) {
+      const a = e.spot ? at.get(e.spot) : null;
+      if (e.k === 'photo' && a) { a.n += Math.max(1, e.n | 0); continue; }
+      lines.push([e, a && !a.used ? a : null]); if (a) a.used = true;
+    }
+    if (!lines.length) return null;
+    const [e, a] = lines[0], n = a ? a.n : 0, more = lines.length - 1;
+    const end = (n ? n === 1 ? ' with a photo' : ` with ${n} photos` : '') + (more ? ` and ${more} more` : '');
+    return { title: 'Seven by Seven', body: cut(clean(String(e.line)), LIM.body - end.length) + end, tag: e.tag, hash: e.hash };
+  }
+  // held: the other devices, read with the first event, so a closing page has only the one request left to make; a page closed before
+  // that read is answered uses the list it had (kept). Still best effort: a page closed before the event itself is saved, or before
+  // both the sender and the first list have answered, may send nothing
+  let batch = [], held = null, quiet = 0, cap = 0;
+  function queue(e) { // never throws, never waits
+    try {
+      if (!available() || !store || ans === 'no' || ans === 'off' || !e || typeof e.line !== 'string') return;
+      batch.push(e);
+      if (batch.length === 1) { const h = held = { to: null, p: null }; h.p = targets().then(to => (h.to = to), () => null); cap = setTimeout(flush, CAP); }
+      clearTimeout(quiet); quiet = setTimeout(flush, QUIET);
+      if (document.visibilityState === 'hidden') flush(); // photos that finished saving in the background: a phone may stop the timers
+    } catch (x) {}
+  }
+  function flush() {
+    try {
+      clearTimeout(quiet); clearTimeout(cap); if (!batch.length) return;
+      const h = held, m = combine(batch), msg = m && okMsg(m); batch = []; held = null; if (!msg) return;
+      const now = h.to || (kept && kept.length ? kept : null); // (an empty list from before is worth waiting for the new one)
+      if (now && ans === 'yes' && code) send(msg, now).catch(() => {});
+      else (async () => { const to = await h.p || await targets(); await ask(); if (ans === 'yes') await send(msg, to); })().catch(() => {});
+    } catch (x) {}
+  }
+  addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+
+  return { available, init, state, onChange, enable, disable, refresh, mine, code: () => code, queue, combine };
+})();
+
+</script>
+<script>
 // The saved copy of the app (sw.js): opens with no connection, and a new deploy is offered as "Update ready · Reload", never
 // applied by itself. Registered only over http(s) on the hosted page: not in the single-file artifact (this file is inlined there),
 // not from file://, and on this machine only with ?sw=1 (so local test tools never meet a worker).
@@ -12278,7 +12544,7 @@ window.Trash = (() => {
   const motionDir = (p, n, pv, o, quiz) => { const nv = o.view || null; if (o.keepQuiz) return 'down'; if (quiz) return 'up'; if (nv !== pv) return !pv || nv === 'recap' ? 'down' : !nv || pv === 'recap' ? 'up' : 'same'; if (hashOf(n) === hashOf(p)) return null; if (areaKey(n.region) !== areaKey(p.region)) return 'same'; const a = level(p), b = level(n); return b > a ? 'down' : b < a ? 'up' : 'same'; };
   let navN = 0; // every go(): a road lookup that ends late checks it (addRoad)
   function go(l, opts = {}) {
-    navN++; roadBoot = null; // a #road-- link still waiting for the roads never overrides where the person has gone since (roadBootCheck clears it before its own go)
+    navN++; roadBoot = null; roadTap = false; // a #road-- link still waiting for the roads never overrides where the person has gone since (roadBootCheck clears it before its own go)
     if (window.Stamps) Stamps.onGo(l, opts); // js/stamps.js: closes its card and its map; Back onto a stamp's page opens it again
     const next = normalize(l), prev = state.loc, mdir = window.Motion ? motionDir(prev, next, state.view, opts, !!state.quiz) : null;
     if (state.quiz && !opts.keepQuiz) endQuiz(true);
@@ -13103,7 +13369,72 @@ window.Trash = (() => {
     const bl = panel.querySelector('#back-log'); if (bl) bl.addEventListener('click', () => joinLog(true));
     if (window.Video) Video.wire(panel); // the videos line: asks the helper now, fills in when it answers
     photoLine(panel.querySelector('#st-photos'));
+    pushPaint(); pushLook(); // the Notifications switch: what is known now, at once, and then as it is
     const wi = panel.querySelector('#who-in'); if (wi) { wi.addEventListener('keydown', e => { if (e.key === 'Enter') wi.blur(); }); wi.addEventListener('change', () => { setWho(wi.value); wi.value = who(); toast(who() ? `You are ${who()} on this device` : 'No name on this device'); }); }
+  }
+  // ---- phone notifications (js/push.js): the switch in Settings and the line under Latest. Both follow Push.state(), read again
+  // each time Settings opens and kept here, so a render draws the row as it was (no jump); nothing shows while it is 'off'
+  let pushSt = 'off', pushBusy = '', pushN = 0; // pushBusy: a change under way, as the state it is going to; pushN: a state read before a change never lands after it
+  const PUSH_BLOCKED = 'Blocked for this app in the phone\'s settings';
+  const PUSH_SAY = bare({ no: 'Not set up for this log', 'needs-install': 'On iPhone, add this app to your Home Screen first', unsupported: 'This browser cannot show notifications', blocked: PUSH_BLOCKED });
+  function pushLook() { if (!window.Push || !Push.available() || pushBusy) return; const n = ++pushN; Push.state().then(st => { if (n === pushN) pushSet(st); }, () => {}); }
+  function pushSet(st) { pushSt = st; pushPaint(); pushOffer(); }
+  function pushPaint() { // the row after the 3D map's switch: made, changed in place, or taken away
+    const m = panel.querySelector('.settings #map3d'); if (!m) return;
+    let sw = panel.querySelector('#push-sw'), cp = panel.querySelector('#push-code'); const st = pushBusy || pushSt;
+    if (st === 'off') { if (sw) sw.closest('label').remove(); if (cp) cp.remove(); return; }
+    if (!sw) {
+      m.closest('label').insertAdjacentHTML('afterend', '<label class="switch"><span>Notifications<small>When someone else adds to this log</small></span><input type="checkbox" id="push-sw"></label>');
+      sw = panel.querySelector('#push-sw'); sw.addEventListener('change', () => pushTurn(sw.checked));
+    }
+    sw.checked = st === 'on'; sw.disabled = !!pushBusy || (st !== 'on' && st !== 'ready');
+    sw.closest('label').querySelector('small').textContent = PUSH_SAY[st] || 'When someone else adds to this log';
+    if (st !== 'no') { if (cp) cp.remove(); return; }
+    if (cp) return;
+    sw.closest('label').insertAdjacentHTML('afterend', '<p class="vd-set" id="push-code"><button type="button" class="vd-copy">Copy notification code</button></p>'); // copied, never shown: the sender's owner adds it to the logs it lets in
+    panel.querySelector('#push-code button').addEventListener('click', () => { const c = Push.code(); if (!c || !navigator.clipboard) { toast('Could not copy', 2600); return; } navigator.clipboard.writeText(c).then(() => toast('Copied'), () => toast('Could not copy', 2600)); });
+  }
+  function pushTurn(on) { // called inside the tap (a phone asks for the permission only from one); → the state it ends in
+    if (pushBusy) return Promise.resolve(pushSt);
+    const p = on ? Push.enable() : Push.disable(); pushBusy = on ? 'on' : 'ready'; pushN++; pushPaint();
+    return p.catch(() => pushSt).then(st => {
+      pushBusy = ''; pushSet(st);
+      if (on && st === 'ready' && window.Notification && Notification.permission === 'granted') toast('Could not turn notifications on', 3200); // allowed, but the browser made no subscription (no connection, mostly)
+      return st;
+    });
+  }
+  // the line under Latest, until notifications are on or it is dismissed on this device. Put in and taken out on its own, never by a render: the list keeps its scroll
+  const pushOffered = () => (pushSt === 'ready' || pushSt === 'needs-install') && state.canWrite && (() => { try { return localStorage.getItem('sbs-push-no') !== '1'; } catch (e) { return true; } })();
+  function pushOffer() {
+    const sec = panel.querySelector('.news'), was = sec && sec.querySelector('.news-offer'), on = pushOffered(); if (!sec || !!was === on) return;
+    if (was) { was.remove(); return; }
+    sec.insertAdjacentHTML('beforeend', '<p class="news-offer"><button type="button" class="more" id="push-offer">Get these as notifications</button><button type="button" class="act" id="push-offer-no">Not now</button></p>');
+    sec.querySelector('#push-offer').addEventListener('click', () => {
+      if (pushSt === 'needs-install') { toast('On iPhone, add this app to your Home Screen first: Share, then Add to Home Screen', 6000); return; }
+      pushTurn(true).then(st => { if (st === 'on') toast('Notifications on'); else if (PUSH_SAY[st]) toast(PUSH_SAY[st], 3200); });
+    });
+    sec.querySelector('#push-offer-no').addEventListener('click', () => { try { localStorage.setItem('sbs-push-no', '1'); } catch (e) {} const l = panel.querySelector('.news-offer'); if (l) l.remove(); });
+  }
+  if (window.Push) { Push.onChange(pushLook); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pushLook(); }); } // back from the phone's settings, where it may have been allowed or blocked
+  // leaving a log with notifications on: this device's record there goes first, as far as it can within 1.5 s; the browser stays
+  // subscribed, and Push.refresh() writes the record beside the new log. The logs left are kept on this device until their record is
+  // known to be gone (sbs-push-left, at most 5), and connectSync tries the rest again: a log left without a signal does not go on notifying
+  const pushLeft = () => { try { const a = JSON.parse(localStorage.getItem('sbs-push-left')); return Array.isArray(a) ? a.filter((k, i) => typeof k === 'string' && KEY_RE.test(k) && a.indexOf(k) === i).slice(0, 5) : []; } catch (e) { return []; } };
+  function pushMark(k, left) { const a = pushLeft().filter(x => x !== k); if (left) a.unshift(k); try { if (a.length) localStorage.setItem('sbs-push-left', JSON.stringify(a.slice(0, 5))); else localStorage.removeItem('sbs-push-left'); } catch (e) {} }
+  const pushDrop = k => Sync.push(k).del(deviceId).then(() => pushMark(k, false), () => {});
+  function pushLeave(old, k) { // → what to wait for before going, or null
+    if (!old || old === k || !KEY_RE.test(old) || !window.Push || !Push.available() || !Push.mine() || !Sync.push) return null;
+    pushMark(old, true); return Promise.race([pushDrop(old), new Promise(r => setTimeout(r, 1500))]);
+  }
+  // a tap on a notification while the app is open (sw.js): the hash is read like a link's, never over a form or a dialog. What it
+  // points at may be newer than the log on this screen (the app was in the background): then the log is read once more first
+  const tapBusy = () => state.view === 'log' || state.view === 'roadedit' || !!state.placing || !!document.querySelector('dialog[open]');
+  function openTapped(h) {
+    if (typeof h !== 'string' || h[0] !== '#' || h.length > 200) return;
+    const l = parseHash(h), n = navN, open = () => { if (tapBusy() || level(normalize(l)) === 0) return false; go(l, { tap: true }); return true; };
+    if (open() || state.store !== 'sync' || !docRef || !docRef.read) return;
+    if (l.road) { if (roadApi && ROAD_ID.test(l.road) && !tapBusy()) { roadBoot = l.road; roadTap = true; readRoads(); } } // opened once the roads are in, like a #road-- link
+    else if (l.spot) Promise.resolve(docRef.read()).then(() => { if (n === navN) open(); }, () => {});
   }
   // Storage: how many photos the shared log holds, and the room they take: the sizes kept beside them (js/sync.js sizes), which is
   // also the list of every photo's id; a few of the missing sizes measured each time, the rest taken as the average. Videos are photos with a mark, so they count too (their files are the video
@@ -13472,7 +13803,7 @@ window.Trash = (() => {
     for (const s of l) { if (typeof s !== 'string' || (c += s.length) > ROAD_PTS * 12) return Infinity; for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) < 95) n++; }
     return n / 2;
   }
-  let roadApi = null, roadKey = null, roadSig = '', roadBoot = null, roadUnwatch = null, roadTimer = 0, roadVer = 0, roadBusy = 0, roadAgain = false, roadAsk = null;
+  let roadApi = null, roadKey = null, roadSig = '', roadBoot = null, roadTap = false, roadUnwatch = null, roadTimer = 0, roadVer = 0, roadBusy = 0, roadAgain = false, roadAsk = null;
   state.roads = bare();
   const roadsOn = () => state.store === 'sync' && !!roadApi && !!window.Roads;
   const realDay = s => { if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return ''; const [y, m, d] = s.split('-').map(Number), t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d ? s : ''; };
@@ -13513,8 +13844,8 @@ window.Trash = (() => {
   // a #road-- link at boot: opened once its road is known; final: the roads are in and it is not one of them (the first screen stays)
   function roadBootCheck(final) {
     if (!roadBoot) return;
-    if (roadsOn() && Object.hasOwn(state.roads, roadBoot)) { const id = roadBoot; roadBoot = null; go({ road: id }, { replace: true }); return; }
-    if (!final) return; roadBoot = null;
+    if (roadsOn() && Object.hasOwn(state.roads, roadBoot)) { const id = roadBoot, tap = roadTap; roadBoot = null; roadTap = false; if (!tap) go({ road: id }, { replace: true }); else if (!tapBusy()) go({ road: id }, { tap: true }); return; } // roadTap: asked for by a tapped notification, not the page's link: Back returns to the screen it was tapped over
+    if (!final) return; roadBoot = null; roadTap = false;
     try { if (/^#road--/.test(location.hash)) history.replaceState({ loc: state.loc, s: SESSION, n: hDepth() }, '', location.pathname + location.search + hashOf(state.loc)); } catch (e) {}
   }
   // the whole node again (on open, and whenever its stream says something changed). A read that overlaps a write of ours is read again
@@ -13970,7 +14301,11 @@ window.Trash = (() => {
     try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch (e) { prompt('Copy this link', link); }
   }
   const keyOf = raw => { let k = String(raw || '').trim(); try { const u = new URL(k); k = u.searchParams.get('log') || ''; } catch (e) { const m = k.match(/log=([A-Za-z0-9_-]+)/); if (m) k = m[1]; } return KEY_RE.test(k) ? k : null; };
-  function switchLog(k) { keepPrevKey(k); try { localStorage.setItem('sbs-log-key', k); localStorage.removeItem('sbs-explored'); } catch (e) {} location.href = location.pathname + '?log=' + k; }
+  function switchLog(k) {
+    const gone = pushLeave(feedKey, k), next = () => { location.href = location.pathname + '?log=' + k; };
+    keepPrevKey(k); try { localStorage.setItem('sbs-log-key', k); localStorage.removeItem('sbs-explored'); } catch (e) {}
+    if (gone) gone.then(next); else next();
+  }
   // joining another log: the link goes in an in-page dialog that says first that this device switches logs, and that the log it
   // leaves keeps its key here (keepPrevKey). Nothing is replaced until Switch logs is tapped. back: the same dialog, without the
   // field, takes this device back to the log it left last (Settings offers it only when there is one)
@@ -14056,7 +14391,11 @@ window.Trash = (() => {
     if (!feed || state.store !== 'sync' || !state.canWrite) return;
     const ev = { t: new Date().toISOString(), by: who(), d: deviceId, k, id: String(o.id || '').slice(0, 120), name: String(o.name || '').slice(0, 80), hood: String(o.hood || '').slice(0, 80) };
     if (k === 'photo') ev.n = Math.max(1, o.n | 0);
-    feed.push(ev).catch(e => console.warn('event not saved', e));
+    feed.push(ev).then(id => pushEv(ev, id), e => console.warn('event not saved', e));
+  }
+  function pushEv(ev, id) { // the other devices' notification, once the event is saved (js/push.js puts a burst of them into one)
+    if (!window.Push || !Push.available()) return;
+    try { const l = evLoc(ev); Push.queue({ k: ev.k, spot: l && l.spot || '', n: ev.n, line: evLine(ev), tag: typeof id === 'string' && EV_KEY.test(id) ? id : ev.t.replace(/[^A-Za-z0-9_-]/g, ''), hash: l ? hashOf(normalize(l)) : '' }); } catch (e) { console.warn('no notification', e); } // one tag per event: never a silent replacement
   }
   const seenId = () => { let s = null; try { s = localStorage.getItem('sbs-seen-' + feedKey); } catch (e) {} return s === '' || EV_KEY.test(s) ? s : null; }; // '': before every event; anything else unknown: never seen
   const setSeen = id => { if (id !== '' && !EV_KEY.test(id)) return; try { localStorage.setItem('sbs-seen-' + feedKey, id); } catch (e) {} };
@@ -14114,7 +14453,7 @@ window.Trash = (() => {
       <ul class="rows${newsOpen ? ' news-scroll" tabindex="0' : ''}">${h.slice(0, cut).map(e => newsRow(e, seen)).join('')}${newsOpen && histEnd ? NEWS_END : ''}</ul>${newsOpen ? '<button type="button" class="more" id="news-less">Show less</button>' : h.length > cut || !histEnd ? `<button type="button" class="more" id="news-more">Show more${unshown ? ` · ${unshown} new` : ''}</button>` : ''}</section>`;
   }
   function wireNews(top) {
-    const sec = panel.querySelector('.news'); if (!sec) return; const q = x => sec.querySelector(x);
+    const sec = panel.querySelector('.news'); if (!sec) return; pushOffer(); const q = x => sec.querySelector(x);
     sec.addEventListener('click', e => { const b = e.target.closest('[data-news]'), ev = b && state.hist.find(x => x.key === b.dataset.news); if (ev) openEv(ev); }); // one listener: rows of older pages are added later
     if (q('#news-seen')) q('#news-seen').addEventListener('click', markSeen);
     if (q('#news-more')) q('#news-more').addEventListener('click', e => { newsOpen = true; render(); const l = panel.querySelector('#news-less'); if (l && !e.detail) l.focus({ preventScroll: true }); }); // from the keyboard (no click count): the focus follows to the line that took its place
@@ -14220,11 +14559,18 @@ window.Trash = (() => {
 
   function connectSync() {
     if (!window.Sync || !Sync.ready()) { state.store = 'local'; return; }
+    let left = null; try { left = localStorage.getItem('sbs-log-key'); } catch (e) {} // the log this device had open: a link may name another
     const key = syncKey(); state.store = 'sync'; seen = Sync.record(snapshot()); // until the record is read: the log as this device last kept it, so a save made before then sends only what was changed
     if (Sync.events) { feed = Sync.events(key); feedKey = key; }
     if (window.Photos && Sync.photos) Photos.init(photoOpts = { api: Sync.photos(key), toast, canWrite: () => state.canWrite, who, onAdded: photoAdded, onTaken: photoTaken });
     if (window.Trash && Sync.trash) Trash.connect(Sync.trash(key)); // Recently deleted, beside the log (js/trash.js); after Photos.init, whose hooks it sets
     if (window.Video) Video.init({ key, toast }); // videos on photos (js/video.js): its code is worked out from this key, never shown
+    if (window.Push && Sync.push) { // phone notifications (js/push.js): this device's record beside this log follows the browser
+      Push.init({ key, store: Sync.push(key), dev: deviceId, who }); pushLook();
+      pushMark(key, false); const again = pushLeft(); // (back in a log it left: the record belongs there again)
+      const gone = pushLeave(left, key); again.forEach(k => { if (!gone || k !== left) pushDrop(k); });
+      (gone ? gone.then(Push.refresh) : Push.refresh()).then(pushLook);
+    }
     { const sp = state.loc.spot || (state.bootLoc && state.bootLoc.spot); if (sp && window.Photos && Photos.preload) Photos.preload(ownerKey.spot(sp)); } // a #spot-- link: its photos set off now, beside the log, not after it
     if (Sync.roads && window.Roads) { // the roads: the local copy at once (a #road-- link opens on it), then the database, then its stream
       roadApi = Sync.roads(key); roadKey = key;
@@ -14675,6 +15021,7 @@ window.Trash = (() => {
   }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { syncThemeColor(); map.refreshPalette(); recolor(false); if (window.StreetMap) StreetMap.restyle(); });
   let wasPhone = isPhone();
+  if (navigator.serviceWorker) { try { navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'sbs-open') openTapped(e.data.hash); }); navigator.serviceWorker.startMessages?.(); } catch (e) {} } // a tap on a notification (sw.js)
   window.addEventListener('resize', () => { map.resize(); map.redraw(); if (isPhone() !== wasPhone) { wasPhone = isPhone(); if (state.quiz) renderQuiz(); else if (state.placing) fitHead(); else render(); } else fitHead(); }); // across the breakpoint the first screen reorders its panel, and the quiz's header and card change layout (not mid pin-drop, whose header a render replaces) // resize() also catches a devicePixelRatio change (browser zoom)
   if (window.Stamps) Stamps.init({ state, panel, map, sheet, go, render, setHead, toast, esc, attr, niceDate, isPhone, nameKey, metres, cleanName, BY_SLUG, KINDS, IDX, REGIONS, U, owners: id => spotSrcs(id).map(s => s.owner) });
   if (window.Trash) Trash.init({ state, panel, go, render, persist, setHead, toast, esc, who, ownerKey, KINDS, removeSpot, storage: photoLine, photoApi: () => photoOpts && photoOpts.api, refresh: () => { if (state.lens === 'done') recolor(false); map.redraw(); render(); } }); // Recently deleted (js/trash.js)

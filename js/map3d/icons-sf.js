@@ -24,14 +24,15 @@
   });
   // where a model stands when landmarks are at their true size (?m3d-scale=true, the default), where that is not where it stands as drawn
   // large: the Palace of Fine Arts as built stands south of the rotunda, over its lagoon; at true size it would stand off its own place, beside
-  // the real rotunda's outline (js/map3d/real.js), so it stands on the rotunda (OpenStreetMap)
-  window.M3D.lmAt = Object.assign(window.M3D.lmAt || {}, { palace: [-122.44836, 37.80292] });
+  // the real rotunda's outline (js/map3d/real.js), so it stands on the rotunda (OpenStreetMap); the Ferry Building on the middle of its hall's outline
+  window.M3D.lmAt = Object.assign(window.M3D.lmAt || {}, { palace: [-122.44836, 37.80292], ferry: [-122.39347, 37.79551] });
   const D2R = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t;
   // the colours this file adds: [paper, night]
   const M = {
     sfGold: ['#d6b25c', '#a3833f'], sfDome: ['#c2cbc6', '#56626e'], sfLawn: ['#aac190', '#3d5142'], sfTurf: ['#90b27b', '#3a5a3e'], sfSeat: ['#5f7a74', '#28383b'],
     sfHedge: ['#8aa877', '#33483a'], sfTree: ['#7d9a6c', '#2e4034'], sfJade: ['#78a891', '#3e5e53'], sfMaroon: ['#9b4b44', '#5c3030'], sfCopper: ['#a28b6b', '#55493a'],
-    sfPatina: ['#8db3a0', '#46645a'], sfGranite: ['#715b58', '#372e31'], sfRose: ['#5e6c82', '#e2aa6a'], sfWood: ['#b9a385', '#584b3d'], sfSign: ['#f3ecda', '#ffe2a8'],
+    sfPatina: ['#8db3a0', '#46645a'], sfGranite: ['#955a4c', '#4d2f30'], sfGraniteD: ['#5d3a35', '#2a1d22'], sfRose: ['#5e6c82', '#e2aa6a'], sfWood: ['#b9a385', '#584b3d'], sfSign: ['#f3ecda', '#ffe2a8'],
+    dwShingle: ['#a8693f', '#6b4a35'], dwCap: ['#3f7a5c', '#2b5042'], cfGlass: ['#a4d6cd', '#7fa39a'], cfPurple: ['#a67fd0', '#6d5590'], cfPink: ['#f28fa6', '#96566a'],
     sfStucco: ['#e3cfb2', '#5e564b'], sfRock: ['#8e7c6b', '#3d3732'],
     ttLawn: ['#b3c692', '#40574a'], ttMeadow: ['#cbc893', '#4f5946'], ttPath: ['#f0e6d0', '#7a7362'], ttTile: ['#c9705a', '#7c4a40'],
     sfR1: ['#d9614f', '#b4473b'], sfR2: ['#e8964f', '#c27639'], sfR3: ['#ecd06a', '#c6ac4e'], sfR4: ['#79b071', '#548c55'], sfR5: ['#5f8fc4', '#40699c'], sfR6: ['#8c6fb3', '#674f8c'],
@@ -64,67 +65,122 @@
   const vrect = (x, y, z, ax, az, w, h) => [[x - ax * w / 2, y - h / 2, z - az * w / 2], [x + ax * w / 2, y - h / 2, z + az * w / 2], [x + ax * w / 2, y + h / 2, z + az * w / 2], [x - ax * w / 2, y + h / 2, z - az * w / 2]];
 
   // ---------- Golden Gate Park and the ocean edge ----------
-  X.push({ id: 'windmill', lon: -122.5085, lat: 37.7707, ex: 5.5, ry: 45, label: 'Dutch Windmill', mats: mats('sfLawn'),
-    // the Dutch Windmill, 23 m tower and 31 m sails: a tapering octagonal smock tower on a brick base, a dark cap, four white sails turned to the sea
+  X.push({ id: 'windmill', lon: -122.5085, lat: 37.7707, ex: 5.5, ry: 45, label: 'Dutch Windmill', mats: mats('sfLawn', 'sfHedge', 'sfR1', 'sfR3', 'dwShingle', 'dwCap', 'cfPink', 'ttPath'),
+    // the Dutch Windmill, 23 m tower and 31 m sails: a tapering eight-sided tower in brown shingles on a pale base, a white balcony round it, a green cap,
+    // four white lattice sails turned to the sea, and the tulip garden in rings at its foot
     build(b) {
-      lawn(b, 'sfLawn', 0, 0, 16, 16);
-      b.cyl('rust', 0, -20, 0, 8.6, 8.2, 25, 8, { flat: true });
-      b.cyl('stone', 0, 5, 0, 7.4, 4.6, 16, 8, { flat: true, win: [8, 2], glow: 0.5 });
-      b.lathe('roof', 0, 0, [[5.4, 21], [5.2, 23], [3.6, 25.4], [0, 26.4]], 8, { cap: false });
-      const hub = [-6.2, 23.2, 0]; b.rod('dark', [-4.2, 23.2, 0], hub, 0.9, 0.9, 6);
+      const TAU = Math.PI * 2, oct = (r, y) => b.circ(0, y, 0, r, 8, Math.PI / 8), eight = (m, r0, y0, r1, y1, o) => b.loft(m, [oct(r0, y0), oct(r1, y1)], Object.assign({ flat: true }, o));
+      // the garden: a lawn, tulips in two rings of beds, one colour to a bed, four paths between them
+      b.loft('sfLawn', [se(0, -3, 0, 16.4, 16.4, 20, 2), se(0, 0.7, 0, 16.4, 16.4, 20, 2)]); b.cyl('ttPath', 0, 0, 0, 9.9, 9.9, 1.0, 16);
+      const tulips = ['sfR1', 'sfR3', 'cfPink', 'sfR3', 'sfR1', 'cfPink', 'sfR3', 'cfPink'];
+      for (let i = 0; i < 4; i++) for (const [k, r0, r1] of [[0, 10.7, 12.7], [1, 13.4, 15.4]]) {
+        const a0 = i * TAU / 4 + 0.15 + 0.785, a1 = a0 + TAU / 4 - 0.3, bed = (m, g, y0, y1, e) => b.loft(m, Array.from({ length: 7 }, (_, j) => { const a = lerp(a0 - e, a1 + e, j / 6), c = Math.cos(a), s = Math.sin(a); return [[r0 - g, y0], [r1 + g, y0], [r1 + g * 0.4, y1], [r0 - g * 0.4, y1]].map(([r, y]) => [c * r, y, s * r]); }), { flat: true, cap0: true });
+        bed('sfHedge', 0.3, 0, 1.1, 0.03); bed(tulips[i * 2 + k], 0, 0.9, 1.8, 0);
+      }
+      // the base: pale plaster, a green door towards the sea, a window on each other side
+      eight('stone', 8.5, -20, 8.1, 5.4); eight('stoneShade', 8.8, -20, 8.8, 1.5);
+      for (let i = 0; i < 8; i++) b.place(0, 0, 0, i * 45, 1, () => { if (i === 6) { b.box('trim', 0, 1, 7.6, 3.6, 0.8, 3.9); b.box('dwCap', 0, 1, 7.75, 2.5, 0.8, 3.3); } else { b.box('trim', 0, 2.1, 7.6, 2.2, 0.6, 2.5); b.box('dark', 0, 2.4, 7.7, 1.5, 0.7, 1.9, { win: [1, 1], glow: 1.2 }); } });
+      // the balcony: a white deck on brackets, posts and a rail
+      eight('white', 8.2, 4.4, 9.7, 5.4, { cap0: true }); eight('trim', 9.9, 5.4, 9.9, 5.9);
+      for (let i = 0; i < 8; i++) { const p = oct(9.6, 0)[i], q = oct(9.6, 0)[(i + 1) % 8]; b.beam('trim', [p[0], 7.6, p[2]], [q[0], 7.6, q[2]], 0.4, 0.4); b.box('trim', p[0], 5.9, p[2], 0.5, 0.5, 1.9); b.box('trim', (p[0] + q[0]) / 2, 5.9, (p[2] + q[2]) / 2, 0.4, 0.4, 1.7); }
+      // the tower: shingles, a white board down each corner, two small windows a side on every other face
+      eight('dwShingle', 7.1, 5.8, 4.5, 21, { cap: false });
+      for (let i = 0; i < 8; i++) { const p = oct(7.15, 5.8)[i], q = oct(4.55, 21)[i]; b.beam('trim', p, q, 0.55, 0.55, { cap: false, cap0: false }); }
+      for (let i = 0; i < 4; i++) b.place(0, 0, 0, i * 90, 1, () => { for (const y of [8.6, 14.4]) { const z = lerp(7.1, 4.5, (y - 5.8) / 15.2) * 0.924; b.box('trim', 0, y, z - 0.35, 1.9, 0.8, 2.8); b.box('dark', 0, y + 0.35, z - 0.2, 1.15, 0.8, 2.1, { win: [1, 1], glow: 1.3 }); } });
+      // the cap: a white skirt under a rounded green roof, longer fore and aft
+      eight('trim', 5.3, 20.6, 5.5, 21.7, { cap0: true });
+      b.loft('dwCap', [[5.7, 5.2, 21.7], [5.5, 4.9, 23.6], [4.7, 3.9, 25.4], [3, 2.2, 26.8], [1, 0.6, 27.3]].map(([rx, rz, y]) => se(0, y, 0, rx, rz, 12, 2.6)));
+      b.box('trim', -5.3, 21.6, 0, 0.8, 3.4, 3.4);
+      // the sails: a stock right across, on each arm a white frame laced with laths
+      const hub = [-7.3, 23.2, 0], F = -7.7; b.rod('dark', [-4.8, 23.2, 0], hub, 0.8, 0.8, 8); b.rod('sfR1', hub, [-8.5, 23.2, 0], 1.25, 0.8, 8);
       for (let k = 0; k < 4; k++) {
-        const a = Math.PI / 4 + k * Math.PI / 2, dy = Math.sin(a), dz = Math.cos(a), P = (r, o) => [hub[0] - 0.3, hub[1] + dy * r + dz * o, hub[2] + dz * r - dy * o];
-        b.beam('dark', hub, P(15.6, 0), 0.5, 0.7);
-        b.beam('trim', P(3.4, 1.8), P(15.4, 1.8), 0.3, 3.4);
+        const a = Math.PI / 4 + k * Math.PI / 2, dy = Math.sin(a), dz = Math.cos(a), P = (r, o) => [F, hub[1] + dy * r + dz * o, hub[2] + dz * r - dy * o], O = { cap: false, cap0: false };
+        b.beam('dwShingle', [F + 0.3, hub[1], hub[2]], [F + 0.3, ...P(15.7, 0).slice(1)], 0.75, 0.75);
+        for (const o of [2.1, 4]) b.beam('trim', P(3.2, o), P(15.5, o), 0.6, 0.5, O); for (let i = 0; i <= 5; i++) b.beam('trim', P(3.5 + i * 2.34, 0), P(3.5 + i * 2.34, 4.2), 0.6, 0.5);
+        b.beam('trim', P(3.2, -0.85), P(15.5, -0.85), 0.8, 0.5, O);
       }
-      b.light([-6.6, 23.2, 0], 'warm', 1.2);
+      b.light([-8.9, 23.2, 0], 'warm', 1.2); for (const s of [-1, 1]) b.light([-8.6, 5, s * 5], 'warm', 0.8);
     } });
 
-  X.push({ id: 'conservatory', lon: -122.4603, lat: 37.7725, ex: 4.2, ry: 0, label: 'Conservatory of Flowers', mats: mats('sfLawn', 'sfHedge'),
-    // the Conservatory of Flowers, 18 m: a white Victorian glasshouse, the domed central pavilion with its cupola, two long wings ending in pavilions, the flower beds in front
+  X.push({ id: 'conservatory', lon: -122.4603, lat: 37.7725, ex: 4.2, ry: 0, label: 'Conservatory of Flowers', mats: mats('sfLawn', 'sfHedge', 'sfGold', 'sfR3', 'cfGlass', 'cfPurple', 'cfPink', 'ttPath'),
+    // the Conservatory of Flowers, 18 m: a white Victorian glasshouse, the great ribbed dome with a smaller one on its lantern, two long vaulted wings, each
+    // turning forward into an end pavilion, the porch and its steps, and the lawn with its flower beds falling away in front
     build(b) {
-      b.box('stone', 0, -20, 0, 84, 24, 21);
-      b.lathe('white', 0, 0, [[11.5, 1], [11.5, 8.5]], 16, { cap: false, win: [16, 2], glow: 0.8 });
-      b.lathe('white', 0, 0, [[12.2, 8.5], [12.2, 9.4], [11, 9.6], [10.4, 12.5], [8.6, 15.4], [5.6, 17.6], [2.6, 18.6]], 16, { cap: false });
-      b.cyl('white', 0, 18.5, 0, 2.6, 2.3, 2.4, 8, { win: [8, 1], glow: 1 });
-      b.lathe('white', 0, 0, [[2.8, 20.9], [1.6, 22], [0.2, 22.8]], 8, { cap: false });
-      b.rod('metal', [0, 22.6, 0], [0, 25, 0], 0.25, 0.1, 4);
+      const TAU = Math.PI * 2, Y = 2.2, G = 'cfGlass', L = { lit: 0.08 };
+      b.box('stone', 0, -20, -1, 86, 23, 20 + Y); b.box('white', 0, Y - 0.6, -1, 87, 24, 0.6);
+      // an arched pane w wide in the wall at z, from the floor to a round head
+      const pane = (x, z, w, h) => { b.loft('white', [archP(x, z, 1, 0, Y, Y + h - w / 2, w / 2 + 0.35, 4), archP(x, z + 0.3, 1, 0, Y, Y + h - w / 2, w / 2 + 0.35, 4)], { flat: true }); b.loft(G, [archP(x, z, 1, 0, Y + 0.9, Y + h - w / 2, w / 2 - 0.15, 4), archP(x, z + 0.5, 1, 0, Y + 0.9, Y + h - w / 2, w / 2 - 0.15, 4)], { flat: true, lit: 0.22 }); };
+      // the middle: a round wall of tall panes, the great dome with its white ribs, the lantern, the small dome, the gold finial
+      b.lathe('white', 0, 0, [[11.6, 0], [11.6, 10]], 24, { cap: false }); for (let i = 0; i < 12; i++) b.place(0, 0, 0, i * 30, 1, () => { if (i) pane(0, 11.35, 4, 7); });
+      b.lathe('white', 0, 0, [[12.5, 9.6], [12.9, 10.4], [12.2, 11]], 24);
+      const dome = [[11.9, 11], [11.5, 13], [10.2, 15.4], [8, 17.4], [5.8, 18.5]], top = [[5.5, 21.6], [5.1, 23.2], [3.6, 24.9], [1.3, 25.9]], ribs = (pr, n, w) => { for (let i = 0; i < n; i++) { const a = i / n * TAU; b.tube('white', pr.map(([r, y]) => [Math.cos(a) * (r + 0.08), y, Math.sin(a) * (r + 0.08)]), w, 3); } };
+      b.lathe(G, 0, 0, dome, 24, L); ribs(dome, 12, 0.36); b.lathe('white', 0, 0, [[10.4, 15], [10.65, 15.5], [10.1, 15.7]], 16, { cap: false });
+      b.cyl('white', 0, 18.2, 0, 6.2, 6.2, 0.7, 16); b.cyl(G, 0, 18.9, 0, 5, 5, 2.1, 16, { lit: 0.3, cap: false }); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; b.cyl('white', Math.cos(a) * 5.1, 18.9, Math.sin(a) * 5.1, 0.35, 0.35, 2.1, 4, { cap: false }); }
+      b.cyl('white', 0, 20.9, 0, 6, 6, 0.7, 16); b.lathe(G, 0, 0, top, 16, L); ribs(top, 8, 0.26);
+      b.lathe('sfGold', 0, 0, [[1.5, 25.8], [0.6, 26.6], [0.9, 27.3], [0.15, 29.4]], 8);
+      // a glass vault between two stations, r half wide, its white hoops: along x, or along z
+      const vault = (y, r, h, n, P) => { const arc = (t, g) => Array.from({ length: 9 }, (_, j) => { const a = j / 8 * Math.PI; return P(t, Math.cos(a) * (r + g), y + Math.sin(a) * (h + g)); }); b.loft(G, [arc(0, 0), arc(1, 0)], { flat: true, cap0: true, ...L }); for (let i = 0; i <= n; i++) b.tube('white', arc(i / n, 0.05), 0.34, 3); };
       for (const s of [-1, 1]) {
-        b.box('white', s * 23, 1, 0, 23, 10, 6, { win: [7, 1], glow: 0.8 });
-        const arc = x => Array.from({ length: 7 }, (_, j) => { const a = j / 6 * Math.PI; return [x, 7 + Math.sin(a) * 3.6, Math.cos(a) * 5]; });
-        b.loft('glassRoof', [arc(s * 11.5), arc(s * 34.5)], { flat: true, cap0: true });
-        b.box('white', s * 38, 1, 0, 9, 14, 7.5, { win: [3, 1], glow: 0.8 });
-        b.frustum('glassRoof', s * 38, 8.5, 0, 9.6, 14.6, 3, 7, 4.2);
+        // a wing: its wall of panes under the vault, a white ridge
+        b.box('white', s * 22, 0, 0, 23, 10.6, 8.4); b.box('white', s * 22, 8.2, 0, 23, 11.6, 0.7); for (let i = 0; i < 5; i++) pane(s * (14.6 + i * 4.05), 5.2, 2.7, 5.4);
+        vault(8.9, 5.2, 4, 6, (t, u, y) => [s * lerp(10.5, 33.5, t), y, u]); b.box('white', s * 22, 12.7, 0, 23, 0.7, 0.8);
+        // the end pavilion, turned to the front: a great round-headed window under its gable vault
+        b.box('white', s * 37.6, 0, 1.5, 9.4, 17, 8.8); b.box('white', s * 37.6, 8.6, 1.5, 10.4, 18, 0.7); for (const u of [-2.5, 2.5]) pane(s * 37.6 + u, 9.9, 3, 5.8);
+        for (let i = 0; i < 3; i++) b.place(s * 42.2, 0, 1.5 + (i - 1) * 5, s * 90, 1, () => pane(0, 0, 3, 5.8));
+        vault(9.3, 4.6, 4.4, 4, (t, u, y) => [s * 37.6 + u, y, lerp(-6.8, 9.8, t)]); b.box('white', s * 37.6, 13.5, 1.5, 0.7, 17, 0.8); b.lathe('sfGold', s * 37.6, 9.8, [[0.5, 14], [0.6, 14.9], [0.1, 16.2]], 6);
       }
-      b.box('white', 0, 1, 13, 7, 5, 6.5); gableZ(b, 'white', 10.5, 15.8, 7.5, 0, 3.8, 2.4);
-      b.box('sfLawn', 0, -20, 31, 70, 20, 21.2);
-      b.box('dome', -14, 1, 30, 20, 2.6, 0.5); b.box('sfR3', 14, 1, 30, 20, 2.6, 0.5); b.box('sfHedge', 0, 1, 30, 3, 10, 0.7);
+      // the porch: a gable over an arched door, broad steps
+      b.box('white', 0, 0, 13, 8, 6, 9.2); gableZ(b, 'white', 10.5, 16.8, 9.2, 0, 4.7, 3.4); b.loft('dark', [archP(0, 16, 1, 0, Y, 6.2, 1.7), archP(0, 16.4, 1, 0, Y, 6.2, 1.7)], { flat: true, win: [2, 3], glow: 1.4 }); b.loft('white', [archP(0, 15.9, 1, 0, Y, 6.2, 2.3), archP(0, 16.2, 1, 0, Y, 6.2, 2.3)], { flat: true });
+      b.loft(G, [archP(0, 16.8, 1, 0, 10, 10, 1.4), archP(0, 17, 1, 0, 10, 10, 1.4)], { flat: true, lit: 0.3 });
+      for (let i = 0; i < 4; i++) b.box('stone', 0, -8, 16.6 + i * 0.9, 9, 2.4, 8 + Y - 0.2 - i * 0.85);
+      // the lawn, following the ground down, and on it: a round bed each side planted as one great flower, a long ribbon along the terrace, a hedge at the foot, the path
+      const gy = (x, z) => -1.45 - 0.021 * x - 0.08 * (z - 24), lay = (m, ring, h) => b.loft(m, [ring.map(([x, z]) => [x, gy(x, z) - 4, z]), ring.map(([x, z]) => [x, gy(x, z) + h, z])], { flat: true });
+      const box = (x0, x1, z0, z1) => [0, 0.25, 0.5, 0.75, 1].map(t => [lerp(x0, x1, t), z0]).concat([1, 0.75, 0.5, 0.25, 0].map(t => [lerp(x0, x1, t), z1])), oval = (x, z, r, q) => se(x, 0, z, r, q, 18, 2).map(p => [p[0], p[2]]);
+      lay('ttPath', box(-3.6, 3.6, 19, 41), 0.35);
+      for (const s of [-1, 1]) {
+        lay('sfLawn', box(s * 4, s * 41, 15, 41), 0.2); lay('sfHedge', box(s * 5, s * 40, 39, 40.4), 1.5);
+        lay('cfPink', box(s * 6.5, s * 40, 13.5, 15.4), 1.7); lay('cfPurple', box(s * 6.5, s * 40, 15.4, 17.3), 1.2);
+        lay('sfHedge', oval(s * 22, 28.4, 13.6, 9), 0.75); // a great flower laid out in flowers: six petals round a gold heart
+        for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.52, c = Math.cos(a), n = Math.sin(a); lay(i % 2 ? 'cfPink' : 'white', oval(s * 22, 28.4, 1, 1).map((_, k) => { const t = k / 18 * TAU, u = 7.2 + Math.cos(t) * 4.2, v = Math.sin(t) * 2.7; return [s * 22 + c * u - n * v, 28.4 + (n * u + c * v) * 0.66]; }), 1.25); }
+        lay('sfR3', oval(s * 22, 28.4, 3.4, 2.3), 1.6);
+      }
+      b.light([0, 15, 0], 'warm', 4); for (const s of [-1, 1]) { b.light([s * 22, 9, 6], 'warm', 2); b.light([s * 37.6, 9, 11], 'warm', 1.4); } b.light([0, 8, 18], 'warm', 1.2);
     } });
 
-  X.push({ id: 'cliffhouse', lon: -122.5138, lat: 37.7784, ex: 3.4, ry: 0, label: 'Cliff House & Sutro Baths', mats: mats('sfRock'),
-    // the Cliff House and the Sutro Baths: the white 1909 Cliff House with its glass wing on the edge of a rock headland above the ocean, the little Camera Obscura on the terrace below it, the rectangular pool foundations of the ruined baths at the foot of the cliff to the north and Seal Rocks offshore (the block top is about 83 m above the water here)
+  X.push({ id: 'cliffhouse', lon: -122.5138, lat: 37.7784, ex: 3.4, ry: 0, label: 'Cliff House & Sutro Baths', mats: mats('sfRock', 'sfR3'), core: 92,   // (core: the house and its rock; the baths lie beyond, at the water, and clear no trees inland)
+    // the Cliff House and the Sutro Baths: the low white 1909 house along the edge of its rock, two storeys of tall windows to the sea (west, -x), the glass Sutro wing at
+    // its north end, the terrace below with the Giant Camera, the flooded ruins of the baths at the foot of the slope to the north (Seal Rocks are the map's own, js/map3d/coast.js)
+    // (the ground here climbs to the east, from 30 below the model's own ground at the shore to 14 above it behind the house; the water is at -68)
     build(b) {
-      const W = -83; // the water, in model metres below the block top
-      const head = [[-27, -42], [-12, -44], [0, -30], [6, -10], [4, 10], [-6, 22], [-16, 24], [-24, 14], [-28, 0], [-30, -22]];
-      b.loft('sfRock', [[W - 15, 1.28], [W + 30, 1.12], [-12, 1.02], [-1.5, 0.94]].map(([y, k], i) => head.map(([x, z], j) => [-14 + (x + 14) * k + ((j * 7 + i * 3) % 5 - 2) * 0.9, y, z * k + ((j * 3 + i) % 3 - 1) * 0.8])), { flat: true });
-      b.box('white', -2, -20, -4, 24, 24, 31, { win: [6, 2], glow: 1 });
-      b.box('whiteShade', -2, 11, -4, 25.4, 25.4, 1.1);
-      b.box('white', -3, 12.1, -4, 15, 13, 2.6, { win: [5, 1], glow: 0.8 });
-      b.box('glass', 17, -20, -3, 14, 22, 28, { win: [4, 2], glow: 1.1 }); b.box('concreteLight', 17, 8, -3, 15, 23, 1);
-      b.box('concreteLight', -21, -8, -4, 8, 24, 7.6);
-      b.box('stone', -23, -6, 11, 6, 6, 9.5); b.frustum('dark', -23, 3.5, 11, 3.4, 3.4, 1.8, 1.8, 2.4); b.rod('dark', [-23, 5.2, 11], [-25.6, 5.9, 11], 0.8, 0.8, 6); // the Camera Obscura
-      // the baths: a rock shelf at the foot of the cliff with three pools of seawater in their concrete walls
-      const zb = -58, ledge = [[-62, -86], [-36, -88], [-20, -72], [-18, -44], [-28, -31], [-52, -29], [-66, -46]];
-      b.loft('sfRock', [[W - 15, 1.12], [W + 12, 1]].map(([y, k], i) => ledge.map(([x, z], j) => [-40 + (x + 40) * k + ((j + i) % 3 - 1), y, zb + (z - zb) * k])), { flat: true });
-      const yb = W + 12;
-      for (const [x, z, w, d] of [[-46, -64, 22, 30], [-28, -64, 7, 30], [-42, -38, 26, 9]]) {
-        b.box('lagoon', x, yb - 1, z, w, d, 1.5);
-        b.box('concreteLight', x, yb - 1, z - d / 2 - 1, w + 4, 2, 2.6); b.box('concreteLight', x, yb - 1, z + d / 2 + 1, w + 4, 2, 2.6);
-        b.box('concreteLight', x - w / 2 - 1, yb - 1, z, 2, d, 2.6); b.box('concreteLight', x + w / 2 + 1, yb - 1, z, 2, d, 2.6);
+      const rough = (m, pts, rows, amp = 1) => b.loft(m, rows.map((row, i) => pts.map(([x, z], j) => { const [px, pz] = row.at(x, z); return [px + Math.sin(j * 2.3 + i * 1.7) * 1.4 * amp, row.y + (i && i < rows.length - 1 ? Math.sin(j * 1.7 + i) * 2 * amp : 0), pz + Math.cos(j * 2.9 + i) * 1.4 * amp]; })), { flat: true });
+      // the headland: one face of bare rock from the terrace out to the map's own cliff edge and down it to the beach; each point is [its place under the terrace, its place at the edge, the edge's height]
+      const crag = [[-33, -46, -79.0, -56, -27], [-35.0, -41.0, -78.7, -47.5, -25.0], [-37, -36, -90.4, -39, -23], [-37.5, -30.0, -89.0, -31.5, -22.0], [-38, -24, -85.2, -24, -21], [-37.0, -17.0, -91.9, -17.0, -21.0], [-36, -10, -89.0, -10, -21], [-36.5, -4.0, -80.7, -1.5, -20.0], [-37, 2, -84.4, 7, -19], [-37.0, 7.5, -77.5, 14.5, -18.0], [-37, 13, -68.2, 22, -17], [-35.0, 18.5, -69.4, 29.0, -16.0], [-33, 24, -61.0, 36, -15], [-28.0, 28.0, -46.7, 39.0, -16.0], [-23, 32, -44.4, 42, -17], [-17.5, 33.0, -32.0, 42.0, -18.0], [-12, 34, -22, 42, -19], [0, 31, -4, 38, -18], [12, 20, 12, 20, -18], [12, -30, 12, -30, -18], [0, -52, 0, -52, -18], [-20, -52, -32, -58, -24]];
+      b.loft('sfRock', [[1.2, -78], [1.14, -58], [1.16, -47], [1.04, -43], [1, 0], [0.6, 0], [0, -7.4]].map(([k, y], i) => crag.map(([x, z, u, v, e], j) => [x + (u - x) * k + Math.sin(j * 2.3 + i * 1.7) * (i && i < 6 ? 2.2 : 1), (y || lerp(-5.5, e + 1.5, k)) + (i && i < 6 ? Math.sin(j * 1.7 + i) * 2 : 0), z + (v - z) * k + Math.cos(j * 2.9 + i) * 1.3])), { flat: true });
+      b.box('concreteLight', -21, -12, -14, 18, 58, 5.4); for (const [x, z, w, d] of [[-29.6, -14, 0.7, 58], [-21, -42.7, 18, 0.7], [-21, 14.7, 18, 0.7]]) { b.box('white', x, -4.9, z, w, d, 0.6); }
+      for (let i = 0; i <= 10; i++) b.box('white', -29.6, -6.6, -42.4 + i * 5.7, 0.7, 0.7, 2);
+      // the house: two storeys, tall windows between flat piers, a band at the floor, a deep cornice, a set-back top storey, the flag
+      b.box('white', -2, -20, -2, 24, 36, 28.5); b.box('stone', -2, 8.5, -2, 27, 39, 1.2); b.box('white', -2, 9.7, -2, 25, 37, 1.3); b.box('concreteLight', -2, 11, -2, 23.6, 35.6, 0.3);
+      b.box('white', 0, 11, -2, 13, 22, 3.4); b.box('stone', 0, 14.4, -2, 14.6, 23.6, 0.8); for (let i = 0; i < 5; i++) b.box('dark', -6.4, 11.8, -10.4 + i * 4.2, 0.5, 2.8, 2, { win: [2, 1], glow: 1.2 });
+      const face = (x, z, ry, n, w, fn) => b.place(x, 0, z, ry, 1, () => { for (let i = 0; i < n; i++) fn((i - (n - 1) / 2) * w, i); });
+      const bays = (x, z, ry, n, w) => { face(x, z, ry, n, w, u => { b.box('glassDark', u, -5, 0.1, w - 1.9, 0.5, 5.2, { win: [2, 2], glow: 1.3 }); b.box('glassDark', u, 2, 0.1, w - 1.9, 0.5, 5.2, { win: [2, 2], glow: 1.3 }); }); face(x, z, ry, n + 1, w, u => b.box('white', u, -8, 0.4, 1.3, 1.1, 16.6)); b.place(x, 0, z, ry, 1, () => b.box('stone', 0, 0.6, 0.5, n * w + 1.4, 1.5, 0.9)); };
+      bays(-14, -2, -90, 7, 4.95); bays(-2, 16, 0, 4, 5.6); bays(10, -2, 90, 7, 4.95);
+      b.rod('metal', [4, 15, 4], [4, 26, 4], 0.35, 0.25, 5); b.box('red', 4, 22.4, 6.6, 0.3, 5, 3.2);
+      // the Sutro wing: a tall room of glass in a white frame under a broad flat roof
+      b.box('concreteLight', -4, -20, -32, 23, 24, 14.4); b.box('glass', -4, -5.6, -32, 21.6, 22.6, 12.4, { win: [5, 3], glow: 1.4 });
+      for (const y of [-5.8, 0.4]) b.box('white', -4, y, -32, 22.6, 23.6, 0.8); b.box('white', -5, 6.8, -32, 27, 26.6, 1.4);
+      for (let i = 0; i < 5; i++) b.box('white', -15.2, -5.6, -43 + i * 5.5, 0.8, 0.8, 12.4); for (let i = 0; i < 5; i++) b.box('white', -15 + i * 5.5, -5.6, -43.7, 0.8, 0.8, 12.4);
+      // the Giant Camera on the terrace: a little yellow camera of a house, its lens to the sea, the pointed hood on top
+      b.box('sfR3', -23.5, -12, 21.5, 8, 9, 11.4); b.box('white', -23.5, -0.6, 21.5, 9, 10, 0.8); b.rod('dark', [-27.4, -3.6, 21.5], [-30, -3.6, 21.5], 2.5, 2.1, 12); b.rod('glass', [-29.8, -3.6, 21.5], [-30.2, -3.6, 21.5], 1.5, 1.5, 10);
+      b.frustum('dark', -23.5, 0.2, 21.5, 5, 5, 1.8, 1.8, 3.2);
+      // the baths: a shelf of rock at the water's edge, three flooded pools in broken concrete walls, the stub of the old engine house
+      b.place(-26, 0, -14, 0, 1, () => {
+      const yb = -65; rough('sfRock', [[-104, -84], [-84, -92], [-62, -90], [-54, -74], [-54, -44], [-62, -24], [-84, -22], [-102, -34], [-108, -58]], [[-82, 1.12], [-70, 1.06], [yb, 1]].map(([y, k]) => ({ y, at: (x, z) => [-80 + (x + 80) * k, -56 + (z + 56) * k] })), 0.7);
+      for (const [x, z, w, d] of [[-86, -63, 25, 34], [-66, -63, 9, 34], [-79, -34.5, 37, 14]]) {
+        b.box('lagoon', x, yb - 1, z, w, d, 2); for (const s of [-1, 1]) { b.box('concreteLight', x, yb - 1, z + s * (d / 2 + 0.6), w + 3, 1.8, 3.2); b.box('concreteLight', x + s * (w / 2 + 0.6), yb - 1, z, 1.8, d, 3.2); }
       }
-      for (const [x, z, w] of [[-57, -50, 8], [-50, -79, 12]]) b.box('concrete', x, yb, z, w, 1.6, 6);
-      for (const [x, z, r, h] of [[-82, -4, 6, W + 13], [-73, 10, 4.2, W + 9], [-90, 8, 3.6, W + 7]]) b.lathe('sfRock', x, z, [[r * 1.3, W - 15], [r, h - 6], [r * 0.6, h], [0, h + 1.6]], 6, { cap: false });
-      b.light([-15, 6, -4], 'warm', 1.2);
+      for (const [x, z, w, d, h] of [[-60, -80, 2, 9, 10], [-64, -84.4, 9, 2, 7], [-58, -52, 2, 7, 8], [-58, -40, 2, 5, 5]]) b.box('stoneShade', x, yb, z, w, d, h);
+      });
+      b.light([-17, 2, -32], 'warm', 1.8); for (const z of [-12, 8]) b.light([-16.5, 2, z], 'warm', 1.5); b.light([-24, 2.6, 21.5], 'warm', 0.9);
     } });
 
   // ---------- Nob Hill, Civic Center, Japantown ----------
@@ -349,14 +405,17 @@
       b.rod('sfPatina', [2.4, 36.4, 11.4], [2.4, 38.6, 11.4], 0.3, 0.12, 4);
     } });
 
-  X.push({ id: 'ca555', lon: -122.4036, lat: 37.7920, ex: 1.5, ry: 9, label: '555 California Street', mats: mats('sfGranite'),
+  X.push({ id: 'ca555', lon: -122.4036, lat: 37.7920, ex: 1.5, ry: 9, label: '555 California Street', mats: mats('sfGranite', 'sfGraniteD'),
     // 555 California Street, 237 m: a dark red granite tower whose walls fold into narrow bay windows on every side, with a stepped, notched top
     build(b) {
       const zig = (y, x0, rx, rz, nx, nz) => { const C = [[x0 - rx, -rz], [x0 + rx, -rz], [x0 + rx, rz], [x0 - rx, rz]], out = []; for (let k = 0; k < 4; k++) { const a = C[k], c = C[(k + 1) % 4], nb = k % 2 ? nz : nx, L = Math.hypot(c[0] - a[0], c[1] - a[1]), n = [(c[1] - a[1]) / L, -(c[0] - a[0]) / L]; for (let i = 0; i < nb; i++) { const t = i / nb, m = (i + 0.5) / nb; out.push([lerp(a[0], c[0], t), y, lerp(a[1], c[1], t)]); out.push([lerp(a[0], c[0], m) - n[0] * 1.8, y, lerp(a[1], c[1], m) - n[1] * 1.8]); } } return out; };
-      b.loft('sfGranite', [zig(-20, 0, 27, 21, 8, 6), zig(196, 0, 27, 21, 8, 6)], { flat: true, win: [1, 52], glow: 0.7 });
-      b.loft('sfGranite', [zig(196, -6, 21, 21, 6, 6), zig(218, -6, 21, 21, 6, 6)], { flat: true, win: [1, 6], glow: 0.7 });
-      b.loft('sfGranite', [zig(218, -13, 14, 15, 4, 4), zig(237, -13, 14, 15, 4, 4)], { flat: true, win: [1, 5], glow: 0.7 });
-      b.light([-13, 240, 0], 'red', 1.2);
+      b.loft('sfGranite', [zig(-20, 0, 26.85, 20.85, 8, 6), zig(196, 0, 26.85, 20.85, 8, 6)], { flat: true, win: [1, 52], glow: 0.7, face: 3, run: true });
+      b.loft('sfGranite', [zig(196, -6, 20.85, 20.85, 6, 6), zig(218, -6, 20.85, 20.85, 6, 6)], { flat: true, win: [1, 6], glow: 0.7, face: 3, run: true });
+      b.loft('sfGranite', [zig(218, -13, 13.85, 14.85, 4, 4), zig(237, -13, 13.85, 14.85, 4, 4)], { flat: true, win: [1, 5], glow: 0.7, face: 3, run: true });
+      // the dark plant floors under each step and the top, and the tall colonnade at the street
+      for (const [y, x, rx, rz, nx, nz] of [[189, 0, 27, 21, 8, 6], [213, -6, 21, 21, 6, 6], [232.5, -13, 14, 15, 4, 4]]) b.loft('sfGraniteD', [zig(y, x, rx, rz, nx, nz), zig(y + 2.6, x, rx, rz, nx, nz)], { flat: true, cap: false });
+      b.box('sfGraniteD', -13, 237, 0, 15, 16, 3); b.box('sfGraniteD', 9, 196, 0, 9, 22, 2.6);
+      b.light([-13, 242, 0], 'red', 1.2);
     } });
 
   X.push({ id: 'cupidsspan', lon: -122.3909, lat: 37.7910, ex: 6.2, ry: -40, label: "Cupid's Span", mats: mats('sfLawn', 'sfGold'),
@@ -382,7 +441,8 @@
       for (let i = 0; i < 5; i++) b.cyl(i % 2 ? 'white' : 'dark', 0, 32 + i * 2, 6, 8.5, 8.5, 2, 14, { cap: false });
       b.loft('dark', [b.circ(0, 42, 6, 8.5, 14), b.circ(0, 42, 6, 8.5, 14).map(p => [p[0], 43 + (6 - p[2]) * 0.45, p[2]])], { cap: false });
       b.loft('glassRoof', [b.circ(0, 42, 6, 8.5, 14).map(p => [p[0], 43 + (6 - p[2]) * 0.45, p[2]]), b.circ(0, 42, 6, 8.5, 14).map(p => [p[0], 43.1 + (6 - p[2]) * 0.45, p[2]])], { lit: 0.6 });
-      b.loft('white', Array.from({ length: 13 }, (_, i) => { const y = i ? 2 + i * 5.8 : -20, g = i % 2 ? 1.2 : 0; return se(4, y, -42, 37 + g - i * 0.25, 17 + g - i * 0.2, 12, 6); }), { win: [14, 12], glow: 0.7 });
+      b.loft('white', Array.from({ length: 13 }, (_, i) => { const y = i ? 2 + i * 5.8 : -20, g = i % 2 ? 1.2 : 0; return se(4, y, -42, 37 + g - i * 0.25, 17 + g - i * 0.2, 12, 6); }), { win: [1, 1], face: 4, glow: 0 });   // (plain white stone: its few windows are the three long slots below)
+      for (const y of [17, 34.4, 51.8]) { const i = (y - 2) / 5.8, r = [38.4 - i * 0.25, 18.4 - i * 0.2]; b.loft('glassDark', [se(4, y, -42, ...r, 12, 6), se(4, y + 1.8, -42, ...r, 12, 6)], { win: [26, 1], glow: 0.9 }); }
       b.light([0, 47, 6], 'warm', 1.4);
     } });
 

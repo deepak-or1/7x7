@@ -201,6 +201,9 @@ test('road links carry only public pin fields and open on the existing place pag
   assert.equal(url.origin, origin);
   assert.equal(url.pathname, '/place');
   assert.deepEqual(Object.fromEntries(url.searchParams), { ...example, n: road.n, k: 'Other' });
+  const house = new URL(await window.SpotShare.linkFor({ ...example, k: 'House' })); // a house, like a road, is 'Other' on the public page
+  assert.deepEqual(Object.fromEntries(house.searchParams), { ...example, k: 'Other' });
+  assert.equal((await send(house.pathname + house.search)).status, 200);
   const response = await send(url.pathname + url.search);
   assert.equal(response.status, 200);
   assert.equal(mapLink(await response.text(), 'Apple Maps').searchParams.get('ll'), example.p);

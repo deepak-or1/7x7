@@ -36,7 +36,7 @@
   --v-fog: #8ea4ba; --v-hills: #c98a66; --v-water: #74a9ab; --v-sun: #d6b25c; --v-buzz: #c5848e; --v-green: #9fb48a;
   --fog1:#e9ece9; --fog2:#cfd5d9; --fog3:#adbac6; --fog4:#8ea4ba; --fog5:#5f7a94;
   --hill1:#e9ece9; --hill2:#e3cfae; --hill3:#d0ab7f; --hill4:#b5825a; --hill5:#8c5b37;
-  --k-food: #c98a66; --k-drink: #8c6a9b; --k-coffee: #8a6a4f; --k-view: #5f7a94; --k-shop: #d6b25c; --k-park: #7f9a6b; --k-other: #68788a;
+  --k-food: #c98a66; --k-drink: #8c6a9b; --k-coffee: #8a6a4f; --k-view: #5f7a94; --k-shop: #d6b25c; --k-park: #7f9a6b; --k-house: #b0647a; --k-other: #68788a;
   --glyph-face: #ffffff; --glyph-shade: #cfd5d9; --glyph-roof: #f6f8f9;
   /* warm paper glass: the floating chrome is translucent paper over the map; the logbook is near-opaque paper */
   --glass: rgba(248,244,235,.76); --glass-strong: rgba(250,247,240,.92); --glass-edge: rgba(70,55,30,.10); --glass-hi: rgba(255,255,255,.55);
@@ -69,7 +69,7 @@
     --v-fog: #6f88a6; --v-hills: #b8795a; --v-water: #5d9598; --v-sun: #c2a052; --v-buzz: #b0727d; --v-green: #86a075;
     --fog1:#28323c; --fog2:#334456; --fog3:#45607a; --fog4:#6f88a6; --fog5:#a6bdd3;
     --hill1:#2f2c2a; --hill2:#55432f; --hill3:#80603f; --hill4:#ad8458; --hill5:#d8ad7a;
-    --k-food: #c98a66; --k-drink: #a483b4; --k-coffee: #a3826a; --k-view: #7f9ab3; --k-shop: #d6b25c; --k-park: #8fae7b; --k-other: #8e9ca8;
+    --k-food: #c98a66; --k-drink: #a483b4; --k-coffee: #a3826a; --k-view: #7f9ab3; --k-shop: #d6b25c; --k-park: #8fae7b; --k-house: #c98197; --k-other: #8e9ca8;
     --glyph-face: #2b3640; --glyph-shade: #1a232c; --glyph-roof: #35414c;
     --sheet-bg: #111215; --seg-on: #2c2f37; --seg-on-ink: #eaeff3; --primary: var(--accent); --primary-hover: color-mix(in srgb, var(--accent) 85%, #fff); --primary-ink: var(--accent-ink); --pill: var(--paper-3); --toast-bg: #202227; --toast-ink: #eaeff3;
     --glass: rgba(16,17,21,.9); --glass-strong: rgba(17,18,21,.95); --glass-blur: blur(20px) saturate(.7); --glass-edge: rgba(255,255,255,.08); --glass-hi: rgba(255,255,255,.06); --glass-shadow: 0 10px 28px -12px rgba(0,0,0,.65), 0 1px 2px rgba(0,0,0,.3);
@@ -86,7 +86,7 @@
   --v-fog: #6f88a6; --v-hills: #b8795a; --v-water: #5d9598; --v-sun: #c2a052; --v-buzz: #b0727d; --v-green: #86a075;
   --fog1:#28323c; --fog2:#334456; --fog3:#45607a; --fog4:#6f88a6; --fog5:#a6bdd3;
   --hill1:#2f2c2a; --hill2:#55432f; --hill3:#80603f; --hill4:#ad8458; --hill5:#d8ad7a;
-  --k-food: #c98a66; --k-drink: #a483b4; --k-coffee: #a3826a; --k-view: #7f9ab3; --k-shop: #d6b25c; --k-park: #8fae7b; --k-other: #8e9ca8;
+  --k-food: #c98a66; --k-drink: #a483b4; --k-coffee: #a3826a; --k-view: #7f9ab3; --k-shop: #d6b25c; --k-park: #8fae7b; --k-house: #c98197; --k-other: #8e9ca8;
   --glyph-face: #2b3640; --glyph-shade: #1a232c; --glyph-roof: #35414c;
   --sheet-bg: #111215; --seg-on: #2c2f37; --seg-on-ink: #eaeff3; --primary: var(--accent); --primary-hover: color-mix(in srgb, var(--accent) 85%, #fff); --primary-ink: var(--accent-ink); --pill: var(--paper-3); --toast-bg: #202227; --toast-ink: #eaeff3;
   --glass: rgba(16,17,21,.9); --glass-strong: rgba(17,18,21,.95); --glass-blur: blur(20px) saturate(.7); --glass-edge: rgba(255,255,255,.08); --glass-hi: rgba(255,255,255,.06); --glass-shadow: 0 10px 28px -12px rgba(0,0,0,.65), 0 1px 2px rgba(0,0,0,.3);
@@ -473,6 +473,7 @@ textarea.note { min-height: 64px; resize: vertical; margin-top: 10px; }
 .seg button { flex: 1; border: 0; border-left: 1px solid var(--line-2); background: var(--paper); height: 34px; font-weight: 500; font-size: 13.5px; color: var(--muted); }
 .seg button:first-child { border-left: 0; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); font-weight: 600; }
+#lf-kind { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } #lf-kind button:nth-child(4n + 1) { border-left: 0; } #lf-kind button:nth-child(n + 5) { border-top: 1px solid var(--line-2); } /* eight kinds: two rows of four */
 .rate { display: inline-flex; gap: 2px; }
 .rate button { border: 0; background: transparent; padding: 2px; font-size: 18px; line-height: 1; color: var(--line-2); }
 .rate button.on { color: var(--accent); }

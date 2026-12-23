@@ -6,8 +6,8 @@
 
   // Check only the service, without sending any spot information, while the card is being drawn.
   async function linkFor({ n, a, k, p, r }) {
-    // The public page has a fixed set of categories. A road uses its generic location pin.
-    const place = { n, a, k: k === 'Road' ? 'Other' : k, p, r };
+    // The public page has a fixed set of categories. A road or a house uses its generic location pin.
+    const place = { n, a, k: k === 'Road' || k === 'House' ? 'Other' : k, p, r };
     const host = window.SYNC_CONFIG && SYNC_CONFIG.shareURL;
     if (host) {
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 2500);

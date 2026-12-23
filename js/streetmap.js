@@ -62,7 +62,7 @@
     // every colour as lowercase #rrggbb (the image ids carry them), whatever way the token is written; an unreadable one is grey
     const cs = getComputedStyle(document.documentElement), t = n => { const c = cs.getPropertyValue('--' + n).trim(); return /^(#([0-9a-f]{3}){1,2}|rgba?\(\s*\d+[\s,]+\d+[\s,]+\d+.*\))$/i.test(c) ? mix(c, c, 0) : '#888888'; };
     const land = t('land'), dark = lum(land) < 0.4, ink = t('ink'), ink2 = t('ink-2'), muted = t('muted'), paper = t('paper');
-    const K = {}; for (const k of ['food', 'drink', 'coffee', 'view', 'shop', 'park', 'other']) K[k] = t('k-' + k);
+    const K = {}; for (const k of ['food', 'drink', 'coffee', 'view', 'shop', 'park', 'house', 'other']) K[k] = t('k-' + k);
     // dark: the streets are lighter than the blocks (as the light theme's paper streets are), the buildings sit a step above
     // the land, the water is the coast's blue rather than near black
     const water = dark ? mix(t('water'), t('coast'), .34) : t('water');

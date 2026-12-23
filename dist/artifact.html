@@ -217,7 +217,7 @@
   --v-fog: #8ea4ba; --v-hills: #c98a66; --v-water: #74a9ab; --v-sun: #d6b25c; --v-buzz: #c5848e; --v-green: #9fb48a;
   --fog1:#e9ece9; --fog2:#cfd5d9; --fog3:#adbac6; --fog4:#8ea4ba; --fog5:#5f7a94;
   --hill1:#e9ece9; --hill2:#e3cfae; --hill3:#d0ab7f; --hill4:#b5825a; --hill5:#8c5b37;
-  --k-food: #c98a66; --k-drink: #8c6a9b; --k-coffee: #8a6a4f; --k-view: #5f7a94; --k-shop: #d6b25c; --k-park: #7f9a6b; --k-other: #68788a;
+  --k-food: #c98a66; --k-drink: #8c6a9b; --k-coffee: #8a6a4f; --k-view: #5f7a94; --k-shop: #d6b25c; --k-park: #7f9a6b; --k-house: #b0647a; --k-other: #68788a;
   --glyph-face: #ffffff; --glyph-shade: #cfd5d9; --glyph-roof: #f6f8f9;
   /* warm paper glass: the floating chrome is translucent paper over the map; the logbook is near-opaque paper */
   --glass: rgba(248,244,235,.76); --glass-strong: rgba(250,247,240,.92); --glass-edge: rgba(70,55,30,.10); --glass-hi: rgba(255,255,255,.55);
@@ -250,7 +250,7 @@
     --v-fog: #6f88a6; --v-hills: #b8795a; --v-water: #5d9598; --v-sun: #c2a052; --v-buzz: #b0727d; --v-green: #86a075;
     --fog1:#28323c; --fog2:#334456; --fog3:#45607a; --fog4:#6f88a6; --fog5:#a6bdd3;
     --hill1:#2f2c2a; --hill2:#55432f; --hill3:#80603f; --hill4:#ad8458; --hill5:#d8ad7a;
-    --k-food: #c98a66; --k-drink: #a483b4; --k-coffee: #a3826a; --k-view: #7f9ab3; --k-shop: #d6b25c; --k-park: #8fae7b; --k-other: #8e9ca8;
+    --k-food: #c98a66; --k-drink: #a483b4; --k-coffee: #a3826a; --k-view: #7f9ab3; --k-shop: #d6b25c; --k-park: #8fae7b; --k-house: #c98197; --k-other: #8e9ca8;
     --glyph-face: #2b3640; --glyph-shade: #1a232c; --glyph-roof: #35414c;
     --sheet-bg: #111215; --seg-on: #2c2f37; --seg-on-ink: #eaeff3; --primary: var(--accent); --primary-hover: color-mix(in srgb, var(--accent) 85%, #fff); --primary-ink: var(--accent-ink); --pill: var(--paper-3); --toast-bg: #202227; --toast-ink: #eaeff3;
     --glass: rgba(16,17,21,.9); --glass-strong: rgba(17,18,21,.95); --glass-blur: blur(20px) saturate(.7); --glass-edge: rgba(255,255,255,.08); --glass-hi: rgba(255,255,255,.06); --glass-shadow: 0 10px 28px -12px rgba(0,0,0,.65), 0 1px 2px rgba(0,0,0,.3);
@@ -267,7 +267,7 @@
   --v-fog: #6f88a6; --v-hills: #b8795a; --v-water: #5d9598; --v-sun: #c2a052; --v-buzz: #b0727d; --v-green: #86a075;
   --fog1:#28323c; --fog2:#334456; --fog3:#45607a; --fog4:#6f88a6; --fog5:#a6bdd3;
   --hill1:#2f2c2a; --hill2:#55432f; --hill3:#80603f; --hill4:#ad8458; --hill5:#d8ad7a;
-  --k-food: #c98a66; --k-drink: #a483b4; --k-coffee: #a3826a; --k-view: #7f9ab3; --k-shop: #d6b25c; --k-park: #8fae7b; --k-other: #8e9ca8;
+  --k-food: #c98a66; --k-drink: #a483b4; --k-coffee: #a3826a; --k-view: #7f9ab3; --k-shop: #d6b25c; --k-park: #8fae7b; --k-house: #c98197; --k-other: #8e9ca8;
   --glyph-face: #2b3640; --glyph-shade: #1a232c; --glyph-roof: #35414c;
   --sheet-bg: #111215; --seg-on: #2c2f37; --seg-on-ink: #eaeff3; --primary: var(--accent); --primary-hover: color-mix(in srgb, var(--accent) 85%, #fff); --primary-ink: var(--accent-ink); --pill: var(--paper-3); --toast-bg: #202227; --toast-ink: #eaeff3;
   --glass: rgba(16,17,21,.9); --glass-strong: rgba(17,18,21,.95); --glass-blur: blur(20px) saturate(.7); --glass-edge: rgba(255,255,255,.08); --glass-hi: rgba(255,255,255,.06); --glass-shadow: 0 10px 28px -12px rgba(0,0,0,.65), 0 1px 2px rgba(0,0,0,.3);
@@ -654,6 +654,7 @@ textarea.note { min-height: 64px; resize: vertical; margin-top: 10px; }
 .seg button { flex: 1; border: 0; border-left: 1px solid var(--line-2); background: var(--paper); height: 34px; font-weight: 500; font-size: 13.5px; color: var(--muted); }
 .seg button:first-child { border-left: 0; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); font-weight: 600; }
+#lf-kind { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } #lf-kind button:nth-child(4n + 1) { border-left: 0; } #lf-kind button:nth-child(n + 5) { border-top: 1px solid var(--line-2); } /* eight kinds: two rows of four */
 .rate { display: inline-flex; gap: 2px; }
 .rate button { border: 0; background: transparent; padding: 2px; font-size: 18px; line-height: 1; color: var(--line-2); }
 .rate button.on { color: var(--accent); }
@@ -9848,7 +9849,7 @@ window.FromPhotos = (() => {
     // every colour as lowercase #rrggbb (the image ids carry them), whatever way the token is written; an unreadable one is grey
     const cs = getComputedStyle(document.documentElement), t = n => { const c = cs.getPropertyValue('--' + n).trim(); return /^(#([0-9a-f]{3}){1,2}|rgba?\(\s*\d+[\s,]+\d+[\s,]+\d+.*\))$/i.test(c) ? mix(c, c, 0) : '#888888'; };
     const land = t('land'), dark = lum(land) < 0.4, ink = t('ink'), ink2 = t('ink-2'), muted = t('muted'), paper = t('paper');
-    const K = {}; for (const k of ['food', 'drink', 'coffee', 'view', 'shop', 'park', 'other']) K[k] = t('k-' + k);
+    const K = {}; for (const k of ['food', 'drink', 'coffee', 'view', 'shop', 'park', 'house', 'other']) K[k] = t('k-' + k);
     // dark: the streets are lighter than the blocks (as the light theme's paper streets are), the buildings sit a step above
     // the land, the water is the coast's blue rather than near black
     const water = dark ? mix(t('water'), t('coast'), .34) : t('water');
@@ -10867,8 +10868,8 @@ window.Lookback = (() => {
 
   // Check only the service, without sending any spot information, while the card is being drawn.
   async function linkFor({ n, a, k, p, r }) {
-    // The public page has a fixed set of categories. A road uses its generic location pin.
-    const place = { n, a, k: k === 'Road' ? 'Other' : k, p, r };
+    // The public page has a fixed set of categories. A road or a house uses its generic location pin.
+    const place = { n, a, k: k === 'Road' || k === 'House' ? 'Other' : k, p, r };
     const host = window.SYNC_CONFIG && SYNC_CONFIG.shareURL;
     if (host) {
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 2500);
@@ -12367,7 +12368,7 @@ window.Push = (() => {
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }; // the local calendar day (toISOString is UTC: a day off in the evening or the early morning). Dates written by older code may be that UTC date, a day ahead in the evening, which is why js/lookback.js accepts stored dates up to tomorrow
   const niceDate = iso => { if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:$|T)/.test(iso)) return ''; const d = new Date(iso.slice(0, 10) + 'T12:00:00'); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }; // only a real date: this goes into HTML, and the log's dates are anyone's to write
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const KINDS = bare({ food: { label: 'Food', c: 'var(--k-food)', e: '🍜' }, drink: { label: 'Drinks', c: 'var(--k-drink)', e: '🍸' }, coffee: { label: 'Coffee', c: 'var(--k-coffee)', e: '☕' }, view: { label: 'View', c: 'var(--k-view)', e: '🌄' }, shop: { label: 'Shop', c: 'var(--k-shop)', e: '🛍️' }, park: { label: 'Park', c: 'var(--k-park)', e: '🌳' }, other: { label: 'Other', c: 'var(--k-other)', e: '📍' } });
+  const KINDS = bare({ food: { label: 'Food', c: 'var(--k-food)', e: '🍜' }, drink: { label: 'Drinks', c: 'var(--k-drink)', e: '🍸' }, coffee: { label: 'Coffee', c: 'var(--k-coffee)', e: '☕' }, view: { label: 'View', c: 'var(--k-view)', e: '🌄' }, shop: { label: 'Shop', c: 'var(--k-shop)', e: '🛍️' }, park: { label: 'Park', c: 'var(--k-park)', e: '🌳' }, house: { label: 'House', c: 'var(--k-house)', e: '🏠' }, other: { label: 'Other', c: 'var(--k-other)', e: '📍' } });
   const VIBE_E = { fog: '🌫️', hills: '⛰️', water: '🌊', sun: '☀️', buzz: '✨', green: '🌿' }; // the cover emoji of a place and its sections
   const VERDICT = ['', 'Skip it', 'Meh', 'Solid', 'Great', 'Loved it']; // a spot's rating, in words
   const LENSES = { vibe: { label: 'Character', sub: 'Six kinds of place' }, fog: { label: 'Fog', sub: 'Sunbelt to permanent cloud' }, elev: { label: 'Hills', sub: 'Sea level to the summits' }, done: { label: 'Explored', sub: 'Where you have been' } };
@@ -14724,7 +14725,7 @@ window.Push = (() => {
       <p class="empty" id="lf-nosearch" style="font-size:12.5px;margin:-4px 0 10px" ${state.searchDown ? '' : 'hidden'}>Live suggestions are not available here. Press Enter to search, or type the name and drop a pin.</p>
       ${placed ? '' : `<div class="actions" style="margin:0 0 14px"><button type="button" class="btn sm" id="lf-pin">${ICON.pin} Drop a pin on the map</button><button type="button" class="btn sm" id="lf-gps" ${d.locating ? 'disabled aria-busy="true"' : ''}>${d.locating ? 'Finding your location…' : 'Use my location'}</button></div>`}
       ${!d.id && !placed && window.FromPhotos ? FromPhotos.row() : ''}
-      <div class="field"><label>Kind</label><div class="seg" id="lf-kind">${Object.entries(KINDS).filter(([k]) => k !== 'other').map(([k, v]) => `<button type="button" data-k="${k}" aria-pressed="${d.kind === k}">${v.label}</button>`).join('')}</div></div>
+      <div class="field"><label>Kind</label><div class="seg" id="lf-kind">${Object.entries(KINDS).map(([k, v]) => `<button type="button" data-k="${k}" aria-pressed="${d.kind === k}">${v.label}</button>`).join('')}</div></div>
       <div class="field"${d.id && state.spots[d.id] && state.spots[d.id].status !== 'want' && otherWho(state.spots[d.id]) ? ' hidden' : ''}><label>Status</label><div class="seg" id="lf-status"><button type="button" data-s="been" aria-pressed="${d.status === 'been'}">Been</button><button type="button" data-s="want" aria-pressed="${d.status === 'want'}">Bookmark for later</button></div></div>
       <div class="two lf-been" id="lf-been" ${d.status === 'been' ? '' : 'hidden'}>
         <div class="field" style="margin:0"><label>${d.id && state.spots[d.id] && otherWho(state.spots[d.id]) ? 'Your rating' : 'Rating'}</label><div class="rate" id="lf-rate">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" class="${n <= d.rating ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</div></div>

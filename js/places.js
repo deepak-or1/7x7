@@ -19,6 +19,9 @@
   // the map data has one result per stretch of a street: results of one name within 3 km of each other are one row (the first)
   const metres = (a, b) => Math.hypot((a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180) * 111320, (a.lat - b.lat) * 110540);
   const oneRoad = list => list.filter((r, i) => !r.road || !list.slice(0, i).some(o => o.road && o.name.trim().toLowerCase() === r.name.trim().toLowerCase() && metres(o, r) <= 3000));
+  // and one result per place: the map data can hold a place under two of its tags (a brewery that is also a restaurant), and the search
+  // then gives it twice, at one point: results of one name within 30 m of each other are one row (the first)
+  const onePlace = list => list.filter((r, i) => r.road || !list.slice(0, i).some(o => !o.road && o.name.trim().toLowerCase() === r.name.trim().toLowerCase() && metres(o, r) <= 30));
   let ctrl = null;
   // Fallback for when Photon is unreachable: Nominatim, whose usage policy rules out per-keystroke
   // autocomplete, so it is only called for an explicit search (Enter), never while typing.
@@ -36,7 +39,7 @@
       const kind = KIND_BY_OSM[r.type] || (r.category === 'shop' ? 'shop' : r.category === 'leisure' ? 'park' : r.category === 'tourism' ? 'view' : null);
       return Object.assign({ name, where, lon, lat, kind, osm: (r.type || '').replace(/_/g, ' ') }, isRoad(r.category, r.type) ? { road: true } : null);
     }).filter(Boolean);
-    return oneRoad(out);
+    return oneRoad(onePlace(out));
   }
   // the streets the app adds as roads: the general search's top 8 can be all shops and stops named after a street (the owner's
   // "market st"), so when roads are wanted (opts.roads, with opts.onRoads) Photon is also asked for streets only. Common endings
@@ -103,7 +106,7 @@
       const osm = p.osm_value || p.osm_key, kind = KIND_BY_OSM[osm] || (p.osm_key === 'shop' ? 'shop' : p.osm_key === 'leisure' ? 'park' : p.osm_key === 'tourism' ? 'view' : null);
       return Object.assign({ name, where, lon, lat, kind, osm: (p.osm_value || '').replace(/_/g, ' ') }, isRoad(p.osm_key, p.osm_value) ? { road: true } : null);
     }).filter(Boolean);
-    return o.streets ? out : oneRoad(out); // (streets: every stretch, for roadRows to merge by name and city)
+    return o.streets ? out : oneRoad(onePlace(out)); // (streets: every stretch, for roadRows to merge by name and city)
   }
   // what is at a position (js/fromphotos.js names an outing by it): the named places near it, nearest first, never a street or a bare
   // address. Only the position goes out, rounded to 4 decimals (about 11 m). Photon's reverse lookup; after two failures in a row
@@ -145,6 +148,25 @@
     const kind = KIND_BY_OSM[r.type] || (r.category === 'shop' ? 'shop' : r.category === 'leisure' ? 'park' : r.category === 'tourism' ? 'view' : null);
     return [{ name: str(r.name), where, lon: +r.lon, lat: +r.lat, kind, osm: str(r.type).replace(/_/g, ' ') }];
   }
+  // the town at a position (the search header's "near <town>", js/app.js): the city of the nearest things Photon's reverse lookup
+  // knows there (Nominatim's, at town level, once Photon is marked down). One request, six seconds at most, the reply read no further
+  // than CAP; the position goes out as given (the caller rounds it). Never throws: the town, or null
+  async function town(lon, lat) {
+    const str = s => typeof s === 'string' ? s.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 60) : '';
+    if (!isFinite(lon) || !isFinite(lat)) return null;
+    try {
+      const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined;
+      if (!search.photonDown && !reverse.photonDown) {
+        const u = new URL('https://photon.komoot.io/reverse'); u.searchParams.set('lon', String(lon)); u.searchParams.set('lat', String(lat)); u.searchParams.set('limit', '3'); u.searchParams.set('lang', 'en');
+        const data = await json(await fetch(u, { signal })), fs = data && Array.isArray(data.features) ? data.features : [];
+        for (const f of fs) { const p = (f && f.properties) || {}, t = str(p.city) || (p.osm_key === 'place' && /^(city|town|village)$/.test(p.osm_value || '') ? str(p.name) : ''); if (t) return t; }
+        return null;
+      }
+      const u = new URL('https://nominatim.openstreetmap.org/reverse'); u.searchParams.set('lon', String(lon)); u.searchParams.set('lat', String(lat)); u.searchParams.set('format', 'jsonv2'); u.searchParams.set('zoom', '10'); u.searchParams.set('addressdetails', '1');
+      const r = await json(await fetch(u, { signal, headers: { Accept: 'application/json' } })), a = (r && r.address) || {};
+      return str(a.city) || str(a.town) || str(a.village) || null;
+    } catch (e) { return null; }
+  }
   // where a street address is ('1131 Stockton St, San Francisco, CA 94133', from a pasted Maps link that names a place and its
   // address but carries no position: js/app.js): that address's own point, or null. Only a hit on the same house number counts (on
   // the same street and in the same ZIP code, where the hit names them): the middle of a street or a town is not the place. Photon,
@@ -174,5 +196,5 @@
     } catch (e) {}
     return null;
   }
-  window.Places = { search, reverse, locate, oneRoad, roadRows, sameRoad }; // oneRoad: app.js applies it again to whatever a search gave (a stand-in in tests); roadRows, sameRoad: the road rows
+  window.Places = { search, reverse, town, locate, oneRoad, roadRows, sameRoad }; // town: the search header's; oneRoad: app.js applies it again to whatever a search gave (a stand-in in tests); roadRows, sameRoad: the road rows
 })();

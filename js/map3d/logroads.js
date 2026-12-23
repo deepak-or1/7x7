@@ -45,6 +45,7 @@
   // ground's slope is read. The last band is used only near the middle of the view (FINE), the band before it everywhere else ----
   const BAND = [2, 8, 32], LV = [{ tol: .2, hTol: .1, min: 2, max: 16, e: 1.5 }, { tol: .05, hTol: .03, min: .5, max: 4, e: .4 }, { tol: .0125, hTol: .012, min: .12, max: 1, e: .1 }, { tol: .003, hTol: .004, min: .03, max: .4, e: .04, drape: true }];
   const FINE = 6, FAR = 96, FARC = 32, TRI_MAX = 60000, SLICE = 2.5;                    // the fine ground's squares (map units); from the two closer bands a road wholly further than FAR from the view's middle (read in squares of FARC) is sampled as in the band of k 2 to 8: far off, a long road costs no more than a short one; the most triangles of all roads together; a slice of work (ms)
+  const DK_STEP = 0.35, DK_SIDE = 600, DK_OVER = 0.12, DK_RUN = 0.35, DK_EASE = 300;    // a road on one of the map's bridges: a point at least this often beside a deck (map units); how far to the side of a deck's line a road may run and still be the road on it (metres; a tenth of the deck's length where that is more); the deck this far above the road's own ground (the water, a strait's low land) over this share of the deck's clear length; the longest way beyond a deck's end over which the road finds its own course again (metres)
   const CLEAR = 0.1, HC = 1;                                                            // houses and trees keep this far from a road's middle (about 14 m); the squares of that test's grid
   const STEMS = [34, 50, 66], LEANS = [0, -22, 22, -40, 40, -58, 58];                   // a print's stem (px) and how far it may lean from straight up (degrees)
   const f2 = v => v.toFixed(2);
@@ -131,7 +132,8 @@ void main() {
 
   // env: what js/map3d.js hands over. THREE; parent (the group that stands on the land); o (the app's options); placeU (the fabric's
   // texture of lifts: { uPlace, uTexW }); ground(x, z, q) -> q.h the ground's height, q.i the place (-1 none); h(i, x, z) a place's ground;
-  // drape(i, segs) a line cut at that place's lattice (null: it has none); lift(i) how far place i is raised; liftSum() of all;
+  // drape(i, segs) a line cut at that place's lattice (null: it has none); lift(i) how far place i is raised; liftSum() of all; ground also sets q.w (1: over
+  // the water); unit (metres in a map unit), decks() (the frames of the map's own bridges, js/map3d/models.js bridges().list, or null) and deckRev() (another number when they, or the ground under them, are others);
   // hidden(c, x, y, z, up) is the point behind a hill from camera c; colors() { road, name (a road's name: the road colour, a little deeper by day so it reads on the bold place colours), paper, ink, accent, halo, dark }; quiz(); still() may work
   // be done now; quality() the governor's level; kick() ask for a frame; again(T) make what stands near the roads again (T.touches(x0, z0, x1, z1));
   // measure(text, weight, size); printTex(id, p), makePrint(sq, tilt, sc, two, R), prSide(), prR(), tiltOf(id), PR_EDGE, PR_HOT, old (the prints on the
@@ -157,14 +159,86 @@ void main() {
       ms = [matOf(0), matOf(1), matOf(2, { depthTest: false })].map((m, i) => { const me = new THREE.Mesh(new THREE.BufferGeometry(), m); me.frustumCulled = false; me.renderOrder = i === 2 ? 20 : i === 0 ? 21 : 22; me.visible = false; me.castShadow = me.receiveShadow = false; env.parent.add(me); return me; });
       return ms;
     }
+    // ---- a road across one of the map's own bridges (env.decks(): the frames of js/map3d/models.js). A bridge model is one straight deck high over the
+    // water; the real road bows up to some hundreds of metres off that line, and the ground under it is the water. So a stretch of a road's line that
+    // runs along a deck, inside its corridor, with its own ground well under the deck for DK_RUN of the deck's clear length is laid on the deck: its points moved sideways onto the
+    // deck's middle and as high as the roadway's top (the ride's g, in place of env.ground); beyond the deck's end the road comes back to its own course on the ground.
+    // A second line of the same road beside that deck (the other carriageway, where the two stand apart) is laid on it too, however short. A road that only passes under a bridge is beside it for a short way, and keeps its ground. decked(p, n):
+    // the line with a point at least every DK_STEP beside a deck, { p, n, dk: per point 0 or the number of its ride, rides }, or null (near no deck) ----
+    const UM = +env.unit || 0, sstep = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t); let spanOf = new WeakMap(), deckV = env.deckRev ? env.deckRev() : 0;
+    // the stretch of a deck that stands clear of the land (metres along it; null: none): from each end in, the first station where its roadway is above the ground
+    function clearOf(f) {
+      let v = spanOf.get(f); if (v !== undefined) return v; const up = x => { const q = f.P(x, 0, 0); env.ground(q[0], q[2], G); return f.top(x) > (G.w ? 0 : G.h) + 0.004; };
+      let a = 0, b = f.L; while (a < f.L && !up(a)) a += 20; while (b > a && !up(b)) b -= 20; v = b - a >= 100 ? [a, b] : null; spanOf.set(f, v); return v;
+    }
+    function decked(p, n, also) {   // also: the decks another line of the same road is laid on (a Set), or null: on those a short run counts too
+      const F = UM && env.decks ? env.decks() : null; if (!F || !F.length) return null; let dk = null, rides = null;
+      for (const f of F) {
+        if (!f || !f.A || !f.u || !f.n || typeof f.top !== 'function' || !(f.L > 0)) continue;
+        const C = Math.max(DK_SIDE, f.L * 0.1), A = f.A, u = f.u, nn = f.n, tOf = (x, z) => ((x - A[0]) * u[0] + (z - A[1]) * u[1]) * UM, lOf = (x, z) => ((x - A[0]) * nn[0] + (z - A[1]) * nn[1]) * UM;
+        const by = (ta, la, tb, lb, pad) => Math.max(ta, tb) >= -pad && Math.min(ta, tb) <= f.L + pad && Math.max(la, lb) >= -C && Math.min(la, lb) <= C;   // (a piece of the line touches the corridor, pad metres past its ends)
+        let near = false; for (let i = 1, ta = tOf(p[0], p[1]), la = lOf(p[0], p[1]); i < n && !near; i++) { const tb = tOf(p[i * 2], p[i * 2 + 1]), lb = lOf(p[i * 2], p[i * 2 + 1]); near = by(ta, la, tb, lb, 0); ta = tb; la = lb; }
+        const V = near ? clearOf(f) : null; if (!V) continue;
+        // a point at least every DK_STEP on the pieces beside the deck (a long straight road spans a whole deck in one step), and one where a piece passes an end of the deck's clear stretch
+        const xs = [p[0]], zs = [p[1]], ds = [dk ? dk[0] : 0];
+        for (let i = 1, ta = tOf(p[0], p[1]), la = lOf(p[0], p[1]); i < n; i++) {
+          const ax = p[i * 2 - 2], az = p[i * 2 - 1], bx = p[i * 2], bz = p[i * 2 + 1], tb = tOf(bx, bz), lb = lOf(bx, bz), d = dk && dk[i - 1] === dk[i] ? dk[i] : 0;
+          if (by(ta, la, tb, lb, DK_EASE)) { const m = Math.min(4000, Math.ceil(Math.hypot(bx - ax, bz - az) / DK_STEP)), cut = []; for (let q = 1; q < m; q++) cut.push(q / m); for (const v of V) { const s = (v - ta) / (tb - ta); if (s > 1e-6 && s < 1 - 1e-6) cut.push(s); }
+            cut.sort((a, b) => a - b); let last = 0; for (const s of cut) { if (s - last < 1e-6) continue; last = s; xs.push(ax + (bx - ax) * s); zs.push(az + (bz - az) * s); ds.push(d); } }
+          xs.push(bx); zs.push(bz); ds.push(dk ? dk[i] : 0); ta = tb; la = lb;
+        }
+        const m = xs.length, T = new Float64Array(m), W = new Float64Array(m), X0 = Float64Array.from(xs), Z0 = Float64Array.from(zs); let any = false;   // (X0, Z0: the line's own course, before any of it is moved)
+        for (let i = 0; i < m; i++) { T[i] = tOf(xs[i], zs[i]); W[i] = lOf(xs[i], zs[i]); }
+        const on = i => !ds[i] && T[i] >= V[0] - 0.01 && T[i] <= V[1] + 0.01 && Math.abs(W[i]) <= C;
+        for (let i0 = 0; i0 < m; i0++) {
+          if (!on(i0)) continue; let i1 = i0; while (i1 + 1 < m && on(i1 + 1)) i1++;
+          let w0 = Infinity, w1 = -Infinity, lo = Infinity, hi = -Infinity;   // (w0 to w1: where the road's own ground, the water or a strait's low land, is well under the deck beside it; lo to hi: the run)
+          for (let i = i0; i <= i1; i++) { const t = T[i]; if (t < lo) lo = t; if (t > hi) hi = t; env.ground(xs[i], zs[i], G); if (f.top(t) - (G.w ? 0 : G.h) >= DK_OVER) { if (t < w0) w0 = t; if (t > w1) w1 = t; } }
+          if (i1 > i0 && (w1 - w0 >= DK_RUN * (V[1] - V[0]) || (also && also.has(f) && hi - lo > 20 && w1 - w0 >= 0.6 * (hi - lo)))) {
+            // the run on the deck's middle; where the line goes on beyond an end of it, the line's own course moved over by what it stood off the middle there, less and less over
+            // three times that distance: the road comes off the deck where the deck meets the land, and finds its own course on the ground beyond (ends: for the pins). Where a deck
+            // ends above the ground (a model that stops short of the shore, a strait's low land), the road comes down from it over R, six times the drop, and those points are the ride's too
+            const ends = [], id = (rides ? rides.length : 0) + 1, ramp = [];
+            for (const [e, step] of [[i0, -1], [i1, 1]]) { const l0 = W[e], E = clamp(3 * Math.abs(l0), 40, DK_EASE); if (!(e + step >= 0 && e + step < m) || ds[e + step]) continue;
+              const top = f.top(clamp(T[e], 0, f.L)); env.ground(A[0] + u[0] * T[e] / UM, A[1] + u[1] * T[e] / UM, G); const drop = top - G.h, R = drop > 0.004 ? clamp(drop * UM * 6, 40, DK_EASE) : 0;
+              const ex = A[0] + u[0] * T[e] / UM, ez = A[1] + u[1] * T[e] / UM; ends.push({ t: T[e], l: l0, E, R, top, x: ex, z: ez, sg: T[e + step] >= T[e] ? 1 : -1 });
+              for (let j = e + step, arc = 0; j >= 0 && j < m && !ds[j]; j += step) { arc += Math.hypot(X0[j] - X0[j - step], Z0[j] - Z0[j - step]) * UM; if (arc < E) { const sh = l0 * (1 - sstep(arc / E)) / UM; xs[j] = X0[j] - nn[0] * sh; zs[j] = Z0[j] - nn[1] * sh; }
+                if (R) ramp.push(j); if (arc >= E && (Math.hypot(xs[j] - ex, zs[j] - ez) * UM >= R || arc >= 4 * R)) break; } }
+            const ride = { f, lo, hi,
+              // the ground under a point of the ride: the roadway's top, where it stands above the land; beyond an end, the way down from it (q.i -2: on a deck, or in the air off its end)
+              g: (x, z, q) => { env.ground(x, z, q); const t = tOf(x, z); let y = -Infinity; if (t >= lo - 0.5 && t <= hi + 0.5) y = f.top(clamp(t, 0, f.L));
+                else for (const o of ends) { if (!o.R || o.top <= q.h) continue; const d = Math.hypot(x - o.x, z - o.z) * UM; if (d < o.R) y = Math.max(y, q.h + (o.top - q.h) * (1 - sstep(d / o.R))); }
+                if (y > q.h + 1e-4) { q.h = y; q.i = -2; } return q; },
+              at: (x, z) => { const t = tOf(x, z), l = lOf(x, z); if (Math.abs(l) > C) return null; if (t >= lo && t <= hi) return [A[0] + u[0] * t / UM, A[1] + u[1] * t / UM];   // a point of the road's own line (a pin) where the ride has it: [x, z], or null
+                for (const o of ends) { const d = (t - o.t) * o.sg; if (d > 0 && d < Math.max(o.E, o.R)) { const sh = d < o.E ? o.l * (1 - sstep(d / o.E)) / UM : 0; return [x - nn[0] * sh, z - nn[1] * sh]; } } return null; } };
+            (rides || (rides = [])).push(ride); for (let i = i0; i <= i1; i++) { xs[i] = A[0] + u[0] * T[i] / UM; zs[i] = A[1] + u[1] * T[i] / UM; ds[i] = id; } for (const j of ramp) ds[j] = id; any = true;
+          }
+          i0 = i1;
+        }
+        if (!any) continue; n = m; p = new Float64Array(m * 2); dk = Uint8Array.from(ds); for (let i = 0; i < m; i++) { p[i * 2] = xs[i]; p[i * 2 + 1] = zs[i]; }
+      }
+      return rides ? { p, n, dk, rides } : null;
+    }
+    // a line's points thinned as thin() does, the two points at each end of a ride kept; and the ground under a point of the open road's own line (a pin): on a ride, where the ride has it (q.x, q.z)
+    const thinned = (ln, tol) => { const keep = thin(ln.p, ln.n, tol); if (!ln.dk) return keep; const s = new Set(keep); for (let i = 1; i < ln.n; i++) if (ln.dk[i] !== ln.dk[i - 1]) { s.add(i - 1); s.add(i); } return [...s].sort((a, b) => a - b); };
+    function pinGround(r, x, z, q) {
+      const g = r ? geoOf.get(sig(r)) : null; if (g) for (const ln of g.lines) if (ln.rides) for (const R of ln.rides) { const w = R.at(x, z); if (w) { R.g(w[0], w[1], q); q.x = w[0]; q.z = w[1]; q.deck = q.i === -2; return q; } }
+      env.ground(x, z, q); q.x = x; q.z = z; q.deck = false; return q;
+    }
+    // the height of the open road where it rides a deck over a point of the map (the roadway's top, or its way down off an end), or null where it is on the ground there: a pin dragged along a bridge
+    function deckTop(x, z) { const r = selE && selE.r, g = r ? geoOf.get(sig(r)) : null; if (g) for (const ln of g.lines) if (ln.rides) for (const R of ln.rides) if (R.at(x, z)) { R.g(x, z, G); if (G.i === -2) return G.h; } return null; }
     // ---- a road's lines as flat arrays, each with its box: kept by the road's signature (sig) while its shape is unchanged ----
     function geo(r) {
       const key = sig(r), xy = r.xy; let g = geoOf.get(key); if (g) return g; const lines = [], box = [Infinity, Infinity, -Infinity, -Infinity];
       for (const ln of xy) {
         if (!Array.isArray(ln) || ln.length < 2) continue; const p = new Float64Array(ln.length * 2); let n = 0;
-        for (const q of ln) { const x = q && +q[0], y = q && +q[1]; if (!isFinite(x) || !isFinite(y) || (n && x === p[n * 2 - 2] && y === p[n * 2 - 1])) continue; p[n * 2] = x; p[n * 2 + 1] = y; n++; if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (x > box[2]) box[2] = x; if (y > box[3]) box[3] = y; }
+        for (const q of ln) { const x = q && +q[0], y = q && +q[1]; if (!isFinite(x) || !isFinite(y) || (n && x === p[n * 2 - 2] && y === p[n * 2 - 1])) continue; p[n * 2] = x; p[n * 2 + 1] = y; n++; }
         if (n >= 2) lines.push({ p, n });
       }
+      // (on a bridge: each line by itself; then, where one is laid on a deck, the road's other lines beside that deck with it)
+      let dl = lines.map(l => decked(l.p, l.n, null)); const rode = new Set(); for (const l of dl) if (l) for (const R of l.rides) rode.add(R.f);
+      if (rode.size && lines.length > 1) dl = lines.map(l => decked(l.p, l.n, rode)); for (let i = 0; i < lines.length; i++) if (dl[i]) lines[i] = dl[i];
+      for (const l of lines) for (let i = 0; i < l.n; i++) { const x = l.p[i * 2], y = l.p[i * 2 + 1]; if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (x > box[2]) box[2] = x; if (y > box[3]) box[3] = y; }
       g = { lines, box }; geoOf.set(key, g); return g;
     }
     // ---- houses and trees keep clear: is the circle (x, z, r) within CLEAR of a road's middle? A grid of the roads' pieces, made with the roads ----
@@ -178,7 +252,7 @@ void main() {
       const nh = new Map(), no = new Map(), dirty = new Set();
       for (const r of list) {
         const g = geo(r), key = sig(r), cells = new Set(); no.set(key, cells);
-        for (const ln of g.lines) { const keep = thin(ln.p, ln.n, 0.01);
+        for (const ln of g.lines) { const keep = thinned(ln, 0.01);
           for (let q = 1; q < keep.length; q++) { const ax = ln.p[keep[q - 1] * 2], az = ln.p[keep[q - 1] * 2 + 1], bx = ln.p[keep[q] * 2], bz = ln.p[keep[q] * 2 + 1];
             const i1 = Math.floor(Math.max(ax, bx) / HC), j1 = Math.floor(Math.max(az, bz) / HC);
             for (let i = Math.floor(Math.min(ax, bx) / HC); i <= i1; i++) for (let j = Math.floor(Math.min(az, bz) / HC); j <= j1; j++) { if (!segBox(ax, az, bx, bz, i * HC, j * HC, (i + 1) * HC, (j + 1) * HC)) continue; const k = hk(i, j); let c = nh.get(k); if (!c) nh.set(k, c = []); c.push(ax, az, bx, bz); cells.add(k); } }
@@ -198,21 +272,24 @@ void main() {
       const X = [], Z = [], Y = [], HD = [], ls = [0]; let nq = 0;
       const push = (x, z, h, i) => { const n = X.length; if (n > ls[ls.length - 1] && Math.abs(X[n - 1] - x) + Math.abs(Z[n - 1] - z) < 1e-6) return; X.push(x); Z.push(z); Y.push(h); HD.push(i); };
       // the ground between two points: cut in two while it is long, or while its middle stands off the straight line between its ends
-      const span = (ax, az, ah, ai, bx, bz, bh, bi, lv, depth) => {
+      const span = (ax, az, ah, ai, bx, bz, bh, bi, lv, depth, gf) => {   // (gf: the ground there, env.ground or a ride's)
         const len = Math.hypot(bx - ax, bz - az);
-        if (len > lv.min * coarse && depth < 14) { const mx = (ax + bx) / 2, mz = (az + bz) / 2; env.ground(mx, mz, G); nq++; const mh = G.h, mi = G.i;
-          if (len > lv.max * coarse || Math.abs(mh - (ah + bh) / 2) > lv.hTol * coarse || (ai !== bi && len > lv.min * coarse * 2)) { span(ax, az, ah, ai, mx, mz, mh, mi, lv, depth + 1); span(mx, mz, mh, mi, bx, bz, bh, bi, lv, depth + 1); return; } }
+        if (len > lv.min * coarse && depth < 14) { const mx = (ax + bx) / 2, mz = (az + bz) / 2; gf(mx, mz, G); nq++; const mh = G.h, mi = G.i;
+          if (len > lv.max * coarse || Math.abs(mh - (ah + bh) / 2) > lv.hTol * coarse || (ai !== bi && len > lv.min * coarse * 2)) { span(ax, az, ah, ai, mx, mz, mh, mi, lv, depth + 1, gf); span(mx, mz, mh, mi, bx, bz, bh, bi, lv, depth + 1, gf); return; } }
         push(bx, bz, bh, bi);
       };
       for (const ln of g.lines) {
-        const keep = thin(ln.p, ln.n, L0.tol * coarse); env.ground(ln.p[0], ln.p[1], G); nq++; let ax = ln.p[0], az = ln.p[1], ah = G.h, ai = G.i; push(ax, az, ah, ai);
+        const keep = thinned(ln, L0.tol * coarse), gAt = k => ln.dk && ln.dk[k] ? ln.rides[ln.dk[k] - 1].g : env.ground;   // (gAt: the ground under a kept point: a ride's where the road is on a deck there)
+        gAt(0)(ln.p[0], ln.p[1], G); nq++; let ax = ln.p[0], az = ln.p[1], ah = G.h, ai = G.i; push(ax, az, ah, ai);
         for (let q = 1; q < keep.length; q++) {
           const ex = ln.p[keep[q] * 2], ez = ln.p[keep[q] * 2 + 1], lv = fine && inFine((ax + ex) / 2, (az + ez) / 2) ? L0 : L1, len = Math.hypot(ex - ax, ez - az), np = lv.drape ? Math.max(1, Math.ceil(len / (lv.max * coarse))) : 1;
+          const gb = gAt(keep[q]), gf = gb === gAt(keep[q - 1]) ? gb : env.ground;   // (gf: between the two: a ride's only where both ends are on it)
           for (let s = 1; s <= np; s++) {
             const bx = s === np ? ex : ax + (ex - ax) * s / np, bz = s === np ? ez : az + (ez - az) * s / np; let done = false;
-            if (lv.drape) { env.ground((ax + bx) / 2, (az + bz) / 2, G); nq++; const i = G.i, d = i >= 0 ? env.drape(i, [ax, az, bx, bz]) : null;   // cut at the lattice of the ground it lies on: each piece in one triangle
+            let up = ai === -2; if (lv.drape && !up && s === np && gb !== env.ground) { gb(bx, bz, G); nq++; up = G.i === -2; }   // (a piece that starts or ends on a deck is not laid on the ground's lattice)
+            if (lv.drape && !up) { gf((ax + bx) / 2, (az + bz) / 2, G); nq++; const i = G.i, d = i >= 0 ? env.drape(i, [ax, az, bx, bz]) : null;   // cut at the lattice of the ground it lies on: each piece in one triangle
               if (d && d.hs.length) { for (let t = 0; t < d.hs.length; t += 2) { if (!t) push(d.segs[0], d.segs[1], d.hs[0], i); push(d.segs[t * 2 + 2], d.segs[t * 2 + 3], d.hs[t + 1], i); } ah = d.hs[d.hs.length - 1]; ai = i; done = true; } }
-            if (!done) { env.ground(bx, bz, G); nq++; const bh = G.h, bi = G.i; span(ax, az, ah, ai, bx, bz, bh, bi, lv, 0); ah = bh; ai = bi; }
+            if (!done) { (s === np ? gb : gf)(bx, bz, G); nq++; const bh = G.h, bi = G.i; span(ax, az, ah, ai, bx, bz, bh, bi, lv, 0, gf); ah = bh; ai = bi; }
             ax = bx; az = bz;
           }
           if (nq > 12) { stat.queries += nq; nq = 0; yield; }
@@ -231,7 +308,7 @@ void main() {
           let nx = n1x + n2x, nz = n1z + n2z; const d = Math.hypot(nx, nz); if (d < 0.2) { nx = n1x; nz = n1z; } else { nx /= d; nz /= d; }
           S.NX[j] = nx; S.NZ[j] = nz; S.MI[j] = 1 / Math.max(0.5, nx * n1x + nz * n1z); S.LN[j] = len;
           const e = (fine && inFine(X[j], Z[j]) ? L0 : L1).e, i = HD[j], hl = i >= 0 ? env.h(i, X[j] + nx * e, Z[j] + nz * e) : env.ground(X[j] + nx * e, Z[j] + nz * e, G).h, hr = i >= 0 ? env.h(i, X[j] - nx * e, Z[j] - nz * e) : env.ground(X[j] - nx * e, Z[j] - nz * e, G).h;
-          S.SL[j] = clamp((hl - Y[j]) / e, -1.2, 1.2); S.SR[j] = clamp((hr - Y[j]) / e, -1.2, 1.2);
+          S.SL[j] = i === -2 ? 0 : clamp((hl - Y[j]) / e, -1.2, 1.2); S.SR[j] = i === -2 ? 0 : clamp((hr - Y[j]) / e, -1.2, 1.2);   // (on a deck: level across, whatever is beside it)
           if ((nq += 2) > 12) { stat.queries += nq; nq = 0; yield; }
         } }
       stat.queries += nq; sampOf.set(sig(r), S); stat.sampled++; stat.lastSampled.push(r.id); return S;
@@ -292,6 +369,7 @@ void main() {
       if (dead) return; kNow = k; quiz = !!env.quiz();
       const roads = !o.roads ? NONE : (o.roads() || NONE);
       if (roads !== src) { src = roads; adopt(roads); }
+      if (env.deckRev) { const dv = env.deckRev(); if (dv !== deckV) { deckV = dv; spanOf = new WeakMap(); if (geoOf.size) { geoOf.clear(); sampOf.clear(); hashed = null; rev++; } } }   // (the bridges made, or made again elsewhere, or the coast's ground now drawn: the roads laid again, and what keeps clear of them)
       if (!valid.length) { if (ms) for (const m of ms) m.visible = false; return; }   // no road in the log: nothing made, nothing drawn
       // the band of zoom the sampling is for (some slack, so a zoom that hovers at an edge rebuilds nothing), and close in the fine ground round the view's middle
       let b = band < 0 ? (k < BAND[0] ? 0 : k < BAND[1] ? 1 : k < BAND[2] ? 2 : 3) : band; while (b < 3 && k > BAND[b] * 1.1) b++; while (b > 0 && k < BAND[b - 1] / 1.1) b--;
@@ -395,8 +473,8 @@ void main() {
       const P0 = env.prSide(), side = whole && n > 6 ? Math.max(34, Math.round(P0 * Math.sqrt(6 / n))) : P0, sc = side / P0, T = side / 2 + env.PR_EDGE, bot = H - Math.max(0, I.bottom - 12) - 4;
       const hits = (b0, b1, b2, b3) => { let q = 0; for (let i = 0; i < rs.length; i += 2) { const x = rs[i], y = rs[i + 1]; if (x > b0 - 3 && x < b2 + 3 && y > b1 - 3 && y < b3 + 3) q++; } return q; };
       const at = (x, y, z) => { const vx = x - c.px, vy = y * c.vex - c.py, vz = z - c.pz, zc = vx * c.fx + vy * c.fy + vz * c.fz, s = c.g / (zc > 1e-6 ? zc : 1e-6); return [W / 2 + (vx * c.rx + vz * c.rz) * s, H / 2 - (vx * c.ux + vy * c.uy + vz * c.uz) * s, zc]; };
-      const L = pins.map(p => { env.ground(p.x, p.y, G); const h = G.h + env.lift(G.i), s = at(p.x, h, p.y), u = at(p.x, h + c.d * 0.08 / c.vex, p.y); let ux = u[0] - s[0], uy = u[1] - s[1]; const ul = Math.hypot(ux, uy); if (ul > 1e-6) { ux /= ul; uy /= ul; } else { ux = 0; uy = -1; }
-        return { pid: p.pid, x0: p.x, y0: p.y, h, sx: s[0], sy: s[1], ux, uy, placed: p.placed !== false, on: s[2] > 1e-6 && s[0] > -10 && s[0] < W + 10 && s[1] > -10 && s[1] < H + 10, hid: false, drawn: false, dot: [s[0] - 6, s[1] - 6, s[0] + 6, s[1] + 6] }; });
+      const L = pins.map(p => { pinGround(e0.r, p.x, p.y, G); const px = G.x, pz = G.z, h = G.h + env.lift(G.i), s = at(px, h, pz), u = at(px, h + c.d * 0.08 / c.vex, pz); let ux = u[0] - s[0], uy = u[1] - s[1]; const ul = Math.hypot(ux, uy); if (ul > 1e-6) { ux /= ul; uy /= ul; } else { ux = 0; uy = -1; }
+        return { pid: p.pid, x0: px, y0: pz, deck: G.deck, h, sx: s[0], sy: s[1], ux, uy, placed: p.placed !== false, on: s[2] > 1e-6 && s[0] > -10 && s[0] < W + 10 && s[1] > -10 && s[1] < H + 10, hid: false, drawn: false, dot: [s[0] - 6, s[1] - 6, s[0] + 6, s[1] + 6] }; });
       const dots = L.filter(e => e.on).map(e => e.dot), won = [], order = dragPin ? L.filter(e => e.pid === dragPin).concat(L.filter(e => e.pid !== dragPin)) : L;
       for (const e of order) {
         if (!e.on) continue; e.hid = env.hidden(c, e.x0, e.h, e.y0, SEE); const t = pinTex(e.pid); if (!t || t.st !== 1) continue;
@@ -561,7 +639,7 @@ void main() {
     }
     function dispose() { dead = true; clearTimeout(timer); timer = 0; job = null; hash = new Map(); if (ms) for (const m of ms) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } ms = null; drawn = []; pinL = NONE; sprites = NONE; names = NONE; }
     return {
-      step, place, draw, hit, pinAt, near, dispose,
+      step, place, draw, hit, pinAt, deckTop, near, dispose,
       get sprites() { return sprites; },
       hover(pid) { if (pid !== hoverPin) { hoverPin = pid; env.kick(); } },
       drag(pid) { const e = pid ? pinL.find(q => q.pid === pid && q.drawn) : null; dragPin = pid || null; dragKeep = e ? [e.len, e.lean] : null; pinK.length = 0; env.kick(); },   // lifted (it keeps its stem), or set down
@@ -576,7 +654,7 @@ void main() {
       },
       road(id) { const e = drawn.find(q => q.r && q.r.id === id); if (!e) return null; const S = e.S; return { n: S.n, ls: S.ls.slice(), x: Array.from(S.X), z: Array.from(S.Z), y: Array.from(S.Y), hood: Array.from(S.HD), sl: Array.from(S.SL), sr: Array.from(S.SR), key: S.key, been: e.been }; },
       lift: { ground: LIFT.slice(0, 2), depth: LIFT.slice(2) },
-      ground(x, z) { const q = env.ground(x, z, { h: 0, i: -1 }); return { h: q.h, i: q.i, lift: env.lift(q.i) }; },   // the ground a road lies on at a point, as the engine gives it
+      ground(x, z) { const q = env.ground(x, z, { h: 0, i: -1 }); return { h: q.h, i: q.i, lift: env.lift(q.i), water: !!q.w }; },   // the ground a road lies on at a point, as the engine gives it
       hiddenAt(x, y, z) { return cC ? env.hidden(cC, x, y, z, SEE) : false; },                                       // is that point behind a hill, from the camera of the last frame
     };
   }

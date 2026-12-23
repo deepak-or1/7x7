@@ -5,7 +5,7 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   window.Sheet = function (el, opt) {
     const grip = opt.grip, head = opt.head, panel = opt.panel, root = document.documentElement;
-    let detent = 'peek', fullPx = 0, vis = 0, dragging = null;
+    let detent = 'peek', fullPx = 0, vis = 0, dragging = null, kbPx = -1; // kbPx: the keyboard's height (kb() below)
     const isPhone = () => window.innerWidth <= 880;
     // safe-area insets: env() only resolves inside CSS, so a hidden probe carries them as padding we can read
     const probe = document.createElement('div'); probe.id = 'sa-probe';
@@ -15,8 +15,8 @@
     function heights() {
       // full clears the Dynamic Island (or, while searching, the pinned top card); peek adds the home-indicator inset as paper under the title
       const H = window.innerHeight, i = insets(), topEl = document.querySelector('.top');
-      const pin = root.classList.contains('searching') && topEl ? topEl.getBoundingClientRect().bottom + 8 : 0;
-      const top = Math.max(10, i.t + 6, pin), full = H - top;
+      const searching = root.classList.contains('searching'), pin = searching && topEl ? topEl.getBoundingClientRect().bottom + 8 : 0;
+      const top = Math.max(10, i.t + 6, pin), full = H - top - (searching ? Math.max(0, kbPx) : 0); // searching with the keyboard up: the sheet ends at its top edge (css: .searching .sheet sits on --kb), so the list scrolls above it
       const peek = Math.min(full, (grip.offsetHeight || 18) + (head.offsetHeight || 54) + 2 + i.b), half = clamp(Math.round(H * 0.46), peek + 60, full - 40);
       const tall = clamp(Math.round(H * 0.6), half, full - 40); // a taller half, asked for by a view (the pick card): the map still shows above it
       return { peek, half, tall, full, H };
@@ -79,31 +79,38 @@
     // a mouse released off the header never ends the wait above there: without this, plain hovering over the header later dragged the sheet
     for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { side = null; });
     // content: touch events, so native scrolling keeps working when the sheet is open and scrolled
-    let touch = null;
-    panel.addEventListener('touchstart', e => { if (!isPhone() || e.touches.length !== 1) return; touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, took: false, side: !!e.target.closest('.hero-track, .chips'), vs: e.target.closest('.news-scroll') }; }, { passive: true }); // side: the touch began on a sideways scroller (the photo carousel, a chip row); vs: on an up-and-down one (the open news list)
-    panel.addEventListener('touchmove', e => {
+    // A touch's events go to the node it began on, and when that node has left the page (the panel was drawn again under the finger:
+    // a search answer landing, a change from another phone) they no longer reach the panel: the drag never ended, and the sheet stayed
+    // where the finger had left it. So the node itself is heard too, only once it is out of the page (in it, the panel hears as before)
+    let touch = null, tnode = null;
+    const offNode = () => { if (!tnode) return; tnode.removeEventListener('touchmove', gone); tnode.removeEventListener('touchend', goneEnd); tnode.removeEventListener('touchcancel', goneEnd); tnode = null; };
+    const gone = e => { if (tnode && !tnode.isConnected) onMove(e); }, goneEnd = () => { const out = tnode && !tnode.isConnected; offNode(); if (out) endTouch(); };
+    panel.addEventListener('touchstart', e => { if (!isPhone() || e.touches.length !== 1) return; offNode(); tnode = e.target; tnode.addEventListener('touchmove', gone, { passive: false }); tnode.addEventListener('touchend', goneEnd); tnode.addEventListener('touchcancel', goneEnd); touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, took: false, side: !!e.target.closest('.hero-track, .chips'), vs: e.target.closest('.news-scroll') }; }, { passive: true }); // side: the touch began on a sideways scroller (the photo carousel, a chip row); vs: on an up-and-down one (the open news list)
+    const onMove = e => {
       if (!touch || e.touches.length !== 1) return; const y = e.touches[0].clientY, dy = y - touch.y;
       if (!touch.took) { const canScroll = detent === 'full' && !(panel.scrollTop <= 0 && dy > 0); if (canScroll) { touch = null; return; }
         { const v = touch.vs; if (v && detent !== 'peek' && Math.abs(dy) >= 3 && (dy < 0 ? v.scrollTop + v.clientHeight < v.scrollHeight - 1 : v.scrollTop > 0)) { touch = null; return; } } // the news list scrolls itself while it can; at its end the sheet moves
         if (touch.side) { const dx = e.touches[0].clientX - touch.x; if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return; if (Math.abs(dx) > Math.abs(dy)) { touch = null; return; } } if (Math.abs(dy) < 3) return; touch.took = true; startDrag(touch.y); } // a sideways swipe there scrolls it, not the sheet
       e.preventDefault(); moveDrag(y);
-    }, { passive: false });
+    };
+    panel.addEventListener('touchmove', onMove, { passive: false });
     const endTouch = () => { if (touch && touch.took) endDrag(false); touch = null; };
     panel.addEventListener('touchend', endTouch); panel.addEventListener('touchcancel', endTouch);
     panel.addEventListener('click', e => { if (isPhone() && detent === 'peek' && !e.target.closest('button, a, input, select, textarea, label, summary')) set('half'); });
     panel.addEventListener('scroll', () => el.classList.toggle('scrolled', panel.scrollTop > 2), { passive: true });
-    // keyboard: a field opens the sheet to full (half does not scroll) and scrolls into view; --kb (below) pads the panel above the keyboard
+    // keyboard: a field opens the sheet to full (half does not scroll) and scrolls into view; --kb (below) pads the panel above the keyboard,
+    // except in search, where the sheet itself ends at the keyboard's top edge
     panel.addEventListener('focusin', e => { if (!isPhone() || !e.target.matches('input:not([type=checkbox]):not([type=file]), textarea, select')) return; if (detent !== 'full') set('full'); setTimeout(() => { try { e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (err) {} }, 450); });
     // --kb: how much of the layout viewport the keyboard covers. Only a focused text field has a keyboard, so with none focused it is 0
     // whatever the visual viewport says: iOS can miss the resize after the keyboard goes, and a stale --kb floated the form's Save bar a
     // keyboard's height up the sheet, over the fields. A pinch zoom also shrinks the visual viewport, and is not a keyboard.
     const TEXT = 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=date]):not([type=time]):not([type=range]):not([type=color]):not([type=button]):not([type=submit]), textarea, [contenteditable="true"]';
-    let kbPx = -1;
     function kb() {
       const vv = window.visualViewport, a = document.activeElement, H = window.innerHeight;
       let v = vv && a && a.matches(TEXT) && vv.scale < 1.05 ? Math.max(0, H - vv.height - vv.offsetTop) : 0;
       if (v < 60) v = 0; v = Math.round(Math.min(v, H * .7)); // under 60px: browser bars, not a keyboard
       if (v === kbPx) return; kbPx = v; root.style.setProperty('--kb', v + 'px'); root.classList.toggle('kb', v > 0);
+      if (isPhone() && root.classList.contains('searching')) set(detent, { instant: true, resize: true }); // search: the sheet's height follows the keyboard (heights())
     }
     const kbSoon = () => { kb(); for (const t of [120, 360, 720]) setTimeout(kb, t); }; // the keyboard slides for a few hundred ms
     if (window.visualViewport) { visualViewport.addEventListener('resize', kb); visualViewport.addEventListener('scroll', kb); }

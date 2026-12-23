@@ -152,9 +152,16 @@
     return f;
   }
   const range = (a, b, step) => { const n = Math.max(1, Math.round((b - a) / step)); return Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n); };
+  // the roadway's top as the mesh has it: dm metres above the deck at the stations it was made at, straight between them (f.top(x); for what is laid
+  // on the roadway, js/map3d/logroads.js: the deck's own curve stands a little over or under the mesh between two stations)
+  function roadTop(f, xs, dm) {
+    const s = f.tops = (f.tops || []).concat(xs.map(x => [x, f.deck(x) + dm * f.vex * K])).sort((p, q) => p[0] - q[0]);
+    f.top = x => { let a = 0, c = s.length - 1; if (x <= s[0][0]) return s[0][1]; if (x >= s[c][0]) return s[c][1]; while (c - a > 1) { const m = (a + c) >> 1; if (s[m][0] <= x) a = m; else c = m; } return lerp(s[a][1], s[c][1], (x - s[a][0]) / (s[c][0] - s[a][0] || 1)); };
+  }
   // a deck slab between stations: lat half-width hw, from `under` below the deck to its top, with a darker road on it
   function deckSlab(b, f, mat, x0, x1, hw, under, step, road) {
     const xs = range(x0, x1, step); f.hw = Math.max(f.hw || 0, hw);   // (hw: the deck's half width, for the roads that meet it, js/map3d/roads.js)
+    roadTop(f, xs, road ? 1.4 : 0);
     b.loft(mat, xs.map(x => [f.D(x, -hw, -under), f.D(x, hw, -under), f.D(x, hw, 0), f.D(x, -hw, 0)]), { flat: true, cap0: true });
     if (road) b.loft(road, xs.map(x => [f.D(x, -hw * 0.72, 0.2), f.D(x, hw * 0.72, 0.2), f.D(x, hw * 0.72, 1.4), f.D(x, -hw * 0.72, 1.4)]), { flat: true, cap0: true });
   }
@@ -174,6 +181,7 @@
     const line = gate ? 'gateShade' : 'bayDark';
     const xs = range(x0,x1,step);
     f.hw = Math.max(f.hw||0,hw);
+    roadTop(f, xs, 1.35);
     const blank=[0,0];
     // Each strip goes along the deck between offsets (lateral, height).
     function strip(name,a,c,hint,shade=1) {

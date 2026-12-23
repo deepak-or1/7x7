@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-07 whole logroads';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -2095,9 +2095,10 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     function lrFail(e) { if (!lrBad) console.warn('3D map, the log\'s roads left out: ' + (e && e.stack || e)); lrBad = true; const L = LRo; LRo = null; lrSprites = LR0; if (lrPtr && lrPtr.on) { try { o.onPinDrag(lrPtr.pid, 'cancel', null, null); } catch (err) {} } lrPtr = null; try { if (L) L.dispose(); } catch (err) {} try { if (o.onRoadsDrawn) o.onRoadsDrawn(false); } catch (err) {} needs = true; kick(); }   // (a drag on: the app told it is let go; the app told the roads are not drawn, for a road's page already on screen)
     function lrTry(f, d) { if (!LRo) return d; try { return f(LRo); } catch (e) { lrFail(e); return d; } }
     // the ground a road lies on at a point: a place's own, the land the coast built up to it, the quiet land between the places, the real land
-    // beyond every block; over the water, a raised deck's top where the highways have one there (a road across a bridge rides it), else the water
+    // beyond every block; over the water, a raised deck's top where the highways have one there, else the water (a road across one of the map's
+    // own bridges is laid on that deck by js/map3d/logroads.js itself, from the frames in decks: the highways' lines stop where a bridge begins)
     function lrGround(x, z, q) {
-      let i = hoodAt(x, z);
+      q.w = 0; let i = hoodAt(x, z);   // (w: over the water, for a road that crosses on one of the map's own bridges, js/map3d/logroads.js)
       if (i < 0 || nearPolys(PPD[i], x, z, LR_EDGE)) { // at a boundary: the tallest ground of the places that meet there (as surfaceAt, and as far out as toScreen asks it), so a road along a boundary street lies on one block, not now on one and now on the other
         let h = -Infinity, bi = -1; for (let j = 0; j < HOODS.length; j++) { const bb = BB[j]; if (x < bb[0] - LR_EDGE || x > bb[2] + LR_EDGE || z < bb[1] - LR_EDGE || z > bb[3] + LR_EDGE) continue; if (j === i || inPolys(PPD[j], x, z) || nearPolys(PPD[j], x, z, LR_EDGE)) { const v = hAt(j, x, z); if (v > h) { h = v; bi = j; } } }
         if (bi >= 0) { q.i = bi; q.h = h; return q; }
@@ -2106,7 +2107,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (!lrOther) lrOther = (G.other || []).map(p => { const r = p[0].map(proj), b = [Infinity, Infinity, -Infinity, -Infinity]; for (const t of r) { if (t[0] < b[0]) b[0] = t[0]; if (t[1] < b[1]) b[1] = t[1]; if (t[0] > b[2]) b[2] = t[0]; if (t[1] > b[3]) b[3] = t[1]; } return { r, b }; });
       if (lrOther.some(l => x >= l.b[0] && x <= l.b[2] && z >= l.b[1] && z <= l.b[3] && Geom.pip(l.r, x, z))) { q.h = land.LAND_TOP; return q; }
       if (csDry(x, z)) { q.h = csY(x, z); return q; }
-      const d = rdOver(x, z, 0.02); q.h = d < Infinity ? d + 0.03 * M3D.hx() : 0; return q;   // (over gives a deck's underside: its top is a deck's thickness higher, js/map3d/roads.js DT)
+      const d = rdOver(x, z, 0.02); q.h = d < Infinity ? d + 0.03 * M3D.hx() : 0; q.w = 1; return q;   // (over gives a deck's underside: its top is a deck's thickness higher, js/map3d/roads.js DT)
     }
     // is a point (x, z on the map, y high) behind real ground, seen from camera c? The line from the eye to a point `up` above it, walked over the ground of
     // each place it passes over, below that place's highest point (as behind() above, asked at once), and only inside the place's outline (as pick():
@@ -2133,7 +2134,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       } catch (e) { console.warn('3D map: ' + (e && e.stack || e)); }
       shadowDirty = true; needs = true; kick();
     }
-    try { if (M3D.logRoads && M3D.logRoads.make) LRo = M3D.logRoads.make({ THREE, parent: landG, o, placeU: fabU, ground: lrGround, h: hAt, drape: (i, segs) => RL && RL.has(i) ? RL.drape(i, segs) : null, lift: i => i >= 0 ? liftV[i] : 0, liftSum: () => { let v = 0; for (let i = 0; i < liftV.length; i++) v += liftV[i]; return v; }, hidden: lrHidden,
+    try { if (M3D.logRoads && M3D.logRoads.make) LRo = M3D.logRoads.make({ THREE, parent: landG, o, placeU: fabU, ground: lrGround, h: hAt, drape: (i, segs) => RL && RL.has(i) ? RL.drape(i, segs) : null, unit: land.UNIT_M, decks: () => bridges ? bridges.list : null, deckRev: () => (!bridges ? 0 : bridges.off ? 2 : 1) + (cs && cs.shown ? 4 : 0), lift: i => i >= 0 ? liftV[i] : 0, liftSum: () => { let v = 0; for (let i = 0; i < liftV.length; i++) v += liftV[i]; return v; }, hidden: lrHidden,
       colors: () => ({ road: P.road, name: dark ? P.road : mixHex(P.road, '#000000', .2), paper: P.paper, ink: P.ink, accent: P.accent, halo: P.labelHalo, dark }), quiz: () => !!quiz, still: () => ready && !moving && !ptrs.size && !fly, quality: () => Q.level, kick: () => { needs = true; kick(); }, again: lrAgain, fail: lrFail,
       measure, printTex, makePrint, prSide, prR, tiltOf, PR_EDGE, PR_HOT, old: PR_OLD, RM }); } catch (e) { lrFail(e); }
     // A press on one of the open road's prints holds the map still; past 4 px (a mouse) or 8 px (a finger) it drags the pin, if the app says so
@@ -2142,23 +2143,28 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     // passes the threshold is a tap. After any end that finger is spent: no pan, no tap (js/map.js, the same)
     function lrEnd(phase, cx, cy) {
       const pd = lrPtr; if (!pd || !pd.on) { lrPtr = null; return; } lrPtr = { id: pd.id, spent: true };
-      let x = null, y = null; if (cx != null) { const r = stage.getBoundingClientRect(), p = pick(camNow(), cx - r.left - pd.gx, cy - r.top - pd.gy); x = p.x; y = p.y; }
+      let x = null, y = null; if (cx != null) { const r = stage.getBoundingClientRect(), p = lrPick(pd, cx - r.left, cy - r.top); x = p.x; y = p.y; }
       try { o.onPinDrag(pd.pid, phase, x, y); } catch (err) { console.error(err); }
       lrTry(L => L.drag(null)); stage.classList.remove('dragging'); needs = true; kick();
     }
     function lrDown(e, sx, sy, orbit) {
-      if (ptrs.size === 1 && !quiz && !orbit && o.onPinDrag && LRo) { const pe = lrTry(L => L.pinAt(sx, sy), null); lrPtr = pe ? { pid: pe.pid, id: e.pointerId, x0: e.clientX, y0: e.clientY, gx: sx - pe.sx, gy: sy - pe.sy, on: false, touch: e.pointerType !== 'mouse' } : null; }
+      if (ptrs.size === 1 && !quiz && !orbit && o.onPinDrag && LRo) { const pe = lrTry(L => L.pinAt(sx, sy), null); lrPtr = pe ? { pid: pe.pid, id: e.pointerId, x0: e.clientX, y0: e.clientY, gx: sx - pe.sx, gy: sy - pe.sy, on: false, touch: e.pointerType !== 'mouse', h: pe.deck ? pe.h : null } : null; }   // (h: a pin on a bridge's deck, its height: the drag is measured up there, not on the ground the pointer finds behind it)
       else if (lrPtr) { if (lrPtr.on) lrEnd('cancel'); lrPtr = null; }   // a second finger: the two-finger gesture, never a drag
     }
+    // where a dragged pin's point is on the map: the ground under it; on a bridge the open road rides, the point of the roadway there (found in a step or two: the height at the
+    // point the ray meets, then the ray again at that height)
+    const lrPick = (pd, sx, sy) => { const c = camNow(), x = sx - pd.gx, y = sy - pd.gy; let p = pick(c, x, y), h = pd.h;
+      for (let k = 0; k < 3; k++) { if (k || h == null) h = lrTry(L => L.deckTop(p.x, p.y), null); if (h == null) return k ? pick(c, x, y) : p; const q = planeAt(c, x, underSky(c, y), h * c.vex); p = { x: q[0], y: q[1] }; }
+      return p; };
     function lrMove(e, r) { // true: the move was the pin's (or a spent finger's), the map holds still
       const pd = lrPtr, sx = e.clientX - r.left, sy = e.clientY - r.top; if (pd.spent) return true;
       if (!pd.on) {
         if (Math.hypot(e.clientX - pd.x0, e.clientY - pd.y0) <= (pd.touch ? 8 : 4)) return true;   // not a drag yet
-        const p = pick(camNow(), sx - pd.gx, sy - pd.gy); let ok = false; try { ok = o.onPinDrag(pd.pid, 'start', p.x, p.y) !== false; } catch (err) { console.error(err); }
+        const p = lrPick(pd, sx, sy); let ok = false; try { ok = o.onPinDrag(pd.pid, 'start', p.x, p.y) !== false; } catch (err) { console.error(err); }
         if (!ok) { lrPtr = null; if (drag) { drag.grab = null; if (drag.pan) { drag.pan.x = e.clientX; drag.pan.y = e.clientY; } } return false; }   // refused (the log cannot be written): the finger pans as anywhere else, from where it is
         pd.on = true; if (drag) drag.moved = 99; stage.classList.add('dragging'); lrTry(L => L.drag(pd.pid)); if (o.onHover) o.onHover(null);
       }
-      const p = pick(camNow(), sx - pd.gx, sy - pd.gy); try { o.onPinDrag(pd.pid, 'move', p.x, p.y); } catch (err) { console.error(err); } needs = true; kick(); return true;
+      const p = lrPick(pd, sx, sy); try { o.onPinDrag(pd.pid, 'move', p.x, p.y); } catch (err) { console.error(err); } needs = true; kick(); return true;
     }
     window.addEventListener('keydown', e => { if (e.key === 'Escape' && lrPtr && lrPtr.on) { e.stopPropagation(); e.preventDefault(); lrEnd('cancel'); } }, { capture: true, signal: sig }); // before the app's Escape (which would close the road)
 

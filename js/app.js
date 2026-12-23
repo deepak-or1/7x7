@@ -200,7 +200,7 @@
   const motionDir = (p, n, pv, o, quiz) => { const nv = o.view || null; if (o.keepQuiz) return 'down'; if (quiz) return 'up'; if (nv !== pv) return !pv || nv === 'recap' ? 'down' : !nv || pv === 'recap' ? 'up' : 'same'; if (hashOf(n) === hashOf(p)) return null; if (areaKey(n.region) !== areaKey(p.region)) return 'same'; const a = level(p), b = level(n); return b > a ? 'down' : b < a ? 'up' : 'same'; };
   let navN = 0; // every go(): a road lookup that ends late checks it (addRoad)
   function go(l, opts = {}) {
-    navN++; roadBoot = null; // a #road-- link still waiting for the roads never overrides where the person has gone since (roadBootCheck clears it before its own go)
+    navN++; roadBoot = null; roadTap = false; // a #road-- link still waiting for the roads never overrides where the person has gone since (roadBootCheck clears it before its own go)
     if (window.Stamps) Stamps.onGo(l, opts); // js/stamps.js: closes its card and its map; Back onto a stamp's page opens it again
     const next = normalize(l), prev = state.loc, mdir = window.Motion ? motionDir(prev, next, state.view, opts, !!state.quiz) : null;
     if (state.quiz && !opts.keepQuiz) endQuiz(true);
@@ -1025,7 +1025,72 @@
     const bl = panel.querySelector('#back-log'); if (bl) bl.addEventListener('click', () => joinLog(true));
     if (window.Video) Video.wire(panel); // the videos line: asks the helper now, fills in when it answers
     photoLine(panel.querySelector('#st-photos'));
+    pushPaint(); pushLook(); // the Notifications switch: what is known now, at once, and then as it is
     const wi = panel.querySelector('#who-in'); if (wi) { wi.addEventListener('keydown', e => { if (e.key === 'Enter') wi.blur(); }); wi.addEventListener('change', () => { setWho(wi.value); wi.value = who(); toast(who() ? `You are ${who()} on this device` : 'No name on this device'); }); }
+  }
+  // ---- phone notifications (js/push.js): the switch in Settings and the line under Latest. Both follow Push.state(), read again
+  // each time Settings opens and kept here, so a render draws the row as it was (no jump); nothing shows while it is 'off'
+  let pushSt = 'off', pushBusy = '', pushN = 0; // pushBusy: a change under way, as the state it is going to; pushN: a state read before a change never lands after it
+  const PUSH_BLOCKED = 'Blocked for this app in the phone\'s settings';
+  const PUSH_SAY = bare({ no: 'Not set up for this log', 'needs-install': 'On iPhone, add this app to your Home Screen first', unsupported: 'This browser cannot show notifications', blocked: PUSH_BLOCKED });
+  function pushLook() { if (!window.Push || !Push.available() || pushBusy) return; const n = ++pushN; Push.state().then(st => { if (n === pushN) pushSet(st); }, () => {}); }
+  function pushSet(st) { pushSt = st; pushPaint(); pushOffer(); }
+  function pushPaint() { // the row after the 3D map's switch: made, changed in place, or taken away
+    const m = panel.querySelector('.settings #map3d'); if (!m) return;
+    let sw = panel.querySelector('#push-sw'), cp = panel.querySelector('#push-code'); const st = pushBusy || pushSt;
+    if (st === 'off') { if (sw) sw.closest('label').remove(); if (cp) cp.remove(); return; }
+    if (!sw) {
+      m.closest('label').insertAdjacentHTML('afterend', '<label class="switch"><span>Notifications<small>When someone else adds to this log</small></span><input type="checkbox" id="push-sw"></label>');
+      sw = panel.querySelector('#push-sw'); sw.addEventListener('change', () => pushTurn(sw.checked));
+    }
+    sw.checked = st === 'on'; sw.disabled = !!pushBusy || (st !== 'on' && st !== 'ready');
+    sw.closest('label').querySelector('small').textContent = PUSH_SAY[st] || 'When someone else adds to this log';
+    if (st !== 'no') { if (cp) cp.remove(); return; }
+    if (cp) return;
+    sw.closest('label').insertAdjacentHTML('afterend', '<p class="vd-set" id="push-code"><button type="button" class="vd-copy">Copy notification code</button></p>'); // copied, never shown: the sender's owner adds it to the logs it lets in
+    panel.querySelector('#push-code button').addEventListener('click', () => { const c = Push.code(); if (!c || !navigator.clipboard) { toast('Could not copy', 2600); return; } navigator.clipboard.writeText(c).then(() => toast('Copied'), () => toast('Could not copy', 2600)); });
+  }
+  function pushTurn(on) { // called inside the tap (a phone asks for the permission only from one); → the state it ends in
+    if (pushBusy) return Promise.resolve(pushSt);
+    const p = on ? Push.enable() : Push.disable(); pushBusy = on ? 'on' : 'ready'; pushN++; pushPaint();
+    return p.catch(() => pushSt).then(st => {
+      pushBusy = ''; pushSet(st);
+      if (on && st === 'ready' && window.Notification && Notification.permission === 'granted') toast('Could not turn notifications on', 3200); // allowed, but the browser made no subscription (no connection, mostly)
+      return st;
+    });
+  }
+  // the line under Latest, until notifications are on or it is dismissed on this device. Put in and taken out on its own, never by a render: the list keeps its scroll
+  const pushOffered = () => (pushSt === 'ready' || pushSt === 'needs-install') && state.canWrite && (() => { try { return localStorage.getItem('sbs-push-no') !== '1'; } catch (e) { return true; } })();
+  function pushOffer() {
+    const sec = panel.querySelector('.news'), was = sec && sec.querySelector('.news-offer'), on = pushOffered(); if (!sec || !!was === on) return;
+    if (was) { was.remove(); return; }
+    sec.insertAdjacentHTML('beforeend', '<p class="news-offer"><button type="button" class="more" id="push-offer">Get these as notifications</button><button type="button" class="act" id="push-offer-no">Not now</button></p>');
+    sec.querySelector('#push-offer').addEventListener('click', () => {
+      if (pushSt === 'needs-install') { toast('On iPhone, add this app to your Home Screen first: Share, then Add to Home Screen', 6000); return; }
+      pushTurn(true).then(st => { if (st === 'on') toast('Notifications on'); else if (PUSH_SAY[st]) toast(PUSH_SAY[st], 3200); });
+    });
+    sec.querySelector('#push-offer-no').addEventListener('click', () => { try { localStorage.setItem('sbs-push-no', '1'); } catch (e) {} const l = panel.querySelector('.news-offer'); if (l) l.remove(); });
+  }
+  if (window.Push) { Push.onChange(pushLook); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pushLook(); }); } // back from the phone's settings, where it may have been allowed or blocked
+  // leaving a log with notifications on: this device's record there goes first, as far as it can within 1.5 s; the browser stays
+  // subscribed, and Push.refresh() writes the record beside the new log. The logs left are kept on this device until their record is
+  // known to be gone (sbs-push-left, at most 5), and connectSync tries the rest again: a log left without a signal does not go on notifying
+  const pushLeft = () => { try { const a = JSON.parse(localStorage.getItem('sbs-push-left')); return Array.isArray(a) ? a.filter((k, i) => typeof k === 'string' && KEY_RE.test(k) && a.indexOf(k) === i).slice(0, 5) : []; } catch (e) { return []; } };
+  function pushMark(k, left) { const a = pushLeft().filter(x => x !== k); if (left) a.unshift(k); try { if (a.length) localStorage.setItem('sbs-push-left', JSON.stringify(a.slice(0, 5))); else localStorage.removeItem('sbs-push-left'); } catch (e) {} }
+  const pushDrop = k => Sync.push(k).del(deviceId).then(() => pushMark(k, false), () => {});
+  function pushLeave(old, k) { // → what to wait for before going, or null
+    if (!old || old === k || !KEY_RE.test(old) || !window.Push || !Push.available() || !Push.mine() || !Sync.push) return null;
+    pushMark(old, true); return Promise.race([pushDrop(old), new Promise(r => setTimeout(r, 1500))]);
+  }
+  // a tap on a notification while the app is open (sw.js): the hash is read like a link's, never over a form or a dialog. What it
+  // points at may be newer than the log on this screen (the app was in the background): then the log is read once more first
+  const tapBusy = () => state.view === 'log' || state.view === 'roadedit' || !!state.placing || !!document.querySelector('dialog[open]');
+  function openTapped(h) {
+    if (typeof h !== 'string' || h[0] !== '#' || h.length > 200) return;
+    const l = parseHash(h), n = navN, open = () => { if (tapBusy() || level(normalize(l)) === 0) return false; go(l, { tap: true }); return true; };
+    if (open() || state.store !== 'sync' || !docRef || !docRef.read) return;
+    if (l.road) { if (roadApi && ROAD_ID.test(l.road) && !tapBusy()) { roadBoot = l.road; roadTap = true; readRoads(); } } // opened once the roads are in, like a #road-- link
+    else if (l.spot) Promise.resolve(docRef.read()).then(() => { if (n === navN) open(); }, () => {});
   }
   // Storage: how many photos the shared log holds, and the room they take: the sizes kept beside them (js/sync.js sizes), which is
   // also the list of every photo's id; a few of the missing sizes measured each time, the rest taken as the average. Videos are photos with a mark, so they count too (their files are the video
@@ -1394,7 +1459,7 @@
     for (const s of l) { if (typeof s !== 'string' || (c += s.length) > ROAD_PTS * 12) return Infinity; for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) < 95) n++; }
     return n / 2;
   }
-  let roadApi = null, roadKey = null, roadSig = '', roadBoot = null, roadUnwatch = null, roadTimer = 0, roadVer = 0, roadBusy = 0, roadAgain = false, roadAsk = null;
+  let roadApi = null, roadKey = null, roadSig = '', roadBoot = null, roadTap = false, roadUnwatch = null, roadTimer = 0, roadVer = 0, roadBusy = 0, roadAgain = false, roadAsk = null;
   state.roads = bare();
   const roadsOn = () => state.store === 'sync' && !!roadApi && !!window.Roads;
   const realDay = s => { if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return ''; const [y, m, d] = s.split('-').map(Number), t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d ? s : ''; };
@@ -1435,8 +1500,8 @@
   // a #road-- link at boot: opened once its road is known; final: the roads are in and it is not one of them (the first screen stays)
   function roadBootCheck(final) {
     if (!roadBoot) return;
-    if (roadsOn() && Object.hasOwn(state.roads, roadBoot)) { const id = roadBoot; roadBoot = null; go({ road: id }, { replace: true }); return; }
-    if (!final) return; roadBoot = null;
+    if (roadsOn() && Object.hasOwn(state.roads, roadBoot)) { const id = roadBoot, tap = roadTap; roadBoot = null; roadTap = false; if (!tap) go({ road: id }, { replace: true }); else if (!tapBusy()) go({ road: id }, { tap: true }); return; } // roadTap: asked for by a tapped notification, not the page's link: Back returns to the screen it was tapped over
+    if (!final) return; roadBoot = null; roadTap = false;
     try { if (/^#road--/.test(location.hash)) history.replaceState({ loc: state.loc, s: SESSION, n: hDepth() }, '', location.pathname + location.search + hashOf(state.loc)); } catch (e) {}
   }
   // the whole node again (on open, and whenever its stream says something changed). A read that overlaps a write of ours is read again
@@ -1892,7 +1957,11 @@
     try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch (e) { prompt('Copy this link', link); }
   }
   const keyOf = raw => { let k = String(raw || '').trim(); try { const u = new URL(k); k = u.searchParams.get('log') || ''; } catch (e) { const m = k.match(/log=([A-Za-z0-9_-]+)/); if (m) k = m[1]; } return KEY_RE.test(k) ? k : null; };
-  function switchLog(k) { keepPrevKey(k); try { localStorage.setItem('sbs-log-key', k); localStorage.removeItem('sbs-explored'); } catch (e) {} location.href = location.pathname + '?log=' + k; }
+  function switchLog(k) {
+    const gone = pushLeave(feedKey, k), next = () => { location.href = location.pathname + '?log=' + k; };
+    keepPrevKey(k); try { localStorage.setItem('sbs-log-key', k); localStorage.removeItem('sbs-explored'); } catch (e) {}
+    if (gone) gone.then(next); else next();
+  }
   // joining another log: the link goes in an in-page dialog that says first that this device switches logs, and that the log it
   // leaves keeps its key here (keepPrevKey). Nothing is replaced until Switch logs is tapped. back: the same dialog, without the
   // field, takes this device back to the log it left last (Settings offers it only when there is one)
@@ -1978,7 +2047,11 @@
     if (!feed || state.store !== 'sync' || !state.canWrite) return;
     const ev = { t: new Date().toISOString(), by: who(), d: deviceId, k, id: String(o.id || '').slice(0, 120), name: String(o.name || '').slice(0, 80), hood: String(o.hood || '').slice(0, 80) };
     if (k === 'photo') ev.n = Math.max(1, o.n | 0);
-    feed.push(ev).catch(e => console.warn('event not saved', e));
+    feed.push(ev).then(id => pushEv(ev, id), e => console.warn('event not saved', e));
+  }
+  function pushEv(ev, id) { // the other devices' notification, once the event is saved (js/push.js puts a burst of them into one)
+    if (!window.Push || !Push.available()) return;
+    try { const l = evLoc(ev); Push.queue({ k: ev.k, spot: l && l.spot || '', n: ev.n, line: evLine(ev), tag: typeof id === 'string' && EV_KEY.test(id) ? id : ev.t.replace(/[^A-Za-z0-9_-]/g, ''), hash: l ? hashOf(normalize(l)) : '' }); } catch (e) { console.warn('no notification', e); } // one tag per event: never a silent replacement
   }
   const seenId = () => { let s = null; try { s = localStorage.getItem('sbs-seen-' + feedKey); } catch (e) {} return s === '' || EV_KEY.test(s) ? s : null; }; // '': before every event; anything else unknown: never seen
   const setSeen = id => { if (id !== '' && !EV_KEY.test(id)) return; try { localStorage.setItem('sbs-seen-' + feedKey, id); } catch (e) {} };
@@ -2036,7 +2109,7 @@
       <ul class="rows${newsOpen ? ' news-scroll" tabindex="0' : ''}">${h.slice(0, cut).map(e => newsRow(e, seen)).join('')}${newsOpen && histEnd ? NEWS_END : ''}</ul>${newsOpen ? '<button type="button" class="more" id="news-less">Show less</button>' : h.length > cut || !histEnd ? `<button type="button" class="more" id="news-more">Show more${unshown ? ` · ${unshown} new` : ''}</button>` : ''}</section>`;
   }
   function wireNews(top) {
-    const sec = panel.querySelector('.news'); if (!sec) return; const q = x => sec.querySelector(x);
+    const sec = panel.querySelector('.news'); if (!sec) return; pushOffer(); const q = x => sec.querySelector(x);
     sec.addEventListener('click', e => { const b = e.target.closest('[data-news]'), ev = b && state.hist.find(x => x.key === b.dataset.news); if (ev) openEv(ev); }); // one listener: rows of older pages are added later
     if (q('#news-seen')) q('#news-seen').addEventListener('click', markSeen);
     if (q('#news-more')) q('#news-more').addEventListener('click', e => { newsOpen = true; render(); const l = panel.querySelector('#news-less'); if (l && !e.detail) l.focus({ preventScroll: true }); }); // from the keyboard (no click count): the focus follows to the line that took its place
@@ -2142,11 +2215,18 @@
 
   function connectSync() {
     if (!window.Sync || !Sync.ready()) { state.store = 'local'; return; }
+    let left = null; try { left = localStorage.getItem('sbs-log-key'); } catch (e) {} // the log this device had open: a link may name another
     const key = syncKey(); state.store = 'sync'; seen = Sync.record(snapshot()); // until the record is read: the log as this device last kept it, so a save made before then sends only what was changed
     if (Sync.events) { feed = Sync.events(key); feedKey = key; }
     if (window.Photos && Sync.photos) Photos.init(photoOpts = { api: Sync.photos(key), toast, canWrite: () => state.canWrite, who, onAdded: photoAdded, onTaken: photoTaken });
     if (window.Trash && Sync.trash) Trash.connect(Sync.trash(key)); // Recently deleted, beside the log (js/trash.js); after Photos.init, whose hooks it sets
     if (window.Video) Video.init({ key, toast }); // videos on photos (js/video.js): its code is worked out from this key, never shown
+    if (window.Push && Sync.push) { // phone notifications (js/push.js): this device's record beside this log follows the browser
+      Push.init({ key, store: Sync.push(key), dev: deviceId, who }); pushLook();
+      pushMark(key, false); const again = pushLeft(); // (back in a log it left: the record belongs there again)
+      const gone = pushLeave(left, key); again.forEach(k => { if (!gone || k !== left) pushDrop(k); });
+      (gone ? gone.then(Push.refresh) : Push.refresh()).then(pushLook);
+    }
     { const sp = state.loc.spot || (state.bootLoc && state.bootLoc.spot); if (sp && window.Photos && Photos.preload) Photos.preload(ownerKey.spot(sp)); } // a #spot-- link: its photos set off now, beside the log, not after it
     if (Sync.roads && window.Roads) { // the roads: the local copy at once (a #road-- link opens on it), then the database, then its stream
       roadApi = Sync.roads(key); roadKey = key;
@@ -2597,6 +2677,7 @@
   }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { syncThemeColor(); map.refreshPalette(); recolor(false); if (window.StreetMap) StreetMap.restyle(); });
   let wasPhone = isPhone();
+  if (navigator.serviceWorker) { try { navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'sbs-open') openTapped(e.data.hash); }); navigator.serviceWorker.startMessages?.(); } catch (e) {} } // a tap on a notification (sw.js)
   window.addEventListener('resize', () => { map.resize(); map.redraw(); if (isPhone() !== wasPhone) { wasPhone = isPhone(); if (state.quiz) renderQuiz(); else if (state.placing) fitHead(); else render(); } else fitHead(); }); // across the breakpoint the first screen reorders its panel, and the quiz's header and card change layout (not mid pin-drop, whose header a render replaces) // resize() also catches a devicePixelRatio change (browser zoom)
   if (window.Stamps) Stamps.init({ state, panel, map, sheet, go, render, setHead, toast, esc, attr, niceDate, isPhone, nameKey, metres, cleanName, BY_SLUG, KINDS, IDX, REGIONS, U, owners: id => spotSrcs(id).map(s => s.owner) });
   if (window.Trash) Trash.init({ state, panel, go, render, persist, setHead, toast, esc, who, ownerKey, KINDS, removeSpot, storage: photoLine, photoApi: () => photoOpts && photoOpts.api, refresh: () => { if (state.lens === 'done') recolor(false); map.redraw(); render(); } }); // Recently deleted (js/trash.js)

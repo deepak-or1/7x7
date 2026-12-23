@@ -2,7 +2,7 @@
 // Database, read live over its REST streaming endpoint (EventSource) and written with PUT. No SDK: the
 // database rules allow reads and writes only below a key, never a listing, and the key is a long random
 // string carried in the link people bookmark. Photos: Sync.photos(key), see js/photos.js. The feed: Sync.events(key).
-// Roads: Sync.roads(key), see js/roads.js. Config: js/sync-config.js.
+// Roads: Sync.roads(key), see js/roads.js. Notifications: Sync.push(key), see js/push.js. Config: js/sync-config.js.
 window.Sync = (() => {
   const base = ((window.SYNC_CONFIG && window.SYNC_CONFIG.databaseURL) || '').replace(/\/+$/, '');
   const url = key => `${base}/logs/${encodeURIComponent(key)}.json`;
@@ -194,5 +194,17 @@ window.Sync = (() => {
       alive: id => req(`${base}/logs/${encodeURIComponent(key)}/spots/${encodeURIComponent(id)}.json`).then(r => r.json()),
     };
   }
-  return { ready, connect, url, photos, events, roads, trash, record, same, changes, lay, named: k => KEY.test(k) };
+  // Phone notifications, a fifth sibling: logs/<key>-pu/<device id> = { sub, who, at }, one child per device that turned them on
+  // (js/push.js). Anyone with the link can write it: push.js checks every record before using it.
+  function push(key) {
+    const at = (...p) => `${base}/logs/${[key + '-pu', ...p].map(encodeURIComponent).join('/')}.json`;
+    const req = (u, o) => fetch(u, o).then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'push request failed ' + r.status); return r; });
+    const dev = id => (typeof id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(id) ? Promise.resolve(id) : Promise.reject(err('invalid_argument', 'bad device id')));
+    return {
+      list: () => req(at()).then(r => r.json()).then(d => (d && typeof d === 'object' ? d : {})), // { <device id>: record }
+      put: (id, rec) => dev(id).then(id => req(at(id), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) })).then(() => {}),
+      del: id => dev(id).then(id => req(at(id), { method: 'DELETE', keepalive: true })).then(() => {}), // (keepalive: a device leaving the log deletes its record as the page goes)
+    };
+  }
+  return { ready, connect, url, photos, events, roads, trash, push, record, same, changes, lay, named: k => KEY.test(k) };
 })();

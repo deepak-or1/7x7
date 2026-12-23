@@ -24,14 +24,14 @@
   });
   // where a model stands when landmarks are at their true size (?m3d-scale=true, the default), where that is not where it stands as drawn
   // large: the Palace of Fine Arts as built stands south of the rotunda, over its lagoon; at true size it would stand off its own place, beside
-  // the real rotunda's outline (js/map3d/real.js), so it stands on the rotunda (OpenStreetMap)
-  window.M3D.lmAt = Object.assign(window.M3D.lmAt || {}, { palace: [-122.44836, 37.80292] });
+  // the real rotunda's outline (js/map3d/real.js), so it stands on the rotunda (OpenStreetMap); the Ferry Building on the middle of its hall's outline
+  window.M3D.lmAt = Object.assign(window.M3D.lmAt || {}, { palace: [-122.44836, 37.80292], ferry: [-122.39347, 37.79551] });
   const D2R = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t;
   // the colours this file adds: [paper, night]
   const M = {
     sfGold: ['#d6b25c', '#a3833f'], sfDome: ['#c2cbc6', '#56626e'], sfLawn: ['#aac190', '#3d5142'], sfTurf: ['#90b27b', '#3a5a3e'], sfSeat: ['#5f7a74', '#28383b'],
     sfHedge: ['#8aa877', '#33483a'], sfTree: ['#7d9a6c', '#2e4034'], sfJade: ['#78a891', '#3e5e53'], sfMaroon: ['#9b4b44', '#5c3030'], sfCopper: ['#a28b6b', '#55493a'],
-    sfPatina: ['#8db3a0', '#46645a'], sfGranite: ['#715b58', '#372e31'], sfRose: ['#5e6c82', '#e2aa6a'], sfWood: ['#b9a385', '#584b3d'], sfSign: ['#f3ecda', '#ffe2a8'],
+    sfPatina: ['#8db3a0', '#46645a'], sfGranite: ['#955a4c', '#4d2f30'], sfGraniteD: ['#5d3a35', '#2a1d22'], sfRose: ['#5e6c82', '#e2aa6a'], sfWood: ['#b9a385', '#584b3d'], sfSign: ['#f3ecda', '#ffe2a8'],
     sfStucco: ['#e3cfb2', '#5e564b'], sfRock: ['#8e7c6b', '#3d3732'],
     ttLawn: ['#b3c692', '#40574a'], ttMeadow: ['#cbc893', '#4f5946'], ttPath: ['#f0e6d0', '#7a7362'], ttTile: ['#c9705a', '#7c4a40'],
     sfR1: ['#d9614f', '#b4473b'], sfR2: ['#e8964f', '#c27639'], sfR3: ['#ecd06a', '#c6ac4e'], sfR4: ['#79b071', '#548c55'], sfR5: ['#5f8fc4', '#40699c'], sfR6: ['#8c6fb3', '#674f8c'],
@@ -349,14 +349,17 @@
       b.rod('sfPatina', [2.4, 36.4, 11.4], [2.4, 38.6, 11.4], 0.3, 0.12, 4);
     } });
 
-  X.push({ id: 'ca555', lon: -122.4036, lat: 37.7920, ex: 1.5, ry: 9, label: '555 California Street', mats: mats('sfGranite'),
+  X.push({ id: 'ca555', lon: -122.4036, lat: 37.7920, ex: 1.5, ry: 9, label: '555 California Street', mats: mats('sfGranite', 'sfGraniteD'),
     // 555 California Street, 237 m: a dark red granite tower whose walls fold into narrow bay windows on every side, with a stepped, notched top
     build(b) {
       const zig = (y, x0, rx, rz, nx, nz) => { const C = [[x0 - rx, -rz], [x0 + rx, -rz], [x0 + rx, rz], [x0 - rx, rz]], out = []; for (let k = 0; k < 4; k++) { const a = C[k], c = C[(k + 1) % 4], nb = k % 2 ? nz : nx, L = Math.hypot(c[0] - a[0], c[1] - a[1]), n = [(c[1] - a[1]) / L, -(c[0] - a[0]) / L]; for (let i = 0; i < nb; i++) { const t = i / nb, m = (i + 0.5) / nb; out.push([lerp(a[0], c[0], t), y, lerp(a[1], c[1], t)]); out.push([lerp(a[0], c[0], m) - n[0] * 1.8, y, lerp(a[1], c[1], m) - n[1] * 1.8]); } } return out; };
-      b.loft('sfGranite', [zig(-20, 0, 27, 21, 8, 6), zig(196, 0, 27, 21, 8, 6)], { flat: true, win: [1, 52], glow: 0.7 });
-      b.loft('sfGranite', [zig(196, -6, 21, 21, 6, 6), zig(218, -6, 21, 21, 6, 6)], { flat: true, win: [1, 6], glow: 0.7 });
-      b.loft('sfGranite', [zig(218, -13, 14, 15, 4, 4), zig(237, -13, 14, 15, 4, 4)], { flat: true, win: [1, 5], glow: 0.7 });
-      b.light([-13, 240, 0], 'red', 1.2);
+      b.loft('sfGranite', [zig(-20, 0, 26.85, 20.85, 8, 6), zig(196, 0, 26.85, 20.85, 8, 6)], { flat: true, win: [1, 52], glow: 0.7, face: 3, run: true });
+      b.loft('sfGranite', [zig(196, -6, 20.85, 20.85, 6, 6), zig(218, -6, 20.85, 20.85, 6, 6)], { flat: true, win: [1, 6], glow: 0.7, face: 3, run: true });
+      b.loft('sfGranite', [zig(218, -13, 13.85, 14.85, 4, 4), zig(237, -13, 13.85, 14.85, 4, 4)], { flat: true, win: [1, 5], glow: 0.7, face: 3, run: true });
+      // the dark plant floors under each step and the top, and the tall colonnade at the street
+      for (const [y, x, rx, rz, nx, nz] of [[189, 0, 27, 21, 8, 6], [213, -6, 21, 21, 6, 6], [232.5, -13, 14, 15, 4, 4]]) b.loft('sfGraniteD', [zig(y, x, rx, rz, nx, nz), zig(y + 2.6, x, rx, rz, nx, nz)], { flat: true, cap: false });
+      b.box('sfGraniteD', -13, 237, 0, 15, 16, 3); b.box('sfGraniteD', 9, 196, 0, 9, 22, 2.6);
+      b.light([-13, 242, 0], 'red', 1.2);
     } });
 
   X.push({ id: 'cupidsspan', lon: -122.3909, lat: 37.7910, ex: 6.2, ry: -40, label: "Cupid's Span", mats: mats('sfLawn', 'sfGold'),
@@ -382,7 +385,8 @@
       for (let i = 0; i < 5; i++) b.cyl(i % 2 ? 'white' : 'dark', 0, 32 + i * 2, 6, 8.5, 8.5, 2, 14, { cap: false });
       b.loft('dark', [b.circ(0, 42, 6, 8.5, 14), b.circ(0, 42, 6, 8.5, 14).map(p => [p[0], 43 + (6 - p[2]) * 0.45, p[2]])], { cap: false });
       b.loft('glassRoof', [b.circ(0, 42, 6, 8.5, 14).map(p => [p[0], 43 + (6 - p[2]) * 0.45, p[2]]), b.circ(0, 42, 6, 8.5, 14).map(p => [p[0], 43.1 + (6 - p[2]) * 0.45, p[2]])], { lit: 0.6 });
-      b.loft('white', Array.from({ length: 13 }, (_, i) => { const y = i ? 2 + i * 5.8 : -20, g = i % 2 ? 1.2 : 0; return se(4, y, -42, 37 + g - i * 0.25, 17 + g - i * 0.2, 12, 6); }), { win: [14, 12], glow: 0.7 });
+      b.loft('white', Array.from({ length: 13 }, (_, i) => { const y = i ? 2 + i * 5.8 : -20, g = i % 2 ? 1.2 : 0; return se(4, y, -42, 37 + g - i * 0.25, 17 + g - i * 0.2, 12, 6); }), { win: [1, 1], face: 4, glow: 0 });   // (plain white stone: its few windows are the three long slots below)
+      for (const y of [17, 34.4, 51.8]) { const i = (y - 2) / 5.8, r = [38.4 - i * 0.25, 18.4 - i * 0.2]; b.loft('glassDark', [se(4, y, -42, ...r, 12, 6), se(4, y + 1.8, -42, ...r, 12, 6)], { win: [26, 1], glow: 0.9 }); }
       b.light([0, 47, 6], 'warm', 1.4);
     } });
 

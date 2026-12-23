@@ -1,0 +1,212 @@
+// Seven by Seven, the 3D map: the last stage of a frame. Loaded only when the 3D map is wanted (index.html), after three.js;
+// js/map3d.js stands without it (no file, an old browser, ?m3d-post=off: the scene is drawn straight to the screen as before).
+// With it the scene is drawn into a picture of its own, with its depths beside it, and one pass over the whole screen lays on it
+// what no single building's shader can know:
+//   contact shade (?m3d-ao=0 none): where a wall meets the ground or another wall, a soft violet shade, read from the depths at two
+//     sizes (about 10 m, and 40 m or more as the view widens), so a house stands on its street and is not laid on it;
+//   ink (?m3d-ink=0 none): a thin dark line along an outline (where the next thing is farther off) and along a sharp fold, fading
+//     with distance, so far roofs do not turn to scribble;
+//   focus (?m3d-focus=0 none): the miniature. What lies at the middle of the view stays sharp; what lies well in front of it or far
+//     behind it softens a little, as in a photograph of a model (never so much that a skyline or the nearest house is lost). The sky
+//     is never blurred;
+//   glow (?m3d-glow=0 none): the brightest things spill a little light around them (a white wall in the sun, a window at night);
+//   tone (?m3d-tone=0 none): a little more contrast and colour, warm lights and cool shade, the corners a touch darker.
+// Each dial is a strength (1 as designed, 0 off, up to 2). Every zoom keeps what reads at it and loses what would be noise there:
+//   close in (a street, a few blocks): all five as designed;
+//   a district or the city from its edge: the ink has faded with distance (none on anything more than 40 map units off: thousands
+//     of small boxes outlined are scribble), the contact shade has widened with the view (its larger ring is never less than a
+//     fiftieth of the distance in focus, so it shades between towers and blocks, then between hills), and the focus does the most:
+//     the far field softens, the middle of the view stays sharp and takes the eye;
+//   the wide overview (the camera between 60 and 200 map units up, the heights over which the look's own contrast leaves,
+//     js/map3d/paint.js): no ink and no focus (the map under the place names stays sharp), the shade at six tenths as relief, the
+//     glow at six tenths, the tone at seven tenths.
+// Under the fog bank the glow and the tone leave by the bank's strength, as the shade and the ink do: a city in fog keeps its cool grey.
+// It runs at the governor's levels 0 and 1 only (js/map3d.js qSet) and is the first thing given up, alone, before any step down
+// (postDrop there: at the first slow judgement it goes and the level stays; ten good seconds bring it back once). It needs WebGL 2
+// (a multisampled picture with a depth texture), and a device that cannot make that picture, or a shader of it, draws as before
+// for the rest of the session.
+// The picture holds the very bytes the screen would: three.js writes linear colour into a render target and display colour to the
+// screen, and compiles a second set of every program for it. To have one set, and the same blending of the clouds and the haze in
+// both, the renderer is told its output is linear and the one chunk that ends every shader (colorspace_fragment) does the display
+// encoding itself; js/map3d.js then hands the two colours three.js would have encoded (the clear colour, the fog's) already encoded
+// (enc below). Nothing of this happens when the stage is not made.
+// Defines window.M3D.post.
+(function () {
+  'use strict';
+  const M3D = window.M3D = window.M3D || {};
+  const qsv = k => { const m = new RegExp('[?&]m3d-' + k + '=([^&]*)').exec(location.search); return m ? m[1] : null; };
+  const qn = (k, d) => { const v = qsv(k); return v != null && v !== '' && isFinite(+v) ? Math.min(2, Math.max(0, +v)) : d; };
+  const K = { on: qsv('post') !== 'off', ao: qn('ao', 1), ink: qn('ink', 1), focus: qn('focus', 1), glow: qn('glow', 1), tone: qn('tone', 1) };
+  const VS = 'varying vec2 vUv;\nvoid main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  // what every pass that reads the depths shares: uCam = the camera's near and far, and the tangents of half its view across and up
+  const DEPTH = `
+uniform sampler2D tD; uniform vec4 uCam;
+float zOf(float d) { return uCam.x * uCam.y / (uCam.y - d * (uCam.y - uCam.x)); }           // the distance along the view, in map units
+float zAt(vec2 uv) { return zOf(texture2D(tD, uv).x); }
+vec3 pAt(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0) * uCam.zw * z, -z); }             // the point seen there, in the camera's frame
+float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+vec2 mid(vec2 uv, vec2 px) { return (floor(uv / px) + 0.5) * px; }   // the middle of the depth's pixel there: a depth belongs to the ray through that middle, and on ground seen nearly edge on half a pixel aside is a long way off`;
+  // half size: the picture made smaller, and beside it (in alpha) the contact shade. For each point the surface's facing is read from
+  // its four neighbours (on each axis the side that lies nearer in depth, so an outline does not bend it), then six points around it
+  // at each of the two sizes: one that stands in front of the surface, and near enough, shades it. Every point is taken at the middle
+  // of a pixel of the depths (mid above): read between pixels, flat water far off came out in stripes of shade
+  const FS_HALF = `
+uniform sampler2D tC; uniform vec2 uPx; uniform vec3 uAo, uR;   // uPx: one pixel of the full picture; uAo: strength, pixels per (map unit / distance), the widest ring in pixels; uR: the two rings, in map units, and the distance in focus
+varying vec2 vUv;${DEPTH}
+float ring(vec2 uc, vec3 P, vec3 n, float r, float seed) {
+  float px = r * uAo.y / max(-P.z, 0.01), k0 = smoothstep(1.0, 3.0, px), occ = 0.0; if (k0 <= 0.0) return 0.0; px = min(px, uAo.z);
+  for (int i = 0; i < 6; i++) {
+    float a = 6.2831853 * (float(i) + seed) / 6.0, k = 0.25 + 0.75 * (float(i) + 0.5) / 6.0; vec2 uv = mid(uc + vec2(cos(a), sin(a)) * px * k * uPx, uPx);
+    vec3 v = pAt(uv, zAt(uv)) - P; float l = length(v) + 1e-6;
+    occ += clamp((dot(n, v) - 0.12 * r) / l - 0.2, 0.0, 1.0) * (1.0 - smoothstep(r, r * 2.5, l));   // (it must stand clear of the surface, by an eighth of the ring: two layers laid almost on one another, the water and its wash, shade nothing)
+  }
+  return occ * k0 / 6.0;
+}
+void main() {
+  vec3 c = 0.25 * (texture2D(tC, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tC, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(tC, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tC, vUv + uPx * vec2(1.0, 1.0)).rgb);
+  vec2 uc = mid(vUv + uPx * 0.25, uPx); float occ = 0.0, d0 = texture2D(tD, uc).x;
+  if (uAo.x > 0.0 && d0 < 0.99999) {
+    float z0 = zOf(d0); vec3 P = pAt(uc, z0); vec2 ox = vec2(uPx.x * 2.0, 0.0), oy = vec2(0.0, uPx.y * 2.0);
+    float zl = zAt(uc - ox), zr = zAt(uc + ox), zd = zAt(uc - oy), zu = zAt(uc + oy);
+    vec3 dx = abs(zr - z0) < abs(z0 - zl) ? pAt(uc + ox, zr) - P : P - pAt(uc - ox, zl), dy = abs(zu - z0) < abs(z0 - zd) ? pAt(uc + oy, zu) - P : P - pAt(uc - oy, zd);
+    vec3 n = normalize(cross(dx, dy)); if (dot(n, P) > 0.0) n = -n;
+    // (none far beyond the focus, nor on a surface seen nearly edge on, the far water toward the horizon above all: there the depths
+    // are too coarse to tell which way it faces, and the shade came out in stripes)
+    float s = ign(gl_FragCoord.xy), w = (1.0 - smoothstep(5.0, 10.0, z0 / uR.z)) * smoothstep(0.03, 0.12, dot(n, -normalize(P)));
+    if (w > 0.0) occ = w * clamp(2.2 * ring(uc, P, n, uR.x, s) + 1.6 * ring(uc, P, n, uR.y, s + 0.5), 0.0, 1.0);
+  }
+  gl_FragColor = vec4(c, occ);
+}`;
+  // a blur along one axis (uDir: one step of it, in the source's own pixels; five readings stand for nine, each taken between two pixels)
+  const FS_BLUR = `
+uniform sampler2D tC; uniform vec2 uDir; varying vec2 vUv;
+void main() { gl_FragColor = texture2D(tC, vUv) * 0.22702703 + (texture2D(tC, vUv + uDir * 1.38461538) + texture2D(tC, vUv - uDir * 1.38461538)) * 0.31621622 + (texture2D(tC, vUv + uDir * 3.23076923) + texture2D(tC, vUv - uDir * 3.23076923)) * 0.07027027; }`;
+  // a narrower one (three readings for five): the half-size picture's, which is also the contact shade's own softening
+  const FS_BLUR5 = `
+uniform sampler2D tC; uniform vec2 uDir; varying vec2 vUv;
+void main() { gl_FragColor = texture2D(tC, vUv) * 0.29411765 + (texture2D(tC, vUv + uDir * 1.33333333) + texture2D(tC, vUv - uDir * 1.33333333)) * 0.35294118; }`;
+  // what glows: the brightest of the picture (before its blur, so a small window counts), the sky's own brightness mostly left out
+  const FS_BRIGHT = `
+uniform sampler2D tC; uniform vec2 uPx; varying vec2 vUv;${DEPTH}
+void main() {
+  vec3 c = 0.25 * (texture2D(tC, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tC, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(tC, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tC, vUv + uPx * vec2(1.0, 1.0)).rgb);
+  gl_FragColor = vec4(c * smoothstep(0.88, 1.0, dot(c, vec3(0.3, 0.59, 0.11))) * (texture2D(tD, vUv).x < 0.99999 ? 1.0 : 0.15), 1.0);
+}`;
+  // the ink, at the picture's full size: eight readings on a ring, each that lies clearly farther off counting toward an outline, so
+  // the line is drawn on the nearer thing, fading inward, and the sky is never drawn on; a fold is where the surface turns sharply
+  // between opposite readings. uInk: the ring in pixels, the picture's scale (see uT below). It fades with distance
+  const FS_INK = `
+uniform vec2 uPx, uInk; varying vec2 vUv;${DEPTH}
+float far(vec2 uv, float iz) { return smoothstep(0.035, 0.09, zAt(uv) * iz - 1.0); }
+void main() {
+  float d0 = texture2D(tD, vUv).x, ink = 0.0;
+  if (d0 < 0.99999) {
+    float z0 = zOf(d0), iz = 1.0 / z0; vec2 ox = vec2(uPx.x * uInk.x, 0.0), oy = vec2(0.0, uPx.y * uInk.x), dg = uPx * uInk.x * 0.7071;
+    float zl = zAt(vUv - ox), zr = zAt(vUv + ox), zd = zAt(vUv - oy), zu = zAt(vUv + oy);
+    float n = smoothstep(0.035, 0.09, zl * iz - 1.0) + smoothstep(0.035, 0.09, zr * iz - 1.0) + smoothstep(0.035, 0.09, zd * iz - 1.0) + smoothstep(0.035, 0.09, zu * iz - 1.0)
+      + far(vUv + dg, iz) + far(vUv - dg, iz) + far(vUv + dg * vec2(1.0, -1.0), iz) + far(vUv + dg * vec2(-1.0, 1.0), iz);
+    float back = 1.0 - min(min(zl, zr), min(zd, zu)) * iz;
+    vec3 P = pAt(vUv, z0), a = normalize(P - pAt(vUv - ox, zl)), b = normalize(pAt(vUv + ox, zr) - P), e = normalize(P - pAt(vUv - oy, zd)), f = normalize(pAt(vUv + oy, zu) - P);
+    float fold = max(1.0 - dot(a, b), 1.0 - dot(e, f));
+    ink = max(min(1.0, n / 3.0), 0.6 * smoothstep(0.3, 0.8, fold) * (1.0 - smoothstep(0.02, 0.05, back)) * (1.0 - min(1.0, n))) * (1.0 - smoothstep(6.0, 40.0, z0 / uInk.y));
+  }
+  gl_FragColor = vec4(ink, ink, ink, 1.0);
+}`;
+  // the screen. uK: the strengths of shade, ink, focus, glow; uT: tone, the distance in focus, (unused), the picture's scale (its height
+  // against a phone's 1688, so a line's width and fading hold on every screen); uF: the scene's haze, where it begins and where it is
+  // whole, and what the fog bank leaves (1 with none). The shade and the ink are laid on the finished picture, haze and all, so each
+  // is given only as much as the haze leaves of the thing itself: what the haze has taken is neither outlined nor shaded, and under
+  // the bank (drawn without depths: where it lies cannot be told here) both go by its strength
+  const FS_OUT = `
+uniform sampler2D tC, tH, tQ, tG, tE, tK; uniform vec2 uPx; uniform vec4 uK, uT; uniform vec3 uF;
+varying vec2 vUv;${DEPTH}
+void main() {
+  vec3 c = texture2D(tC, vUv).rgb; float d0 = texture2D(tD, vUv).x, scene = d0 < 0.99999 ? 1.0 : 0.0, z0 = zOf(d0), clear = (1.0 - smoothstep(uF.x, uF.y, z0)) * uF.z;
+  if (uK.y > 0.0) {   // (the ink, read a little wide so its line is as smooth as the picture's own edges)
+    vec2 o = uPx * 0.75; float ink = 0.25 * (texture2D(tK, vUv + o).r + texture2D(tK, vUv - o).r + texture2D(tK, vUv + o * vec2(1.0, -1.0)).r + texture2D(tK, vUv + o * vec2(-1.0, 1.0)).r);
+    c *= 1.0 - 0.6 * uK.y * ink * clear * (1.0 - vec3(0.22, 0.2, 0.34));
+  }
+  vec4 h = texture2D(tH, vUv);
+  if (uK.z > 0.0) {
+    // (how far out of focus, in doublings of the distance; never more than gently, so a far skyline is soft but whole and the nearest
+    // house is still a house: two blurs of the picture, about 2.5 and 5 pixels of a phone's screen wide, one faded into the next)
+    float lg = log2(z0 / uT.y), t = 2.0 * (lg > 0.0 ? 0.55 * smoothstep(0.7, 3.0, lg) : 0.65 * smoothstep(0.7, 2.6, -lg)) * scene * uK.z;
+    c = t < 1.0 ? mix(c, h.rgb, t) : mix(h.rgb, texture2D(tQ, vUv).rgb, t - 1.0);
+  }
+  c *= 1.0 - 0.7 * uK.x * h.a * scene * clear * (1.0 - vec3(0.40, 0.36, 0.60));
+  if (uK.w > 0.0) c += uK.w * (0.12 * texture2D(tG, vUv).rgb + 0.10 * texture2D(tE, vUv).rgb);
+  c = clamp(c, 0.0, 1.0);
+  if (uT.x > 0.0) {
+    c += 0.22 * uT.x * (c * c * (3.0 - 2.0 * c) - c); float y = dot(c, vec3(0.3, 0.59, 0.11)); c = y + (c - y) * (1.0 + 0.14 * uT.x);
+    c *= 1.0 + 0.05 * uT.x * (y - 0.5) * vec3(1.0, 0.2, -1.0);
+    vec2 q = (vUv - vec2(0.5, 0.55)) / 0.75; c *= 1.0 - 0.2 * uT.x * smoothstep(0.35, 1.1, dot(q, q));
+  }
+  gl_FragColor = vec4(c + (ign(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
+}`;
+
+  // make(THREE, renderer, { aa }): null where the stage cannot be (the switch, no WebGL 2), else
+  //   { enc(color): a colour three.js would have encoded for the screen, encoded here (see the head of this file),
+  //     draw(scene, camera, on, focus, bank): one frame; on false (the governor) or every dial at 0: straight to the screen;
+  //       bank: the fog bank's strength, 0 with none,
+  //     live(): would a frame go through the stage (the device took it, and some dial is above 0)?
+  //     free(): its pictures given back to the GPU, for when it will not draw for a while (the next frame through it makes them again),
+  //     state(): for stats(), dispose() }
+  function make(THREE, renderer, o) {
+    if (!K.on || !renderer.capabilities.isWebGL2) return null;
+    const aa = !o || o.aa !== false, sz = new THREE.Vector2(), V2 = (x, y) => new THREE.Vector2(x, y);
+    let ok = true, tried = false, T = null, last = false, frames = 0, np = 0;
+    const tri = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), null); tri.frustumCulled = false;
+    const quad = new THREE.Scene(), cam = new THREE.Camera(); quad.add(tri); quad.matrixAutoUpdate = false; quad.matrixWorldAutoUpdate = false;
+    const U = { cam: { value: new THREE.Vector4() }, D: { value: null } };
+    const mat = (fs, u) => new THREE.ShaderMaterial({ uniforms: Object.assign({ tD: U.D, uCam: U.cam }, u), vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
+    const half = mat(FS_HALF, { tC: { value: null }, uPx: { value: V2(1, 1) }, uR: { value: new THREE.Vector3(0.07, 0.28, 1) }, uAo: { value: new THREE.Vector3() } });
+    const blur = mat(FS_BLUR, { tC: { value: null }, uDir: { value: V2(0, 0) } }), blur5 = mat(FS_BLUR5, { tC: { value: null }, uDir: { value: V2(0, 0) } });
+    const inkM = mat(FS_INK, { uPx: { value: V2(1, 1) }, uInk: { value: V2(2, 1) } });
+    const bright = mat(FS_BRIGHT, { tC: { value: null }, uPx: { value: V2(1, 1) } });
+    const out = mat(FS_OUT, { tC: { value: null }, tH: { value: null }, tQ: { value: null }, tG: { value: null }, tE: { value: null }, tK: { value: null }, uPx: { value: V2(1, 1) }, uK: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector3(1e9, 2e9, 1) } });
+    const mats = [half, blur, blur5, bright, inkM, out];
+    const target = (w, h, main) => { const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: !!main, stencilBuffer: false, generateMipmaps: false, samples: main && aa ? 4 : 0 });
+      if (main) { const d = t.depthTexture = new THREE.DepthTexture(w, h); d.type = THREE.UnsignedIntType; d.minFilter = d.magFilter = THREE.NearestFilter; } return t; };
+    const free = () => { if (T) for (const k in T) if (T[k].isWebGLRenderTarget) { if (T[k].depthTexture) T[k].depthTexture.dispose(); T[k].dispose(); } T = null; };
+    function fit() {   // the pictures at the screen's size in pixels: the scene's own and the ink's, two halves, two quarters and the glow's two, two eighths
+      renderer.getDrawingBufferSize(sz); const w = sz.x, h = sz.y; if (T && T.w === w && T.h === h) return; free();
+      const d = n => [Math.max(1, Math.ceil(w / n)), Math.max(1, Math.ceil(h / n))];
+      T = { w, h, s: target(w, h, true), k: target(w, h), h1: target(...d(2)), h2: target(...d(2)), q1: target(...d(4)), q2: target(...d(4)), g1: target(...d(4)), g2: target(...d(4)), e1: target(...d(8)), e2: target(...d(8)) };
+    }
+    const pass = (m, to) => { tri.material = m; renderer.setRenderTarget(to); renderer.render(quad, cam); np++; };
+    const run = (m, from, to, dx, dy) => { m.uniforms.tC.value = from.texture; m.uniforms.uDir.value.set(dx / from.width, dy / from.height); pass(m, to); };
+    function fail(why) { ok = false; free(); try { console.warn('3D map: the last stage is left out (' + why + ')'); } catch (e) {} }
+    const live = () => ok && K.ao + K.ink + K.focus + K.glow + K.tone > 0.004;
+    function draw(scene, camera, on, focus, bank) {
+      const hi = Math.min(1, Math.max(0, (camera.position.y - 60) / 140)), g = hi * hi * (3 - 2 * hi), fd = Math.max(0.05, focus || 1);   // (g: 0 close in, 1 at the wide overview)
+      const fair = 1 - Math.min(1, Math.max(0, bank || 0));   // (under the fog bank the glow and the tone go with the shade and the ink: fog is pale all over, so the glow would spread over the whole picture and the tone warm it, and a foggy city is to stay the cool grey it was)
+      const ao = K.ao * (1 - 0.4 * g), foc = K.focus * (1 - g), glow = K.glow * (1 - 0.4 * g) * fair, tone = K.tone * (1 - 0.3 * g) * fair;
+      if (!on || !live()) { last = false; renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+      try {   // (whatever goes wrong in the stage's own passes leaves the stage out, not the map: the frame is then drawn as before)
+      fit(); const th = Math.tan(camera.fov * Math.PI / 360), k = T.h / 1688, ink = camera.position.y > 44 * k ? 0 : K.ink;   // (from that high nothing is near enough to be inked: the pass is left out)
+      if (!tried) try { renderer.getContext().getError(); } catch (e) {}   // (an error left from before the stage is not the stage's)
+      U.cam.value.set(camera.near, camera.far, th * camera.aspect, th); U.D.value = T.s.depthTexture;
+      renderer.setRenderTarget(T.s); renderer.render(scene, camera); const ir = renderer.info.render, c0 = ir.calls, t0 = ir.triangles; np = 0;
+      if (ao > 0 || foc > 0 || glow > 0) {
+        half.uniforms.tC.value = T.s.texture; half.uniforms.uPx.value.set(1 / T.w, 1 / T.h); half.uniforms.uAo.value.set(ao, T.h / 2 / th, 70 * k); half.uniforms.uR.value.set(0.07, Math.max(0.28, fd * 0.02), fd); pass(half, T.h1);
+        if (glow > 0) { bright.uniforms.tC.value = T.h1.texture; bright.uniforms.uPx.value.set(1 / T.h1.width, 1 / T.h1.height); pass(bright, T.g1); run(blur, T.g1, T.g2, 1, 0); run(blur, T.g2, T.g1, 0, 1); run(blur, T.g1, T.e2, 2, 0); run(blur, T.e2, T.e1, 0, 1); }
+        if (ao > 0 || foc > 0) { run(blur5, T.h1, T.h2, 1, 0); run(blur5, T.h2, T.h1, 0, 1); }
+        if (foc > 0) { run(blur5, T.h1, T.q2, 2, 0); run(blur5, T.q2, T.q1, 0, 1); }
+      }
+      if (ink > 0) { inkM.uniforms.uPx.value.set(1 / T.w, 1 / T.h); inkM.uniforms.uInk.value.set(Math.max(1, Math.round(2 * k)), k); pass(inkM, T.k); }   // (the ring a whole number of pixels: its readings fall on the middles of pixels)
+      const u = out.uniforms; u.tK.value = T.k.texture; u.tC.value = T.s.texture; u.tH.value = T.h1.texture; u.tQ.value = T.q1.texture; u.tG.value = T.g1.texture; u.tE.value = T.e1.texture; u.uPx.value.set(1 / T.w, 1 / T.h);
+      u.uK.value.set(ao, ink, foc, glow); u.uT.value.set(tone, fd, 0, k); const fg = scene.fog; if (fg && fg.isFog) u.uF.value.set(fg.near, Math.max(fg.far, fg.near + 1e-3), 1 - Math.min(1, Math.max(0, bank || 0))); else u.uF.value.set(1e9, 2e9, 1);
+      pass(out, null); last = true; frames++; ir.calls = c0 + np; ir.triangles = t0 + np;   // (the renderer counts its last draw only: the frame's count is the scene's and one for each pass, for stats())
+      // the first frame through the stage: did the device take it? (one question of the GPU, once: a picture it could not make, or a shader
+      // it could not build, and every later frame is drawn as before)
+      if (!tried) { tried = true; try { const gl = renderer.getContext(), err = gl.getError(); const bad = mats.find(m => { const p = renderer.properties.get(m).currentProgram; return p && p.diagnostics && p.diagnostics.runnable === false; });
+        if (err || bad) { fail(err ? 'GL error ' + err : 'a shader'); renderer.setRenderTarget(null); renderer.render(scene, camera); last = false; } } catch (e) { fail(String(e)); } }
+      } catch (e) { fail(String(e)); last = false; renderer.setRenderTarget(null); renderer.render(scene, camera); }
+    }
+    // (last, when nothing above can fail any more: a stage that could not be made leaves three.js as it was)
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace; THREE.ShaderChunk.colorspace_fragment = 'gl_FragColor = sRGBTransferOETF( gl_FragColor );';
+    return { enc: c => c.convertLinearToSRGB(), draw, live, free, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, dials: K }),
+      dispose() { free(); for (const m of mats) m.dispose(); tri.geometry.dispose(); } };
+  }
+  M3D.post = { make, K };
+})();

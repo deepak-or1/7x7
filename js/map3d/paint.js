@@ -8,11 +8,19 @@
   // Lighting, palette and surface controls for the 3D benchmark.
   const qn = (k, d) => { const q = new RegExp('[?&]m3d-p' + k + '=([\\d.]+)').exec(location.search); return q ? +q[1] : d; };
   const HK = {
-    sat: qn('hsat', 0.66), shade: qn('hshade', 1.5), wall: qn('hwall', 0.25), band: qn('hband', 0.2),
-    lift: qn('hlift', 0.45), roof: qn('hroof', 0.075), sun: qn('hsun', 1.25), tower: qn('htower', qn('gtown', 1) > 0 ? 1 : 0.88)
+    sat: qn('hsat', 0.8), shade: qn('hshade', 1.5), wall: qn('hwall', 0.25), band: qn('hband', 0.2),
+    lift: qn('hlift', 0.45), roof: qn('hroof', 0.075), sun: qn('hsun', 1.25), bounce: qn('hbounce', 0.7), grade: qn('hgrade', 0.3), glass: Math.min(1, qn('hglass', 1)), tower: qn('htower', qn('gtown', 1) > 0 ? 1 : 0.88)
   };
+  // The plain day's sun, lower and from the south-west (222 degrees round, 40 up), so every building shows a lit side and a shaded
+  // one and throws a long shadow across its street; with it a softer shadow edge (r, against 2.5), a wider bias so the grazing light
+  // does not stripe the walls (nb), a little less sun, which now meets the walls nearly square on (i), and a good deal more of the sky's
+  // light so the long shadows are a pale shade and the streets under them stay bright (h).
+  // ?m3d-sun=high: the high southern sun as before (172 round, 46 up). The night keeps its own light, and js/map3d.js skyLook gives
+  // all of it back as the golden hour, the cloud or the fog comes in (whole by four tenths of any), so those hours are lit as before
+  const LOW = /[?&]m3d-sun=high(?:&|$)/.test(location.search) ? null : { az: 222, el: 40, i: 0.93, h: 1.5, r: 3.4, nb: 2 };
   // Optional detail in the shared terrain, shadow and water shaders.
   const GK = (() => { const full = qn('gfull', 1) > 0, on = k => qn('g' + k, 1) > 0; return { water: on('water'), fix: on('fix'), full, ground: full && on('ground'), shade: full && on('shade'), trees: full && on('trees'), cloud: full && on('cloud'), boats: full && on('boats') }; })();
+  const DT = !/[?&]m3d-detail=0(?:&|$)/.test(location.search);   // ?m3d-detail=0: the roofs' colours and the street's band as they were, without shopfronts (js/map3d/real.js has the rest)
   // The shared uniform (m3dG, in every standard material: x the ambient motion's seconds, y 1 at the governor's best level, 0 below it, where
   // G's new detail is left out first). A plain object, not a THREE.Vector4: THREE.UniformsUtils.clone copies it by reference, so one write reaches all
   const SH = { x: 0, y: 1, z: 0, w: 0 };
@@ -72,13 +80,14 @@ float ${P}bank(float A) { float m = ${P}n1(A / 15.0, 24.0), t = smoothstep(0.3, 
   function look(L, f, S, dark) {
     MW = [L.deep, L.water, L.shallow];
     if (dark) { nightLook(L, f); return; }
-    const T = { key: L.key, hemi: L.hemi, castA: L.castA };   // (today's light at this hour, before the look's own)
+    const T = { key: L.key, hemi: L.hemi, castA: L.castA }, low = dark ? null : LOW;   // (today's light at this hour, before the look's own)
     L.haze = COL.haze; L.zenith = COL.zenith; L.glowK = 0;
-    L.key = { c: COL.keyC, i: COL.keyI, az: dark ? T.key.az : qn('gaz', COL.keyAz), el: dark ? T.key.el : qn('gel', COL.keyEl) }; L.hemi = { sky: COL.hemiSky, ground: COL.hemiGround, i: COL.hemiI };   // (by day the look's own sun, in the south, so the faces most views see are the lit ones: main's daytime light comes from the north and leaves them in shade; js/map3d.js skyLook still swings it to the real sun at golden hour and lifts it under cloud. By night main's light. Dials ?m3d-pgaz, ?m3d-pgel)
+    L.key = { c: COL.keyC, i: COL.keyI, az: dark ? T.key.az : qn('gaz', low ? low.az : COL.keyAz), el: dark ? T.key.el : qn('gel', low ? low.el : COL.keyEl) }; L.hemi = { sky: COL.hemiSky, ground: COL.hemiGround, i: COL.hemiI };   // (by day the look's own sun, in the south, so the faces most views see are the lit ones: main's daytime light comes from the north and leaves them in shade; js/map3d.js skyLook still swings it to the real sun at golden hour and lifts it under cloud. By night main's light. Dials ?m3d-pgaz, ?m3d-pgel)
     {   // the sun and the sky's light at today's strengths (each scaled for its own colour's weight), so the shade is as dark as today's; the hues stay the look's
       const yl = h => { const q = rgb(h).map(toLin); return q[0] * .2126 + q[1] * .7152 + q[2] * .0722; }, s = HK.shade;
       const ki = T.key.i * yl(T.key.c) / yl(COL.keyC), hi = T.hemi.i * (3 * yl(T.hemi.sky) + yl(T.hemi.ground)) / (3 * yl(COL.hemiSky) + yl(COL.hemiGround));   // (the sky's colour weighs most: most of what is seen faces up)
-      L.key.i = (COL.keyI + (ki - COL.keyI) * s) * HK.sun; L.hemi.i = COL.hemiI + (hi - COL.hemiI) * s;
+      L.key.i = (COL.keyI + (ki - COL.keyI) * s) * HK.sun * (low ? low.i : 1); L.hemi.i = (COL.hemiI + (hi - COL.hemiI) * s) * (low ? low.h : 1);
+      L.low = low ? { r: L.shadowR, i: low.i, h: low.h, az: qn('gaz', COL.keyAz), el: qn('gel', COL.keyEl) } : null; L.shadowNB = 1; if (low) { L.shadowR = low.r; L.shadowNB = low.nb; }   // (L.low: what the low sun changed, as it was before, for skyLook to give back)
     }
     L.side = COL.side; L.sideK = COL.sideK; L.sideC = f.lin(COL.side);
     L.water = COL.water; L.deep = COL.deep; L.shallow = COL.shallow; L.shore = COL.shore; L.wash = COL.wash; L.washK = COL.washK;
@@ -243,11 +252,40 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
   float cl = smoothstep(0.42, 0.6, m3dN(wp.xz / 9.0 + 11.0)), t = mix(smoothstep(0.6, 0.72, m3dN(wp.xz / s0 + 4.0)), smoothstep(0.6, 0.72, m3dN(wp.xz / (s0 * 2.0) + 4.0)), ls - fl);
   return mix(c, c * ${tint([0.62, 0.74, 0.7], 1)}, t * cl * gk * ${qn('gfar', 0.75).toFixed(3)}); }`;
     sub('lights_physical_fragment', 'PhysicalMaterial material;', '\n#ifndef M3D_WATER\ndiffuseColor.rgb = m3dWash(diffuseColor.rgb, -vViewPosition);' + (GK.trees ? '\n#if !defined(PAINT_TERRAIN) && !defined(PAINT_BUILDING)\ndiffuseColor.rgb = m3dFar(diffuseColor.rgb, -vViewPosition, normal);\n#endif' : '') + '\n#endif\nPhysicalMaterial material;');
+    // The low sun's shadows, smooth-edged. three's own edge filter reads 17 single texels of the shadow map on a fixed grid, each a plain yes or
+    // no: close in, where one texel covers several pixels of the screen, a long shadow's edge shows the texels as a lattice of diamonds (the map
+    // lies turned against the view), in steps. In its place, by the low sun's share (the edge radius above the themes' own 2.5 says how much of it
+    // there is: 0 at night and by golden hour or under cloud, where three's filter stays as it was), the mean of a square three steps wide, a
+    // step ?m3d-pgshs texels (2; 0 leaves three's filter), read at 16 texels and weighted by where the point lies between them, so the shade
+    // changes evenly from one texel to the next. No more readings than before (16 for 17); ?m3d-sun=high leaves the shader untouched.
+    const SHS = LOW ? qn('gshs', 2) : 0;
+    if (SHS > 0) {
+      const tap = (i, j) => `texture2DCompare( shadowMap, m3dB + vec2( ${i}.0, ${j}.0 ) * m3dP, shadowCoord.z )`, row = j => `dot( m3dX, vec4( ${[-1, 0, 1, 2].map(i => tap(i, j)).join(', ')} ) )`;
+      sub('shadowmap_pars_fragment', 'vec2 texelSize = vec2( 1.0 ) / shadowMapSize;\n\t\t\tfloat dx0 = - texelSize.x * shadowRadius;', `vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
+			float m3dK = clamp( ( shadowRadius - 2.5 ) / ${(LOW.r - 2.5).toFixed(3)}, 0.0, 1.0 ), m3dSh = 1.0;
+			if ( m3dK > 0.0 ) {
+				vec2 m3dP = texelSize * ${SHS.toFixed(3)}, m3dF = fract( shadowCoord.xy / m3dP - ${(0.5 / SHS).toFixed(4)} ), m3dB = shadowCoord.xy - m3dF * m3dP;
+				vec4 m3dX = vec4( 1.0 - m3dF.x, 1.0, 1.0, m3dF.x );
+				m3dSh = ( ( 1.0 - m3dF.y ) * ${row(-1)} + ${row(0)} + ${row(1)} + m3dF.y * ${row(2)} ) * ( 1.0 / 9.0 );
+			}
+			if ( m3dK < 1.0 ) {
+			float dx0 = - texelSize.x * shadowRadius;`);
+      sub('shadowmap_pars_fragment', ') * ( 1.0 / 17.0 );', ') * ( 1.0 / 17.0 );\n\t\t\t}\n\t\t\tshadow = mix( shadow, m3dSh, m3dK );');
+    }
     sub('lights_physical_pars_fragment', 'vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance = ' + `mix(mix(dotNL, m3dSoft(dotNL), ${HK.lift.toFixed(3)}), m3dBand(dotNL), ${HK.band.toFixed(3)})` + ' * m3dCloud(geometryPosition) * directLight.color;');
     // the shade: where the sun does not reach, part of what the sky's light shows is given to a blue-violet of the same weight, whatever the ground's own colour
     C.lights_fragment_end += `
 { float m3dDl = dot(reflectedLight.directDiffuse, vec3(0.3, 0.59, 0.11)), m3dIl = dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.59, 0.11));
   reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, m3dIl * m3d_vt, m3d_k1.x * (1.0 + m3dTwn * m3d_tw.x) * (1.0 - clamp(m3dDl / max(m3dIl, 0.0001), 0.0, 1.0))); }`;
+    // the bounce: by plain day a wall the sun does not face takes the warm light the sunlit ground and the walls across the street throw back, so a view
+    // across or towards the sun is not one flat shade (half on a wall side-on to the sun, all on one turned from it; none on flat ground, under a deck
+    // or by night; ?m3d-phbounce=0 without)
+    if (HK.bounce > 0) C.lights_fragment_end += `
+#if NUM_DIR_LIGHTS > 0
+{ vec3 m3dUp = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, m3dLd = directionalLights[0].direction;
+  vec3 m3dNh = geometryNormal - m3dUp * dot(geometryNormal, m3dUp), m3dLh = m3dLd - m3dUp * dot(m3dLd, m3dUp); float m3dWl = dot(m3dNh, m3dNh);
+  reflectedLight.indirectDiffuse += vec3(1.0, 0.86, 0.7) * BRDF_Lambert(material.diffuseColor) * (${HK.bounce.toFixed(3)} * m3d_k1.y * m3dWl * clamp(0.5 - 0.5 * dot(m3dNh, m3dLh) / max(sqrt(m3dWl) * length(m3dLh), 0.001), 0.0, 1.0)); }
+#endif`;
     // A second, shorter depth interval separates headlands at low angles.
     // The existing fog still determines the horizon. Preserve water and the overview.
     const distanceTint = `
@@ -263,7 +301,8 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
 #endif
 `;
     sub('fog_fragment', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `{ float f = fogFactor${GK.water ? ' * \n#ifdef M3D_WATER\n' + qn('gwfog', 1.02).toFixed(3) + '\n#else\n1.0\n#endif\n' : ''}, fs = mix(f, (smoothstep(0.08, 0.16, f) + smoothstep(0.36, 0.46, f) + smoothstep(0.66, 0.78, f)) / 3.0, ${qn('step', 0.12).toFixed(3)});
-		vec3 c0 = gl_FragColor.rgb, far = mix(vec3(dot(c0, vec3(0.3, 0.59, 0.11))), c0, 0.12) * m3d_ft + m3d_fa;   // (the far land a soft blue-green, its places' colours left behind; the sky: the state's, after())
+		${HK.grade > 0 ? `{ vec3 m3dGc = clamp(gl_FragColor.rgb, 0.0, 1.0), m3dGs = m3dGc * m3dGc * (3.0 - 2.0 * m3dGc); m3dGs = mix(vec3(dot(m3dGs, vec3(0.3, 0.59, 0.11))), m3dGs, 1.06); gl_FragColor.rgb = mix(gl_FragColor.rgb, m3dGs, ${HK.grade.toFixed(3)} * m3d_k1.y * (1.0 - smoothstep(60.0, 200.0, cameraPosition.y))); }   // (the grade: by plain day, close in, what is near is given a little more contrast, its lights lighter and its shade deeper, before the haze is laid over it, so the near stands off the far; none from high up, where the places' colours lead; ?m3d-phgrade=0 without)
+		` : ''}		vec3 c0 = gl_FragColor.rgb, far = mix(vec3(dot(c0, vec3(0.3, 0.59, 0.11))), c0, 0.12) * m3d_ft + m3d_fa;   // (the far land a soft blue-green, its places' colours left behind; the sky: the state's, after())
 		gl_FragColor.rgb = mix(mix(c0, far, smoothstep(0.0, 0.42, fs)), fogColor, smoothstep(0.4, 1.0, fs));
 		// Ease the distant shore into the same light as the low sky.
     #ifdef STANDARD
@@ -282,7 +321,7 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
   // The cloud bank packs coverage, lighting and wisps into a single repeating texture.
   function skyR(THREE) {
     const bank = new THREE.TextureLoader().load('js/map3d/bank.png');
-    bank.wrapS = THREE.RepeatWrapping;
+    bank.wrapS = THREE.RepeatWrapping; bank.generateMipmaps = false; bank.minFilter = THREE.LinearFilter;   // (no smaller copies: the bearing it is read at jumps a whole turn due south, and a smaller copy picked from that jump drew a thin line up the sky there; it is drawn at about its own size)
     const U = { uBank: {value:bank}, uFlat: { value: 0 }, uF: { value: new THREE.Vector3() }, uR: { value: new THREE.Vector3() }, uU: { value: new THREE.Vector3() }, uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uT: { value: 0 },
       uBand: { value: new THREE.Color(0, 0, 0) }, uBandK: { value: 0 }, uBandDir: { value: new THREE.Vector2(-1, 0) }, uDither: { value: 0 }, uSpan: { value: 1 }, uSoft: { value: 0 }, m3dS: { value: SS }, m3dP: { value: PC }, m3dG: { value: SH } };
     const mat = new THREE.ShaderMaterial({ uniforms: U, depthTest: true, depthWrite: false, fog: false,
@@ -406,6 +445,63 @@ void main(){ vec3 d = normalize(vDir); float e = max(d.y, 0.0);
 ${SK.town ? `  if (!top) { vec3 tc = mix(${v3('#eee0c6')}, ${v3('#e2dccf')}, fract(ft * 3.91)) * (0.9 + 0.2 * fract(ft * 5.77)); tc = mix(tc, tc * ${NWALL}, m3dS.x);   // (the town: a tower's wall a warm cream, a stone's grey for some, the light then laying the sun and the violet shade on it; by night a dusk tone, its windows the main event; glass keeps most of its own)
     fc = mix(fc, mix(tc, fc, st > 2.5 ? 0.6 : 0.25), smoothstep(0.0, 0.45, tall) * (1.0 - 0.5 * m3dS.x)); }
 ` : ''} }`;
+  // ---- glass and shading: a building's richness from tone and light, not from drawn lines ----
+  // Three dials, read once: ?m3d-refl= the sky in the glass; ?m3d-grid= how strongly mullions and floor lines are drawn (1 full lines, 0 none); ?m3d-form= the walls' own shading.
+  // At refl 0, grid 1, form 0 none of the three is drawn. No texture, pass or draw call of its own: the brush tile the land's washes use gives the clouds
+  const dial = (k, d) => { const q = new RegExp('[?&]m3d-' + k + '=([\\d.]+)').exec(location.search); return q ? Math.max(0, Math.min(1, +q[1])) : d; };
+  const GD = { refl: dial('refl', 0.7), grid: dial('grid', 0.5), form: dial('form', 0.7) };
+  const GLASS = `
+const float M3DRF = ${GD.refl.toFixed(3)}, M3DGD = ${GD.grid.toFixed(3)}, M3DFM = ${GD.form.toFixed(3)};
+// how flat the sky is (a deck of cloud, or fog): with nothing to reflect a wall leans on its own lines again, so they are drawn stronger (m3dGk: the lines' dial as the weather leaves it)
+float m3dFlat() { return clamp(m3dS.y + m3dS.w, 0.0, 1.0); }
+float m3dGk() { return mix(M3DGD, 1.0, 0.7 * m3dFlat() * step(0.001, M3DGD)); }
+// how strongly a wall's lines are drawn, w: a cell's share of a pixel: gone while a cell is still some pixels wide, so from afar a wall is tone alone
+float m3dLw(vec2 w) { return M3DGD > 0.99 ? 1.0 : m3dGk() * (1.0 - smoothstep(0.10, 0.36, max(w.x, w.y))); }
+float m3dV(vec2 p) { vec2 i = floor(p), f = fract(p); return texture2D(m3dBrush, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 128.0).r; }
+vec3 m3dToW(vec3 v) { return (vec4(v, 0.0) * viewMatrix).xyz; }
+// What a glass wall shows: xyz the colour, w how much of it. N, V, L: the wall's normal, towards the camera, towards the sun (world); p: the place on the wall (along, up,
+// in map units: the clouds and the city are laid on the wall, so they stay put as the camera pans); top: the wall's height; id: the building's own number;
+// fz: map units to a pixel; own: the glass's own colour. The reflection is a light on that colour more than a colour of its own, so a teal tower stays teal and a navy one navy.
+// The map looks down on its towers, so a true mirror would show streets: the direction is raised with the height up the wall. From the ground: the city across the way,
+// dark; the pale horizon; one bank of cloud, its billowed top at a height of the building's own, melting away downward; the blue over it. Large shapes only, none of them a pane's.
+// The sky's colours are the sea's (WATER_R below), set by after() for the hour and the weather.
+vec4 m3dGlass(vec3 N, vec3 V, vec3 L, vec2 p, float top, float id, float fz, vec3 own) {
+  float nv = clamp(dot(N, V), 0.0, 1.0), yf = clamp(p.y / max(top, 0.01), 0.0, 1.0), night = m3dS.x, day = 1.0 - night, dull = m3dFlat(), open = 1.0 - dull;
+  vec3 R = reflect(-V, N), W3 = vec3(0.3, 0.59, 0.11); vec2 rh = normalize(R.xz + 1e-5), lh = normalize(L.xz + 1e-5);
+  float e = clamp(0.10 + 0.84 * yf + 0.25 * R.y, 0.0, 1.0);
+  vec3 sk = mix(m3d_hz * 1.10, m3d_sm, smoothstep(0.05, 0.50, e)); sk = mix(sk, m3d_zn, 0.85 * smoothstep(0.40, 1.0, e));
+  float sb = max(dot(rh, m3d_bd.xy), 0.0); sk = mix(sk, m3d_bc, clamp(pow(sb, 1.2) * (1.0 - 0.75 * e) * m3d_bd.z, 0.0, 1.0));
+  float gk = smoothstep(0.0, 0.32, m3d_k3.y) * day; vec3 dusk = mix(vec3(1.0, 0.50, 0.17), vec3(0.88, 0.31, 0.36), smoothstep(0.12, 0.58, e)); dusk = mix(dusk, vec3(0.34, 0.24, 0.58), smoothstep(0.55, 1.05, e));
+  sk = mix(sk, dusk * (0.78 + 0.35 * sb), 0.9 * gk);   // (at the golden hour a ramp of its own, orange to rose to violet, as the painted sky's: the blue eased to orange would pass through grey)
+  vec2 a = fract(vec2(p.x * 2.3 + id * 23.0, p.x * 5.1 + id * 41.0)) * 2.0 - 1.0; a = sqrt(1.0 - a * a);
+  float bn = m3dV(vec2(p.x * 0.9 + id * 23.0, 3.0)), pk = clamp(top / 1.8, 0.2, 1.0), bl = 0.38 + 0.26 * id + 0.34 * pk * (bn - 0.5), bt = bl + pk * ((0.03 + 0.08 * m3dV(vec2(p.x * 1.4 + id * 7.0, 9.0))) * a.x + 0.04 * a.y * (1.0 - smoothstep(0.008, 0.03, fz)));   // (bl: where the bank hangs; bt: its top, in round billows of two sizes)
+  float cl = (1.0 - smoothstep(bt - 0.03, bt + 0.035, e)) * smoothstep(bl - 0.34, bl + 0.02, e);
+  sk = mix(sk, mix(m3d_c1, m3d_c0, smoothstep(bl - 0.20, bl + 0.06, e)) * mix(vec3(1.0), vec3(1.0, 0.76, 0.58), gk), cl * mix(0.46, 0.26, smoothstep(0.004, 0.012, fz)) * mix(1.0, 0.3, night) * (0.25 + 0.75 * open));
+  // (a flat sky: deep glass with one bright band across it, the clear strip between the roofs and the deck, at a height of the building's own; in fog the whole paler)
+  float dz = (e - 0.36 - 0.28 * id) / 0.17; sk = mix(sk, mix(vec3(0.085, 0.16, 0.25), vec3(0.16, 0.25, 0.35), smoothstep(0.3, 1.0, e)) + vec3(0.36, 0.44, 0.48) * exp(-dz * dz) + vec3(0.05, 0.06, 0.07) * m3dS.w, 0.9 * dull * day);
+  float bx = p.x / 0.36, bi = floor(bx), h0 = m3dH(vec2(bi, 4.7)), h1 = m3dH(vec2(bi + 1.0, 4.7)), hb = min(top, 2.6) * mix(0.10, 0.42, mix(h0, h1, smoothstep(0.90, 1.0, bx - bi)));
+  sk *= mix(vec3(1.0), mix(vec3(0.22, 0.30, 0.40), vec3(0.36, 0.44, 0.52), h0), 0.85 * (1.0 - smoothstep(hb - 0.05, hb + 0.06, p.y)));
+  sk *= mix(vec3(1.0), mix(mix(vec3(0.07, 0.15, 0.24), vec3(0.30, 0.19, 0.24), gk), vec3(1.05), smoothstep(-0.05, 0.85, yf)), day * (0.55 + 0.45 * open));   // (deep at the street, clear at the top: the weight of the tower)
+  float s = dot(normalize(N.xz + 1e-5), lh); sk *= mix(vec3(1.0), mix(vec3(0.72, 0.82, 0.94), vec3(1.12), smoothstep(-0.2, 0.9, s)), day * (0.35 + 0.65 * open));   // (the side turned from the sun shows the deeper half of the sky)
+  sk = mix(sk, mix(vec3(dot(own, W3)), own, 0.90) * dot(sk, W3) / 0.42, 0.72 * (1.0 - 0.80 * gk)); sk *= 1.0 - 0.22 * m3dS.y * day;
+  float g = pow(max(dot(rh, lh), 0.0), 18.0) * exp(-7.0 * (yf - 0.66) * (yf - 0.66)) * m3d_k1.z * day;
+  sk = min(sk + mix(vec3(1.0, 0.92, 0.74), vec3(1.0, 0.58, 0.24), m3d_k3.y) * g * 0.55, vec3(0.80));   // (the sun, a soft streak up the wall; held under what the last stage's glow takes for a light, js/map3d/post.js)
+  return vec4(sk, M3DRF * (0.80 + 0.45 * pow(1.0 - nv, 2.0)) * mix(1.0, 0.45, night) * (1.0 - 0.15 * dull + 0.3 * gk)); }
+// The volume of a wall: its two sunlit sides told apart, the shade a cool blue, the light warm; darker towards the street, lighter towards the top, darkest where it meets the ground
+vec3 m3dForm(vec3 c, vec3 N, vec3 L, float y, float yf) {
+  float k = M3DFM * (1.0 - m3dS.x), s = dot(normalize(N.xz + 1e-5), normalize(L.xz + 1e-5)), open = 1.0 - m3dFlat();
+  vec3 side = mix(vec3(0.74, 0.86, 1.12), mix(vec3(0.76, 0.78, 0.92), vec3(1.20, 1.11, 0.97), smoothstep(0.45, 0.86, s)), smoothstep(-0.1, 0.35, s));
+  side = mix(vec3(1.0), side, 0.35 + 0.65 * open); float l = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(c, max(mix(vec3(l), c, 1.14), 0.0), k);
+  return c * mix(vec3(1.0), side * mix(0.66, 1.14, smoothstep(0.0, 0.95, yf)) * (1.0 - 0.30 * exp(-max(y, 0.0) / 0.07)), k); }
+`;
+  // the sun's direction in the world, for the two above (in a standard material's own fragment)
+  const SUNW = `
+#if NUM_DIR_LIGHTS > 0
+vec3 m3dSl = m3dToW(directionalLights[0].direction);
+#else
+vec3 m3dSl = vec3(0.1, 0.7, 0.7);
+#endif
+`;
   // Cool reflections on glass, warm masonry. Stay in the existing material pass.
   const TOWN = `{
     float rise = smoothstep(.28,1.48,hh);
@@ -414,16 +510,18 @@ ${SK.town ? `  if (!top) { vec3 tc = mix(${v3('#eee0c6')}, ${v3('#e2dccf')}, fra
     float yf = clamp(y/max(.01,hh),0.,1.);
     m3dTwn = rise;
     if (m3dKd < .5) {
-      vec3 stone = mix(vec3(.175,.254,.30),vec3(.56,.421,.33),seed);
-      diffuseColor.rgb = mix(diffuseColor.rgb,stone,day * (.16+.50*rise));
+${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage, sand
+      float rk = floor(seed*5.);
+      vec3 stone = rk < 1. ? vec3(.46,.165,.09) : rk < 2. ? vec3(.21,.15,.13) : rk < 3. ? vec3(.13,.20,.27) : rk < 4. ? vec3(.20,.27,.17) : vec3(.52,.36,.22);
+      diffuseColor.rgb = mix(diffuseColor.rgb,stone,day * (.55+.22*rise) * (1.-.8*m3dOwn));` : `      vec3 stone = mix(vec3(.175,.254,.30),vec3(.56,.421,.33),seed);
+      diffuseColor.rgb = mix(diffuseColor.rgb,stone,day * (.16+.50*rise));`}
       // Recess the tops and leave a slim cap on the side that catches light.
       float edge = max(.002,fwidth(vWin.x));
       float inset = smoothstep(.01-edge,.01+edge,vWin.x);
       float lip = (1.-smoothstep(.021-edge,.021+edge,vWin.x))*inset;
       diffuseColor.rgb *= 1.+day*(.22*(1.-inset)-.44*lip-.08*inset)*(1.-smoothstep(.018,.05,edge));
     } else if (m3dKd < 1.5) {
-      float glass = (st > 2.5 && st < 3.5) ? 1. : 0.;
-      float china = step(.61,seed)*rise*(1.-glass);
+      float glass = (st > 2.5 && st < 3.5) ? 1. : 0., m3dPr = .5, m3dGl = 0.; vec3 m3dGc = vec3(.4), m3dNw = m3dToW(normalize(vNormal));${SUNW}      float china = step(.61,seed)*rise*(1.-glass)*(1.-m3dOwn);   // (a named building keeps the colour of its own stone)
       float heightK = smoothstep(.08,.95,yf);
       float wall = smoothstep(.13,.7,hh);
       // A soft reflection near the top is visible even when the windows are subpixel.
@@ -431,8 +529,10 @@ ${SK.town ? `  if (!top) { vec3 tc = mix(${v3('#eee0c6')}, ${v3('#e2dccf')}, fra
       float slope = .52+.23*n.x+.17*seed;
       float shine = 1.-smoothstep(.007,.095,abs(yf-slope));
       vec3 ink = mix(vec3(.065,.41,.59),vec3(.05,.143,.328),seed);
-      ink = mix(ink,vec3(.56,.78,.89),heightK*.59+shine*.24);
-      vec3 room = mix(vec3(.54,.41,.37),vec3(.74,.87,.88),seed);
+      // By day the glass keeps a deeper blue up the face and the masonry runs from brick to a warm stone, so the two read apart (?m3d-phglass=0 the paler towers).
+      ink = mix(ink,mix(vec3(.56,.78,.89),vec3(.36,.64,.90),${HK.glass.toFixed(3)}),heightK*.59+shine*.24);
+      vec3 room = mix(mix(vec3(.54,.41,.37),vec3(.60,.40,.32),${HK.glass.toFixed(3)}),mix(vec3(.74,.87,.88),vec3(.84,.80,.70),${HK.glass.toFixed(3)}),seed);
+      room = mix(room,vec3(.80,.745,.68),m3dOwn); ink = mix(ink,mix(vec3(.30,.47,.58),vec3(.66,.86,.96),heightK*.75+shine*.25),.55*m3dOwn);
       vec3 facade = mix(room,ink,glass+.49*china);
       float depth = mix(.69,1.,smoothstep(.015,.84,yf));
       // Open the shadows of the lower floors without erasing window contrast.
@@ -443,7 +543,7 @@ ${SK.town ? `  if (!top) { vec3 tc = mix(${v3('#eee0c6')}, ${v3('#e2dccf')}, fra
       face += vec3(.18,.166,.142)*trim*wall;
       float mid = smoothstep(.045,.082,y)*(1.-trim);
       float frame = m3dBox(fract(vWin.x/.15),.03,.105,fwidth(vWin.x/.15));
-      face *= 1. - .29*glass*mid*frame;
+      
       face *= 1. - .23*(1.-smoothstep(.043,.06,y))*wall;
       diffuseColor.rgb = mix(diffuseColor.rgb,face,day);
       // Broad panes repeat in groups. Fade their reveals before the narrow bands shimmer.
@@ -451,17 +551,92 @@ ${SK.town ? `  if (!top) { vec3 tc = mix(${v3('#eee0c6')}, ${v3('#e2dccf')}, fra
       vec2 aa = fwidth(grid);
       float windows = m3dBox(fract(grid.x),.18,.82,aa.x)*m3dBox(fract(grid.y),.23,.86,aa.y);
       float rib = m3dBox(fract(grid.x*.333),.08,.22,aa.x*.333);
-      float clean = step(st,3.5)*day*mid*wall;
-      diffuseColor.rgb *= 1. - clean * ((.275-.115*glass)*windows*vec3(1.,.83,.59)+(.14-.063*glass)*rib);
-      float sky = wall * (glass + .56*china) * day * .5;
+      float own = 0.;
+      m3dGc = diffuseColor.rgb;
+      if (st < 3.5) { // one clean grid, a whole number of bays to a wall: dark glass, a lit sill below, a shadow under its head
+        float v = fract(seed*7.3), hb = hh > .9 ? .13+.05*m3dOwn : hh > .3 ? .105 : .088, top = hh-.012;
+        float rows = max(1.,floor((top-.012-hb)/.058+.5)), rh = (top-.012-hb)/rows; vec2 gc = vec2(vWin.x/.05, (y-hb)/rh), ga = fwidth(gc), gf = fract(gc); vec2 lo, hi;
+        if (st < .5) { if (v > .55) { gf.x = fract(gc.x*2.); ga.x *= 2.; lo = vec2(.24,.24); hi = vec2(.76,.82); } else if (v > .25) { lo = vec2(.2,.26); hi = vec2(.8,.8); } else { lo = vec2(.12,.34); hi = vec2(.88,.78); } }
+        else if (st < 1.5) { gf.x = fract(gc.x*2.); ga.x *= 2.; lo = vec2(.26,.16); hi = vec2(.74,.92); }
+        else if (st < 2.5) { lo = vec2(.04,.32); hi = vec2(.96,.8); }
+        else { lo = vec2(.05,.07); hi = vec2(.95,.93); }
+        if (m3dOwn > .5) { gf = fract(gc); ga = fwidth(gc);   // (a named building: the same grid, finer, by its kind of wall: pairs of windows; three ribs to a bay; ribbons; a curtain wall of tall panes)
+          float m = st < .5 ? 2. : st < 1.5 ? 3. : st < 2.5 ? 2. : 2.; gf.x = fract(gc.x*m); ga.x *= m;
+          if (st < .5) { lo = vec2(.2,.24); hi = vec2(.8,.8); } else if (st < 1.5) { lo = vec2(.30,.14); hi = vec2(.90,.93); } else if (st < 2.5) { lo = vec2(.025,.36); hi = vec2(.975,.86); } else { lo = vec2(.06,.05); hi = vec2(.94,.74); } }
+        float body = smoothstep(hb-.002,hb+.002,y)*(1.-smoothstep(top-.012,top-.008,y)), near = 1.-smoothstep(.25,.7,max(ga.x,ga.y));
+        float wx = m3dBox(gf.x,lo.x,hi.x,ga.x), wn = wx*m3dBox(gf.y,lo.y,hi.y,ga.y), sill = wx*m3dBox(gf.y,lo.y-.1,lo.y,ga.y), head = wx*m3dBox(gf.y,hi.y-.14,hi.y,ga.y);
+        vec3 pane = mix(vec3(.10,.17,.25),vec3(.20,.31,.40),heightK*.7+.3*mix(1.,.45,m3dOwn)*fract(sin(dot(floor(gc),vec2(12.9898,78.233)))*43758.5453));
+        float lw = m3dLw(ga), pr = fract(sin(dot(floor(gc),vec2(41.3,17.9)))*24634.63), soft = 1.-m3dGk(); m3dPr = mix(.5,pr,near);
+        if (soft > .01) { if (glass > .5) wn = mix((hi.x-lo.x)*(hi.y-lo.y),wn,lw); else { pane = mix(pane,mix(vec3(.025,.058,.115),vec3(.075,.18,.30),clamp(.75*heightK+.35*(m3dPr-.5),0.,1.)),min(1.,1.6*soft));
+          // (a window set into the stone: the shade its head and the jamb on the sun's side throw across the pane; where a wall faces the sun, here and there a few of its windows flash; each pane dark under its head and clearer at its sill)
+          vec2 tn = normalize(vec2(-m3dNw.z,m3dNw.x)+1e-5); float sd = sign(dot(tn,m3dSl.xz)), fs = smoothstep(.2,.8,dot(normalize(m3dNw.xz+1e-5),normalize(m3dSl.xz+1e-5)))*(1.-m3dFlat());
+          pane *= 1.-.9*soft*near*(1.-m3dBox(gf.x+.13*sd,lo.x,hi.x,ga.x)); pane *= 1.+soft*near*mix(.55,-.45,clamp((gf.y-lo.y)/(hi.y-lo.y),0.,1.)); pane += soft*near*fs*vec3(1.,.70,.34)*(.4+.6*pr)*smoothstep(.70,.80,m3dV(vec2(vWin.x*2.1+seed*31.,y*1.7+seed*7.))); } }   // (?m3d-grid: a glass wall's frames go over to its even tone; a stone wall's window a soft dark holding some of the sky's blue)
+        diffuseColor.rgb = mix(diffuseColor.rgb, glass > .5 ? diffuseColor.rgb*.6 : mix(diffuseColor.rgb*.45,pane,.6+.3*soft), wn*body*day*mix(mix(.72,.88,wall),.96,min(1.,1.6*soft)*near*(1.-glass))*(glass > .5 ? .85 : 1.)); own = wn*body*glass;
+        diffuseColor.rgb *= 1.+soft*day*body*glass*(.08*(m3dPr-.5)+.05*sin(6.2832*gc.y/3.)); m3dGl = soft > .01 ? glass*body*lw*(1.-wx*m3dBox(gf.y,lo.y,hi.y,ga.y)) : 0.;   // (each pane a hair lighter or darker, and a soft band every third floor)
+        if (m3dOwn > .5) { float lit = day*body;
+          if (st > .5 && st < 1.5) diffuseColor.rgb *= 1.-lit*(.52*wx*(1.-m3dBox(gf.y,lo.y,hi.y,ga.y)) - .10*(1.-wx));                    // (ribs: the panel between two windows in shade, so each pier runs unbroken to the top)
+          if (glass > .5) { float bar = (1.-wx)+.6*wx*m3dBox(gf.y,.74,.80,ga.y); diffuseColor.rgb = mix(diffuseColor.rgb,mix(diffuseColor.rgb*1.45+.02,vec3(.62,.76,.82),smoothstep(.5,1.,M3DGD)),lit*.55*clamp(bar,0.,1.)*mix(.45,1.,near)*lw); }   // (glass: pale mullions, and a bar at each floor over a deeper spandrel)
+          if (st > 1.5 && st < 2.5) diffuseColor.rgb *= 1.+lit*.09*m3dBox(gf.y,.0,.3,ga.y); }
+        diffuseColor.rgb *= 1.+day*body*near*(1.-glass)*((.16+.3*soft)*sill-.3*head);
+        // the cornice: a pale band under the parapet, a line of shade beneath it; on a tall stone front a second belt a few floors down
+        float fyy = fwidth(y), seeC = day*(1.-smoothstep(.02,.05,fyy)), corn = smoothstep(top-fyy,top+fyy,y), under = m3dBox(y,top-.012,top,fyy);
+        float belt2 = step(.6,hh)*(1.-glass)*m3dBox(y, hb+rh*floor(rows*.8)-.008, hb+rh*floor(rows*.8)+.008, fyy);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb*1.16,m3dTrim(v),(v<.45?.38:.62)*(1.-glass)*(1.-.75*m3dOwn)), seeC*max(corn,belt2)); diffuseColor.rgb *= 1.-.34*under*seeC;
+      }
+      ${GD.form > 0 ? 'diffuseColor.rgb = mix(diffuseColor.rgb,m3dForm(diffuseColor.rgb,m3dNw,m3dSl,y,yf),max(wall,.6*m3dOwn));' : ''}
+      float clean = 0.;   // (the soft groups of panes gone from every wall)
+      diffuseColor.rgb *= 1. - clean * ((.275-.115*glass)*${(1 + 0.5 * HK.glass).toFixed(3)}*windows*vec3(1.,.83,.59)+(.14-.063*glass)*rib);
+      float sky = wall * (glass*(1.-min(1.,1.4*M3DRF)) + .56*china) * day * .5;
       diffuseColor.rgb *= 1.-sky;
       totalEmissiveRadiance += sky * ink * mix(.115,.55,heightK) * (1.+.31*n.x);
       totalEmissiveRadiance += sky * vec3(.19,.164,.139)*shine*heightK;
       // A reflected band follows the face as the camera turns.
       float band = smoothstep(.34,.53,yf-.29*n.x+.15*seed);
-      totalEmissiveRadiance += sky*vec3(.077,.134,.18)*band*(1.-.78*windows);
+      totalEmissiveRadiance += sky*vec3(.077,.134,.18)*band*(1.-.78*own);
+      totalEmissiveRadiance *= 1.-.42*own*day;
+      ${GD.refl > 0 ? `if (glass > .5) {   // (?m3d-refl: the sky, its clouds and the city across the street, in the glass, on a glass of the building's own: teal, sea green, navy, silver, steel, and some of what its place gives it)
+        float gp = fract(seed*13.7), dl = max(dot(m3dGc,vec3(.3,.59,.11)),.01); vec3 gt = gp < .62 ? mix(vec3(.10,.47,.53),vec3(.06,.21,.48),seed) : gp < .76 ? vec3(.17,.50,.42) : gp < .90 ? vec3(.34,.52,.62) : vec3(.18,.33,.47);
+        gt = mix(gt,min(m3dGc*dot(gt,vec3(.3,.59,.11))/dl,vec3(1.)),mix(.40,.60,m3dOwn)); gt = min(gt*mix(1.,clamp(dl/.20,.75,1.9),.8),vec3(1.));   // (a pale building stays a pale glass)
+        vec4 gm = m3dGlass(m3dNw,normalize(m3dToW(vViewPosition)),m3dSl,vec2(vWin.x+m3dNw.x*7.3+m3dNw.z*3.1,y),hh,fract(seed*31.7),fy,gt); gm.a *= day*smoothstep(.1,.35,hh); gm.rgb = mix(gm.rgb,gm.rgb*1.3+vec3(.05,.07,.08),m3dGl);
+        diffuseColor.rgb *= (1.-min(.95,1.25*gm.a))*mix(vec3(1.),gt*1.7*mix(.4,1.,smoothstep(0.,.8,yf)),min(1.,1.3*gm.a)); totalEmissiveRadiance = totalEmissiveRadiance*(1.-.5*gm.a) + gm.rgb*gm.a*.9; }` : ''}
+      // the street: a taller ground floor. A plinth, glazed shopfronts between piers (some lit from inside), a door here and there, a painted sign band and a pale belt over it;
+      // where the building keeps no shop, a stone base with deep windows
+      float hb = hh > .9 ? .13+.05*m3dOwn : hh > .3 ? .105 : .088, by = fwidth(y)+1e-5;
+      if (${DT ? 'y < hb+.02 && st < 3.5 && hh > .13' : 'false'}) {
+        float s1 = fract(m3dFt*29.3), s2 = fract(m3dFt*53.9), s3 = fract(m3dFt*83.1), shop = step(s1,.66)*(1.-m3dOwn*step(.9,hh)), hall = m3dOwn*step(.9,hh), gx = vWin.x/.05, gi = floor(gx), gf = gx-gi, wx = fwidth(gx), t = y/hb, wt = by/hb;
+        float rr = fract(sin(gi*12.7+floor(m3dFt*97.)*3.1)*4375.85), door = step(rr,.2), on = step(.62,rr), see = 1.-smoothstep(.35,.9,wx);
+        vec3 pier = s3 < .22 ? vec3(.055,.085,.115) : s3 < .4 ? vec3(.045,.15,.13) : s3 < .56 ? vec3(.33,.085,.055) : s3 < .78 ? vec3(.62,.47,.32) : vec3(.70,.60,.47);
+        vec3 stoneb = mix(diffuseColor.rgb*.8,vec3(.50,.37,.26),.5); pier = mix(mix(stoneb,mix(vFab.rgb*.75,vec3(.62,.58,.52),.55),hall),pier,shop); door = mix(door,step(rr,.12),hall);   // (hall: the tall glazed lobby of a named tower, warm inside, between slim piers)
+        vec3 pane = mix(vec3(.030,.085,.12),vec3(.07,.17,.21),smoothstep(.1,.7,t)); pane = mix(pane,vec3(.95,.55,.20),max(on*shop,hall*.72)*(.45+.4*smoothstep(.1,.5,t)));
+        vec3 sign = ${'m3dPaintOf(16.+floor(s2*6.))'};
+        float lo = mix(.13,.02,door), a = mix(mix(.24,.10,shop),.30,door*(1.-shop)); a = mix(a,.11,hall); float win = m3dBox(gf,a,1.-a,wx)*m3dBox(t,mix(lo,.04,hall),mix(.68,.84,hall),wt);
+        float mul = max(shop,hall)*m3dBox(gf,.485,.515,wx)*see + m3dBox(t,.53,.55,wt)*see;   // (a mullion and a transom)
+        vec3 bc = mix(pier,pane,win); bc = mix(bc,pier*1.3+.03,clamp(mul,0.,1.)*win*.8);
+        bc = mix(bc,sign,shop*m3dBox(gf,.03,.97,wx)*m3dBox(t,.70,.88,wt));
+        bc = mix(bc,pier*.55,m3dBox(t,-9.,.07,wt)*(1.-door*win));
+        bc *= 1.-.3*win*m3dBox(t,.6,.68,wt);
+        bc = mix(bc,vec3(.84,.74,.58),m3dBox(t,.92,1.04,wt)); bc *= mix(.8,1.,smoothstep(-.02,.012,y));
+        float bm = (1.-smoothstep(hb*1.04-by,hb*1.04+by,y))*day;
+        diffuseColor.rgb = mix(mix(diffuseColor.rgb,bc,bm),vFab.rgb,.5*uHeroL*bm); totalEmissiveRadiance *= 1.-bm; totalEmissiveRadiance += vec3(.95,.5,.16)*.30*max(on*shop,hall*.6)*win*bm;
+        diffuseColor.rgb *= 1.-.35*day*m3dBox(y,hb*1.04,hb*1.04+.009,by);
+      }
     }
   }`;
+  // the paints of what stands on roofs and over shops (real.js, kind 3), in linear light, by number
+  const PAINTS = [[.74, .62, .46], [.40, .30, .23], [.66, .50, .36], [.50, .53, .54], [.17, .20, .23], [.12, .12, .13], [.36, .17, .075], [.20, .10, .06], [.13, .25, .07], [.055, .17, .05], [.16, .42, .56], [.028, .07, .20], [.48, .29, .14], [.80, .16, .04], [.85, .47, .06], [.80, .70, .55],
+    [.72, .115, .045], [.03, .24, .24], [.82, .40, .045], [.045, .10, .27], [.05, .20, .10], [.42, .05, .07], [.86, .88, .87]];
+  const PAINTF = `vec3 m3dPaintOf(float k) { ${PAINTS.map((c, i) => `if (k < ${i}.5) return vec3(${c.map(v => v.toFixed(3)).join(',')});`).join(' ')} return vec3(.5); }
+// a building's trim, its cornice and its parapet's cap: cream, terracotta, sage, slate
+vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,.20,.105) : v < .86 ? vec3(.27,.36,.24) : vec3(.20,.29,.36); }`;
+  const PROP = `if (m3dKd > 2.5) { float k = floor(vWin.x/2.+.05), ac = max(vWin.x-2.*k,0.); vec3 c = m3dPaintOf(k);
+    float e = fwidth(ac);
+    if (k > 15.5 && k < 21.5) c = mix(c,vec3(.86,.78,.64),step(.5,fract(m3dFt*61.7))*(1.-smoothstep(.12,.3,e*3.))*m3dBox(fract(ac*3.),.5,1.,e*3.));   // (an awning, striped on some)
+    if (k == 6.) c *= .86+.28*step(.5,fract(ac*2.));                                    // (a tank's staves)
+    if (k == 3.) c *= 1.-.35*m3dBox(fract(vWin.y/.012),.0,.4,fwidth(vWin.y/.012));      // (a machine's louvres)
+    if (k == 11.) c += vec3(.12,.17,.24)*m3dBox(fract(ac*5.),.0,.12,e*5.);              // (a panel's frames)
+    if (k == 0.) c = mix(m3dTrim(fract(fract(m3dFt*15.37)*7.3))*1.08,vFab.rgb,.25);
+    if (k == 1. || k == 2.) c = mix(c,vFab.rgb,.35+.5*fract(m3dFt*19.7));
+    diffuseColor.rgb = mix(c*mix(vec3(1.),vec3(.13,.13,.24),m3dS.x),vFab.rgb,.5*uHeroL); }`;
   // ---- G's water (water): all in the sea's own material, after its ripples (js/map3d/air.js water): no pass, no target, nothing drawn twice ----
   // The depth: read back from the sea's own texture (js/map3d.js paintWater: the open sea deep, the water's colour within some 20 km of a shore,
   // the shallows' within some 3 km), as how far along deep to water (ga) and water to shallow (gb), and laid again in a clearer ramp: turquoise
@@ -619,7 +794,7 @@ ${SK.town ? `  if (!top) { vec3 tc = mix(${v3('#eee0c6')}, ${v3('#e2dccf')}, fra
 
   window.M3D.paint = {
     live: false, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
-    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''),
+    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), PROP, PAINTF, GLASS, SUNW, GD,
     WATER: WATER_R, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,
     frame(t, quality) { SH.x = t; SH.y = quality > 0 ? 0 : 1; }

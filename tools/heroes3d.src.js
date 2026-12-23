@@ -29,6 +29,7 @@
     sv: [0.8, 0.86, 0.92, 2], ad: [1.04, 0.94, 0.72, 1], rg: [0.7, 0.4, 0.34, 0], gp: [0.62, 0.86, 0.74, 3], tg: [0.16, 0.42, 0.18, 0], bz: [0.42, 0.34, 0.27, 0] };
   const MI = {}, PAL = []; Object.keys(MAT).forEach((k, i) => { MI[k] = i; PAL.push(MAT[k][0], MAT[k][1], MAT[k][2], MAT[k][3]); });
   const NM = PAL.length / 4, U = { value: new Float32Array(PAL) };
+  const BW = 0.05;   // a bay of an ordinary wall, in map units (js/map3d/real.js BAY): the walls here are given whole ones too, so windows end at the corners
   const ST = 4.72, BAY = 2.95;   // the waffle's storey and 201 Spear's bay, in metres (the look's shader reads its walls by them: js/map3d/real.js WV, WG)
   // tone(s, v): the table's colours with more colour about their own grey (s) and more light (v), as js/map3d.js gives the night its richer colour; tone(1, 1): as above
   function tone(s, v) { const a = U.value; for (let i = 0; i < NM; i++) { const r = PAL[i * 4], g = PAL[i * 4 + 1], bl = PAL[i * 4 + 2], y = r * 0.3 + g * 0.59 + bl * 0.11; a[i * 4] = Math.max(0, (y + (r - y) * s) * v); a[i * 4 + 1] = Math.max(0, (y + (g - y) * s) * v); a[i * 4 + 2] = Math.max(0, (y + (bl - y) * s) * v); } }
@@ -56,7 +57,7 @@
   // One building at a time: b, real.js's record of the outline, and what real.js hands over with it (put below), are set by begin ----
   let b, vert, idx, ears, g, gc, sc, ring, u0, bot, px;
   const Y = m => gc + m * sc;
-  function begin(rec, v, ix, er, gr, gm, s, H) { b = rec; vert = v; idx = ix; ears = er; g = gr; gc = gm; sc = s; ring = []; for (let k = 0; k < b.n; k++) ring.push([b.p[k * 2], b.p[k * 2 + 1]]); u0 = b.tint * 9; bot = (g - 0.02 - gc) / sc; px = []; B.ring = ring; B.H = H; B.bot = bot; return B; }
+  function begin(rec, v, ix, er, gr, gm, s, H) { b = rec; vert = v; idx = ix; ears = er; g = gr; gc = gm; sc = s; ring = []; for (let k = 0; k < b.n; k++) ring.push([b.p[k * 2], b.p[k * 2 + 1]]); u0 = Math.floor(b.tint * 180) * BW; bot = (g - 0.02 - gc) / sc; px = []; B.ring = ring; B.H = H; B.bot = bot; return B; }
   // a material's number, and what real.js's vert() reads of a building for it: the place, and the tint with the number in its whole part
   const M = mat => { const m = MI[mat]; if (m == null) throw new Error('no material ' + mat); return px[m] || (px[m] = { place: b.place, tint: m + 1.25 + b.tint * 0.5 }); };
   // a flat face of four corners (x, y, z each, in turn round it), turned towards (wx, wy, wz); q: M(material); ua, ub: along the wall at the first and the second corner
@@ -70,15 +71,18 @@
   function face(pts, want, mat, kind, hh, us) { const q = M(mat), a = pts[0], p = pts[1], c = pts[2]; let nx = (p[1] - a[1]) * (c[2] - a[2]) - (p[2] - a[2]) * (c[1] - a[1]), ny = (p[2] - a[2]) * (c[0] - a[0]) - (p[0] - a[0]) * (c[2] - a[2]), nz = (p[0] - a[0]) * (c[1] - a[1]) - (p[1] - a[1]) * (c[0] - a[0]);
     const l = Math.hypot(nx, ny, nz); if (!(l > 1e-14)) return; nx /= l; ny /= l; nz /= l; const back = nx * want[0] + ny * want[1] + nz * want[2] < 0; if (back) { nx = -nx; ny = -ny; nz = -nz; }
     let i0 = -1, ip = -1; for (let k = 0; k < pts.length; k++) { const i = vert(pts[k][0], pts[k][1], pts[k][2], nx, ny, nz, g, q, us ? us[k] : 0, pts[k][1] - gc, kind, hh); if (k === 0) i0 = i; else if (k > 1) { if (back) idx.push(i0, i, ip); else idx.push(i0, ip, i); } ip = i; } }
+  // the lengths of a ring's sides as the look's windows are counted along them: whole bays to a side; round a drum of many short sides, whole bays to the round
+  function bays(r) { const n = r.length, L = []; let sum = 0; for (let k = 0; k < n; k++) { const c = r[(k + 1) % n], l = Math.hypot(c[0] - r[k][0], c[1] - r[k][1]); L.push(l); sum += l; }
+    if (n > 8 && sum / n < BW * 1.1) { const f = Math.max(1, Math.round(sum / BW)) * BW / (sum || 1); return L.map(l => l * f); } return L.map(l => (l > BW * 0.4 ? Math.max(1, Math.round(l / BW)) : 0) * BW); }
   // walls from ring r at m0 up to m1 (a number, or a height for each point); o: { top: the ring they rise to (as many points), or s: r drawn in by this
   // share about c; kind: 1 with windows (the default), 2 bare; hh: the height its cornice is drawn at }
-  function wall(r, m0, m1, mat, o) { o = o || {}; const t = o.top || (o.s != null ? scl(r, o.s, o.c) : r), n = r.length, f0 = typeof m0 === 'function' ? m0 : null, f1 = typeof m1 === 'function' ? m1 : null, q = M(mat), kind = o.kind || 1; let acc = u0, hh = o.hh;
+  function wall(r, m0, m1, mat, o) { o = o || {}; const t = o.top || (o.s != null ? scl(r, o.s, o.c) : r), n = r.length, LB = bays(r), f0 = typeof m0 === 'function' ? m0 : null, f1 = typeof m1 === 'function' ? m1 : null, q = M(mat), kind = o.kind || 1; let acc = u0, hh = o.hh;
     if (hh == null) { if (f1) { hh = -1e9; for (const p of t) hh = Math.max(hh, f1(p)); } else hh = m1; } hh *= sc; const ya = f0 ? 0 : Y(m0), yb = f1 ? 0 : Y(m1);
     if (t === r && !f0 && !f1) { const va = ya - gc, vb = yb - gc;   // (upright walls of one height, the most of them: the wall's own way out is its normal)
-      for (let k = 0; k < n; k++) { const a = r[k], c = r[k + 1 < n ? k + 1 : 0], ax = a[0], az = a[1], cx = c[0], cz = c[1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz); if (l < 1e-7) continue; const nx = dz / l, nz = -dx / l, ub = acc + l;
+      for (let k = 0; k < n; k++) { const a = r[k], c = r[k + 1 < n ? k + 1 : 0], ax = a[0], az = a[1], cx = c[0], cz = c[1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz); if (l < 1e-7) continue; const nx = dz / l, nz = -dx / l, ub = acc + LB[k];
         const v0 = vert(ax, ya, az, nx, 0, nz, g, q, acc, va, kind, hh), v1 = vert(cx, ya, cz, nx, 0, nz, g, q, ub, va, kind, hh), v2 = vert(cx, yb, cz, nx, 0, nz, g, q, ub, vb, kind, hh), v3 = vert(ax, yb, az, nx, 0, nz, g, q, acc, vb, kind, hh); idx.push(v0, v2, v1, v0, v3, v2); acc = ub; } return; }
     for (let k = 0; k < n; k++) { const a = r[k], c = r[k + 1 < n ? k + 1 : 0], ta = t[k], tc = t[k + 1 < n ? k + 1 : 0], dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz); if (l < 1e-7) continue;
-      quad(a[0], f0 ? Y(f0(a)) : ya, a[1], c[0], f0 ? Y(f0(c)) : ya, c[1], tc[0], f1 ? Y(f1(tc)) : yb, tc[1], ta[0], f1 ? Y(f1(ta)) : yb, ta[1], dz / l, 0, -dx / l, q, kind, hh, acc, acc + l); acc += l; } }
+      quad(a[0], f0 ? Y(f0(a)) : ya, a[1], c[0], f0 ? Y(f0(c)) : ya, c[1], tc[0], f1 ? Y(f1(tc)) : yb, tc[1], ta[0], f1 ? Y(f1(ta)) : yb, ta[1], dz / l, 0, -dx / l, q, kind, hh, acc, acc + LB[k]); acc += LB[k]; } }
   // a roof on ring r at m: a fan about its middle with the look's coping where every edge is seen from there, else cut by its ears
   function lid(r, m, mat, o) { const n = r.length, f = typeof m === 'function' ? m : null, C = cen(r), he = [], hh = (f ? f(C) : m) * sc, q = M(mat), plain = o && o.plain, y = f ? 0 : Y(m); let star = n <= 48;
     for (let k = 0; k < n; k++) { const a = r[k], c = r[k + 1 < n ? k + 1 : 0], dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz), h = l > 1e-7 ? (dx * (C[1] - a[1]) - dz * (C[0] - a[0])) / l : NaN; he.push(h); if (h <= 2e-3) star = false; }
@@ -88,6 +92,25 @@
     const fl = [], tri = []; for (const p of r) fl.push(p[0], p[1]); ears(fl, n, tri); const P = i => [r[i][0], f ? Y(f(r[i])) : y, r[i][1]];
     for (let k = 0; k + 2 < tri.length; k += 3) face([P(tri[k]), P(tri[k + 1]), P(tri[k + 2])], UP, mat, 0, hh, [9, 9, 9]); }
   const ext = (r, m0, m1, mat, o) => { wall(r, m0, m1, mat, o); lid(o && o.top || (o && o.s != null ? scl(r, o.s, o.c) : r), m1, o && o.r || 'rf', o); };
+  // ---- what finishes a top, in paints (kind 3: js/map3d/paint.js PAINTS, by number) ----
+  // walls of one paint from ring r at m0 to ring t (or r) at m1
+  function skirt(r, m0, m1, paint, mat, t) { const q = M(mat), n = r.length; t = t || r; for (let k = 0; k < n; k++) { const c = (k + 1) % n, a = r[k], d = r[c], dx = d[0] - a[0], dz = d[1] - a[1], l = Math.hypot(dx, dz); if (l < 1e-6) continue;
+    quad(a[0], Y(m0), a[1], d[0], Y(m0), d[1], t[c][0], Y(m1), t[c][1], t[k][0], Y(m1), t[k][1], dz / l, 0, -dx / l, q, 3, H3, paint * 2, paint * 2 + 1); } }
+  const H3 = 1;
+  function top3(r, m, paint, mat) { face(r.map(q => [q[0], Y(m), q[1]]), UP, mat, 3, H3, r.map(() => paint * 2 + 0.5)); }
+  const block = (r, m0, m1, side, top, mat) => { skirt(r, m0, m1, side, mat); top3(hull(r), m1, top, mat); };
+  // the top of a tower: the wall carried up as a parapet with a chamfered cap round a sunk roof, and on a roof with room for it a louvred screen with the plant inside
+  function crown(r, m, mat, o) { o = o || {}; const up = o.up || (B.H > 60 ? 2.6 : 1.3), q = inset(r, (B.H > 60 ? 1.7 : 1.1) * K), ar = area(r) / (K * K), full = ar / (area(hull(r)) / (K * K));
+    if (q.length !== r.length || !(area(q) > 0)) { lid(r, m, o.r || 'rf'); return; }
+    wall(r, m, m + up, mat, { kind: 1, hh: m }); wall(r, m + up, m + up + 0.5, mat, { top: q, kind: 2 }); wall(q.slice().reverse(), m, m + up + 0.5, mat, { kind: 2 }); lid(q, m, o.r || 'rf', { plain: 1 });
+    if (o.bare || !(ar > 330) || full < 0.8) return; const h = o.scr || (B.H > 60 ? 6.5 : 3.2), s = hull(scl(r, 0.62));
+    if (B.H > 60) { block(s, m, m + h, 3, 4, mat); const f = fr(r, cen(r)); block(box(f, -f.l * 0.12, 0, Math.min(5, f.l * 0.11), 3.4), m + h, m + h + 2.6, 0, 5, mat); block(box(f, f.l * 0.1, 0, 2.6, 2.6), m + h, m + h + 1.6, 3, 5, mat); }
+    else { const f = fr(r, cen(r)); block(box(f, 0, 0, Math.min(6, f.l * 0.14), 3.6), m, m + h, 2, 1, mat); if (f.l > 34) for (const e of [-0.24, 0.24]) block(box(f, f.l * e, 0, 2.6, 2.2), m, m + 1.9, 3, 4, mat); } }
+  // an upright pier w wide and d proud, on the wall at p (a point), facing nr, from m0 to m1
+  function pier(p, nr, w, d, m0, m1, mat, pt) { const tx = -nr[1], tz = nr[0], P = (a, o) => [p[0] + (tx * a + nr[0] * o) * K, p[1] + (tz * a + nr[1] * o) * K], r = fix([P(-w / 2, -0.3), P(w / 2, -0.3), P(w / 2, d), P(-w / 2, d)]); if (pt != null) block(r, m0, m1, pt, pt, mat); else { wall(r, m0, m1, mat, { kind: 2 }); lid(r, m1, mat, { plain: 1 }); } }
+  // a pier at each corner of r sharper than a slight turn
+  function corners(r, w, d, m0, m1, mat, pt) { const n = r.length, c = cen(r); const f = typeof m1 === 'function' ? m1 : () => m1; for (let k = 0; k < n; k++) { const a = r[(k + n - 1) % n], p = r[k], e = r[(k + 1) % n], ux = p[0] - a[0], uz = p[1] - a[1], vx = e[0] - p[0], vz = e[1] - p[1], lu = Math.hypot(ux, uz) || 1, lv = Math.hypot(vx, vz) || 1; if ((ux * vx + uz * vz) / lu / lv > 0.9) continue;
+    let nx = uz / lu + vz / lv, nz = -ux / lu - vx / lv; const l = Math.hypot(nx, nz) || 1; pier(p, [nx / l, nz / l], w, d, m0, f(p), mat, pt); } }
   // the longest edge of r: its middle (or c), the way along it, the way in from it
   function fr(r, c) { let bl = -1, f = null; for (let k = 0; k < r.length; k++) { const a = r[k], d = r[(k + 1) % r.length], dx = d[0] - a[0], dz = d[1] - a[1], l = Math.hypot(dx, dz); if (l > bl) { bl = l; f = { m: c || [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2], u: [dx / l, dz / l], w: [-dz / l, dx / l], l: l / K }; } } return f; }
   const at = (f, a, c) => [f.m[0] + (a * f.u[0] + c * f.w[0]) * K, f.m[1] + (a * f.u[1] + c * f.w[1]) * K];
@@ -103,9 +126,9 @@
   function skin(o, r, H) { r = r || ring; H = H || B.H; if (o.hull) r = hull(r); if (o.c) r = cham(r, o.c * K);
     const st = o.st || []; let m0 = b.base > 0 && b.base < H ? b.base : bot, cur = r, mat = o.m;
     if (o.fl) { wall(scl(r, o.fl[0]), m0, o.fl[1], mat, { top: r, hh: H }); m0 = o.fl[1]; }
-    for (let i = 0; i <= st.length; i++) { const m1 = i < st.length ? st[i][0] * H : H; ext(cur, m0, m1, mat, { r: o.r }); if (i < st.length) { cur = inset(r, st[i][1] * K); m0 = m1; mat = st[i][2] || o.m; } }
+    for (let i = 0; i <= st.length; i++) { const m1 = i < st.length ? st[i][0] * H : H; if (i < st.length) ext(cur, m0, m1, mat, { r: o.r }); else { wall(cur, m0, m1, mat); crown(cur, m1, mat, o); } if (i < st.length) { cur = inset(r, st[i][1] * K); m0 = m1; mat = st[i][2] || o.m; } }
     return cur; }
-  const B = { ring: null, H: 0, bot: 0, Y, face, wall, lid, ext, fr, at, box, ngon, beam, fan, skin };
+  const B = { ring: null, H: 0, bot: 0, Y, face, wall, lid, ext, fr, at, box, ngon, beam, fan, skin, crown, skirt, block, pier, corners };
 
   // ---- the shapes that are more than a skin: f(B, r: the outline, H: its height in the data, o: the entry's options) ----
   const F = {
@@ -113,12 +136,24 @@
     f181(B, r, H) { r = hull(r); const c = cen(r), n = r.length, Hr = H * 0.84, pt = (k, m) => { const q = r[(k % n + n) % n], s = 1 - 0.2 * m / Hr; return [c[0] + (q[0] - c[0]) * s, B.Y(m), c[1] + (q[1] - c[1]) * s]; };
       B.wall(r, B.bot, Hr, 'gs', { s: 0.8, c });
       for (let k = 0; k < n; k++) { const a = r[k], d = r[(k + 1) % n], l = Math.hypot(d[0] - a[0], d[1] - a[1]), nr = [(d[1] - a[1]) / l, 0, -(d[0] - a[0]) / l]; for (let i = 0; i < 5; i++) B.beam(pt(k + (i & 1), Hr * i / 5), pt(k + 1 - (i & 1), Hr * (i + 1) / 5), 3, nr, 'wh'); }
-      const t = scl(r, 0.8, c); B.wall(t, Hr, H * 0.9, 'gs', { s: 0.4, c, hh: Hr }); B.lid(scl(t, 0.4, c), H * 0.9, 'wh', { plain: 1 }); B.wall(B.ngon(c, 1.7, 4), H * 0.9, H, 'wh', { s: 0.05, kind: 2 }); },
+      const t = scl(r, 0.8, c); B.wall(t, Hr, H * 0.9, 'gs', { s: 0.4, c, hh: Hr }); B.lid(scl(t, 0.4, c), H * 0.9, 'wh', { plain: 1 }); B.wall(B.ngon(c, 1.7, 4), H * 0.9, H, 'wh', { s: 0.05, kind: 2 });
+      // the open sky-terrace floor two thirds up, the belts the braces are pinned to, white edges up the folded crown, a taller mast
+      const lev = m => scl(r, 1 - 0.2 * m / Hr, c); for (const m of [Hr / 5, Hr * 2 / 5, Hr * 4 / 5]) B.skirt(scl(lev(m), 1.012), m - 0.8, m + 0.8, 22, 'wh'); B.skirt(scl(lev(Hr * 0.6), 1.012), Hr * 0.6 - 3, Hr * 0.6 + 3, 4, 'wh'); for (const e of [-3.6, 3]) B.skirt(scl(lev(Hr * 0.6), 1.02), Hr * 0.6 + e, Hr * 0.6 + e + 0.9, 22, 'wh');
+      B.skirt(scl(t, 1.012), Hr - 1, Hr + 1, 22, 'wh'); B.block(B.ngon(c, 0.7, 6), H, H + 9, 15, 22, 'wh'); },
     // a top cut on the slant, the high end at one end of the longest side (One Rincon Hill)
     slant(B, r, H, o) { const f = B.fr(r), c = cen(r), pr = q => (q[0] - c[0]) * f.u[0] + (q[1] - c[1]) * f.u[1]; let lo = Infinity, hi = -Infinity; for (const q of r) { const t = pr(q); lo = Math.min(lo, t); hi = Math.max(hi, t); }
-      const top = q => H * (1 - o.d * (hi - pr(q)) / (hi - lo)); B.wall(r, B.bot, top, o.m, { hh: H }); B.lid(r, top, 'rf', { plain: 1 }); },
+      const top = q => H * (1 - o.d * (hi - pr(q)) / (hi - lo)); B.wall(r, B.bot, top, o.m, { hh: H });
+      // a pale rim along the slant round a sunk roof, white piers up the corners, white belts every ten storeys or so
+      const q = inset(r, 1.8 * K), rise = v => top(v) + 2.6; if (q.length === r.length) { B.wall(r, top, rise, 'wh', { kind: 2 }); B.wall(r, rise, v => rise(v) + 0.5, 'wh', { top: q, kind: 2 }); B.wall(q.slice().reverse(), top, v => rise(v) + 0.5, 'wh', { kind: 2 }); } B.lid(q.length === r.length ? q : r, top, 'gy', { plain: 1 });
+      B.corners(r, 1.5, 0.7, B.bot, rise, 'wh', 22); for (let m = H * 0.2; m < H * (0.96 - o.d); m += H * 0.25) B.skirt(scl(r, 1.014), m, m + 1.1, 22, 'wh'); },
     // a glass roof leaning up against a tower at o.to (the atrium of 101 California)
     lean(B, r, H, o) { const p = Geom.proj(o.to); let far = 0; const d = q => Math.hypot(q[0] - p[0], q[1] - p[1]); for (const q of r) far = Math.max(far, d(q)); const top = q => o.h1 - (o.h1 - o.h0) * Math.min(1, d(q) / far); B.wall(r, B.bot, top, o.m, { hh: o.h1 }); B.lid(r, top, o.m, { plain: 1 }); },
+    // 101 California: the saw-toothed glass drum, its teeth stepping in at the top
+    drum(B, r, H, o) { r = hull(r); const c = cen(r); let R = 0; for (const q of r) R += Math.hypot(q[0] - c[0], q[1] - c[1]) / r.length / K; const N = 24, tooth = (s, d) => { const q = []; for (let k = 0; k < N; k++) for (const j of [0, 1]) { const t = (k + j * 0.5) / N * 6.283185307, l = (R * s - (j ? d : 0)) * K; q.push([c[0] + Math.cos(t) * l, c[1] + Math.sin(t) * l]); } return fix(q); };
+      const a = tooth(1.02, 2.6), e = tooth(0.88, 2.2); B.wall(a, B.bot, H * 0.955, o.m); B.lid(a, H * 0.955, 'gy', { plain: 1 }); B.skirt(tooth(1.03, 2.6), H * 0.955 - 1.4, H * 0.955 + 0.6, 22, o.m); B.wall(e, H * 0.955, H, o.m); B.lid(e, H, 'gy', { plain: 1 }); B.block(B.ngon(c, R * 0.5, 16), H, H + 5, 3, 4, o.m); },
+    // Millennium Tower: pale piers up the cut corners, a belt at the shoulder and a glass screen standing round the roof
+    mill(B, r, H, o) { r = cham(hull(r), 5 * K); const t = inset(r, 2.5 * K), m1 = H * 0.955; B.wall(r, B.bot, m1, o.m); B.lid(r, m1, 'gy', { plain: 1 }); B.skirt(scl(r, 1.012), m1 - 1.6, m1 + 0.6, 22, o.m); B.wall(t, m1, H, o.m); B.crown(t, H, o.m, { up: 5.5, scr: 4 });
+      for (let k = 0; k < r.length; k++) { const p = r[k], nr = [p[0] - cen(r)[0], p[1] - cen(r)[1]], l = Math.hypot(nr[0], nr[1]); B.pier(p, [nr[0] / l, nr[1] / l], 1.5, 0.7, B.bot, m1, o.m, 22); } },
     // a spire of 345 California: the data's small square carried up to a point (o.tip: the point's height in metres)
     spire(B, r, H, o) { B.wall(r, H * 0.7, H, 'pk', { kind: 2 }); B.wall(r, H, o && o.tip > H ? o.tip : H + 36, 'wh', { s: 0.05, kind: 2 }); },
     // the Hyatt Regency's tallest part and the drum of the restaurant that turned on its roof
@@ -128,7 +163,10 @@
       const tier = (hu, hw, m0, m1, R) => { B.ext(B.box(f, 0, 0, hu, hw), m0, m1, 'mm'); for (const sg of [1, -1]) B.fan(f, 0, sg * (hw + 0.4), m1 - R - 2, R, sg, 'mg'); };
       tier(27, 15, H * 0.6, H * 0.84, 11); tier(17, 11, H * 0.84, H, 9); },
     // 140 New Montgomery: the L of its floors, and over the middle of its long front the tower stepping in three times
-    pacbell(B, r, H) { const f = B.fr(r); B.ext(r, B.bot, H * 0.74, 'pb'); B.ext(B.box(f, 0, 8, 12, 7), H * 0.74, H * 0.89, 'pb'); B.ext(B.box(f, 0, 8, 9, 5.5), H * 0.89, H * 0.97, 'pb'); B.ext(B.box(f, 0, 8, 5.5, 4), H * 0.97, H, 'pb'); },
+    pacbell(B, r, H) { const f = B.fr(r); B.ext(r, B.bot, H * 0.74, 'pb'); B.ext(B.box(f, 0, 8, 12, 7), H * 0.74, H * 0.89, 'pb'); B.ext(B.box(f, 0, 8, 9, 5.5), H * 0.89, H * 0.97, 'pb'); B.ext(B.box(f, 0, 8, 5.5, 4), H * 0.97, H, 'pb');
+      // the Art Deco top: a stout corner block with a low point on every step, a pale coping, and tall piers up the middle of the front
+      const pin = (rr, m, w, h) => { for (const p of rr) { const q = B.ngon(p, w, 4, 0.785); B.block(q, m - 7, m + h, 0, 15, 'pb'); B.wall(scl(q, 0.72), m + h, m + h + w, 'pb', { s: 0.3, kind: 2 }); B.lid(scl(q, 0.22), m + h + w, 'pb', { plain: 1 }); } }; pin(B.box(f, 0, 8, 11, 6), H * 0.89, 1.9, 0.5); pin(B.box(f, 0, 8, 8.1, 4.6), H * 0.97, 1.6, 0.5); pin(B.box(f, 0, 8, 4.7, 3.2), H, 1.4, 0.7);
+      B.skirt(scl(r, 1.012), H * 0.74 - 1.4, H * 0.74 + 1.2, 15, 'pb'); for (let i = -3; i <= 3; i++) B.pier(B.at(f, i * 3.6, 0), [-f.w[0], -f.w[1]], 1.1, 0.8, B.bot, H * (0.74 + 0.02 * (3 - Math.abs(i))) + 2, 'pb', 15); },
     // the Salesforce Transit Center: the white skin round its sides, the park on its roof and the park's trees
     deck(B, r, H) { const f = B.fr(r, cen(r)), n = Math.floor(f.l / 26); B.wall(r, 4, H, 'wh', { kind: 2 }); B.lid(r, H, 'gn');
       for (let i = 0; i < n; i++) { const q = B.ngon(B.at(f, (i + 0.5 - n / 2) * 26, i & 1 ? 9 : -9), 5, 5, i); B.wall(q, H, H + 5, 'tg', { s: 0.1, kind: 2 }); } },
@@ -209,14 +247,14 @@
   const T101 = [-122.39798, 37.79289], T201 = [-122.392887, 37.79062];
   const TABLE = [
     ['181 Fremont', K(6788), ['f181']],
-    ['Millennium Tower', K(5948), { m: 'gb', hull: 1, c: 5, st: [[0.955, 2.5]] }, [[K(5949), { m: 'gb' }]]],
+    ['Millennium Tower', K(5948), ['mill', { m: 'gb' }], [[K(5949), { m: 'gb' }]]],
     ['One Rincon Hill', KS(6646, 6647), ['slant', { m: 'gd', d: 0.09 }]],
     ['One Embarcadero Center', KS(5855-5859), { m: 'cc' }],
     ['Two Embarcadero Center', KS(5849-5851), { m: 'cc' }],
     ['Three Embarcadero Center', KS(5852-5854), { m: 'cc' }],
     ['Four Embarcadero Center', KS(6842-6846), { m: 'cc', H: 174 }],   // (the data: 144 m; in life 571 ft)
     ['Hyatt Regency', KS(5819-5823, 5825-5837), { m: 'cb' }, [[K(5824), ['hyatt']]]],
-    ['101 California', K(6933), { m: 'gv', hull: 1, st: [[0.965, 3]] }, [[K(6931), { m: 'gv' }], [K(6932), ['lean', { m: 'gs', to: T101, h0: 6, h1: 22 }]]]],
+    ['101 California', K(6933), ['drum', { m: 'gv' }], [[K(6931), { m: 'gv' }], [K(6932), ['lean', { m: 'gs', to: T101, h0: 6, h1: 22 }]]]],
     ['345 California Center', KS(6822, 6825-6827), { m: 'pk' }, [[KS(6821, 6823), ['spire', { tip: 212 }]]]],   // (the spires' points: 212 m, 695 ft, in life)
     ['44 Montgomery', K(5914), { m: 'gy' }],
     ['One Market Plaza', KS(6194, 6195), { m: 'cc', c: 4, st: [[0.96, 3]] }, [[K(6197), { m: 'bk' }]]],

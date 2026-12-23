@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks, downtown, road paint, glass';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -40,6 +40,14 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // 
   const ZOOM = (() => { const m = /[?&]m3d-zoom=([\d.]+)(?:&|$)/.exec(location.search); return m && +m[1] >= 1 ? Math.min(+m[1], 6) : 2.5; })();
   const D_MIN = 12 / ZOOM, D_NEAR = 110, PH_MIN = 0.03, PH_MAX = 1.45, PH_FIT = 1.27, PH_NEAR = 1.0, PH_FAR = 0.16, PH_ADD = 0.45, CAM_CLEAR = 3.55; // the camera's distance and tilt (radians from straight down): by hand it leans as far as PH_MAX (the sky shows over the skyline), never so low that it would stand inside a hill (CAM_CLEAR above the ground it looks at; closer in than that allows, the zoom's own tilt and no more by hand); a fit leans no further than PH_FIT, so the box it frames stays under the horizon
   const PAN_TILT = 1.05, GLIDE_MS = 150, GLIDE_PX = 32;
+  // the lean: closer in than a city's width the zoom's own tilt goes on towards the horizon, so the sky and its clouds stand over the
+  // far end of the view without a tilt by hand: none at D_LEAN1 (about 9 km of ground across a phone), all of it from D_LEAN0 (about
+  // 2.5 km) in. A fit holds it off (a state's hk, 1: all of it), so an opened place is framed from the angle it always was, whole and
+  // not a sliver under the sky; a zoom in by hand gives it back, all of it by LEAN_BACK times closer. A tilt by hand takes from the
+  // lean first (down) or gives it back first (up), and what the hand holds off stays off (a state's hs) through zooms and fits, until
+  // the hand tilts back up or the compass is pressed. ?m3d-lean=0 the angle it had, 0 to 1 part of the way, to compare
+  const LEAN = (() => { const m = /[?&]m3d-lean=([\d.]+)(?:&|$)/.exec(location.search); return m && isFinite(+m[1]) ? Math.min(+m[1], 1) : 1; })();
+  const PH_LEAN = 1.42, D_LEAN0 = 45, D_LEAN1 = 160, LEAN_BACK = 1.5;
   const AMBIENT = true, AMB_MS = 20000, AMB_GAP = 1000 / 30; // what moves by itself (water, fog, ferries, traffic): while the map is in sight, for 20 s after the last touch, 30 frames a second at most; never under reduced motion
   const FOG_ON = true;                            // the fog bank over the foggy places: false takes it out
   const FK0 = 5.5, FK1 = 10, FAB_MAX = 420;       // the city fabric rises between these scales (pixels to a map unit at the middle of the view); the most chunks of it kept
@@ -63,8 +71,8 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // 
       zenith: '#05080d', skyGlow: '#4b4a66', glowK: 0.3, wave: 0.05, glint: 0.3, wash: '#8fb4cc', washK: 0.4, sand: '#5d5a52', pale: '#aebcd0', roofK: 0.2, wallK: 0.3, tree: '#35584a', treeK: 0.42, win: '#ffc680', fogC: '#7f91ab', fogK: 0.15 },
   };
   const BUILT = { // colours of everything built, by material name (the Golden Gate, the steel, the flag and the bookmark take the app's tokens instead)
-    paper: { whiteCable: '#eef0ee', white: '#f8f4ec', whiteShade: '#e4ddcf', stone: '#ebe4d5', stoneShade: '#cdc4b0', metal: '#dcdcd8', glass: '#b4c5ce', glassTop: '#d6e0e5', glassDark: '#74858f', roof: '#98a2a8', glassRoof: '#c4d3d8', red: '#d4563a', concrete: '#d2cbbb', concreteLight: '#e6e0d2', road: '#6c7075', roadLight: '#b3b0a8', dark: '#3c4a57', rust: '#b3765a', ochre: '#dcae80', ochreShade: '#b98a5e', dome: '#cc7a50', lagoon: '#a9c9d2', lamp: '#fff3c4', clock: '#fdf9ee', p0: '#9db8cc', p1: '#e6c97a', p2: '#dd9c90', p3: '#a8c096', p4: '#f1e5ca', p5: '#b8a3c5', p6: '#8cb6b1', trim: '#fdfaf2', sphere: '#394655', bronze: '#8e6d51', bronzeShade: '#70553f', wheel: '#f4f1ea', wheelShade: '#c6c2b8', cabin: '#dfe7ec', luxor: '#3a434e', sand: '#d9bc8e', bldg0: '#f4f0e7', bldg1: '#ece6da', bldg2: '#e2dccf', bldg3: '#d6dee1', resort0: '#f3eee4', resort1: '#dcc48e', resort2: '#e8decb', resort3: '#cfd8dc', resort4: '#c4a575', podium: '#e4ddcd', boulevard: '#fdfbf6', pole: '#4f4a41', poleBase: '#3c4a57', roofTop: '#d6cfbf' },
-    night: { whiteCable: '#77828e', white: '#55606d', whiteShade: '#454f5b', stone: '#4d5764', stoneShade: '#3c4651', metal: '#6a7480', glass: '#3c5266', glassTop: '#7fb6d8', glassDark: '#2a3a4a', roof: '#343e4b', glassRoof: '#3d5560', red: '#a3463a', concrete: '#444e5a', concreteLight: '#525c68', road: '#1c242d', roadLight: '#3a444f', dark: '#1a232c', rust: '#7a5140', ochre: '#8a6f55', ochreShade: '#6e573f', dome: '#96583a', lagoon: '#1d3a4a', lamp: '#fff3c4', clock: '#fff4d6', p0: '#55708a', p1: '#8f7c48', p2: '#8b5e58', p3: '#5f7556', p4: '#857d68', p5: '#6f6082', p6: '#4b6f6c', trim: '#7d8690', sphere: '#4f66ff', bronze: '#6b523d', bronzeShade: '#523f2e', wheel: '#6a7480', wheelShade: '#4d5764', cabin: '#b9d8ff', luxor: '#1b222b', sand: '#77664c', bldg0: '#5d6878', bldg1: '#566170', bldg2: '#4f5a68', bldg3: '#55667a', resort0: '#646a74', resort1: '#7d6b44', resort2: '#666159', resort3: '#53616f', resort4: '#6d5a43', podium: '#46505c', boulevard: '#6a5a3a', pole: '#c3ccd4', poleBase: '#8e9ca8', roofTop: '#414a56' },
+    paper: { whiteCable: '#eef0ee', white: '#f8f4ec', whiteShade: '#e4ddcf', stone: '#ebe4d5', stoneShade: '#cdc4b0', metal: '#dcdcd8', glass: '#b4c5ce', glassTop: '#d6e0e5', glassDark: '#74858f', roof: '#98a2a8', glassRoof: '#c4d3d8', red: '#d4563a', concrete: '#d2cbbb', concreteLight: '#e6e0d2', road: '#6c7075', roadLight: '#b3b0a8', dark: '#3c4a57', rust: '#b3765a', ochre: '#dcae80', ochreShade: '#b98a5e', twGlass: '#86b3c6', twFin: '#eef5f6', twCrown: '#cfeaf2', twQuartz: '#fffaf0', twAlu: '#c9d3da', dome: '#cc7a50', lagoon: '#a9c9d2', lamp: '#fff3c4', clock: '#fdf9ee', p0: '#9db8cc', p1: '#e6c97a', p2: '#dd9c90', p3: '#a8c096', p4: '#f1e5ca', p5: '#b8a3c5', p6: '#8cb6b1', lady0: '#a9d0f0', lady1: '#ffdc72', lady2: '#ffab9c', lady3: '#b0e093', lady4: '#fff0c4', lady5: '#d3b4ef', lady6: '#86dccf', trim: '#fdfaf2', sphere: '#394655', bronze: '#8e6d51', bronzeShade: '#70553f', wheel: '#f4f1ea', wheelShade: '#c6c2b8', cabin: '#dfe7ec', luxor: '#3a434e', sand: '#d9bc8e', bldg0: '#f4f0e7', bldg1: '#ece6da', bldg2: '#e2dccf', bldg3: '#d6dee1', resort0: '#f3eee4', resort1: '#dcc48e', resort2: '#e8decb', resort3: '#cfd8dc', resort4: '#c4a575', podium: '#e4ddcd', boulevard: '#fdfbf6', pole: '#4f4a41', poleBase: '#3c4a57', roofTop: '#d6cfbf' },
+    night: { whiteCable: '#77828e', white: '#55606d', whiteShade: '#454f5b', stone: '#4d5764', stoneShade: '#3c4651', metal: '#6a7480', glass: '#3c5266', glassTop: '#7fb6d8', glassDark: '#2a3a4a', roof: '#343e4b', glassRoof: '#3d5560', red: '#a3463a', concrete: '#444e5a', concreteLight: '#525c68', road: '#1c242d', roadLight: '#3a444f', dark: '#1a232c', rust: '#7a5140', ochre: '#8a6f55', ochreShade: '#6e573f', twGlass: '#27475f', twFin: '#61788c', twCrown: '#8fd0ff', twQuartz: '#69707f', twAlu: '#7b8794', dome: '#96583a', lagoon: '#1d3a4a', lamp: '#fff3c4', clock: '#fff4d6', p0: '#55708a', p1: '#8f7c48', p2: '#8b5e58', p3: '#5f7556', p4: '#857d68', p5: '#6f6082', p6: '#4b6f6c', lady0: '#4a6c90', lady1: '#96803f', lady2: '#93594f', lady3: '#5a7a4e', lady4: '#8a7f62', lady5: '#6f5a8c', lady6: '#3f7770', trim: '#7d8690', sphere: '#4f66ff', bronze: '#6b523d', bronzeShade: '#523f2e', wheel: '#6a7480', wheelShade: '#4d5764', cabin: '#b9d8ff', luxor: '#1b222b', sand: '#77664c', bldg0: '#5d6878', bldg1: '#566170', bldg2: '#4f5a68', bldg3: '#55667a', resort0: '#646a74', resort1: '#7d6b44', resort2: '#666159', resort3: '#53616f', resort4: '#6d5a43', podium: '#46505c', boulevard: '#6a5a3a', pole: '#c3ccd4', poleBase: '#8e9ca8', roofTop: '#414a56' },
   };
   // the colours the extra landmarks bring (js/map3d/icons-*.js); a name already here keeps its colour
   const adoptMats = () => (window.M3D.extra || []).forEach(e => e && e.mats && Object.keys(e.mats).forEach(k => { if (!BUILT.paper[k]) { BUILT.paper[k] = e.mats[k][0]; BUILT.night[k] = e.mats[k][1]; } }));
@@ -124,8 +132,13 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // 
     const MOTION = qsv('motion') !== 'off'; let firstFade = MOTION;
     const glc = document.createElement('canvas'), lbl = document.createElement('canvas');
     let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: SW.aa, alpha: false, powerPreference: 'high-performance' }); } catch (e) { return null; } // no WebGL here: the flat map
+    // the last stage of a frame (js/map3d/post.js: contact shade, ink, the miniature's focus, glow, tone; ?m3d-post=off, or no file, or no WebGL 2: none, and
+    // every frame goes straight to the screen as before). With it the renderer writes linear colour and the shaders encode for the display themselves, so the
+    // two colours three.js would have encoded are handed over encoded (clearTo here, the fog's in applyLook); draw3: one frame, through the stage or not
+    let POST = null; try { POST = M3D.post ? M3D.post.make(THREE, renderer, { aa: SW.aa }) : null; } catch (e) { POST = null; }
+    const clearC = new THREE.Color(), clearTo = hex => { clearC.set(hex); if (POST) POST.enc(clearC); renderer.setClearColor(clearC, 1); };
     // the canvas is opaque: until the scene is ready it shows the theme's water, never black
-    try { renderer.setClearColor(getComputedStyle(document.documentElement).getPropertyValue('--water').trim() || '#888888', 1); renderer.clear(); } catch (e) {}
+    try { clearTo(getComputedStyle(document.documentElement).getPropertyValue('--water').trim() || '#888888'); renderer.clear(); } catch (e) {}
     // From here a throw undoes what was done (the catch at the end) and the app makes the flat map; dead stops what was already started
     const ac = new AbortController(), sig = ac.signal; let dead = false, ro = null;
     try {
@@ -165,7 +178,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // 
     let W = 1, H = 1, dpr = 1, pr = 1, dFar = 1500, camV = 0;
     let area = AREAS[0];
     const cam = { x: 0, y: 0, w: Geom.NX };                               // what the app reads: the flat rectangle
-    const cur = { cx: Geom.NX / 2, cz: Geom.NY / 2, w: Geom.NX, th: 0, off: 0 }, goal = Object.assign({}, cur); // the centre, the width there, the heading, the tilt added by hand
+    const cur = { cx: Geom.NX / 2, cz: Geom.NY / 2, w: Geom.NX, th: 0, off: 0, hk: 0, hs: false }, goal = Object.assign({}, cur); // the centre, the width there, the heading, the tilt added by hand, how much of the lean is held off (0 to 1) and whether by the hand (else by a fit)
     let mode = 'still', fly = null, vel = { x: 0, z: 0 }, glide = null, raf = 0, lastT = 0, govT = 0, userMoved = false, needs = true, ready = false, moving = false;
     let region = 'all', sel = -1, selSub = -1, hover = -1, hoverSub = -1, hoverSpot = null, quiz = false, press = -1;
     const colNow = HOODS.map(() => [200, 200, 200]), colTo = HOODS.map(() => [200, 200, 200]); let colAnim = false, paintAll = true;
@@ -230,6 +243,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // 
       const reWater = w => { L.water = w; L.deep = dark ? mx(w, '#000000', .38) : mx(w, P.coast, RICHES[RICH] ? RICHES[RICH].deep : .43); L.shallow = dark ? mx(w, P.coast, .25) : mx(w, '#ffffff', .31); };
       const tintLand = (k, tint, t) => { const q = lin(tint); L.land = [0, 1, 2].map(j => lerp(L.land[j], q[j], t) * k); L.landHex = mx(L.landHex, tint, t); };
       L.fogK0 = L.fogK; L.fogAmt = 0; L.fogWide = false; L.band = '#000000'; L.bandK = 0; L.bandAz = S.az; L.span = 1; L.soft = 0;
+      if (L.low) { const u0 = Math.min(1, Math.max(S.gold || 0, S.cloud || 0, S.wide ? 1 : 0.25 * (S.fog || 0)) / 0.4), u = u0 * u0 * (3 - 2 * u0); L.key = Object.assign({}, L.key, { i: L.key.i * lp(1, 1 / L.low.i, u), az: azMix(L.key.az, L.low.az, u), el: lp(L.key.el, L.low.el, u) }); L.hemi = Object.assign({}, L.hemi, { i: L.hemi.i * lp(1, 1 / L.low.h, u) }); L.shadowR = lp(L.shadowR, L.low.r, u); L.shadowNB = lp(L.shadowNB, 1, u); }   // (the plain day's low sun, js/map3d/paint.js LOW, is the plain day's only: by four tenths of the golden hour, of the cloud or of the fog's own share of the look (below: all of it when downtown is foggy too, a quarter of the west side's else) all of it is given back, the sun's place and share, the sky's light, the shadow's edge and bias, so those hours and a city in fog are lit exactly as they were)
       if (!dark && S.gold > 0) { // golden hour (the morning's a little cooler and pinker)
         const g = S.gold, T = S.dawn ? SKY_MORN : SKY_GOLD;
         L.key = { c: mx(L.key.c, T.key, g), i: L.key.i * lp(1, 1.12, g), az: azMix(L.key.az, S.az, g), el: lp(L.key.el, 13, g) };
@@ -321,9 +335,11 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // 
 
     // ---- the camera ----
     const dOf = w => w * F * H / (2 * W);                                 // how far the camera stands for a ground width w at the centre
-    const phAuto = d => lerp(PH_NEAR, PH_FAR, smooth(Math.log(d), Math.log(D_NEAR), Math.log(dFar)));
+    const phBase = d => lerp(PH_NEAR, PH_FAR, smooth(Math.log(d), Math.log(D_NEAR), Math.log(dFar)));
+    const phAuto = (d, hk) => phBase(d) + (1 - (hk || 0)) * LEAN * (PH_LEAN - PH_NEAR) * (1 - smooth(Math.log(d), Math.log(D_LEAN0), Math.log(D_LEAN1)));   // (the zoom's own tilt: the lean on it, less what a fit holds off)
+    const leanBack = (s, w) => { if (s.hk > 0 && !s.hs && w < s.w) s.hk = Math.max(0, s.hk - Math.log(s.w / w) / Math.log(LEAN_BACK)); };   // a zoom in by hand from s.w to w gives back the lean a fit held off
     const phTop = (d, a) => Math.min(PH_MAX, a + PH_ADD, Math.max(a, Math.acos(Math.min(1, CAM_CLEAR / d)))); // (closer in than CAM_CLEAR allows the zoom's own tilt, ZOOM: the view does not tip down as it comes in)
-    const phOf = (w, off) => { const d = dOf(w), a = phAuto(d); return clamp(a + off, PH_MIN, phTop(d, a)); };
+    const phOf = (w, off, hk) => { const d = dOf(w), a = phAuto(d, hk); return clamp(a + off, PH_MIN, phTop(d, a)); };
     const vexOf = d => RL ? 1 + (VEX_HILLS - 1) * smooth(Math.log(d), Math.log(220), Math.log(1400)) : 1 + (VEX_FAR - 1) * smooth(Math.log(d), Math.log(240), Math.log(1700)); // heights stretch as the map zooms out, so the hills still stand up when they are a few pixels wide (real ground, which no longer stands at each place's highest point all over, is stretched further)
     // position and axes for a state { cx, cz, w, th, off }
     // (over real ground a low, close camera also keeps clear of the hill it stands over: the tilt comes up until it is CAM_OVER
@@ -333,7 +349,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // 
     // above its top, easing back to its own tilt by three times that, so the view never stands inside one; camTall: the landmarks tall enough to matter)
     let camTall = []; const CAM_LM = 0.3;
     function camOf(s) {
-      const d = dOf(s.w), st = Math.sin(s.th), ct = Math.cos(s.th); let ph = phOf(s.w, s.off);
+      const d = dOf(s.w), st = Math.sin(s.th), ct = Math.cos(s.th); let ph = phOf(s.w, s.off, s.hk);
       for (let q = 0; q < 2 && camTall.length && d < 60; q++) { const r = d * Math.sin(ph), x = s.cx + r * st, z = s.cz + r * ct, y = FOCUS_Y + d * Math.cos(ph); let need = -Infinity;
         for (const ic of camTall) { const top = ic.y + ic.h * (ic.sv || ic.tv) + CAM_LM, e = Math.hypot(x - ic.x, z - ic.z) - ic.r * (ic.sh || ic.tk); if (top > y && e < CAM_LM * 3) need = Math.max(need, ic.y + (top - ic.y) * (1 - smooth(e, CAM_LM, CAM_LM * 3))); }
         if (!(need > y)) break; ph = Math.max(PH_MIN, Math.acos(clamp((need - FOCUS_Y) / d, -1, 1))); }
@@ -349,8 +365,8 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // 
     function planeAt(c, sx, sy, y) { const r = rayOf(c, sx, sy), far = c.d * 12, dy = r[1] < -1e-4 ? r[1] : -1e-4; let t = (y - c.py) / dy; const hl = Math.hypot(r[0], r[2]); if (t * hl > far) t = far / hl; return [c.px + r[0] * t, c.pz + r[2] * t]; }
     const groundAt = (s, sx, sy) => planeAt(camOf(s), sx, sy, FOCUS_Y);
     const camNow = () => { const c = camOf(cur); if (ready) c.vex = vex; return c; }; // the view on screen, with the height stretch the scene was last drawn with
-    const stateOf = v => ({ cx: v.x + v.w / 2, cz: v.y + v.w * H / W / 2, w: v.w, th: v.th != null ? v.th : goal.th, off: v.off != null ? v.off : goal.off });
-    const viewOf = s => ({ x: s.cx - s.w / 2, y: s.cz - s.w * H / W / 2, w: s.w, th: s.th, off: s.off });
+    const stateOf = v => ({ cx: v.x + v.w / 2, cz: v.y + v.w * H / W / 2, w: v.w, th: v.th != null ? v.th : goal.th, off: v.off != null ? v.off : goal.off, hk: v.hk != null ? v.hk : goal.hk, hs: v.hs != null ? v.hs : goal.hs });
+    const viewOf = s => ({ x: s.cx - s.w / 2, y: s.cz - s.w * H / W / 2, w: s.w, th: s.th, off: s.off, hk: s.hk, hs: s.hs });
     let lastV = null, lastC = null, lastK = -1;
     const camFor = v => { if (!v) return camNow(); if (v !== lastV || lastK !== camV) { lastV = v; lastK = camV; lastC = camOf(stateOf(v)); } return lastC; }; // a view's camera, kept while the same view is asked about
     const maxW = (a = area) => Math.max(a.r[2] - a.r[0], (a.r[3] - a.r[1]) * W / H) * 2.2;
@@ -426,8 +442,9 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // 
       const I = insets(), vw = Math.max(80, W - I.left - I.right), vh = Math.max(80, H - I.top - I.bottom), mx = (x0 + x1) / 2, my = (y0 + y1) / 2, hx = (x1 - x0) / 2 * pad, hy = (y1 - y0) / 2 * pad;
       const ta = areaObj(mx, my), cut = ta !== area;
       let top = 0; for (let i = 0; i < HOODS.length; i++) { const b = BB[i]; if (b[2] >= x0 && b[0] <= x1 && b[3] >= y0 && b[1] <= y1) top = Math.max(top, HT[i] + (i === sel ? LIFT : 0)); }
-      const s = { cx: mx, cz: my, w: Math.max(hx * 2, 1), th: cut ? 0 : goal.th, off: cut ? 0 : goal.off }; // another area is a cut, and a cut faces north
-      const capOff = () => { if (!cut) s.off = Math.min(goal.off, PH_FIT - phAuto(dOf(s.w))); }; // a fit keeps the tilt by hand, and comes back up only where the angle at its own distance would pass PH_FIT
+      const gd = dOf(goal.w), keep = !cut && goal.hs && goal.hk > 0, offG = cut ? 0 : goal.off + (keep ? phAuto(gd, goal.hk) - phBase(gd) : 0);   // (the hand's tilt, reckoned from the angle a fit frames from: with it, what is left of a lean the hand took from)
+      const s = { cx: mx, cz: my, w: Math.max(hx * 2, 1), th: cut ? 0 : goal.th, off: offG, hk: 1, hs: keep }; // another area is a cut, and a cut faces north; a fit holds the lean off
+      const capOff = () => { if (!cut) s.off = Math.min(offG, PH_FIT - phBase(dOf(s.w))); }; // a fit keeps the tilt by hand, and comes back up only where the angle at its own distance would pass PH_FIT
       const ext = () => { capOff(); const c = camOf(s), e = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, bad: false };
         for (const X of [mx - hx, mx + hx]) for (const Z of [my - hy, my + hy]) for (const Y of [0, top]) { const p = project(c, X, Y * c.vex, Z); if (p[2] <= 1e-6) e.bad = true; e.x0 = Math.min(e.x0, p[0]); e.x1 = Math.max(e.x1, p[0]); e.y0 = Math.min(e.y0, p[1]); e.y1 = Math.max(e.y1, p[1]); }
         return e; };
@@ -458,7 +475,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // 
     function stepFly(t) {
       const e = easeOut(clamp((t - fly.t0) / fly.dur, 0, 1)), f = fly.from, g = fly.to;
       cur.w = Math.exp(lerp(Math.log(f.w), Math.log(g.w), e) + fly.bump * Math.sin(Math.PI * e));
-      cur.cx = lerp(f.cx, g.cx, e); cur.cz = lerp(f.cz, g.cz, e); cur.th = f.th + fly.dth * e; cur.off = lerp(f.off, g.off, e);
+      cur.cx = lerp(f.cx, g.cx, e); cur.cz = lerp(f.cz, g.cz, e); cur.th = f.th + fly.dth * e; cur.off = lerp(f.off, g.off, e); cur.hk = lerp(f.hk, g.hk, e); cur.hs = g.hs;
       if (e >= 1) { Object.assign(cur, g); fly = null; mode = 'still'; }
     }
     // what is under a screen point for a state (the top of a block, or the water) and its height, and the move of the centre that
@@ -471,7 +488,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // 
     // camera that move gives, three times at most, until the point is within half a pixel of the finger. Each time the better of
     // two corrections is kept: the plain one, and one that allows for how the point under the finger moves with the centre there)
     function hold(s, g, sx, sy) {
-      const at = (cx, cz) => { const c = camOf({ cx, cz, w: s.w, th: s.th, off: s.off }), y = underSky(c, sy), p = planeAt(c, sx, y, g.h * c.vex), e = project(c, g.x, g.h * c.vex, g.z); return { f: [p[0] - g.x, p[1] - g.z], px: Math.hypot(e[0] - sx, e[1] - y) }; };
+      const at = (cx, cz) => { const c = camOf({ cx, cz, w: s.w, th: s.th, off: s.off, hk: s.hk }), y = underSky(c, sy), p = planeAt(c, sx, y, g.h * c.vex), e = project(c, g.x, g.h * c.vex, g.z); return { f: [p[0] - g.x, p[1] - g.z], px: Math.hypot(e[0] - sx, e[1] - y) }; };
       let r = at(s.cx, s.cz); s.cx -= r.f[0]; s.cz -= r.f[1];
       for (let q = 0; q < 3; q++) {
         r = at(s.cx, s.cz); if (!(r.px >= 0.5)) break;
@@ -483,13 +500,13 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // 
     }
     function zoomState(b, sx, sy, w) {
       let weight = 1, maxShift = Infinity;
-      const c = camOf(b), next = camOf({ ...b, w });
+      const c = camOf(b), nb = { ...b }; leanBack(nb, w); nb.w = w; const next = camOf(nb);
       if (Math.max(c.ph, next.ph) >= PAN_TILT) {
         // Ease to centre zoom toward the sky, where a ray on the horizon can land several widths away.
         const edge = Math.max(skyEdge(c), skyEdge(next));
         weight = smooth(sy, edge, edge + H * 0.15); maxShift = Math.abs(w - b.w) * 0.5;
       }
-      const x = b.cx, z = b.cz, a = weight && grabAt(b, sx, sy); b.w = w;
+      const x = b.cx, z = b.cz, a = weight && grabAt(b, sx, sy); b.hk = nb.hk; b.w = w;
       if (a) {
         hold(b, a, sx, sy);
         const shift = Math.hypot(b.cx - x, b.cz - z);
@@ -502,7 +519,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-21 roads on bridges';   // 
       if (mode !== 'smooth') { fly = null; mode = 'smooth'; }
       userMoved = true; kick();
     }
-    function setTilt(s, d) { const dd = dOf(s.w), a = phAuto(dd); s.off = clamp(camOf(s).ph + d, PH_MIN, phTop(dd, a)) - a; s.off = camOf(s).ph - a; } // from the tilt drawn, and only as far as it is drawn (over a hill, less than asked for): no tilt is stored up there to fall on the view when it leaves the hill
+    function setTilt(s, d) { const dd = dOf(s.w); let a = phAuto(dd, s.hk); const A = clamp(camOf(s).ph + d, PH_MIN, phTop(dd, phAuto(dd, 0))), full = phAuto(dd, 0) - phBase(dd); if (full > 1e-3 && (A < a || s.hk > 0)) { s.hk = clamp((phBase(dd) + full - A) / full, 0, 1); s.hs = s.hk > 0; a = phAuto(dd, s.hk); } s.off = A - a; s.off = camOf(s).ph - a; } // from the tilt drawn, and only as far as it is drawn (over a hill, less than asked for): no tilt is stored up there to fall on the view when it leaves the hill
 
     // ---- the scene ----
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
@@ -573,7 +590,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         if (m === tileMat && lanes) {
           Object.assign(s.uniforms,lanes.U);
           s.vertexShader = 'attribute vec4 aBlock; varying vec4 vBlock;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlock=aBlock;');
-          f += 'uniform sampler2D uAvenues; uniform sampler2D uCorners; uniform sampler2D uPaving; uniform float uCoreK; uniform float uLaneK; varying vec4 vBlock;\n';
+          f += lanes.head + 'uniform sampler2D uAvenues; uniform sampler2D uCorners; uniform sampler2D uPaving; uniform float uCoreK; uniform float uLaneK; varying vec4 vBlock;\n';
           g += lanes.shader;
         }
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + f).replace('#include <color_fragment>', '#include <color_fragment>\n' + g); };
@@ -606,13 +623,65 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     })();
     const paneTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#fff'; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) g.fillRect(x * 8 + 1.5, y * 8 + 2, 5, 4.5); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; })();
     const paneU = { uPane: { value: paneTex }, uPaneK: { value: 0.16 }, uAmb: { value: 0 } };
+    // a crisp facade drawn from the wall's own cells, for a model's wall whose glow is 10 k + its glow (js/map3d/models.js, the builder's o.face): k 1 punched windows in stone,
+    // 2 a curtain wall under fine silver fins, 3 tall bay windows in granite (4, 5: plain stone and silver beside such walls), 6 the Salesforce crown's pale screen of bars, lit from within by night. Each line goes over to its plain average before it is under a pixel, so nothing shimmers from afar
+    // twLit: where in a cell a window may be lit (not the texture's one solid cell, nor what its edge spills on the cells beside it)
+    const TWR_FN = `float twLit(vec2 c) { vec2 f = fract(c), i = mod(floor(c), 8.0); return i.x < 0.5 && i.y > 6.5 ? 0.0 : step(0.05, f.x) * step(f.x, 0.95) * step(0.2, f.y) * step(f.y, 0.8); }
+float twB(float f, float a, float b, float w) { float e = min(w, 0.3) + 0.0001; return mix(b - a, smoothstep(a - e, a + e, f) * (1.0 - smoothstep(b - e, b + e, f)), 1.0 - clamp(w * 1.7 - 0.2, 0.0, 1.0)); }
+${PT.GLASS}// a line b of a cell wide, from its start: over to its even tone while a cell is still three pixels wide
+float twL(float f, float b, float w) { return mix(b, twB(f, 0.0, b, w), 1.0 - smoothstep(0.12, 0.34, w)); }
+void twFace(float k, vec2 c, float nx, vec3 N, vec3 V, vec3 L, float wy, inout vec3 col, inout vec3 em) {
+  vec2 f = fract(c), w = fwidth(c); float day = 1.0 - m3dS.x, r = fract(sin(dot(floor(c), vec2(12.9898, 78.233))) * 43758.5453), n = 1.0 - smoothstep(0.25, 0.7, max(w.x, w.y)), soft = 1.0 - m3dGk();
+  if (k < 1.5) { float x = twB(f.x, 0.2, 0.8, w.x), g = x * twB(f.y, 0.24, 0.76, w.y);
+    vec3 pane = mix(vec3(0.075, 0.13, 0.20), vec3(0.17, 0.27, 0.36), r * n); pane = mix(pane, mix(vec3(0.035, 0.085, 0.17), vec3(0.13, 0.31, 0.50), clamp(0.75 * c.y / 46.0 + 0.35 * (r - 0.5) * n, 0.0, 1.0)), 0.9 * soft); col = mix(col, mix(col * 0.3, pane, 0.35 + 0.45 * day), mix(0.78, 0.9, M3DGD) * g); col *= 1.0 + day * n * ((0.10 + 0.10 * soft) * x * twB(f.y, 0.13, 0.24, w.y) - 0.35 * x * twB(f.y, 0.66, 0.76, w.y));
+    col *= 1.0 - 0.10 * twB(f.y, 0.0, 0.07, w.y); }
+  else if (k < 2.5) { float h = clamp(c.y / 62.0, 0.0, 1.0); vec3 base = col;
+    vec3 gl = mix(base * vec3(0.40, 0.56, 0.70), base * vec3(0.96, 1.0, 1.04), smoothstep(0.0, 0.95, h)); if (M3DGD > 0.99) gl *= 0.90 + 0.2 * r * n; gl = mix(base * 0.8, gl, 0.3 + 0.7 * day);
+    float sheen = (1.0 - smoothstep(0.02, 0.34, abs(h - 0.62 - 0.34 * nx))) * (1.0 - M3DRF), fin = twB(f.y, 0.0, 0.20, w.y), mul = twB(f.x, 0.0, 0.13, w.x), sh = twB(f.y, 0.8, 1.0, w.y);
+    if (M3DGD > 0.99) { col = gl * (1.0 - 0.28 * sh); col = mix(col, mix(vec3(0.17, 0.23, 0.31), vec3(0.80, 0.90, 0.93), day), clamp(0.60 * fin + 0.24 * mul * (1.0 - fin), 0.0, 1.0)); } else { col = gl; fin = 0.0; }
+    em += day * (1.0 - 0.6 * m3dS.y) * (1.0 - fin) * (gl * vec3(0.08, 0.10, 0.14) + sheen * vec3(0.13, 0.17, 0.19));
+    if (M3DFM > 0.0) col = m3dForm(col, N, L, wy, h);
+    if (M3DRF > 0.0) { vec3 own = mix(vec3(0.17, 0.46, 0.56), vec3(0.40, 0.66, 0.70), smoothstep(0.55, 1.0, h)); float sm = smoothstep(0.7, 1.0, c.x / 56.0); vec4 gm = m3dGlass(N, V, L, vec2(c.x * 0.045, h * 4.2), 4.2, 0.55, w.y * 0.0677, own); if (sm > 0.0) gm = mix(gm, m3dGlass(N, V, L, vec2(c.x * 0.045 - 2.52, h * 4.2), 4.2, 0.55, w.y * 0.0677, own), sm);
+      col *= 1.0 - 0.92 * gm.a; em = em * (1.0 - gm.a) + gm.rgb * gm.a * 0.9; }   // (the glass: the sky, js/map3d/paint.js GLASS; its last stretch round the wall eased into its first, so there is no seam; the top pales towards the silver crown)
+    // its silver members, in front of the reflection: a hoop at each floor, a firmer one at every fourth, a pale fin up every other bay; each goes over to its even tone while it is still some pixels apart
+    if (M3DGD < 0.99) { float G = min(1.0, 1.6 * m3dGk()), l1 = twL(f.y, 0.22, w.y), l4 = twL(fract(c.y * 0.25), 0.09, w.y * 0.25), v2 = twL(fract(c.x * 0.5), 0.13, w.x * 0.5), a = G * clamp(0.17 * l1 + 0.22 * l4 + 0.36 * v2, 0.0, 0.6);
+      col = mix(col, mix(vec3(0.17, 0.23, 0.31), vec3(0.72, 0.85, 0.90), day), a); em *= 1.0 - 0.8 * a; em += day * a * mix(vec3(0.16, 0.20, 0.22), vec3(0.30, 0.17, 0.10), smoothstep(0.0, 0.32, m3d_k3.y)); } }
+  else if (k < 3.5) { float x = twB(f.x, 0.14, 0.86, w.x), g = x * twB(f.y, 0.20, 0.84, w.y); vec3 pane = mix(vec3(0.045, 0.055, 0.085), vec3(0.15, 0.20, 0.28), 0.25 + 0.6 * r * n); col = mix(col, mix(col * 0.25, pane, day), 0.88 * g); col *= 1.0 + day * n * (0.22 * twB(f.y, 0.06, 0.20, w.y) - 0.2 * twB(f.y, 0.84, 0.92, w.y)); }
+  else if (k > 5.5) { float open = smoothstep(7.6, 8.0, c.y), bar = max(twL(fract(c.x * 0.5), 0.26, w.x * 0.5), twL(f.y, 0.30, w.y)); vec3 pale = mix(col * 0.30, mix(vec3(0.80, 0.84, 0.85), vec3(1.0, 0.74, 0.52), 0.7 * smoothstep(0.0, 0.32, m3d_k3.y)), day);   // (the crown's screen: pale bars over a pale drum; its top fifth stands open, the sky between them)
+    col = mix(mix(col * vec3(0.34, 0.50, 0.55), mix(m3d_sm, col, 0.35), open * day), pale, bar); em += day * col * 0.16; }
+  if (M3DFM > 0.0 && (k < 1.5 || k > 2.5)) { float fk = M3DFM * day; vec3 c0 = col; if (k > 2.5 && k < 3.5) col = mix(col, mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.42) * vec3(0.98, 0.88, 0.80), fk);   // (polished granite: a dark red-brown, not a red)
+    col = m3dForm(col, N, L, wy, clamp(wy / 4.5, 0.0, 1.0)); if (k < 1.5 || k > 3.5) col = mix(col, c0, 0.6);
+    if (k < 1.5 || (k > 3.5 && k < 4.5)) em += c0 * mix(vec3(0.17, 0.215, 0.26), vec3(0.16, 0.14, 0.10), smoothstep(-0.1, 0.4, dot(normalize(N.xz + 1e-5), normalize(L.xz + 1e-5)))) * fk; }   // (white quartz keeps its light in the shade, and the sky's blue with it: white in shade, not grey)
+  if (k < 1.5 || k > 3.5) em += col * (k > 4.5 ? vec3(0.20, 0.25, 0.28) : vec3(0.15, 0.145, 0.135)) * day;   // (white stone keeps some light on its shaded sides; 4: plain stone beside such a wall; 5: silver fins)
+}`;
+    const DECK_FN = `// how much of a pixel w wide at x a line of half width h covers; and of a row of dashes (p: the period, k: the part painted)
+float laneLine(float x, float h, float w) { return (clamp(x + .5 * w, -h, h) - clamp(x - .5 * w, -h, h)) / w; }
+float laneSum(float x, float k) { return floor(x) * k + min(fract(x), k); }
+float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w) / p, k) - laneSum((s - .5 * w) / p, k)) * p / w; }
+`, DECK_GLSL = `if (vLane.w > 0.5) {
+  float x = vLane.x, hw = vLane.z, n = floor(vLane.w + .5);
+  float wx = max(length(vec2(dFdx(x), dFdy(x))), 1e-5), ws = max(length(vec2(dFdx(vLane.y), dFdy(vLane.y))), 1e-5);
+  float inset = .0125, lw = 2. * (hw - inset) / n, q = (x + hw - inset) / lw, near = floor(q + .5);
+  float mid = near > .5 && near < n - .5 ? laneLine((q - near) * lw, .0034, wx) * laneDash(vLane.y, .2, .45, ws) : 0.;
+  float left = laneLine(x - (hw - inset), .0030, wx) * smoothstep(.45, .55, vSide.x), right = laneLine(x + (hw - inset), .0030, wx) * smoothstep(.45, .55, vSide.y);
+  mid *= 1. - smoothstep(.006, .011, wx); float fade = 1. - smoothstep(.007, .012, wx);   // (the dashes go first, the edges last; seen from about 2 km across, none)
+  vec3 pale = mix(vec3(.80, .765, .66), vec3(.30, .34, .44), m3dS.x), gold = mix(vec3(.80, .56, .20), vec3(.36, .31, .24), m3dS.x);
+  diffuseColor.rgb = mix(diffuseColor.rgb, pale, clamp(mid + right + left * (1. - vSide.z), 0., 1.) * fade * DECK_K);
+  diffuseColor.rgb = mix(diffuseColor.rgb, gold, clamp(left * vSide.z, 0., 1.) * fade * DECK_K);
+}
+`.replace(/DECK_K/g, /[?&]m3d-marks=full(?:&|$)/.test(location.search) ? '.9' : '.46');   // (a little faint, as the streets' own paint is, js/map3d/fabric.js; ?m3d-marks=full: at full strength)
     const builtMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: 0 });
     builtMat.onBeforeCompile = s => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
       s.uniforms.uPane = paneU.uPane; s.uniforms.uPaneK = paneU.uPaneK; s.uniforms.uAmb = paneU.uAmb;
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;\nuniform sampler2D uPane;\nuniform float uPaneK;\nuniform float uAmb;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vGlow < 0.0 ? -vGlow * vColor.rgb * 2.4 : vec3(vGlow);\ntotalEmissiveRadiance += vColor.rgb * uAmb;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - uPaneK * step(0.01, vGlow) * texture2D(uPane, vEmissiveMapUv).g;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;\nuniform sampler2D uPane;\nuniform float uPaneK;\nuniform float uAmb;\n' + TWR_FN).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vGlow < 0.0 ? -vGlow * vColor.rgb * 2.4 : (twK > 5.5 ? vColor.rgb * 3.4 * mix(0.7, 1.5, clamp(vEmissiveMapUv.y * 0.8, 0.0, 1.0)) * (1.0 - 0.45 * max(twL(fract(vEmissiveMapUv.x * 8.0), 0.34, fwidth(vEmissiveMapUv.x * 8.0)), twL(fract(vEmissiveMapUv.y * 8.0), 0.30, fwidth(vEmissiveMapUv.y * 8.0)))) : vec3(twK > 0.5 ? twG * twLit(vEmissiveMapUv * 8.0) : twG));\ntotalEmissiveRadiance += vColor.rgb * uAmb + twE;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat twK = vGlow > 0.0 ? floor(vGlow / 10.0 + 0.02) : 0.0, twG = vGlow - 10.0 * twK; vec3 twE = vec3(0.0);\nif (twK < 0.5) diffuseColor.rgb *= 1.0 - uPaneK * step(0.01, vGlow) * texture2D(uPane, vEmissiveMapUv).g;\nelse { ' + PT.SUNW + 'twFace(twK, vEmissiveMapUv * 8.0, normalize(vNormal).x, m3dToW(normalize(vNormal)), normalize(m3dToW(vViewPosition)), m3dSl, m3dWorld(-vViewPosition).y, diffuseColor.rgb, twE); }');
     };
+    // the roads' structure: the same material, with the road paint drawn on the roadway from its own coordinates (js/map3d/roads.js Mesh.lane).
+    // Each line is averaged over the ground a pixel covers, so it thins out evenly with the distance and never flickers
+    const deckMat = builtMat.clone(); deckMat.customProgramCacheKey = () => 'm3d-deck'; deckMat.onBeforeCompile = s => { builtMat.onBeforeCompile(s);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aLane;\nattribute vec4 aSide;\nvarying vec4 vLane;\nvarying vec3 vSide;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = aLane; vSide = aSide.xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLane;\nvarying vec3 vSide;\n' + DECK_FN).replace('#include <color_fragment>', '#include <color_fragment>\n' + DECK_GLSL); };
     const built = []; // { mesh, mat (material index per vertex), names, shade }
     const addBuilt = (b, shadow = true, parent = landG) => { const m = new THREE.Mesh(b.geometry, builtMat); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); built.push({ mesh: m, mat: b.mat, names: b.names, shade: b.shade }); return m; };
     // night lights: soft additive points (bridge cables, beacons, the Strip) and a scatter of city lights over the places
@@ -839,7 +908,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     function applyAir() { const L = LK; if (wash) wash.U.uCol.value.set(L.wash); if (fogBank) fogBank.U.uCol.value.set(L.fogC); if (L.fogWide && fogWide === null && fogBank) { try { fogWide = buildFog(true); } catch (e) { fogWide = false; console.warn('3D map, the wide fog bank left out: ' + (e && e.message || e)); } } if (fogWide) fogWide.U.uCol.value.set(L.fogC); for (const f of ferries) f.wake.material.uniforms.uCol.value.set(L.wash); }
 
     // ---- the city fabric: chunks of it made as the camera comes near, a few milliseconds at a time, kept while they are near ----
-    const CS = FB ? FB.CS : 8, Q = { level: 0, life: true, fabShadow: true, shadows: SW.shadows, fab: 1, cap: [2, 3] }; // Q: what the frame rate allows (the governor below)
+    const CS = FB ? FB.CS : 8, Q = { level: 0, life: true, fabShadow: true, near: true, post: true, shadows: SW.shadows, fab: 1, cap: [2, 3] }; // Q: what the frame rate allows (the governor below)
     const T = {}, TQ = {}; let plainMat = null, onDraw = null, EVa = null; // the speed test's settings (tune below): T the pixel ratio and the rules, TQ what it sets of Q; onDraw: told of every frame drawn; EVa: what happened since the last frame (only with onDraw)
     // a chunk's geometry shares the unit building's and tree's position, normal and uv (js/map3d/fabric.js inst): detached first, so
     // dispose frees only the chunk's own buffer, not the GL buffers the other chunks draw with
@@ -871,12 +940,42 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // the real buildings' chunks: made the same way, a few milliseconds at a time; the furthest dropped when there are many
     const RCS = RB ? RB.CS : 6, RB_MAX = 56, TALL_D = [650, 900]; // RB_MAX: under the 60 slots the tall groups leave the chunks (72 less 12), so the furthest are dropped before the slots run out; TALL_D: the camera's distances at which the tall real buildings have risen, and from which they start to rise (the first screen is further off)
     const rbDist = (ch, f) => Math.hypot((ch.ix + 0.5) * RCS - f.x, (ch.iz + 0.5) * RCS - f.y);
-    function rbDrop(k, ch) { if (ch.m) { landG.remove(ch.m); ch.m.geometry.dispose(); placeData[(TW + ch.slot) * 4] = 0; rb.slots.push(ch.slot); rb.live--; rb.n -= ch.n; rb.tris -= ch.tris; } rb.chunks.delete(k); }
+    // the near form of a chunk or of a tall group (real.js: parapets, what stands on the roofs, awnings): made in the chunks' own turns, a chunk's in four
+    // parts, once it is in or close by the view and the camera is within NEAR_D[0] of its box; drawn in place of the far one, all of it at once, until the camera is past NEAR_D[1]; kept
+    // hidden after that and let go past NEAR_D[2]. Nothing is near from the governor's second step down (qSet), nor with ?m3d-detail=0 (real.js DETAIL).
+    // o: the chunk or the group, whose slot, and so whose rise, both forms share
+    const NEAR_D = [17, 20, 34];
+    function rbNear(o, box, c) {
+      const d = Math.hypot(Math.max(box[0] - c.px, 0, c.px - box[2]), c.py, Math.max(box[1] - c.pz, 0, c.pz - box[3])), n = o.near; let want = Q.near && RB.DETAIL && LOOK.v !== '0' && d < NEAR_D[n && n.on ? 1 : 0];
+      if (want && !(n && n.on)) { const l = Math.hypot(c.fx, c.fz) || 1, fx = c.fx / l, fz = c.fz / l, dx = (box[0] + box[2]) / 2 - c.px, dz = (box[1] + box[3]) / 2 - c.pz, go = dx * fx + dz * fz, r = Math.hypot(box[2] - box[0], box[3] - box[1]) / 2; want = go > -r && Math.abs(dx * fz - dz * fx) < r * 1.3 + Math.max(0, go) * W / (H * F); }   // (go: how far ahead of the camera its middle is; r: its half diagonal)
+      if (want && (!n || n.q < n.parts) && rb.gen && !rb.queue.some(q => q.near === o)) rb.queue.push({ near: o });
+      if (n && (d > NEAR_D[2] || !Q.near)) { nearDrop(o); shadowDirty = true; return false; }
+      const on = !!n && want && n.q >= n.parts && !n.wait && n.ms.length > 0; if (n && n.on !== on) { n.on = on; shadowDirty = true; } return on;
+    }
+    // A big street's ribbon gives way to the road paint (rdFarMat) only where the ground does paint that street under all of it: its middle and
+    // both its edges on one block of a place whose ground paints its streets (not the hairline between two places, whose floor paints nothing,
+    // though js/map3d/roads.js gives a station there its neighbour's place), and a big street in the paint itself (js/map3d/fabric.js big).
+    // 0.56: the mark read by rdFarMat, a hair over the class's own 0.55. Once the worker has answered (whenMarks), as the ribbons may be made first
+    function rdGive(f) { const A = f.geometry.attributes, P = A.position.array, O = A.aOff.array, w = A.aW.array; let any = false, lx = NaN, lz = NaN, ok = false;
+      for (let q = 0; q < f.mat.length; q++) { if (f.mat[q] !== 2) continue; const x = P[q * 3], z = P[q * 3 + 2];
+        if (x !== lx || z !== lz) { lx = x; lz = z; const e = Math.max(w[q * 2], 0.06) + 0.03, ox = O[q * 2] * e, oz = O[q * 2 + 1] * e, h = hoodAt(x, z); ok = h >= 0 && lanes.paved(HOODS[h].name) && hoodAt(x + ox, z + oz) === h && hoodAt(x - ox, z - oz) === h && lanes.big(x, z) === true; }
+        if (ok) { w[q * 2 + 1] = f.w0[q * 2 + 1] = 0.56; any = true; } }
+      if (any) { A.aW.needsUpdate = true; needs = true; kick(); } }
+    function nearShow(o, on) { if (o.near) for (const m of o.near.ms) { m.visible = on; m.castShadow = Q.fabShadow; } }
+    function nearDrop(o) { const n = o.near; o.near = null; if (n) for (const m of n.ms) { m.removeFromParent(); m.geometry.dispose(); } }
+    function nearMake(o) {
+      const tall = o.gi != null; if (!o.m || !(tall ? rb.tall.includes(o) : rb.chunks.get(o.ix * 65536 + o.iz) === o)) return;   // (gone, or made again, since it was asked for)
+      const n = o.near || (o.near = { ms: [], q: 0, parts: tall ? 1 : 4, wait: 0, on: false }); if (n.q >= n.parts) return;
+      const c = tall ? rb.gen.tall(o.gi, true) : rb.gen.chunk(o.ix, o.iz, n.q); n.q++; if (!c) return;
+      const m = (tall ? rb.tallGl : rb.gl).mesh(c, o.slot), g = m.geometry; g.computeBoundingSphere(); g.boundingSphere.radius += (c.y1 - c.y0) * 1.7 + LIFT + 1; m.visible = false;
+      const nB = CAP || EVa ? bytesOf([m]) : 0; n.ms.push(m); n.wait++; addLater([m], () => o.near === n && n.wait-- > 0, nB); if (EVa) evMade('near', [m], false, nB);
+    }
+    function rbDrop(k, ch) { nearDrop(ch); if (ch.m) { landG.remove(ch.m); ch.m.geometry.dispose(); placeData[(TW + ch.slot) * 4] = 0; rb.slots.push(ch.slot); rb.live--; rb.n -= ch.n; rb.tris -= ch.tris; } rb.chunks.delete(k); }
     function rbPump(end) {
       if (!end) rb.timer = 0; if (dead || !rb.gen || (!end && byFrame())) return; const t0 = now(), budget = moving ? 2.5 : 6, f = fabU.uFocus.value; let made = false;
       try {
         while (rb.queue.length && (end ? now() < end : now() - t0 < budget)) {
-          const q = rb.queue.shift(); if (rb.chunks.has(q.k) || rbDist(q, f) > f.w + RCS * 2) continue;
+          const q = rb.queue.shift(); if (q.near) { nearMake(q.near); made = true; continue; } if (rb.chunks.has(q.k) || rbDist(q, f) > f.w + RCS * 2) continue;
           const c = rb.gen.chunk(q.ix, q.iz); if (!c) { rb.chunks.set(q.k, { ix: q.ix, iz: q.iz }); continue; }
           if (!rb.slots.length) { rb.queue.length = 0; break; }
           const slot = rb.slots.pop(), m = rb.gl.mesh(c, slot), ch = { ix: q.ix, iz: q.iz, slot, m, g: rb.keep && rb.keep.get(q.k) || 0, n: c.count, tris: c.idx.length / 3, half: c.half, quarter: c.quarter, wait: CAP }, k = q.k; if (rb.keep) rb.keep.delete(k); placeData[(TW + slot) * 4] = ch.g ? 1 - Math.pow(1 - ch.g, 3) : 0; placeTex.needsUpdate = true; const nB = CAP || EVa ? bytesOf([m]) : 0; addLater([m], () => rb.chunks.get(k) === ch && !(ch.wait = false), nB);
@@ -893,7 +992,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       try {
         while (rb.redo && (end ? now() < end : now() - t0 < budget) && !(CAP && made)) { const t = rb.tall.find(q => q.redo); if (!t) { rb.redo = false; break; } t.redo = false;   // (a group made before the coast's questions could be asked, or before it gave up, on a square that holds shore: made again, swapped in for the old one in the frame it joins, at the height it has grown to)
           const c = rb.gen.tall(t.gi), tg = c && { m: rb.tallGl.mesh(c, t.slot), slot: t.slot, g: t.g, n: c.count, tris: c.idx.length / 3, wait: false, gi: t.gi }; if (tg) { const g = tg.m.geometry; tg.box = tallBox(g); g.computeBoundingSphere(); g.boundingSphere.radius += (c.y1 - c.y0) * 1.7 + LIFT + 1; tg.m.visible = t.m.visible; }
-          addLater(tg ? [tg.m] : [], () => { const j = rb.tall.indexOf(t); if (j < 0) return false; t.m.removeFromParent(); t.m.geometry.dispose(); if (!tg) { rb.tall.splice(j, 1); placeData[(TW + t.slot) * 4] = 0; rb.slots.push(t.slot); placeTex.needsUpdate = true; } else { rb.tall[j] = tg; if (t.redo) { tg.redo = rb.redo = true; } } shadowDirty = true; return true; }, tg && (CAP || EVa) ? bytesOf([tg.m]) : 0); made = true; }
+          addLater(tg ? [tg.m] : [], () => { const j = rb.tall.indexOf(t); if (j < 0) return false; nearDrop(t); t.m.removeFromParent(); t.m.geometry.dispose(); if (!tg) { rb.tall.splice(j, 1); placeData[(TW + t.slot) * 4] = 0; rb.slots.push(t.slot); placeTex.needsUpdate = true; } else { rb.tall[j] = tg; if (t.redo) { tg.redo = rb.redo = true; } } shadowDirty = true; return true; }, tg && (CAP || EVa) ? bytesOf([tg.m]) : 0); made = true; }
         while (rb.tallNext < rb.gen.tallCount && (end ? now() < end : now() - t0 < budget) && rb.slots.length && !(CAP && made)) { // (with the cap: one group a turn)
           const c = rb.gen.tall(rb.tallNext++); if (!c) continue;
           const slot = rb.slots.pop(), m = rb.tallGl.mesh(c, slot), g = m.geometry; placeData[(TW + slot) * 4] = 0; placeTex.needsUpdate = true;
@@ -936,7 +1035,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // slice, at rest (a finger down, a flight or a moving map: later); the fabric's and the real buildings' own were warmed by their steps
     function warmUp() {
       const list = [() => rim, () => wash && wash.mesh, () => fogBank && fogBank.group, () => ferries[0] && ferries[0].mesh, () => traffic && traffic.pts, () => { const g = new THREE.CylinderGeometry(0.2, 0.05, 1, 6, 1, true); return Object.assign(new THREE.Mesh(g, beamMat), { done: () => g.dispose() }); },
-        () => { if (!ROADS || !M3D.roads) return null; if (!rdMat) rdMat = rdFarMat(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); return Object.assign(new THREE.Mesh(g, rdMat), { renderOrder: -1, done: () => g.dispose() }); }]; // (the roads' ribbons, js/map3d/roads.js; their structure, lamps and the parks' trees use programs made already or warmed by their own steps)
+        () => { if (!ROADS || !M3D.roads) return null; if (!rdMat) rdMat = rdFarMat(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); return Object.assign(new THREE.Mesh(g, rdMat), { renderOrder: -1, done: () => g.dispose() }); },
+        () => { if (!ROADS || !M3D.roads || /[?&]m3d-marks=0(?:&|$)/.test(location.search)) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); return Object.assign(new THREE.Mesh(g, deckMat), { renderOrder: -1, done: () => g.dispose() }); }]; // (the roads' ribbons, js/map3d/roads.js, and their structure with its road paint, deckMat; the lamps and the parks' trees use programs made already or warmed by their own steps)
       for (const gp of [() => rb.plain, () => fab.plain]) for (const k of ['mat', 'depth', 'bld', 'bldDepth', 'tree', 'treeDepth']) list.push(() => { const g = gp(), m = g && g.mats[k]; if (!m || LOOK.v === '0') return null; const geo = new THREE.BufferGeometry(); return Object.assign(new THREE.Mesh(geo, m), { done: () => geo.dispose() }); });   // (the plain buildings' programs, should a look's fail: lookGiveUp)
       let q = 0; stat.build.warmPlan = list.length; stat.build.warmAll = 0; upQ.push(rim); if (wash) upQ.push(wash.mesh); upQ.push(...upAway()); needs = true; kick(); // (the blocks' rim and the wash show only from close in: their buffers now, a frame at rest each; the areas away: upAway)
       const go = () => { if (dead) return; if (ptrs.size || fly || moving) return void setTimeout(go, 150); const t1 = now(), o = list[q++](); if (o) { try { renderer.compile(o, camera, scene); } catch (e) {} if (o.done) o.done(); }
@@ -946,10 +1046,10 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // the real buildings fail while they are made: they are all taken away, and the fabric made so far with them (it kept clear of
     // them) is made again, now in their place (its wrappers of solid and dense answer "nothing real here" from now on)
     const tallBox = g => { const a = g.attributes.position, A = a.array, S = a.itemSize; let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let k = 0; k < A.length; k += S) { const x = A[k], z = A[k + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return [x0, z0, x1, z1]; };   // (a tall group's plan: csAgain)
-    function rbTallDrop() { for (const t of rb.tall) { t.m.removeFromParent(); t.m.geometry.dispose(); placeData[(TW + t.slot) * 4] = 0; rb.slots.push(t.slot); } rb.tall.length = 0; rb.tallNext = 0; placeTex.needsUpdate = true; }   // (made again from the first group: tallPump)
+    function rbTallDrop() { for (const t of rb.tall) { nearDrop(t); t.m.removeFromParent(); t.m.geometry.dispose(); placeData[(TW + t.slot) * 4] = 0; rb.slots.push(t.slot); } rb.tall.length = 0; rb.tallNext = 0; placeTex.needsUpdate = true; }   // (made again from the first group: tallPump)
     function rbGiveUp(e) {
       console.warn('3D map, the real buildings stopped: ' + (e && e.stack || e)); rb.queue.length = 0; rb.gen = null; rb.key = '';
-      for (const [k, ch] of [...rb.chunks]) rbDrop(k, ch); for (const t of rb.tall) { landG.remove(t.m); t.m.geometry.dispose(); placeData[(TW + t.slot) * 4] = 0; rb.slots.push(t.slot); } rb.tall.length = 0; placeTex.needsUpdate = true;
+      for (const [k, ch] of [...rb.chunks]) rbDrop(k, ch); for (const t of rb.tall) { nearDrop(t); landG.remove(t.m); t.m.geometry.dispose(); placeData[(TW + t.slot) * 4] = 0; rb.slots.push(t.slot); } rb.tall.length = 0; placeTex.needsUpdate = true;
       for (const [k, ch] of [...fab.chunks]) fabDrop(k, ch); fab.queue.length = 0; fab.key = ''; shadowDirty = true;
     }
     // ---- the parks (js/map3d/parks.js, its data js/map3d/parkdata.js): asked for after the first frame by two script tags, then made in
@@ -970,7 +1070,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       for (let q = 0; q < 4; q++) pkU['uPk' + q].value = pkBlank; shadowDirty = true; needs = true; kick();
     }
     // the park ground of a shader that cannot be made here (onShaderError): the land's three materials back to their plain shader, and no parks
-    function pkGroundOff() { if (pkGOff) return; pkGOff = true; for (const m of [tileMat, landMat, farMat, csMat]) { delete m.customProgramCacheKey; m.onBeforeCompile = THREE.Material.prototype.onBeforeCompile; m.needsUpdate = true; } parksGiveUp(new Error('the park ground could not be made')); }
+    function pkGroundOff() { if (pkGOff) return; pkGOff = true; if (lanes && lanes.marksOff) lanes.marksOff(); for (const m of [tileMat, landMat, farMat, csMat]) { delete m.customProgramCacheKey; m.onBeforeCompile = THREE.Material.prototype.onBeforeCompile; m.needsUpdate = true; } parksGiveUp(new Error('the park ground could not be made')); }
     function parksMake() {
       const MP = window.M3D.parks; if (dead || pk || pkOff || !MP || !tiles) return; const t0 = now();
       pk = { P: null, gl: null, U: null, chunks: new Map(), queue: [], want: [], r: PK_R, key: '', timer: 0, n: 0, made: 0, worst: 0, ready: false, tex: [], t0, bornLast: -1e9, dirty: false, slices: 0, slowest: 0, cj: null, job: null, lean: false };
@@ -1198,11 +1298,17 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // At night, taper the far ribbons away as the hills enter the horizon haze.
     function rdFarMat() {
       const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+      const give = !!(lanes && lanes.marks);   // (a big street's ribbon gives way to the road paint on the ground under it, below)
       m.onBeforeCompile = s => { s.uniforms.uInvG = rdU.uInvG; s.uniforms.uPlace = fabU.uPlace; s.uniforms.uTexW = fabU.uTexW;
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aOff;\nattribute vec2 aW;\nuniform float fogNear;\nuniform float fogFar;\nattribute float aHood;\nuniform float uInvG;\nuniform sampler2D uPlace;\nuniform float uTexW;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (aHood >= 0.0) transformed.y += texture2D(uPlace, vec2((aHood + 0.5) / uTexW, 0.25)).a;\n{ float d = -(modelViewMatrix * vec4(transformed, 1.0)).z; float farFade = m3dS.x * smoothstep(mix(fogNear, fogFar, 0.15), mix(fogNear, fogFar, 0.47), d); transformed.xz += aOff * max(aW.y * d * uInvG, aW.x) * (1.0 - farFade); }')
           .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 up = projectionMatrix * modelViewMatrix * vec4(transformed + vec3(0.0, 0.06, 0.0), 1.0); gl_Position.z = up.z / up.w * gl_Position.w; }');
-        s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear * 0.8, fogNear + (fogFar - fogNear) * 0.45, vFogDepth));\n#endif'); };   // (gone into the haze at half the land's distance: far off the pale land is the haze's own colour, and a ribbon on it would hang in the sky)
+        s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear * 0.8, fogNear + (fogFar - fogNear) * 0.45, vFogDepth));\n#endif');
+        if (give) {   // a big street over ground that paints its own streets (aW.y .56): the ribbon is left out close in, so the painted ground shows. (.07: from there the ground fades its streets out, js/map3d/fabric.js visibility)
+          s.uniforms.uMarksOn = lanes.U.uMarksOn; s.uniforms.uLaneK = lanes.U.uLaneK;
+          s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vGive;').replace('#include <project_vertex>', '#include <project_vertex>\nvGive = vec4(step(0.555, aW.y) * step(aW.y, 0.565), -mvPosition.z, transformed.xz);');
+          s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGive;\nuniform float uMarksOn;\nuniform float uLaneK;').replace('#include <color_fragment>', '#include <color_fragment>\nif (uMarksOn > 0.5 && uLaneK > 0.6 && vGive.x > 0.99 && vGive.y < 15.0 && 1.5 * (length(dFdx(vGive.zw)) + length(dFdy(vGive.zw))) < 0.07) discard;\n');
+        } };   // (gone into the haze at half the land's distance: far off the pale land is the haze's own colour, and a ribbon on it would hang in the sky)
       return m;
     }
     // after the first frame: the list is added to the page (it is not in index.html's chain); the buildings wait for the plan, 4 s at most
@@ -1268,13 +1374,14 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
           if (rd.job.kind !== 'chunk' && !still) break; kind = rd.job.kind; const t1 = now(), r = rd.job.g.next(); rd.t[kind + 'Step'] = Math.max(rd.t[kind + 'Step'] || 0, +(now() - t1).toFixed(1)); if (!r.done) { if (r.value === 'turn') break; continue; }
           const j = rd.job, v = r.value; rd.job = null; made = true;
           if (j.kind === 'far') { if (!v.length) continue; if (!rdMat) rdMat = rdFarMat();
-            for (const f of v) { const mesh = new THREE.Mesh(f.geometry, rdMat), b = { mesh, mat: f.mat, names: f.names }, e = { mesh, b, groups: f.groups, w0: f.w0, tris: f.tris, a: j.a }; mesh.visible = !quiz; mesh.renderOrder = -1; mesh.matrixAutoUpdate = false; built.push(b); paintOne(b); rd.far.push(e); addLater([mesh], () => rd.far.includes(e), bytesOf([mesh]), true); }   // (joins the scene in a frame at rest: addOne)
+            for (const f of v) { if (lanes && lanes.marks) lanes.whenMarks(() => rdGive(f));
+              const mesh = new THREE.Mesh(f.geometry, rdMat), b = { mesh, mat: f.mat, names: f.names }, e = { mesh, b, groups: f.groups, w0: f.w0, tris: f.tris, a: j.a }; mesh.visible = !quiz; mesh.renderOrder = -1; mesh.matrixAutoUpdate = false; built.push(b); paintOne(b); rd.far.push(e); addLater([mesh], () => rd.far.includes(e), bytesOf([mesh]), true); }   // (joins the scene in a frame at rest: addOne)
             for (const ch of rd.chunks.values()) if (ch.mesh && ch.mesh.parent === landG) rdFold(ch.fk, true); rd.t['far' + j.a] = Math.round(now() - rd.t.t0); }
           else if (j.kind === 'lamps') { const pts = pointsOf(v, rdHold); if (!pts) continue; const runs = new Map(); v.forEach((l, k) => { const r2 = runs.get(l.hood); if (r2) r2[1] = k + 1; else runs.set(l.hood, [k, k + 1]); }); pts.visible = !quiz && !!LK.lights;
             const l = rd.lamps[j.a] = { pts, runs, y0: Float32Array.from(v, q => q.y), n: v.length }; addLater([pts], () => rd.lamps[j.a] === l, bytesOf([pts]), true); for (const [i, r2] of runs) if (i >= 0 && liftV[i]) { const a = pts.geometry.attributes.position; for (let k = r2[0]; k < r2[1]; k++) a.array[k * 3 + 1] = l.y0[k] + liftV[i]; } }
           else if (!rd.want.has(j.k)) { if (v.geometry) v.geometry.dispose(); }   // (no longer asked for while it was made: not kept)
           else if (!v.tris) rd.chunks.set(j.k, { ix: j.ix, iz: j.iz });
-          else { const mesh = addBuilt(v, true, rdHold), ch = { ix: j.ix, iz: j.iz, mesh, lifts: v.lifts, tris: v.tris, fk: (j.ix + 2048) * 16384 + (j.iz + 2048), y0: null }, k = j.k; paintOne(built[built.length - 1]); mesh.geometry.boundingSphere.radius += 1; mesh.renderOrder = -1; mesh.matrixAutoUpdate = false;   // (drawn before the land: the ground under a road is then not shaded at all)
+          else { const mesh = addBuilt(v, true, rdHold); if (v.geometry.attributes.aLane) mesh.material = deckMat; const ch = { ix: j.ix, iz: j.iz, mesh, lifts: v.lifts, tris: v.tris, fk: (j.ix + 2048) * 16384 + (j.iz + 2048), y0: null }, k = j.k; paintOne(built[built.length - 1]); mesh.geometry.boundingSphere.radius += 1; mesh.renderOrder = -1; mesh.matrixAutoUpdate = false;   // (drawn before the land: the ground under a road is then not shaded at all)
             rd.chunks.set(j.k, ch); rd.tris += v.tris; addLater([mesh], () => rd.chunks.get(k) === ch && (rdFold(ch.fk, true), moving ? (rd.shade = true) : (shadowDirty = true), true), bytesOf([mesh])); for (let q = 0, seen = -1; q < v.lifts.length; q += 3) { const i = v.lifts[q]; if (i !== seen && liftV[i]) rdLiftChunk(ch, i, liftV[i]); seen = i; } if (moving) rd.shade = true; else shadowDirty = true; }   // (while the map moves: into the shadows at the next rest, rdStep, not by a redraw of its own)
         }
       } catch (e) { if (kind === 'chunk') rdFlat(e); else rdFail(e); made = true; }
@@ -1334,14 +1441,17 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       for (const ch of rb.chunks.values()) { // the real buildings: the same rise; a lighter picture keeps the tallest half, then quarter, of each chunk
         if (!ch.m) continue;
         if (ch.g < 1 && tgt > 0 && !ch.wait) { ch.g = RM.matches ? 1 : Math.min(1, ch.g + dt / 450); placeData[(TW + ch.slot) * 4] = 1 - Math.pow(1 - ch.g, 3); placeTex.needsUpdate = true; anim = true; shadowDirty = true; }
-        ch.m.visible = tgt > 0 && rbDist(ch, f) < R1 + RCS; ch.m.castShadow = Q.fabShadow; ch.m.geometry.setDrawRange(0, Q.fab >= 1 ? Infinity : Q.fab >= 0.5 ? ch.half : ch.quarter);
+        const vis = tgt > 0 && rbDist(ch, f) < R1 + RCS, near = vis && rbNear(ch, [ch.ix * RCS, ch.iz * RCS, (ch.ix + 1) * RCS, (ch.iz + 1) * RCS], c);
+        if (!vis && ch.near) nearDrop(ch); nearShow(ch, near); ch.m.visible = vis && !near; ch.m.castShadow = Q.fabShadow; ch.m.geometry.setDrawRange(0, Q.fab >= 1 ? Infinity : Q.fab >= 0.5 ? ch.half : ch.quarter);
       }
       // the tall real buildings: from the city-wide view inwards (they rise between these distances), everywhere they are, each group grown in when it is new
       if (rb.tallGl) { const tt = quiz ? 0 : 1 - smooth(Math.log(c.d), Math.log(TALL_D[0]), Math.log(TALL_D[1]));
         if (tt !== rb.tallU.uGrow.value) { rb.tallU.uGrow.value = tt; shadowDirty = true; }
         if (tt > 0 && rb.gen && rb.tallNext < rb.gen.tallCount) { rb.tallGo = true; if (!rb.tallTimer && !byFrame()) rb.tallTimer = pumpT(tallPump); }
         for (const t of rb.tall) { if (t.g < 1 && tt > 0 && !t.wait) { t.g = RM.matches ? 1 : Math.min(1, t.g + dt / 450); placeData[(TW + t.slot) * 4] = 1 - Math.pow(1 - t.g, 3); placeTex.needsUpdate = true; anim = true; shadowDirty = true; }
-          t.m.visible = tt > 0.02; t.m.castShadow = Q.fabShadow; } }
+          const near = tt > 0.02 && rbNear(t, t.box, c); if (!(tt > 0.02) && t.near) nearDrop(t);
+          nearShow(t, near); t.m.visible = tt > 0.02 && !near; t.m.castShadow = Q.fabShadow; } }
+      if (rb.queue.length && !rb.timer && !byFrame()) rb.timer = pumpT(rbPump);   // (the near forms just asked for)
       return anim;
     }
 
@@ -1418,7 +1528,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     }
     let waterKey = '';
     function applyLook() {
-      const L = LK; renderer.setClearColor(L.haze, 1); scene.fog.color.set(L.haze); paintAll = true;
+      const L = LK; clearTo(L.haze); scene.fog.color.set(L.haze); if (POST) POST.enc(scene.fog.color); paintAll = true;
       if (sky) { sky.U.uHorizon.value.set(L.haze); sky.U.uZenith.value.set(L.zenith); sky.U.uGlow.value.set(L.skyGlow).multiplyScalar(L.glowK); sky.U.uFlat.value = L.lights ? 1 : 0;
         if (sky.U.uBand) { const ba = (L.bandAz || 0) * Math.PI / 180; sky.U.uBand.value.set(L.band || '#000000'); sky.U.uBandK.value = L.bandK || 0; sky.U.uBandDir.value.set(Math.sin(ba), -Math.cos(ba)); sky.U.uSpan.value = L.span || 1; sky.U.uSoft.value = L.soft || 0; sky.U.uDither.value = L.bandK > 0 || (L.span || 1) !== 1 ? 1 : 0; } } // (the Sky appearance's band, span and soft horizon, skyLook; outside it black, 1 and 0: nothing changes)
       if (waterU) { waterU.uSunC.value.set(L.key.c); waterU.uGlint.value = L.glint; }
@@ -1428,7 +1538,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       { const a = landMesh.geometry.attributes.color, c = L.land; for (let v = 0; v < landS.n; v++) { a.array[v * 3] = c[0] * landS.shade[v]; a.array[v * 3 + 1] = c[1] * landS.shade[v]; a.array[v * 3 + 2] = c[2] * landS.shade[v]; } a.needsUpdate = true; }
       farMat.color.set(L.landHex); inlandMat.color.set(L.water); rim.material.color.set(P.paper);
       const wk = [L.water, L.deep, L.shallow, L.rim, L.shore, L.sand, Math.round(L.key.az / 6), Math.round(L.key.el / 5)].join('|'); if (wk !== waterKey) { waterKey = wk; paintWater(); }
-      tileMat.roughness = L.tileRough; builtMat.roughness = L.builtRough; waterMat.roughness = L.waterRough; waterMat.metalness = L.waterMetal; builtMat.emissiveIntensity = L.glow; paneU.uPaneK.value = L.pane; paneU.uAmb.value = L.amb;
+      tileMat.roughness = L.tileRough; builtMat.roughness = deckMat.roughness = L.builtRough; waterMat.roughness = L.waterRough; waterMat.metalness = L.waterMetal; builtMat.emissiveIntensity = deckMat.emissiveIntensity = L.glow; paneU.uPaneK.value = L.pane; paneU.uAmb.value = L.amb;
       hemi.color.set(L.hemi.sky); hemi.groundColor.set(L.hemi.ground); hemi.intensity = L.hemi.i; key.color.set(L.key.c); key.intensity = L.key.i; key.shadow.radius = L.shadowR;
       paintBuilt(); for (const m of secMeshes.values()) m.dirty = true; selKey = ''; for (const e of edgeMeshes.values()) e.key = '~'; // (stale: kept until replaced, updateSections)
       if (L.lights) buildNight(); lightSets.forEach(p => { p.visible = L.lights; }); for (const l of rd.lamps) if (l) l.pts.visible = !quiz && !!L.lights; if (beam) beam.visible = L.lights;   // (the roads' lamps as the roads: hidden in the quiz)
@@ -1555,6 +1665,10 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // ---- one frame of the scene ----
     const lightDir = new THREE.Vector3(), lightCam = new THREE.OrthographicCamera(), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), v3 = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0), q2 = new THREE.Quaternion();
     let C = null, viewBB = [0, 0, 0, 0], subF = [], lmShade = false;
+    const draw3 = () => { if (!POST) return void renderer.render(scene, camera); let f = 1; if (C) { const p = planeAt(C, W / 2, H * 0.56, FOCUS_Y); f = Math.hypot(p[0] - C.px, FOCUS_Y - C.py, p[1] - C.pz); }
+      // (the fog bank, to the stage: how much it hides where it lies thickest, all its layers together; the stage's shade and ink go by that much)
+      let bank = 0; for (const F of [fogBank, fogWide]) if (F && F.group.visible) { let open = 1; F.group.children.forEach((m, k) => { open *= 1 - Math.min(1, F.U.uK.value * (1 - k * 0.14)); }); bank = Math.max(bank, 1 - open); }
+      POST.draw(scene, camera, Q.post !== false && !Q.postOff, f, bank); };   // (what the stage keeps sharp: the ground a little below the middle of the screen, where the eye rests)
     // motion: a landmark's model that comes into sight (its size on screen past the threshold in updateScene, or the quiz over) rises from the ground over 320 ms, its
     // height from 2% of what updateScene gave it; the skylines once, as they join (build step 7), over 450 ms as the chunks grow. Not at the first frame (it fades in:
     // firstFade); going, at once. Transforms only (every model and skyline is a mesh of its own: addBuilt). The shadows are drawn again once, at the end (while the map
@@ -1630,7 +1744,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         const L0 = Math.floor((x0 + x1 - Wb) / 2 / tx) * tx, B0 = Math.floor((y0 + y1 - Wb) / 2 / tx) * tx, N0 = Math.max(1, Math.floor((-z1 - 40) / 50) * 50), F0 = Math.ceil((-z0 + 40) / 50) * 50;
         const box = (l, b, w, n, f, t, loose) => { sh = { l, b, w, n, f, loose }; const sc2 = key.shadow.camera;
           sc2.left = l; sc2.right = l + w; sc2.bottom = b; sc2.top = b + w; sc2.near = n; sc2.far = f; sc2.updateProjectionMatrix();
-          key.shadow.normalBias = t * 2.2; key.shadow.bias = -0.0006; renderer.shadowMap.needsUpdate = true; shadowDirty = false; shT = stat.shadowAt = now(); stat.shadowDraws++; };
+          key.shadow.normalBias = t * 2.2 * (L.shadowNB || 1); key.shadow.bias = -0.0006; renderer.shadowMap.needsUpdate = true; shadowDirty = false; shT = stat.shadowAt = now(); stat.shadowDraws++; };
         // while the map moves the box is kept, and the shadows not drawn again, as long as what is needed lies inside it and it is not much too
         // big; else a box 1.3 times as wide (quantised and snapped as above, a step of 50 more each side in depth). What stands in it changing
         // draws them again at most every 100 ms; the first frame at rest fits tightly again (m3d-shadowhold=off, tune shadowHold false: every frame as at rest)
@@ -2055,7 +2169,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     window.addEventListener('keydown', e => { if (e.key === 'Escape' && lrPtr && lrPtr.on) { e.stopPropagation(); e.preventDefault(); lrEnd('cancel'); } }, { capture: true, signal: sig }); // before the app's Escape (which would close the road)
 
     // ---- the governor: when frames run long while the map moves, something is given up, in this order: what moves (1), the
-    // shadows of the fabric and of the real buildings (2), every shadow (3), half the fabric and the lower half of the real
+    // shadows of the fabric and of the real buildings (2: from there down the small things on their roofs and at the street are gone (rbNear), and the frame's last stage, js/map3d/post.js, is off too; see postDrop), every shadow (3), half the fabric and the lower half of the real
     // buildings in each chunk (4), three quarters of both and a coarser picture (5), a coarser one still (6); when they run well
     // for a while, one step back, and not again to a step that failed twice ----
     const gov = { ts: [], good: 0, at: 0, skip: 0, fresh: false, fails: [], was: false, min: Infinity, idle: 0, probeAt: 0, probing: false, try: null, cap: 0 };
@@ -2064,7 +2178,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       key.castShadow = Q.shadows; setPR(prOf()); shadowDirty = true; needs = true; gov.ts.length = 0; gov.good = 0; gov.skip = 10; gov.at = now();
       if (SW.q < 0) try { sessionStorage.setItem('sbs-map3d-q2', String(n)); } catch (e) {}
     }
-    function qSet(n) { Q.level = n; Q.life = n < 1; Q.fabShadow = n < 2; Q.shadows = n < 3 && SW.shadows; Q.fab = n < 4 ? 1 : n < 5 ? 0.5 : 0.25; Q.cap = n < 5 ? [2, 3] : n < 6 ? [1.5, 2] : [1, 1.5]; Object.assign(Q, TQ); }
+    function qSet(n) { Q.level = n; Q.life = n < 1; Q.fabShadow = n < 2; Q.near = n < 2; Q.post = n < 2; if (!Q.post && POST) POST.free(); Q.shadows = n < 3 && SW.shadows; Q.fab = n < 4 ? 1 : n < 5 ? 0.5 : 0.25; Q.cap = n < 5 ? [2, 3] : n < 6 ? [1.5, 2] : [1, 1.5]; Object.assign(Q, TQ); }
     // gap: the time since the frame before (draw's own clock, not reset by input), when both were frames of a moving map; judged by
     // the middle one of every 24, against the shortest gap seen: a screen held to 30 frames a second (Low Power Mode) is not a slow
     // device. A step up stays fresh until its first judgement: a slow one counts it as failed. On a touch screen a gap is judged only when the
@@ -2078,17 +2192,24 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     function probe() { if (gov.probing || dead || ptrs.size || now() - gov.probeAt < (gov.idle ? 15000 : 2000)) return; gov.probing = true; gov.dirty = false; const g = []; let last = 0;
       const end = ok => { gov.probing = false; gov.probeAt = now(); if (ok) { g.sort((x, y) => x - y); gov.idle = g[2]; if (gov.cap && gov.idle < gov.cap * 0.7) gov.cap = 0; if (gov.try && gov.try.m0 <= gov.idle * 1.3) { const t = gov.try; gov.try = null; gov.fresh = false; setQuality(t.from); kick(); } } }; // (a step down on trial when the map came to rest: the screen's pace explains the frames, so it is taken back at once)
       const tick = t => { if (dead) return; if (ptrs.size || gov.dirty) return end(false); if (last) g.push(t - last); last = t; if (g.length < 6) return requestAnimationFrame(tick); end(true); }; requestAnimationFrame(tick); }
+    // the frame's last stage (js/map3d/post.js) is the first thing given up, alone and before any step: at the first slow judgement at level 0 or 1 it
+    // goes and the level stays; ten good seconds at level 0 bring it back once, and a second slow judgement with it leaves it off for the session.
+    // Only a stage that is drawing can be given up (live: one the device refused, or with every dial at 0, costs nothing, and the step is taken
+    // instead); giving it up is no failure of the level (fail comes after it), and the screen's pace is asked again soon, as after a step. Its
+    // pictures are given back to the GPU when it is off for the session, and from level 2 on (qSet), where it does not draw
+    function postDrop() { if (!POST || !POST.live() || Q.postOff || !Q.post) return false; Q.postOff = true; gov.postFails = (gov.postFails || 0) + 1; if (gov.postFails >= 2) POST.free(); needs = true; gov.ts.length = 0; gov.good = 0; gov.skip = 10; gov.at = now(); gov.probeAt = 0; return true; }
     function govern(gap, mv, asked) {
       const was = gov.was; gov.was = mv; if (!mv || !was || gap > 100 || SW.q >= 0 || (coarse && !asked) || !gov.idle) return; if (gap > 4) gov.min = Math.min(gov.min, gap); if (gov.skip > 0) { gov.skip--; return; } // over 100 ms: a finger at rest, not a frame; no judging before the screen's own pace is known (probe)
-      const ref = Math.max(Math.min(gov.min, 34), Math.min(gov.idle, 50), gov.cap) * 1.3, down = (m, k) => { if (!gov.try) { gov.try = { from: Q.level, m0: m, n: 0 }; gov.probeAt = 0; } setQuality(Q.level + (Q.level === 0 ? Math.max(k, 2) : k)); }, fail = () => { if (gov.fresh) gov.fails[Q.level] = (gov.fails[Q.level] || 0) + 1; gov.fresh = false; }; // (no screen runs slower than 30 a second: frames longer than that are slow)
-      gov.ts.push(gap); if (gov.ts.length === 8 && Math.min.apply(null, gov.ts) > Math.max(40, ref)) { const m8 = gov.ts.slice().sort((a, b) => a - b)[4]; gov.ts.length = 0; gov.last = 41; fail(); return down(m8, 2); } // eight very long frames in a row: two steps at once
+      const ref = Math.max(Math.min(gov.min, 34), Math.min(gov.idle, 50), gov.cap) * 1.3, down = (m, k) => { if (postDrop()) return; fail(); if (!gov.try) { gov.try = { from: Q.level, m0: m, n: 0 }; gov.probeAt = 0; } setQuality(Q.level + (Q.level === 0 ? Math.max(k, 2) : k)); }, fail = () => { if (gov.fresh) gov.fails[Q.level] = (gov.fails[Q.level] || 0) + 1; gov.fresh = false; }; // (no screen runs slower than 30 a second: frames longer than that are slow)
+      gov.ts.push(gap); if (gov.ts.length === 8 && Math.min.apply(null, gov.ts) > Math.max(40, ref)) { const m8 = gov.ts.slice().sort((a, b) => a - b)[4]; gov.ts.length = 0; gov.last = 41; return down(m8, 2); } // eight very long frames in a row: two steps at once
       if (gov.ts.length < 24) return; const m = gov.ts.slice().sort((a, b) => a - b)[12]; gov.ts.length = 0; gov.last = +m.toFixed(1);
       if (gov.cap && m < gov.cap * 0.7) gov.cap = 0;                                    // the screen is faster again: the usual judging
       // a step down is on trial: it stays only if it shortened the frames. Two steps with nothing gained, and the pace is the screen's, not ours (a phone
       // slowed in the middle of a gesture, before a probe could be taken): back to the level before, and frames at that pace are on time from now on
       if (gov.try) { const t = gov.try; if (m < t.m0 * 0.85) gov.try = null; else if (++t.n >= 2 || Q.level >= 4) { gov.try = null; gov.cap = t.m0 * 1.3; gov.fresh = false; return setQuality(t.from); } else return setQuality(Q.level + 1); }
-      if (m > 21 && m > ref) { fail(); down(m, 1); }
+      if (m > 21 && m > ref) down(m, 1);
       else if (m < Math.max(18, ref * 0.85) && Q.level > 0) { gov.fresh = false; gov.good += 24; if (gov.good >= 240 && now() - gov.at > 8000 && (gov.fails[Q.level - 1] || 0) < 2) { setQuality(Q.level - 1); gov.fresh = true; } }
+      else if (m < Math.max(18, ref * 0.85) && Q.postOff && Q.level === 0 && gov.postFails < 2) { gov.good += 24; if (gov.good >= 240 && now() - gov.at > 10000) { Q.postOff = false; gov.fresh = false; needs = true; gov.ts.length = 0; gov.good = 0; gov.skip = 10; gov.at = now(); } }
       else gov.good = 0;
     }
 
@@ -2117,7 +2238,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       raf = 0; const gap = t - lastT, dt = Math.min(50, gap || 16), fgap = direct ? Infinity : t - govT; lastT = t; if (!direct) govT = t; let busy = false; // fgap: the time between two screen refreshes that drew, for the governor (kick resets lastT on every touch)
       if (g2 && g2.dirty && ptrs.size >= 2) twoFingers();
       if (mode === 'fly' && fly) { stepFly(t); busy = true; }
-      else if (mode === 'smooth') { const a = 1 - Math.exp(-dt / 90); let d = 0; for (const p of ['cx', 'cz']) { const dd = goal[p] - cur[p]; d += Math.abs(dd) / cur.w; cur[p] += dd * a; } for (const p of ['th', 'off']) { const dd = goal[p] - cur[p]; d += Math.abs(dd); cur[p] += dd * a; } const lw = Math.log(goal.w / cur.w); d += Math.abs(lw); cur.w *= Math.exp(lw * a); if (d < 0.0005) { Object.assign(cur, goal); mode = 'still'; } else busy = true; }
+      else if (mode === 'smooth') { const a = 1 - Math.exp(-dt / 90); let d = 0; for (const p of ['cx', 'cz']) { const dd = goal[p] - cur[p]; d += Math.abs(dd) / cur.w; cur[p] += dd * a; } for (const p of ['th', 'off', 'hk']) { const dd = goal[p] - cur[p]; d += Math.abs(dd); cur[p] += dd * a; } cur.hs = goal.hs; const lw = Math.log(goal.w / cur.w); d += Math.abs(lw); cur.w *= Math.exp(lw * a); if (d < 0.0005) { Object.assign(cur, goal); mode = 'still'; } else busy = true; }
       else if (mode === 'inertia') {
         if (!RM.matches) {
           const p = Math.max(glide.p, easeOut(clamp((t - glide.t) / GLIDE_MS, 0, 1))), d = p - glide.p;
@@ -2128,7 +2249,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       }
       if (colAnim) { const a = 1 - Math.exp(-dt / 140); let left = false; for (let i = 0; i < HOODS.length; i++) { const c = colNow[i], g = colTo[i]; for (let j = 0; j < 3; j++) { const d = g[j] - c[j]; if (Math.abs(d) > 1) { c[j] += d * a; left = true; } else c[j] = g[j]; } } colAnim = left; busy = busy || left; paintAll = true; }
       if (busy) needs = true; sync();
-      const turned = Math.abs(cur.th) > 0.02 || Math.abs(cur.off) > 0.02; if (north.hidden === turned) { north.hidden = !turned; } if (turned) north.firstChild.style.transform = `rotate(${-cur.th * 180 / Math.PI}deg)`;
+      const turned = Math.abs(cur.th) > 0.02 || Math.abs(cur.off) > 0.02 || (cur.hs && cur.hk > 0.02); if (north.hidden === turned) { north.hidden = !turned; } if (turned) north.firstChild.style.transform = `rotate(${-cur.th * 180 / Math.PI}deg)`;
       if (!ready) { if (busy) raf = requestAnimationFrame(frame); if (busy && o.onMove) o.onMove(); return; }
       const t0 = now(); C = camOf(cur); const vx = C.vex; C.vex = vex; // names and hits use the stretch the scene was last drawn with
       // ambient motion has its own seconds, which stand still when it stops; the light theme's sun is looked up again every few minutes
@@ -2138,7 +2259,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       const mv = busy || ptrs.size > 0; govern(fgap, mv, asked); if (mv !== moving) { moving = mv; setPR(prOf()); if (!mv && (sh.loose || shadowDirty || upQ.length || (SW.hold && T.shadowHold !== false))) needs = true; if (!mv && !SW.pumpOld) pumpsGo(); } // a lighter frame while the map moves, the full one when it rests
       const nB = addQ.length ? addOne() : 0; if (upQ.length && !moving) needs = true; if (pk && pk.dirty && pk.ready && !pk.warming && moving && (!CAP || nB + PK_CAP * 32 <= 512000)) { pkFill(); needs = true; }   // (while the map moves the trees' buffer, PK_CAP trees of 32 bytes, is sent again only within the frame's cap on new bytes) // one newly made mesh joins the scene this frame (CAP); a big buffer made hidden goes to the GPU (upOne)
       const only = tick && amb && !needs && !busy && !anim && !olAnim;      // a frame of ambient motion alone: the scene is drawn, the names stand as they are
-      if (tm) tm[1] = tm[2] = tm[3] = now(); if (needs || (tick && amb)) { needs = false; if (gov.probing) gov.dirty = true; if (updateScene(t, vx, dt)) { anim = true; needs = true; why |= 16; } if (tm) tm[2] = now(); const up = upOne(), fr = fresh.length ? fresh.splice(0).map(offView) : null; renderer.render(scene, camera); if (up) up(); if (fr) fr.forEach(backView); if (tm) tm[3] = now(); stat.frames++; stat.drawn = now(); if (only) stat.amb++; if (!stat.firstFrame) stat.firstFrame = now(); }
+      if (tm) tm[1] = tm[2] = tm[3] = now(); if (needs || (tick && amb)) { needs = false; if (gov.probing) gov.dirty = true; if (updateScene(t, vx, dt)) { anim = true; needs = true; why |= 16; } if (tm) tm[2] = now(); const up = upOne(), fr = fresh.length ? fresh.splice(0).map(offView) : null; draw3(); if (up) up(); if (fr) fr.forEach(backView); if (tm) tm[3] = now(); stat.frames++; stat.drawn = now(); if (only) stat.amb++; if (!stat.firstFrame) stat.firstFrame = now(); }
       if (!only) { olAnim = drawOverlay(t, dt); anim = olAnim || anim; if (tm) EVa.names = lblA.size; } if (tm) tm[4] = now(); lastDraw = now(); if (byFrame()) { pumpTurn(); if (!direct && !moreT && stat.drawn < t0 && !moving && !needs && !ptrs.size && !fly && pumpWork()) moreT = setTimeout(moreTurn, 0); } if (tm) tm[5] = now(); stat.lastMs = now() - t0; stat.why = why | (olAnim ? 32 : 0) | (me ? 64 : 0) | (tick ? 128 : 0);
       if (firstFade && stat.firstFrame) { firstFade = false; if (glc.animate && !RM.matches) for (const el of [glc, lbl]) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out', fill: 'backwards' }); } // motion: the first frame fades in from the stage's water, started in the task that drew it (so it never shows at full first); no fill after, so nothing stays faded
       if ((mv || anim) && !only) stat.busyAt = now(); // (restMs)
@@ -2196,10 +2317,11 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       else if (g2.mode === 'pinch') {
         const w = clamp(cur.w * g2.s / q.s, minW(), maxW()), sx = g2.cx - r.left, sy = g2.cy - r.top;
         const c = camOf(cur);
-        const low = c && (c.ph >= PAN_TILT || camOf({ ...cur, w }).ph >= PAN_TILT);
+        const nx = { ...cur }; leanBack(nx, w); nx.w = w;
+        const low = c && (c.ph >= PAN_TILT || camOf(nx).ph >= PAN_TILT);
         const before = low ? null : grabAt(cur, sx, sy);
         if (low) zoomState(cur, sx, sy, w);
-        else cur.w = w;
+        else { cur.hk = nx.hk; cur.w = w; }
         if (!g2.turn && Math.abs(da) > 0.13) g2.turn = true; else if (g2.turn) { let d = q.a - g2.a; d = Math.atan2(Math.sin(d), Math.cos(d)); cur.th += d; }
         if (low) panDrag(cur, panBasis(c, g2.cx, g2.cy), q.cx, q.cy);
         else hold(cur, before, q.cx - r.left, q.cy - r.top);
@@ -2303,7 +2425,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       let d = e.deltaY; if (e.deltaMode === 1) d *= 16; else if (e.deltaMode === 2) d *= 120; d = clamp(d, -160, 160);
       zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(d * (e.ctrlKey ? 0.01 : 0.0028)));
     }, { passive: false, signal: sig });
-    north.addEventListener('click', () => { poke(); const to = Object.assign({}, goal, { th: 0, off: 0 }); let th = cur.th % (Math.PI * 2); if (th > Math.PI) th -= Math.PI * 2; if (th < -Math.PI) th += Math.PI * 2; cur.th = th; startFly(viewOf(to), 600); });
+    north.addEventListener('click', () => { poke(); const to = Object.assign({}, goal, { th: 0, off: 0 }, goal.hs ? { hk: 0, hs: false } : null); let th = cur.th % (Math.PI * 2); if (th > Math.PI) th -= Math.PI * 2; if (th < -Math.PI) th += Math.PI * 2; cur.th = th; startFly(viewOf(to), 600); });
     // out of sight: the ambient motion stops at once; back in sight within its time, it picks up where it stood
     document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(ambTimer); ambTimer = 0; clearTimeout(skyTm); skyTm = 0; } else { if (ambOn()) ambTick = true; if (skyS) skyDirty = true; kick(); } rainGo(); }, { signal: sig }); // (the Sky appearance: its look again on coming back, the rain's loop stopped while hidden)
     if (window.Sky && o.sky) Sky.listen(() => { if (!dead && skyS) { skyDirty = true; kick(); } });   // (a weather answer that changes the sky: the look again at the next frame at rest)
@@ -2361,11 +2483,11 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       get look() { return LOOK.v; }, get roads() { const N = rd.net; return roads && N ? { lines: N.lines, metres: Math.round(N.metres), flat: RFLAT, streets: STREETS, structure: !RFLAT && !rd.off, chunks: [...rd.chunks.values()].filter(c => c.mesh).length, triangles: rd.tris, ribbons: rd.far.reduce((s, f) => s + f.tris, 0), ribbonMeshes: rd.far.length, lamps: rd.lamps.map(l => l ? l.n : 0), held: rdHold.children.length, piers: N.piers, portals: N.portals, frames: N.frames.length, busy: rdWork(), slow: +N.slow.toFixed(2), times: rd.t } : null; },
       // for tests and the console: what was built and how long it took, what a frame draws, and the cost of frames along a flight
       stats(lite) { const info = renderer.info; let tris = 0; const seen = q => { for (let p = q; p; p = p.parent) if (!p.visible) return false; return true; }; if (!lite) scene.traverse(q => { if ((q.isMesh || q.isPoints) && seen(q) && q.geometry) { const g = q.geometry, n = q.isPoints ? 0 : Math.min(g.drawRange.count, g.index ? g.index.count : g.attributes.position.count) / 3; tris += n * (q.isInstancedMesh ? q.count : g.isInstancedBufferGeometry ? g.instanceCount : 1); } });
-        return { ready, blocks: stat.blocks, build: stat.build, firstFrame: stat.firstFrame ? Math.round(stat.firstFrame - stat.t0) : 0, sinceNav: stat.firstFrame ? Math.round(stat.firstFrame) : 0, frames: stat.frames, lastMs: +stat.lastMs.toFixed(2), sceneTriangles: Math.round(tris), calls: info.render.calls, triangles: info.render.triangles, pr, size: [W, H], dark, area: area.id, quality: Q.level, gov: { last: gov.last || 0, good: gov.good, fails: gov.fails.slice(), idle: +(gov.idle || 0).toFixed(1), cap: +(gov.cap || 0).toFixed(1), trial: gov.try ? gov.try.from : -1, min: gov.min === Infinity ? 0 : +gov.min.toFixed(1) }, fog: fogBank ? +fogBank.U.uK.value.toFixed(3) : 0, land: { relief: !!RL, close: fineOn, closeReady: !!fineMesh, closeWaits: !!fineMesh && upQ.includes(fineMesh), fineY: fineMesh ? fineMesh.position.y : null, parked, places: RL ? RL.fineList.length : 0 }, outline: { sel, sub: selSub, edge: sel >= 0 && edgeMeshes.has(sel) ? edgeMeshes.get(sel).key.split('|')[0] === P.accent : null, line: selKey.split('|').slice(0, 2).join('|'), lines: selMeshes.length }, real: { on: !!rb.gen, chunks: rb.live, buildings: rb.n, triangles: rb.tris, queue: rb.queue.length, tall: { groups: rb.tall.length, of: rb.gen ? rb.gen.tallCount : 0, buildings: rb.tall.reduce((s, t) => s + t.n, 0), triangles: rb.tall.reduce((s, t) => s + t.tris, 0), rise: rb.tallU ? +rb.tallU.uGrow.value.toFixed(2) : 0 } }, fabric: { chunks: fab.live, buildings: fab.nb, trees: fab.nt, grow: +fabU.uGrow.value.toFixed(2), queue: fab.queue.length + addQ.length, waiting: addQ.length }, why: stat.why, ambient: { on: ambOn(), t: +ambT.toFixed(2), frames: stat.amb, left: Math.max(0, Math.round(ambUntil - now())), ferry: ferries[0] ? [+ferries[0].mesh.position.x.toFixed(3), +ferries[0].mesh.position.z.toFixed(3)] : null }, view: Object.assign({ ph: +camOf(cur).ph.toFixed(3) }, cur),
+        return { ready, blocks: stat.blocks, build: stat.build, firstFrame: stat.firstFrame ? Math.round(stat.firstFrame - stat.t0) : 0, sinceNav: stat.firstFrame ? Math.round(stat.firstFrame) : 0, frames: stat.frames, lastMs: +stat.lastMs.toFixed(2), sceneTriangles: Math.round(tris), calls: info.render.calls, triangles: info.render.triangles, pr, size: [W, H], dark, area: area.id, tilt: +camOf(cur).ph.toFixed(3), leanHeld: +cur.hk.toFixed(3), quality: Q.level, post: POST ? Object.assign(POST.state(), { dropped: !!Q.postOff, fails: gov.postFails || 0 }) : null, gov: { last: gov.last || 0, good: gov.good, fails: gov.fails.slice(), idle: +(gov.idle || 0).toFixed(1), cap: +(gov.cap || 0).toFixed(1), trial: gov.try ? gov.try.from : -1, min: gov.min === Infinity ? 0 : +gov.min.toFixed(1) }, fog: fogBank ? +fogBank.U.uK.value.toFixed(3) : 0, land: { relief: !!RL, close: fineOn, closeReady: !!fineMesh, closeWaits: !!fineMesh && upQ.includes(fineMesh), fineY: fineMesh ? fineMesh.position.y : null, parked, places: RL ? RL.fineList.length : 0 }, outline: { sel, sub: selSub, edge: sel >= 0 && edgeMeshes.has(sel) ? edgeMeshes.get(sel).key.split('|')[0] === P.accent : null, line: selKey.split('|').slice(0, 2).join('|'), lines: selMeshes.length }, real: { on: !!rb.gen, chunks: rb.live, buildings: rb.n, triangles: rb.tris, queue: rb.queue.length, tall: { groups: rb.tall.length, of: rb.gen ? rb.gen.tallCount : 0, buildings: rb.tall.reduce((s, t) => s + t.n, 0), triangles: rb.tall.reduce((s, t) => s + t.tris, 0), rise: rb.tallU ? +rb.tallU.uGrow.value.toFixed(2) : 0 } }, fabric: { chunks: fab.live, buildings: fab.nb, trees: fab.nt, grow: +fabU.uGrow.value.toFixed(2), queue: fab.queue.length + addQ.length, waiting: addQ.length }, why: stat.why, ambient: { on: ambOn(), t: +ambT.toFixed(2), frames: stat.amb, left: Math.max(0, Math.round(ambUntil - now())), ferry: ferries[0] ? [+ferries[0].mesh.position.x.toFixed(3), +ferries[0].mesh.position.z.toFixed(3)] : null }, view: Object.assign({ ph: +camOf(cur).ph.toFixed(3) }, cur),
           shadows: Q.shadows, fab: Q.fab, dpr, gpu: gpuName(), moving, shadowDraws: stat.shadowDraws, tune: Object.assign({}, T, TQ), sky: skyS ? skyKey : null, rain: rain.cv ? { k: rain.k, frames: stat.rainFrames || 0, running: !!rain.raf } : null }; }, // (sky: the Sky appearance's key in use; rain: its strength, the frames its loop drew, whether it runs)
       bench(n = 60) { // n frames spread along the flight in progress or, at rest, a small orbit; each forced to finish on the GPU
         const gl = renderer.getContext(), px = new Uint8Array(4), keep = Object.assign({}, cur), times = [], mv0 = moving; moving = true; // (drawn as moving frames: the shadow rule and the rest as under a finger)
-        for (let i = 0; i < n; i++) { cur.th = keep.th + Math.sin(i / n * Math.PI * 2) * 0.12; cur.w = keep.w * (1 + 0.25 * Math.sin(i / n * Math.PI)); cur.cx = keep.cx + Math.sin(i * 0.2) * keep.w * 0.05; const t0 = now(); C = camOf(cur); const vx = C.vex; C.vex = vex; prepare(16); updateScene(t0, vx, 16); renderer.render(scene, camera); drawOverlay(t0, 16); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); times.push(now() - t0); }
+        for (let i = 0; i < n; i++) { cur.th = keep.th + Math.sin(i / n * Math.PI * 2) * 0.12; cur.w = keep.w * (1 + 0.25 * Math.sin(i / n * Math.PI)); cur.cx = keep.cx + Math.sin(i * 0.2) * keep.w * 0.05; const t0 = now(); C = camOf(cur); const vx = C.vex; C.vex = vex; prepare(16); updateScene(t0, vx, 16); draw3(); drawOverlay(t0, 16); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); times.push(now() - t0); }
         Object.assign(cur, keep); moving = mv0; needs = true; kick(); const list = times.map(x => +x.toFixed(2)); times.sort((a, b) => a - b);
         return { n, avg: +(times.reduce((s, x) => s + x, 0) / n).toFixed(2), p50: +times[n >> 1].toFixed(2), p95: +times[Math.floor(n * .95)].toFixed(2), max: +times[n - 1].toFixed(2), times: list }; },
       // the speed test's settings, until set again: pr (0 or null: the normal rule), shadows, fabShadow, fab, life (as in Q; null: the level's own),
@@ -2378,7 +2500,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     } catch (e) { // the 3D map cannot be made here: the flat canvas back, the 3D canvases, the north button, listeners and renderer gone
       console.error('3D map: ' + (e && e.stack || e)); dead = true; ac.abort(); if (ro) ro.disconnect();
       canvas.hidden = false; const nb = lbl.nextElementSibling; if (nb && nb.classList.contains('m3d-north')) nb.remove(); glc.remove(); lbl.remove();
-      try { renderer.dispose(); } catch (err) {} return null;
+      try { if (POST) POST.dispose(); renderer.dispose(); } catch (err) {} return null;
     }
   };
 })();

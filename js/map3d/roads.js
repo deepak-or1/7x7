@@ -58,11 +58,15 @@
   }
   const unpack = (area, names, tag) => { const g = unpackG(area, names, tag); for (;;) { const r = g.next(); if (r.done) return r.value; } };
 
+  // the highways' lane dashes and edge lines, drawn by the shader from the roadway's own coordinates (Mesh.lane; js/map3d.js deckMat). ?m3d-marks=0: none of it, the one plain line down the wide roadways as before
+  const MARK = !/[?&]m3d-marks=0(?:&|$)/.test(location.search);
   // triangles for the builtMat of js/map3d.js: positions, normals and a material name per vertex; and which vertices stand on which place (lifts)
-  function Mesh() { this.cap = 4096; this.pos = new Float32Array(this.cap * 3); this.nor = new Float32Array(this.cap * 3); this.mat = new Uint8Array(this.cap); this.idx = new Uint32Array(this.cap * 3); this.n = 0; this.ni = 0; this.lifts = []; this.hood = -1; this.h0 = 0; }
+  function Mesh() { this.cap = 4096; this.pos = new Float32Array(this.cap * 3); this.nor = new Float32Array(this.cap * 3); this.mat = new Uint8Array(this.cap); this.idx = new Uint32Array(this.cap * 3); this.ln = MARK ? new Float32Array(this.cap * 4) : null; this.sd = MARK ? new Uint8Array(this.cap * 4) : null; this.n = 0; this.ni = 0; this.lifts = []; this.hood = -1; this.h0 = 0; }
   Mesh.prototype = {
-    v(x, y, z, nx, ny, nz, m) { if (this.n === this.cap) { this.cap *= 2; for (const k of ['pos', 'nor']) { const a = new Float32Array(this.cap * 3); a.set(this[k]); this[k] = a; } const b = new Uint8Array(this.cap); b.set(this.mat); this.mat = b; }
+    v(x, y, z, nx, ny, nz, m) { if (this.n === this.cap) { this.cap *= 2; for (const k of ['pos', 'nor']) { const a = new Float32Array(this.cap * 3); a.set(this[k]); this[k] = a; } const b = new Uint8Array(this.cap); b.set(this.mat); this.mat = b; if (MARK) { const l = new Float32Array(this.cap * 4); l.set(this.ln); this.ln = l; const e = new Uint8Array(this.cap * 4); e.set(this.sd); this.sd = e; } }
       const p = this.n * 3; this.pos[p] = x; this.pos[p + 1] = y; this.pos[p + 2] = z; this.nor[p] = nx; this.nor[p + 1] = ny; this.nor[p + 2] = nz; this.mat[this.n] = m; return this.n++; },
+    // the road paint's coordinates at a vertex of a roadway: across it, along it, half its width, its lanes; an edge line on the left, on the right, the left one yellow
+    lane(i, x, s, hw, n, l, r, y) { const p = i * 4; this.ln[p] = x; this.ln[p + 1] = s; this.ln[p + 2] = hw; this.ln[p + 3] = n; this.sd[p] = l ? 255 : 0; this.sd[p + 1] = r ? 255 : 0; this.sd[p + 2] = y ? 255 : 0; },
     tri(a, b, c) { if (this.ni + 3 > this.idx.length) { const q = new Uint32Array(this.idx.length * 2); q.set(this.idx); this.idx = q; } this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c; },
     place(h) { if (h === this.hood) return; if (this.hood >= 0 && this.n > this.h0) this.lifts.push(this.hood, this.h0, this.n); this.hood = h; this.h0 = this.n; },
     // a flat face through four points in order, seen from the side the normal points to
@@ -79,6 +83,7 @@
     finish() {
       this.place(-1); const T = window.THREE, g = new T.BufferGeometry(), n = this.n;
       g.setAttribute('position', new T.BufferAttribute(this.pos.slice(0, n * 3), 3)); g.setAttribute('normal', new T.BufferAttribute(this.nor.slice(0, n * 3), 3));
+      if (MARK) { g.setAttribute('aLane', new T.BufferAttribute(this.ln.slice(0, n * 4), 4)); g.setAttribute('aSide', new T.BufferAttribute(this.sd.slice(0, n * 4), 4, true)); }
       g.setAttribute('uv', new T.BufferAttribute(new Float32Array(n * 2), 2)); g.setAttribute('glow', new T.BufferAttribute(new Float32Array(n), 1)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(n * 3), 3));
       g.setIndex(new T.BufferAttribute(n < 65536 ? new Uint16Array(this.idx.subarray(0, this.ni)) : this.idx.slice(0, this.ni), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
       return { geometry: g, mat: this.mat.slice(0, n), names: NAMES, lifts: this.lifts, tris: this.ni / 3 };
@@ -540,7 +545,7 @@
         const { ln, k0, k1 } = run; for (let k = k0; k <= k1; k++) yAt(ln, k); tick(); yield; back();
         // beside: a side wall (and the edge line) is left out where another roadway lies against that side at the same height
         if (!run.adj) { run.adj = true; for (let k = k0; k <= k1; k++) { const c = ln.C[k], hw = ln.hw; let fl = 0; around(ln.X[k], ln.Z[k], ln.TX[k], ln.TZ[k], ln, (o, j, d, side, t) => { if (d < (hw + o.hw) * 1.04 + 0.012 && Math.abs(side) > 0.6 * d && Math.abs(lerp(o.C[j], o.C[j + 1], t) - c) < 0.07 * SV) fl |= side > 0 ? 2 : 4; }); ln.FL[k] |= fl; } tick(); yield; back(); }
-        const raised = ln.st === 1, hw = ln.hw, line = ln.cls !== 3 && ln.lanes >= 3 && hw > 0.046, n = ln.n;
+        const raised = ln.st === 1, hw = ln.hw, line = !MARK && ln.cls !== 3 && ln.lanes >= 3 && hw > 0.046, n = ln.n;
         // the cross-section at a station, round the roadway from the foot of its left side: [to the left, above the roadway, material], a face between each two
         const prof = k => { const c = ln.C[k], aL = ln.FL[k] & 2, aR = ln.FL[k] & 4, out = [];
           if (raised) { const hl = aL ? 0 : PH, hr = aR ? 0 : PH, f = c < PMIN ? c + SKIRT - DT : 0, e = f ? 0.4 * (c + SKIRT) : 0; out.push([hw + PT + e, -DT - f, BED], [hw + PT, hl, BED], [hw, 0, TOP]); if (line) out.push([CLW, 0, LINE], [-CLW, 0, TOP]); out.push([-hw, 0, BED], [-hw - PT, hr, BED], [-hw - PT - e, -DT - f, UNDER], [hw + PT + e, -DT - f, UNDER]); }   // (a wall: its outer face in one with the deck's edge, its inner face a slope down to the roadway; where the deck is too low for piers, a bank under it, its sides sloping down into the ground)
@@ -551,7 +556,8 @@
           const pr = prof(k), x = ln.X[k], y = ln.Y[k], z = ln.Z[k], nxs = ln.NX[k], nzs = ln.NZ[k], tx = ln.TX[k], tz = ln.TZ[k], a = Math.max(k0, k - 1), b = Math.min(k1, k + 1), ty = (ln.Y[b] - ln.Y[a]) / (ln.S[b] - ln.S[a] || 1), row = M.n;
           M.place(ln.HD[k]);
           for (let f = 0; f + 1 < pr.length; f++) { const p = pr[f], q = pr[f + 1], dl = q[0] - p[0], dy = q[1] - p[1], ex = dl * tz, ez = -dl * tx; let nx = dy * tz - ez * ty, ny = ez * tx - ex * tz, nz = ex * ty - dy * tx; const l = Math.hypot(nx, ny, nz); if (l > 1e-7) { nx /= l; ny /= l; nz /= l; } else { nx = 0; ny = 1; nz = 0; }   // (a face folded to nothing here, a wall left out: lit as the roadway)
-            M.v(x + nxs * p[0], y + p[1], z + nzs * p[0], nx, ny, nz, p[2]); M.v(x + nxs * q[0], y + q[1], z + nzs * q[0], nx, ny, nz, p[2]); }
+            const v0 = M.v(x + nxs * p[0], y + p[1], z + nzs * p[0], nx, ny, nz, p[2]); M.v(x + nxs * q[0], y + q[1], z + nzs * q[0], nx, ny, nz, p[2]);
+            if (MARK && p[2] === TOP) { const l = !(ln.FL[k] & 2), r = !(ln.FL[k] & 4); M.lane(v0, p[0], ln.S[k], hw, ln.lanes, l, r, ln.cls === 0); M.lane(v0 + 1, q[0], ln.S[k], hw, ln.lanes, l, r, ln.cls === 0); } }
           if (prev != null) for (let f = 0; f + 1 < pr.length; f++) { const a0 = prev + f * 2, b0 = row + f * 2; M.tri(a0, a0 + 1, b0 + 1); M.tri(a0, b0 + 1, b0); }
           prev = row; base = y;
         }

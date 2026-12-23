@@ -87,10 +87,10 @@ uniform sampler2D tC; uniform vec2 uDir; varying vec2 vUv;
 void main() { gl_FragColor = texture2D(tC, vUv) * 0.29411765 + (texture2D(tC, vUv + uDir * 1.33333333) + texture2D(tC, vUv - uDir * 1.33333333)) * 0.35294118; }`;
   // what glows: the brightest of the picture (before its blur, so a small window counts), the sky's own brightness mostly left out
   const FS_BRIGHT = `
-uniform sampler2D tC; uniform vec2 uPx; varying vec2 vUv;${DEPTH}
+uniform sampler2D tC; uniform vec2 uPx; uniform float uMid; varying vec2 vUv;${DEPTH}
 void main() {
   vec3 c = 0.25 * (texture2D(tC, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tC, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(tC, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tC, vUv + uPx * vec2(1.0, 1.0)).rgb);
-  gl_FragColor = vec4(c * smoothstep(0.88, 1.0, dot(c, vec3(0.3, 0.59, 0.11))) * (texture2D(tD, vUv).x < 0.99999 ? 1.0 : 0.15), 1.0);
+  gl_FragColor = vec4(c * smoothstep(mix(0.88, 0.40, uMid), mix(1.0, 0.85, uMid), dot(c, vec3(0.3, 0.59, 0.11))) * (texture2D(tD, vUv).x < 0.99999 ? 1.0 : 0.15), 1.0);
 }`;
   // the ink, at the picture's full size: eight readings on a ring, each that lies clearly farther off counting toward an outline, so
   // the line is drawn on the nearer thing, fading inward, and the sky is never drawn on; a fold is where the surface turns sharply
@@ -148,6 +148,8 @@ void main() {
   //   { enc(color): a colour three.js would have encoded for the screen, encoded here (see the head of this file),
   //     draw(scene, camera, on, focus, bank): one frame; on false (the governor) or every dial at 0: straight to the screen;
   //       bank: the fog bank's strength, 0 with none,
+  //     mid: set before a frame, how much of the night's middle distances it is (js/map3d/paint.js NM; 0 else): the lit city is then small and
+  //       under what counts as bright by day, so the glow takes from a lower brightness,
   //     live(): would a frame go through the stage (the device took it, and some dial is above 0)?
   //     free(): its pictures given back to the GPU, for when it will not draw for a while (the next frame through it makes them again),
   //     state(): for stats(), dispose() }
@@ -162,7 +164,7 @@ void main() {
     const half = mat(FS_HALF, { tC: { value: null }, uPx: { value: V2(1, 1) }, uR: { value: new THREE.Vector3(0.07, 0.28, 1) }, uAo: { value: new THREE.Vector3() } });
     const blur = mat(FS_BLUR, { tC: { value: null }, uDir: { value: V2(0, 0) } }), blur5 = mat(FS_BLUR5, { tC: { value: null }, uDir: { value: V2(0, 0) } });
     const inkM = mat(FS_INK, { uPx: { value: V2(1, 1) }, uInk: { value: V2(2, 1) } });
-    const bright = mat(FS_BRIGHT, { tC: { value: null }, uPx: { value: V2(1, 1) } });
+    const bright = mat(FS_BRIGHT, { tC: { value: null }, uMid: { value: 0 }, uPx: { value: V2(1, 1) } });
     const out = mat(FS_OUT, { tC: { value: null }, tH: { value: null }, tQ: { value: null }, tG: { value: null }, tE: { value: null }, tK: { value: null }, uPx: { value: V2(1, 1) }, uK: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector3(1e9, 2e9, 1) } });
     const mats = [half, blur, blur5, bright, inkM, out];
     const target = (w, h, main) => { const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: !!main, stencilBuffer: false, generateMipmaps: false, samples: main && aa ? 4 : 0 });
@@ -189,7 +191,7 @@ void main() {
       renderer.setRenderTarget(T.s); renderer.render(scene, camera); const ir = renderer.info.render, c0 = ir.calls, t0 = ir.triangles; np = 0;
       if (ao > 0 || foc > 0 || glow > 0) {
         half.uniforms.tC.value = T.s.texture; half.uniforms.uPx.value.set(1 / T.w, 1 / T.h); half.uniforms.uAo.value.set(ao, T.h / 2 / th, 70 * k); half.uniforms.uR.value.set(0.07, Math.max(0.28, fd * 0.02), fd); pass(half, T.h1);
-        if (glow > 0) { bright.uniforms.tC.value = T.h1.texture; bright.uniforms.uPx.value.set(1 / T.h1.width, 1 / T.h1.height); pass(bright, T.g1); run(blur, T.g1, T.g2, 1, 0); run(blur, T.g2, T.g1, 0, 1); run(blur, T.g1, T.e2, 2, 0); run(blur, T.e2, T.e1, 0, 1); }
+        if (glow > 0) { bright.uniforms.uMid.value = stage.mid; bright.uniforms.tC.value = T.h1.texture; bright.uniforms.uPx.value.set(1 / T.h1.width, 1 / T.h1.height); pass(bright, T.g1); run(blur, T.g1, T.g2, 1, 0); run(blur, T.g2, T.g1, 0, 1); run(blur, T.g1, T.e2, 2, 0); run(blur, T.e2, T.e1, 0, 1); }
         if (ao > 0 || foc > 0) { run(blur5, T.h1, T.h2, 1, 0); run(blur5, T.h2, T.h1, 0, 1); }
         if (foc > 0) { run(blur5, T.h1, T.q2, 2, 0); run(blur5, T.q2, T.q1, 0, 1); }
       }
@@ -205,8 +207,9 @@ void main() {
     }
     // (last, when nothing above can fail any more: a stage that could not be made leaves three.js as it was)
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace; THREE.ShaderChunk.colorspace_fragment = 'gl_FragColor = sRGBTransferOETF( gl_FragColor );';
-    return { enc: c => c.convertLinearToSRGB(), draw, live, free, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, dials: K }),
+    const stage = { mid: 0, enc: c => c.convertLinearToSRGB(), draw, live, free, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, dials: K }),
       dispose() { free(); for (const m of mats) m.dispose(); tri.geometry.dispose(); } };
+    return stage;
   }
   M3D.post = { make, K };
 })();

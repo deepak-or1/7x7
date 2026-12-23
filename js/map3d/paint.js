@@ -23,7 +23,19 @@
   const DT = !/[?&]m3d-detail=0(?:&|$)/.test(location.search);   // ?m3d-detail=0: the roofs' colours and the street's band as they were, without shopfronts (js/map3d/real.js has the rest)
   // The shared uniform (m3dG, in every standard material: x the ambient motion's seconds, y 1 at the governor's best level, 0 below it, where
   // G's new detail is left out first). A plain object, not a THREE.Vector4: THREE.UniformsUtils.clone copies it by reference, so one write reaches all
+  // (z and w: the night's middle distances, see NM below)
   const SH = { x: 0, y: 1, z: 0, w: 0 };
+  // The night between the whole city and a few blocks (?m3d-nightmid=0: as it was, to compare). From the whole city the places' colours are the map, so
+  // they stand bright; close in the ground is streets and the lit windows lead. Between the two the bright ground stayed while the houses on it were
+  // already night: dark blocks on a poster. So the ground's tone now goes with the camera's distance. Two amounts, both 0 by day, in the quiz and with the
+  // switch off (js/map3d.js updateScene sets them each frame; m3dG.z and m3dG.w in the shaders):
+  //   z: how far the land is taken into the night: 0 from the whole city (d1, the camera's distance), 1 from about a district (d0) and all the way in
+  //   w: the same, but gone again close in (from d2 to d3): what is only for views where a window is under a few pixels: the sheen on the water, the pools of light
+  // A place's colour keeps its hue and gives up its brightness: every hue is brought to nearly one dark value, so a yellow and a blue are both night and still
+  // two colours, and what is bright on the ground is only what is lit: the warm light of the streets, strongest in the middle of a town
+  const NM = { on: !/[?&]m3d-nightmid=0(?:&|$)/.test(location.search), d0: qn('nd0', 95), d1: qn('nd1', 262), d2: qn('nd2', 52), d3: qn('nd3', 26),
+    at(d) { if (!this.on) return [0, 0]; const f = (a, b) => { const t = Math.max(0, Math.min(1, Math.log(d / a) / Math.log(b / a))); return t * t * (3 - 2 * t); }, z = 1 - Math.pow(1 - f(this.d1, this.d0), 3); return [z, z * f(this.d3, this.d2)]; }   // (the power: half way in brightness as the eye takes it, not in light)
+  };
   // sky controls, each on unless its dial says otherwise: paper (?m3d-pgpaper=0 the green overview back), town (?m3d-pgtown=0 the
   // towers as before), heaps (?m3d-pgheaps=1 round one's separate heaps; the big bank by default)
   const SK = { paper: qn('gpaper', 1) > 0, town: qn('gtown', 1) > 0, heaps: qn('gheaps', 0) > 0 };
@@ -171,6 +183,7 @@ float ${P}bank(float A) { float m = ${P}n1(A / 15.0, 24.0), t = smoothstep(0.3, 
     brush.magFilter = THREE.LinearFilter; brush.minFilter = THREE.LinearMipmapLinearFilter;
     brush.generateMipmaps = true; brush.needsUpdate = true;
     for (const id of ['standard','physical']) THREE.ShaderLib[id].uniforms.m3dBrush = {value:brush};
+    window.M3D.paint.brush = brush;   // (for the freeways' ribbons, a basic material: js/map3d.js rdFarMat)
     const sub = (name, from, to) => { if (C[name].indexOf(from) < 0) { miss.push(name); return; } C[name] = C[name].replace(from, to); };
     C.common += `
 float m3dH(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
@@ -182,12 +195,18 @@ ${PDEF}
 float m3dTwn = 0.0;   // (the town: how much a fragment is a tower's, set in js/map3d/real.js's walls, read by the shade and the haze below)
 float m3dSoft(float x) { x = clamp(x, 0.0, 1.0); return 1.0 - (1.0 - x) * (1.0 - x); }
 uniform sampler2D m3dBrush;
+// how much a town a point is, for the night's light on the ground and the water (NM): San Francisco from its downtown out, Oakland and Berkeley, a little everywhere else
+float m3dBr(vec2 p) { vec2 i = floor(p), f = fract(p); return texture2D(m3dBrush, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 128.0).r; }   // (one soft value a unit of p, no texel edges)
+float m3dTownK(vec2 p) { vec2 a = (p - vec2(440.0, 845.0)) / vec2(17.0, 20.0), b = (p - vec2(522.0, 806.0)) / vec2(16.0, 30.0); return clamp(0.3 + 0.78 * exp(-dot(a, a)) + 0.6 * exp(-dot(b, b)), 0.0, 1.0); }
+// where the streets are bright, 0 to about 1.5: large patches of a town's busy and quiet parts, blocks within them, and close enough to see them the lamps' own pools
+float m3dPool(vec2 p, float d) { float a = m3dBr(p / 3.1), b = m3dBr(p / 0.95 + 17.0), c = m3dBr(p / 0.3 + 41.0); return smoothstep(0.22, 0.78, a * 0.55 + b * 0.45) * 1.1 * mix(1.0, 0.45 + 1.1 * smoothstep(0.3, 0.8, c), 1.0 - smoothstep(40.0, 110.0, d)) + 0.12; }
 vec3 m3dWorld(vec3 vp) { return cameraPosition + (vec4(vp, 0.0) * viewMatrix).xyz; }
 ${GK.cloud ? `uniform vec4 m3dG;
 float m3dCloud(vec3 vp) { if (m3d_k1.y < 0.001 || cameraPosition.y > 400.0) return 1.0; vec3 wp = m3dWorld(vp); vec2 q = wp.xz + 5.3 * 16.0 - m3dG.x * vec2(0.1, 0.04); float d = length(vp); vec2 tile = q / ${qn('gcsize', 8.5).toFixed(1)}; float n = mix(0.65 * texture2D(m3dBrush,tile/128.0).r + 0.35 * texture2D(m3dBrush,(tile * 2.03 + 7.1)/128.0).r, texture2D(m3dBrush,q/5888.0).r, smoothstep(40.0, 160.0, d)); return 1.0 - ${qn('gcdark', 0.42).toFixed(3)} * m3d_k1.y${SK.paper ? ' * (1.0 - smoothstep(120.0, 400.0, cameraPosition.y))' : ''} * smoothstep(0.5, 0.68, n) * smoothstep(4.0, 26.0, length(vp)); }   // (G: two or three large soft patches in a view, drifting very slowly with the ambient motion; in the far overview they grow, as E's, so they stay few; with the sky's paper, gone from high up, so the paper stays even)` : `float m3dCloud(vec3 vp) { vec3 wp = m3dWorld(vp); return 1.0 - ${qn('cloud', 0.4).toFixed(3)} * smoothstep(0.55, 0.66, m3dF(wp.xz / 46.0 + 5.3)) * smoothstep(22.0, 70.0, length(vp)); }`}
 #ifdef PAINT_FOLIAGE
 uniform sampler2D uLeafMap;
 vec3 m3dWash(vec3 c, vec3 vp) {
+  c *= mix(vec3(1.0), vec3(${qn('ntr', 0.42)}, ${qn('ntg', 0.44)}, ${qn('ntb', 0.72)}), m3dG.z);   // (the trees as deep as the ground they stand on, NM)
   if(c.r>c.g || m3dG.y<.5)return c;
   vec3 wp=m3dWorld(vp);
   // Two oblique projections keep the pattern glued to the canopy as the camera turns.
@@ -251,7 +270,7 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
   if (gk < 0.01) return c; vec3 wp = m3dWorld(vp); float ls = log2(max(d, 2.0)), fl = floor(ls), s0 = exp2(fl) * 0.006;
   float cl = smoothstep(0.42, 0.6, m3dN(wp.xz / 9.0 + 11.0)), t = mix(smoothstep(0.6, 0.72, m3dN(wp.xz / s0 + 4.0)), smoothstep(0.6, 0.72, m3dN(wp.xz / (s0 * 2.0) + 4.0)), ls - fl);
   return mix(c, c * ${tint([0.62, 0.74, 0.7], 1)}, t * cl * gk * ${qn('gfar', 0.75).toFixed(3)}); }`;
-    sub('lights_physical_fragment', 'PhysicalMaterial material;', '\n#ifndef M3D_WATER\ndiffuseColor.rgb = m3dWash(diffuseColor.rgb, -vViewPosition);' + (GK.trees ? '\n#if !defined(PAINT_TERRAIN) && !defined(PAINT_BUILDING)\ndiffuseColor.rgb = m3dFar(diffuseColor.rgb, -vViewPosition, normal);\n#endif' : '') + '\n#endif\nPhysicalMaterial material;');
+    sub('lights_physical_fragment', 'PhysicalMaterial material;', NFAR + '\n#ifndef M3D_WATER\ndiffuseColor.rgb = m3dWash(diffuseColor.rgb, -vViewPosition);' + (GK.trees ? '\n#if !defined(PAINT_TERRAIN) && !defined(PAINT_BUILDING)\ndiffuseColor.rgb = m3dFar(diffuseColor.rgb, -vViewPosition, normal);\n#endif' : '') + '\n#endif\nPhysicalMaterial material;');
     // The low sun's shadows, smooth-edged. three's own edge filter reads 17 single texels of the shadow map on a fixed grid, each a plain yes or
     // no: close in, where one texel covers several pixels of the screen, a long shadow's edge shows the texels as a lattice of diamonds (the map
     // lies turned against the view), in steps. In its place, by the low sun's share (the edge radius above the themes' own 2.5 says how much of it
@@ -310,6 +329,7 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
       float slope=dot(-vViewPosition,viewMatrix[1].xyz)/max(1.,vFogDepth);
       float onSky=smoothstep(-.088,.015,slope);
       vec3 haze=mix(vec3(.098,.158,.276),vec3(.40,.393,.548),onSky);
+      haze=mix(haze,vec3(.200,.212,.402),m3dG.w*(1.-onSky)*smoothstep(12.,30.,cameraPosition.y)*smoothstep(-.62,-.12,slope));   // (from higher up, where the picture ends just under the horizon, the glow over it reaches down into the view, NM)
       gl_FragColor.rgb=mix(gl_FragColor.rgb,haze,m3d_k3.x*smoothstep(.03,.96,fs));
     }
     #endif
@@ -732,6 +752,10 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
       totalEmissiveRadiance += vec3(0.92,0.30,0.062)*streak*0.92*m3d_k2.y;
     }
   }
+  if (m3dG.w > 0.0) {   // (NM: from above, with no horizon in the picture, the sea was one flat navy: the moon's sheen on it, in broad soft patches, more the flatter it is seen; and the town's light on the water along its shore)
+    float patchy = m3dBr(gp / 14.0 + 3.0) * 0.6 + m3dBr(gp * vec2(1.0, 1.7) / 5.0 + 11.0) * 0.4, flat1 = 1.0 - smoothstep(0.12, 0.85, gV.y);
+    totalEmissiveRadiance += m3dG.w * (1.0 - sand) * (1.0 - 0.7 * m3dS.y) * (vec3(0.012, 0.028, 0.080) * (${qn('nsh', 0.6).toFixed(3)} * (0.12 + 0.95 * flat1) * (0.75 + 0.5 * smoothstep(0.3, 0.7, patchy)))
+      + vec3(0.85, 0.36, 0.52) * (${qn('nsg', 0.015).toFixed(4)} * smoothstep(0.25, 1.0, sn) * smoothstep(0.32, 0.85, m3dTownK(gp)))); }
   if (m3dG.y > 0.5) { float sd = max(dot(gR, uSun), 0.0), sg = max(dot(reflect(-gV, normalize(vec3(-fs.x, 1.0, -fs.y))), uSun), 0.0);
     totalEmissiveRadiance += min(uSunC * (pow(sd, 40.0) * 0.07 * clamp(0.5 + 8.0 * dot(sl, vec2(1.0, 0.7)), 0.0, 1.5) + pow(sg, 300.0) * 0.55 * fk), vec3(0.28)) * ${GW.glit.toFixed(3)} * m3d_k1.z * (1.0 - sand);
     if (m3d_k2.y > 0.001) {
@@ -753,7 +777,50 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
 
   // ---- G's fuller picture (full) ----
   // the walls' foot (shade): a short darker band where a house's walls meet the ground (fabric.js, its fragment), and a real building's (real.js, in its walls' block)
-  const FABF = GK.shade ? 'if (vWin.z > 0.5) diffuseColor.rgb *= 0.56 + 0.44 * smoothstep(0.0, 0.065, vWin.y);' : '';
+  const FABF0 = GK.shade ? 'if (vWin.z > 0.5) diffuseColor.rgb *= 0.56 + 0.44 * smoothstep(0.0, 0.065, vWin.y);' : '';
+  // the night's middle distances (NM): the ground of a place, in js/map3d.js's ground shader after its parks and hills (top, parkZone, hill are that shader's)
+  const NGROUND = `
+  if (m3dG.z > 0.0) {
+    vec3 nc = diffuseColor.rgb; float ny = max(dot(nc, vec3(0.3, 0.59, 0.11)), 1e-4); vec3 hue = max(mix(vec3(1.0), nc / ny, ${qn('nsat', 1.15).toFixed(3)}), 0.0);
+    float park = max(parkZone, smoothstep(1.12, 1.5, nc.g / max(max(nc.r, nc.b), 1e-4)) * 0.8);
+    vec3 deep = hue * (${qn('ngy', 0.016).toFixed(4)} + ${qn('ngk', 0.085).toFixed(3)} * ny) * vec3(0.92, 0.94, 1.40) * mix(1.0, 1.15, park) * mix(0.85, 1.0, top);
+    diffuseColor.rgb = mix(nc, deep, m3dG.z);
+#ifdef USE_COLOR_ALPHA
+    // the light of the streets: on the ground between the houses, warm with something of the place's own colour, a little uneven over a few blocks
+    totalEmissiveRadiance += mix(vec3(1.0, 0.45, 0.14), hue * vec3(0.66, 0.60, 0.70), ${qn('nmix', 0.45).toFixed(3)}) * (${qn('nst', 0.085).toFixed(4)} * (0.45 + 0.75 * smoothstep(0.15, 0.85, m3dBr(hill.xz / 4.2 + 5.0))) * m3dTownK(hill.xz) * (1.0 - park) * top * m3dG.w);   // (w, not z: close in the streets are drawn themselves, and keep their own blue under the lit windows)
+#endif
+  }
+`;
+  // the same light where the ground knows its streets (js/map3d/fabric.js streets, d: how far from the middle of the nearest): the lamps' pools along them, so a district from
+  // above is a lit grid with its yards dark; out as a street comes under a few pixels, and easing out close in, where the streets are drawn themselves
+  const NSTREET = `
+      float nlit = m3dG.w * smoothstep(8.0, 42.0, length(vViewPosition)) * (1.0 - smoothstep(0.05, 0.16, fwidth(d))) * (1.0 - parkZone) * occupied;
+      if (nlit > 0.0) { float npl = m3dPool(hill.xz, length(vViewPosition)); vec2 gl1 = vec2(exp(-d * d * 90.0), exp(-d * d * 16.0));
+        totalEmissiveRadiance *= 1.0 - 0.55 * nlit * (1.0 - gl1.y);
+        totalEmissiveRadiance += mix(vec3(1.0, 0.46, 0.14), clamp(diffuseColor.rgb / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 1e-4), 0.0, 2.5) * 0.55, 0.3 * m3dG.w) * (${qn('nsl', 0.12).toFixed(4)} * nlit * (0.35 + 0.65 * m3dTownK(hill.xz)) * (0.25 + npl) * (0.75 * gl1.x + 0.25 * gl1.y)); }
+`;
+  // a house (js/map3d/fabric.js, after its own colours): its walls and roof as deep as the ground, a moonlit breath more on the roof; the street's lamps on its foot
+  const NHOUSE = `if (m3dG.z > 0.0) { float hy = max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 1e-4), rf = 1.0 - step(0.5, vWin.z);
+  vec3 hc = mix(vec3(1.0), diffuseColor.rgb / hy, 0.72) * (0.022 + 0.26 * hy) * mix(vec3(0.80, 0.82, 1.15), vec3(0.84, 0.94, 1.52), rf);
+  diffuseColor.rgb = mix(diffuseColor.rgb, hc, m3dG.z);
+  totalEmissiveRadiance += vec3(1.0, 0.47, 0.16) * (${qn('nhf', 0.085).toFixed(4)} * (1.0 - rf) * (1.0 - smoothstep(0.0, 0.11, vWin.y)) * m3dG.z); }`;
+  // any building, once its colours and its lights are known: from afar its windows are under a pixel, and their mean, a cream wall beside a black roof, was the
+  // noise of the view. There the walls are deeper, their light a fuller colour, and whole blocks bright or quiet together as their streets are (m3dPool)
+  const NFAR = `
+#ifdef PAINT_BUILDING
+  if (m3dG.w > 0.0) { float far = m3dG.w * smoothstep(30.0, 70.0, length(vViewPosition)), el = dot(totalEmissiveRadiance, vec3(0.3, 0.59, 0.11));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(${qn('nfd', 0.55).toFixed(3)}) * vec3(0.92, 0.95, 1.15), far);
+    totalEmissiveRadiance = mix(totalEmissiveRadiance, max(mix(vec3(el), totalEmissiveRadiance, 1.5), 0.0) * (${qn('nfe', 0.42).toFixed(3)} * (0.35 + m3dPool(m3dWorld(-vViewPosition).xz, 200.0))), far); }
+#endif
+`;
+  // a real building (js/map3d/real.js, after its own colours): from afar its roof is what is seen of it, and a black one is pepper: there it takes its place's hue under the moon, one quiet tone to a block
+  const NREAL = `if (m3dG.w > 0.0 && m3dKd < 0.5) { float hy = max(dot(vFab.rgb, vec3(0.3, 0.59, 0.11)), 1e-4), far = m3dG.w * smoothstep(26.0, 64.0, length(vViewPosition));
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0), vFab.rgb / hy, 0.85) * vec3(0.92, 1.0, 1.65) * (${qn('nrf', 0.075).toFixed(4)} * (0.75 + 0.5 * fract(m3dFt * 37.43))), ${qn('nrk', 0.8).toFixed(3)} * far); }`;
+  // the freeways, their flat ribbons (x: across, -1 to 1) and their decks: asphalt, not blue, with one soft warm stream of lamps and traffic down the middle, uneven along the way
+  const NROAD = (x, p, k, out) => `if (m3dG.z > 0.0) { float rx = ${x}; vec2 rp = ${p}; float rn = m3dBr(rp / 1.5) * 0.6 + m3dBr(rp / 0.5 + 9.0) * 0.4;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.026, 0.024, 0.046), m3dG.z * ${k}); ${out} += vec3(1.0, 0.46, 0.15) * (${qn('nrd', 0.14).toFixed(3)} * m3dG.z * ${k} * (0.35 + 1.0 * smoothstep(0.32, 0.68, rn)) * exp(-rx * rx * 3.2)); }
+`;
+  const FABF = FABF0 + '\n' + NHOUSE;
   const REALF = GK.shade ? 'if (m3dKd > 0.5) diffuseColor.rgb *= 0.51 + 0.49 * smoothstep(0.0, 0.095, y);' : '';
   // the trees (trees): a few more yard trees and some street trees in the house neighbourhoods (fabric.js make; 1.15 times the yard trees, from 1.3, for the speed budget)
   const GT = GK.trees ? { yard: qn('gyard', 1.15), add: 0.04, street: qn('gstreet', 0.2) } : null;
@@ -794,9 +861,9 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
 
   window.M3D.paint = {
     live: false, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
-    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), PROP, PAINTF, GLASS, SUNW, GD,
+    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, NM, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, SUNW, GD,
     WATER: WATER_R, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,
-    frame(t, quality) { SH.x = t; SH.y = quality > 0 ? 0 : 1; }
+    frame(t, quality, land, mid) { SH.x = t; SH.y = quality > 0 ? 0 : 1; SH.z = land || 0; SH.w = mid || 0; }
   };
 })();

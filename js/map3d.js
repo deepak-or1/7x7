@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks, downtown, road paint, glass';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 Alcatraz, windmill, conservatory, Cliff House, Luxor, Sphere';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -31,7 +31,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks, downtown, roa
   'use strict';
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
   const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-  const easeOut = t => 1 - Math.pow(1 - t, 4), backOut = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+  const easeOut = t => 1 - Math.pow(1 - t, 4), glideOut = t => 1 - Math.pow(1 - Math.pow(t, 1.7), 3), backOut = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
   const now = () => performance.now();
   const RM = matchMedia('(prefers-reduced-motion: reduce)');
   const U = 400;                                  // as js/map.js: zoom limits are tuned in map units of the first canvas
@@ -40,6 +40,13 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks, downtown, roa
   const ZOOM = (() => { const m = /[?&]m3d-zoom=([\d.]+)(?:&|$)/.exec(location.search); return m && +m[1] >= 1 ? Math.min(+m[1], 6) : 2.5; })();
   const D_MIN = 12 / ZOOM, D_NEAR = 110, PH_MIN = 0.03, PH_MAX = 1.45, PH_FIT = 1.27, PH_NEAR = 1.0, PH_FAR = 0.16, PH_ADD = 0.45, CAM_CLEAR = 3.55; // the camera's distance and tilt (radians from straight down): by hand it leans as far as PH_MAX (the sky shows over the skyline), never so low that it would stand inside a hill (CAM_CLEAR above the ground it looks at; closer in than that allows, the zoom's own tilt and no more by hand); a fit leans no further than PH_FIT, so the box it frames stays under the horizon
   const PAN_TILT = 1.05, GLIDE_MS = 150, GLIDE_PX = 32;
+  // moving around by hand (NAV; ?m3d-nav=old the way it was, to compare). A drag or a pinch holds the ground it took under the finger at every
+  // tilt, out to HOLD_FAR times the camera's distance; past that, up to the horizon and in the sky, the hold eases off and never reaches
+  // beyond HOLD_END times it, where a pixel would be kilometres. A tilt by hand is an angle of its own (a state's hp, null: none): zooms leave
+  // it alone until the compass is pressed, and without one the zoom tips the view as ever. A step of zoom (the buttons, a double tap) and a
+  // flight set off softly instead of at full speed (ZOOM_MS: a step's pace, ZOOM_SOFT: how long it takes to get to it). A tap is told to the app
+  // TAP_WAIT ms late, and not at all when a second tap makes it a double tap: that zooms, and opens no place (the quiz, which has no double tap, is told at once)
+  const NAV = !/[?&]m3d-nav=old(?:&|$)/.test(location.search), HOLD_FAR = 3, HOLD_END = 4, ZOOM_MS = 100, ZOOM_SOFT = 180, PH_WIDE = 0.9, D_WIDE0 = 250, D_WIDE1 = 800, TAP_WAIT = 250;
   // the lean: closer in than a city's width the zoom's own tilt goes on towards the horizon, so the sky and its clouds stand over the
   // far end of the view without a tilt by hand: none at D_LEAN1 (about 9 km of ground across a phone), all of it from D_LEAN0 (about
   // 2.5 km) in. A fit holds it off (a state's hk, 1: all of it), so an opened place is framed from the angle it always was, whole and
@@ -178,8 +185,8 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks, downtown, roa
     let W = 1, H = 1, dpr = 1, pr = 1, dFar = 1500, camV = 0;
     let area = AREAS[0];
     const cam = { x: 0, y: 0, w: Geom.NX };                               // what the app reads: the flat rectangle
-    const cur = { cx: Geom.NX / 2, cz: Geom.NY / 2, w: Geom.NX, th: 0, off: 0, hk: 0, hs: false }, goal = Object.assign({}, cur); // the centre, the width there, the heading, the tilt added by hand, how much of the lean is held off (0 to 1) and whether by the hand (else by a fit)
-    let mode = 'still', fly = null, vel = { x: 0, z: 0 }, glide = null, raf = 0, lastT = 0, govT = 0, userMoved = false, needs = true, ready = false, moving = false;
+    const cur = { cx: Geom.NX / 2, cz: Geom.NY / 2, w: Geom.NX, th: 0, off: 0, hk: 0, hs: false, hp: null }, goal = Object.assign({}, cur); // the centre, the width there, the heading, the tilt added by hand, how much of the lean is held off (0 to 1) and whether by the hand (else by a fit); hp: the angle the hand set (NAV), else null
+    let mode = 'still', fly = null, vel = { x: 0, z: 0 }, glide = null, softT = 0, raf = 0, lastT = 0, govT = 0, userMoved = false, needs = true, ready = false, moving = false;
     let region = 'all', sel = -1, selSub = -1, hover = -1, hoverSub = -1, hoverSpot = null, quiz = false, press = -1;
     const colNow = HOODS.map(() => [200, 200, 200]), colTo = HOODS.map(() => [200, 200, 200]); let colAnim = false, paintAll = true;
     const alphaNow = new Float32Array(HOODS.length).fill(1), flagNow = new Uint8Array(HOODS.length), liftV = new Float32Array(HOODS.length), liftAnim = new Map();
@@ -339,7 +346,8 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks, downtown, roa
     const phAuto = (d, hk) => phBase(d) + (1 - (hk || 0)) * LEAN * (PH_LEAN - PH_NEAR) * (1 - smooth(Math.log(d), Math.log(D_LEAN0), Math.log(D_LEAN1)));   // (the zoom's own tilt: the lean on it, less what a fit holds off)
     const leanBack = (s, w) => { if (s.hk > 0 && !s.hs && w < s.w) s.hk = Math.max(0, s.hk - Math.log(s.w / w) / Math.log(LEAN_BACK)); };   // a zoom in by hand from s.w to w gives back the lean a fit held off
     const phTop = (d, a) => Math.min(PH_MAX, a + PH_ADD, Math.max(a, Math.acos(Math.min(1, CAM_CLEAR / d)))); // (closer in than CAM_CLEAR allows the zoom's own tilt, ZOOM: the view does not tip down as it comes in)
-    const phOf = (w, off, hk) => { const d = dOf(w), a = phAuto(d, hk); return clamp(a + off, PH_MIN, phTop(d, a)); };
+    const phTopH = d => Math.min(lerp(PH_MAX, PH_WIDE, smooth(Math.log(d), Math.log(D_WIDE0), Math.log(D_WIDE1))), Math.max(phAuto(d, 0), Math.acos(Math.min(1, CAM_CLEAR / d))));   // (an angle the hand set: no limit but the ground's from D_WIDE0 (about 14 km of ground across a phone) in; wider than that it is drawn no lower than PH_WIDE allows, all of the way there by D_WIDE1 (about 45 km), so the far edge of the modelled land never stands on the horizon, and it is the hand's again on the way back in)
+    const phOf = (w, off, hk, hp) => { const d = dOf(w); if (hp != null) return clamp(hp, PH_MIN, phTopH(d)); const a = phAuto(d, hk); return clamp(a + off, PH_MIN, phTop(d, a)); };
     const vexOf = d => RL ? 1 + (VEX_HILLS - 1) * smooth(Math.log(d), Math.log(220), Math.log(1400)) : 1 + (VEX_FAR - 1) * smooth(Math.log(d), Math.log(240), Math.log(1700)); // heights stretch as the map zooms out, so the hills still stand up when they are a few pixels wide (real ground, which no longer stands at each place's highest point all over, is stretched further)
     // position and axes for a state { cx, cz, w, th, off }
     // (over real ground a low, close camera also keeps clear of the hill it stands over: the tilt comes up until it is CAM_OVER
@@ -349,7 +357,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks, downtown, roa
     // above its top, easing back to its own tilt by three times that, so the view never stands inside one; camTall: the landmarks tall enough to matter)
     let camTall = []; const CAM_LM = 0.3;
     function camOf(s) {
-      const d = dOf(s.w), st = Math.sin(s.th), ct = Math.cos(s.th); let ph = phOf(s.w, s.off, s.hk);
+      const d = dOf(s.w), st = Math.sin(s.th), ct = Math.cos(s.th); let ph = phOf(s.w, s.off, s.hk, s.hp);
       for (let q = 0; q < 2 && camTall.length && d < 60; q++) { const r = d * Math.sin(ph), x = s.cx + r * st, z = s.cz + r * ct, y = FOCUS_Y + d * Math.cos(ph); let need = -Infinity;
         for (const ic of camTall) { const top = ic.y + ic.h * (ic.sv || ic.tv) + CAM_LM, e = Math.hypot(x - ic.x, z - ic.z) - ic.r * (ic.sh || ic.tk); if (top > y && e < CAM_LM * 3) need = Math.max(need, ic.y + (top - ic.y) * (1 - smooth(e, CAM_LM, CAM_LM * 3))); }
         if (!(need > y)) break; ph = Math.max(PH_MIN, Math.acos(clamp((need - FOCUS_Y) / d, -1, 1))); }
@@ -365,8 +373,8 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks, downtown, roa
     function planeAt(c, sx, sy, y) { const r = rayOf(c, sx, sy), far = c.d * 12, dy = r[1] < -1e-4 ? r[1] : -1e-4; let t = (y - c.py) / dy; const hl = Math.hypot(r[0], r[2]); if (t * hl > far) t = far / hl; return [c.px + r[0] * t, c.pz + r[2] * t]; }
     const groundAt = (s, sx, sy) => planeAt(camOf(s), sx, sy, FOCUS_Y);
     const camNow = () => { const c = camOf(cur); if (ready) c.vex = vex; return c; }; // the view on screen, with the height stretch the scene was last drawn with
-    const stateOf = v => ({ cx: v.x + v.w / 2, cz: v.y + v.w * H / W / 2, w: v.w, th: v.th != null ? v.th : goal.th, off: v.off != null ? v.off : goal.off, hk: v.hk != null ? v.hk : goal.hk, hs: v.hs != null ? v.hs : goal.hs });
-    const viewOf = s => ({ x: s.cx - s.w / 2, y: s.cz - s.w * H / W / 2, w: s.w, th: s.th, off: s.off, hk: s.hk, hs: s.hs });
+    const stateOf = v => ({ cx: v.x + v.w / 2, cz: v.y + v.w * H / W / 2, w: v.w, th: v.th != null ? v.th : goal.th, off: v.off != null ? v.off : goal.off, hk: v.hk != null ? v.hk : goal.hk, hs: v.hs != null ? v.hs : goal.hs, hp: v.hp !== undefined ? v.hp : v.off != null ? null : goal.hp }); // (a view that names its own tilt and no angle by hand has none)
+    const viewOf = s => ({ x: s.cx - s.w / 2, y: s.cz - s.w * H / W / 2, w: s.w, th: s.th, off: s.off, hk: s.hk, hs: s.hs, hp: s.hp });
     let lastV = null, lastC = null, lastK = -1;
     const camFor = v => { if (!v) return camNow(); if (v !== lastV || lastK !== camV) { lastV = v; lastK = camV; lastC = camOf(stateOf(v)); } return lastC; }; // a view's camera, kept while the same view is asked about
     const maxW = (a = area) => Math.max(a.r[2] - a.r[0], (a.r[3] - a.r[1]) * W / H) * 2.2;
@@ -455,13 +463,15 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks, downtown, roa
       }
       limit(s, ta);
       for (let n = 0; n < 20 && s.w < maxW(ta); n++) { const e = ext(); if (!e.bad && e.x0 >= I.left - .5 && e.x1 <= I.left + vw + .5 && e.y0 >= I.top - .5 && e.y1 <= I.top + vh + .5) break; s.w *= 1.02; centre(); limit(s, ta); }
-      capOff(); return viewOf(s);
+      capOff(); return viewOf(s);   // (framed from the angle it always was: a fit gives an angle set by hand back to the zoom, as the compass does)
     }
     const topIn = b => { let top = 0; for (let i = 0; i < HOODS.length; i++) { const q = BB[i]; if (q[2] >= b[0] && q[0] <= b[2] && q[3] >= b[1] && q[1] <= b[3]) top = Math.max(top, HT[i] + (i === sel ? LIFT : 0)); } return top; }; // fitView's height for a box
+    // a finger stops a flight, or the zoom that took one over, that was giving the angle set by hand back to the zoom: the rest of the way is an added tilt, not a new angle of the hand's (far out, past what may be added, it stays one)
+    function flyCut() { if (cur.hp == null || !(fly ? fly.to.hp == null : mode === 'smooth' && goal.hp == null)) return; const a = phAuto(dOf(cur.w), cur.hk); if (cur.hp - a <= PH_ADD) { cur.off = cur.hp - a; cur.hp = null; } }
     function startFly(v, dur) {
       const to = stateOf(v), ta = areaObj(to.cx, to.cz);
       if (ta !== area) { // another area: cut to a view a little wider than the target, same centre, facing north, and settle in from there
-        area = ta; to.th = 0; to.off = 0; limit(to); Object.assign(cur, to, { w: to.w * 1.45 }); limit(cur); needs = true; shadowDirty = true;
+        area = ta; to.th = 0; to.off = 0; to.hp = null; limit(to); Object.assign(cur, to, { w: to.w * 1.45 }); limit(cur); needs = true; shadowDirty = true;
         if (glc.animate && !RM.matches) for (const el of [glc, lbl]) el.animate([{ opacity: .15 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' });
       }
       const from = Object.assign({}, cur); limit(to);
@@ -469,13 +479,14 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks, downtown, roa
       const wArc = Math.max(from.w, to.w, d * 1.1), bump = Math.max(0, Math.log(wArc) - Math.max(Math.log(from.w), Math.log(to.w))) * .9;
       const ratio = Math.abs(Math.log(to.w / from.w)), dist = d / Math.max(from.w, to.w);
       let dth = (to.th - from.th) % (Math.PI * 2); if (dth > Math.PI) dth -= Math.PI * 2; if (dth < -Math.PI) dth += Math.PI * 2;
-      fly = { from, to, dth, t0: now(), dur: dur || clamp(380 + ratio * 160 + dist * 260, 380, 900), bump };
+      const soft = NAV && !RM.matches, hand = from.hp != null || to.hp != null; // hand: an angle set by hand at either end: the tilt drawn goes straight from one end's to the other's
+      fly = { from, to, dth, t0: now(), dur: dur || clamp(380 + ratio * 160 + dist * 260, 380, 900) * (soft ? 1.25 : 1), bump, ease: soft ? glideOut : easeOut, p0: hand ? phOf(from.w, from.off, from.hk, from.hp) : null, p1: hand ? phOf(to.w, to.off, to.hk, to.hp) : null };
       mode = 'fly'; Object.assign(goal, to); kick();
     }
     function stepFly(t) {
-      const e = easeOut(clamp((t - fly.t0) / fly.dur, 0, 1)), f = fly.from, g = fly.to;
+      const e = fly.ease(clamp((t - fly.t0) / fly.dur, 0, 1)), f = fly.from, g = fly.to;
       cur.w = Math.exp(lerp(Math.log(f.w), Math.log(g.w), e) + fly.bump * Math.sin(Math.PI * e));
-      cur.cx = lerp(f.cx, g.cx, e); cur.cz = lerp(f.cz, g.cz, e); cur.th = f.th + fly.dth * e; cur.off = lerp(f.off, g.off, e); cur.hk = lerp(f.hk, g.hk, e); cur.hs = g.hs;
+      cur.cx = lerp(f.cx, g.cx, e); cur.cz = lerp(f.cz, g.cz, e); cur.th = f.th + fly.dth * e; cur.off = lerp(f.off, g.off, e); cur.hk = lerp(f.hk, g.hk, e); cur.hs = g.hs; cur.hp = fly.p0 == null ? null : lerp(fly.p0, fly.p1, e);
       if (e >= 1) { Object.assign(cur, g); fly = null; mode = 'still'; }
     }
     // what is under a screen point for a state (the top of a block, or the water) and its height, and the move of the centre that
@@ -483,22 +494,42 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks, downtown, roa
     // (a finger in the sky holds the ground just under the horizon)
     const skyEdge = c => H / 2 - c.g / Math.tan(c.ph) + H * 0.05;
     const underSky = (c, sy) => Math.max(sy, skyEdge(c));
-    function grabAt(s, sx, sy) { const c = camOf(s), p = pick(c, sx, underSky(c, sy)); return { x: p.x, z: p.y, h: p.h }; }
+    // (NAV: the screen row of the ground k camera distances out, at a height h; and the row a finger holds by: its own up to HOLD_FAR, then
+    // easing to HOLD_END's, smoothly, so a drag that crosses the horizon neither jumps nor runs away)
+    const rowAt = (c, k, h) => H / 2 - c.g * Math.tan(Math.PI / 2 - c.ph - Math.atan(Math.max(c.py - h, c.d * 0.02) / (k * c.d)));
+    const reach = (c, sy, h) => { const a = rowAt(c, HOLD_FAR, h); if (sy >= a) return sy; const b = Math.max(1, a - rowAt(c, HOLD_END, h)); return a - b * (1 - Math.exp((sy - a) / b)); };
+    const holdRow = (c, sy, g) => !NAV ? underSky(c, sy) : g.raw ? sy : reach(c, sy, g.h * c.vex);
+    function grabAt(s, sx, sy) {
+      const c = camOf(s); if (!NAV) { const p = pick(c, sx, underSky(c, sy)); return { x: p.x, z: p.y, h: p.h }; }
+      const p = pick(c, sx, sy), top = c.py - (c.py - FOCUS_Y) * 0.3, far = ((p.x - c.px) * c.fx + (p.y - c.pz) * c.fz) / Math.sin(c.ph);
+      if (p.h * c.vex <= top && far <= HOLD_FAR * c.d) return { x: p.x, z: p.y, h: p.h };
+      const h = Math.min(p.h * c.vex, top), q = planeAt(c, sx, reach(c, sy, h), h); return { x: q[0], z: q[1], h: h / c.vex };   // (far off, or a top near the camera's own height, which hardly moves on screen as the map does: the ground at a height it can be held by)
+    }
     // (where the camera rides up over a hill the tilt changes with the centre, and the plain move misses: it is made again with the
     // camera that move gives, three times at most, until the point is within half a pixel of the finger. Each time the better of
     // two corrections is kept: the plain one, and one that allows for how the point under the finger moves with the centre there)
     function hold(s, g, sx, sy) {
-      const at = (cx, cz) => { const c = camOf({ cx, cz, w: s.w, th: s.th, off: s.off, hk: s.hk }), y = underSky(c, sy), p = planeAt(c, sx, y, g.h * c.vex), e = project(c, g.x, g.h * c.vex, g.z); return { f: [p[0] - g.x, p[1] - g.z], px: Math.hypot(e[0] - sx, e[1] - y) }; };
+      const at = (cx, cz) => { const c = camOf({ cx, cz, w: s.w, th: s.th, off: s.off, hk: s.hk, hp: s.hp }), y = holdRow(c, sy, g), p = planeAt(c, sx, y, g.h * c.vex), e = project(c, g.x, g.h * c.vex, g.z); return { f: [p[0] - g.x, p[1] - g.z], px: Math.hypot(e[0] - sx, e[1] - y) }; };
       let r = at(s.cx, s.cz); s.cx -= r.f[0]; s.cz -= r.f[1];
       for (let q = 0; q < 3; q++) {
         r = at(s.cx, s.cz); if (!(r.px >= 0.5)) break;
         const h = s.w * 1e-4, a = at(s.cx + h, s.cz).f, b = at(s.cx, s.cz + h).f, f = r.f, j11 = (a[0] - f[0]) / h, j21 = (a[1] - f[1]) / h, j12 = (b[0] - f[0]) / h, j22 = (b[1] - f[1]) / h, det = j11 * j22 - j12 * j21, steps = [f, [f[0] / 2, f[1] / 2]];
         if (Math.abs(det) > 1e-9) { const nx = (j22 * f[0] - j12 * f[1]) / det, nz = (j11 * f[1] - j21 * f[0]) / det; steps.unshift([nx, nz], [nx / 2, nz / 2]); }
-        let best = null, bp = r.px; for (const m of steps) { if (!(Math.hypot(m[0], m[1]) < s.w)) continue; const t = at(s.cx - m[0], s.cz - m[1]); if (t.px < bp) { bp = t.px; best = m; } }
+        let best = null, bp = r.px; for (const m of steps) { if (!(Math.hypot(m[0], m[1]) < s.w * (NAV ? 4 : 1))) continue; const t = at(s.cx - m[0], s.cz - m[1]); if (t.px < bp) { bp = t.px; best = m; } }
         if (!best) break; s.cx -= best[0]; s.cz -= best[1];
       }
     }
+    // NAV: the ground under the fingers stays there; in the upper part of the screen, where the zoom also tips the view far over, it goes where the
+    // tipping takes it (held there it would push the camera back from what is being zoomed into). Towards the horizon it eases to a zoom about the centre
+    function zoomHold(b, sx, sy, w) {
+      const c = camOf(b), g = grabAt(b, sx, sy), nb = { ...b }; leanBack(nb, w); nb.w = w;
+      const p0 = phOf(b.w, b.off, b.hk, b.hp), p1 = phOf(w, nb.off, nb.hk, nb.hp), k = smooth(sy, H / 2 - c.g / Math.tan(c.ph), rowAt(c, HOLD_FAR, FOCUS_Y)), at = e => project(e, g.x, g.h * e.vex, g.z);
+      let q = at(c); if (Math.abs(p1 - p0) > 1e-6) { const e = at(camOf({ ...b, hp: p1 })), m = smooth(Math.max(p0, p1), 0.9, 1.25) * (1 - smooth(sy, H * 0.3, H * 0.42)); q = [lerp(q[0], e[0], m), lerp(q[1], e[1], m)]; }
+      const x = b.cx, z = b.cz; b.hk = nb.hk; b.w = w; hold(b, { x: g.x, z: g.z, h: g.h, raw: true }, q[0], q[1]);
+      if (k < 1) { b.cx = lerp(x, b.cx, k); b.cz = lerp(z, b.cz, k); } limit(b);
+    }
     function zoomState(b, sx, sy, w) {
+      if (NAV) return zoomHold(b, sx, sy, w);
       let weight = 1, maxShift = Infinity;
       const c = camOf(b), nb = { ...b }; leanBack(nb, w); nb.w = w; const next = camOf(nb);
       if (Math.max(c.ph, next.ph) >= PAN_TILT) {
@@ -514,12 +545,13 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks, downtown, roa
       }
       limit(b);
     }
-    function zoomAt(sx, sy, factor) {
+    function zoomAt(sx, sy, factor, step) { // step: one step of zoom, not a wheel's stream of them
       zoomState(goal, sx, sy, clamp(goal.w * factor, minW(), maxW()));
-      if (mode !== 'smooth') { fly = null; mode = 'smooth'; }
+      if (mode !== 'smooth') { fly = null; mode = 'smooth'; softT = NAV && step && !RM.matches ? now() : 0; }
       userMoved = true; kick();
     }
-    function setTilt(s, d) { const dd = dOf(s.w); let a = phAuto(dd, s.hk); const A = clamp(camOf(s).ph + d, PH_MIN, phTop(dd, phAuto(dd, 0))), full = phAuto(dd, 0) - phBase(dd); if (full > 1e-3 && (A < a || s.hk > 0)) { s.hk = clamp((phBase(dd) + full - A) / full, 0, 1); s.hs = s.hk > 0; a = phAuto(dd, s.hk); } s.off = A - a; s.off = camOf(s).ph - a; } // from the tilt drawn, and only as far as it is drawn (over a hill, less than asked for): no tilt is stored up there to fall on the view when it leaves the hill
+    // (NAV: the angle itself, s.hp; off, hk and hs are kept beside it as before, for the fits, which frame by them)
+    function setTilt(s, d) { const dd = dOf(s.w); if (NAV) { s.hp = clamp(camOf(s).ph + d, PH_MIN, phTopH(dd)); s.hp = camOf(s).ph; } let a = phAuto(dd, s.hk); const A = NAV ? Math.min(s.hp, phTop(dd, phAuto(dd, 0))) : clamp(camOf(s).ph + d, PH_MIN, phTop(dd, phAuto(dd, 0))), full = phAuto(dd, 0) - phBase(dd); if (full > 1e-3 && (A < a || s.hk > 0)) { s.hk = clamp((phBase(dd) + full - A) / full, 0, 1); s.hs = s.hk > 0; a = phAuto(dd, s.hk); } s.off = A - a; if (!NAV) s.off = camOf(s).ph - a; } // from the tilt drawn, and only as far as it is drawn (over a hill, less than asked for): no tilt is stored up there to fall on the view when it leaves the hill
 
     // ---- the scene ----
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
@@ -586,12 +618,12 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
   diffuseColor.rgb=mix(diffuseColor.rgb,ledge,dayK*(1.-top)*.76);
   float air = smoothstep(18.,49.,length(vViewPosition))*dayK*top;
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.32,.57,.63),.22*air*${(.4 + .6 * WASH).toFixed(3)});
-`;   // (uPkKeep: under a lens other than the first, or a filter, a place mostly park keeps half its own colour)
+` + PT.NGROUND;   // (uPkKeep: under a lens other than the first, or a filter, a place mostly park keeps half its own colour)
         if (m === tileMat && lanes) {
           Object.assign(s.uniforms,lanes.U);
           s.vertexShader = 'attribute vec4 aBlock; varying vec4 vBlock;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlock=aBlock;');
           f += lanes.head + 'uniform sampler2D uAvenues; uniform sampler2D uCorners; uniform sampler2D uPaving; uniform float uCoreK; uniform float uLaneK; varying vec4 vBlock;\n';
-          g += lanes.shader;
+          g += lanes.shader.replace('if(uLaneK>.001 &&', 'if((uLaneK>.001 || m3dG.z>.0) &&').replace('float coverage=pavement;', PT.NSTREET + '      float coverage=pavement;');   // (by night the streets' lamps are laid on the ground from further out than the streets themselves)
         }
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + f).replace('#include <color_fragment>', '#include <color_fragment>\n' + g); };
     }
@@ -681,7 +713,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     // Each line is averaged over the ground a pixel covers, so it thins out evenly with the distance and never flickers
     const deckMat = builtMat.clone(); deckMat.customProgramCacheKey = () => 'm3d-deck'; deckMat.onBeforeCompile = s => { builtMat.onBeforeCompile(s);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aLane;\nattribute vec4 aSide;\nvarying vec4 vLane;\nvarying vec3 vSide;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = aLane; vSide = aSide.xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLane;\nvarying vec3 vSide;\n' + DECK_FN).replace('#include <color_fragment>', '#include <color_fragment>\n' + DECK_GLSL); };
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLane;\nvarying vec3 vSide;\n' + DECK_FN).replace('#include <color_fragment>', '#include <color_fragment>\n' + DECK_GLSL).replace('uAmb + twE;', 'uAmb + twE;\ntotalEmissiveRadiance *= 1.0 - 0.8 * m3dG.z;\n' + PT.NROAD('vLane.w > 0.5 ? vLane.x / max(vLane.z, 1e-3) : 3.0', 'm3dWorld(-vViewPosition).xz', '1.0', 'totalEmissiveRadiance')); };
     const built = []; // { mesh, mat (material index per vertex), names, shade }
     const addBuilt = (b, shadow = true, parent = landG) => { const m = new THREE.Mesh(b.geometry, builtMat); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); built.push({ mesh: m, mat: b.mat, names: b.names, shade: b.shade }); return m; };
     // night lights: soft additive points (bridge cables, beacons, the Strip) and a scatter of city lights over the places
@@ -689,8 +721,8 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     const lightMat = new THREE.ShaderMaterial({
       // (a glow as big as its light from afar, up to a pixel size; close in never wider than about a building, LIGHT_W, whatever its size; and tested a little
       // in front of where it hangs, so the cable or the beam it sits on does not hide it: the Bay Bridge's lights close in)
-      uniforms: { uScale: { value: 1 }, uMin: { value: 1 }, uGain: { value: 1 }, uWorld: { value: LIGHT_W } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: 'attribute float size; attribute vec3 tint; varying vec3 vTint; varying float vFade; uniform float uScale; uniform float uMin; uniform float uWorld;\nvoid main(){ vTint = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = length(mv.xyz); mv.xyz *= 1.0 - min(0.35 * min(size, uWorld), 0.25 * d) / max(d, 0.001); gl_Position = projectionMatrix * mv; float z = max(0.001, -mv.z), px = size * uScale / z; vFade = clamp(px / uMin, 0.12, 1.0) * mix(1.0,.81,smoothstep(5.,15.,px/uMin)) * mix(1.,1.39,smoothstep(.33,.74,size)); gl_PointSize = clamp(px, uMin, max(uMin * (16.0 + 6.0 * size), uWorld * uScale / z)); }',
+      uniforms: { uScale: { value: 1 }, uMin: { value: 1 }, uGain: { value: 1 }, uWorld: { value: LIGHT_W }, uMid: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'attribute float size; attribute vec3 tint; varying vec3 vTint; varying float vFade; uniform float uScale; uniform float uMin; uniform float uWorld; uniform float uMid;\nvoid main(){ vTint = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = length(mv.xyz); mv.xyz *= 1.0 - min(0.35 * min(size, uWorld), 0.25 * d) / max(d, 0.001); gl_Position = projectionMatrix * mv; float z = max(0.001, -mv.z), px = size * uScale / z; vFade = clamp(px / uMin, 0.12, 1.0) * mix(1.0,.81,smoothstep(5.,15.,px/uMin)) * mix(1.,1.39,smoothstep(.33,.74,size)); px *= 1.0 + 0.4 * uMid; gl_PointSize = clamp(px, uMin * (1.0 + 0.4 * uMid), max(uMin * (16.0 + 6.0 * size), uWorld * uScale / z)); }',
       fragmentShader: 'varying vec3 vTint; varying float vFade; uniform float uGain;\nvoid main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float halo = 1.0 - smoothstep(0.0, 1.0, r); float hot = 1.0 - smoothstep(0.0, .355,r); float a = .275 * halo * halo + .87 * hot * hot; gl_FragColor = vec4(vTint * a * vFade * uGain, 1.0); }',
     });
     const lightSets = [], beamMat = new THREE.MeshBasicMaterial({ color: 0xbcd0ff, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); // (the Luxor's beam: made once, so the warm-up can compile it before the first night in Las Vegas)
@@ -1304,6 +1336,9 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (aHood >= 0.0) transformed.y += texture2D(uPlace, vec2((aHood + 0.5) / uTexW, 0.25)).a;\n{ float d = -(modelViewMatrix * vec4(transformed, 1.0)).z; float farFade = m3dS.x * smoothstep(mix(fogNear, fogFar, 0.15), mix(fogNear, fogFar, 0.47), d); transformed.xz += aOff * max(aW.y * d * uInvG, aW.x) * (1.0 - farFade); }')
           .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 up = projectionMatrix * modelViewMatrix * vec4(transformed + vec3(0.0, 0.06, 0.0), 1.0); gl_Position.z = up.z / up.w * gl_Position.w; }');
         s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear * 0.8, fogNear + (fogFar - fogNear) * 0.45, vFogDepth));\n#endif');
+        s.uniforms.m3dG = { value: PT.shared }; s.uniforms.m3dBrush = { value: PT.brush };   // (by night, in the middle distances, asphalt with a warm stream of light and not a blue ribbon: js/map3d/paint.js NROAD)
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vNr;').replace('#include <project_vertex>', '#include <project_vertex>\nvNr = vec4(aOff, transformed.xz);');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vNr;').replace('#include <color_fragment>', '#include <color_fragment>\n' + PT.NROAD('length(vNr.xy)', 'vNr.zw', '1.0', 'diffuseColor.rgb'));
         if (give) {   // a big street over ground that paints its own streets (aW.y .56): the ribbon is left out close in, so the painted ground shows. (.07: from there the ground fades its streets out, js/map3d/fabric.js visibility)
           s.uniforms.uMarksOn = lanes.U.uMarksOn; s.uniforms.uLaneK = lanes.U.uLaneK;
           s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vGive;').replace('#include <project_vertex>', '#include <project_vertex>\nvGive = vec4(step(0.555, aW.y) * step(aW.y, 0.565), -mvPosition.z, transformed.xz);');
@@ -1423,7 +1458,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
           if (rb.queue.length && !rb.timer && !byFrame()) rb.timer = pumpT(rbPump); }
       }
       const f = U.uFocus.value;
-      if (lanes) lanes.update(fx,fz,c.d,tgt,streetReady);
+      if (lanes) { if (PT.NM.on && dark && c.d < 200 && c.d > 40) lanes.update(fx, fz, 40, tgt, streetReady); lanes.update(fx,fz,c.d,tgt,streetReady); }   // (by night the city's street plan is asked for two zooms earlier, for its lamps)
       U.uRowDetail.value = 1 - smooth(c.d, 14, 25);
       for (const ch of fab.chunks.values()) {
         if (ch.slot == null) continue;
@@ -1664,7 +1699,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
 
     // ---- one frame of the scene ----
     const lightDir = new THREE.Vector3(), lightCam = new THREE.OrthographicCamera(), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), v3 = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0), q2 = new THREE.Quaternion();
-    let C = null, viewBB = [0, 0, 0, 0], subF = [], lmShade = false;
+    let nMid = 0, nLens = 1, C = null, viewBB = [0, 0, 0, 0], subF = [], lmShade = false;
     const draw3 = () => { if (!POST) return void renderer.render(scene, camera); let f = 1; if (C) { const p = planeAt(C, W / 2, H * 0.56, FOCUS_Y); f = Math.hypot(p[0] - C.px, FOCUS_Y - C.py, p[1] - C.pz); }
       // (the fog bank, to the stage: how much it hides where it lies thickest, all its layers together; the stage's shade and ink go by that much)
       let bank = 0; for (const F of [fogBank, fogWide]) if (F && F.group.visible) { let open = 1; F.group.children.forEach((m, k) => { open *= 1 - Math.min(1, F.U.uK.value * (1 - k * 0.14)); }); bank = Math.max(bank, 1 - open); }
@@ -1687,9 +1722,10 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       { const low = smooth(c.ph, 1.05, 1.45); scene.fog.near = c.d * lerp(L.fog[0], L.fog[2] || 0.75, low); scene.fog.far = c.d * lerp(L.fog[1], L.fog[3] || 3.4, low); } // a low view looks a long way: the haze comes nearer, and the far land fades into it
       // the air: the sky behind a tilted view, the water's ripples (gentler from far off), the wash, the fog, what moves
       if (sky) { sky.set(c, W, H); if (sky.U.uT) sky.U.uT.value = ambT; }
-      PT.frame(ambT, Q.level);   // (the painted look's G: its one shared uniform, the ambient motion's seconds and the governor's level)
+      { const nm = dark && !quiz ? PT.NM.at(c.d) : [0, 0], tw = (dark && skyS ? lerp(0.5, 1, clamp(skyS.tw, 0, 1)) : 1) * nLens; nMid = nm[1] * tw; PT.frame(ambT, Q.level, nm[0] * tw, nMid); if (POST) POST.mid = nMid; lightMat.uniforms.uMid.value = nMid; }   // (the night's middle distances, js/map3d/paint.js NM; half as deep while dusk or dawn still holds light, and none under a lens or a filter, whose colours are the data: nLens)
+         // (the painted look's G: its one shared uniform, the ambient motion's seconds and the governor's level)
       if (waterU) { waterU.uT.value = ambT; waterU.uD.value = c.d; waterU.uWave.value = L.wave * lerp(1, 0.4, smooth(Math.log(c.d), Math.log(150), Math.log(900))); }
-      if (wash) { wash.U.uT.value = ambT; wash.U.uK.value = L.washK * smooth(kNow(), 1.2, 5); wash.mesh.visible = wash.U.uK.value > 0.01; }
+      if (wash) { wash.U.uT.value = ambT; wash.U.uK.value = L.washK * smooth(kNow(), 1.2, 5) * (1 - 0.55 * nMid); wash.mesh.visible = wash.U.uK.value > 0.01; }
       if (fogBank) { const wd = !!(fogWide && L.fogWide && !fogLens), F = wd ? fogWide : fogBank, U = F.U; U.uT.value = ambT; U.uK.value = quiz ? 0 : (fogLens || L.fogAmt == null ? L.fogK0 || L.fogK : L.fogK * L.fogAmt) * (fogLens ? 1.7 : 1) * lerp(0.5, 1, smooth(kNow(), 0.8, 3.5)); U.uHaze.value.set(c.d * 2.4, c.d * 7); F.group.visible = U.uK.value > 0; if (fogWide) (wd ? fogBank : fogWide).group.visible = false; } // (Sky: as foggy as the west side is, the wide bank when downtown is foggy too, skyLook; the Fog lens: as always)
       if (Math.abs(vx - vex) > 0.003) { vex = vx; landG.scale.y = vex; pkU.uPkVex.value = vex; shadowDirty = true; }
       c.vex = vex;
@@ -2238,18 +2274,22 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       raf = 0; const gap = t - lastT, dt = Math.min(50, gap || 16), fgap = direct ? Infinity : t - govT; lastT = t; if (!direct) govT = t; let busy = false; // fgap: the time between two screen refreshes that drew, for the governor (kick resets lastT on every touch)
       if (g2 && g2.dirty && ptrs.size >= 2) twoFingers();
       if (mode === 'fly' && fly) { stepFly(t); busy = true; }
-      else if (mode === 'smooth') { const a = 1 - Math.exp(-dt / 90); let d = 0; for (const p of ['cx', 'cz']) { const dd = goal[p] - cur[p]; d += Math.abs(dd) / cur.w; cur[p] += dd * a; } for (const p of ['th', 'off', 'hk']) { const dd = goal[p] - cur[p]; d += Math.abs(dd); cur[p] += dd * a; } cur.hs = goal.hs; const lw = Math.log(goal.w / cur.w); d += Math.abs(lw); cur.w *= Math.exp(lw * a); if (d < 0.0005) { Object.assign(cur, goal); mode = 'still'; } else busy = true; }
+      else if (mode === 'smooth') { const a = 1 - Math.exp(-dt / (softT ? ZOOM_MS / lerp(0.12, 1, smooth(t - softT, 0, ZOOM_SOFT)) : 90)); let d = 0;
+        const w1 = cur.w * Math.exp(Math.log(goal.w / cur.w) * a), ac = NAV && Math.abs(goal.w - cur.w) > 1e-6 * cur.w ? (w1 - cur.w) / (goal.w - cur.w) : a; // the centre goes with the width itself, so what is under the finger stays there all the way, not only at the end
+        if (cur.hp != null || goal.hp != null) { const g = phOf(goal.w, goal.off, goal.hk, goal.hp); if (cur.hp == null) cur.hp = phOf(cur.w, cur.off, cur.hk); if (goal.hp != null && Math.abs(cur.hp - goal.hp) < 1e-6) cur.hp = goal.hp; else { d += Math.abs(g - cur.hp); cur.hp += (g - cur.hp) * a; } }   // (the hand's own angle already: nothing left to ease, though wide out or over a hill it is drawn less low than it is kept)
+        for (const p of ['cx', 'cz']) { const dd = goal[p] - cur[p]; d += Math.abs(dd) / cur.w; cur[p] += dd * ac; } for (const p of ['th', 'off', 'hk']) { const dd = goal[p] - cur[p]; d += Math.abs(dd); cur[p] += dd * a; } cur.hs = goal.hs; const lw = Math.log(goal.w / cur.w); d += Math.abs(lw); cur.w *= Math.exp(lw * a); if (d < 0.0005) { Object.assign(cur, goal); mode = 'still'; } else busy = true; }
       else if (mode === 'inertia') {
         if (!RM.matches) {
           const p = Math.max(glide.p, easeOut(clamp((t - glide.t) / GLIDE_MS, 0, 1))), d = p - glide.p;
-          cur.cx += glide.x * d; cur.cz += glide.z * d; limit(cur); Object.assign(goal, cur);
+          if (glide.g) hold(cur, glide.g, glide.x + glide.dx * p, glide.y + glide.dy * p); else { cur.cx += glide.x * d; cur.cz += glide.z * d; } limit(cur); Object.assign(goal, cur);
           glide.p = p; busy = true;
         }
         if (!busy || glide.p >= 1) { mode = 'still'; glide = null; }
       }
       if (colAnim) { const a = 1 - Math.exp(-dt / 140); let left = false; for (let i = 0; i < HOODS.length; i++) { const c = colNow[i], g = colTo[i]; for (let j = 0; j < 3; j++) { const d = g[j] - c[j]; if (Math.abs(d) > 1) { c[j] += d * a; left = true; } else c[j] = g[j]; } } colAnim = left; busy = busy || left; paintAll = true; }
+      { const t = pkLens ? 0 : 1; if (nLens !== t) { nLens += (t - nLens) * (1 - Math.exp(-dt / 140)); if (Math.abs(t - nLens) < 0.01) nLens = t; if (dark) busy = true; } }   // (the night's middle distances leave and come back with a lens, at the pace its colours change)
       if (busy) needs = true; sync();
-      const turned = Math.abs(cur.th) > 0.02 || Math.abs(cur.off) > 0.02 || (cur.hs && cur.hk > 0.02); if (north.hidden === turned) { north.hidden = !turned; } if (turned) north.firstChild.style.transform = `rotate(${-cur.th * 180 / Math.PI}deg)`;
+      const turned = Math.abs(cur.th) > 0.02 || Math.abs(cur.off) > 0.02 || (cur.hs && cur.hk > 0.02) || cur.hp != null; if (north.hidden === turned) { north.hidden = !turned; } if (turned) north.firstChild.style.transform = `rotate(${-cur.th * 180 / Math.PI}deg)`;
       if (!ready) { if (busy) raf = requestAnimationFrame(frame); if (busy && o.onMove) o.onMove(); return; }
       const t0 = now(); C = camOf(cur); const vx = C.vex; C.vex = vex; // names and hits use the stretch the scene was last drawn with
       // ambient motion has its own seconds, which stand still when it stops; the light theme's sun is looked up again every few minutes
@@ -2296,10 +2336,10 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     }
     function startDrag(x, y, r, orbit = false, pinched = false) {
       const c = !orbit && camOf(cur);
-      const pan = c && c.ph >= PAN_TILT ? panBasis(c, x, y) : null;
+      const pan = !NAV && c && c.ph >= PAN_TILT ? panBasis(c, x, y) : null;
       // Capture the remaining finger here so its first move after a pinch counts.
       const grab = orbit || pan ? null : grabAt(cur,x-r.left,y-r.top);
-      return { x, y, t: now(), moved: orbit || pinched ? 99 : 0, pinched, orbit, pan, grab };
+      return { x, y, y0: y, t: now(), moved: orbit || pinched ? 99 : 0, pinched, orbit, pan, grab };
     }
     function panDrag(s, p, x, y) {
       const scale = s.w / W, dx = (x - p.x) * scale, dy = (y - p.y) * p.v * scale;
@@ -2310,10 +2350,28 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     // Two fingers, read once per frame: the browser reports each finger on its own, and one of a pair moved without the other looks
     // like a turn. A spread or a twist is a pinch (zoom about the middle, pan with it, and turn once the twist is clear); both
     // fingers side by side moving up or down together is a tilt.
+    // NAV: read by what each finger did since both were down. The two going up or down together, about as far, is a tilt, whatever the
+    // slant between them up to 60 degrees (one above the other they slide the map); one that sets off before the other is waited for; a
+    // tilt that turns into a wide spread or twist goes on as a pinch. A pinch turns the map only once the twist stands out from the zoom
+    const pair = () => { const q = two(); return Object.assign({ mode: null, turn: false, s0: q.s, a0: q.a, cx0: q.cx, cy0: q.cy, p0: [...ptrs.values()].slice(0, 2).map(p => [p.x, p.y]) }, q); };
+    function pairMode(q, ds, da) {
+      const [a, b] = [...ptrs.values()], m = [[a.x - g2.p0[0][0], a.y - g2.p0[0][1]], [b.x - g2.p0[1][0], b.y - g2.p0[1][1]]], x = (m[0][0] + m[1][0]) / 2, y = (m[0][1] + m[1][1]) / 2, apart = Math.hypot(m[1][0] - m[0][0], m[1][1] - m[0][1]) / 2, flat = Math.abs(Math.sin(g2.a0)) < 0.87;
+      if (flat && Math.abs(y) > 10 && Math.abs(y) > 1.5 * Math.abs(x) && apart < 0.5 * Math.abs(y)) return 'tilt';
+      const [l, f] = m.map(v => Math.hypot(v[0], v[1])).sort((u, v) => u - v), g = Math.hypot(m[0][0], m[0][1]) > Math.hypot(m[1][0], m[1][1]) ? m[0] : m[1];
+      if (flat && Math.abs(g[0]) < 0.5 * Math.abs(g[1]) && (l < 6 ? f < 34 : f < 60 && m[0][1] * m[1][1] > 0)) return null;
+      return ds > 0.07 || Math.abs(da) > 0.11 || Math.hypot(x, y) > 18 ? 'pinch' : null;
+    }
     function twoFingers() {
       g2.dirty = false; const r = stage.getBoundingClientRect(), q = two(), ds = Math.abs(Math.log(q.s / g2.s0)); let da = q.a - g2.a0; da = Math.atan2(Math.sin(da), Math.cos(da)); const dx = q.cx - g2.cx0, dy = q.cy - g2.cy0;
-      if (!g2.mode) { if (ds > 0.07 || Math.abs(da) > 0.11) g2.mode = 'pinch'; else if (Math.abs(dy) > 12 && Math.abs(dy) > 2 * Math.abs(dx) && Math.abs(Math.sin(q.a)) < 0.7) g2.mode = 'tilt'; else if (Math.hypot(dx, dy) > 18) g2.mode = 'pinch'; }
+      if (NAV) { if (!g2.mode) g2.mode = pairMode(q, ds, da); else if (g2.mode === 'tilt' && (ds > 0.3 || Math.abs(da) > 0.45)) { Object.assign(g2, { mode: 'pinch', s0: q.s, a0: q.a }); da = 0; } }
+      else if (!g2.mode) { if (ds > 0.07 || Math.abs(da) > 0.11) g2.mode = 'pinch'; else if (Math.abs(dy) > 12 && Math.abs(dy) > 2 * Math.abs(dx) && Math.abs(Math.sin(q.a)) < 0.7) g2.mode = 'tilt'; else if (Math.hypot(dx, dy) > 18) g2.mode = 'pinch'; }
       if (g2.mode === 'tilt') setTilt(cur, -(q.cy - g2.cy) * 0.0065);
+      else if (NAV && g2.mode === 'pinch') {
+        const w = clamp(cur.w * g2.s / q.s, minW(), maxW()), sx = g2.cx - r.left, sy = g2.cy - r.top; if (w !== cur.w) zoomHold(cur, sx, sy, w);
+        const g = grabAt(cur, sx, sy); // then the ground between the fingers goes with them, and turns about them
+        if (!g2.turn && Math.abs(da) > 0.13 + 0.5 * Math.min(ds, 0.4)) g2.turn = true; else if (g2.turn) { const d = q.a - g2.a; cur.th += Math.atan2(Math.sin(d), Math.cos(d)); }
+        hold(cur, g, q.cx - r.left, q.cy - r.top); limit(cur);
+      }
       else if (g2.mode === 'pinch') {
         const w = clamp(cur.w * g2.s / q.s, minW(), maxW()), sx = g2.cx - r.left, sy = g2.cy - r.top;
         const c = camOf(cur);
@@ -2337,7 +2395,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       let n = 0; for (const [id, p] of ptrs) if (p.touch && (k == null || n < k)) { ptrs.delete(id); n++; } if (!n) return;
       g2 = null; drag = null; press = -1;
       if (ptrs.size === 1) { const [q] = [...ptrs.values()], r = stage.getBoundingClientRect(); drag = startDrag(q.x, q.y, r); vel = { x: 0, z: 0 }; }
-      else if (ptrs.size === 2) { g2 = Object.assign({ mode: null, turn: false }, two()); g2.s0 = g2.s; g2.a0 = g2.a; g2.cx0 = g2.cx; g2.cy0 = g2.cy; }
+      else if (ptrs.size === 2) { g2 = pair(); }
       else if (!ptrs.size) { stage.classList.remove('dragging'); if (mode === 'drag') mode = 'still'; needs = true; poke(); kick(); o.onGestureEnd && o.onGestureEnd(); }
       if (lrPtr && !ptrs.has(lrPtr.id)) { if (lrPtr.on) lrEnd('cancel'); lrPtr = null; }   // a pin's finger among them: its drag let go, not saved
     }
@@ -2347,9 +2405,9 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (e.pointerType === 'mouse' && e.button !== 0 && !orbit) return;
       try { stage.setPointerCapture(e.pointerId); } catch (err) {}
       const r = stage.getBoundingClientRect(); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }); downAt = now();
-      fly = glide = null; if (mode === 'fly' || mode === 'smooth') Object.assign(goal, cur); mode = 'drag'; vel = { x: 0, z: 0 };
+      flyCut(); fly = glide = null; if (mode === 'fly' || mode === 'smooth') Object.assign(goal, cur); mode = 'drag'; vel = { x: 0, z: 0 };
       if (ptrs.size === 1) drag = startDrag(e.clientX, e.clientY, r, orbit);
-      else if (ptrs.size === 2) { g2 = Object.assign({ mode: null, turn: false }, two()); g2.s0 = g2.s; g2.a0 = g2.a; g2.cx0 = g2.cx; g2.cy0 = g2.cy; if (drag) drag.pinched = true; }
+      else if (ptrs.size === 2) { g2 = pair(); if (drag) drag.pinched = true; }
       lrDown(e, e.clientX - r.left, e.clientY - r.top, orbit);            // a press on one of the open road's prints (lrMove)
       if (quiz) { const h = ptrs.size === 1 && e.pointerType === 'touch' ? hitTest(e.clientX - r.left, e.clientY - r.top, false) : null; press = h && h.type === 'hood' && quiz.pick(h.i) ? h.i : -1; } // quiz: a finger down shows the place it would pick; the answer is taken on release
       poke(); kick(); o.onGestureStart && o.onGestureStart();
@@ -2363,7 +2421,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         } else if (drag && ptrs.size === 1) {
           const dx = e.clientX - drag.x, dy = e.clientY - drag.y, t = now(), dt = Math.max(1, t - drag.t);
           drag.moved += Math.abs(dx) + Math.abs(dy);
-          if (drag.orbit) { cur.th -= (e.clientX - px) * 0.0055; setTilt(cur, -(e.clientY - py) * 0.0045); Object.assign(goal, cur); userMoved = true; stage.classList.add('dragging'); needs = true; kick(); }
+          if (drag.orbit) { cur.th -= (e.clientX - px) * 0.0055; if (NAV && !drag.tilts) drag.tilts = Math.abs(e.clientY - drag.y0) > 6; else setTilt(cur, -(e.clientY - py) * 0.0045); Object.assign(goal, cur); userMoved = true; stage.classList.add('dragging'); needs = true; kick(); }
           else if (drag.moved > 5) {
             press = -1; stage.classList.add('dragging');
             const x0 = cur.cx, z0 = cur.cz;
@@ -2372,8 +2430,10 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
               if (!drag.grab) drag.grab = grabAt(cur, e.clientX - r.left, e.clientY - r.top); // the grab can also be cleared when a pin drag is declined
               hold(cur, drag.grab, e.clientX - r.left, e.clientY - r.top);
             }
-            limit(cur); Object.assign(goal, cur); userMoved = true;
-            if (p.touch) { const a = .35; vel.x = vel.x * (1 - a) + ((cur.cx - x0) / dt) * a; vel.z = vel.z * (1 - a) + ((cur.cz - z0) / dt) * a; }
+            const lx = cur.cx, lz = cur.cz; limit(cur); if (NAV && (lx !== cur.cx || lz !== cur.cz)) drag.grab = grabAt(cur, e.clientX - r.left, e.clientY - r.top);   // (stopped at the map's edge: taken up afresh, so the way back starts at once)
+            Object.assign(goal, cur); userMoved = true;
+            if (p.touch && NAV) { const a = .35; vel.x = vel.x * (1 - a) + (dx / dt) * a; vel.z = vel.z * (1 - a) + (dy / dt) * a; }   // (the finger's own speed on screen: the glide carries on from it)
+            else if (p.touch) { const a = .35; vel.x = vel.x * (1 - a) + ((cur.cx - x0) / dt) * a; vel.z = vel.z * (1 - a) + ((cur.cz - z0) / dt) * a; }
             if (o.onHover) o.onHover(null); needs = true; kick();
           }
           drag.x = e.clientX; drag.y = e.clientY; drag.t = t;
@@ -2394,15 +2454,15 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         if (drag && drag.moved <= 5 && !drag.pinched && e.type === 'pointerup') {
           const sx = e.clientX - r.left, sy = e.clientY - r.top, t = now();
           mode = 'still'; // before the callbacks: a tap may start a fly or a zoom
-          if (lastTap && !quiz && t - lastTap.t < 320 && Math.hypot(lastTap.x - sx, lastTap.y - sy) < 28) { lastTap = null; zoomAt(sx, sy, 1 / 1.9); }
-          else { lastTap = { t, x: sx, y: sy }; const h = hitTest(sx, sy, e.pointerType === 'touch' && !quiz); if (o.onTap && !(quiz && e.pointerType === 'touch' && (h.type === 'hood' ? h.i : -1) !== press)) o.onTap(h, sx, sy, downAt); }
+          if (lastTap && !quiz && t - lastTap.t < 320 && Math.hypot(lastTap.x - sx, lastTap.y - sy) < 28) { const v = lastTap.v; clearTimeout(lastTap.tm); lastTap = null; if (v && v.area === area) Object.assign(goal, v.s); zoomAt(sx, sy, 1 / 1.9, true); }   // (NAV: from the view the first tap was made in: that tap may have set off for the place it opened)
+          else { lastTap = { t, x: sx, y: sy, v: NAV ? { s: { ...cur }, area } : null }; const h = hitTest(sx, sy, e.pointerType === 'touch' && !quiz); if (o.onTap && !(quiz && e.pointerType === 'touch' && (h.type === 'hood' ? h.i : -1) !== press)) { if (NAV && !quiz) { const d0 = downAt; lastTap.tm = setTimeout(() => { if (!dead) o.onTap(h, sx, sy, d0); }, TAP_WAIT); } else o.onTap(h, sx, sy, downAt); } }
         } else if (drag && drag.moved > 5 && !drag.orbit) {
-          const speed = Math.hypot(vel.x, vel.z) * kNow(), t = now();
+          const speed = Math.hypot(vel.x, vel.z) * (NAV && e.pointerType === 'touch' ? 1 : kNow()), t = now();
           mode = 'still';
           if (speed > 0.08 && t - drag.t < 80) {
             if (e.type === 'pointerup' && e.pointerType === 'touch' && !RM.matches) {
               const d = Math.min(GLIDE_MS / 4, GLIDE_PX / speed);
-              glide = { x: vel.x * d, z: vel.z * d, t, p: 0 }; mode = 'inertia';
+              glide = NAV ? { g: drag.grab, x: drag.x - r.left, y: drag.y - r.top, dx: vel.x * d, dy: vel.z * d, t, p: 0 } : { x: vel.x * d, z: vel.z * d, t, p: 0 }; mode = 'inertia';
             }
           }
         } else mode = 'still';
@@ -2425,7 +2485,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       let d = e.deltaY; if (e.deltaMode === 1) d *= 16; else if (e.deltaMode === 2) d *= 120; d = clamp(d, -160, 160);
       zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(d * (e.ctrlKey ? 0.01 : 0.0028)));
     }, { passive: false, signal: sig });
-    north.addEventListener('click', () => { poke(); const to = Object.assign({}, goal, { th: 0, off: 0 }, goal.hs ? { hk: 0, hs: false } : null); let th = cur.th % (Math.PI * 2); if (th > Math.PI) th -= Math.PI * 2; if (th < -Math.PI) th += Math.PI * 2; cur.th = th; startFly(viewOf(to), 600); });
+    north.addEventListener('click', () => { poke(); const to = Object.assign({}, goal, { th: 0, off: 0, hp: null }, goal.hs || goal.hp != null ? { hk: 0, hs: false } : null); let th = cur.th % (Math.PI * 2); if (th > Math.PI) th -= Math.PI * 2; if (th < -Math.PI) th += Math.PI * 2; cur.th = th; startFly(viewOf(to), 600); });
     // out of sight: the ambient motion stops at once; back in sight within its time, it picks up where it stood
     document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(ambTimer); ambTimer = 0; clearTimeout(skyTm); skyTm = 0; } else { if (ambOn()) ambTick = true; if (skyS) skyDirty = true; kick(); } rainGo(); }, { signal: sig }); // (the Sky appearance: its look again on coming back, the rain's loop stopped while hidden)
     if (window.Sky && o.sky) Sky.listen(() => { if (!dead && skyS) { skyDirty = true; kick(); } });   // (a weather answer that changes the sky: the look again at the next frame at rest)
@@ -2464,9 +2524,9 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       toMap(sx, sy, v) { const p = pick(camFor(v), sx, sy); return [p.x, p.y]; },
       flyTo(bb, pad, minWv, dur) { const v = fitView(bb[0], bb[1], bb[2], bb[3], pad, minWv); userMoved = false; poke(); startFly(v, dur); },
       flyToView(v, dur) { userMoved = false; poke(); startFly(v, dur); },
-      jumpTo(v) { poke(); const s = stateOf(v), a = areaObj(s.cx, s.cz); if (a !== area) { s.th = 0; s.off = 0; } area = a; Object.assign(cur, limit(s)); Object.assign(goal, cur); fly = null; mode = 'still'; sync(); shadowDirty = true; needs = true; kick(); },
+      jumpTo(v) { poke(); const s = stateOf(v), a = areaObj(s.cx, s.cz); if (a !== area) { s.th = 0; s.off = 0; s.hp = null; } area = a; Object.assign(cur, limit(s)); Object.assign(goal, cur); fly = null; mode = 'still'; sync(); shadowDirty = true; needs = true; kick(); },
       get area() { return area.id; }, areaAt: base.areaAt, areas: AREAS,
-      zoom(f) { poke(); zoomAt(W / 2, H / 2, f); },
+      zoom(f) { poke(); zoomAt(W / 2, H / 2, f, true); },
       setColors(colors, animate) { fogLens = colors.some(c => /--fog\d/.test(String(c))); pkLens = colors.some(c => /--(fog\d|hill\d|accent|grey-fill)\b/.test(String(c))); colors.forEach((c, i) => { const rgb = hex2rgb(cssColor(c)); colTo[i] = rgb; if (!animate) colNow[i] = rgb.slice(); }); colAnim = !!animate; paintAll = true; needs = true; kick(); },
       setState(s) { if (s.region !== undefined) region = s.region; if (s.sel !== undefined) sel = s.sel; if (s.selSub !== undefined) selSub = s.selSub; if (s.quiz !== undefined) { quiz = s.quiz; press = -1; } needs = true; kick(); },
       setHover(i, sub, spot) { if (i === hover && sub === hoverSub && spot === hoverSpot) return; hover = i; hoverSub = sub; hoverSpot = spot; needs = true; kick(); },

@@ -1052,10 +1052,10 @@ ${rows ? `    float sf = step(0.0, gYd), gn = g3 * 0.5 + g1 * 0.5;   // (sf: San
 `;
   // ---- the beaches (js/map3d/coast.js sheets; ?m3d-shore=old without) ----
   // In js/map3d.js's ground shader, on the coast's mesh alone (uSand): a beach's surface, told by its colour's alpha (0.01 to 0.11 how far inland of the water's edge, to 0.18 how much
-  // dune). Broad soft tones; a dark wet strip along the water with the sky in it, an uneven line where the last wave turned; the dunes' grass, in patches
+  // dune; vSnd: over none where no corner of the triangle is a beach's, as on a bank from a green top to its muddy foot, whose alpha only passes through). Broad soft tones; a dark wet strip along the water with the sky in it, an uneven line where the last wave turned; the dunes' grass, in patches
   const SAND = `
 #ifdef USE_COLOR_ALPHA
-  if (uSand > 0.5 && vColor.a > 0.004 && vColor.a < 0.25) {
+  if (uSand > 0.5 && vSnd > 0.0 && vColor.a > 0.004 && vColor.a < 0.25) {
     vec3 sw = m3dWorld(-vViewPosition); vec2 sp = sw.xz; float su = min((vColor.a - 0.01) / 0.10, 1.0), sg = clamp((vColor.a - 0.11) / 0.07, 0.0, 1.0);
     float s1 = m3dBr(sp / 2.7 + 5.0), s2 = m3dBr(sp / 0.74 + 13.0), s3 = m3dBr(sp / 0.21 + 31.0), nearK = 1.0 - smoothstep(9.0, 26.0, length(vViewPosition));
     vec3 dry = ${v3('#b8b7b9')} * mix(0.50, 1.0, smoothstep(0.30, 0.42, dot(vColor.rgb, vec3(0.3, 0.59, 0.11))));   // (a grey tan under the sun's own warmth; a dark beach: js/map3d/coast.js SHEETD)

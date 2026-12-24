@@ -408,8 +408,10 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-24 lower waterfront';   // 
     const nearPolys = (polys, x, y, d) => { const F = flatOf(polys); for (let k = 0; k < polys.length; k++) { const b = F.p[k].b; if (x < b[0] - d || x > b[2] + d || y < b[1] - d || y > b[3] + d) continue; if (polys[k].some(r => ringNear(r, x, y, d * d))) return true; } return false; };   // (is a point within d of a set's edges: by each piece's box first, as inPolys)
     // the height of what stands at a map point: the top of the place there (the tallest one within `near` of it: a point on a
     // boundary belongs to the block it edges), else the water
+    const sandTop = (x, y) => { const s = csSand(x, y); return s ? s.y + (s.i >= 0 ? liftV[s.i] * s.lw : 0) : -1; };   // (a beach's surface as it stands, risen with its place by its share; -1: none there)
+    const standAt = (x, y) => { const s = sandTop(x, y); if (s >= 0) return s; const i = hoodOf(x, y); return i >= 0 ? gAt(i, x, y) : 0; };   // what a spot's dot or the visitor's own stands on: the sand, else its place's ground
     function surfaceAt(x, y, near) {
-      const s = csSand(x, y); if (s) return s.y + (s.i >= 0 ? liftV[s.i] * s.lw : 0); let h = -1;
+      const s = sandTop(x, y); if (s >= 0) return s; let h = -1;
       for (let i = 0; i < HOODS.length; i++) { const bb = BB[i]; if (x < bb[0] - near || x > bb[2] + near || y < bb[1] - near || y > bb[3] + near || topAt(i) <= h) continue; if (inPolys(PPD[i], x, y) || (near > 0 && PPD[i].some(poly => ringNear(poly[0], x, y, near * near)))) h = Math.max(h, gAt(i, x, y)); }
       return h < 0 ? 0 : h;
     }
@@ -639,7 +641,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
   float air = smoothstep(18.,49.,length(vViewPosition))*dayK*top;
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.32,.57,.63),.22*air*${(.4 + .6 * WASH).toFixed(3)});
 ` + (gd ? PT.NGROUND.replace('nc.g / max(max(nc.r, nc.b), 1e-4)', 'gPlc.g / max(max(gPlc.r, gPlc.b), 1e-4)') : PT.NGROUND);   // (a green place is told by its own colour, not by the yards the calmer ground gave it; uPkKeep: under a lens other than the first, or a filter, a place mostly park keeps half its own colour, gPlc: the place's, not the calmer ground's between its buildings)
-        if (gd) f += 'uniform float uGdK; uniform float uGdS; uniform vec3 uGdL;\n'; if (m === tileMat && SANDY) { f += 'uniform float uSand;\n'; s.uniforms.uSand = { value: 0 }; }
+        if (gd) f += 'uniform float uGdK; uniform float uGdS; uniform vec3 uGdL;\n'; if (m === tileMat && SANDY) { f += 'uniform float uSand; varying float vSnd;\n'; s.uniforms.uSand = { value: 0 }; s.vertexShader = 'varying float vSnd;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSnd = 0.0;\n#ifdef USE_COLOR_ALPHA\nif (color.a > 0.004 && color.a < 0.22) vSnd = 1.0;\n#endif'); }
         if (m === tileMat && lanes) {
           Object.assign(s.uniforms,lanes.U);
           s.vertexShader = 'attribute vec4 aBlock; varying vec4 vBlock;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlock=aBlock;');
@@ -997,7 +999,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     // further off than ROW_D's second distance (eased out from the first)
     const ROW_R = 3.5, ROW_D = [9, 16]; let rowId = 0;
     function rowsNear(c, fx, fz, on) {
-      const b = H / 2 - 100, dx = c.fx * c.g - c.ux * b, dy = c.fy * c.g - c.uy * b, dz = c.fz * c.g - c.uz * b, hill = RL ? Math.max(RL.heightAt(fx, fz), RL.heightAt((fx + c.px) / 2, (fz + c.pz) / 2)) * c.vex : FOCUS_Y, t = dy < -1e-3 ? Math.max(0.5, c.py - Math.max(FOCUS_Y, hill)) / -dy : 1, bx = c.px + dx * t, bz = c.pz + dz * t, near = t * Math.hypot(dx, dy, dz);   // (where the bottom of the view meets the ground, and how far off that is)
+      const b = H / 2 - 100, dx = c.fx * c.g - c.ux * b, dy = c.fy * c.g - c.uy * b, dz = c.fz * c.g - c.uz * b, hill = RL ? Math.max(RL.heightAt(fx, fz), RL.heightAt((fx + c.px) / 2, (fz + c.pz) / 2)) * c.vex : focusY(), t = dy < -1e-3 ? Math.max(0.5, c.py - Math.max(focusY(), hill)) / -dy : 1, bx = c.px + dx * t, bz = c.pz + dz * t, near = t * Math.hypot(dx, dy, dz);   // (where the bottom of the view meets the ground, and how far off that is)
       const l = Math.hypot(c.fx, c.fz) || 1, hx = c.fx / l, hz = c.fz / l, go = Math.min(ROW_R * 0.76, Math.max(0, (fx + c.fx * 0.9 - bx) * hx + (fz + c.fz * 0.9 - bz) * hz));
       return fab.gl.rows.near(fab.chunks, bx + hx * go, bz + hz * go, on && Q.near ? ROW_R * (1 - smooth(near, ROW_D[0], ROW_D[1])) : 0, Q.fab, landG, Q.fabShadow);
     }
@@ -1418,7 +1420,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       else if (k === 5) { if (wash && AIR.washGeo) { const lines = M.wash2.slice();   // the wash: the real shore's (a soft band along the low shore, a thin dark line at a quay's foot), and the blocks' (made with the coast: a soft band outside the data's reach, inside it a dark line where a block's own wall stands in the water)
         for (const r of M.wash) { const p = []; for (let q = 0; q < r.p.length; q += 2) p.push([r.p[q], r.p[q + 1]]); if (r.s < 0) p.reverse(); lines.push({ p, k: r.k }); }
         const g0 = wash.mesh.geometry, g1 = AIR.washGeo(THREE, lines); wash.mesh.geometry = g1; hid(wash.mesh); back.push(() => { if (wash.mesh.geometry === g1) { wash.mesh.geometry = g0; g1.dispose(); } });
-        const sf = M.surf && MC.surf && MC.surf(THREE, M.surf, wash.U, waterU.uNoise); if (sf) { wash.mesh.add(sf); hid(sf); if (sf.userData.fit) cs.surf = sf; back.push(() => { wash.mesh.remove(sf); sf.geometry.dispose(); sf.material.dispose(); }); } } }   // (the beaches' surf: shown with the wash)
+        const sf = M.surf && MC.surf && MC.surf(THREE, M.surf, wash.U, waterU.uNoise); if (sf) { cs.surf = sf; wash.mesh.add(sf); hid(sf); back.push(() => { wash.mesh.remove(sf); sf.geometry.dispose(); sf.material.dispose(); }); } } }   // (the beaches' surf: shown with the wash)
       else if (k === 6) { if (wcv && M.sea.length) { const old = wcv.shore, lines = [];   // the sea's texture: its shallows along the real shore inside the data's reach
           for (const l of old) { let run = []; for (const p of l) { if (inR(p[0], p[1])) { if (run.length > 1) lines.push(run); run = []; } else run.push(p); } if (run.length > 1) lines.push(run); }
           for (const l of M.sea) l.real = true; wcv.shore = lines.concat(M.sea); wcv.sand = null; back.push(() => { wcv.shore = old; wcv.sand = null; waterKey = ''; if (LK) applyLook(); }); }
@@ -1447,9 +1449,8 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       for (const [nm, w] of [['position', 3], ['size', 1], ['tint', 3]]) { const a = new Float32Array((n0 + L.length) * w); a.set(g0.attributes[nm].array); L.forEach((q, k) => { const o = (n0 + k) * w; if (w === 1) a[o] = 0.26 * q[3] * 0.34; else for (let j = 0; j < 3; j++) a[o + j] = nm === 'position' ? q[j] : c[j]; }); g.setAttribute(nm, new THREE.BufferAttribute(a, w)); }
       g.computeBoundingSphere(); sc.geometry = g; cs.lampsIn = { sc, n0 }; cs.back.push(() => { if (sc.geometry === g) { sc.geometry = g0; g.dispose(); for (let i = 0; i < HOODS.length; i++) liftLights(i); } }); for (let i = 0; i < HOODS.length; i++) if (liftV[i]) { csLift(i, liftV[i]); liftLights(i); } needs = true; }
     function csStep(c) { if (!cs) return; if (moving || ptrs.size) cs.quiet = false; if (!cs.joined) return; try {   // (each frame: one number compared, view; the index filled again when the view's middle has moved to other squares. At rest, a step a frame: the parts' normals and colours, then their indices, stage; then csOn's)
-      if (!moving || !cs.viewed || cs.fineWas !== fineOn) { cs.fineWas = fineOn; if (cs.gl.view(cur.cx, cur.cz, clamp(c.d * 0.6, 14, 90), c.d < CS_D, area === AREAS[0], clamp(c.d * 0.5, 10, 60), !fineOn)) { shadowDirty = true; cs.viewed = true; } }   // (moving: only as the hills' full relief comes or goes, what the beaches cut out of the simple one with it)
+      if (!moving || !cs.viewed || (SANDY && cs.fineWas !== fineOn)) { cs.fineWas = fineOn; if (cs.gl.view(cur.cx, cur.cz, clamp(c.d * 0.6, 14, 90), c.d < CS_D, area === AREAS[0], clamp(c.d * 0.5, 10, 60), !fineOn)) { shadowDirty = true; cs.viewed = true; } }   // (moving: only as the hills' full relief comes or goes, what the beaches cut out of the simple one with it)
       cs.gl.fit(camera, moving || ptrs.size > 0);
-      if (cs.surf) cs.surf.userData.fit(camera);   // (the beaches' surf: only what is in view)
       if (cs.k < 9 && !ptrs.size) { if (csQuiet()) needs = true; else csWait(); } if (cs.k < 9 && !moving && !ptrs.size && !liftAnim.size && csQuiet() && cs.seen++ >= 1) { if (cs.k) csOn(); else if (cs.gl.stage()) { cs.k = 1; for (let i = 0; i < HOODS.length; i++) if (liftV[i]) csLift(i, liftV[i]); shadowDirty = true; } } } catch (e) { csGiveUp(e); } }
     // a look's shaders cannot be made here (a compile error, renderer.debug.onShaderError below): once, the plain buildings instead. What was
     // made with the look is taken away and made again plain (the two generators read LOOK.v), with the plain shaders
@@ -1887,7 +1888,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       { const nm = dark && !quiz ? PT.NM.at(c.d) : [0, 0], tw = (dark && skyS ? lerp(0.5, 1, clamp(skyS.tw, 0, 1)) : 1) * nLens; nMid = nm[1] * tw; PT.frame(ambT, Q.level, nm[0] * tw, nMid); if (POST) POST.mid = nMid; lightMat.uniforms.uMid.value = nMid; }   // (the night's middle distances, js/map3d/paint.js NM; half as deep while dusk or dawn still holds light, and none under a lens or a filter, whose colours are the data: nLens)
          // (the painted look's G: its one shared uniform, the ambient motion's seconds and the governor's level)
       if (waterU) { waterU.uT.value = ambT; waterU.uD.value = c.d; waterU.uWave.value = L.wave * lerp(1, 0.4, smooth(Math.log(c.d), Math.log(150), Math.log(900))); }
-      if (wash) { wash.U.uT.value = ambT; wash.U.uK.value = L.washK * smooth(kNow(), 1.2, 5) * (1 - 0.55 * nMid); wash.mesh.visible = wash.U.uK.value > 0.01; }
+      if (wash) { wash.U.uT.value = ambT; wash.U.uK.value = L.washK * smooth(kNow(), 1.2, 5) * (1 - 0.55 * nMid); wash.mesh.visible = wash.U.uK.value > 0.01; if (cs && cs.surf && wash.mesh.visible) cs.surf.visible = cs.surf.userData.seen(camera); }
       if (fogBank) { const wd = !!(fogWide && L.fogWide && !fogLens), F = wd ? fogWide : fogBank, U = F.U; U.uT.value = ambT; U.uK.value = quiz ? 0 : (fogLens || L.fogAmt == null ? L.fogK0 || L.fogK : L.fogK * L.fogAmt) * (fogLens ? 1.7 : 1) * lerp(0.5, 1, smooth(kNow(), 0.8, 3.5)); U.uHaze.value.set(c.d * 2.4, c.d * 7); F.group.visible = U.uK.value > 0; if (fogWide) (wd ? fogBank : fogWide).group.visible = false; } // (Sky: as foggy as the west side is, the wide bank when downtown is foggy too, skyLook; the Fog lens: as always)
       if (Math.abs(vx - vex) > 0.003) { vex = vx; landG.scale.y = vex; pkU.uPkVex.value = vex; shadowDirty = true; }
       c.vex = vex;
@@ -2089,7 +2090,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       const c = C, T = prSide() / 2 + PR_EDGE, m = 2 * (2 * T + PR_GAP) + 20, cand = [], live = new Set(), won = []; let anim = false; prFrame++;
       for (const sp of spots) {
         if (sp.status === 'pending') continue;
-        const hi = hoodOf(sp.x, sp.y), q = at(sp.x, sp.y, hi >= 0 ? gAt(hi, sp.x, sp.y) : 0), sx = q[0], sy = q[1]; // where its dot stands
+        const q = at(sp.x, sp.y, standAt(sp.x, sp.y)), sx = q[0], sy = q[1]; // where its dot stands
         if (q[2] <= 0 || sx < -m || sx > W + m || sy < -m || sy > H + m) continue;
         const far = q[2] > c.d * PR_FAR; if (far && !(printA[sp.id] > 0)) continue; // far off: a dot (one that was a print fades out), and its photos are not asked for
         const near = sx >= -20 && sx <= W + 20 && sy >= -20 && sy <= H + 20; // in view, as the spots pass counts it
@@ -2191,7 +2192,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       }
       // spots are fixed like flags: their dots and the open spot's name are reserved before section names
       for (const sp of spots) {
-        const hi = hoodOf(sp.x, sp.y), p = at(sp.x, sp.y, hi >= 0 ? gAt(hi, sp.x, sp.y) : 0); if (p[2] <= 0 || p[0] < -20 || p[0] > W + 20 || p[1] < -20 || p[1] > H + 20) { sp._s = null; continue; }
+        const p = at(sp.x, sp.y, standAt(sp.x, sp.y)); if (p[2] <= 0 || p[0] < -20 || p[0] > W + 20 || p[1] < -20 || p[1] > H + 20) { sp._s = null; continue; }
         sp._s = [p[0], p[1]];
         const pp = sp._p; if (pp && pp.won) { spotBoxes.push(pp.box); if (sp.id === openSpot && sp.name) { const tw = measure(sp.name, 500, fsz), y = pp.ny; spotBoxes.push([p[0] - tw / 2 - 2, y - 7, p[0] + tw / 2 + 2, y + 7]); } continue; } // a print: its box (placed already), and the open spot's name centred under it (js/map.js)
         const r = 6.5 * pinScale * (sp.status === 'pending' && phone ? 1.5 : 1) + 2, b = [p[0] - r, p[1] - r, p[0] + r, p[1] + r]; b.own = 'dot'; spotBoxes.push(b);
@@ -2254,7 +2255,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       lrSprites = LR0; if (ready && lrTry(L => { const a = L.draw(ctx, c, k, W, H, placed, t, pr, phone); lrSprites = L.sprites; return a; }, false)) anim = true;   // the roads' names, the pins' stems and dots; their prints join the layer below
       if (printF > 0) drawPrints(spots, openSpot, fsz); else if (lrSprites.length && !PR_OLD) { prFrame++; layerPut([]); } else layerOff();   // (prFrame: what this frame does not put goes, as placePrints counts frames above k 16)
       if (quiz && ready) anim = quizBadges(I, t) || anim;
-      if (me) { const hi = hoodOf(me[0], me[1]), q = at(me[0], me[1], hi >= 0 ? gAt(hi, me[0], me[1]) : 0); if (q[2] > 0) { const ph = ((t - meT0) % 1800) / 1800; ctx.globalAlpha = .4 * (1 - ph); ctx.fillStyle = P.want; ctx.beginPath(); ctx.arc(q[0], q[1], 6 + 12 * ph, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = P.paper; ctx.lineWidth = 2; ctx.stroke(); } }
+      if (me) { const q = at(me[0], me[1], standAt(me[0], me[1])); if (q[2] > 0) { const ph = ((t - meT0) % 1800) / 1800; ctx.globalAlpha = .4 * (1 - ph); ctx.fillStyle = P.want; ctx.beginPath(); ctx.arc(q[0], q[1], 6 + 12 * ph, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = P.paper; ctx.lineWidth = 2; ctx.stroke(); } }
       return anim;
     }
     // The quiz's answer badges, as js/map.js draws them: a named mark is a pill on its place (just below a place too thin or small
@@ -2299,8 +2300,9 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     // the ground a road lies on at a point: a place's own, the land the coast built up to it, the quiet land between the places, the real land
     // beyond every block; over the water, a raised deck's top where the highways have one there, else the water (a road across one of the map's
     // own bridges is laid on that deck by js/map3d/logroads.js itself, from the frames in decks: the highways' lines stop where a bridge begins)
+    const lrLift = i => { if (i >= 0) return liftV[i]; if (i > -2.5) return 0; const e = -3 - i, k = Math.floor(e); return liftV[k] * (1 - e + k); };
     function lrGround(x, z, q) {
-      q.w = 0; { const s = csSand(x, z); if (s) { q.i = -1; q.h = s.y; return q; } } let i = hoodAt(x, z);   // (w: over the water, for a road that crosses on one of the map's own bridges, js/map3d/logroads.js)
+      q.w = 0; { const s = csSand(x, z); if (s) { q.i = s.i >= 0 && s.lw > 0.002 ? -3 - s.i - (1 - Math.min(1, s.lw)) : -1; q.h = s.y; return q; } } let i = hoodAt(x, z);   // (w: over the water, for a road that crosses on one of the map's own bridges, js/map3d/logroads.js; i under -2.5: sand that rises with place floor(-3 - i) by a share, one less the rest: lrLift)
       if (i < 0 || nearPolys(PPD[i], x, z, LR_EDGE)) { // at a boundary: the tallest ground of the places that meet there (as surfaceAt, and as far out as toScreen asks it), so a road along a boundary street lies on one block, not now on one and now on the other
         let h = -Infinity, bi = -1; for (let j = 0; j < HOODS.length; j++) { const bb = BB[j]; if (x < bb[0] - LR_EDGE || x > bb[2] + LR_EDGE || z < bb[1] - LR_EDGE || z > bb[3] + LR_EDGE) continue; if (j === i || inPolys(PPD[j], x, z) || nearPolys(PPD[j], x, z, LR_EDGE)) { const v = hAt(j, x, z); if (v > h) { h = v; bi = j; } } }
         if (bi >= 0) { q.i = bi; q.h = h; return q; }
@@ -2337,7 +2339,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       } catch (e) { console.warn('3D map: ' + (e && e.stack || e)); }
       shadowDirty = true; needs = true; kick();
     }
-    try { if (M3D.logRoads && M3D.logRoads.make) LRo = M3D.logRoads.make({ THREE, parent: landG, o, placeU: fabU, ground: lrGround, h: hAt, drape: (i, segs) => RL && RL.has(i) ? RL.drape(i, segs) : null, unit: land.UNIT_M, decks: () => bridges ? bridges.list : null, deckRev: () => (!bridges ? 0 : bridges.off ? 2 : 1) + (cs && cs.shown ? 4 : 0), lift: i => i >= 0 ? liftV[i] : 0, liftSum: () => { let v = 0; for (let i = 0; i < liftV.length; i++) v += liftV[i]; return v; }, hidden: lrHidden,
+    try { if (M3D.logRoads && M3D.logRoads.make) LRo = M3D.logRoads.make({ THREE, parent: landG, o, placeU: fabU, ground: lrGround, h: hAt, drape: (i, segs) => RL && RL.has(i) ? RL.drape(i, segs) : null, unit: land.UNIT_M, decks: () => bridges ? bridges.list : null, deckRev: () => (!bridges ? 0 : bridges.off ? 2 : 1) + (cs && cs.shown ? 4 : 0), lift: lrLift, liftSum: () => { let v = 0; for (let i = 0; i < liftV.length; i++) v += liftV[i]; return v; }, hidden: lrHidden,
       colors: () => ({ road: P.road, name: dark ? P.road : mixHex(P.road, '#000000', .2), paper: P.paper, ink: P.ink, accent: P.accent, halo: P.labelHalo, dark }), quiz: () => !!quiz, still: () => ready && !moving && !ptrs.size && !fly, quality: () => Q.level, kick: () => { needs = true; kick(); }, again: lrAgain, fail: lrFail,
       measure, printTex, makePrint, prSide, prR, tiltOf, PR_EDGE, PR_HOT, old: PR_OLD, RM }); } catch (e) { lrFail(e); }
     // A press on one of the open road's prints holds the map still; past 4 px (a mouse) or 8 px (a finger) it drags the pin, if the app says so

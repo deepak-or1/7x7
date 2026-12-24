@@ -4,6 +4,7 @@
 // of what js/map3d/fabric.js and the filler towers of js/map3d/models.js make up there.
 // Where js/map3d/era.js has the City's record of a building, its walls are those of its time and use, with as many rows of windows as it has floors (dated below).
 // Where js/map3d/roof.js has the colour of its roof, seen from the air, its roof is drawn in that tone (ROOFC below).
+// Where js/map3d/scan.js has its roof from the laser scan, it stands to that height, with the steps, rooftop rooms or gable the roof really has in place of made-up ones (scanned below).
 // Two halves, as the fabric has. make(data, env) unpacks the outlines, sorts them by square of the map (a chunk) and answers the
 // fabric's questions (is a point built on, is it in the part of town where every building is real); chunk(ix, iz) makes one
 // square's buildings as one merged shape: plain numbers in typed arrays, no THREE in it. gl(THREE, U) draws a chunk with the
@@ -36,6 +37,7 @@
   const DT = !/[?&]m3d-detail=0(?:&|$)/.test(location.search);   // ?m3d-detail=0: no shopfronts, awnings, parapets or things on the roofs, the plant rooms as they were, to compare
   const EON = !/[?&]m3d-era=0(?:&|$)/.test(location.search) && !!(M3D.eraData && Array.isArray(M3D.eraData.areas));   // ?m3d-era=0, or js/map3d/era.js missing: every building's look is picked by its number alone, as it was
   const RON = !/[?&]m3d-roof=0(?:&|$)/.test(location.search) && !!(M3D.roofData && Array.isArray(M3D.roofData.areas));   // ?m3d-roof=0, or js/map3d/roof.js missing: every roof its neighbourhood's colour, as it was
+  const SON = /[?&]m3d-scan=off(?:&|$)/.test(location.search) || !(M3D.scanData && Array.isArray(M3D.scanData.areas)) ? 0 : /[?&]m3d-scan=heights(?:&|$)/.test(location.search) ? 1 : 2;   // ?m3d-scan=off, or js/map3d/scan.js missing: every height and roof as they were; ?m3d-scan=heights: the scan's heights, the roofs as they were
   // San Francisco's piers (?m3d-piers=old, or no painted look: any outline there a building like the others; the plain look, should the painted one fail (js/map3d.js lookGiveUp), stands plain boxes on the same low decks): the fronts along the Embarcadero, by hand: the pier's number and a point (lon, lat) on its
   // front, in the middle of its arch. An outline that stands on a pier's deck, or holds one of these points, is drawn by wharf below
   // SHEDS: the sheds on Fort Mason's three piers, which the outlines leave out, by hand from the piers' own plans (drawn only on a low deck)
@@ -86,6 +88,19 @@
     }
     out.read = read; return out;
   }
+  // the roofs of an area's outlines by the laser scan (js/map3d/scan.js; its header gives the format): for each outline null, or { h: the main roof, top: the highest part of any size, body: where
+  // the walls stop, all metres above the ground at its middle; m: what stands on that, [[height it stands on, its top, [x, y, ...] metres as the outline's points], ...]; g: [axis, eave, rise] a gable; a: the bearing of the longest wall }.
+  // Made for other outlines than these (their count, length or sum): not used
+  function scanned(area, list) {
+    const s = M3D.scanData.areas.find(q => q && q.name === area.name), n = list.length; if (!s || s.count !== n || s.len !== area.data.length || typeof s.heights !== 'string' || s.heights.length !== n * 2) return null;
+    let f = 0x811c9dc5; for (let i = 0; i < area.data.length; i++) f = Math.imul(f ^ area.data.charCodeAt(i), 0x01000193); if (f >>> 0 !== s.sum) return null;
+    const out = []; for (let i = 0; i < n; i++) { const h = (A64.indexOf(s.heights[i * 2]) * 64 + A64.indexOf(s.heights[i * 2 + 1])) / 10; out.push(h > 0 ? { h, top: h, body: h, m: [], g: null, a: 0 } : null); }
+    const D = atob(s.shapes); let i = 0; const uv = () => { let v = 0, m = 1, b; do { if (i >= D.length) throw new Error('the roofs are cut short'); b = D.charCodeAt(i++); v += (b & 127) * m; m *= 128; } while (b & 128); return v; }, sv = () => { const u = uv(); return u & 1 ? -(u + 1) / 2 : u / 2; };
+    for (let at = -1; i < D.length;) { at += uv() + 1; const o = out[at], q = uv(); if (!o) throw new Error('a roof with no height'); if (q & 2) o.body = uv() / 10; o.top = o.body + (q & 4 ? uv() / 10 : 0); o.a = uv() * Math.PI / 180; if (q & 1) o.g = [uv(), uv() / 10, uv() / 10];
+      let x = list[at].pts[0] * 2, y = list[at].pts[1] * 2; const up = [o.body], pt = () => { x += sv(); y += sv(); return [x / 2, y / 2]; };
+      for (let k = q >> 3; k > 0; k--) { const w = uv(), np = w >> 3, y0 = up[w & 7], y1 = y0 + uv() / 10, P = pt(); up.push(y1); if (np) for (let j = 1; j < np; j++) P.push(...pt()); else { const [mx, my] = P.splice(0), c = Math.cos(o.a), d = Math.sin(o.a), hx = uv() / 2, hy = uv() / 2; for (const [e, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.push(mx + e * hx * c - v * hy * d, my + e * hx * d + v * hy * c); } o.m.push([y0, y1, P, !np]); } }
+    return out;
+  }
   const inRing = (p, n, x, z) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const xi = p[i * 2], zi = p[i * 2 + 1], xj = p[j * 2], zj = p[j * 2 + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
   // a simple polygon (x, z pairs, counter-clockwise as land.js counts area) cut into triangles by its ears: indices into it
   function ears(p, n, out) {
@@ -133,7 +148,7 @@
   // Which glass a glass wall is: glassOf below.
   const frac = v => v - Math.floor(v), A64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', GLASSM = 25;
   function dated(b, own) { b.era = 0; const c = b.rec; if (!c || b.hero != null) return;   // (a named building keeps its own look)
-    const fl = A64.indexOf(c[1]), eu = A64.indexOf(c[0]), e = GTY ? eu >> 3 : Math.min(4, eu >> 3), use = eu & 7, home = use === 3 || use === 4; if (fl > 1) b.rows = fl - 1;   // (the street's floor is the shopfronts')
+    let fl = A64.indexOf(c[1]); if (b.real && fl > 1 && !(b.h / fl > 2.3 && b.h / fl < 7)) fl = 0; const eu = A64.indexOf(c[0]), e = GTY ? eu >> 3 : Math.min(4, eu >> 3), use = eu & 7, home = use === 3 || use === 4; if (fl > 1) b.rows = fl - 1;   // (the street's floor is the shopfronts'; floors that do not fit the height the scan gives are not its own)
     if (!e) return; const h = b.h, q = frac((e > 3 && GTY && h >= GLASSM ? own(b) : b.tint) * 913.7);   // (own: the building's number, one for all its pieces: kin below)
     let st = 0, s0 = 0, s1 = 0.6, v0 = 0, v1 = 1, pa = 1, c0 = 0, c1 = 1, tone = 1, blue = false;   // (st: the kind of wall, 0 windows, 1 ribs, 2 bands, 3 glass; s: the seed, 0 brick to 0.6 warm stone, above that a cool sheen; v: under 0.25 wide windows, over 0.55 pairs; pa: up to 0.78 the creams, 1 the pastels too; c: the crown; blue: the glass's own colour teal to navy)
     if (e === 1) { s0 = use === 5 ? 0 : h > 40 ? 0.26 : use === 3 ? 0.08 : 0.18; if (use === 5) { s1 = 0.3; v1 = 0.3; } else v0 = 0.25; if (use !== 3) pa = 0.78; if (h < 150) c1 = 0.62; }
@@ -170,18 +185,18 @@
   // named(x, z): is the point on land; given, a named building (js/map3d/heroes.js) stands in a landmark's plan and at its block's edge (settle; optional) }
   function make(data, env) {
     if (!data || !Array.isArray(data.areas) || !data.areas.length) throw new Error('the building data is not there');
-    const chunks = new Map(), grid = new Map(), dens = new Map(), groups = [], ck = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let total = 0;
+    const chunks = new Map(), grid = new Map(), dens = new Map(), groups = [], talls = [], ck = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let total = 0;
     // an area that cannot be read is left out, the others stand; an outline that is not a building's (its box wider than a chunk, or
     // not near its area at all: a corrupt step) is left out, the rest of its area stands
     let areas = 0;
     for (const a of data.areas) {
-      const tallOf = [];
+      const tallOf = []; tallOf.core = a.name === 'sf-core';
       let list, O;
       try { list = unpack(a); if (a.count != null && list.read !== a.count) throw new Error('the building data is cut short: ' + list.read + ' of ' + a.count);
         if (!a.origin || !isFinite(a.origin[0]) || !isFinite(a.origin[1])) throw new Error('the area has no origin'); O = Geom.proj(a.origin); }
       catch (e) { console.warn('3D map, the real buildings of ' + (a && a.name) + ' left out: ' + (e && e.message || e)); continue; }
       areas++;
-      const o = a.origin, kx = 1 / (111320 * Math.cos(o[1] * Math.PI / 180)), core = a.name === 'sf-core', er = EON && M3D.eraData.areas.find(q => q && q.name === a.name), ed = er && er.count === list.length && er.len === a.data.length && typeof er.data === 'string' && er.data.length === list.length * 2 ? er.data : null, rr = RON && M3D.roofData.areas.find(q => q && q.name === a.name), rd = rr && rr.count === list.length && rr.len === a.data.length && typeof rr.data === 'string' && rr.data.length === list.length ? rr.data : null, gone = GONE.filter(q => q[0] === a.name).map(q => [...Geom.proj([q[1], q[2]]), q[3], q[4]]); let li = -1;   // (ed: the City's records of the area's outlines, two characters each; made for other outlines than these: not used. rd: the tones of their roofs, one character each, in the same way)
+      const o = a.origin, kx = 1 / (111320 * Math.cos(o[1] * Math.PI / 180)), core = a.name === 'sf-core', er = EON && M3D.eraData.areas.find(q => q && q.name === a.name), ed = er && er.count === list.length && er.len === a.data.length && typeof er.data === 'string' && er.data.length === list.length * 2 ? er.data : null, rr = RON && M3D.roofData.areas.find(q => q && q.name === a.name), rd = rr && rr.count === list.length && rr.len === a.data.length && typeof rr.data === 'string' && rr.data.length === list.length ? rr.data : null, sd = (() => { if (!SON) return null; try { return scanned(a, list); } catch (e) { console.warn('3D map, the roofs by the laser scan left out: ' + (e && e.message || e)); return null; } })(), gone = GONE.filter(q => q[0] === a.name).map(q => [...Geom.proj([q[1], q[2]]), q[3], q[4]]); let li = -1;   // (ed: the City's records of the area's outlines, two characters each; made for other outlines than these: not used. rd: the tones of their roofs, one character each, in the same way)
       for (const b of list) { li++;
         const n = b.pts.length / 2, p = new Float32Array(n * 2); let ar = 0, cx = 0, cz = 0, x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
         for (let k = 0; k < n; k++) { const q = Geom.proj([o[0] + b.pts[k * 2] * kx, o[1] + b.pts[k * 2 + 1] / 111320]); p[k * 2] = q[0]; p[k * 2 + 1] = q[1]; cx += q[0]; cz += q[1]; if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < z0) z0 = q[1]; if (q[1] > z1) z1 = q[1]; }
@@ -189,20 +204,26 @@
         for (let k = 0, j = n - 1; k < n; j = k++) ar += p[j * 2] * p[k * 2 + 1] - p[k * 2] * p[j * 2 + 1];
         if (ar < 0) { for (let k = 0; k < n >> 1; k++) { const j = n - 1 - k, tx = p[k * 2], tz = p[k * 2 + 1]; p[k * 2] = p[j * 2]; p[k * 2 + 1] = p[j * 2 + 1]; p[j * 2] = tx; p[j * 2 + 1] = tz; } ar = -ar; }   // the solid on the left, as land.js winds its rings
         if (!(ar > 1e-5) || !(b.h > 0)) continue;
-        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: ((total * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, tint0: 0, own: null, age: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0, strip: a.name === 'vegas' }; rec.tint0 = rec.tint; total++;   // ('AA': no record)
+        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: ((total * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, tint0: 0, own: null, age: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0, strip: a.name === 'vegas', h0: b.h, body: 0, real: null, scan: sd && sd[li] || null }; if (rec.scan) { const S = rec.scan; for (const m of S.m) { const P = m[2]; for (let k = 0; k < P.length; k += 2) { const q = Geom.proj([o[0] + P[k] * kx, o[1] + P[k + 1] / 111320]); P[k] = q[0]; P[k + 1] = q[1]; } if (areaOf(P) < 0) { const q = []; for (let k = P.length - 2; k >= 0; k -= 2) q.push(P[k], P[k + 1]); m[2] = q; } } } rec.tint0 = rec.tint; total++;   // ('AA': no record)
         if (gone.some(q => q[2] === b.h && q[3] === n && Math.hypot(q[0] - rec.cx, q[1] - rec.cz) < 0.02)) rec.gone = true;   // (within 3 m)
         const key = Math.floor(rec.cx / CS) * 65536 + Math.floor(rec.cz / CS); if (b.h >= TALL) { rec.key = key; tallOf.push(rec); } else { let l = chunks.get(key); if (!l) chunks.set(key, l = []); l.push(rec); }
         for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const g = i * 8192 + j; let q = grid.get(g); if (!q) grid.set(g, q = []); q.push(rec); }
         if (core) { const g = ck(rec.cx, rec.cz); dens.set(g, (dens.get(g) || 0) + 1); }
       }
       // the area's tall buildings, by chunk, in groups of about fifty (each group one shape: tall below)
-      tallOf.sort((u, v) => u.key - v.key); for (let k = 0; k < tallOf.length; k += 50) groups.push(tallOf.slice(k, k + 50));
+      talls.push(tallOf);
     }
     if (PIERS) for (const l of SHEDS) { const p = new Float32Array(8); let cx = 0, cz = 0, x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; l.forEach((q, k) => { const [x, z] = Geom.proj(q); p[k * 2] = x; p[k * 2 + 1] = z; cx += x / 4; cz += z / 4; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); });
       const rec = { p, n: 4, h: 12, base: 0, roof: 0, cx, cz, x0, z0, x1, z1, area: areaOf(p), tint: 0.95, tint0: 0.95, place: undefined, edge: 0, own: null, age: 0, rec: null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: 11, rcode: 0, strip: false, made: true }, key = Math.floor(cx / CS) * 65536 + Math.floor(cz / CS); let c = chunks.get(key); if (!c) chunks.set(key, c = []); c.push(rec);
       for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const g = i * 8192 + j; let q = grid.get(g); if (!q) grid.set(g, q = []); q.push(rec); } }
     if (!areas) throw new Error('no area of the building data could be read');
     if (M3D.heroes) try { M3D.heroes.match(grid, ck); } catch (e) { console.warn('3D map, the named buildings left out: ' + (e && e.message || e)); }   // the named buildings (js/map3d/heroes.js): each outline of its table is given its shape (b.hero)
+    // the heights by the laser scan (a named building's: js/map3d/heroes.js, whose own shape it keeps); one that is tall now, or no longer, changes its list. real: what the scan has of a roof that is drawn from it
+    if (SON) for (const l of new Set(grid.values())) for (const b of l) { const s = b.scan; if (!s || b.real || b.gone || b.hero !== undefined) continue; const low = b.base > 0 && s.body <= b.base;
+      if (SON === 1) { b.real = s; if (!(s.top > s.h * 1.6 && s.top > s.h + 12)) b.h = s.h; }   // (a tower on a podium wider than itself: with heights alone it keeps the tower's)
+      else { b.real = low ? { h: s.h, m: [], g: null, a: s.a } : s; b.h = low ? Math.max(s.h, s.top) : s.top; b.body = low ? s.h : s.body; }
+      if ((b.h >= TALL) !== (b.h0 >= TALL)) { const key = Math.floor(b.cx / CS) * 65536 + Math.floor(b.cz / CS), t = talls.find(t => t.core), c = chunks.get(key); if (b.h >= TALL) { c.splice(c.indexOf(b), 1); b.key = key; t.push(b); } else { t.splice(t.indexOf(b), 1); if (c) c.push(b); else chunks.set(key, [b]); } } }
+    for (const l of talls) { l.sort((u, v) => u.key - v.key); for (let k = 0; k < l.length; k += 50) groups.push(l.slice(k, k + 50)); }
     // is the circle r round a point built on (by any outline, kept or not: nothing made up stands there either; drawn: not by one that is not drawn, those of GONE and those that stand nowhere, settle below, as the outlines of the Powell and Civic Center stations under Market Street)
     function solid(x, z, r, drawn) {
       for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
@@ -252,7 +273,7 @@
     function kin(b) { if (b.own != null) return b.own; const set = [b], seen = new Set(set); let m = b.tint0;
       for (let k = 0; k < set.length && set.length < 200; k++) { const a = set[k]; for (let i = Math.floor((a.x0 - RT) / CELL); i <= Math.floor((a.x1 + RT) / CELL); i++) for (let j = Math.floor((a.z0 - RT) / CELL); j <= Math.floor((a.z1 + RT) / CELL); j++) for (const o of grid.get(i * 8192 + j) || []) {
         if (seen.has(o) || o.hero != null || o.x0 > a.x1 + RT || o.x1 < a.x0 - RT || o.z0 > a.z1 + RT || o.z1 < a.z0 - RT) continue;
-        if (inRing(a.p, a.n, o.cx, o.cz) || inRing(o.p, o.n, a.cx, a.cz) || ((a.base > 0 || o.base > 0 || (a.h >= 25 && Math.abs(a.h - o.h) < 1)) && touch(a, o))) { seen.add(o); set.push(o); if (o.tint0 < m) m = o.tint0; } } }
+        if (inRing(a.p, a.n, o.cx, o.cz) || inRing(o.p, o.n, a.cx, a.cz) || ((a.base > 0 || o.base > 0 || (a.h0 >= 25 && Math.abs(a.h0 - o.h0) < 1)) && touch(a, o))) { seen.add(o); set.push(o); if (o.tint0 < m) m = o.tint0; } } }
       let e = 0; if (EON) for (const o of set) if (o.rec) e = Math.max(e, A64.indexOf(o.rec[0]) >> 3); for (const o of set) { o.own = m; o.age = e; } return m; }
     const has = (ix, iz) => chunks.has(ix * 65536 + iz);
     // one chunk's buildings (the ones under TALL) as one shape, the tallest first (a lighter picture draws the first part of it):
@@ -272,7 +293,7 @@
       keep.forEach((b, bi) => {
         const p = b.p, n = b.n, i = b.place, gc = env.hAt(i, b.cx, b.cz); let g = gc; cm = mid(b.cx, b.cz); for (let k = 0; k < n; k++) { const q = env.hAt(i, p[k * 2], p[k * 2 + 1]); if (q < g) g = q; } if (b.edge) g -= EDGE;
         // on a slope it stands on the lowest ground under its outline and is as tall above the ground at its middle as on the flat; a part that starts above the ground (base) hangs from there
-        const hh = b.h * K * V, top = gc + hh, bot = b.base > 0 && b.base < b.h ? gc + b.base * K * V : g - 0.02, u0 = b.tint * 9;
+        const hh = b.h * K * V, top = gc + (b.body || b.h) * K * V, bot = b.base > 0 && b.base < b.h ? gc + b.base * K * V : g - 0.02, u0 = b.tint * 9;
         const ring = (q, s, y, lift) => { // walls up from a ring (q scaled by s about the middle) from y to y + lift, and a flat lid on them
           let acc = u0; const at = k => [b.cx + (q[k * 2] - b.cx) * s, b.cz + (q[k * 2 + 1] - b.cz) * s];
           for (let k = 0; k < n; k++) { const a = at(k), c = at((k + 1) % n), dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz); if (l < 1e-6) continue; const nx = dz / l, nz = -dx / l;
@@ -415,10 +436,25 @@
               const d = Math.max(0.6, 1 + ux * vx + uz * vz); Q.push(x + (uz + vz) / d * w, z - (ux + vx) / d * w); }
             for (let k = 0; k < n; k++) { const c = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], cx = p[c * 2], cz = p[c * 2 + 1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz); if (l < 0.03 || solid((ax + cx) / 2 + dz / l * 0.03, (az + cz) / 2 - dx / l * 0.03, 0)) continue; const ox = Q[k * 2], oz = Q[k * 2 + 1], qx = Q[c * 2], qz = Q[c * 2 + 1];
               face([[ox, y0, oz], [qx, y0, qz], [qx, y1, qz], [ox, y1, oz]], dz, 0, -dx, 0); face([[ax, y1, az], [cx, y1, cz], [qx, y1, qz], [ox, y1, oz]], 0, 1, 0, 0); } };
+          // what the scan has on a roof (b.real, over the walls' top): each part up from what it stands on, windowed where it is storeys of the building, bare where it is a room on the roof; from afar only the larger ones
+          const part = (P, y0, y1, kind) => { const m = P.length / 2, A = areaOf(P); let acc = Math.floor(b.tint * 180) * BAY, sx = 0, sz = 0;
+            for (let k = 0; k < m; k++) { const c = (k + 1) % m, ax = P[k * 2], az = P[k * 2 + 1], cx = P[c * 2], cz = P[c * 2 + 1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz), cr = ax * cz - cx * az; sx += (ax + cx) * cr; sz += (az + cz) * cr; if (l < 1e-6) continue; const nx = dz / l, nz = -dx / l, lu = kind === 1 ? Math.round(l / BAY) * BAY : l;
+              const v0 = vert(ax, y0, az, nx, 0, nz, g, b, acc, y0 - gc, kind, hh), v1 = vert(cx, y0, cz, nx, 0, nz, g, b, acc + lu, y0 - gc, kind, hh), v2 = vert(cx, y1, cz, nx, 0, nz, g, b, acc + lu, y1 - gc, kind, hh), v3 = vert(ax, y1, az, nx, 0, nz, g, b, acc, y1 - gc, kind, hh); idx.push(v0, v2, v1, v0, v3, v2); acc += lu; }
+            const X = sx / (6 * A), Z = sz / (6 * A), he = []; let fan = A > 0.006; for (let k = 0; k < m && fan; k++) { const c = (k + 1) % m, dx = P[c * 2] - P[k * 2], dz = P[c * 2 + 1] - P[k * 2 + 1], l = Math.hypot(dx, dz) || 1; he.push((dx * (Z - P[k * 2 + 1]) - dz * (X - P[k * 2])) / l); if (!(he[k] > 2e-3)) fan = false; }
+            const base = nv; for (let k = 0; k < m; k++) vert(P[k * 2], y1, P[k * 2 + 1], 0, 1, 0, g, b, fan ? 0 : 9, y1 - gc, 0, hh);
+            if (fan) for (let k = 0; k < m; k++) idx.push(base + k, vert(X, y1, Z, 0, 1, 0, g, b, he[k], y1 - gc, 0, hh), base + (k + 1) % m); else { tri.length = 0; ears(P, m, tri); for (let k = 0; k < tri.length; k += 3) idx.push(base + tri[k], base + tri[k + 2], base + tri[k + 1]); } };
+          const parts = l => { for (const [y0, y1, P] of l) { const A = areaOf(P) / (K * K), up = y1 - y0; if (!near && A < 40) continue; part(P, gc + y0 * K * V, gc + y1 * K * V, up >= 5 && A >= 60 ? 1 : 2); } };
+          const clear = (d, x, z, l) => { for (const [, , P] of l) { if (!(d > 0)) return d; const m = P.length / 2; if (inRing(P, m, x, z)) return -1; for (let k = 0, j = m - 1; k < m; j = k++) { const ax = P[j * 2], az = P[j * 2 + 1], dx = P[k * 2] - ax, dz = P[k * 2 + 1] - az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; d = Math.min(d, Math.hypot(ax + dx * t - x, az + dz * t - z)); } } return d; };
+          // a roof of two slopes, its ridge along the scan's bearing: the walls up to it (a gable at each end), the slopes
+          const gabled = ([ax, eave, rise]) => { const a = b.real.a + (ax ? Math.PI / 2 : 0), nx = Math.sin(a), nz = Math.cos(a); let lo = Infinity, hi = -Infinity; for (let k = 0; k < n; k++) { const d = p[k * 2] * nx + p[k * 2 + 1] * nz; if (d < lo) lo = d; if (d > hi) hi = d; }   // (the way across the ridge: east and north turned to x and z)
+            const c = (lo + hi) / 2, w = (hi - lo) / 2, e = gc + eave * K * V, r = rise * K * V, y = (x, z) => e + r * (1 - Math.min(1, Math.abs(x * nx + z * nz - c) / w)); let acc = Math.floor(b.tint * 180) * BAY;
+            for (let k = 0; k < n; k++) { const j = (k + 1) % n, A = [p[k * 2], p[k * 2 + 1]], C = [p[j * 2], p[j * 2 + 1]], dx = C[0] - A[0], dz = C[1] - A[1], l = Math.hypot(dx, dz); if (l < 1e-6) continue; const da = A[0] * nx + A[1] * nz - c, dc = C[0] * nx + C[1] * nz - c, lu = Math.round(l / BAY) * BAY, q = [[A, 0]]; if (da * dc < 0) { const t = da / (da - dc); q.push([[A[0] + dx * t, A[1] + dz * t], t]); } q.push([C, 1]);
+              for (let i = 0; i + 1 < q.length; i++) { const [[x0, z0], t0] = q[i], [[x1, z1], t1] = q[i + 1], y0 = y(x0, z0), y1 = y(x1, z1), v0 = vert(x0, bot, z0, dz / l, 0, -dx / l, g, b, acc + lu * t0, bot - gc, 1, hh), v1 = vert(x1, bot, z1, dz / l, 0, -dx / l, g, b, acc + lu * t1, bot - gc, 1, hh), v2 = vert(x1, y1, z1, dz / l, 0, -dx / l, g, b, acc + lu * t1, y1 - gc, 1, hh), v3 = vert(x0, y0, z0, dz / l, 0, -dx / l, g, b, acc + lu * t0, y0 - gc, 1, hh); idx.push(v0, v2, v1, v0, v3, v2); } acc += lu; }
+            const H = halves(Array.from(p.subarray(0, n * 2)), nx * c, nz * c, nx, nz), m = Math.hypot(r, w) || 1; H.forEach((l, i) => { const s = i ? -1 : 1; for (const P of l) { const base = nv, m2 = P.length / 2; for (let k = 0; k < m2; k++) { const x = P[k * 2], z = P[k * 2 + 1]; vert(x, y(x, z), z, nx * s * r / m, w / m, nz * s * r / m, g, b, 9, y(x, z) - gc, 0, hh); } tri.length = 0; ears(P, m2, tri); for (let k = 0; k < tri.length; k += 3) idx.push(base + tri[k], base + tri[k + 2], base + tri[k + 1]); } }); };
           // what a roof carries: the clearest places of the roof, best first, each given one thing off the building's own list (from afar only the plant room, where it stands near too)
-          const dress = (s, y, most) => { if (!DT) return; const R = k => (b.tint * (k * 173.13 + 61.7)) % 1, got = [], G = 7, L = span * s * 0.75, hts = []; for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) { const e = ((i + 0.5) / G * 2 - 1) * L, f = ((j + 0.5) / G * 2 - 1) * L, x = Cx + e * lx - f * lz, z = Cz + e * lz + f * lx, d = inside(x, z, s); if (d > 0.024) hts.push([d * (0.8 + 0.4 * R(i * 7 + j + 3)), d, x, z]); }
+          const dress = (s, y, most, off) => { if (!DT) return; const R = k => (b.tint * (k * 173.13 + 61.7)) % 1, got = [], G = 7, L = span * s * 0.75, hts = []; for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) { const e = ((i + 0.5) / G * 2 - 1) * L, f = ((j + 0.5) / G * 2 - 1) * L, x = Cx + e * lx - f * lz, z = Cz + e * lz + f * lx, d = off ? clear(inside(x, z, s), x, z, off) : inside(x, z, s); if (d > 0.024) hts.push([d * (0.8 + 0.4 * R(i * 7 + j + 3)), d, x, z]); }
             hts.sort((u, v) => v[0] - u[0]); const old = !glassy && b.h < 75 && !(b.era > 2), menu = [];
-            if (b.area > 0.022 || R(6) < 0.45) menu.push('head'); if (old && b.h > 14 && R(1) < 0.17) menu.unshift('tank'); if (b.h < 60 && R(2) < 0.2) menu.unshift('garden'); if (R(3) < 0.55) menu.push('vents'); if (R(4) < 0.5) menu.push('solar'); if (R(5) < 0.5) menu.push('sky'); if (b.area > 0.05) menu.push('vents', 'vents');
+            if (!off && (b.area > 0.022 || R(6) < 0.45)) menu.push('head'); if (old && b.h > 14 && R(1) < 0.17) menu.unshift('tank'); if (b.h < 60 && R(2) < 0.2) menu.unshift('garden'); if (R(3) < 0.55) menu.push('vents'); if (R(4) < 0.5) menu.push('solar'); if (R(5) < 0.5) menu.push('sky'); if (b.area > 0.05) menu.push('vents', 'vents');
             for (const [, d, x, z] of hts) { if (got.length >= most) break; const o = menu[got.length]; if (!o) break; const r = Math.min(d * 0.72, o === 'garden' ? 0.13 : 0.062); if (got.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + r + 0.008)) continue; const m = R(got.length + 9);
               if (o === 'head') { const ph = Math.min(0.017 + 0.017 * m, r * 1.1); pbox(x, z, r * 0.8, r * 0.52, y, ph, 2, 1); if (!near) break; if (r > 0.028) pbox(x + lx * r * 0.2, z + lz * r * 0.2, r * 0.28, r * 0.26, y + ph, 0.008, 5, 4); }
               else if (!near) { /* (its place is kept, so the plant room does not move) */ }
@@ -444,9 +480,10 @@
           const tl = Math.max(0, Math.min(1, (hh / SV - 0.3) / 1.4)), glassy = b.kind ? b.kind >= 4 : (b.tint * 13.37) % 1 < 0.03 + 0.47 * tl * tl * (3 - 2 * tl);
           let RP = p;   // (the roof's own outline: drawn in where a parapet stands round it)
           const PW = Math.min(0.0095, span * 0.05), PH = b.h < 9 ? 0.005 : 0.0065 + 0.005 * ((b.tint * 311.3) % 1);
-          const r1 = (b.tint * 91.7) % 1, r2 = (b.tint * 517.3) % 1, r3 = (b.tint * 2731.1) % 1, tower = star && b.h >= 40 && span > 0.12 && r0 > 0.05;
+          const r1 = (b.tint * 91.7) % 1, r2 = (b.tint * 517.3) % 1, r3 = (b.tint * 2731.1) % 1, RL = SON > 1 ? b.real : null, tower = !RL && star && b.h >= 40 && span > 0.12 && r0 > 0.05;
           const ledge = y => { if (near && b.era === 1 && b.h >= 9 && b.area > 0.005 && n <= 40) cornice(0.0055 + Math.min(0.0055, b.h * 0.00009), y - Math.min(0.017, 0.007 + b.h * 0.00016) * SV, y); };   // (y: the top of the parapet, its cap and the ledge one surface)
-          if (b.roof === 1 || b.roof === 2 || b.roof === 3 || b.roof === 4 || b.roof === 6 || b.roof === 7) {
+          if (RL && RL.g) { gabled(RL.g); street(); }
+          else if (b.roof === 1 || b.roof === 2 || b.roof === 3 || b.roof === 4 || b.roof === 6 || b.roof === 7) {
             // a roof that rises to the middle, as it was (no edge to draw on it)
             walls(1, bot, top - bot, 1); ledge(top);
             const round = b.roof === 2 || b.roof === 6 || b.roof === 7, rh = Math.min(round ? 0.5 * span : 0.28 * span, 0.7), tiers = round ? [[0.66, 0.68], [0, 1]] : [[0, 1]]; let ps = 1, py = 0;
@@ -471,8 +508,9 @@
             } else { // a set-back storey, and on the tallest a plant room on that (as the plain towers have)
               walls(0.72, top, st, 1); flat(0.72, top + st); if (b.h >= 110) { const pr = (0.07 + 0.05 * b.tint) * SV; walls(0.4, top + st, pr, 2); flat(0.4, top + st + pr); } else dress(0.72, top + st, 3); }
           } else {
-            const pp = near && b.area > 0.0095 && parapet(PW, PH); walls(1, bot, top - bot + (pp ? PH : 0), 1); flat(1, top, RP); ledge(top + (pp ? PH : 0)); street();
-            if (b.area > 0.009 && b.h >= 6) dress(1, top, b.area > 0.12 ? 7 : b.area > 0.05 ? 5 : b.area > 0.025 ? 3 : b.area > 0.014 ? 2 : 1);
+            const pp = near && b.area > 0.0095 && !(RL && RL.m.some(m => !m[3])) && parapet(PW, PH); walls(1, bot, top - bot + (pp ? PH : 0), 1); flat(1, top, RP); ledge(top + (pp ? PH : 0)); street();
+            if (RL) parts(RL.m);
+            if (b.area > 0.009 && b.h >= 6) dress(1, top, b.area > 0.12 ? 7 : b.area > 0.05 ? 5 : b.area > 0.025 ? 3 : b.area > 0.014 ? 2 : 1, RL && RL.m);
             // (?m3d-detail=0) what stood on a large flat roof: one to three plant rooms about its middle
             if (!DT && star && b.h >= 9 && r0 >= 0.06 && r1 > 0.2) { const nb = r0 > 0.17 ? 3 : r0 > 0.1 ? 2 : 1;
               for (let q = 0; q < nb; q++) { const a = (r2 + q / nb) * 6.2832, d = (nb > 1 ? 0.42 : 0.25 * r3) * r0, hs = Math.min(0.085, (0.2 + 0.1 * ((r3 * (q + 2) * 3.7) % 1)) * r0 * (nb > 1 ? 0.8 : 1.15));

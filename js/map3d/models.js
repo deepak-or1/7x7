@@ -341,8 +341,8 @@
   function bayWest(b, ground, off) {
     const f = bridgeFrame(off ? [-122.3886, 37.7870] : [-122.38932, 37.78746], [-122.3668, 37.8085], 2.03, spanScale, ground), L = f.L;   // (its west end on the real I-80, js/map3d/roaddata.js: it stood 80 m south-east of it, and the road met no deck; ?m3d-roads=off: where it stood, RD_OFF)
     const a0 = Math.max(60, (L - 2824) * 0.55), W2 = a0 + 354, W3 = W2 + 704, W4 = W3 + 354, W5 = W4 + 354, W6 = W5 + 704, a1 = W6 + 354;
-    const zr = x => x <= W2 ? lerp(50, 70, sstep(x / W2)) : 70;
-    f.setDeck(zr, a0 + 120, 0);
+    const zr = x => x <= W2 ? lerp(T.WATER ? 30 : 50, 70, sstep(x / W2)) : 70;
+    f.setDeck(zr, T.WATER ? 0 : a0 + 120, 0);   // (T.WATER: the shore no longer as high as the deck: it comes in over it, going down towards Rincon Hill, and the freeway carries it on)
     spanDeck(b,f,0,L,10.2,10,80,'west');
     for (const [x, H] of [[W2, 144], [W3, 158], [W5, 158], [W6, 144]]) {
       for(const s of [-1,1]) towerLeg(b,f,x,s*11.5,[[4,8.3,3.2],[72,6.7,2.5],[H+3,5.5,2.12]],'bayBeam');
@@ -569,7 +569,7 @@
 
   function bayWestNew(b, ground, off, late) {
     const f = bridgeFrame(off ? [-122.3886, 37.7870] : [-122.38932, 37.78746], [-122.3668, 37.8085], 2.03, spanScale, ground), L = f.L, a0 = Math.max(60, (L - 2824) * .55), W2 = a0 + 354, W3 = W2 + 704, W4 = W3 + 354, W5 = W4 + 354, W6 = W5 + 704, a1 = W6 + 354;
-    const zr = x => x <= W2 ? lerp(50, 70, sstep(x / W2)) : 70, U = f.vex * K; f.setDeck(zr, a0 + 120, 0);
+    const zr = x => x <= W2 ? lerp(T.WATER ? 30 : 50, 70, sstep(x / W2)) : 70, U = f.vex * K; f.setDeck(zr, T.WATER ? 0 : a0 + 120, 0);
     const hw = 10.2, xs = range(0, L, 80), up = [0, 1, 0], down = [0, -1, 0], lowY = -8.1; f.hw = hw; roadTop(f, xs, 1.35);
     // two roadways, one over the other, between pale steel chords
     const S = (name, a, c, hint, sh) => deckStrip(b, f, xs, name, a, c, hint, sh); S('spanRoad', [-8.6, 1.35], [8.6, 1.35], up); S('brUnder', [-hw, -1.3], [hw, -1.3], down); S('spanRoad', [-hw, lowY], [hw, lowY], up, .86); S('brUnder', [-hw, -10], [hw, -10], down);
@@ -885,7 +885,7 @@
     // Alcatraz, drawn along the island (z runs to its south-east end, x to the city's far side, where the ferry lands): the long cell house on the crown,
     // the lighthouse and the roofless warden's house at its door, the water tower, the barracks over the dock, the power house and its chimney, bare rock all round.
     // Heights in here are counted from 23 below the crown of the island (the model's own ground); the water is then at -46
-    alcatraz(b) { b.place(0, -23, 0, 0, 1, () => {
+    alcatraz(b) { const al = proj([-122.423, 37.8267]), UP = T.lower ? 69 * (1 - T.lower(al[0], al[1])) : 0; b.place(0, -23, 0, 0, 1, () => {   // (UP: how much nearer the water now is, js/map3d/land.js WATER: the dock and the stacks stand as high over it as before)
       // a lump of bare rock: seven rough sides, wider at the foot, a broken top
       const crag = (x, z, r, y0, y1, k) => b.loft('sfRock', [[1.2, 0], [1.08, 0.45], [0.82, 0.85], [0.4, 1]].map(([s, t], i) => Array.from({ length: 7 }, (_, j) => { const a = (j + k * 0.37) / 7 * Math.PI * 2, q = r * s * (1 + 0.16 * Math.sin(j * 2.7 + k * 1.9 + i)); return [x + Math.cos(a) * q, lerp(y0, y1, t) + (i > 1 ? Math.sin(j * 1.9 + k) * r * 0.1 : 0), z + Math.sin(a) * q * 1.15]; })), { flat: true });
       const bush = (x, y, z, r, m = 'sfTree') => b.lathe(m, x, z, [[r * 0.7, y - 3], [r, y + r * 0.5], [r * 0.7, y + r * 1.15], [0, y + r * 1.45]], 7, { cap: false });
@@ -893,7 +893,7 @@
       const shore = [[101, -16, 54, -9], [104, -16, 60, -9], [111, -16, 63, -11], [123, -16, 74, -16], [132, -16, 92, -19], [133, -16, 103, -20], [138, -16, 116, -17], [144, -16, 138, -20], [149, -11, 145, -20], [151, -12, 147, -20], [139, -12, 135, -20], [118, -10, 114, -20], [104, -12, 87, -7], [99, -16, 70, -5], [98, -16, 58, -1], [99, -16, 57, -2], [104, -16, 57, -6], [105, -16, 55, -8], [105, -16, 54, -9], [110, -16, 51, -4], [118, -16, 49, 0], [132, -16, 49, 5], [148, -16, 64, -10], [152, -16, 83, -14], [160, -16, 102, -14], [174, -16, 137, -16], [157, -16, 153, -20], [160, -16, 156, -20], [142, -16, 138, -20], [126, -15, 120, -20], [115, -16, 97, -14], [108, -16, 86, -14], [106, -16, 70, -10], [106, -16, 62, -10], [104, -16, 57, -9], [101, -16, 55, -8]];
       b.loft('sfRock', [[13, 0, -58], [10, 0, -38], [4, 0, null], [0, 0.5, null], [-2, 1, null], [-12, 1, -14]].map(([d, k, y], i) => shore.map(([r, g, ri, gi], j) => {
         const a = j / 36 * Math.PI * 2, q = lerp(r, ri, k) + d + (i && i < 5 ? 2.4 * Math.sin(j * 2.4 + i * 1.7) : 0); return [Math.cos(a) * q, (y == null ? lerp(g, gi, k) - 2 : i === 5 ? gi + y : y) + (i && i < 5 ? 1.6 * Math.sin(j * 1.9 + i) : 0), Math.sin(a) * q]; })), { flat: true, cap: false });
-      [[-124, -34, 9, -32], [-108, 52, 9, -29], [-66, 126, 8, -31], [30, 172, 9, -29], [122, -40, 8, -31], [-26, -192, 9, -32]].forEach(([x, z, r, y], k) => crag(x, z, r, -62, y, k));
+      [[-124, -34, 9, -32], [-108, 52, 9, -29], [-66, 126, 8, -31], [30, 172, 9, -29], [122, -40, 8, -31], [-26, -192, 9, -32]].forEach(([x, z, r, y], k) => crag(x, z, r, -62 + UP, y + UP, k));
       // the cell house: its terrace, the long pale block, a row of tall barred windows down each side, a cornice
       b.box('stoneShade', 0, -22, -8, 37, 106, 40); b.box('white', 0, -10, -8, 31, 100, 44.5); b.box('stone', 0, 34.5, -8, 33.4, 102.4, 1.5);
       for (const s of [-1, 1]) b.place(0, 0, -8, s * 90, 1, () => {
@@ -940,7 +940,7 @@
       for (const s of [-1, 1]) for (let f = 0; f < 4; f++) for (const x of [-4.6, 0, 4.6]) b.box('dark', 40 + x, -8.6 + f * 6, 88 + s * 25.4, 2.4, 0.6, 3.6);
       b.box('trim', 40, 13.6, 88, 19.4, 53.4, 1.2); b.frustum('dome', 40, 14.8, 88, 19, 53, 5, 38, 5);
       // the dock: a planked deck on piles, a shed, the guard tower on its stilts, a lamp at each end
-      b.place(8, -3, 22, 0, 1, () => {
+      b.place(8, -3 + UP, 22, 0, 1, () => {
       b.box('sfWood', 100, -38, 62, 26, 62, 2.6); for (const x of [94, 111]) for (let i = 0; i < 6; i++) b.box('dark', x, -56, 35 + i * 10.8, 1.8, 1.8, 18);
       b.box('white', 94, -35.4, 78, 11, 20, 8); b.loft('dome', [[[87.4, -27.4, 67], [100.6, -27.4, 67], [94, -22.6, 67]], [[87.4, -27.4, 89], [100.6, -27.4, 89], [94, -22.6, 89]]], { flat: true, cap0: true }); for (const z of [72, 78, 84]) b.box('dark', 99.4, -35.4, z, 0.6, 3.4, 5.4);
       for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) b.beam('metal', [107 + dx * 3.4, -36, 44 + dz * 3.4], [107 + dx * 2.6, -13, 44 + dz * 2.6], 1);

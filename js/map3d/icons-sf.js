@@ -154,6 +154,7 @@
     // its north end, the terrace below with the Giant Camera, the flooded ruins of the baths at the foot of the slope to the north (Seal Rocks are the map's own, js/map3d/coast.js)
     // (the ground here climbs to the east, from 30 below the model's own ground at the shore to 14 above it behind the house; the water is at -68)
     build(b) {
+      const wl = window.M3D.land.proj([-122.5138, 37.7784]), LK = window.M3D.land.lower ? window.M3D.land.lower(wl[0], wl[1]) : 1, SY = y => LK === 1 ? y : y > -68 ? y * LK : y + 68 - 68 * LK;   // (SY: a height between the model's ground and the water, or under it, where the ground now stands lower over the sea, js/map3d/land.js WATER)
       const rough = (m, pts, rows, amp = 1) => b.loft(m, rows.map((row, i) => pts.map(([x, z], j) => { const [px, pz] = row.at(x, z); return [px + Math.sin(j * 2.3 + i * 1.7) * 1.4 * amp, row.y + (i && i < rows.length - 1 ? Math.sin(j * 1.7 + i) * 2 * amp : 0), pz + Math.cos(j * 2.9 + i) * 1.4 * amp]; })), { flat: true });
       if (SHORE_OLD) {
       // the headland, as it was: one face of bare rock from the terrace out to the map's own cliff edge and down it to the beach; each point is [its place under the terrace, its place at the edge, the edge's height]
@@ -164,10 +165,10 @@
       const crag = [[-33, -46, -79.0, -56, -27], [-35.0, -41.0, -78.7, -47.5, -25.0], [-37, -36, -90.4, -39, -23], [-37.5, -30.0, -89.0, -31.5, -22.0], [-38, -24, -85.2, -24, -21], [-37.0, -17.0, -91.9, -17.0, -21.0], [-36, -10, -89.0, -10, -21], [-36.5, -4.0, -80.7, -1.5, -20.0], [-37, 2, -84.4, 7, -19], [-37.0, 7.5, -77.5, 14.5, -18.0], [-37, 13, -70.2, 24, -17], [-35.0, 18.5, -70.4, 33.0, -16.0], [-33, 24, -62.0, 42, -15], [-28.0, 28.0, -48.7, 47.0, -16.0], [-23, 32, -44.4, 49, -17], [-17.5, 33.0, -31.0, 49.0, -18.0], [-12, 34, -20, 48, -19], [0, 31, -3, 43, -18], [12, 20, 12, 20, -18], [12, -30, 12, -30, -18], [0, -52, 0, -52, -18], [-20, -52, -32, -58, -24]];
       // (twice the points: buttresses and gullies down the face, ledges across it, the foot dark where the sea wets it, scrub on the lip)
       const nz = (j, s) => { const h = Math.sin(j * 12.9898 + s * 78.233) * 43758.5453; return (h - Math.floor(h)) * 2 - 1; }, rim2 = []; crag.forEach((p, j) => { const q = crag[(j + 1) % crag.length]; rim2.push(p, p.map((c, m) => (c + q[m]) / 2)); });
-      const ringAt = (k, y, i) => rim2.map(([x, z, u, v, e], j) => { const wall = j < 36, gl = wall ? (nz(j, 1) * 0.09 - (nz(j, 2) > 0.45 ? 0.10 : 0)) * (i > 0 ? 1 : 0) * Math.min(1, Math.max(0, (k - 0.7) * 5)) : 0, K = k + gl, ex = wall ? nz(j, 3 + i) * 2.4 : 0; return [x + (u - x) * K + ex, y == null ? lerp(-5.5, e + 1.5, k) + (wall ? nz(j, 9 + i) * 1.6 * k : 0) : y + (wall ? nz(j, 20 + i) * 3.2 : 0), z + (v - z) * K + (wall ? nz(j, 40 + i) * 2 : 0)]; });
-      const bluff = [[1.24, -78], [1.20, -67], [1.13, -60], [1.14, -52], [1.07, -47], [1.08, -39], [1.02, -33], [1.0, null], [0.9, null]].map(([k, y], i) => ringAt(k, y, i + 1));
+      const ringAt = (k, y, i) => rim2.map(([x, z, u, v, e], j) => { const wall = j < 36, gl = wall ? (nz(j, 1) * 0.09 - (nz(j, 2) > 0.45 ? 0.10 : 0)) * (i > 0 ? 1 : 0) * Math.min(1, Math.max(0, (k - 0.7) * 5)) : 0, K = k + gl, ex = wall ? nz(j, 3 + i) * 2.4 : 0; return [x + (u - x) * K + ex, y == null ? lerp(-5.5, LK === 1 ? e + 1.5 : Math.min(SY(e), -13) + 1.5, k) + (wall ? nz(j, 9 + i) * 1.6 * k : 0) : y + (wall ? nz(j, 20 + i) * 3.2 : 0), z + (v - z) * K + (wall ? nz(j, 40 + i) * 2 : 0)]; });
+      const bluff = [[1.24, -78], [1.20, -67], [1.13, -60], [1.14, -52], [1.07, -47], [1.08, -39], [1.02, -33], [1.0, null], [0.9, null]].map(([k, y], i) => ringAt(k, y == null ? y : SY(y), i + 1));
       b.loft('chFoot', bluff.slice(0, 3), { flat: true }); b.loft('chRock', bluff.slice(2), { flat: true }); b.loft('chScrub', [bluff[8], ringAt(0.72, null, 12), ringAt(0.5, null, 13), ringAt(0, -7.4, 0)], { flat: true });
-      for (const [x, z, r, h] of [[-104, -20, 6, 13], [-99, 2, 4.5, 9], [-88, 26, 5, 11], [-76, 46, 4, 8], [-109, -33, 4, 8]]) b.loft('chFoot', [[1, -72], [0.85, -68 + h * 0.45], [0.45, -68 + h * 0.85], [0.1, -68 + h]].map(([k, y], i) => Array.from({ length: 7 }, (_, j) => [x + Math.cos(j * 0.898) * r * k * (1 + 0.25 * nz(j + x, i)), y, z + Math.sin(j * 0.898) * r * k * (1 + 0.25 * nz(j + z, i))])), { flat: true });   // (boulders off its foot)
+      for (const [x, z, r, h] of [[-104, -20, 6, 13], [-99, 2, 4.5, 9], [-88, 26, 5, 11], [-76, 46, 4, 8], [-109, -33, 4, 8]]) b.loft('chFoot', [[1, SY(-72)], [0.85, SY(-68) + h * 0.45], [0.45, SY(-68) + h * 0.85], [0.1, SY(-68) + h]].map(([k, y], i) => Array.from({ length: 7 }, (_, j) => [x + Math.cos(j * 0.898) * r * k * (1 + 0.25 * nz(j + x, i)), y, z + Math.sin(j * 0.898) * r * k * (1 + 0.25 * nz(j + z, i))])), { flat: true });   // (boulders off its foot)
       }
       b.box('concreteLight', -21, -12, -14, 18, 58, 5.4); for (const [x, z, w, d] of [[-29.6, -14, 0.7, 58], [-21, -42.7, 18, 0.7], [-21, 14.7, 18, 0.7]]) { b.box('white', x, -4.9, z, w, d, 0.6); }
       for (let i = 0; i <= 10; i++) b.box('white', -29.6, -6.6, -42.4 + i * 5.7, 0.7, 0.7, 2);
@@ -187,7 +188,7 @@
       b.frustum('dark', -23.5, 0.2, 21.5, 5, 5, 1.8, 1.8, 3.2);
       // the baths: a shelf of rock at the water's edge, three flooded pools in broken concrete walls, the stub of the old engine house
       b.place(-26, 0, -14, 0, 1, () => {
-      const yb = -65; rough(SHORE_OLD ? 'sfRock' : 'chRock', [[-104, -84], [-84, -92], [-62, -90], [-54, -74], [-54, -44], [-62, -24], [-84, -22], [-102, -34], [-108, -58]], [[-82, 1.12], [-70, 1.06], [yb, 1]].map(([y, k]) => ({ y, at: (x, z) => [-80 + (x + 80) * k, -56 + (z + 56) * k] })), 0.7);
+      const yb = SY(-68) + 3; rough(SHORE_OLD ? 'sfRock' : 'chRock', [[-104, -84], [-84, -92], [-62, -90], [-54, -74], [-54, -44], [-62, -24], [-84, -22], [-102, -34], [-108, -58]], [[SY(-82), 1.12], [SY(-70), 1.06], [yb, 1]].map(([y, k]) => ({ y, at: (x, z) => [-80 + (x + 80) * k, -56 + (z + 56) * k] })), 0.7);
       for (const [x, z, w, d] of [[-86, -63, 25, 34], [-66, -63, 9, 34], [-79, -34.5, 37, 14]]) {
         b.box('lagoon', x, yb - 1, z, w, d, 2); for (const s of [-1, 1]) { b.box('concreteLight', x, yb - 1, z + s * (d / 2 + 0.6), w + 3, 1.8, 3.2); b.box('concreteLight', x + s * (w / 2 + 0.6), yb - 1, z, 1.8, d, 3.2); }
       }
@@ -539,7 +540,7 @@
           const G = (c, a) => { const p = b.X([c, 0, -a]); return hA(o[0] + p[0], o[1] + p[2]) * land.UNIT_M; };   // the ground as drawn there
           // ---- the deck: from its south-east corner up either side to the bay end; planks laid across, paving on the Embarcadero side
           const along = (E, a) => { for (let i = 1; i < E.length; i++) if (a <= E[i][1]) { const [c0, a0] = E[i - 1], [c1, a1] = E[i]; return lerp(c0, c1, (a - a0) / (a1 - a0)); } return E[E.length - 1][0]; };
-          const paved = (c, a) => a < -30.5 - (c + 47.5) * 0.6476, H = (c, a) => paved(c, a) ? G(c, a) + 0.8 : Math.max(G(c, a) + 1, 46);
+          const paved = (c, a) => a < -30.5 - (c + 47.5) * 0.6476, H = (c, a) => paved(c, a) ? G(c, a) + 0.8 : Math.max(G(c, a) + 1, land.WATER ? 9 : 46);
           { const as = [...new Set([...WEST, ...EAST].map(p => p[1]))].sort((p, q) => p - q), rows = []; as.forEach((a, i) => { if (!i) return; const p = as[i - 1], n = Math.max(1, Math.round((a - p) / 3)); for (let k = 0; k < n; k++) rows.push([lerp(p, a, k / n), lerp(p, a, (k + 1) / n)]); });
             rows.forEach(([a, e], i) => { const l0 = along(WEST, a), l1 = along(WEST, e), r0 = along(EAST, a), r1 = along(EAST, e), n = Math.max(1, Math.ceil(Math.max(r0 - l0, r1 - l1) / 10));
               for (let k = 0; k < n; k++) { const c0 = lerp(l0, r0, k / n), c1 = lerp(l0, r0, (k + 1) / n), d0 = lerp(l1, r1, k / n), d1 = lerp(l1, r1, (k + 1) / n); quad(i % 2 ? 'p3Deck' : 'p3DeckB', [P(d0, e, H(d0, e)), P(d1, e, H(d1, e)), P(c1, a, H(c1, a)), P(c0, a, H(c0, a))]); } }); }
@@ -551,7 +552,7 @@
               const ew = (c, d) => [c[0] + out[0] * d, c[1] + out[1] * d];
               quad('p3Edge', [P(...ew(a, 0.9), A + 0.25), P(...ew(e, 0.9), E + 0.25), P(...ew(e, 0.9), E - f), P(...ew(a, 0.9), A - f)], D3); quad('p3Edge', [P(...ew(a, 0.9), A + 0.25), P(...ew(e, 0.9), E + 0.25), P(...ew(e, -0.5), E + 0.25), P(...ew(a, -0.5), A + 0.25)]);
               const back = (y0, y1, ao) => b.loft(wet ? 'p3Under' : 'p3Edge', [y0, y1].map((y, w) => [P(...ew(a, 0), w ? y1 : A + y), P(...ew(e, 0), w ? y1 : E + y), P(...ew(e, -0.3), w ? y1 : E + y), P(...ew(a, -0.3), w ? y1 : A + y)]), { flat: true, cap: false, ao });
-              if (wet) { back(-1, -6, [1.25, 0.5]); back(-50, -130, [0.5, 0.5]); } else back(-1, 24, [1, 0.7]); } }   // (down past the water: the place's block, and the pier on it, rise when the place is picked)
+              if (wet) { back(-1, -6, [1.25, 0.5]); back(land.WATER ? -13 : -50, -130, [0.5, 0.5]); } else back(-1, land.WATER ? -13 : 24, [1, 0.7]); } }   // (down past the water: the place's block, and the pier on it, rise when the place is picked)
           // ---- the buildings: walls, and a roof of shingle in courses; o: r the roof's rise, ax its ridge ('a' out to the bay, 'c' across), hip, ry
           const GREY = ['p3Roof', 'p3RoofB', 'p3RoofC', 'p3RoofD'], WINS = [];
           const slope = (m, p0, p1, q0, q1, out) => { const i = GREY.indexOf(m), L = (p, q, t) => [0, 1, 2].map(k => lerp(p[k], q[k], t)), n = i < 0 ? 1 : 3; for (let k = 0; k < n; k++) quad(k % 2 ? GREY[(i + 1) % 4] : m, [L(p0, q0, k / n), L(p1, q1, k / n), L(p1, q1, (k + 1) / n), L(p0, q0, (k + 1) / n)], out); };
@@ -650,9 +651,9 @@
         b.place(-150.1, -g0, 105.7, 0, 1, () => {
           const { R, pick, quad } = tools(b, 41);
           // the lower walk by the water, where the docks begin (left out where the sea lions' floats lie)
-          for (const { p, u, l, out, wet } of SEGS) { if (!wet || p[1] < 40 && p[0] < 0 || p[1] > 140 && p[0] < 20 && p[0] > -10 && u[1] > 0) continue; const Q = (d, h, w) => P(p[0] + u[0] * d + out[0] * w, p[1] + u[1] * d + out[1] * w, h), D3 = [out[0] * 400, 0, -out[1] * 400], n = Math.max(1, Math.round(l / 5));
+          for (const { p, u, l, out, wet } of SEGS) { if (!wet || p[1] < 40 && p[0] < 0 || p[1] > 140 && p[0] < 20 && p[0] > -10 && u[1] > 0) continue; const LW = land.WATER ? 2.4 : 0, Q = (d, h, w) => P(p[0] + u[0] * d + out[0] * w, p[1] + u[1] * d + out[1] * w, h && h - LW), D3 = [out[0] * 400, 0, -out[1] * 400], n = Math.max(1, Math.round(l / 5));
             quad('p3Deck', [Q(-0.8, 6.4, 0.8), Q(l + 0.8, 6.4, 0.8), Q(l + 0.8, 6.4, 5), Q(-0.8, 6.4, 5)]); quad('p3Edge', [Q(-0.8, 6.4, 5), Q(l + 0.8, 6.4, 5), Q(l + 0.8, 5, 5), Q(-0.8, 5, 5)], D3); for (const f of [-400, 400]) quad('p3Trim', [Q(0, 7.7, 4.9), Q(l, 7.7, 4.9), Q(l, 8, 4.9), Q(0, 8, 4.9)], [out[0] * f, 0, -out[1] * f]);
-            for (let k = 0; k <= n; k++) { const q = Q(k * l / n, 0, 4.8); b.cyl('p3Pile', q[0], -3, q[2], 0.4, 0.4, 11, 4, { cap: false }); } }
+            for (let k = 0; k <= n; k++) { const q = Q(k * l / n, 0, 4.8); b.cyl('p3Pile', q[0], -3, q[2], 0.4, 0.4, 11 - LW, 4, { cap: false }); } }
           // ---- the marinas: fingers off the docks the coast draws (js/map3d/coast.js), a boat in most berths. A dock: its two ends (metres east and south of
           // the first point of the outlines' frame), the berth's width, the fingers' length, the sides
           
@@ -992,7 +993,7 @@
         for (const [x, z] of [[72, -44], [84, -33], [130, 20], [142, 24]]) palm(x, z, 11, 2);
         for (let i = 0; i < 3; i++) { const p = AW.P(206 + i * 11, 19 - i * 3, 0); palm(p[0], p[2], 10.5 + (i & 1), 0.5); }
         // kayaks waiting in the cove for a home run
-        const SEA = -35.1; for (const [s, o, r, m] of [[118, 42, 20, 'opBoat'], [132, 50, -30, 'opBoatR'], [147, 40, 60, 'opBoat'], [160, 52, 5, 'opChalk'], [94, 40, -50, 'opBoatR'], [178, 42, 35, 'opBoat']]) { const p = AW.P(s, o, 0); b.place(p[0], SEA, p[2], r, 1.5, () => { b.loft(m, [[[-2.6, 0.5, 0], [-2.6, 0.5, 0], [-2.6, 0.5, 0]], [[0, 0.7, -0.6], [0, 0.7, 0.6], [0, -0.4, 0]], [[2.6, 0.5, 0], [2.6, 0.5, 0], [2.6, 0.5, 0]]], { flat: true, cap: false }); b.box('opShade', 0, 0.6, 0, 0.7, 0.8, 1.3); }); }
+        const SEA = -35.1 * (window.M3D.land.lower ? window.M3D.land.lower(...window.M3D.land.proj([OP[0] + OC[0] / MX, OP[1] - OC[1] / 111320])) : 1); for (const [s, o, r, m] of [[118, 42, 20, 'opBoat'], [132, 50, -30, 'opBoatR'], [147, 40, 60, 'opBoat'], [160, 52, 5, 'opChalk'], [94, 40, -50, 'opBoatR'], [178, 42, 35, 'opBoat']]) { const p = AW.P(s, o, 0); b.place(p[0], SEA, p[2], r, 1.5, () => { b.loft(m, [[[-2.6, 0.5, 0], [-2.6, 0.5, 0], [-2.6, 0.5, 0]], [[0, 0.7, -0.6], [0, 0.7, 0.6], [0, -0.4, 0]], [[2.6, 0.5, 0], [2.6, 0.5, 0], [2.6, 0.5, 0]]], { flat: true, cap: false }); b.box('opShade', 0, 0.6, 0, 0.7, 0.8, 1.3); }); }
       }); } });
   }
 

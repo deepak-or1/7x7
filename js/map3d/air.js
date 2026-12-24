@@ -93,9 +93,9 @@ ${PT ? '\n' + PT.WATER : ''}`);
   // rings: every block's outline at its foot (solid on the left of the direction of travel). U.uT, uK (how strong), uCol; uDark: the thin line at a wall's foot
   // (washGeo's lines of kind -1). washGeo(THREE, lines): the same band along open lines [{ p: [[x, z], ...], k: 1 the soft band, -1 a thin dark line }], the land on the left
   function washGeo(THREE, lines) {
-    const P = [], A = [], I = []; let n = 0;
+    const P = [], A = [], I = [], WD1 = window.M3D.land && window.M3D.land.WATER ? 0.24 : 0.5; let n = 0;   // (WD1: narrower at the waterfront's real height, where no high wall hides its white inner part from the land)
     for (const { p: r, k } of lines) {
-      const m = r.length, base = n, WD = k < 0 ? 0.035 : 0.5; let arc = 0; if (m < 2) continue;
+      const m = r.length, base = n, WD = k < 0 ? 0.035 : WD1; let arc = 0; if (m < 2) continue;
       for (let i = 0; i < m; i++) {
         const a = r[Math.max(0, i - 1)], p = r[i], b = r[Math.min(m - 1, i + 1)]; let ex = p[0] - a[0], ey = p[1] - a[1], fx = b[0] - p[0], fy = b[1] - p[1]; const le = Math.hypot(ex, ey), lf = Math.hypot(fx, fy);
         if (le > 1e-9) { ex /= le; ey /= le; } else { ex = fx / (lf || 1); ey = fy / (lf || 1); } if (lf > 1e-9) { fx /= lf; fy /= lf; } else { fx = ex; fy = ey; }
@@ -132,7 +132,7 @@ void main(){ float a = vE.x, line = 0.8 + 0.07 * sin(uT * 0.8 + vE.y * 1.7) + 0.
   gl_FragColor = vec4(uCol, w * uK);
   #include <colorspace_fragment>
 }` });
-    const mesh = new THREE.Mesh(g, mat); mesh.position.y = 0.012; mesh.renderOrder = 1; return { mesh, U };
+    const mesh = new THREE.Mesh(g, mat); mesh.position.y = window.M3D.land && window.M3D.land.WATER ? 0.004 : 0.012; mesh.renderOrder = 1; return { mesh, U };   // (just over the sea, and under the low banks of the waterfront at its real height)
   }
 
   // ---- the fog bank ----

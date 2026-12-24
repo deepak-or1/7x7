@@ -18,9 +18,15 @@
 
   // ---- the numbers (world units) ----
   const VERSION = 2;       // of the outline recipe below: part of the signature
-  const LAND_TOP = 0.09;   // the quiet land around and under the blocks (the floor seen in the gaps)
+  // the waterfront at its real height (WATER; ?m3d-water=old: every shore a slab 33 m over the sea, as it was): ground really 0 to 5 m above the sea is drawn 3 to 6 m above it
+  // (js/map3d/relief.js curve), the quiet land just under that; the hills stand SHIFT lower, as high over the low ground as before. Las Vegas (x over VEGAS_X), which has no
+  // sea, keeps its heights: lowAt(x) is the quiet land's top, V0 a plateau's there
+  const WATER = !/[?&]m3d-water=old(?:&|$)/.test(location.search), VEGAS_X = 2500;
+  const LAND_V = 0.09, LAND_TOP = WATER ? 0.016 : LAND_V;   // the quiet land around and under the blocks (the floor seen in the gaps)
+  const FAR_DROP = WATER ? 0.005 : 0.03;                    // the far land's sheet lies so far under it
   const FLOOR = -0.06;     // wall feet: just under the water and the land, so a lifted block shows no seam
-  const TOP0 = 0.235;        // the top of a block at sea level
+  const V0 = 0.235, TOP0 = WATER ? 0.022 : V0, SHIFT = V0 - TOP0;   // the top of a block at sea level (3 m over the water)
+  const lowAt = x => x > VEGAS_X ? LAND_V : LAND_TOP;
   const KH = 0.085, KP = 0.6; // block height above TOP0 = KH * metres^KP: 10 m 0.34, 100 m 1.34, Twin Peaks (281 m) 2.5, Mount Tam 4.9
   const GAP = 0.1;         // the hairline between two blocks (each block gives half)
   const BEV = 0.085;       // the radius of the rounded top edge
@@ -32,7 +38,7 @@
   // against the towers round them, js/map3d/icons-away.js, and the bridges keep their new ends and their joins to the roads)
   const HX = (() => { const m = /[?&]m3d-tall=([0-9.]+)(?:&|$)/.exec(location.search), v = m ? +m[1] : NaN; return v >= 0.5 && v <= 5 ? v : 1.25; })();
   // the top of place i: from its high point above its region's floor (sea level; an away region's own)
-  const topOf = i => { const hd = HOODS[i], low = REG[hd.region] && REG[hd.region].low ? REG[hd.region].low.m : 0; return TOP0 + KH * Math.pow(Math.max(0, hd.max - low), KP); };
+  const topOf = i => { const hd = HOODS[i], low = REG[hd.region] && REG[hd.region].low ? REG[hd.region].low.m : 0; return (hd.cx > VEGAS_X ? V0 : TOP0) + KH * Math.pow(Math.max(0, hd.max - low), KP); };
 
   // ---- ring helpers (map units) ----
   const sArea = r => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return a / 2; };
@@ -234,7 +240,7 @@
   const tri2 = (outer, holes) => THREE.ShapeUtils.triangulateShape(outer.map(p => new THREE.Vector2(p[0], p[1])), holes.map(h => h.map(p => new THREE.Vector2(p[0], p[1]))));
   function addBlock(S, rings, H, tid) {
     const tops = [];
-    const yC = Math.min(H - BEV - 0.02, LAND_TOP + 0.16);
+    const BV = WATER ? Math.min(BEV, H * 0.4) : BEV, yC = Math.min(H - BV - 0.02, lowAt(rings[0][0][0]) + 0.16);   // (BV: the rounded edge no deeper than a low block's own height allows)
     for (const r of rings) {
       const n = r.length, nm = new Array(n), mi = new Array(n);
       for (let i = 0; i < n; i++) {
@@ -246,7 +252,7 @@
       }
       // rows from the top of the rounded edge down to the foot of the wall: [inset, y, normal-out share, normal-up share, kind, shade]
       const rows = [];
-      for (let k = NB; k >= 0; k--) { const th = k / NB * Math.PI / 2; rows.push([BEV * (1 - Math.cos(th)), H - BEV + BEV * Math.sin(th), Math.cos(th), Math.sin(th), k ? KIND.bevel : KIND.wallTop, 1]); }
+      for (let k = NB; k >= 0; k--) { const th = k / NB * Math.PI / 2; rows.push([BEV * (1 - Math.cos(th)), H - BV + BV * Math.sin(th), Math.cos(th), Math.sin(th), k ? KIND.bevel : KIND.wallTop, 1]); }
       rows.push([0, yC, 1, 0, KIND.contact, 0.86], [0, FLOOR, 1, 0, KIND.foot, 0.6]);
       const ids = rows.map(([d, y, co, up, kind, sh]) => { const row = []; for (let i = 0; i < n; i++) { const p = r[i], m = nm[i], q = d * mi[i]; row.push(S.v(p[0] - m[0] * q, y, p[1] - m[1] * q, m[0] * co, up, m[1] * co, tid, sh, kind)); } return row; });
       // winding: the quad (upper i, lower i, upper j) faces out when its normal agrees with the outward normal
@@ -278,7 +284,7 @@
   function buildLand() {
     const L = sink(), rings = G.other.map(p => cleanRing(p[0], 0.3, false)).filter(Boolean), bbs = rings.map(r => { const a = [1e9, 1e9, -1e9, -1e9]; for (const p of r) { a[0] = Math.min(a[0], p[0]); a[1] = Math.min(a[1], p[1]); a[2] = Math.max(a[2], p[0]); a[3] = Math.max(a[3], p[1]); } return a; });
     const inOther = (x, y, self) => rings.some((r, k) => k !== self && x >= bbs[k][0] && x <= bbs[k][2] && y >= bbs[k][1] && y <= bbs[k][3] && pip(r, x, y));
-    const SH = [[0, LAND_TOP, 0.35, 1, 1], [0.12, LAND_TOP - 0.06, 0.8, 0.6, 0.97], [0.55, -0.3, 0.6, 0.8, 0.93]]; // [out, y, normal-out, normal-up, shade]
+    const SH = [[0, LAND_TOP, 0.35, 1, 1], [0.12, LAND_TOP - Math.min(0.06, LAND_TOP * 0.67), 0.8, 0.6, 0.97], [0.55, -0.3, 0.6, 0.8, 0.93]]; // [out, y, normal-out, normal-up, shade]
     rings.forEach((r, self) => {
       const n = r.length, base = L.n;
       for (const p of r) L.v(p[0], LAND_TOP, p[1], 0, 1, 0, 0, 1, 0);
@@ -300,11 +306,11 @@
     const W = { pos: [], idx: [], n: 0 };
     const flatPoly = (rings, y) => { const verts = rings.flat(), faces = tri2(rings[0], rings.slice(1)), base = W.n; verts.forEach(p => { W.pos.push(p[0], y, p[1]); W.n++; });
       for (const f of faces) { const a = verts[f[0]], b = verts[f[1]], c = verts[f[2]], cr = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (cr > 0) W.idx.push(base + f[0], base + f[2], base + f[1]); else W.idx.push(base + f[0], base + f[1], base + f[2]); } };
-    (G.water || []).forEach(poly => { const rs = poly.map((ring, k) => cleanRing(ring, 0.18, k > 0)); if (rs[0]) flatPoly(rs.filter(Boolean), LAND_TOP + 0.012); });
+    (G.water || []).forEach(poly => { const rs = poly.map((ring, k) => cleanRing(ring, 0.18, k > 0)); if (rs[0]) flatPoly(rs.filter(Boolean), LAND_TOP + (WATER ? 0.004 : 0.012)); });
     HOODS.forEach((hd, i) => (POLYS[i] || []).forEach(poly => poly.slice(1).forEach(ll => {
       const hole = cleanRing(ll, 0.008, true); if (!hole) return;
       let cx = 0, cy = 0; for (const p of hole) { cx += p[0]; cy += p[1]; } cx /= hole.length; cy /= hole.length;
-      if (!pip(hole, cx, cy) || inPlace(cx, cy, i)) return; flatPoly([hole], LAND_TOP + 0.02);
+      if (!pip(hole, cx, cy) || inPlace(cx, cy, i)) return; flatPoly([hole], lowAt(cx) + (WATER && cx < VEGAS_X ? 0.005 : 0.02));
     })));
     return W;
   }
@@ -317,5 +323,5 @@
   }
 
   window.M3D = window.M3D || {};
-  window.M3D.land = { topOf, signature, covered, outlines, pack, unpack, blocks, buildTiles, buildLand, buildInland, extent, tri2, proj, sink, addBlock, KIND, LAND_TOP, TOP0, FLOOR, GAP, BEV, UNIT_M: Geom.UNIT_M, HX };
+  window.M3D.land = { topOf, signature, covered, outlines, pack, unpack, blocks, buildTiles, buildLand, buildInland, extent, tri2, proj, sink, addBlock, KIND, WATER, VEGAS_X, LAND_TOP, LAND_V, FAR_DROP, SHIFT, DRY: WATER ? 0.006 : 0.04, lowAt, baseAt: x => x > VEGAS_X ? V0 : TOP0, TOP0, FLOOR, GAP, BEV, UNIT_M: Geom.UNIT_M, HX };
 })();

@@ -29,7 +29,7 @@
 (function () {
   'use strict';
   const M3D = window.M3D, land = M3D && M3D.land; if (!land) return;
-  const K = 1 / land.UNIT_M, proj = land.proj, LAND_TOP = land.LAND_TOP, now = () => performance.now();
+  const K = 1 / land.UNIT_M, proj = land.proj, floorAt = land.lowAt, now = () => performance.now();
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sstep = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, fall = t => 1 - sstep(t);
   const WX = 1.24, VEX = M3D.hx(), SV = VEX / 2.5, CS = 16, SEG = 0.5, SEGR = 1.2, FTOL = 0.12;          // widths and heights as drawn; a chunk's side; the most between two stations of a line (and of a raised one away from its ends, where it runs level); how far a ribbon may leave its line in plan
   const LIFT = 0.022, DT = 0.05 * SV, PH = 0.03 * SV, PT = 0.014, CLW = 0.007, ELW = 0.011, SKIRT = 0.07; // the roadway above the ground; a deck's thickness, its wall's height and thickness (SV: drawn for VEX 2.5); half the centre line, the edge line; how far a bed's side goes down
@@ -155,7 +155,7 @@
       const x = ln.X[k], z = ln.Z[k]; let i = env.hood(x, z);
       if (ln.area !== 0) { if (!ln.lev) i = -1; else if (i < 0) { for (const o of OFF) { i = env.hood(x + o[0], z + o[1]); if (i >= 0) break; } if (i < 0) for (const o of RING) { i = env.hood(x + o[0], z + o[1]); if (i >= 0) break; } } }
       else if (i < 0 && !ln.plain) { for (const o of OFF) { i = env.hood(x + o[0], z + o[1]); if (i >= 0) break; } if (i < 0) for (const o of RING) { i = env.hood(x + o[0], z + o[1]); if (i >= 0) { ln.FL[k] |= 8; break; } } }
-      ln.HD[k] = i; if (i < 0) return LAND_TOP; const e = 0.8 * ln.hw, nx = ln.NX[k] * e, nz = ln.NZ[k] * e; return Math.max(env.hAt(i, x, z), env.hAt(i, x + nx, z + nz), env.hAt(i, x - nx, z - nz));
+      ln.HD[k] = i; if (i < 0) return floorAt(x); const e = 0.8 * ln.hw, nx = ln.NX[k] * e, nz = ln.NZ[k] * e; return Math.max(env.hAt(i, x, z), env.hAt(i, x + nx, z + nz), env.hAt(i, x - nx, z - nz));
     }
     // Away from the Bay (Las Vegas, where the blocks stand far above the desert): a ramp or a trunk that runs well inside a block (0.45 in from its
     // edge all round) lies on the block's top, the rest on the low land, as the motorway beside the Strip does. A line that goes from one to the
@@ -275,7 +275,7 @@
           if (L.length !== n0 + P.length) { for (let w = L.length - 1; w >= n0; w--) { const a = L[w]; drop1(nodes[a.n0], a.i); drop1(nodes[a.n1], a.i); net.metres -= a.len / K; } L.length = n0; return null; }
           o.dead = true; drop1(nodes[o.n0], o.i); drop1(nodes[o.n1], o.i); net.metres -= o.len / K; return L.slice(n0); };
         // (where a margin m(k) along a line, between stations k and k + 1, crosses nought: by halving, with the ground read at the point itself)
-        const gp = (x, z) => { const i = env.hood(x, z); return i >= 0 ? env.hAt(i, x, z) : LAND_TOP; };
+        const gp = (x, z) => { const i = env.hood(x, z); return i >= 0 ? env.hAt(i, x, z) : floorAt(x); };
         const cross0 = (o, k, m) => { let a = 0, b = 1; const s = m(o.X[k], o.Z[k], 0) >= 0; for (let it = 0; it < 12; it++) { const t = (a + b) / 2; if ((m(lerp(o.X[k], o.X[k + 1], t), lerp(o.Z[k], o.Z[k + 1], t), t) >= 0) === s) a = t; else b = t; } return (a + b) / 2; };
         // (a tunnel's portals only where the ground stands over it: from each mouth in, the first point where the ground stands a portal's height above the
         // mouth's roadway is where it goes in, as into a hillside or at the foot of a block's wall; the stretch before lies on its own ground, a road (plain:
@@ -520,7 +520,7 @@
         for (let t = 0; t < l.length; t += 3, s++) {
           const ln = l[t], a = l[t + 1], b = l[t + 2], v = s * 4;
           if (b >= 0) for (let e = 0; e < 2; e++) { const k = e ? b : a, m = ln.prim ? 2 : ln.cls === 2 ? 1 : 0; for (let sd = 0; sd < 2; sd++) { const sg = sd ? -1 : 1; put4(v + e * 2 + sd, ln.X[k], ln.Y[k], ln.Z[k], ln.NX[k] * sg, ln.NZ[k] * sg, ln.hw, PX[ln.cls], ln.HD[k], m); } }
-          else { const p = pierAt(ln, a, 0), k = p.k, y = lerp(ln.Y[k], ln.Y[k + 1], p.t) - 0.008, h = env.hood(p.x, p.z), g = (h >= 0 ? env.hAt(h, p.x, p.z) : ln.FL[k] & 8 || ln.HD[k] < 0 ? LAND_TOP : ln.G[k]) - 0.04;
+          else { const p = pierAt(ln, a, 0), k = p.k, y = lerp(ln.Y[k], ln.Y[k + 1], p.t) - 0.008, h = env.hood(p.x, p.z), g = (h >= 0 ? env.hAt(h, p.x, p.z) : ln.FL[k] & 8 || ln.HD[k] < 0 ? floorAt(p.x) : ln.G[k]) - 0.04;
             for (let e = 0; e < 2; e++) for (let sd = 0; sd < 2; sd++) { const sg = sd ? -1 : 1; put4(v + e * 2 + sd, p.x, e ? g : y, p.z, ln.TX[k] * sg, ln.TZ[k] * sg, ln.hw >= WIDE ? 0.03 : 0.018, 0.45, h, 3); } }   // (it rises with the place of its own foot, h)
           const q = s * 6; idx[q] = v; idx[q + 1] = v + 1; idx[q + 2] = v + 2; idx[q + 3] = v + 1; idx[q + 4] = v + 3; idx[q + 5] = v + 2; if (late()) yield* pause();
         }
@@ -555,7 +555,7 @@
         // the cross-section at a station, round the roadway from the foot of its left side: [to the left, above the roadway, material], a face between each two
         const prof = k => { const c = ln.C[k], aL = ln.FL[k] & 2, aR = ln.FL[k] & 4, out = [];
           if (raised) { const hl = aL ? 0 : PH, hr = aR ? 0 : PH, f = c < PMIN ? c + SKIRT - DT : 0, e = f ? 0.4 * (c + SKIRT) : 0; out.push([hw + PT + e, -DT - f, BED], [hw + PT, hl, BED], [hw, 0, TOP]); if (line) out.push([CLW, 0, LINE], [-CLW, 0, TOP]); out.push([-hw, 0, BED], [-hw - PT, hr, BED], [-hw - PT - e, -DT - f, UNDER], [hw + PT + e, -DT - f, UNDER]); }   // (a wall: its outer face in one with the deck's edge, its inner face a slope down to the roadway; where the deck is too low for piers, a bank under it, its sides sloping down into the ground)
-          else { const sk = c + SKIRT + (ln.FL[k] & 8 ? Math.max(0, ln.G[k] - LAND_TOP) : 0), e = 0.4 * c; out.push([hw + e, -sk, BED], [hw, 0, TOP]); if (line) out.push([CLW, 0, LINE], [-CLW, 0, TOP]); out.push([-hw, 0, BED], [-hw - e, -sk, BED]); }   // (on a bank up to a raised run, its sides slope)
+          else { const sk = c + SKIRT + (ln.FL[k] & 8 ? Math.max(0, ln.G[k] - floorAt(ln.X[k])) : 0), e = 0.4 * c; out.push([hw + e, -sk, BED], [hw, 0, TOP]); if (line) out.push([CLW, 0, LINE], [-CLW, 0, TOP]); out.push([-hw, 0, BED], [-hw - e, -sk, BED]); }   // (on a bank up to a raised run, its sides slope)
           return out; };
         let prev = null, base = 0;
         for (let k = k0; k <= k1; k++) {
@@ -574,7 +574,7 @@
           // the piers: SPAN apart, never on a roadway that passes below (moved a third of a span, else left out)
           for (let q = 0; q < ln.np; q++) { let pr = pierAt(ln, q, 0); if (pr.k < k0 || pr.k >= k1 || pr.c < PMIN) continue;
             for (const sh of [0, 0.33, -0.33]) { if (sh) pr = pierAt(ln, q, sh); let free = pr.c >= PMIN && pr.k >= k0 && pr.k < k1; if (free) around(pr.x, pr.z, ln.TX[pr.k], ln.TZ[pr.k], ln, (o, j, d, side, u) => { if (d < o.hw + (hw >= WIDE ? hw * 0.75 : 0.02) && lerp(o.C[j], o.C[j + 1], u) < pr.c - 0.09 * SV) free = false; }); if (free) break; pr = null; }
-            if (!pr) continue; net.piers++; const k = pr.k, t = pr.t, x = pr.x, z = pr.z, y = lerp(ln.Y[k], ln.Y[k + 1], t) - DT, tx = ln.TX[k], tz = ln.TZ[k]; const h = env.hood(x, z), g = (h >= 0 ? env.hAt(h, x, z) : ln.FL[k] & 8 || ln.HD[k] < 0 ? LAND_TOP : ln.G[k]) - 0.06;
+            if (!pr) continue; net.piers++; const k = pr.k, t = pr.t, x = pr.x, z = pr.z, y = lerp(ln.Y[k], ln.Y[k + 1], t) - DT, tx = ln.TX[k], tz = ln.TZ[k]; const h = env.hood(x, z), g = (h >= 0 ? env.hAt(h, x, z) : ln.FL[k] & 8 || ln.HD[k] < 0 ? floorAt(x) : ln.G[k]) - 0.06;
             M.place(h);   // (a pier rises with the place of its own foot)
             if (hw >= WIDE) { const cs = clamp(hw * 0.2, 0.017, 0.026), o = hw * 0.58; M.box(PIER, x, z, y - 0.034 * SV, y + 0.004, cs * 1.25, hw + PT * 0.5, tx, tz, false, true); for (const sd of [-1, 1]) M.box(PIER, x + tz * o * sd, z - tx * o * sd, g, y - 0.034 * SV, cs, cs, tx, tz, false, false); }
             else { const cs = clamp(hw * 0.45, 0.016, 0.023); M.box(PIER, x, z, y - 0.03 * SV, y + 0.004, cs * 1.2, hw * 0.92, tx, tz, false, true); M.box(PIER, x, z, g, y - 0.03 * SV, cs, cs, tx, tz, false, false); } }
@@ -603,7 +603,7 @@
         const bx = tz * (hw - 0.004), bz = -tx * (hw - 0.004), fx = x + tx * 0.003, fz = z + tz * 0.003; M.quad(DARK, [fx - bx, y - 0.01, fz - bz, fx + bx, y - 0.01, fz + bz, fx + bx, y + COVER, fz + bz, fx - bx, y + COVER, fz - bz], -tx, 0, -tz);
         // (where no hill stands right behind it, as on a gentle slope: Caldecott's mouths on the hills' top: a low bank of earth behind the headwall, from its top
         // down to the ground BANK further in, its sides spreading as it goes, in the tone of the roads' own banks, so the portal opens into something)
-        { const top = y + COVER + 0.07 * SV, at = (d, l) => [x + tx * d + tz * l, z + tz * d - tx * l], gd = d => { const p = at(d, 0), h = env.hood(p[0], p[1]); return h >= 0 ? env.hAt(h, p[0], p[1]) : LAND_TOP; };
+        { const top = y + COVER + 0.07 * SV, at = (d, l) => [x + tx * d + tz * l, z + tz * d - tx * l], gd = d => { const p = at(d, 0), h = env.hood(p[0], p[1]); return h >= 0 ? env.hAt(h, p[0], p[1]) : floorAt(p[0]); };
           if (gd(0.165 + BANK * 0.5) < top - 0.01) { const d0 = 0.165, d1 = d0 + BANK, b0 = y - 0.12, yf = clamp(gd(d1), y, top), w0 = hw + 0.055, w1 = w0 + (top - b0) * 1.6, P3 = (d, l, h) => { const p = at(d, l); return [p[0], h, p[1]]; }, sl = (top - yf) / BANK, nl = Math.hypot(sl, 1);
             M.quad(BED, [...P3(d0, -w0, top), ...P3(d0, w0, top), ...P3(d1, w0, yf), ...P3(d1, -w0, yf)], tx * sl / nl, 1 / nl, tz * sl / nl);
             for (const sd of [-1, 1]) M.quad(BED, [...P3(d0, sd * w0, top), ...P3(d1, sd * w0, yf), ...P3(d1, sd * w1, b0), ...P3(d0, sd * w0, b0)], sd * tz * 0.45, 0.89, -sd * tx * 0.45);

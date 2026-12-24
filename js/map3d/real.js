@@ -396,11 +396,11 @@ float fg = uGrow * texture2D(uPlace, vec2((aB.w + 0.5) / uTexW, 0.75)).r * (1.0 
 vec3 transformed = step(0.02, fg) * vec3(position.x, aB.x + (position.y - aB.x) * fg * uRise + fpl.a, position.z);`;
     const uni = s => { for (const k in U) s.uniforms[k] = U[k]; };
     const mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.84 });
-    const NEW = look === 'a' || look === 'b' || look === 'c'; mat.customProgramCacheKey = () => 'm3d-real' + (NEW ? '-' + look : '') + (window.M3D.paint && window.M3D.paint.live ? '-p' : '') + (EON ? '-e' : '') + (RON ? '-r' : '') + (GON ? '-g' : '');
+    const NEW = look === 'a' || look === 'b' || look === 'c'; mat.customProgramCacheKey = () => 'm3d-real' + (NEW ? '-' + look : '') + (window.M3D.paint && window.M3D.paint.live ? '-p' : '') + (EON ? '-e' : '') + (RON ? '-r' : '') + (GON ? '-g' : '') + (window.M3D.paint && window.M3D.paint.live && window.M3D.paint.PO ? '-o' : '');
     // the looks. K: how strongly the windows are drawn; G: how far a glass face goes to the glass colour; R: how dark the line
     // inside a roof's coping; c keeps the plain walls' faint floors and takes the roofs only
     const LK = { a: { K: 1, G: 0.5, R: 0.13 }, b: { K: 1.7, G: 0.8, R: 0.2 }, c: { K: 0, G: 0, R: 0.13 } }[look] || {}, fl = v => v.toFixed(3);
-    const PT = window.M3D.paint && window.M3D.paint.live ? window.M3D.paint : null; if (PT) mat.defines.PAINT_BUILDING = 1; if (PT && LK.K) LK.K *= PT.winK;   // the painted look: the windows quieter; null: everything as it is
+    const PT = window.M3D.paint && window.M3D.paint.live ? window.M3D.paint : null; if (PT) mat.defines.PAINT_BUILDING = 1; const PO = PT && PT.PO || null; if (PT && LK.K) LK.K *= PT.winK;   // the painted look: the windows quieter; null: everything as it is. PO: the skyline's pop (js/map3d/paint.js), null: none
     // the waffle (kind 4, a named building's own: js/map3d/heroes.js, whose walls give along the wall in bays): WR rows of windows to a storey of 4.72 m
     // (heroes.js ST), a row's height in heights at 2.5 (WV); each window 0.7 of a bay of 2.95 m (heroes.js BAY) wide and as tall as that is wide as drawn (WG: its share of a row)
     const WR = 2, WV = (2.5 * 4.72 / WR * K).toFixed(5), WG = Math.min(0.9, 0.7 * 2.95 * WR / (4.72 * V)), wg = d => (0.5 + WG * d).toFixed(3);
@@ -431,10 +431,11 @@ if (!top && gT > 0.5) { vec3 gc = ${GTY.map((g, i) => (i < GTY.length - 1 ? `gT 
     const ROOFT = `${EON ? '' : '\nfloat eR = floor(mod(aI.z, 2048.0) / 32.0);'}
 if (top && eR > 0.5) { vec3 rc = ${ROOFC.slice(0, -1).map((h, i) => `eR < ${i + 1}.5 ? vec3(${lin(h)}) : `).join('')}vec3(${lin(ROOFC[ROOFC.length - 1])});
   ${PT ? 'rc = mix(rc, rc * vec3(0.34, 0.32, 0.42), m3dS.x); ' : ''}fc = mix(rc, fpl.rgb, max(0.05 + 0.5 * smoothstep(45.0, 110.0, distance(cameraPosition, vec3(m3dMid.x, 0.0, m3dMid.y))), ${PT ? '0.5 * m3dS.x' : '0.0'})) * (0.93 + 0.14 * fract(ft * 17.3)); }`;
+    const LIT = PO && M3D.heroes && M3D.heroes.lit && M3D.heroes.lit(V / SV) || '';   // (the tops lit in life, as a line of shader: js/map3d/heroes.js)
     const styled = s => { if (EON || GON) s.uniforms.uEraL = U.uHeroL;   // (a lens, the quiz or a selection recolouring the places takes most of the tone back; under a name of its own, as heroes.js declares uHeroL here only while it is on)
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nuniform vec3 uPale; uniform float uRoofK; uniform float uWallK; uniform vec3 uGlass;' + (EON || GON ? ' uniform float uEraL;' : '') + '\nvarying vec4 vFab; varying vec4 vWin;')
         .replace('#include <begin_vertex>', POS + `
-bool top = aW.z < 0.5; float ft = aB.z, tall = smoothstep(0.3, 1.7, aW.w), r1 = fract(ft * 13.37);
+${LIT ? 'float m3dLt = floor(aB.z / 256.0); ' : ''}bool top = aW.z < 0.5; float ft = aB.z${LIT ? ' - 256.0 * m3dLt' : ''}, tall = smoothstep(0.3, 1.7, aW.w), r1 = fract(ft * 13.37);
 // the kind of wall, by building: 3 a glass face (the taller the likelier), 1 vertical ribs, 2 horizontal bands, 0 punched windows
 float pg = ${LK.G > 0 ? '0.03 + 0.47 * tall' : '0.0'}, pr = 0.12 + 0.16 * tall, st = r1 < pg ? 3.0 : r1 < pg + pr ? 1.0 : r1 < pg + pr + 0.27 ? 2.0 : 0.0;${GON ? ' float gT = 0.0; { float eK = floor(aI.z / 2048.0); if (eK > 0.5) { st = min(eK - 1.0, 3.0); gT = max(eK - 4.0, 0.0); } }   // (gT: the kind of glass)' : EON ? ' { float eK = floor(aI.z / 2048.0); if (eK > 0.5) st = eK - 1.0; }' : ''}
 vec3 fc = mix(fpl.rgb, uPale, top ? uRoofK + (0.82 - uRoofK) * 0.7 * tall : uWallK + (0.86 - uWallK) * 0.72 * tall) * (0.9 + 0.2 * fract(ft * 7.31));
@@ -442,12 +443,12 @@ if (st > 2.5 && !top) fc = mix(fc, uGlass * (0.92 + 0.16 * fract(ft * 7.31)), ${
 if (top && fract(ft * 3.17) > 0.8) fc = mix(fc, fpl.rgb * 0.8, 0.55 * (1.0 - tall));
 if (!top) fc *= 0.84 + 0.16 * smoothstep(0.0, ${fl(14.85 * K * V / SV)}, aW.y);${PT ? '\n' + PT.REAL : ''}${EON ? ETONE : ''}${GON ? GLASST : ''}${RON ? ROOFT : ''}
 float own = aB.z >= 1.0 ? 32.0 : 0.0;   // (a named building's, told apart: read back as m3dOwn)
-vFab = vec4(fc, ft); vWin = vec4(aW.x, aW.y, aW.z + 4.0 * st + own${EON || RON ? ' + 64.0 * eR' : ''}${GON ? ' + (top ? 0.0 : 4096.0 * gT)' : ''}, aW.w);   // (two varyings, not three: the face's kind, the walls' kind and a wall's rows or a roof's tone, and the kind of glass (m3dTy), in z, the height in w, the tint with the colour; read back as m3dKd, m3dSt, m3dHh, m3dFt)`);
+vFab = vec4(fc, ft${LIT ? ' + 2.0 * m3dLt' : ''}); vWin = vec4(aW.x, aW.y, aW.z + 4.0 * st + own${EON || RON ? ' + 64.0 * eR' : ''}${GON ? ' + (top ? 0.0 : 4096.0 * gT)' : ''}, aW.w);   // (two varyings, not three: the face's kind, the walls' kind and a wall's rows or a roof's tone, and the kind of glass (m3dTy), in z, the height in w, the tint with the colour; read back as m3dKd, m3dSt, m3dHh, m3dFt)`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec4 vFab; varying vec4 vWin; uniform vec3 uWin; uniform float uHeroL;
 // how much of a cell's stretch a to b a pixel covers (f: where in the cell, w: the cell's share of a pixel): soft at its ends, and its plain average once the cell is too small to draw
 float m3dBox(float f, float a, float b, float w) { float e = min(w, 0.3) + 0.0001; return mix(b - a, smoothstep(a - e, a + e, f) * (1.0 - smoothstep(b - e, b + e, f)), 1.0 - clamp(w * 1.7 - 0.2, 0.0, 1.0)); }${PT ? '\n' + PT.PAINTF + PT.GLASS : ''}`)
-        .replace('#include <color_fragment>', `float ${EON || RON || GON ? (GON ? 'm3dTy = floor((vWin.z + 0.5) / 4096.0), m3dRw = floor((vWin.z - 4096.0 * m3dTy + 0.5) / 64.0), m3dVz = vWin.z - 4096.0 * m3dTy - 64.0 * m3dRw,' : 'm3dRw = floor((vWin.z + 0.5) / 64.0), m3dVz = vWin.z - 64.0 * m3dRw,') + ' m3dOwn = step(31.5, m3dVz), m3dZ = m3dVz - 32.0 * m3dOwn' : 'm3dRw = 0.0, m3dOwn = step(31.5, vWin.z), m3dZ = vWin.z - 32.0 * m3dOwn'}, m3dRt = ${RON ? 'm3dRw' : '0.0'}, m3dSt = floor((m3dZ + 0.5) / 4.0), m3dKd = m3dZ - 4.0 * m3dSt, m3dHh = vWin.w, m3dTall = smoothstep(0.3, 1.7, m3dHh), m3dFt = vFab.w;
+        .replace('#include <color_fragment>', `float ${EON || RON || GON ? (GON ? 'm3dTy = floor((vWin.z + 0.5) / 4096.0), m3dRw = floor((vWin.z - 4096.0 * m3dTy + 0.5) / 64.0), m3dVz = vWin.z - 4096.0 * m3dTy - 64.0 * m3dRw,' : 'm3dRw = floor((vWin.z + 0.5) / 64.0), m3dVz = vWin.z - 64.0 * m3dRw,') + ' m3dOwn = step(31.5, m3dVz), m3dZ = m3dVz - 32.0 * m3dOwn' : 'm3dRw = 0.0, m3dOwn = step(31.5, vWin.z), m3dZ = vWin.z - 32.0 * m3dOwn'}, m3dRt = ${RON ? 'm3dRw' : '0.0'}, m3dSt = floor((m3dZ + 0.5) / 4.0), m3dKd = m3dZ - 4.0 * m3dSt, m3dHh = vWin.w, m3dTall = smoothstep(0.3, 1.7, m3dHh), ${LIT ? 'm3dLt = floor(vFab.w * 0.5), m3dFt = vFab.w - 2.0 * m3dLt' : 'm3dFt = vFab.w'};
 diffuseColor.rgb = vFab.rgb;
 { float st = m3dSt, hh = m3dHh, y = vWin.y, fy = fwidth(y) + 0.00001;
   if (m3dS.x < .5) {
@@ -515,14 +516,15 @@ ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2
       float rail=1.-smoothstep(.004,.014+fy,hh-y);
       float clear=1.-smoothstep(.02,.068,fy);
       totalEmissiveRadiance+=moon*reflection*(glaze*.58+.07+.14*narrow)*(.24+.76*tower)*(1.-fin*.68);
-      totalEmissiveRadiance+=mix(vec3(.055,.059,.10),vec3(.066,.154,.197),glaze)*cornice*(.26+.74*id)*tower*moon;
+      totalEmissiveRadiance+=mix(vec3(.055,.059,.10),vec3(.066,.154,.197),glaze)*cornice*${PO ? '.62' : '(.26+.74*id)'}*tower*moon;
       // Reflected shop light and a handful of towers with illuminated cornices.
       float base=1.-smoothstep(.01,.165,y);
       vec3 lamp=vec3(.171,.061,.014);
       totalEmissiveRadiance+=lamp*base*(.19+.81*block)*(.72+.28*side);
-      float peak=step(.71,block)*tower;
+${PO ? `// (the pop: no top is lit by chance, only those lit in life, below; the street's lamps climb the foot of every wall)
+      totalEmissiveRadiance+=vec3(1.,.44,.13)*(${(0.20 * PO.n).toFixed(3)}*exp(-y/.13)*(.55+.45*block))*step(.13,hh)*moon;` : `float peak=step(.71,block)*tower;
       float halo=smoothstep(.79,1.04,yf);
-      totalEmissiveRadiance+=peak*mix(vec3(.43,.199,.064),vec3(.133,.296,.35),glaze)*(.245*halo+rail*clear*1.47)*(.43+.57*side);
+      totalEmissiveRadiance+=peak*mix(vec3(.43,.199,.064),vec3(.133,.296,.35),glaze)*(.245*halo+rail*clear*1.47)*(.43+.57*side);`}
     }
   }${PT ? '\n  ' + PT.PROP : ''} }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -544,13 +546,20 @@ if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = $
   float level=wi.y+floor(m3dFt*128.);
   float row=fract(level*(level*.0317+.417));
   float room=fract(sin(dot(hk+floor(m3dFt*64.),vec2(12.9898,78.233)))*43758.5453);
-  float occ=mix(.107,.346,id)+.053*glass;
+  float occ=${PO ? 'mix(.13,.56,id*id)+.06*glass' : 'mix(.107,.346,id)+.053*glass'};
   float on=step(1.-occ+.49*(.54-row),room);
   float mask=m3dBox(wf.x,lo.x,hi.x,fwidth(wc.x)*.6)*m3dBox(wf.y,lo.y,hi.y,fwidth(wc.y)*.64);
   float cool=smoothstep(.44,.94,palette+.14*row)*(.14+.86*office);
   vec3 light=mix(vec3(1.,.538,.179),vec3(.476,.74,1.),cool);
   float brightness=(.20+.96*row)*(.46+.86*fract(11.31*room));
-  float distant=.034*occ*(.36+office);
+  float distant=.034*occ*(.36+office);${PO ? `
+  // (the pop: most rooms warm, in four lamps from amber to a warm white, a cool tower here and there, a floor lit from end to end now and then, and a few rooms brighter than the rest, held under white)
+  { float h1=fract(room*57.31), h2=fract(row*91.7+id*13.);
+    vec3 warm=h1<.42?vec3(1.,.50,.14):h1<.74?vec3(1.,.66,.28):h1<.93?vec3(1.,.84,.56):vec3(1.,.38,.20), chill=h1<.6?vec3(.52,.78,1.):vec3(.78,.90,1.);
+    light=mix(warm,chill,step(.80,palette)*(.4+.6*office));
+    float whole=step(.90,h2)*office*step(hh*.12,y); on=max(on,whole*step(.10,room));
+    brightness=min(${(1.18 * PO.n).toFixed(3)}*(.34+.80*row)*(.40+.75*h1)*(1.+1.3*step(.88,fract(room*23.7))),1.5);
+    distant=.085*occ*(.36+office)*${PO.n.toFixed(3)}; }` : ''}
   float local=on*brightness*mask*mid;
   // Recess the dark windows below the reflected sky. Fade mullions before they alias.
   float reveal=panes*mid*(.28+.72*office);
@@ -563,7 +572,7 @@ if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = $
   if (${DT ? 'm3dOwn < 0.5 || st < 3.5' : 'false'}) { float sx = vWin.x / 0.05, si = floor(sx), hb = hh > .9 ? .13 + .05 * m3dOwn : hh > .3 ? .105 : .088, sh = fract(sin(si * 12.7 + floor(m3dFt * 97.) * 3.1) * 4375.85);   // (the shopfronts js/map3d/paint.js draws by day, some lit)
     totalEmissiveRadiance += mix(vec3(1., .52, .17), vec3(1., .72, .42), sh) * .62 * step(.13, hh) * step(.3, sh) * m3dBox(sx - si, .14, .86, fwidth(sx)) * m3dBox(y / hb, .13, .66, fwidth(y / hb)); }
   else { float sb = vWin.x / 0.22, sf = fract(sb); totalEmissiveRadiance += uWin * .38 * step(0.2, hh) * step(0.012, y) * step(y, 0.05) * step(0.12, sf) * step(sf, 0.88) * step(0.45, fract(sin(floor(sb) * 91.7 + m3dFt * 40.0) * 4375.85)) * (1.0 - clamp(fwidth(sb) * 3.0 - 0.3, 0.0, 1.0)); } }
-if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 2.5 && floor(vWin.x / 2. + .05) == 10.) totalEmissiveRadiance += vec3(1., .66, .3) * .5;`);
+if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 2.5 && floor(vWin.x / 2. + .05) == 10.) totalEmissiveRadiance += vec3(1., .66, .3) * .5;${LIT ? '\n' + LIT : ''}`);
     };
     if (NEW && M3D.heroes) try { const t = { vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {} }; styled(t); M3D.heroes.shade(t); } catch (e) { M3D.heroes.shade(null); }   // (the named buildings told now, on a copy, whether the look's text can read their table: before any is made)
     mat.onBeforeCompile = s => { uni(s);

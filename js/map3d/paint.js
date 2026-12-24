@@ -583,7 +583,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
       m3dGc = diffuseColor.rgb;
       if (st < 3.5) { // one clean grid, a whole number of bays to a wall: dark glass, a lit sill below, a shadow under its head
         float v = fract(seed*7.3), hb = hh > .9 ? .13+.05*m3dOwn : hh > .3 ? .105 : .088, top = hh-.012;
-        float rows = max(1.,floor((top-.012-hb)/.058+.5)), rh = (top-.012-hb)/rows; vec2 gc = vec2(vWin.x/.05, (y-hb)/rh), ga = fwidth(gc), gf = fract(gc); vec2 lo, hi;
+        float rows = m3dRw > .5 ? m3dRw : max(1.,floor((top-.012-hb)/.058+.5)), rh = (top-.012-hb)/rows; vec2 gc = vec2(vWin.x/.05, (y-hb)/rh), ga = fwidth(gc), gf = fract(gc); vec2 lo, hi;
         if (st < .5) { if (v > .55) { gf.x = fract(gc.x*2.); ga.x *= 2.; lo = vec2(.24,.24); hi = vec2(.76,.82); } else if (v > .25) { lo = vec2(.2,.26); hi = vec2(.8,.8); } else { lo = vec2(.12,.34); hi = vec2(.88,.78); } }
         else if (st < 1.5) { gf.x = fract(gc.x*2.); ga.x *= 2.; lo = vec2(.26,.16); hi = vec2(.74,.92); }
         else if (st < 2.5) { lo = vec2(.04,.32); hi = vec2(.96,.8); }

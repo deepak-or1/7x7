@@ -382,9 +382,7 @@ vec3 transformed = step(0.02, fg) * vec3(position.x, aB.x + (position.y - aB.x) 
 float eT = floor(mod(aI.z, 32.0) / 4.0), eR = floor(mod(aI.z, 2048.0) / 32.0);
 if (!top && eT > 0.5) { float eH = fract(ft * 23.93); vec3 ec = ${ERAC.slice(1, -1).map((l, i) => `eT < ${i + 1}.5 ? (${tones(l)}) : `).join('')}${tones(ERAC[ERAC.length - 1])};
   fc *= mix(vec3(1.0), ec, (0.6 + 0.4 * smoothstep(0.0, 0.45, tall)) * (1.0 - 0.6 * uEraL)); }`;
-    // TODO, to js/map3d/paint.js: its line that counts the rows from the height is swapped here for one that takes the building's own floors where they are known. The swap is by the
-    // line's exact text, so a change to it there loses the records' rows (the warning below), nothing else
-    const ROWS = 'float rows = max(1.,floor((top-.012-hb)/.058+.5))', TOWER = PT && (EON ? PT.TOWER.replace(ROWS, 'float rows = m3dRw > .5 ? m3dRw : max(1.,floor((top-.012-hb)/.058+.5))') : PT.TOWER); if (EON && PT && TOWER === PT.TOWER) console.warn('3D map: the rows of windows are not the records\'');
+    // (the rows of windows: js/map3d/paint.js's TOWN counts them from the height unless m3dRw, the building's own floors from the records, is given: 0 where there is none, and with ?m3d-era=0)
     const styled = s => { if (EON) s.uniforms.uEraL = U.uHeroL;   // (a lens, the quiz or a selection recolouring the places takes most of the tone back; under a name of its own, as heroes.js declares uHeroL here only while it is on)
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nuniform vec3 uPale; uniform float uRoofK; uniform float uWallK; uniform vec3 uGlass;' + (EON ? ' uniform float uEraL;' : '') + '\nvarying vec4 vFab; varying vec4 vWin;')
         .replace('#include <begin_vertex>', POS + `
@@ -401,7 +399,7 @@ vFab = vec4(fc, ft); vWin = vec4(aW.x, aW.y, aW.z + 4.0 * st + own${EON ? ' + 64
 varying vec4 vFab; varying vec4 vWin; uniform vec3 uWin; uniform float uHeroL;
 // how much of a cell's stretch a to b a pixel covers (f: where in the cell, w: the cell's share of a pixel): soft at its ends, and its plain average once the cell is too small to draw
 float m3dBox(float f, float a, float b, float w) { float e = min(w, 0.3) + 0.0001; return mix(b - a, smoothstep(a - e, a + e, f) * (1.0 - smoothstep(b - e, b + e, f)), 1.0 - clamp(w * 1.7 - 0.2, 0.0, 1.0)); }${PT ? '\n' + PT.PAINTF + PT.GLASS : ''}`)
-        .replace('#include <color_fragment>', `float ${EON ? 'm3dRw = floor((vWin.z + 0.5) / 64.0), m3dVz = vWin.z - 64.0 * m3dRw, m3dOwn = step(31.5, m3dVz), m3dZ = m3dVz - 32.0 * m3dOwn' : 'm3dOwn = step(31.5, vWin.z), m3dZ = vWin.z - 32.0 * m3dOwn'}, m3dSt = floor((m3dZ + 0.5) / 4.0), m3dKd = m3dZ - 4.0 * m3dSt, m3dHh = vWin.w, m3dTall = smoothstep(0.3, 1.7, m3dHh), m3dFt = vFab.w;
+        .replace('#include <color_fragment>', `float ${EON ? 'm3dRw = floor((vWin.z + 0.5) / 64.0), m3dVz = vWin.z - 64.0 * m3dRw, m3dOwn = step(31.5, m3dVz), m3dZ = m3dVz - 32.0 * m3dOwn' : 'm3dRw = 0.0, m3dOwn = step(31.5, vWin.z), m3dZ = vWin.z - 32.0 * m3dOwn'}, m3dSt = floor((m3dZ + 0.5) / 4.0), m3dKd = m3dZ - 4.0 * m3dSt, m3dHh = vWin.w, m3dTall = smoothstep(0.3, 1.7, m3dHh), m3dFt = vFab.w;
 diffuseColor.rgb = vFab.rgb;
 { float st = m3dSt, hh = m3dHh, y = vWin.y, fy = fwidth(y) + 0.00001;
   if (m3dS.x < .5) {
@@ -425,7 +423,7 @@ ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2
     else dk = 0.1 * m3dBox(wf.x, 0.06, 0.94, fw.x) * m3dBox(wf.y, 0.07, 0.93, fw.y) - 0.07;   // glass: the frame lighter than the panes
     float wk = ${fl(LK.K)} * (st > 2.5 ? 1.0 : 0.45 + 0.55 * max(m3dTall, step(0.2, hh) * 0.6));   // (fainter on a small building)
     diffuseColor.rgb *= 1.0 - vec3(1.28,1.13,.85) * wk * dk * wv; }` : `    { float fl = y / 0.058, fw = fwidth(fl); diffuseColor.rgb *= 1.0 - 0.085 * smoothstep(0.36, 0.5, abs(fract(fl) - 0.5)) * (1.0 - clamp(fw * 1.7 - 0.2, 0.0, 1.0)) * (0.3 + 0.7 * m3dTall) * mid; }`}
-  }${PT ? '\n  ' + TOWER : ''}
+  }${PT ? '\n  ' + PT.TOWER : ''}
   } else {
     m3dTwn=smoothstep(.28,1.48,hh);
     float id=fract(m3dFt*11.71), rnd=fract(m3dFt*37.43);

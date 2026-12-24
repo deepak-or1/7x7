@@ -688,6 +688,35 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
   // the paints of what stands on roofs and over shops (real.js, kind 3), in linear light, by number
   const PAINTS = [[.74, .62, .46], [.40, .30, .23], [.66, .50, .36], [.50, .53, .54], [.17, .20, .23], [.12, .12, .13], [.36, .17, .075], [.20, .10, .06], [.13, .25, .07], [.055, .17, .05], [.16, .42, .56], [.028, .07, .20], [.48, .29, .14], [.80, .16, .04], [.85, .47, .06], [.80, .70, .55],
     [.72, .115, .045], [.03, .24, .24], [.82, .40, .045], [.045, .10, .27], [.05, .20, .10], [.42, .05, .07], [.86, .88, .87]];
+  // the piers' (js/map3d/real.js wharf; ?m3d-piers=old: none), from 23: a shed's wall, its roof grey, red-brown and in solar panels, a bulkhead front, its arch, their trim, the number, a clerestory
+  const PON = !/[?&]m3d-piers=old(?:&|$)/.test(location.search), PIER0 = PAINTS.length;
+  if (PON) PAINTS.push([.74, .66, .52], [.34, .37, .39], [.30, .145, .105], [.30, .33, .36], [.86, .77, .61], [.90, .82, .67], [.92, .86, .73], [.035, .075, .16], [.80, .73, .60]);
+  // (their places: across a wall's cell 0 to 1, and the height over the deck or the street in map units; a roof's: up its slope, and along it)
+  const PIERS = PON ? `if (k > ${PIER0 - 0.5}) { float q = k - ${PIER0}., py = vWin.y, ey = fwidth(py) + 1e-5, hh = vWin.w, id = fract(m3dFt*31.7), glow = 0.;
+      if (q < .5) { // a shed's wall: boards, a big door to a bay, a band of panes over them, a pale line under the eaves
+        float door = m3dBox(ac,.24,.76,e)*m3dBox(py,-.004,.058,ey), win = m3dBox(ac,.05,.95,e)*m3dBox(py,.070,.087,ey), mul = m3dBox(fract(ac*5.),0.,.16,e*5.);
+        c *= 1.-.09*m3dBox(fract(ac*9.),0.,.3,e*9.);
+        vec3 dc = id < .4 ? vec3(.055,.15,.20) : id < .7 ? vec3(.10,.19,.13) : vec3(.27,.10,.06);
+        c = mix(c,dc*(1.-.3*m3dBox(ac,.485,.515,e)-.18*m3dBox(fract(py/.0145),0.,.2,ey/.0145)),door); c = mix(c,vec3(.10,.22,.31),win*(1.-mul));
+        c *= mix(.62,1.,smoothstep(-.016,.012,py)); c = mix(c,vec3(.90,.85,.74),smoothstep(hh-.012-ey,hh-.012+ey,py)); glow = .30*win*(1.-mul)*step(.55,fract(id*7.+floor(ac*5.)*.37));
+      } else if (q < 3.5) { // a roof: its sheets, lights let into the slope, a pale ridge; or solar panels
+        float t = py/.115, c0 = fract(sin(floor(t)*17.3+id*40.)*437.58);
+        c *= .93+.14*c0; c *= 1.-.16*m3dBox(fract(py/.0288),0.,.14,ey/.0288);
+        if (q > 2.5) c = mix(c,vec3(.022,.055,.16)*(1.+.9*m3dBox(fract(ac*6.),0.,.12,e*6.)),m3dBox(fract(t),.06,.94,ey/.115)*m3dBox(ac,.08,.90,e));
+        else c = mix(c,vec3(.50,.63,.68),.8*m3dBox(fract(t),.32,.68,ey/.115)*m3dBox(ac,.30,.56,e));
+        c = mix(c,c*1.35+.05,smoothstep(.95-e,.95+e,ac)); c *= 1.-.22*(1.-smoothstep(.0,.05+e,ac));
+      } else if (q < 4.5) { // a bulkhead's wall: an arched window to a bay, a belt and a cornice
+        vec2 a = vec2((ac-.5)*.075,py-.046); float r = a.y < 0. ? abs(a.x) : length(a), er = max(e*.075,ey), in0 = step(.0,py)*(1.-smoothstep(.0205-er,.0205+er,r))*smoothstep(.010-ey,.010+ey,py), ring = smoothstep(.0-ey,ey,py)*(1.-smoothstep(.0265-er,.0265+er,r))-in0;
+        float bar = max(m3dBox(a.x,-.0014,.0014,e*.075),m3dBox(a.y,-.0014,.0014,ey));
+        c = mix(c,c*1.16+.03,max(ring,0.)); c = mix(c,mix(vec3(.045,.12,.16),vec3(.13,.29,.35),smoothstep(.0,.06,py)),in0*(1.-.75*bar)); c *= 1.-.35*in0*m3dBox(length(max(a,vec2(-1.,0.))),.013,.0205,er);
+        c *= 1.-.22*m3dBox(py,.0735,.0765,ey); c = mix(c,c*1.14+.02,m3dBox(py,.0765,.082,ey)); c *= mix(.66,1.,smoothstep(-.012,.010,py)); glow = .62*in0*(1.-bar)*step(.42,vWin.w*10.-1.);
+      } else if (q < 5.5) { // the pier's own arch: tall doors under a fan of panes
+        vec2 a = vec2((ac-.5)*.19,py-.049); float r = a.y < 0. ? abs(a.x) : length(a), er = max(e*.19,ey), in0 = (1.-smoothstep(.0365-er,.0365+er,r))*smoothstep(-ey,ey,py), ring = (1.-smoothstep(.0455-er,.0455+er,r))*smoothstep(-ey,ey,py)-in0, an = atan(a.y,a.x);
+        float fan = step(0.,a.y)*max(m3dBox(fract(an/.6283+.5),.42,.58,fwidth(an/.6283)),m3dBox(r,.0165,.0195,er)), sill = m3dBox(a.y,-.0035,.0025,ey), leaf = step(a.y,0.)*max(m3dBox(a.x,-.0012,.0012,e*.19),m3dBox(fract(py/.0165),0.,.10,ey/.0165));
+        vec3 g = a.y > 0. ? vec3(.10,.27,.34) : vec3(.045,.105,.13); c = mix(c,c*1.12+.03,max(ring,0.)); c *= 1.-.25*m3dBox(r,.0455,.0478,er)*step(0.,py); c = mix(c,mix(g,vec3(.80,.74,.62),clamp(fan+sill+.35*leaf,0.,1.)),in0); c *= 1.-.4*in0*m3dBox(r,.031,.0365,er);
+        float pil = m3dBox(abs(ac-.5),.36,.43,e); c = mix(c,c*1.1+.02,pil*step(.0,py)); c *= mix(.7,1.,smoothstep(-.012,.010,py)); glow = in0*(1.-fan)*(a.y > 0. ? 1.05 : .45);
+      } else if (q > 7.5) { c = mix(c,vec3(.12,.26,.34),m3dBox(fract(ac*6.),.12,.88,e*6.)*m3dBox(py,.006,.018,ey)); glow = .4*m3dBox(fract(ac*6.),.12,.88,e*6.)*m3dBox(py,.006,.018,ey); }
+      totalEmissiveRadiance += vec3(1.,.60,.24)*glow*m3dS.x*(1.-.6*m3dS.w); }` : '';
   const PAINTF = `vec3 m3dPaintOf(float k) { ${PAINTS.map((c, i) => `if (k < ${i}.5) return vec3(${c.map(v => v.toFixed(3)).join(',')});`).join(' ')} return vec3(.5); }
 // a building's trim, its cornice and its parapet's cap: cream, terracotta, sage, slate
 vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,.20,.105) : v < .86 ? vec3(.27,.36,.24) : vec3(.20,.29,.36); }`;
@@ -698,7 +727,7 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
     if (k == 3.) c *= 1.-.35*m3dBox(fract(vWin.y/.012),.0,.4,fwidth(vWin.y/.012));      // (a machine's louvres)
     if (k == 11.) c += vec3(.12,.17,.24)*m3dBox(fract(ac*5.),.0,.12,e*5.);              // (a panel's frames)
     if (k == 0.) c = mix(m3dTrim(fract(fract(m3dFt*15.37)*7.3))*1.08,vFab.rgb,.25);
-    if (k == 1. || k == 2.) c = mix(c,vFab.rgb,.35+.5*fract(m3dFt*19.7));
+    if (k == 1. || k == 2.) c = mix(c,vFab.rgb,.35+.5*fract(m3dFt*19.7));${PIERS ? '\n    ' + PIERS : ''}
     diffuseColor.rgb = mix(c*mix(vec3(1.),vec3(.13,.13,.24),m3dS.x),vFab.rgb,.5*uHeroL); }`;
   // ---- G's water (water): all in the sea's own material, after its ripples (js/map3d/air.js water): no pass, no target, nothing drawn twice ----
   // The depth: read back from the sea's own texture (js/map3d.js paintWater: the open sea deep, the water's colour within some 20 km of a shore,
@@ -904,7 +933,7 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
 
   window.M3D.paint = {
     live: false, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
-    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, NM, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD,
+    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, NM, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, PIER0: PON ? PIER0 : 0,
     WATER: WATER_R, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,
     frame(t, quality, land, mid) { SH.x = t; SH.y = quality > 0 ? 0 : 1; SH.z = land || 0; SH.w = mid || 0; }

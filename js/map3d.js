@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 kinds of glass';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 piers';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -802,7 +802,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
           const t0 = now(); if (RB && !/[?&]m3d-real=off(?:&|$)/.test(location.search)) try {
             const boxes = rb.boxes = icons.map(ic => { const b = ic.geometry.boundingBox, k = lmClear(ic, 1.12); return [ic.x + b.min.x * k, ic.z + b.min.z * k, ic.x + b.max.x * k, ic.z + b.max.z * k]; }); // a landmark's plan, a little grown: no real outline stands in it
             rb.gen = RB.make(M3D.buildingData, { inTop: (x, z) => { const i = hoodAt(x, z); if (i >= 0 && inPolys(tiles[i].tops, x, z)) return i; const u = csUp(x, z); return u >= 0 ? u : csLand(x, z, i) ? HOODS.length : -1; }, inTopOf: (i, x, z) => i < HOODS.length ? inPolys(tiles[i].tops, x, z) || csUp(x, z) === i : csLand(x, z, hoodAt(x, z)), nearTop: (i, x, z, d) => i < HOODS.length && nearPolys(tiles[i].tops, x, z, d), hAt: (i, x, z) => i < HOODS.length ? hAt(i, x, z) : csY(x, z), boxes,   // (a real building on a place's built-up waterfront: that place's, rising with it as its ground does; on other real land beyond every block, a pier's shed: on that low land or deck, under the texel after the places': the land's colour, never lifted; csPaint)
-              get look() { return LOOK.v; }, road: (x, z, r) => rdNear(x, z, r) || (r > 0 && csWet(x, z, 0)) }); rb.gl = RB.gl(THREE, fabU, LOOK.v); if (pk) { pk.chunks.clear(); pk.key = ''; }   // (trees made before: again, clear of them)
+              get look() { return LOOK.v; }, road: (x, z, r) => rdNear(x, z, r) || (r > 0 && csWet(x, z, 0)), pier: csPier, pierPlace: HOODS.length }); rb.gl = RB.gl(THREE, fabU, LOOK.v); if (pk) { pk.chunks.clear(); pk.key = ''; }   // (trees made before: again, clear of them)
             rb.tallU = Object.assign({}, fabU, { uGrow: { value: 0 }, uFocus: { value: new THREE.Vector4(0, 0, 1e6, 2e6) } }); rb.tallGl = RB.gl(THREE, rb.tallU, LOOK.v); // the tall ones: their own rise (from the city-wide view), everywhere in sight
             if (LOOK.v !== '0') { rb.plain = RB.gl(THREE, fabU, '0'); rb.plainTall = RB.gl(THREE, rb.tallU, '0'); }   // (the plain ones, should the look's shaders fail here: lookGiveUp; warmed by warmUp)
             // its two shaders are made now, one a frame, on a building nobody sees (as the fabric's below): not in the first flight in
@@ -1209,6 +1209,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     const csLand = (x, z, j) => j >= 0 ? !inPolys(tiles[j].tops, x, z) && csUp(x, z) !== -1 : csDry(x, z);   // (a real building off every top: inside a place's outline, in its rounded edge or a gap between two blocks, only on what the coast built there; beyond, on any real land)
     M3D.dbg3d = () => ({ fab, rb, pk, CS, RCS, cs, scene, camera });   // (for the tests: what stands where, with the coast and without)
     const csY = (x, z) => { if (!cs || !cs.shown) return land.LAND_TOP + 0.04; try { return cs.C.y(x, z); } catch (e) { csGiveUp(e); return land.LAND_TOP + 0.04; } };   // the ground of the real land or a pier beyond every block
+    const csPier = (x, z) => { if (!cs || !cs.shown) return undefined; try { return cs.C.pier(x, z); } catch (e) { csGiveUp(e); return undefined; } };   // the deck of a San Francisco pier at a point, for the sheds on it (js/map3d/real.js wharf); null: none there; undefined: no such decks (no coast yet, or ?m3d-coast=off)
     const csWet = (x, z, r, bare) => { if (!cs || !cs.shown) return false; try { return cs.C.wet(x, z, r, bare); } catch (e) { csGiveUp(e); return false; } };   // (all four answer as with no coast until its ground is drawn, csOn 1: nothing stands on ground not yet on screen)
     function csLoad() {
       if (window.M3D.coast && window.M3D.coastData) return void csMake();

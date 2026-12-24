@@ -2,10 +2,11 @@
 // Makes js/map3d/rowdata.js: San Francisco's houses in the rows they stand in, for the 3D map (js/map3d/fabric.js): how wide, deep and tall they are, how old, which are flats or
 // apartment houses, which small ones stand behind, and which ground is industrial. From public city records.
 //
-//   node tools/rows3d.js --raw <dir>
+//   node tools/rows3d.js --fetch <dir>     the first run: asks for the pages <dir> does not have yet
+//   node tools/rows3d.js --raw <dir>       from the pages in <dir> alone: no request is ever sent, and a missing page stops the run
 //
-// --raw: where the records' pages live (<dir>/<source>/<page>.json). A page is asked for only when its file is missing, so a second run
-// needs no network (delete the folder to ask again). The answers are treated as untrusted data: size limit, JSON only, type checks on every
+// <dir>: where the records' pages live (<dir>/<source>/<page>.json). With --fetch a page is asked for only when its file is missing (delete the folder to ask again).
+// The answers are treated as untrusted data: size limit, JSON only, type checks on every
 // field used, nothing in them is ever run. One request at a time, more than half a second apart; the run stops at the first refusal, and the next one
 // goes on from there. Keep the folder outside the repository (the roll's pages hold parcel numbers): only the packed letters below go in: up to eight houses that touch and are
 // alike as one plain box with their middle width, depth and height and the age they are of, a larger building as a box of its own (or a few, where it is an L or a U), and whether a house has a light well, a narrower back or a corner; no outline, no address, no parcel, no owner.
@@ -17,8 +18,8 @@ const fs = require('fs'), path = require('path'), vm = require('vm'), zlib = req
 const root = path.join(__dirname, '..');
 
 const args = process.argv.slice(2), arg = (k, d) => { const i = args.indexOf(k); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
-const RAW = arg('--raw');
-if (!RAW) { console.error('usage: node tools/rows3d.js --raw <dir>'); process.exit(2); }
+const RAW = arg('--raw') || arg('--fetch'), ASK = !args.includes('--raw');   // (ASK: a missing page may be asked for)
+if (!RAW) { console.error('usage: node tools/rows3d.js --raw <dir> (no network) | --fetch <dir> (asks for the pages it does not have)'); process.exit(2); }
 
 // ---------- fetching (each page once, kept on disk) ----------
 const MAX_BODY = 80 << 20, stats = { asked: 0, bytes: 0, fromDisk: 0 };
@@ -38,6 +39,7 @@ function get(url) {
 const listOf = buf => { const j = JSON.parse(buf.toString('utf8')); if (!Array.isArray(j)) throw new Error('the answer is not a list'); return j; };
 async function page(file, url) {
   if (fs.existsSync(file)) { stats.fromDisk++; return listOf(fs.readFileSync(file)); }
+  if (!ASK) throw new Error(`${file} is missing, and --raw sends no request: put the file there, or run with --fetch ${RAW} to ask data.sf.gov for it`);
   if (stats.asked) await sleep(600);   // be polite between requests
   stats.asked++;
   const r = await get(url); stats.bytes += r.body.length;
@@ -140,10 +142,10 @@ const opened = rows => { const near = index(0.5); for (const r of rows) { const 
   for (const r of rows) for (const e of [1, 2]) if (r.corner & e) { const u = (r.len / 2 + 0.028) * (e === 1 ? -1 : 1); if ([0.03, r.dp * 0.25, r.dp * 0.5].some(d => { const x = r.x + r.tx * u + r.nx * d, z = r.z + r.tz * u + r.nz * d; return [...near.get(x, z, x, z)].some(q => q.r !== r && Math.abs((x - q.x) * q.r.tx + (z - q.z) * q.r.tz) < q.r.len / 2 && Math.abs((x - q.x) * q.r.nx + (z - q.z) * q.r.nz) < q.r.dp / 2); })) r.corner &= ~e; }
   return rows; };
 
-// Where the map plants no tree: lane 1 where one before the front would stand on the painted road (a front pushed close by a corner or a bend), 2 where a street runs through the yards behind
+// Where the map plants no tree: lane 1 where one before the front would stand on the painted road (a front pushed close by a corner or a bend), 2 where a street runs through the yards behind, or past an end of them
 const planted = (rows, near) => { const on = (x, z, more) => [...near.get(x - 0.1, z - 0.1, x + 0.1, z + 0.1)].some(q => { const a = Math.max(0, Math.min(q.len, (x - q.x) * q.dx + (z - q.z) * q.dz)); return Math.hypot(x - q.x - q.dx * a, z - q.z - q.dz * a) < PAINTED[q.type] + more; });
   for (const r of rows) { const k = Math.max(1, Math.ceil(r.len / 0.05)), any = (d, more, f) => { for (let i = 0; i <= k; i++) { const u = (i / k - 0.5) * r.len * f; if (on(r.x + r.tx * u + r.nx * d, r.z + r.tz * u + r.nz * d, more)) return true; } return false; };
-    r.lane = (any(-0.0135, -0.003, 1) ? 1 : 0) + ([0.045, 0.0875, 0.13].some(d => any(r.dp + d, -0.004, 0.5)) ? 2 : 0); } return rows; };
+    r.lane = (any(-0.0135, -0.003, 1) ? 1 : 0) + ([0.045, 0.0875, 0.13].some(d => any(r.dp + d, -0.004, 1)) ? 2 : 0); } return rows; };
 
 // The small streets narrower in life than the map paints them (NARROW): from corner to corner, where the middle one of the fronts along it stands nearer than NEAR; one the whole block of whose houses
 // stands as near as the painted road's own edge is what the City calls a lane. Told to the map by their number in its own list (js/map3d/garden-worker.js): six to a letter
@@ -334,7 +336,8 @@ function proof(win, S, src) {
     for (const q of polysOf(r && r.shape)) { const box = boxOf(q); if (!box) continue; const p = q.map(proj), k = box.lon.toFixed(6) + box.lat.toFixed(6); if (!lots.has(k)) { const [x, z] = proj([box.lon, box.lat]); lots.set(k, { p, box, x, z, year: 0, floors: 0, area: 0 }); } } }
   const placed = index(0.5); for (const p of fresh.values()) placed.put(p.x, p.z, p.x, p.z, p); for (const t of lots.values()) for (const p of placed.get(...bounds(t.p))) if (!p.used && inside(t.p, p.x, p.z)) { p.used = true; t.year = Math.max(t.year, p.year); t.floors = Math.max(t.floors, p.floors); t.area += p.area; }
   const wide = []; await table('state-roads', '3psu-pn9h', 'line', "active=true AND layer='STREETS' AND classcode='2'", 20000, 150, r => { if (r.line && r.line.type === 'LineString' && Array.isArray(r.line.coordinates) && r.line.coordinates.every(inCity)) wide.push(r.line.coordinates.map(proj)); });
-  const isles = []; for (const r of await page(path.join(RAW, 'centerlines.json'), 'https://data.sf.gov/resource/3psu-pn9h.json?' + new URLSearchParams({ $select: 'cnn,streetname,classcode,layer,active,line,data_as_of', $where: 'active=true AND line IS NOT NULL', $order: 'cnn', $limit: 50000 }))) if (r && r.active === true && /^STREETS_(TI|YBI)$/.test(str(r.layer)) && r.line && r.line.type === 'LineString' && Array.isArray(r.line.coordinates) && r.line.coordinates.every(inCity)) isles.push(r.line.coordinates.map(proj));
+  const isles = [], layers = { STREETS_TI: 0, STREETS_YBI: 0 }; for (const r of await page(path.join(RAW, 'centerlines.json'), 'https://data.sf.gov/resource/3psu-pn9h.json?' + new URLSearchParams({ $select: 'cnn,streetname,classcode,layer,active,line,data_as_of', $where: 'active=true AND line IS NOT NULL', $order: 'cnn', $limit: 50000 }))) if (r && r.active === true && /^STREETS_(TI|YBI)$/.test(str(r.layer)) && r.line && r.line.type === 'LineString' && Array.isArray(r.line.coordinates) && r.line.coordinates.every(inCity)) { layers[r.layer]++; isles.push(r.line.coordinates.map(proj)); }
+  if (layers.STREETS_TI < 70 || layers.STREETS_YBI < 14) throw new Error(`${path.join(RAW, 'centerlines.json')} has ${layers.STREETS_TI} streets of Treasure Island (layer STREETS_TI, at least 70 expected) and ${layers.STREETS_YBI} of Yerba Buena (STREETS_YBI, at least 14): not the whole list, and the islands would lose their streets; nothing is written`);
   const S = streets(win, wide), near = reach(S), { list: B, n: news } = today(first, [...lots.values()].filter(t => t.year), points, near); B.points = points; for (const b of B) b.ind = [...I.get(b.x, b.z, b.x, b.z)].some(p => inside(p, b.x, b.z));
   for (const b of B) { b.on = b.part ? null : facing(b, near, 0.4); if (b.on && b.on.f > 0.19 && b.area > 900) b.on = null; if (b.on) b.on.c.sides[b.on.side].push(b.on); } const { n: lanes, list: narrow } = narrowed(S, near); for (const b of B) { b.cut = cutOf(b); b.p = null; }
   const { rows: all, off, back, through, aged } = rowsOf(B, S, near), { rows: apartRows, cuts, gone } = apart(all); let rows = planted(opened(apartRows), near); let text = '', packed = null, seen = null, treed = false;

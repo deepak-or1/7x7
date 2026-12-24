@@ -817,6 +817,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     bellagio: ['#ffd69a', 0.36, 0.45], caesars: ['#fff0dc', 0.5, 0.6], venetian: ['#ffd9a0', 0.5, 0.5], paris: ['#ffd08a', 0.45, 0.5], nyny: [FW, 0.4, 0.6, { lvNyGreen: [FW, 0.4, 0.6], lvRoofGreen: [FW, 0.5, 0.6] }], excalibur: ['#ffe0f0', 0.42, 0.7],
   }, FLOOD_LV = ['#ffcf98', 0.3, 0.3], FLOOD_OUT = /lawn|turf|meadow|field|green|hedge|tree|trunk|rock|path|glass|sheen|sky$|^dark$|roof|terra|mansard|tar|lamp|clock|lagoon|neon|led$|sph\d|road|boulevard|podium|pool|water|lake/i,
     LVO = /[?&]m3d-vegas=old(?:&|$)/.test(location.search), FLOOD_OUTLV = /^lv(PalmA|PalmB|Leaf|LeafB|Bush|Spray|Soil|Walk|Kerb|Dark|BoardRed)$/;   // (the newer Strip's planting, paving, spray and dark steel, by their whole names: js/map3d/icons-lv2.js; ?m3d-vegas=old as before)
+  if (!LVO) Object.assign(FLOODS, { planethw: ['#ffc060', 0.5, 0.6], linq: ['#ffd070', 0.42, 0.7], flamingo: ['#ff8ac8', 0.42, 0.9], horseshoe: ['#7a9cff', 0.4, 1], circus: ['#ffc8a0', 0.4, 0.6], parkmgm: ['#ffe6c0', 0.42, 0.7], sahara: ['#ffe0c0', 0.4, 0.7], fashionshow: ['#c8b8ff', 0.4, 1], mirage: ['#ffe2b8', 0.26, 0.3], tmobile: ['#ffd0a0', 0.4, 0.8], strathotel: ['#ffcf88', 0.42, 0.8] });
   // the light of landmark id, for its geometry g (names, mat: its materials; day: their day colours, linear; lin: hex to linear): four numbers a corner, or null where it has none
   function light(id, g, names, mat, day, lin, away) {
     const F = FLOODS[id] === undefined ? (away ? FLOOD_LV : ANY) : FLOODS[id]; if (!FLOOD || !F) return null;
@@ -1094,7 +1095,7 @@ ${rows ? `    float sf = step(0.0, gYd), gn = g3 * 0.5 + g1 * 0.5;   // (sf: San
   // ---- the walls of the Las Vegas Strip (js/map3d/icons-lv2.js; ?m3d-vegas=old none of it is asked for) ----
   // More kinds of wall for js/map3d.js's builtMat, as its twFace: k 7 glass under floor lines and mullions, its own colour kept (a black one stays black); 8 rows of
   // punched windows in stone; 9 tall windows with round heads, a cell the height of the row; 10 an arcade, a cell an arch; 11 piers with deep bays between; 12 a low
-  // hall's wall, a cell its height: a lit shopfront under pilasters and a cornice; 13 spray, white in any light; 14 gold glass between broad pale piers; 15 a screen.
+  // hall's wall, a cell its height: a lit shopfront under pilasters and a cornice; 13 spray, white in any light; 14 gold glass between broad pale piers; 15 a screen; 16 glass under level lines; 17 the Sphere's lamps; 18 glass in a white grid; 19 rows of round studs.
   // c: the wall's own cells; lit: what is left of the window texture's light (none: the lit windows are made here). Every line goes over to its even tone before it is under a pixel
   const LVFACE = `
 float lvB(float f, float a, float b, float w) { float e = min(w, 0.3) + 0.0001; return mix(b - a, smoothstep(a - e, a + e, f) * (1.0 - smoothstep(b - e, b + e, f)), 1.0 - clamp(w * 1.7 - 0.2, 0.0, 1.0)); }
@@ -1123,6 +1124,11 @@ void lvFace(float k, vec2 c, vec3 N, vec3 V, vec3 L, float wy, float gl, inout v
     float st = 0.35 + 0.65 * jet; col = mix(vec3(0.52, 0.66, 0.76), vec3(0.70, 0.76, 0.80), st); em += vec3(0.78, 0.90, 0.98) * day * (0.42 + 0.10 * st); glow = mix(vec3(0.26, 0.50, 0.86), vec3(0.86, 0.94, 1.0), clamp(0.15 + 0.5 * st + 0.5 * hh, 0.0, 1.0)); em += glow * night * gl * (0.55 + 0.45 * st); }
   else if (k < 14.5) { float pier = lvB(f.x, 0.0, 0.26, w.x), fl = lvB(f.y, 0.0, 0.22, w.y); vec4 g = m3dGlass(N, V, L, vec2(c.x * 0.045, y), 2.0, 0.55, w.y * 0.035, base);
     col = base * mix(0.60, 1.08, yf); col = mix(col, g.rgb, g.a * 0.34 * day); col = mix(col, base * 0.45, 0.5 * fl); col = mix(col, vec3(0.80, 0.70, 0.50) * (0.22 + 0.78 * day), 0.85 * pier); win = (1.0 - pier) * (1.0 - fl); em += day * col * 0.10; }
+  else if (k > 18.5) { vec2 q = c; float od = mod(floor(q.y), 2.0); q.x += 0.5 * od; vec2 g = fract(q) - 0.5; float ww = max(w.x, w.y), d = length(g), e = max(ww, 0.02), disc = mix(1.0 - smoothstep(0.40 - e, 0.40 + e, d), 0.50, smoothstep(0.2, 0.6, ww)), near = 1.0 - smoothstep(0.15, 0.5, ww);   // round studs of polished metal in rows, a light over each by night, in the wall's own night colour
+    vec3 st = mix(vec3(0.62, 0.66, 0.72), vec3(0.86, 0.88, 0.90), clamp(0.5 + (g.y * 1.4 - g.x * 0.5) * near, 0.0, 1.0)); col = mix(base * 0.62, st * (0.25 + 0.75 * day), disc); em += night * gl * base * (0.35 + 1.5 * disc); em += day * col * 0.06; }
+  else if (k > 17.5) {   // glass in a pale frame: a white upright and a white floor line round every pane, the glass its own colour, as deep as it is
+    float fr = 1.0 - (1.0 - lvB(f.x, 0.0, 0.17, w.x)) * (1.0 - lvB(f.y, 0.0, 0.22, w.y)); vec4 g = m3dGlass(N, V, L, vec2(c.x * 0.045, y), 2.0, 0.55, w.y * 0.035, base);
+    col = base * mix(0.62, 1.10, yf) * (1.0 + 0.22 * (m3dH(id) - 0.5) * n); col = mix(col, g.rgb, g.a * 0.42 * (0.35 + 0.65 * day)); em += day * col * 0.08 * (1.0 - fr); col = mix(col, vec3(0.80, 0.78, 0.74) * (0.24 + 0.76 * day), 0.92 * fr); win = 1.0 - fr; on = 0.42; }
   else if (k > 16.5) {   // the Sphere's skin: its own colours on a lattice of triangles, in rows of round lamps (they melt together with the distance)
     float t1 = lvB(fract((c.x + c.y) * 0.5), 0.0, 0.07, (w.x + w.y) * 0.5), t2 = lvB(fract((c.x - c.y) * 0.5), 0.0, 0.07, (w.x + w.y) * 0.5), rw = lvB(f.y, 0.0, 0.10, w.y), lat = clamp(max(max(t1, t2), 0.7 * rw), 0.0, 1.0);
     vec2 d2 = abs(fract(c * vec2(5.0, 5.0)) - 0.5); float dt = mix(1.0 - smoothstep(0.20, 0.42, length(d2)), 0.55, smoothstep(0.12, 0.45, max(w.x, w.y) * 5.0)); vec3 p = base;
@@ -1134,7 +1140,7 @@ void lvFace(float k, vec2 c, vec3 N, vec3 V, vec3 L, float wy, float gl, inout v
     em += night * gl * ln * mix(mix(vec3(0.05, 0.06, 0.08), vec3(0.20, 0.11, 0.04), wm), vec3(0.02, 0.62, 0.24), gr) + night * gl * gr * (1.0 - ln) * vec3(0.004, 0.10, 0.04); win = (1.0 - ln) * lvB(f.x, 0.10, 0.94, w.x); on = mix(0.30, 0.07, gr); }   // (the green: floodlit by night, few rooms showing)
   else { vec2 q = c * vec2(1.0, 1.0); float a = m3dBr(q * 0.55 + 5.0), b = m3dBr(q.yx * 0.8 + 31.0); vec3 p = mix(mix(vec3(0.90, 0.10, 0.34), vec3(0.98, 0.56, 0.10), smoothstep(0.35, 0.6, a)), mix(vec3(0.10, 0.28, 0.86), vec3(0.08, 0.72, 0.78), smoothstep(0.4, 0.6, a)), smoothstep(0.42, 0.55, b));
     col = p * 0.62; em += p * (0.30 * day + 1.5 * night * gl); }
-  if (k < 12.5 || k > 13.5 && k < 16.5) { if (k < 14.5 || k > 15.5) { float hs = m3dH(id * 1.37 + 11.0), h2 = m3dH(id * 2.11 + 5.0), lv = mix(on * 0.52, step(1.0 - on, hs) * mix(0.30, 1.0, h2), n);
+  if (k < 12.5 || k > 13.5 && k < 16.5 || k > 17.5 && k < 18.5) { if (k < 14.5 || k > 15.5) { float hs = m3dH(id * 1.37 + 11.0), h2 = m3dH(id * 2.11 + 5.0), lv = mix(on * 0.52, step(1.0 - on, hs) * mix(0.30, 1.0, h2), n);
     em += (h2 > 0.84 ? vec3(0.80, 0.88, 1.0) : vec3(1.0, 0.60, 0.24)) * (win * lv * gl * night * 0.80); }
     col = mix(col, m3dForm(col, N, L, y, clamp(yf * 1.3, 0.0, 1.0)), k < 7.5 || k > 13.5 ? 0.45 : 1.0); if (k > 7.5 && k < 13.5) em += base * day * mix(0.10, 0.03, smoothstep(0.0, 0.5, s)); }
 }`;

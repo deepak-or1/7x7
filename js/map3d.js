@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 rows of houses';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 rows of houses, true to size';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -852,7 +852,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         },
         () => { // the city fabric (js/map3d/fabric.js): only its plan; its chunks are made as the camera comes near
           const t0 = now(); try { if (FB && FB.gl) {
-            const avoid = []; for (const ic of icons) avoid.push([ic.x, ic.z, ic.flat ? ic.r * 0.95 : SCALE === 'big' ? ic.r * 1.8 + 0.2 : ic.r * lmClear(ic, 1.3) + 0.06]); for (const f of cityFoot) avoid.push(f); HOODS.forEach(h => avoid.push([h.cx, h.cy, h.region==='sf' && (window.M3D.garden?.lots[h.name] || (ROWS && window.M3D.avenues?.names.includes(h.name))) ? .12 : .5])); // (landmarks are drawn up to about 1.8 times their size while the fabric shows)
+            const avoid = []; fab.rowsOn = LOOK.v === 'a' && FB.HOUSE; for (const ic of icons) avoid.push([ic.x, ic.z, ic.flat ? ic.r * 0.95 : SCALE === 'big' ? ic.r * 1.8 + 0.2 : ic.r * lmClear(ic, 1.3) + 0.06]); for (const f of cityFoot) avoid.push(f); HOODS.forEach(h => avoid.push([h.cx, h.cy, h.region==='sf' && (window.M3D.garden?.lots[h.name] || (ROWS && fab.rowsOn && window.M3D.avenues?.names.includes(h.name))) ? .12 : .5])); // (landmarks are drawn up to about 1.8 times their size while the fabric shows)
             fab.gen = FB.make({ rows: ROWS, lanes, HOODS, BB, HT, hAt, INFO: window.INFO, SUBD, REGS, proj, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z) || csUp(x, z) === i, avoid, strip: cityStrip, solid: rb.gen ? (x, z, r) => !!rb.gen && rb.gen.solid(x, z, r) : null, dense: rb.gen ? (x, z) => !!rb.gen && rb.gen.dense(x, z) : null, get look() { return LOOK.v; }, road: (x, z, r) => rdNearL(x, z, r) || csWet(x, z, r, true), get park() { return pk && pk.asked ? pkIn : null; } }); fab.gl = FB.gl(THREE, fabU, LOOK.v, ROWS); if (LOOK.v !== '0') fab.plain = FB.gl(THREE, fabU, '0'); // (fab.plain: as rb.plain; solid, dense: once the real buildings have given up, rbGiveUp, nothing real stands anywhere)   // (inTop: also the waterfront land the coast builds up to a place's block, js/map3d/coast.js; road: nor in the water, a yard or a marsh)
             if (lanes) { lanes.prepare(fab.gen,HOODS); lanes.bind(fineMesh,fab.gen,HOODS,tiles); }
             // its four shaders are made now, one a frame, on a building and a tree nobody sees: not in the middle of the first flight in
@@ -956,7 +956,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     function rowsNear(c, fx, fz, on) {
       const b = H / 2 - 100, dx = c.fx * c.g - c.ux * b, dy = c.fy * c.g - c.uy * b, dz = c.fz * c.g - c.uz * b, hill = RL ? Math.max(RL.heightAt(fx, fz), RL.heightAt((fx + c.px) / 2, (fz + c.pz) / 2)) * c.vex : FOCUS_Y, t = dy < -1e-3 ? Math.max(0.5, c.py - Math.max(FOCUS_Y, hill)) / -dy : 1, bx = c.px + dx * t, bz = c.pz + dz * t, near = t * Math.hypot(dx, dy, dz);   // (where the bottom of the view meets the ground, and how far off that is)
       const l = Math.hypot(c.fx, c.fz) || 1, hx = c.fx / l, hz = c.fz / l, go = Math.min(ROW_R * 0.76, Math.max(0, (fx + c.fx * 0.9 - bx) * hx + (fz + c.fz * 0.9 - bz) * hz));
-      return fab.gl.rows.near([...fab.chunks.values()].filter(ch => ch.r && !ch.wait), bx + hx * go, bz + hz * go, on && Q.near ? ROW_R * (1 - smooth(near, ROW_D[0], ROW_D[1])) : 0, Q.fab, landG, Q.fabShadow);
+      return fab.gl.rows.near(fab.chunks, bx + hx * go, bz + hz * go, on && Q.near ? ROW_R * (1 - smooth(near, ROW_D[0], ROW_D[1])) : 0, Q.fab, landG, Q.fabShadow);
     }
     const CS = FB ? FB.CS : 8, Q = { level: 0, life: true, fabShadow: true, near: true, post: true, shadows: SW.shadows, fab: 1, cap: [2, 3] }; // Q: what the frame rate allows (the governor below)
     const T = {}, TQ = {}; let plainMat = null, onDraw = null, EVa = null; // the speed test's settings (tune below): T the pixel ratio and the rules, TQ what it sets of Q; onDraw: told of every frame drawn; EVa: what happened since the last frame (only with onDraw)

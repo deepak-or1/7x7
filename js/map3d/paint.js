@@ -20,6 +20,10 @@
   const LOW = /[?&]m3d-sun=high(?:&|$)/.test(location.search) ? null : { az: 222, el: 40, i: 0.93, h: 1.5, r: 3.4, nb: 2 };
   // Optional detail in the shared terrain, shadow and water shaders.
   const GK = (() => { const full = qn('gfull', 1) > 0, on = k => qn('g' + k, 1) > 0; return { water: on('water'), fix: on('fix'), full, ground: full && on('ground'), shade: full && on('shade'), trees: full && on('trees'), cloud: full && on('cloud'), boats: full && on('boats') }; })();
+  // The colour of the shade by day (?m3d-tint=old: as it was). A white or pale wall out of the sun came out lilac: the colour laid over the shade (vt, in after()) was a
+  // violet, and the warm light thrown back from the street (the bounce, in chunks()) had too little green to balance the sky's blue, so the two made purple. Both now
+  // have their green: a white wall in shade is a cool grey-blue, about as bright as before. The night keeps its own
+  const TN = !/[?&]m3d-tint=old(?:&|$)/.test(location.search);
   const DT = !/[?&]m3d-detail=0(?:&|$)/.test(location.search);   // ?m3d-detail=0: the roofs' colours and the street's band as they were, without shopfronts (js/map3d/real.js has the rest)
   // The shared uniform (m3dG, in every standard material: x the ambient motion's seconds, y 1 at the governor's best level, 0 below it, where
   // G's new detail is left out first). A plain object, not a THREE.Vector4: THREE.UniformsUtils.clone copies it by reference, so one write reaches all
@@ -144,8 +148,8 @@ float ${P}bank(float A) { float m = ${P}n1(A / 15.0, 24.0), t = smoothstep(0.3, 
     // the far land: day's soft blue-green; otherwise a grey taking the haze's hue (by night darker)
     { const ht = hz.map(x => cl(x / Math.max(lum(hz), 1e-3) * 0.5) * 1.6), ftO = m3([0.8, 0.8, 0.8], ht.map(x => x * 0.8), 0.35).map(x => x * (dark ? 0.75 : 1)), faO = hz.map(x => x * (dark ? 0.3 : 0.22));
       put('ft', m3(ftO, [0.63, 0.84, .978], plain)); put('fa', m3(faO, [0.097, 0.164, 0.19], plain)); }
-    // the shade's violet: less under a deck or in fog (the light is all shade there), bluer by night
-    put('vt', dark ? [0.85, 0.9, 1.5] : rgbTint([0.93, 0.86, 1.8], Math.sqrt(HK.sat)));
+    // the shade's own colour (vt; by day a blue, with TN off a violet): less under a deck or in fog (the light is all shade there), bluer by night
+    put('vt', dark ? [0.85, 0.9, 1.5] : rgbTint(TN ? [0.80, 1.05, 1.46] : [0.93, 0.86, 1.8], Math.sqrt(HK.sat)));
     put('k1', [qn('violet', 0.38) * (1 - 0.7 * deck) * (1 - 0.6 * fog) * (dark ? 0.6 : 1), (1 - deck) * (1 - night) * (1 - 0.8 * fog) * (1 - 0.5 * gold), (1 - deck) * (1 - 0.85 * fog) * (1 - rain) * (dark ? 0.3 : 1)]);
     put('k2', [1 + 0.6 * rain, night * (1 - 0.6 * dusk) * (1 - 0.5 * fog) * (1 - 0.3 * rain) * qn('gglow', 0.6), SK.paper ? qn('gcalm', 0.85) : 0]);
     put('gc', lin(NCOL.glow));
@@ -292,10 +296,14 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
       sub('shadowmap_pars_fragment', ') * ( 1.0 / 17.0 );', ') * ( 1.0 / 17.0 );\n\t\t\t}\n\t\t\tshadow = mix( shadow, m3dSh, m3dK );');
     }
     sub('lights_physical_pars_fragment', 'vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance = ' + `mix(mix(dotNL, m3dSoft(dotNL), ${HK.lift.toFixed(3)}), m3dBand(dotNL), ${HK.band.toFixed(3)})` + ' * m3dCloud(geometryPosition) * directLight.color;');
-    // the shade: where the sun does not reach, part of what the sky's light shows is given to a blue-violet of the same weight, whatever the ground's own colour
+    // the shade: where the sun does not reach, part of what the sky's light shows is given to one blue of about the same weight (vt, after()), whatever the ground's own colour
     C.lights_fragment_end += `
 { float m3dDl = dot(reflectedLight.directDiffuse, vec3(0.3, 0.59, 0.11)), m3dIl = dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.59, 0.11));
-  reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, m3dIl * m3d_vt, m3d_k1.x * (1.0 + m3dTwn * m3d_tw.x) * (1.0 - clamp(m3dDl / max(m3dIl, 0.0001), 0.0, 1.0))); }`;
+  vec3 m3dIc = vec3(m3dIl);${TN ? `
+#ifdef PAINT_BUILDING
+  m3dIc = mix(m3dIc, reflectedLight.indirectDiffuse, 0.4 * (1.0 - m3dS.x));   // (TN: a building's shade keeps some of the wall's own colour: a brick stays brick; a white wall has none to keep)
+#endif` : ''}
+  reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, m3dIc * m3d_vt, m3d_k1.x * (1.0 + m3dTwn * m3d_tw.x) * (1.0 - clamp(m3dDl / max(m3dIl, 0.0001), 0.0, 1.0))); }`;
     // the bounce: by plain day a wall the sun does not face takes the warm light the sunlit ground and the walls across the street throw back, so a view
     // across or towards the sun is not one flat shade (half on a wall side-on to the sun, all on one turned from it; none on flat ground, under a deck
     // or by night; ?m3d-phbounce=0 without)
@@ -303,7 +311,7 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
 #if NUM_DIR_LIGHTS > 0
 { vec3 m3dUp = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, m3dLd = directionalLights[0].direction;
   vec3 m3dNh = geometryNormal - m3dUp * dot(geometryNormal, m3dUp), m3dLh = m3dLd - m3dUp * dot(m3dLd, m3dUp); float m3dWl = dot(m3dNh, m3dNh);
-  reflectedLight.indirectDiffuse += vec3(1.0, 0.86, 0.7) * BRDF_Lambert(material.diffuseColor) * (${HK.bounce.toFixed(3)} * m3d_k1.y * m3dWl * clamp(0.5 - 0.5 * dot(m3dNh, m3dLh) / max(sqrt(m3dWl) * length(m3dLh), 0.001), 0.0, 1.0)); }
+  reflectedLight.indirectDiffuse += ${TN ? 'vec3(0.93, 0.92, 0.76)' : 'vec3(1.0, 0.86, 0.7)'} * BRDF_Lambert(material.diffuseColor) * (${HK.bounce.toFixed(3)} * m3d_k1.y * m3dWl * clamp(0.5 - 0.5 * dot(m3dNh, m3dLh) / max(sqrt(m3dWl) * length(m3dLh), 0.001), 0.0, 1.0)); }
 #endif`;
     // A second, shorter depth interval separates headlands at low angles.
     // The existing fog still determines the horizon. Preserve water and the overview.
@@ -530,11 +538,11 @@ vec3 m3dSl = vec3(0.1, 0.7, 0.7);
     float yf = clamp(y/max(.01,hh),0.,1.);
     m3dTwn = rise;
     if (m3dKd < .5) {
-${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage, sand
+${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage, sand (not over a roof given its real tone: m3dRt, from js/map3d/real.js)
       float rk = floor(seed*5.);
       vec3 stone = rk < 1. ? vec3(.46,.165,.09) : rk < 2. ? vec3(.21,.15,.13) : rk < 3. ? vec3(.13,.20,.27) : rk < 4. ? vec3(.20,.27,.17) : vec3(.52,.36,.22);
-      diffuseColor.rgb = mix(diffuseColor.rgb,stone,day * (.55+.22*rise) * (1.-.8*m3dOwn));` : `      vec3 stone = mix(vec3(.175,.254,.30),vec3(.56,.421,.33),seed);
-      diffuseColor.rgb = mix(diffuseColor.rgb,stone,day * (.16+.50*rise));`}
+      if (m3dRt < .5) diffuseColor.rgb = mix(diffuseColor.rgb,stone,day * (.55+.22*rise) * (1.-.8*m3dOwn));` : `      vec3 stone = mix(vec3(.175,.254,.30),vec3(.56,.421,.33),seed);
+      if (m3dRt < .5) diffuseColor.rgb = mix(diffuseColor.rgb,stone,day * (.16+.50*rise));`}
       // Recess the tops and leave a slim cap on the side that catches light.
       float edge = max(.002,fwidth(vWin.x));
       float inset = smoothstep(.01-edge,.01+edge,vWin.x);
@@ -575,7 +583,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
       m3dGc = diffuseColor.rgb;
       if (st < 3.5) { // one clean grid, a whole number of bays to a wall: dark glass, a lit sill below, a shadow under its head
         float v = fract(seed*7.3), hb = hh > .9 ? .13+.05*m3dOwn : hh > .3 ? .105 : .088, top = hh-.012;
-        float rows = max(1.,floor((top-.012-hb)/.058+.5)), rh = (top-.012-hb)/rows; vec2 gc = vec2(vWin.x/.05, (y-hb)/rh), ga = fwidth(gc), gf = fract(gc); vec2 lo, hi;
+        float rows = m3dRw > .5 ? m3dRw : max(1.,floor((top-.012-hb)/.058+.5)), rh = (top-.012-hb)/rows; vec2 gc = vec2(vWin.x/.05, (y-hb)/rh), ga = fwidth(gc), gf = fract(gc); vec2 lo, hi;
         if (st < .5) { if (v > .55) { gf.x = fract(gc.x*2.); ga.x *= 2.; lo = vec2(.24,.24); hi = vec2(.76,.82); } else if (v > .25) { lo = vec2(.2,.26); hi = vec2(.8,.8); } else { lo = vec2(.12,.34); hi = vec2(.88,.78); } }
         else if (st < 1.5) { gf.x = fract(gc.x*2.); ga.x *= 2.; lo = vec2(.26,.16); hi = vec2(.74,.92); }
         else if (st < 2.5) { lo = vec2(.04,.32); hi = vec2(.96,.8); }

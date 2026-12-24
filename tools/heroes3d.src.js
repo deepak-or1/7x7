@@ -31,12 +31,21 @@
     ws: [1.12, 1.2, 1.24, 0], tq: [0.3, 0.7, 0.6, 3], dg: [0.2, 0.42, 0.36, 3], gk: [0.54, 0.56, 0.58, 1], ps: [0.9, 0.89, 0.87, 0], tl: [0.78, 0.4, 0.27, 0], mb: [0.82, 0.55, 0.35, 0], pn: [0.94, 0.71, 0.57, 0], pm: [0.86, 0.68, 0.58, 0], gt: [0.52, 0.53, 0.53, 2],
     // (the tall buildings matched by hand in batches, tools: each batch's own materials between its marks, the name beginning with its letter)
     // [A materials]
+    // Agw: warm grey precast (575 and 455 Market, 150 California); Awb: bands of bright white metal (One Front); Abl: blue-grey bands (353 Sacramento); Apk: pink-brown granite bands (the Federal Reserve Bank);
+    // two dark walls of upright metal and glass (ribs, as the look's glass is lifted by the sky): Abz, smoky bronze (333 Market); Abk, near black (50 Beale)
+    Agw: [0.86, 0.79, 0.71, 0], Awb: [1.14, 1.15, 1.14, 2], Abl: [0.36, 0.53, 0.62, 2], Apk: [0.84, 0.62, 0.52, 2], Abz: [0.26, 0.22, 0.19, 1], Abk: [0.13, 0.12, 0.11, 1],
     // [A end]
     // [B materials]
+    // (dark red-brown granite: 100 Spear. Glass, each tower's own: slate grey-blue, 301 Howard, One Steuart Lane and Solaire's corners; sky blue, 399 Fremont; teal, 340 Fremont; blue-black, Jasper's dark half; grey-green window bands, 33 Tehama)
+    Bbr: [0.54, 0.35, 0.29, 0], Bsl: [0.42, 0.46, 0.5, 3], Bsk: [0.3, 0.62, 0.9, 3], Btl: [0.2, 0.68, 0.72, 3], Bnb: [0.05, 0.09, 0.14, 3], Bgn: [0.56, 0.7, 0.58, 2],
     // [B end]
     // [C materials]
+    // (C: a white waffle, 650 California; bands of grey-tan concrete, 601 and 400 California and the Hilton; dark blue-green mirror glass, 425 California; golden buff stone and terra cotta, Hunter-Dulin and the Omni's foot; glass: pale blue-grey, 350 Bush; steel grey-green, 600 California)
+    Cwf: [1.14, 1.13, 1.09, 4], Cbd: [0.76, 0.7, 0.61, 2], Cdg: [0.12, 0.2, 0.24, 3], Cbf: [0.98, 0.85, 0.64, 0], Cgp: [0.98, 0.98, 0.94, 3], Cgs: [0.5, 0.54, 0.46, 3],
     // [C end]
     // [D materials]
+    // (560 Mission's near-black green, 535 Mission's bright sky mirror, 706 Mission's silver upright strips, 222 Second's black-grey, 680 Folsom's pale sea green, 55 Second's stone and green glass in upright strips)
+    Djp: [0.09, 0.22, 0.15, 3], Dsk: [0.62, 0.88, 1.12, 3], Dsv: [0.64, 0.76, 0.9, 1], Dbk: [0.2, 0.19, 0.17, 3], Dpg: [0.58, 0.88, 0.77, 3], Dgs: [0.7, 0.8, 0.66, 1],
     // [D end]
     // [E materials]
     // [E end]
@@ -283,12 +292,89 @@
       const q = B.ngon(p, 6.4, 8); B.wall(q, H * 0.9, H * 0.95, o.m, { kind: 2 }); B.wall(B.ngon(p, 7, 8), H * 0.95, H + 2, 'bz', { s: 0.06, kind: 2 }); },
     // (the batches' own shapes)
     // [A shapes]
+    // a shaft whose windows stop at o.t (a share of its height) under a plain band. o.p: [metres between them, width, how far out, paint (or its own stone)]: uprights up every side, twice as wide at
+    // the corners; o.comb: the plain band open between the uprights, a dark recess behind them; o.eave: a thin flat slab standing out this far round the roof;
+    // o.bay: [[lon, lat], radius, how far it rises past the roof, material]: an eight-sided bay up one corner
+    Ashaft(B, r, H, o) { const T = H * o.t, p = o.p; B.wall(r, B.bot, T, o.m);
+      if (o.comb) { B.lid(r, T, o.m, { plain: 1 }); B.skirt(move(r, 1.6), T, H, 4, o.m); B.wall(r, H - 1.2, H, o.m, { kind: 2 }); } else B.wall(r, T, H, o.m, { kind: 2 });
+      if (p) for (let k = 0; k < r.length; k++) { const a = r[k], d = r[(k + 1) % r.length], l = Math.hypot(d[0] - a[0], d[1] - a[1]), n = Math.round(l / K / p[0]); for (let i = 0; i <= n && n; i++) B.pier([a[0] + (d[0] - a[0]) * i / n, a[1] + (d[1] - a[1]) * i / n], [(d[1] - a[1]) / l, -(d[0] - a[0]) / l], i % n ? p[1] : p[1] * 2, p[2], o.comb ? T : B.bot, H + 1, o.m, p[3]); }
+      B.crown(r, H, o.m, { r: o.r }); if (o.eave) { const q = move(r, -o.eave); B.wall(q, H + 2, H + 2.8, o.m, { kind: 2 }); B.wall(q, H + 2.8, H + 3.2, o.m, { top: r, kind: 2 }); }
+      if (o.bay) B.ext(B.ngon(Geom.proj(o.bay[0]), o.bay[1], 8, 0.39), B.bot, H + o.bay[2], o.bay[3]); },
+    // One Front: its side to Market Street (south-east) in five rounded ripples of white and black bands, the long walls behind them dark glass, the ripples ending below the top in a planted terrace
+    Awave(B, r, H) { const s = Math.SQRT1_2, t = q => (q[0] + q[1]) * s; let hi = -Infinity; for (const q of r) hi = Math.max(hi, t(q)); const lim = hi - 7.5 * K, T = H * 0.94;
+      const up = (r, m0, m1) => { let u = 0; for (let k = 0; k < r.length; k++) { const a = r[k], d = r[(k + 1) % r.length], l = Math.hypot(d[0] - a[0], d[1] - a[1]), n = [(d[1] - a[1]) / l, 0, -(d[0] - a[0]) / l], glass = l > 22 * K && (n[0] + n[2]) * s < 0.8, v = u + (l > 6 * K ? Math.round(l / BW) * BW : l);
+        if (l > 1e-6) B.face([[a[0], B.Y(m0), a[1]], [d[0], B.Y(m0), d[1]], [d[0], B.Y(m1), d[1]], [a[0], B.Y(m1), a[1]]], n, glass ? 'gd' : 'Awb', 1, m1 * sc, [u, v, v, u]); u = v; } };
+      const w = []; round(r, 5, 3).forEach((q, i) => { const p = r[i >> 2]; if (t(p) > lim) w.push(q); else if (i % 4 === 0) w.push(p); });   // (a back corner stays sharp)
+      const top = plain(r.map(q => { const e = Math.max(0, t(q) - lim) * s; return [q[0] - e, q[1] - e]; }), 4); up(w, B.bot, T); B.lid(w, T, 'tg', { plain: 1 }); up(top, T, H); B.crown(top, H, 'Awb'); },
+    // the 1920s fronts of Market Street: a row of tall arched windows (o.a: from, to, shares of its height) under a deep cornice; o.up: the storeys over the cornice, drawn in by this;
+    // without it the cornice's edge is of green tile, with a little lookout house over the middle of the front
+    Aarch(B, r, H, o) { const a0 = H * o.a[0], a1 = H * o.a[1], E = a1 + 3.2, q = move(r, -1.5), g = move(r, -0.6); B.wall(r, B.bot, a0, o.m); B.wall(g, a0 - 1, a0, o.m, { kind: 2 }); B.wall(g, a0, a0 + 0.5, o.m, { top: r, kind: 2 }); B.wall(r, a0, E, o.m, { kind: 2 }); B.wall(q, E - 1.4, E, o.m, { kind: 2 });
+      for (let k = 0; k < r.length; k++) { const a = r[k], d = r[(k + 1) % r.length], l = Math.hypot(d[0] - a[0], d[1] - a[1]), n = Math.round((l / K - 2) / 5), u = [(d[0] - a[0]) / l, (d[1] - a[1]) / l]; if (n < 2) continue;
+        const e = (l / K - 2) / n, w = e * 0.33; for (let i = 0; i < n; i++) { const P = (s, m) => [a[0] + (u[0] * (1 + e * (i + 0.5) + s) + u[1] * 0.25) * K, B.Y(m), a[1] + (u[1] * (1 + e * (i + 0.5) + s) - u[0] * 0.25) * K], pts = [P(-w, a0 + 1.2), P(w, a0 + 1.2)]; for (let j = 0; j <= 6; j++) pts.push(P(Math.cos(j / 6 * Math.PI) * w, a1 - w + Math.sin(j / 6 * Math.PI) * w)); B.face(pts, [u[1], 0, -u[0]], o.m, 3, H3, pts.map(() => 8.5)); } }
+      if (o.up) { B.lid(q, E, o.m, { plain: 1 }); const t = move(r, o.up); B.wall(t, E, H, o.m); B.crown(t, H, o.m); return; }
+      const t = move(r, 1.2), f = B.fr(r), c = B.box(f, 0, 7, 6, 4); B.wall(q, E, E + 1.4, 'cu', { top: t, kind: 2 }); B.lid(t, E + 1.4, 'rf', { plain: 1 }); B.wall(c, E + 1.4, E + 6.4, o.m); B.wall(move(c, -0.8), E + 6.4, E + 8.4, 'tl', { s: 0.2, kind: 2 }); },
     // [A end]
     // [B shapes]
+    // a skin (o as skin's; o.h: the share of H it stops at; o.rd: its corners rounded, metres back from each) with parts standing out of it: o.add: [[the part's corners, metres east and north of the outline's middle, or [e, n, radius] for a
+    // round bay], from and to (shares of H; from 0: the ground), material, its roof's (left out: the same)], ...]; o.pins: [metres apart, width, from (share of H), metres above the skin, material]: piers round its top
+    Badd(B, r, H, o) { const T = H * (o.h || 1), c = cen(r), at = q => [c[0] + q[0] * K, c[1] - q[1] * K], n = o.pins; if (o.rd) r = round(r, o.rd, 3); B.skin(o, r, T);
+      for (const [p, a, d, m, t] of o.add || []) { const q = typeof p[0] === 'number' ? B.ngon(at(p), p[2], 12) : fix(p.map(at)); B.wall(q, a > 0 ? H * a : B.bot, H * d, m); B.lid(q, H * d, t || m, { plain: 1 }); }
+      if (n) r.forEach((a, k) => { const d = r[(k + 1) % r.length], dx = d[0] - a[0], dz = d[1] - a[1], l = Math.hypot(dx, dz), w = Math.round(l / K / n[0]); for (let i = 0; i < w; i++) { const t = (i + 0.5) / w; B.pier([a[0] + dx * t, a[1] + dz * t], [dz / l, -dx / l], n[1], 0.7, H * n[2], T + n[3], n[4]); } }); },
+    // boxes one on another (o.n), each slipped o.d metres past the last, a pale belt (o.w, o.b metres) round its foot and its top; o.gap: a dark storey drawn in over each; o.p: pale uprights so far
+    // apart; o.slot: a paint: a dark upright slot in each side, changing place from box to box; o.top: the last box ends in an open frame that many metres high
+    Bstack(B, r, H, o) { const h = H / o.n, f = B.fr(r), g = o.gap || 0; for (let i = 0; i < o.n; i++) { const e = (i & 1 ? 0.5 : -0.5) * o.d * K, q = r.map(p => [p[0] + (f.u[0] + f.w[0]) * e, p[1] + (f.u[1] + f.w[1]) * e]), x = move(q, -0.35), m0 = i ? h * i : B.bot, end = i === o.n - 1, m1 = h * (i + 1) - (end ? 0 : g), mt = m1 - (end && o.top || 0);
+        B.wall(q, m0, mt, o.m, { hh: H }); if (i) B.wall(x, m0, m0 + o.b, o.w, { kind: 2 }); B.wall(x, m1 - o.b, m1, o.w, { kind: 2 });
+        if (end) { const y = move(q, 0.8); B.wall(x, m1, m1 + 0.3, o.w, { top: y, kind: 2 }); B.wall(y.slice().reverse(), m1 - o.b, m1 + 0.3, o.w, { kind: 2 }); B.lid(q, mt, 'gr', { plain: 1 }); if (!o.top) B.crown(move(q, 3), m1, o.m, { scr: 4 }); else B.block(B.box(B.fr(r, cen(q)), 0, 0, 8, 6), mt, m1 - 1.5, 3, 4, o.w); } else { B.lid(x, m1, o.w, { plain: 1 }); if (g) B.wall(move(q, 2.4), m1, m1 + g, 'gz', { kind: 2 }); }
+        for (let k = 0; k < q.length; k++) { const a = q[k], d = q[(k + 1) % q.length], dx = d[0] - a[0], dz = d[1] - a[1], l = Math.hypot(dx, dz), P = t => [a[0] + dx * t, a[1] + dz * t], nr = [dz / l, -dx / l], w = o.p ? Math.round(l / K / o.p) : 0;
+          for (let j = 0; j < w; j++) B.pier(P(j / w), nr, 0.8, 0.3, m0, m1, o.w); if (o.slot != null) B.pier(P(i + k & 1 ? 0.14 : 0.66), nr, 3.4, 0.45, m0 + (i ? o.b : 0), mt - o.b, o.m, o.slot); } } },
+    // MIRA: white three-sided bays in bands of two storeys, each band's a step further round than those below, so they wind up the tower; a plain white room on the roof
+    Bmira(B, r, H) { const T = H * 0.945, n = 19, L = [0]; r.forEach((a, k) => { const d = r[(k + 1) % r.length]; L.push(L[k] + Math.hypot(d[0] - a[0], d[1] - a[1])); }); const P = L[r.length], N = Math.round(P / K / 8.6), C = cen(r);
+      const at = s => { s = (s % P + P) % P; let k = 0; while (k < r.length - 1 && L[k + 1] < s) k++; const a = r[k], d = r[(k + 1) % r.length], t = (s - L[k]) / (L[k + 1] - L[k]); return [a[0] + (d[0] - a[0]) * t, a[1] + (d[1] - a[1]) * t]; };
+      for (let i = 0; i < n; i++) { const q = []; for (let j = 0; j < N; j++) { const s = (j + i * 0.17) * P / N, a = at(s), l = Math.hypot(a[0] - C[0], a[1] - C[1]), e = 1 - 2.1 * K / l; q.push([C[0] + (a[0] - C[0]) * e, C[1] + (a[1] - C[1]) * e], at(s + 0.5 * P / N)); }
+        const m0 = i ? T * i / n : B.bot, m1 = T * (i + 1) / n; B.wall(q, m0, m1 - 2.4, 'gs', { hh: H }); B.wall(q, m1 - 2.4, m1, 'ws', { kind: 2 }); B.lid(q, m1, 'ws', { plain: 1 }); }
+      const d = round(move(r, 6), 6, 3); B.wall(d, T, H, 'ws', { kind: 2 }); B.lid(d, H, 'ws', { plain: 1 }); },
     // [B end]
     // [C shapes]
+    // a tower in tiers with what stands on its walls (650, 601 and 580 California, 505 Montgomery, the Hilton, the Omni ...). Places on the outline are [metres east, metres north] of its middle;
+    // heights along it are shares of H. o.t: the tiers from the lowest: [its top, metres out from the outline (under 0: in), material, metres it leans in by its top, 1: no windows];
+    // o.cut: [east, north, metres]: the corner there cut back; o.p: what stands on the wall nearest a place: [east, north, width, metres out, teeth (0 a flat pier, over 0 so many points,
+    // under 0 so many round bays), from, to, material, 1: a flat one with windows]; o.u: [to a bay of 7 m, width, out, paint, from, to, metres out from the outline it stands]: uprights along every wall;
+    // o.g: [to a wall, from, to, out]: white figures standing before it; o.z: [the point's height in metres, its radius]: a spire; o.f: a waffle's floor in metres; the rest: crown's own
+    Ctier(B, r, H, o) { if (o.hull) r = hull(r); const C0 = cen(r), pt = v => [C0[0] + v[0] * K, C0[1] - v[1] * K], dist = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1]);
+      if (o.cut) { const p = pt(o.cut); let i = 0; r.forEach((q, k) => { if (dist(q, p) < dist(r[i], p)) i = k; }); const q = r[i], to = v => { const l = dist(v, q), e = Math.min(o.cut[2] * K, l * 0.45) / l; return [q[0] + (v[0] - q[0]) * e, q[1] + (v[1] - q[1]) * e]; }; r = r.slice(); r.splice(i, 1, to(r[(i + r.length - 1) % r.length]), to(r[(i + 1) % r.length])); }
+      const each = (a, f) => a.forEach((p, k) => { const c = a[(k + 1) % a.length], l = dist(p, c); if (l > 1e-6) f(p, c, l, [(c[0] - p[0]) / l, (c[1] - p[1]) / l], [(c[1] - p[1]) / l, -(c[0] - p[0]) / l]); });
+      let m = B.bot, top = r, mat; for (const [h, d, mt, lean, bare] of o.t) { const a = d ? move(r, -d) : r, e = H * h; top = lean ? move(a, lean) : a; mat = mt;
+        if (MAT[mt][3] === 4 && !bare) { const q = M(mt), s = ST / 2 / (e / Math.round(e / o.f)); let u = 0;   // (a waffle: whole bays to a wall, whole floors to its height, whatever the real floor is)
+          each(a, (p, c, l, w, nr) => { const n = Math.max(1, Math.round(l / K / BAY)), v = (x, z, y, b) => vert(x, B.Y(y), z, nr[0], 0, nr[1], g, q, b, y * s * sc, 1, H * s * sc), i0 = v(p[0], p[1], m, u), i1 = v(c[0], c[1], m, u + n), i2 = v(c[0], c[1], e, u + n), i3 = v(p[0], p[1], e, u); idx.push(i0, i2, i1, i0, i3, i2); u += n; }); }
+        else B.wall(a, m, e, mt, { top, kind: bare ? 2 : 1, hh: H }); if (h < 1) B.lid(top, e, mt, { plain: 1 }); m = e; }
+      B.crown(top, H, mat, o);
+      for (const [x, n, w, out, teeth, h0, h1, mt, win] of o.p || []) { const p = pt([x, n]); let best = null; each(r, (a, c, l, u, nr) => { const s = Math.max(0, Math.min(l, (p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1])), q = [a[0] + u[0] * s, a[1] + u[1] * s], d = dist(q, p); if (!best || d < best.d) best = { d, q, u, nr }; });
+        const at = (s, z) => [best.q[0] + (best.u[0] * s + best.nr[0] * z) * K, best.q[1] + (best.u[1] * s + best.nr[1] * z) * K], N = Math.abs(teeth), ring = [at(-w / 2, -0.4)], step = teeth > 0 ? [[0, 0], [0.5, 1]] : teeth < 0 ? [[0.03, 0], [0.2, 0.78], [0.38, 1], [0.62, 1], [0.8, 0.78], [0.97, 0]] : [[0, 1], [1, 1]];
+        for (let i = 0; i < Math.max(1, N); i++) for (const [s, z] of step) ring.push(at((i + s) * w / Math.max(1, N) - w / 2, z * out)); if (teeth > 0) ring.push(at(w / 2, 0)); ring.push(at(w / 2, -0.4)); const rg = fix(ring);
+        B.wall(rg, h0 ? H * h0 : B.bot, H * h1, mt, { kind: teeth || win ? 1 : 2, hh: H }); B.lid(rg, H * h1, mt, { plain: 1 }); }
+      if (o.u) { const [n, w, out, paint, h0, h1, d] = o.u; each(d ? move(r, -d) : r, (a, c, l, u, nr) => { const N = Math.max(1, Math.round(l / BW)) * n; for (let i = 0; i < N; i++) B.pier([a[0] + (c[0] - a[0]) * i / N, a[1] + (c[1] - a[1]) * i / N], nr, w, out, h0 ? H * h0 : B.bot, H * h1, 'wh', paint); }); }
+      if (o.g) { const [n, h0, h1, d] = o.g; each(move(r, -d), (a, c, l) => { for (let i = 0; i < n; i++) { const t = (i + 0.5) / n * 0.6 + 0.2, q = B.ngon([a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t], 1.3, 5); B.skirt(q, H * h0, H * h1, 22, 'wh', scl(q, 0.35)); } }); }
+      if (o.z) { const c = cen(top); B.wall(B.ngon(c, o.z[1], 6), H, o.z[0], 'gk', { s: 0.08, kind: 2 }); } },
     // [C end]
     // [D shapes]
+    // a tower in tiers, o.st: [[up to this share of H, drawn in by m, its corners notched by m, material], ...] from the lowest; o.eave: a dark roof standing out over each tier; o.pole: a flagpole, m
+    Dtier(B, r, H, o) { let m = B.bot; o.st.forEach(([h, d, n, mat], i) => { const p = inset(r, d * K), q = []; p.forEach((v, k) => { const a = p[(k + p.length - 1) % p.length], c = p[(k + 1) % p.length], la = Math.hypot(a[0] - v[0], a[1] - v[1]), lc = Math.hypot(c[0] - v[0], c[1] - v[1]), e = n * K; if (!n || la < 3 * e || lc < 3 * e) { q.push(v); return; }
+        const A = [(a[0] - v[0]) * e / la, (a[1] - v[1]) * e / la], C = [(c[0] - v[0]) * e / lc, (c[1] - v[1]) * e / lc]; q.push([v[0] + A[0], v[1] + A[1]], [v[0] + A[0] + C[0], v[1] + A[1] + C[1]], [v[0] + C[0], v[1] + C[1]]); });
+      const t = H * h, over = move(q, -1.3); if (i + 1 < o.st.length) B.ext(q, m, t, mat); else { B.wall(q, m, t, mat); if (o.eave) B.ext(inset(q, 5 * K), t, t + 3.4, mat, { r: 'rf' }); else B.crown(q, t, mat); } if (o.eave && i > 0) { B.wall(over, t - 0.6, t + 0.9, o.eave, { kind: 2 }); B.lid(over, t + 0.9, o.eave, { plain: 1 }); } m = t; });
+      if (o.pole) B.block(B.ngon(cen(r), 0.45, 5), H, H + o.pole, 22, 22, 'wh'); },
+    // a glass shaft with creased corners: each cut o.c[0] m at the foot and o.c[1] at the top, every other one the other way about (o.same: all alike); o.foot: [m, material]: a block it stands on; o.in: m it leans in by
+    Dcrease(B, r, H, o) { r = plain(hull(r), 25); let m = B.bot; if (o.foot) { B.ext(r, m, o.foot[0], o.foot[1]); m = o.foot[0]; r = inset(r, 1.2 * K); } const cut = (q, up) => q.flatMap((p, k) => [k + q.length - 1, k + 1].map(j => { const a = q[j % q.length], l = Math.hypot(a[0] - p[0], a[1] - p[1]), d = o.c[(k & 1 && !o.same) ? 1 - up : up] * K / l; return [p[0] + (a[0] - p[0]) * d, p[1] + (a[1] - p[1]) * d]; }));
+      const t = cut(inset(r, (o.in || 0) * K), 1); B.wall(cut(r, 0), m, H, o.m, { top: t }); B.crown(t, H, o.m, { bare: 1 }); },
+    // a plain shaft and what marks it. o.foot: [m, material]: a block round its foot; o.faces: [[east, north, material], ...]: the sides that look that way in another wall; o.edge: piers up its corners;
+    // o.wings: [share of H, m out]: lower wings at the ends of its long sides; o.slab: a flat roof that stands out by m; o.frame: an open frame of m round a sunk roof; o.drum: [lon, lat, radius]: a round corner of dark glass with pale belts, and a ring for its crown
+    Dmark(B, r, H, o) { const c = cen(r), f = B.fr(r, c), top = o.frame ? H - o.frame : H; B.wall(r, B.bot, top, o.m); if (o.slab || o.frame) B.lid(r, top, 'rf'); else B.crown(r, top, o.m, o); if (o.foot) B.ext(move(r, -1), B.bot, o.foot[0], o.foot[1]);
+      for (const [e, n, mat] of o.faces || []) r.forEach((a, k) => { const d = r[(k + 1) % r.length], l = Math.hypot(d[0] - a[0], d[1] - a[1]), u = [(d[0] - a[0]) / l, (d[1] - a[1]) / l]; if (l < 5 * K || (u[1] * e + u[0] * n) / Math.hypot(e, n) < 0.9) return; B.ext(B.box({ m: [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2], u, w: [-u[1], u[0]] }, 0, 0.8, l / K / 2 - 0.8, 1.2), B.bot, H + 3.4, mat, { r: mat }); });
+      if (o.edge) B.corners(r, 2.4, 0.7, B.bot, H + 2.6, o.edge, 22);
+      if (o.wings) { let hc = 0; for (const p of r) hc = Math.max(hc, Math.abs((p[0] - c[0]) * f.w[0] + (p[1] - c[1]) * f.w[1]) / K); for (const e of [-1, 1]) B.ext(B.box(f, e * (f.l / 2 - 5), 0, 5 + o.wings[1], hc + o.wings[1]), B.bot, H * o.wings[0], o.m); }
+      if (o.slab) { const e = move(r, -o.slab); B.wall(e, H + 1.5, H + 3.2, o.m, { kind: 2 }); B.lid(e, H + 3.2, o.m, { plain: 1 }); B.wall(r, H, H + 1.5, o.m, { kind: 2 }); }
+      if (o.frame) { const s = B.box(f, 0, 0, f.l * 0.3, f.l * 0.2); B.block(s, top, top + 3.4, 3, 4, o.m); for (const [a, h] of [[0, 0.8], [o.frame * 0.45, 0.7], [o.frame - 0.8, 0.8]]) { const e = move(r, -0.7); B.wall(e, top + a, top + a + h, o.m, { kind: 2 }); B.wall(e.slice().reverse(), top + a, top + a + h, o.m, { kind: 2 }); }
+        r.forEach((a, k) => { const d = r[(k + 1) % r.length], l = Math.hypot(d[0] - a[0], d[1] - a[1]), n = Math.round(l / K / 5); for (let i = 0; i < n; i++) B.pier([a[0] + (d[0] - a[0]) * i / n, a[1] + (d[1] - a[1]) * i / n], [(d[1] - a[1]) / l, -(d[0] - a[0]) / l], 0.7, 0.6, top, H, o.m); }); }
+      if (o.drum) { const p = Geom.proj(o.drum), R = o.drum[2], w = B.ngon(p, R, 16), h = B.ngon(p, R + 1.8, 16); B.ext(w, B.bot, H + 7, 'gz', { r: 'gy' }); for (let m = 9; m < H + 5; m += 6) B.wall(B.ngon(p, R + 0.35, 16), m, m + 3, o.m, { kind: 2 }); B.wall(h, H + 4.4, H + 6.2, o.m, { kind: 2 }); B.lid(h, H + 6.2, o.m, { plain: 1 }); } },
     // [D end]
     // [E shapes]
     // [E end]
@@ -365,12 +451,90 @@
     ['Hills Plaza', KS(6993, 6995-6997), { m: 'bk' }, [[K(6994), ['pyr', { m: 'bk', r: 'cu', up: 14 }]]]],
     // the tall buildings matched by hand, by a description of each from pictures (the batches)
     // [A rows]
+    ['575 Market', K(5916), ['Ashaft', { m: 'Agw', t: 0.97 }]],
+    ['One Front (444 Market)', K(6277), ['Awave']],
+    ['525 Market', K(5888), ['Ashaft', { m: 'cc', t: 0.93 }]],
+    ['455 Market', K(6378), { m: 'Agw', H: 97, st: [[0.8, 3], [0.91, 3]] }],   // (the data: 160 m; in life 97 m)
+    ['425 Market', K(5886), ['Ashaft', { m: 'ps', t: 0.93 }]],
+    ['77 Beale', K(6627), ['Ashaft', { m: 'cp', t: 0.945, comb: 1, p: [3.8, 1.5, 0.3] }], [[K(6631), { m: 'gr', H: 11 }]]],   // (with it the low building beside it, its look not known: the data gives it 151 m, OpenStreetMap three storeys)
+    ['333 Market', K(6687), ['Ashaft', { m: 'Abz', t: 0.985, p: [4.6, 0.7, 0.7, 22] }]],
+    ['555 Market', K(5889), ['Ashaft', { m: 'gr', t: 0.92, H: 95 }]],   // (the data: 104 m; in life 95 m)
+    ['595 Market', K(6872), ['Ashaft', { m: 'cb', t: 0.95 }]],
+    ['50 Beale', K(6512), { m: 'Abk' }],
+    ['Stevenson Place', K(6340), { m: 'rg' }],
+    ['50 California', K(5843), ['Ashaft', { m: 'mk', t: 0.96 }]],
+    ['One California', K(5842), ['Ashaft', { m: 'cc', t: 0.93 }]],
+    ['100 Pine', K(6881), ['Ashaft', { m: 'cb', t: 0.965 }]],
+    ['275 Battery', K(5898), { m: 'cc', st: [[0.87, 2], [0.92, 2.5], [0.965, 3]] }],
+    ['150 California', K(6913), ['Ashaft', { m: 'Agw', t: 0.97, eave: 2.5, bay: [[-122.398513, 37.79355], 5.2, 7, 'gb'] }], [[K(6912), { m: 'Agw' }]]],   // (the bay of blue glass at its California Street corner, by a picture)
+    ['Matson Building', K(6924), ['Aarch', { m: 'ps', a: [0.78, 0.9] }]],
+    ['PG&E Building', K(6928), ['Aarch', { m: 'ps', a: [0.73, 0.85], up: 3.5 }], [[K(6628), { m: 'ps' }]]],
+    ['Federal Reserve Bank', K(5839), { m: 'gr', st: [[0.17, 5, 'Apk'], [0.6, 1.2, 'Apk']] }],
+    ['353 Sacramento', KS(6609, 6610), { m: 'Abl' }],
     // [A end]
     // [B rows]
+    // batch 3: Mission and Spear, the waterfront
+    ['201 Mission', K(5880), ['Badd', { m: 'pb', H: 127, pins: [4.2, 1.6, 0.9, 4.6, 'pb'] }]],   // (the data: 138 m; in life 127 m)
+    ['123 Mission', K(6442), { m: 'pk' }],
+    ['135 Main', K(6444), { m: 'cb' }],
+    ['100 Spear', K(6446), { m: 'Bbr', H: 83 }],   // (the data: 94 m; in life 83 m)
+    ['MIRA', K(6867), ['Bmira']],
+    ['One Steuart Lane', K(6847), ['Bstack', { m: 'Bsl', w: 'cp', n: 5, d: 1.6, gap: 2.4, b: 1.1, p: 4.6, slot: 4, top: 6 }]],
+    ['60 Spear', K(5882), ['Badd', { m: 'wh', h: 0.84, bare: 1, pins: [3.2, 1.7, 0.72, 3.4, 'wh'], add: [[[[-26.3, 3.3], [3.3, -26.3], [25.9, -2.7], [-2.7, 25.9]], 0, 0.1, 'gz'], [[[-17, 3], [3, -17], [17, -3], [-3, 17]], 0.84, 0.95, 'gz', 'bz'], [[[3.7, 20.5], [-2.4, 26.7], [-9.6, 19.5], [-3.5, 13.3]], 0, 1.03, 'bk', 'rf']] }]],
+    ['301 Howard', K(6943), ['Badd', { m: 'Bsl', h: 0.8, bare: 1, add: [[[[-6.5, -20.8], [5.5, -20.8], [26.5, 0.2], [13.2, 13.5], [-12.2, 13.5], [-26.5, -0.8]], 0.79, 0.87, 'Bsl', 'rf'], [[[-6.5, -20.8], [5.5, -20.8], [26.5, 0.2], [19.7, 7], [-18.7, 7], [-26.5, -0.8]], 0.86, 0.93, 'Bsl', 'rf'], [[[-6.5, -20.8], [5.5, -20.8], [26.5, 0.2], [-25.5, 0.2], [-26.5, -0.8]], 0.92, 0.98, 'Bsl', 'rf'], [[0, 5.5, 11.5], 0.79, 1.03, 'gs', 'rf']] }]],
+    ['199 Fremont', K(6456), ['Badd', { m: 'gr', h: 0.93, bare: 1, pins: [7, 1.4, 0.86, 3.8, 'gr'], add: [[[[8, -29], [30, -7], [12.5, 11.5], [-13, -8]], 0.92, 1.01, 'gr', 'rf'], [[[4.4, -26.7], [8.6, -31.8], [13.6, -28.2], [7, -20]], 0.05, 1.05, 'mg', 'gr']] }]],
+    // batch 4: Rincon Hill
+    ['399 Fremont', K(6489), ['Badd', { m: 'Bsk', H: 122, rd: 9, add: [[[[-7.9, 16.1], [-9.7, 14.2], [-7.9, 12.6], [-6.1, 14.5]], 0, 0.95, 'sv'], [[[-8, -12.8], [-6, -14.8], [-4.3, -13.1], [-6.4, -11.1]], 0, 0.95, 'sv']] }]],   // (the data: 134 m; in life 122 m)
+    ['340 Fremont', K(6751), ['Badd', { m: 'Btl', H: 122, add: [[[[1.4, -22.6], [20.4, -3.6], [16.3, 0.5], [-2.7, -18.5]], 0, 1.045, 'wh']] }]],   // (the data: 134 m; in life 122 m)
+    ['500 Folsom', K(6785), ['Bstack', { m: 'tq', w: 'wh', n: 4, d: 3, b: 1, p: 3.2, slot: 6 }]],
+    ['Jasper', K(6478), ['Badd', { m: 'wh', h: 0.97, add: [[[[4.7, -27.2], [27.6, -5.3], [19.5, 3.1], [-3.3, -18.8]], 0, 1.02, 'Bnb'], [[[-20.3, -1.7], [-16, -6.1], [-14.3, -4.4], [-18.7, -0.1]], 0, 0.95, 'cb'], [[[-11.6, -10.4], [-7.3, -14.7], [-5.7, -13.1], [-10, -8.8]], 0, 0.95, 'cb'], [[[14.1, 7.7], [9.6, 12.2], [8, 10.6], [12.5, 6.1]], 0, 0.95, 'cb'], [[[5.2, 16.7], [0.7, 21.2], [-1, 19.5], [3.5, 15]], 0, 0.95, 'cb']] }]],
+    ['33 Tehama', K(6787), ['Badd', { m: 'Bgn', h: 0.96, add: [[[[0.5, 18.8], [-7.2, 11.1], [-4, 7.9], [3.7, 15.6]], 0, 0.85, 'wh'], [[[-0.5, 18.1], [-6.5, 12.1], [-3.1, 8.7], [2.9, 14.7]], 0, 0.84, 'dk'], [[[-17.6, 0.6], [-25.9, -7.6], [-22.7, -10.8], [-14.4, -2.6]], 0, 0.97, 'wh'], [[[-18.6, 0], [-25.2, -6.6], [-21.8, -10], [-15.2, -3.4]], 0, 0.95, 'dk'], [[[-25.9, -7.6], [-37.2, -18.9], [-19.4, -36.7], [-8.1, -25.4]], 0, 1.03, 'Bgn', 'gt']] }]],
+    ['The Metropolitan', KS(6895), ['Badd', { m: 'cp', add: [[[1.3, 18.6, 4.6], 0.07, 1.035, 'gp', 'gk'], [[-20.4, 0.5, 4.6], 0.07, 1.035, 'gp', 'gk'], [[-2.0, -18.4, 4.6], 0.07, 1.035, 'gp', 'gk'], [[19.6, 1.3, 4.6], 0.07, 1.035, 'gp', 'gk']] }], [[K(6894), ['Badd', { m: 'cp', add: [[[-11.6, 20.0, 4.6], 0.08, 1.04, 'gp', 'gk'], [[-21.9, 9.0, 4.6], 0.08, 1.04, 'gp', 'gk'], [[7.4, -19.4, 4.6], 0.08, 1.04, 'gp', 'gk'], [[20.4, -1.3, 4.6], 0.08, 1.04, 'gp', 'gk']] }]]]],
+    ['BridgeView', K(6963), { m: 'cp', H: 101, st: [[0.87, 2.5], [0.94, 5.5]] }],   // (the data: 85 m; in life 333 ft)
+    ['388 Beale', K(6712), { m: 'sv' }],
+    ['Solaire', K(6742), ['Badd', { m: 'sv', add: [[[[-19.6, 7.4], [-23.8, 3.2], [-19.9, -0.7], [-15.7, 3.5]], 0, 1.02, 'Bsl'], [[[-1.4, -18.7], [3.7, -23.6], [7.5, -19.7], [2.4, -14.7]], 0, 1.02, 'Bsl'], [[[-24.7, 2.5], [3.4, -24.5], [6.4, -21.4], [-21.7, 5.7]], 1.02, 1.035, 'wh']] }]],
     // [B end]
     // [C rows]
+    // (Montgomery and California, uphill)
+    ['650 California (the Hartford Building)', K(5138), ['Ctier', { f: 4.4, t: [[0.93, 0, 'Cwf'], [0.972, -1.6, 'gz', 0, 1], [1, 0, 'wh', 0, 1]], u: [2, 1.2, 0.1, 22, 0.93, 0.972, -0.6] }]],
+    ['601 California (the International Building)', K(2806), ['Ctier', { H: 107, cut: [16, 19, 4], t: [[0.03, 1, 'gz', 0, 1], [0.06, 5, 'Cbd', 0, 1], [0.08, 2.5, 'gz', 0, 1], [0.11, 4.2, 'Cbd', 0, 1], [0.13, 1.8, 'gz', 0, 1], [0.16, 3.4, 'Cbd', 0, 1], [0.19, -1.5, 'gz', 0, 1], [0.98, 0, 'Cbd'], [1, 1.6, 'Cbd', 0, 1]], p: [[16, 19, 4, 0.5, 0, 0.19, 0.98, 'dk']], up: 0.5 }]],   // (the data: 122 m; in life 107)
+    ['456 Montgomery Plaza', K(6346), ['Ctier', { t: [[0.12, 2.2, 'gr'], [0.135, 3, 'ps', 0, 1], [0.17, -1.5, 'gz', 0, 1], [1, 0, 'mk']] }]],
+    ['425 California', K(6592), ['Ctier', { t: [[1, 0, 'Cdg']], u: [2, 1, 0.4, 5, 0, 1] }]],
+    ['505 Montgomery', K(6676), ['Ctier', { t: [[0.82, 0, 'ws'], [0.88, -1.6, 'ws'], [0.96, -1.8, 'gk', 5, 1], [1, -8, 'ws', 0, 1]], z: [129, 1.1] }]],   // (the data: 100 m, its roof; the spire: 129 m in life)
+    ['655 Montgomery (the Montgomery-Washington Tower)', K(6546), ['Ctier', { cut: [16, 22, 15], t: [[0.95, 0, 'ws'], [1, -2.5, 'ws']], p: [[12, 15, 20, 3, 3, 0.09, 0.94, 'gt']] }]],
+    ['580 California', K(6304), ['Ctier', { H: 107, t: [[0.895, 0, 'wh'], [0.91, 0.7, 'wh', 0, 1], [1, -0.8, 'Cdg', 4, 1]], p: [[0, -19, 22, 1.7, -4, 0.06, 0.88, 'cb'], [0, 19, 22, 1.7, -4, 0.06, 0.88, 'cb'], [19, 0, 22, 1.7, -4, 0.06, 0.88, 'cb'], [-19, 0, 22, 1.7, -4, 0.06, 0.88, 'cb']], g: [3, 0.91, 0.965, 0.1] }]],   // (the data: 98 m; in life 107)
+    ['the Bank of California tower, 400 California', K(6597), ['Ctier', { t: [[1, 0, 'Cbd']], p: [[10, -18, 7, 2, 0, 0, 1.06, 'Cbd']] }]],
+    ['the Commercial Union Assurance Building, 315 Montgomery', K(5868), ['Ctier', { t: [[0.17, 0.3, 'ps'], [0.18, 0.9, 'ps', 0, 1], [0.8, 0, 'mb'], [0.95, 0.3, 'cc'], [0.975, 1.6, 'wh', 0, 1], [1, 0.4, 'wh', 0, 1]], up: 0.8, scr: 3 }]],
+    ['the Hilton at Kearny Street', K(6663), ['Ctier', { hull: 1, t: [[0.05, 8, 'Cbd', 3.5, 1], [0.11, 4.5, 'Cbd', 2.2, 1], [0.2, 2.3, 'Cbd', 2.3, 1], [1, 0, 'Cbd']], p: [[-31, 5, 13, 1.6, 0, 0.17, 1.02, 'Cbd'], [-29, -12, 13, 1.6, 0, 0.17, 1.08, 'Cbd'], [32, -4, 15, 1.4, 0, 0.17, 1.05, 'Cbd'], [29, 14, 15, 1.4, 0, 0.17, 1.02, 'Cbd']] }]],
+    ['600 California', K(5136), ['Ctier', { t: [[0.95, 0, 'pm'], [1, -2, 'pm']], p: [[0, -35, 12, 1.8, -1, 0.1, 0.92, 'Cgs'], [0, 35, 12, 1.8, -1, 0.1, 0.92, 'Cgs'], [13, 2, 56, 1.8, -4, 0.1, 0.92, 'Cgs'], [-13, -2, 56, 1.8, -4, 0.1, 0.92, 'Cgs']] }]],   // (seen at the edge of a picture of 650 California)
+    // (Sansome, Pine and Bush)
+    ['235 Pine', K(6586), ['Ctier', { t: [[0.97, 0, 'pm'], [1, -1.5, 'pm']], p: [[-3, 20, 12, 1.6, 4, 0.2, 1.03, 'mm'], [3, -20, 12, 1.6, 4, 0.2, 1.03, 'mm']] }]],
+    ['the Merchants Exchange, 465 California', K(6533), ['Ctier', { t: [[0.2, 0.4, 'ps'], [0.215, 1, 'ps', 0, 1], [0.83, 0, 'st'], [0.95, 0.3, 'pb'], [0.975, 1.8, 'ps', 0, 1], [1, 0.4, 'ps', 0, 1]], up: 0.8, scr: 3 }]],
+    ['the Omni Hotel, 500 California', K(6920), ['Ctier', { t: [[0.27, 0.4, 'Cbf'], [0.29, 1, 'Cbf', 0, 1], [0.84, 0, 'bk'], [0.95, 0.4, 'Cbf'], [0.975, 1.4, 'Cbf', 0, 1], [1, 0.4, 'Cbf', 0, 1]], up: 0.8, scr: 3 }]],
+    ['350 Bush', K(6353), { m: 'Cgp', st: [[0.95, 2.5]] }],
+    ['the Alexander Building, 155 Montgomery', K(6180), ['Ctier', { t: [[0.17, 0.2, 'tn'], [0.182, 0.6, 'Cbf', 0, 1], [0.78, 0, 'tn'], [0.793, 0.5, 'Cbf', 0, 1], [0.95, 0, 'tn'], [0.975, 0.9, 'Cbf', 0, 1], [1, 0.2, 'tn', 0, 1]], bare: 1, up: 0.6 }]],
+    ['the Hunter-Dulin Building, 111 Sutter', K(6876), ['Ctier', { t: [[0.78, 0, 'Cbf'], [0.795, 0.7, 'Cbf', 0, 1], [0.87, -0.5, 'Cbf'], [1, -0.2, 'tl', 5.6, 1]], p: [[4, -3, 9, 1.2, 0, 0, 0.97, 'Cbf', 1]], bare: 1, up: 0.6 }]],
+    ['the Jay Hotel, 433 Clay', K(5920), ['Ctier', { t: [[1, 0, 'gt']], p: [[-13, -17, 42, 2.8, 7, 0.08, 0.99, 'gt'], [-1, 14, 64, 2.8, 10, 0.08, 0.99, 'gt'], [29, -5, 23, 2.8, 4, 0.08, 0.99, 'gt'], [13, -13.5, 7, 3.4, 0, 0, 1.06, 'gk']] }]],
     // [C end]
     // [D rows]
+    ['JPMorgan Chase Building (560 Mission)', K(5976), ['Dmark', { m: 'Djp', frame: 6 }]],
+    ['535 Mission', K(6167), ['Dcrease', { m: 'Dsk', c: [1, 9] }]],
+    ['55 Second', K(5964), ['Dtier', { st: [[0.42, 0, 0, 'st'], [0.7, 3, 3, 'Dgs'], [0.86, 5, 6, 'Dgs'], [1, 7, 9, 'Dgs']] }]],
+    // (four outlines: the lens-shaped middle and the strip on its north-east glass, their ends on Mission Street and the south-west side stone. Which part is which: from the one photograph and the outlines' shapes)
+    ['101 Second', K(6002), ['Dmark', { m: 'tq', faces: [[-1, 1, 'st'], [1, -1, 'st']] }], [[K(5988), { m: 'tq' }], [KS(5993, 5997), { m: 'st' }]]],
+    ['88 Kearny', K(6975), ['Dmark', { m: 'cp', drum: [-122.403495, 37.788788, 7] }]],
+    ['690 Market (the old Chronicle Building)', K(5894), ['Dtier', { H: 95, eave: 'gz', st: [[0.46, 0, 0, 'bk'], [0.68, 1.5, 0, 'ad'], [0.86, 3, 0, 'ad'], [1, 5, 0, 'ad']] }]],   // (the data: 66 m; in life 95 m)
+    ['Central Tower (703 Market)', K(6193), ['Dtier', { st: [[0.7, 0, 0, 'tc'], [0.94, 1, 2.6, 'tc'], [1, 3, 3.4, 'tc']], pole: 12 }]],
+    ['Four Seasons Residences (706 Mission)', K(6857), ['Dmark', { m: 'Dsv', H: 146, foot: [17, 'gt'], faces: [[1, -1, 'gb'], [1, 1, 'gb']] }]],   // (the data: 160 m; in life 146 m)
+    ['St. Regis Museum Tower', K(6782), { m: 'cp', st: [[0.94, 2.2, 'gs']] }, [[K(6781), { m: 'cp' }]]],
+    ['The Paramount', K(6388), ['Dmark', { m: 'cp', wings: [0.78, 2.5], slab: 3.4 }], [[K(6389), { m: 'cp' }]]],
+    ['Hyatt Regency SOMA (50 Third)', K(6136), { m: 'pk', H: 114 }, [[KS(6134, 6138), { m: 'pk' }]]],   // (the data: 129 m; in life 114 m)
+    ['W San Francisco', K(6006), { m: 'rf', st: [[0.74, 1.8], [0.88, 4]] }],
+    ['222 Second', K(5994), ['Dcrease', { m: 'Dbk', foot: [24, 'Dbk'], c: [0.6, 5], in: 2.4, same: 1 }]],
+    ['631 Howard', K(6636), { m: 'ps', H: 16 }],   // (the data: 93 m, the height of One Hawthorne behind it; in life 4 storeys. Its look is not known: a placeholder)
+    ['One Hawthorne', K(6641), { m: 'ps', st: [[0.33, 0.6]] }],
+    ['680 Folsom', K(5995), { m: 'Dpg', up: 4.5 }],
+    ['Blu (631 Folsom)', K(6060), ['Dmark', { m: 'gs', edge: 'wh' }]],
     // [D end]
     // [E rows]
     // [E end]

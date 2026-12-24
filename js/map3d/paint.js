@@ -699,7 +699,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
   const FLOODS = {
     // San Francisco, the famous ones
     coit: [FM, 0.5, 0.2, { white: [FM, 0.9, 0.55, 0.18] }],                                 // white, from the roof of its base up the whole shaft
-    pyramid: ['#fff0dc', 0.6, 0.75, { twAlu: [FW, 1.3, 9], whiteShade: [FW, 0.5, 1] }],               // softly from foot to top; the spire a bright cap
+    pyramid: ['#fff0dc', 0.2, 0.75, { twAlu: [FW, 1.3, 9], whiteShade: [FW, 0.5, 1] }],               // its lights are in the spire: the cap bright, the faces below it only faintly
     ferry: [FA, 0.75, 0.5, { white: ['#ffd29a', 0.85, 0.7], glassRoof: ['#ffcf8a', 0.3, 9] }], // the arcade and the clock tower, warm
     palace: ['#ffc676', 0.92, 0.55, { dome: [FA, 1.1, 3], ochreShade: [FG, 0.45, 1.5] }],        // amber: the rotunda and the walk behind it
     cityhall: ['#ffdfb2', 0.62, 0.3],                                                      // its walls, under the dome's own light and never over it
@@ -719,7 +719,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     // Las Vegas: the resorts have their signs and crowns; a warm wash climbs the foot of their walls, and the older palaces are lit whole
     sphere: 0, luxortw: [FA, 0.16, 0.5], strat: [FM, 0.4, 0.5], strathotel: [FA, 0.2, 0.4], highroller: ['#ff9ad0', 0.4, 9], luxor: [FA, 0.3, 0.5], welcome: [FW, 0.4, 2],
     bellagio: ['#ffd69a', 0.36, 0.45], caesars: ['#fff0dc', 0.5, 0.6], venetian: ['#ffd9a0', 0.5, 0.5], paris: ['#ffd08a', 0.45, 0.5], nyny: [FW, 0.4, 0.6], excalibur: ['#ffe0f0', 0.42, 0.7],
-  }, FLOOD_LV = ['#ffcf98', 0.3, 0.3], FLOOD_OUT = /lawn|turf|meadow|hedge|tree|rock|path|glass|^dark$|roof|terra|mansard|tar|lamp|clock|lagoon|neon|led$|sph\d|road|boulevard|podium|pool|water|lake/i;
+  }, FLOOD_LV = ['#ffcf98', 0.3, 0.3], FLOOD_OUT = /lawn|turf|meadow|field|green|hedge|tree|trunk|rock|path|glass|sheen|sky$|^dark$|roof|terra|mansard|tar|lamp|clock|lagoon|neon|led$|sph\d|road|boulevard|podium|pool|water|lake/i;
   // the light of landmark id, for its geometry g (names, mat: its materials; day: their day colours, linear; lin: hex to linear): four numbers a corner, or null where it has none
   function light(id, g, names, mat, day, lin, away) {
     const F = FLOODS[id] === undefined ? (away ? FLOOD_LV : ANY) : FLOODS[id]; if (!FLOOD || !F) return null;
@@ -733,8 +733,8 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
   // in builtMat (js/map3d.js): the light itself, on the wall as its windows leave it (a pane takes little of it); and, by day, the shoulder on white: what is
   // brighter than about four fifths is eased towards a ceiling just under paper white, by its own brightness, so two sunlit sides of a white wall still differ
   const FLOODF = FLOOD ? `if (uFlood > 0.0) totalEmissiveRadiance += vFlood.rgb * exp(-max(vFlood.a * 32.0, 0.0)) * uFlood * clamp(diffuseColor.rgb / max(vColor.rgb, vec3(0.01)), 0.0, 1.2);` : '';
-  const WHITEF = WHITE ? `if (m3dS.x < 0.5) { vec3 wo = outgoingLight; float wm = smoothstep(0.50, 0.90, min(wo.r, min(wo.g, wo.b)));
-    wo = min(wo, vec3(0.55)) + 0.27 * (1.0 - exp(-max(wo - 0.55, 0.0) / 0.27));
+  const WHITEF = WHITE ? `if (m3dS.x < 0.5 && (twK < 1.5 || twK > 2.5)) { vec3 wo = outgoingLight; float wl = min(wo.r, min(wo.g, wo.b)), wm = smoothstep(0.50, 0.90, wl);
+    wo = mix(wo, min(wo, vec3(0.55)) + 0.27 * (1.0 - exp(-max(wo - 0.55, 0.0) / 0.27)), smoothstep(0.35, 0.60, wl));   // (only what is near white: a strong colour, the Golden Gate's orange, and a glass face keep theirs)
 #if NUM_DIR_LIGHTS > 0
     wo *= mix(vec3(1.0), mix(vec3(0.66, 0.74, 0.86), vec3(1.0), smoothstep(0.30, 0.95, dot(normal, directionalLights[0].direction))), wm);
 #endif

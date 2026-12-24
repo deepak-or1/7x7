@@ -1015,7 +1015,7 @@ ${v === 'a' ? `    vec3 gc = mix(pave, sand, lv) * (0.72 + 0.56 * gw);
   if (uSand > 0.5 && vColor.a > 0.004 && vColor.a < 0.25) {
     vec3 sw = m3dWorld(-vViewPosition); vec2 sp = sw.xz; float su = min((vColor.a - 0.01) / 0.10, 1.0), sg = clamp((vColor.a - 0.11) / 0.07, 0.0, 1.0);
     float s1 = m3dBr(sp / 2.7 + 5.0), s2 = m3dBr(sp / 0.74 + 13.0), s3 = m3dBr(sp / 0.21 + 31.0), nearK = 1.0 - smoothstep(9.0, 26.0, length(vViewPosition));
-    vec3 dry = ${v3('#c3bcb1')};
+    vec3 dry = ${v3('#b8b7b9')} * mix(0.50, 1.0, smoothstep(0.30, 0.42, dot(vColor.rgb, vec3(0.3, 0.59, 0.11))));   // (a grey tan under the sun's own warmth; a dark beach: js/map3d/coast.js SHEETD)
     float day = 1.0 - m3dS.x, oy = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     dry = mix(diffuseColor.rgb, dry, day);
     dry *= 0.84 + 0.32 * (s1 * 0.6 + s2 * 0.4) + (s3 - 0.5) * 0.07 * nearK;
@@ -1025,8 +1025,8 @@ ${v === 'a' ? `    vec3 gc = mix(pave, sand, lv) * (0.72 + 0.56 * gw);
     vec3 wc = dry * vec3(0.60, 0.565, 0.545);
     vec3 sv = normalize(cameraPosition - sw); float gz = pow(1.0 - clamp(sv.y, 0.0, 1.0), 2.5) * wet * (1.0 - smoothstep(0.02, 0.17, e));
     diffuseColor.rgb = mix(dry, wc, wet) * (1.0 - 0.5 * gz); totalEmissiveRadiance += mix(m3d_sm, m3d_zn, 0.35) * gz * 0.42;   // (the sky in the wet sand, the lower it is seen)
-    float gr = smoothstep(0.54, 0.74, sg * 0.46 + s2 * 0.36 + s3 * 0.36);
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.155, 0.215, 0.075), vec3(0.33, 0.33, 0.15), smoothstep(0.3, 0.75, s3)) * mix(oy, 1.0, day), 0.85 * gr);
+    float s4 = mix(0.5, m3dBr(sp / 0.075 + 17.0), nearK), gr = smoothstep(0.62, 0.74, sg * 0.62 + s3 * 0.34 + (s4 - 0.5) * 0.70 + 0.10) * smoothstep(0.10, 0.35, sg);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.155, 0.215, 0.075), vec3(0.33, 0.33, 0.15), smoothstep(0.3, 0.75, s3 * 0.5 + s4 * 0.5)) * mix(oy, 1.0, day), 0.88 * gr);
   }
 #endif
 `;

@@ -1082,9 +1082,18 @@ void lvFace(float k, vec2 c, vec3 N, vec3 V, vec3 L, float wy, float gl, inout v
     float st = 0.35 + 0.65 * jet; col = mix(vec3(0.52, 0.66, 0.76), vec3(0.70, 0.76, 0.80), st); em += vec3(0.78, 0.90, 0.98) * day * (0.42 + 0.10 * st); glow = mix(vec3(0.26, 0.50, 0.86), vec3(0.86, 0.94, 1.0), clamp(0.15 + 0.5 * st + 0.5 * hh, 0.0, 1.0)); em += glow * night * gl * (0.55 + 0.45 * st); }
   else if (k < 14.5) { float pier = lvB(f.x, 0.0, 0.26, w.x), fl = lvB(f.y, 0.0, 0.22, w.y); vec4 g = m3dGlass(N, V, L, vec2(c.x * 0.045, y), 2.0, 0.55, w.y * 0.035, base);
     col = base * mix(0.60, 1.08, yf); col = mix(col, g.rgb, g.a * 0.34 * day); col = mix(col, base * 0.45, 0.5 * fl); col = mix(col, vec3(0.80, 0.70, 0.50) * (0.22 + 0.78 * day), 0.85 * pier); win = (1.0 - pier) * (1.0 - fl); em += day * col * 0.10; }
+  else if (k > 16.5) {   // the Sphere's skin: its own colours on a lattice of triangles, in rows of round lamps (they melt together with the distance)
+    float t1 = lvB(fract((c.x + c.y) * 0.5), 0.0, 0.07, (w.x + w.y) * 0.5), t2 = lvB(fract((c.x - c.y) * 0.5), 0.0, 0.07, (w.x + w.y) * 0.5), rw = lvB(f.y, 0.0, 0.10, w.y), lat = clamp(max(max(t1, t2), 0.7 * rw), 0.0, 1.0);
+    vec2 d2 = abs(fract(c * vec2(5.0, 5.0)) - 0.5); float dt = mix(1.0 - smoothstep(0.20, 0.42, length(d2)), 0.55, smoothstep(0.12, 0.45, max(w.x, w.y) * 5.0)); vec3 p = base;
+    col = mix(p * 0.62, vec3(0.16, 0.18, 0.22), 0.45 * lat + 0.10); em += p * (0.62 + 0.70 * dt) * (1.0 - 0.45 * lat) * (0.42 * day + 1.15 * night); }
+  else if (k > 15.5) {   // glass under level lines: pale ones on bronze and on silver, green ones on the green (which glow by night)
+    float ln = lvB(f.y, 0.0, 0.17, w.y), mu = lvB(f.x, 0.0, 0.08, w.x), gr = step(max(base.r, base.b) * 1.2, base.g), wm = smoothstep(0.015, 0.09, base.r - base.b); vec4 g = m3dGlass(N, V, L, vec2(c.x * 0.045, y), 2.0, 0.55, w.y * 0.035, base);
+    col = base * mix(0.55, 1.12, yf) * (1.0 + 0.16 * (m3dH(id) - 0.5) * n); col = mix(col, g.rgb, g.a * 0.46 * (0.35 + 0.65 * day)); col *= 1.0 - 0.22 * mu;
+    vec3 lc = mix(mix(vec3(0.72, 0.75, 0.78), vec3(0.74, 0.62, 0.44), wm), base * 1.75 + 0.02, gr); col = mix(col, lc * (0.20 + 0.80 * day), mix(0.72, 0.80, wm) * ln); em += day * col * 0.08;
+    em += night * gl * ln * mix(mix(vec3(0.05, 0.06, 0.08), vec3(0.20, 0.11, 0.04), wm), vec3(0.02, 0.62, 0.24), gr) + night * gl * gr * (1.0 - ln) * vec3(0.004, 0.10, 0.04); win = (1.0 - ln) * lvB(f.x, 0.10, 0.94, w.x); on = mix(0.30, 0.07, gr); }   // (the green: floodlit by night, few rooms showing)
   else { vec2 q = c * vec2(1.0, 1.0); float a = m3dBr(q * 0.55 + 5.0), b = m3dBr(q.yx * 0.8 + 31.0); vec3 p = mix(mix(vec3(0.90, 0.10, 0.34), vec3(0.98, 0.56, 0.10), smoothstep(0.35, 0.6, a)), mix(vec3(0.10, 0.28, 0.86), vec3(0.08, 0.72, 0.78), smoothstep(0.4, 0.6, a)), smoothstep(0.42, 0.55, b));
     col = p * 0.62; em += p * (0.30 * day + 1.5 * night * gl); }
-  if (k < 12.5 || k > 13.5) { if (k < 14.5) { float hs = m3dH(id * 1.37 + 11.0), h2 = m3dH(id * 2.11 + 5.0), lv = mix(on * 0.52, step(1.0 - on, hs) * mix(0.30, 1.0, h2), n);
+  if (k < 12.5 || k > 13.5 && k < 16.5) { if (k < 14.5 || k > 15.5) { float hs = m3dH(id * 1.37 + 11.0), h2 = m3dH(id * 2.11 + 5.0), lv = mix(on * 0.52, step(1.0 - on, hs) * mix(0.30, 1.0, h2), n);
     em += (h2 > 0.84 ? vec3(0.80, 0.88, 1.0) : vec3(1.0, 0.60, 0.24)) * (win * lv * gl * night * 0.80); }
     col = mix(col, m3dForm(col, N, L, y, clamp(yf * 1.3, 0.0, 1.0)), k < 7.5 || k > 13.5 ? 0.45 : 1.0); if (k > 7.5 && k < 13.5) em += base * day * mix(0.10, 0.03, smoothstep(0.0, 0.5, s)); }
 }`;

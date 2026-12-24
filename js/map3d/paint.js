@@ -1050,6 +1050,51 @@ ${rows ? `    float sf = step(0.0, gYd), gn = g3 * 0.5 + g1 * 0.5;   // (sf: San
   }
 #endif
 `;
+  // ---- the beaches (js/map3d/coast.js sheets; ?m3d-shore=old without) ----
+  // In js/map3d.js's ground shader, on the coast's mesh alone (uSand): a beach's surface, told by its colour's alpha (0.01 to 0.11 how far inland of the water's edge, to 0.18 how much
+  // dune; vSnd: over none where no corner of the triangle is a beach's, as on a bank from a green top to its muddy foot, whose alpha only passes through). Broad soft tones; a dark wet strip along the water with the sky in it, an uneven line where the last wave turned; the dunes' grass, in patches
+  const SAND = `
+#ifdef USE_COLOR_ALPHA
+  if (uSand > 0.5 && vSnd > 0.0 && vColor.a > 0.004 && vColor.a < 0.25) {
+    vec3 sw = m3dWorld(-vViewPosition); vec2 sp = sw.xz; float su = min((vColor.a - 0.01) / 0.10, 1.0), sg = clamp((vColor.a - 0.11) / 0.07, 0.0, 1.0);
+    float s1 = m3dBr(sp / 2.7 + 5.0), s2 = m3dBr(sp / 0.74 + 13.0), s3 = m3dBr(sp / 0.21 + 31.0), nearK = 1.0 - smoothstep(9.0, 26.0, length(vViewPosition));
+    vec3 dry = ${v3('#b8b7b9')} * mix(0.50, 1.0, smoothstep(0.30, 0.42, dot(vColor.rgb, vec3(0.3, 0.59, 0.11))));   // (a grey tan under the sun's own warmth; a dark beach: js/map3d/coast.js SHEETD)
+    float day = 1.0 - m3dS.x, oy = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    dry = mix(diffuseColor.rgb, dry, day);
+    dry *= 0.84 + 0.32 * (s1 * 0.6 + s2 * 0.4) + (s3 - 0.5) * 0.07 * nearK;
+    dry = mix(dry, dry * vec3(1.02, 0.99, 0.95), smoothstep(0.4, 0.7, s2));
+    float e = su + (s2 - 0.5) * 0.10 + (s3 - 0.5) * 0.03, wet = 1.0 - smoothstep(0.13, 0.21, e), damp = 1.0 - smoothstep(0.20, 0.42, e);
+    dry *= 1.0 - 0.13 * damp; dry *= 1.0 - 0.16 * (smoothstep(0.27, 0.30, e) - smoothstep(0.30, 0.345, e)) * smoothstep(0.35, 0.6, s3) * nearK;   // (the tide's line of weed, broken)
+    vec3 wc = dry * vec3(0.60, 0.565, 0.545);
+    vec3 sv = normalize(cameraPosition - sw); float gz = pow(1.0 - clamp(sv.y, 0.0, 1.0), 2.5) * wet * (1.0 - smoothstep(0.02, 0.17, e));
+    diffuseColor.rgb = mix(dry, wc, wet) * (1.0 - 0.5 * gz); totalEmissiveRadiance += mix(m3d_sm, m3d_zn, 0.35) * gz * 0.42;   // (the sky in the wet sand, the lower it is seen)
+    float s4 = mix(0.5, m3dBr(sp / 0.075 + 17.0), nearK), gr = smoothstep(0.62, 0.74, sg * 0.62 + s3 * 0.34 + (s4 - 0.5) * 0.70 + 0.10) * smoothstep(0.10, 0.35, sg);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.155, 0.215, 0.075), vec3(0.33, 0.33, 0.15), smoothstep(0.3, 0.75, s3 * 0.5 + s4 * 0.5)) * mix(oy, 1.0, day), 0.88 * gr);
+  }
+#endif
+`;
+  // The surf (js/map3d/coast.js surf), on a see-through sheet over the shallows. vSf: how far out from the water's edge, how far along the shore, how open the sea is (0 the bay, 1 the
+  // ocean, 2 a rock's white water). The water pale over the sand; a lacy edge of foam; off an open shore up to three lines of breakers, broken along their length, steep on the
+  // land's side and trailing foam behind. uSfT: the ambient motion's seconds: it stands still when that does
+  const SURF = `
+{ float sd = vSf.x, so = clamp(vSf.z, 0.0, 1.0), rk = step(1.5, vSf.z), t = uSfT;
+  vec4 a1 = texture2D(uSfN, vSp / 3.1), a2 = texture2D(uSfN, vSp / 0.92 + 0.37), a3 = texture2D(uSfN, vec2(vSf.y / 5.3, 0.31)), a4 = texture2D(uSfN, vec2(vSf.y / 1.7, 0.73));
+  float lace = smoothstep(0.42, 0.60, a2.b * 0.65 + a1.a * 0.35), sw = 0.016 * sin(t * 0.5 + vSf.y * 0.9);
+  float e0 = mix(0.035, 0.085, so) + (a4.b - 0.5) * mix(0.08, 0.26, so) + sw, w0 = mix(0.022, 0.045, so);
+  float fz = a2.b * 0.55 + texture2D(uSfN, vSp / 0.37 + 0.11).a * 0.45, foam = (1.0 - smoothstep(w0 * 0.3, w0 * 1.25, abs(sd - e0) + (fz - 0.5) * w0)) * mix(0.75, 0.95, so);            // the edge of the last wave
+  foam = max(foam, step(sd, e0) * smoothstep(0.47, 0.62, fz) * 0.6 * so);
+  if (so > 0.05 && rk < 0.5) { float bend = (texture2D(uSfN, vec2(vSf.y / 11.0, 0.12)).a - 0.5) * 0.45 + (a3.b - 0.5) * 0.16;
+    for (int i = 0; i < 3; i++) { float q = float(i);
+      vec4 b1 = texture2D(uSfN, vec2(vSf.y / 6.0 + q * 0.29, 0.12 + q * 0.23));
+      float c = 0.24 + q * 0.34 + bend + (a4.a - 0.5) * 0.10 - 0.035 * sin(t * 0.33 + q * 2.1), on = smoothstep(0.38 + q * 0.03, 0.56 + q * 0.03, b1.b) * so;
+      float wd = (0.30 - 0.05 * q) * (0.35 + 0.65 * on), x = (sd - c) / wd + (fz - 0.5) * 0.22;                          // (0 at its front, towards the land; 1 where its foam ends)
+      float front = smoothstep(-0.05, 0.05, x), crest = front * (1.0 - smoothstep(0.10, 0.34, x)), trail = front * (1.0 - smoothstep(0.35, 1.25, x)) * smoothstep(0.36 + 0.16 * x, 0.56 + 0.16 * x, fz);
+      foam = max(foam, smoothstep(0.05, 0.45, on) * max(crest, trail * 0.85)); } }
+  if (rk > 0.5) foam = max((1.0 - smoothstep(0.02, 0.10, sd + (a2.b - 0.5) * 0.12)), (1.0 - smoothstep(0.0, 0.24, sd)) * lace * 0.8);
+  float tint = smoothstep(-0.05, 0.05, sd) * (1.0 - smoothstep(0.0, mix(0.32, 0.95, so), sd)) * mix(0.42, 0.55, so) * (1.0 - rk), day = 1.0 - m3dS.x;
+  float al = max(foam, tint);
+  diffuseColor.rgb = mix(vec3(0.36, 0.76, 0.72), vec3(0.90, 0.95, 0.95), clamp(foam / max(al, 0.001), 0.0, 1.0) * smoothstep(0.0, 0.5, foam));
+  diffuseColor.a = al * smoothstep(-0.004, 0.03, sd + rk) * vSf.w * uSfK * mix(0.75, 1.0, day); if (diffuseColor.a < 0.004) discard; }`;
   // the night's middle distances (NM): the ground of a place, in js/map3d.js's ground shader after its parks and hills (top, parkZone, hill are that shader's)
   const NGROUND = `
   if (m3dG.z > 0.0) {
@@ -1214,7 +1259,7 @@ void main(){ float night = m3dS.x, day = 1.0 - night, gold = smoothstep(0.0, 0.3
 
   window.M3D.paint = {
     live: false, PO, state: SS, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
-    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, PIER0: PON ? PIER0 : 0, LVFACE, lvSetting,
+    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, SAND, SURF, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, PIER0: PON ? PIER0 : 0, LVFACE, lvSetting,
     WATER: WATER_R, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,
     frame(t, quality, land, mid) { SH.x = t; SH.y = quality > 0 ? 0 : 1; SH.z = land || 0; SH.w = mid || 0; }

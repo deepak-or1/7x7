@@ -26,6 +26,7 @@
   // large: the Palace of Fine Arts as built stands south of the rotunda, over its lagoon; at true size it would stand off its own place, beside
   // the real rotunda's outline (js/map3d/real.js), so it stands on the rotunda (OpenStreetMap); the Ferry Building on the middle of its hall's outline
   window.M3D.lmAt = Object.assign(window.M3D.lmAt || {}, { palace: [-122.44836, 37.80292], ferry: [-122.39347, 37.79551] });
+  const SHORE_OLD = /[?&](?:m3d-shore=(?:old|a|b)|m3d-sink=off|m3d-coast=off)(?:&|$)/.test(location.search);   // ?m3d-shore=old (a, b), ?m3d-sink=off, ?m3d-coast=off: the Cliff House's headland as it was too (js/map3d/coast.js)
   const OLD = /[?&]m3d-place=old(?:&|$)/.test(location.search);   // ?m3d-place=old: the Dragon Gate, Cupid's Span, the Castro Theatre and Fort Point where they stood before (beside Grant Avenue, behind the Embarcadero, with its back to Castro Street, on the bridge's approach), to compare; their places since are OpenStreetMap's
   const D2R = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t;
   // the colours this file adds: [paper, night]
@@ -34,7 +35,7 @@
     sfHedge: ['#8aa877', '#33483a'], sfTree: ['#7d9a6c', '#2e4034'], sfJade: ['#78a891', '#3e5e53'], sfMaroon: ['#9b4b44', '#5c3030'], sfCopper: ['#a28b6b', '#55493a'],
     sfPatina: ['#8db3a0', '#46645a'], sfGranite: ['#955a4c', '#4d2f30'], sfGraniteD: ['#5d3a35', '#2a1d22'], sfRose: ['#5e6c82', '#e2aa6a'], sfWood: ['#b9a385', '#584b3d'], sfSign: ['#f3ecda', '#ffe2a8'],
     dwShingle: ['#a8693f', '#6b4a35'], dwCap: ['#3f7a5c', '#2b5042'], cfGlass: ['#a4d6cd', '#7fa39a'], cfPurple: ['#a67fd0', '#6d5590'], cfPink: ['#f28fa6', '#96566a'],
-    sfStucco: ['#e3cfb2', '#5e564b'], sfRock: ['#8e7c6b', '#3d3732'],
+    sfStucco: ['#e3cfb2', '#5e564b'], sfRock: ['#8e7c6b', '#3d3732'], chRock: ['#8f8a80', '#3b3a3b'], chFoot: ['#55514d', '#26272b'], chScrub: ['#93a06d', '#3b4a38'],
     ttLawn: ['#b3c692', '#40574a'], ttMeadow: ['#cbc893', '#4f5946'], ttPath: ['#f0e6d0', '#7a7362'], ttTile: ['#c9705a', '#7c4a40'],
     sfR1: ['#d9614f', '#b4473b'], sfR2: ['#e8964f', '#c27639'], sfR3: ['#ecd06a', '#c6ac4e'], sfR4: ['#79b071', '#548c55'], sfR5: ['#5f8fc4', '#40699c'], sfR6: ['#8c6fb3', '#674f8c'],
   };
@@ -148,15 +149,26 @@
       b.light([0, 15, 0], 'warm', 4); for (const s of [-1, 1]) { b.light([s * 22, 9, 6], 'warm', 2); b.light([s * 37.6, 9, 11], 'warm', 1.4); } b.light([0, 8, 18], 'warm', 1.2);
     } });
 
-  X.push({ id: 'cliffhouse', lon: -122.5138, lat: 37.7784, ex: 3.4, ry: 0, label: 'Cliff House & Sutro Baths', mats: mats('sfRock', 'sfR3'), core: 92,   // (core: the house and its rock; the baths lie beyond, at the water, and clear no trees inland)
+  X.push({ id: 'cliffhouse', lon: -122.5138, lat: 37.7784, ex: 3.4, ry: 0, label: 'Cliff House & Sutro Baths', mats: SHORE_OLD ? mats('sfRock', 'sfR3') : mats('sfRock', 'sfR3', 'chRock', 'chFoot', 'chScrub'), core: 92,   // (core: the house and its rock; the baths lie beyond, at the water, and clear no trees inland)
     // the Cliff House and the Sutro Baths: the low white 1909 house along the edge of its rock, two storeys of tall windows to the sea (west, -x), the glass Sutro wing at
     // its north end, the terrace below with the Giant Camera, the flooded ruins of the baths at the foot of the slope to the north (Seal Rocks are the map's own, js/map3d/coast.js)
     // (the ground here climbs to the east, from 30 below the model's own ground at the shore to 14 above it behind the house; the water is at -68)
     build(b) {
       const rough = (m, pts, rows, amp = 1) => b.loft(m, rows.map((row, i) => pts.map(([x, z], j) => { const [px, pz] = row.at(x, z); return [px + Math.sin(j * 2.3 + i * 1.7) * 1.4 * amp, row.y + (i && i < rows.length - 1 ? Math.sin(j * 1.7 + i) * 2 * amp : 0), pz + Math.cos(j * 2.9 + i) * 1.4 * amp]; })), { flat: true });
-      // the headland: one face of bare rock from the terrace out to the map's own cliff edge and down it to the beach; each point is [its place under the terrace, its place at the edge, the edge's height]
+      if (SHORE_OLD) {
+      // the headland, as it was: one face of bare rock from the terrace out to the map's own cliff edge and down it to the beach; each point is [its place under the terrace, its place at the edge, the edge's height]
       const crag = [[-33, -46, -79.0, -56, -27], [-35.0, -41.0, -78.7, -47.5, -25.0], [-37, -36, -90.4, -39, -23], [-37.5, -30.0, -89.0, -31.5, -22.0], [-38, -24, -85.2, -24, -21], [-37.0, -17.0, -91.9, -17.0, -21.0], [-36, -10, -89.0, -10, -21], [-36.5, -4.0, -80.7, -1.5, -20.0], [-37, 2, -84.4, 7, -19], [-37.0, 7.5, -77.5, 14.5, -18.0], [-37, 13, -68.2, 22, -17], [-35.0, 18.5, -69.4, 29.0, -16.0], [-33, 24, -61.0, 36, -15], [-28.0, 28.0, -46.7, 39.0, -16.0], [-23, 32, -44.4, 42, -17], [-17.5, 33.0, -32.0, 42.0, -18.0], [-12, 34, -22, 42, -19], [0, 31, -4, 38, -18], [12, 20, 12, 20, -18], [12, -30, 12, -30, -18], [0, -52, 0, -52, -18], [-20, -52, -32, -58, -24]];
       b.loft('sfRock', [[1.2, -78], [1.14, -58], [1.16, -47], [1.04, -43], [1, 0], [0.6, 0], [0, -7.4]].map(([k, y], i) => crag.map(([x, z, u, v, e], j) => [x + (u - x) * k + Math.sin(j * 2.3 + i * 1.7) * (i && i < 6 ? 2.2 : 1), (y || lerp(-5.5, e + 1.5, k)) + (i && i < 6 ? Math.sin(j * 1.7 + i) * 2 : 0), z + (v - z) * k + Math.cos(j * 2.9 + i) * 1.3])), { flat: true });
+      } else {
+      // the headland: a broken bluff from the terrace out to the map's own cliff edge and down it to the sea; each point is [its place under the terrace, its place at the edge, the edge's height]
+      const crag = [[-33, -46, -79.0, -56, -27], [-35.0, -41.0, -78.7, -47.5, -25.0], [-37, -36, -90.4, -39, -23], [-37.5, -30.0, -89.0, -31.5, -22.0], [-38, -24, -85.2, -24, -21], [-37.0, -17.0, -91.9, -17.0, -21.0], [-36, -10, -89.0, -10, -21], [-36.5, -4.0, -80.7, -1.5, -20.0], [-37, 2, -84.4, 7, -19], [-37.0, 7.5, -77.5, 14.5, -18.0], [-37, 13, -70.2, 24, -17], [-35.0, 18.5, -70.4, 33.0, -16.0], [-33, 24, -62.0, 42, -15], [-28.0, 28.0, -48.7, 47.0, -16.0], [-23, 32, -44.4, 49, -17], [-17.5, 33.0, -31.0, 49.0, -18.0], [-12, 34, -20, 48, -19], [0, 31, -3, 43, -18], [12, 20, 12, 20, -18], [12, -30, 12, -30, -18], [0, -52, 0, -52, -18], [-20, -52, -32, -58, -24]];
+      // (twice the points: buttresses and gullies down the face, ledges across it, the foot dark where the sea wets it, scrub on the lip)
+      const nz = (j, s) => { const h = Math.sin(j * 12.9898 + s * 78.233) * 43758.5453; return (h - Math.floor(h)) * 2 - 1; }, rim2 = []; crag.forEach((p, j) => { const q = crag[(j + 1) % crag.length]; rim2.push(p, p.map((c, m) => (c + q[m]) / 2)); });
+      const ringAt = (k, y, i) => rim2.map(([x, z, u, v, e], j) => { const wall = j < 36, gl = wall ? (nz(j, 1) * 0.09 - (nz(j, 2) > 0.45 ? 0.10 : 0)) * (i > 0 ? 1 : 0) * Math.min(1, Math.max(0, (k - 0.7) * 5)) : 0, K = k + gl, ex = wall ? nz(j, 3 + i) * 2.4 : 0; return [x + (u - x) * K + ex, y == null ? lerp(-5.5, e + 1.5, k) + (wall ? nz(j, 9 + i) * 1.6 * k : 0) : y + (wall ? nz(j, 20 + i) * 3.2 : 0), z + (v - z) * K + (wall ? nz(j, 40 + i) * 2 : 0)]; });
+      const bluff = [[1.24, -78], [1.20, -67], [1.13, -60], [1.14, -52], [1.07, -47], [1.08, -39], [1.02, -33], [1.0, null], [0.9, null]].map(([k, y], i) => ringAt(k, y, i + 1));
+      b.loft('chFoot', bluff.slice(0, 3), { flat: true }); b.loft('chRock', bluff.slice(2), { flat: true }); b.loft('chScrub', [bluff[8], ringAt(0.72, null, 12), ringAt(0.5, null, 13), ringAt(0, -7.4, 0)], { flat: true });
+      for (const [x, z, r, h] of [[-104, -20, 6, 13], [-99, 2, 4.5, 9], [-88, 26, 5, 11], [-76, 46, 4, 8], [-109, -33, 4, 8]]) b.loft('chFoot', [[1, -72], [0.85, -68 + h * 0.45], [0.45, -68 + h * 0.85], [0.1, -68 + h]].map(([k, y], i) => Array.from({ length: 7 }, (_, j) => [x + Math.cos(j * 0.898) * r * k * (1 + 0.25 * nz(j + x, i)), y, z + Math.sin(j * 0.898) * r * k * (1 + 0.25 * nz(j + z, i))])), { flat: true });   // (boulders off its foot)
+      }
       b.box('concreteLight', -21, -12, -14, 18, 58, 5.4); for (const [x, z, w, d] of [[-29.6, -14, 0.7, 58], [-21, -42.7, 18, 0.7], [-21, 14.7, 18, 0.7]]) { b.box('white', x, -4.9, z, w, d, 0.6); }
       for (let i = 0; i <= 10; i++) b.box('white', -29.6, -6.6, -42.4 + i * 5.7, 0.7, 0.7, 2);
       // the house: two storeys, tall windows between flat piers, a band at the floor, a deep cornice, a set-back top storey, the flag
@@ -175,7 +187,7 @@
       b.frustum('dark', -23.5, 0.2, 21.5, 5, 5, 1.8, 1.8, 3.2);
       // the baths: a shelf of rock at the water's edge, three flooded pools in broken concrete walls, the stub of the old engine house
       b.place(-26, 0, -14, 0, 1, () => {
-      const yb = -65; rough('sfRock', [[-104, -84], [-84, -92], [-62, -90], [-54, -74], [-54, -44], [-62, -24], [-84, -22], [-102, -34], [-108, -58]], [[-82, 1.12], [-70, 1.06], [yb, 1]].map(([y, k]) => ({ y, at: (x, z) => [-80 + (x + 80) * k, -56 + (z + 56) * k] })), 0.7);
+      const yb = -65; rough(SHORE_OLD ? 'sfRock' : 'chRock', [[-104, -84], [-84, -92], [-62, -90], [-54, -74], [-54, -44], [-62, -24], [-84, -22], [-102, -34], [-108, -58]], [[-82, 1.12], [-70, 1.06], [yb, 1]].map(([y, k]) => ({ y, at: (x, z) => [-80 + (x + 80) * k, -56 + (z + 56) * k] })), 0.7);
       for (const [x, z, w, d] of [[-86, -63, 25, 34], [-66, -63, 9, 34], [-79, -34.5, 37, 14]]) {
         b.box('lagoon', x, yb - 1, z, w, d, 2); for (const s of [-1, 1]) { b.box('concreteLight', x, yb - 1, z + s * (d / 2 + 0.6), w + 3, 1.8, 3.2); b.box('concreteLight', x + s * (w / 2 + 0.6), yb - 1, z, 1.8, d, 3.2); }
       }

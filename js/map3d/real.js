@@ -197,7 +197,7 @@
     const touch = (a, c) => { for (const [p, q] of [[a, c], [c, a]]) for (let k = 0; k < p.n; k++) { const x = p.p[k * 2], z = p.p[k * 2 + 1]; if (x < q.x0 - RT || x > q.x1 + RT || z < q.z0 - RT || z > q.z1 + RT) continue; if (inRing(q.p, q.n, x, z)) return true;
       for (let i = 0, j = q.n - 1; i < q.n; j = i++) { const ax = q.p[j * 2], az = q.p[j * 2 + 1], dx = q.p[i * 2] - ax, dz = q.p[i * 2 + 1] - az, l2 = dx * dx + dz * dz; let t = l2 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; if (Math.hypot(ax + dx * t - x, az + dz * t - z) < RT) return true; } } return false; };
     function kin(b) { if (b.own != null) return b.own; const set = [b], seen = new Set(set); let m = b.tint0;
-      for (let k = 0; k < set.length && set.length < 200; k++) { const a = set[k]; for (let i = Math.floor(a.x0 / CELL); i <= Math.floor(a.x1 / CELL); i++) for (let j = Math.floor(a.z0 / CELL); j <= Math.floor(a.z1 / CELL); j++) for (const o of grid.get(i * 8192 + j) || []) {
+      for (let k = 0; k < set.length && set.length < 200; k++) { const a = set[k]; for (let i = Math.floor((a.x0 - RT) / CELL); i <= Math.floor((a.x1 + RT) / CELL); i++) for (let j = Math.floor((a.z0 - RT) / CELL); j <= Math.floor((a.z1 + RT) / CELL); j++) for (const o of grid.get(i * 8192 + j) || []) {
         if (seen.has(o) || o.hero != null || o.x0 > a.x1 + RT || o.x1 < a.x0 - RT || o.z0 > a.z1 + RT || o.z1 < a.z0 - RT) continue;
         if (inRing(a.p, a.n, o.cx, o.cz) || inRing(o.p, o.n, a.cx, a.cz) || ((a.base > 0 || o.base > 0 || (a.h >= 25 && Math.abs(a.h - o.h) < 1)) && touch(a, o))) { seen.add(o); set.push(o); if (o.tint0 < m) m = o.tint0; } } }
       let e = 0; if (EON) for (const o of set) if (o.rec) e = Math.max(e, A64.indexOf(o.rec[0]) >> 3); for (const o of set) { o.own = m; o.age = e; } return m; }
@@ -387,7 +387,7 @@
 attribute vec2 aG; attribute vec3 aV; attribute vec4 aI;
 uniform sampler2D uPlace; uniform float uTexW; uniform float uGrow; uniform vec4 uFocus; uniform float uRise;`;
     const POS = `
-vec4 aB = vec4(aG.x, aI.x, aG.y, aI.y), aW = vec4(aV.x, aV.y, ${EON || RON || GON ? 'mod(aI.z, 4.0)' : 'aI.z'}, aV.z);   // (as made: see pack)
+vec4 aB = vec4(aG.x, aI.x, aG.y, aI.y), aW = vec4(aV.x, aV.y, ${EON || RON || GTY ? 'mod(aI.z, 4.0)' : 'aI.z'}, aV.z);   // (as made: see pack)
 vec4 fpl = texture2D(uPlace, vec2((aB.y + 0.5) / uTexW, 0.25));
 // how far it stands is asked at the building's middle (aI.w: mid, above), not at each vertex: asked at each vertex, a building on the edge of the circle
 // had some corners standing and the others gone to the origin (the step below), and its walls were drawn as long lines across the map

@@ -482,7 +482,7 @@ ${SK.town ? `  if (!top) { vec3 tc = mix(${v3('#eee0c6')}, ${v3('#e2dccf')}, fra
   // name for a tower known by its own) and comes to the shader as a number, 1 for the first of these; 0: the glass as it was. c: its colour, as shares of the look's pale (as the named buildings'
   // materials are), sent with the wall's own colour; m: how much of the sky it shows; t: how far what it shows takes its own colour; p: its frame, 0 an even grid, 1 upright fins, 2 bands of wall
   // between the rows of windows, 3 flush, next to none; f: the frame's tone, 0 near black to 1 white
-  const GTY = /[?&]m3d-glass=0(?:&|$)/.test(location.search) ? null : [
+  const GTY = /[?&]m3d-glass=0(?:&|$)|[?&]m3d-look=[0c](?:&|$)/.test(location.search) ? null : [
     { name: 'sky', c: [0.045, 0.42, 0.76], m: 0.85, t: 0.74, p: 0, f: 0.8 },        // clear sky blue, a fine pale grid (from 2000)
     { name: 'deep', c: [0.012, 0.15, 0.42], m: 1, t: 0.72, p: 3, f: 0.1 },        // a deep blue mirror, flush (the 1980s)
     { name: 'teal', c: [0.03, 0.29, 0.28], m: 0.7, t: 0.8, p: 0, f: 0.55 },       // green to teal

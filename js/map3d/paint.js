@@ -707,8 +707,8 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     gracecathedral: [FW, 0.62, 0.6], legion: ['#ffe0b4', 0.62, 0.9], stmarys: [FM, 0.6, 0.7], conservatory: [FW, 0.3, 0.9, { cfPink: 0, cfPurple: 0 }],
     // San Francisco, the others: softer
     alcatraz: [FA, 0.34, 0.5], ladies: [FW, 0.26, 0.6], missiondolores: [FW, 0.5, 0.6], castrotheatre: ['#ffc9a0', 0.5, 0.7], sentinel: ['#ffe2b0', 0.42, 0.7],
-    oraclepark: [FM, 0.34, 0.8], chasecenter: [FC, 0.42, 0.9], deyoung: [FA, 0.45, 0.6], calacademy: [FW, 0.35, 0.8, { glass: ['#ffc070', 0.38, 1.2] }], sfmoma: [FW, 0.36, 0.6],
-    peacepagoda: [FW, 0.6, 0.7], dragongate: ['#ffcf8a', 0.6, 1], ghirardelli: [FA, 0.45, 0.6], pier39: [FA, 0.4, 0.7], cliffhouse: [FW, 0.42, 0.8],
+    oraclepark: [FM, 0.34, 0.8, { opPile: 0, opUnder: 0 }], chasecenter: [FC, 0.42, 0.9], deyoung: [FA, 0.45, 0.6], calacademy: [FW, 0.35, 0.8, { glass: ['#ffc070', 0.38, 1.2] }], sfmoma: [FW, 0.36, 0.6],
+    peacepagoda: [FW, 0.6, 0.7], dragongate: ['#ffcf8a', 0.6, 1], ghirardelli: [FA, 0.45, 0.6], pier39: [FA, 0.4, 0.7, { p3Pile: 0, p3Under: 0, p3Edge: 0 }], cliffhouse: [FW, 0.42, 0.8],
     fortpoint: [FA, 0.45, 0.8], windmill: [FA, 0.5, 0.8, { cfPink: 0, sfR1: 0, sfR3: 0 }], balclutha: [FW, 0.34, 0.5], wharfsign: [FW, 0.4, 1], cupidsspan: ['#ffd9c0', 0.6, 1], cablecar: [FW, 0.3, 1],
     teagarden: [FA, 0.34, 0.8], lombard: [FA, 0.2, 1], haightashbury: [FA, 0.3, 0.7], rainbowflag: [FW, 0.5, 2], gantry: [FC, 0.2, 0.8],
     davidsoncross: 0, bison: 0, tunneltops: 0,                                              // dark in life: the cross on its hill, the paddock, the park

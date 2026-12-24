@@ -1135,14 +1135,14 @@
   function icons(ground, near) {
     adopt();
     return PLACED.map(([id, lon, lat, ex, ry, label, flat, core]) => {
-      const b = new Builder(), p = proj([lon, lat]);
-      b.place(0, 0, 0, ry, ex * K, () => ICONS[id](b));
-      const out = b.finish(); out.geometry.computeBoundingBox(); const bb = out.geometry.boundingBox;
+      const b = new Builder(), p = proj([lon, lat]); let out;
+      try { b.place(0, 0, 0, ry, ex * K, () => ICONS[id](b)); out = b.finish(); out.geometry.computeBoundingBox(); } catch (e) { console.warn('3D map, the landmark ' + id + ' left out: ' + (e && e.message || e)); return null; }   // (one model that fails is one landmark less, not the whole map)
+      const bb = out.geometry.boundingBox;
       let y = ground(p[0], p[1]);
       if (near) { let low = y; for (const [fx, fz] of [[bb.min.x, bb.min.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z], [bb.min.x, bb.max.z], [bb.min.x, 0], [bb.max.x, 0], [0, bb.min.z], [0, bb.max.z]]) { const g = near(p[0] + fx * 0.8, p[1] + fz * 0.8, p[0], p[1]); if (g != null && g < low) low = g; } y = Math.min(y, low + Math.max(0, -bb.min.y) * 0.85); }
       const far = Math.max(bb.max.x, bb.max.z, -bb.min.x, -bb.min.z);
       return Object.assign(out, { id, label, x: p[0], z: p[1], y, h: bb.max.y, r: core ? Math.min(far, core * ex * K) : far, flat: !!flat });   // (r: what keeps trees and houses clear of it, and its width on screen)
-    });
+    }).filter(Boolean);
   }
 
   // ---------- a generic skyline and the Strip's resorts ----------

@@ -280,17 +280,18 @@
     // js/map3d/models.js keeps the name 'ladies' for its own row: that is taken off its list, this one is built as 'postcard' and handed on as 'ladies', the landmark's name to the rest of the map (its tap, its label)
     if (was >= 0) MD.PLACED.splice(was, 1); MD.icons = (...a) => { const l = icons(...a); for (const ic of l) if (ic.id === 'postcard') ic.id = 'ladies'; return l; };
     window.M3D.lmTrue.ladies = 1 / EX; window.M3D.lmAt.ladies = PL; window.M3D.lmOpen = Object.assign(window.M3D.lmOpen || {}, { ladies: true, postcardblock: true });
+    window.M3D.lmMid = Object.assign(window.M3D.lmMid || {}, { ladies: [26, -9, 47] });   // (js/map3d.js: just behind the middle of the row's front walls, not the model's point in the street: the row grows from there, over its block and not back through it, and a tap is on the houses)
     Object.assign(M, {
-      plBlue: ['#a6b9c8', '#4a5f7c'], plBlueD: ['#8ea1b0', '#3a4c66'], plButter: ['#ede6c8', '#80704f'], plButterD: ['#dfd3b0', '#6b5b40'], plSage: ['#b4bda9', '#53654f'], plSageD: ['#9ba690', '#42533f'], plPink: ['#dbc6be', '#785a5a'], plPinkD: ['#c9afa7', '#62474a'],
-      plCream: ['#f0e9d8', '#7d7768'], plCreamD: ['#dcd1b9', '#686151'], plTan: ['#cbbba8', '#6c5848'], plTanD: ['#b8a593', '#58473b'], plOlive: ['#aca894', '#55543f'], plOliveD: ['#918d7a', '#434334'],
+      plSage: ['#b0c0a8', '#4f6a50'], plSageD: ['#98a990', '#3f5640'], plButter: ['#f0e2b4', '#8a7748'], plButterD: ['#e0cf9d', '#73623d'], plLilac: ['#bab1cb', '#5b5474'], plLilacD: ['#a49bb5', '#4a4460'], plCream: ['#f3ecdd', '#827c6e'], plCreamD: ['#ddd2bb', '#6a6455'],
+      plPink: ['#e3bcb7', '#82565b'], plPinkD: ['#cfa5a0', '#6a464c'], plBlue: ['#9cb7cd', '#425f85'], plBlueD: ['#849fb5', '#344d6e'], plClay: ['#cda88f', '#72523f'], plClayD: ['#b8937a', '#5d4232'],
       plTrim: ['#fbf6ea', '#868996'], plStep: ['#d3cbbd', '#565867'], plRiser: ['#aba193', '#3f4250'], plNavy: ['#3d566f', '#22344c'], plRust: ['#8b6152', '#5a332c'], plWine: ['#7d434c', '#4a2430'], plPine: ['#48645a', '#253c36'], plTeal: ['#5b8485', '#2c4a50'], plPlum: ['#6b5160', '#3c2c3e'],
       plRoof: ['#a1978e', '#3a3843'], plRoofD: ['#918a86', '#32313c'], plBrick: ['#97827a', '#4b3a3c'], plGlass: ['#4a5c6e', '#1c2738'], plWarm: ['#4a5c6e', '#ffc27c'], plHedge: ['#5d8347', '#28443a'], plYard: ['#93a67c', '#304e40'], plApt: ['#ddcfb6', '#5f5850'], plAptT: ['#f0e6d2', '#777480'], plFlat: ['#b9b2a8', '#43454f'],
       plCar: ['#e9e7e1', '#777b8a'], plCarB: ['#6f8596', '#35465a'], plCarR: ['#8a6a64', '#503238'],
     });
     const ground = (at, PE, PS) => { const land = window.M3D.land, hA = window.M3D.groundAt, o = land.proj(at), y0 = hA(o[0], o[1]), U = land.UNIT_M; return (e, s) => { const x = e - PE, z = s - PS; return (hA(o[0] + (x * C9 + z * S9) / U, o[1] + (z * C9 - x * S9) / U) - y0) * U; }; };
-    // the houses from Grove Street up to Hayes: [the lot's width, its porch to the north (-1) or the south, height of the eaves, of the gable's point, wall, darker wall and shingles, ornament, door, roof, a garage under the bay]
-    const ROW = [[9.5, -1, 9.7, 15, 'plOlive', 'plOliveD', 'plPine', 'plWine', 'plRoofD', 0], [7.15, 1, 8.9, 13.3, 'plBlue', 'plBlueD', 'plNavy', 'plNavy', 'plRoof', 1], [7.15, 1, 8.9, 13.5, 'plButter', 'plButterD', 'plRust', 'plRust', 'plRoofD', 0], [7.15, 1, 8.9, 13.3, 'plSage', 'plSageD', 'plPine', 'plWine', 'plRoof', 1],
-      [7.15, 1, 8.9, 13.1, 'plPink', 'plPinkD', 'plWine', 'plPlum', 'plRoofD', 0], [7.15, 1, 8.9, 13.2, 'plCream', 'plCreamD', 'plTeal', 'plTeal', 'plRoof', 1], [7.15, 1, 8.9, 13.4, 'plTan', 'plTanD', 'plRust', 'plPine', 'plRoofD', 0]], FRONT = 12, NORTH = -14;
+    // the houses from Grove Street (722, the north end) up to Hayes (710): each its own colour, 712 the blue one and 714 the pink as in life, the others by eye: [the lot's width, its porch to the north (-1) or the south, height of the eaves, of the gable's point, wall, darker wall and shingles, ornament, door, roof, a garage under the bay]
+    const ROW = [[9.5, -1, 9.7, 15, 'plSage', 'plSageD', 'plPine', 'plWine', 'plRoofD', 0], [7.15, 1, 8.9, 13.3, 'plButter', 'plButterD', 'plRust', 'plRust', 'plRoof', 1], [7.15, 1, 8.9, 13.5, 'plLilac', 'plLilacD', 'plPlum', 'plPlum', 'plRoofD', 0], [7.15, 1, 8.9, 13.3, 'plCream', 'plCreamD', 'plTeal', 'plTeal', 'plRoof', 1],
+      [7.15, 1, 8.9, 13.1, 'plPink', 'plPinkD', 'plWine', 'plPlum', 'plRoofD', 0], [7.15, 1, 8.9, 13.2, 'plBlue', 'plBlueD', 'plNavy', 'plNavy', 'plRoof', 1], [7.15, 1, 8.9, 13.4, 'plClay', 'plClayD', 'plRust', 'plPine', 'plRoofD', 0]], FRONT = 12, NORTH = -14;
     // one house. In here x runs along the street, away from the bay towards the porch, y from the ground at its door, z out to the street, 0 the front wall. small: its small parts
     function lady(b, h, n, small) {
       const [lot, m, E, T, wall, deep, orn, door, roof, garage] = h, W = lot - 0.3, hw = W / 2, F = 2.15, D = 17, px = hw - 1.3, bw = W * 0.57, bx = -hw + 0.28, ZG = 1.15;
@@ -833,7 +834,7 @@
   // also take the buildings across King Street). ?m3d-oracle=old: the park as it was
   if (!ORACLE_OLD) {
     const OP = [-122.3898, 37.7790], OC = [25, 50], HP = [-25, 69], MX = 111320 * Math.cos(OP[1] * D2R);
-    window.M3D.lmPlan = Object.assign(window.M3D.lmPlan || {}, { oraclepark: [[-99, -36, 165, 166], [25, -92, 62, -60]].map(q => q.map((v, i) => v - OC[i % 2])) });
+    window.M3D.lmPlan = Object.assign(window.M3D.lmPlan || {}, { oraclepark: [[-99, -36, 165, 166], [25, -92, 62, -60]].map(q => q.map((v, i) => v - OC[i % 2])) }); window.M3D.lmReal = Object.assign(window.M3D.lmReal || {}, { oraclepark: true });   // (lmReal: true size among its neighbours from a place's own view in, and drawn as far as it is wide)
     Object.assign(M, {
       opSeat: ['#4a625b', '#2c4a45'], opSeatL: ['#5e776d', '#365850'], opAisle: ['#b3bfae', '#56675f'], opLine: ['#d9d3c2', '#6f7074'], opSteel: ['#3d514c', '#1d332f'], opSteelL: ['#5d736b', '#2b4640'], opRoofG: ['#84938e', '#3b4f51'], opShade: ['#26342f', '#131d20'],
       opBrick: ['#985f52', '#64403a'], opCream: ['#e3d6bb', '#7a7168'], opCreamD: ['#c6b697', '#5e5851'], opPave: ['#b3b1ab', '#4b4d59'], opFan: ['#a07c70', '#5c4141'], opRoofT: ['#96989a', '#434954'],
@@ -988,7 +989,7 @@
   // the shops beside it are the map's real ones. The gatehouse here goes round the real outline and hides it. ?m3d-chase=old: the arena as it was
   const CHASE_OLD = /[?&]m3d-chase=old(?:&|$)/.test(location.search), CHASE = [-122.387416, 37.767892];
   if (!CHASE_OLD) {
-    window.M3D.lmOpen = Object.assign(window.M3D.lmOpen || {}, { chasecenter: true });
+    window.M3D.lmOpen = Object.assign(window.M3D.lmOpen || {}, { chasecenter: true }); window.M3D.lmReal = Object.assign(window.M3D.lmReal || {}, { chasecenter: true });   // (lmReal: true size among them from a place's own view in)
     Object.assign(M, {
       ccWhite: ['#dddbd8', '#5b6684'], ccBand: ['#b7c0cc', '#505b79'], ccShade: ['#66728a', '#2f3853'], ccSeam: ['#98a2b0', '#414b67'], ccRoofA: ['#d3d6d8', '#4d5876'], ccRoofB: ['#bcc4cd', '#454f6c'], ccGut: ['#8d97a5', '#343d58'],
       ccWood: ['#7a4f3d', '#463440'], ccSoffit: ['#dd8f55', '#e8a865'], ccGlassT: ['#5f9cc9', '#d8b083'], ccGlassM: ['#356f9f', '#e4b67c'], ccGlassL: ['#234d6e', '#f0c78e'], ccMull: ['#a9c3d4', '#4a4456'], ccDark: ['#2f3b48', '#1a2030'],
@@ -1083,11 +1084,10 @@
       for (let a = 230; a < 316; a += 4.5) { const t = (a - n0) / (n1 - n0), r = tab(NR, a); bar('ccMull', a, r - 2.3, wT(t), r - 1.8, 21.2, 0.35); }
       for (let j = 0; j < 22; j++) { const p = gR(1.08, 0)[j], q = gR(1.04, 0)[j], d = [p[0] - gx, p[2] - gz], l = Math.hypot(d[0], d[1]) / 0.18, w = [-d[1] / l, d[0] / l]; quad('ccMull', [[p[0] - w[0], 1, p[2] - w[1]], [p[0] + w[0], 1, p[2] + w[1]], [q[0] + w[0], 13.9, q[2] + w[1]], [q[0] - w[0], 13.9, q[2] - w[1]]], [d[0] * 90, 0, d[1] * 30]); }
       // the name in stroke letters, on the glass over the spheres, on the bands over the screen, and on the screen: S(s, y) the point s along and y up
-      const F = { C: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 0, 2, 0]], H: [[0, 0, 0, 4], [2, 0, 2, 4], [0, 2, 2, 2]], A: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 0], [0, 1.7, 2, 1.7]], S: [[2, 4, 0, 4], [0, 4, 0, 2], [0, 2, 2, 2], [2, 2, 2, 0], [2, 0, 0, 0]], E: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 0, 2, 0], [0, 2, 1.7, 2]], N: [[0, 0, 0, 4], [0, 4, 2, 0], [2, 0, 2, 4]], T: [[0, 4, 2, 4], [1, 4, 1, 0]], R: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 2], [2, 2, 0, 2], [0.8, 2, 2, 0]] };
+      const F = { ' ': [], C: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 0, 2, 0]], H: [[0, 0, 0, 4], [2, 0, 2, 4], [0, 2, 2, 2]], A: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 0], [0, 1.7, 2, 1.7]], S: [[2, 4, 0, 4], [0, 4, 0, 2], [0, 2, 2, 2], [2, 2, 2, 0], [2, 0, 0, 0]], E: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 0, 2, 0], [0, 2, 1.7, 2]], N: [[0, 0, 0, 4], [0, 4, 2, 0], [2, 0, 2, 4]], T: [[0, 4, 2, 4], [1, 4, 1, 0]], R: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 2], [2, 2, 0, 2], [0.8, 2, 2, 0]] };
       const word = (str, s0, y0, k, S, n, m, lit) => [...str].forEach((ch, i) => F[ch].forEach(([u0, v0, u1, v1]) => { const L = Math.hypot(u1 - u0, v1 - v0), d = [(u1 - u0) / L * 0.4, (v1 - v0) / L * 0.4], e = [-d[1], d[0]], q = (u, v) => S(s0 + (i * 3.1 + u) * k, y0 + v * k); quad(m, [q(u0 - d[0] + e[0], v0 - d[1] + e[1]), q(u0 - d[0] - e[0], v0 - d[1] - e[1]), q(u1 + d[0] - e[0], v1 + d[1] - e[1]), q(u1 + d[0] + e[0], v1 + d[1] + e[1])], n, lit); }));
-      const mark = (s, y, r, S, n, lit, m) => { for (let i = 0; i < 8; i++) { const c = (j, q) => { const a = (j * 45 + 22.5) * D2R; return S(s + Math.cos(a) * q, y + Math.sin(a) * q); }; quad(m, [c(i, r), c(i + 1, r), c(i + 1, r * 0.46), c(i, r * 0.46)], n, lit); } };   // (a blue eight-sided ring between the two words)
-      const name = (mid, y, k, S, n, m, lit, ring = 'ccBlue') => { word('CHASE', mid - 20.4 * k, y, k, S, n, m, lit); mark(mid - 2.2 * k, y + 2 * k, 2.3 * k, S, n, lit, ring); word('CENTER', mid + 1.6 * k, y, k, S, n, m, lit); };
-      name(0, 16.2, 1.34, (s, y) => { const a = 387 - s / 86 / D2R, t = (a - e0) / (e1 - e0), f = (y - 9.4) / (gT(t) - 9.4); return P(a, gl(f, 0.55)(a, t)[0], y); }, P(387, 400, 0), 'ccName', 1.25, 'ccName');
+      const name = (mid, y, k, S, n, m, lit) => word('CHASE CENTER', mid - 18.05 * k, y, k, S, n, m, lit);   // (twelve places 3.1 wide, the last 2: its middle at mid)
+      name(0, 16.2, 1.34, (s, y) => { const a = 387 - s / 86 / D2R, t = (a - e0) / (e1 - e0), f = (y - 9.4) / (gT(t) - 9.4); return P(a, gl(f, 0.55)(a, t)[0], y); }, P(387, 400, 0), 'ccName', 1.25);
       name(0, 25.6, 1.0, (s, y) => { const a = 171 - s / 82 / D2R; return P(a, Dr(a) + 4.3, y); }, [-400, 0, 0], 'ccInk', 0.7);
       name(0, 14.6, 0.62, (s, y) => scr(s / 15.2, (y - 7.2) / 16.2, 0.45), [-400, 0, 0], 'ccInk', 0.8);
       // the plant and the gantries on the roof

@@ -538,11 +538,11 @@ vec3 m3dSl = vec3(0.1, 0.7, 0.7);
     float yf = clamp(y/max(.01,hh),0.,1.);
     m3dTwn = rise;
     if (m3dKd < .5) {
-${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage, sand
+${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage, sand (not over a roof given its real tone: m3dRt, from js/map3d/real.js)
       float rk = floor(seed*5.);
       vec3 stone = rk < 1. ? vec3(.46,.165,.09) : rk < 2. ? vec3(.21,.15,.13) : rk < 3. ? vec3(.13,.20,.27) : rk < 4. ? vec3(.20,.27,.17) : vec3(.52,.36,.22);
-      diffuseColor.rgb = mix(diffuseColor.rgb,stone,day * (.55+.22*rise) * (1.-.8*m3dOwn));` : `      vec3 stone = mix(vec3(.175,.254,.30),vec3(.56,.421,.33),seed);
-      diffuseColor.rgb = mix(diffuseColor.rgb,stone,day * (.16+.50*rise));`}
+      if (m3dRt < .5) diffuseColor.rgb = mix(diffuseColor.rgb,stone,day * (.55+.22*rise) * (1.-.8*m3dOwn));` : `      vec3 stone = mix(vec3(.175,.254,.30),vec3(.56,.421,.33),seed);
+      if (m3dRt < .5) diffuseColor.rgb = mix(diffuseColor.rgb,stone,day * (.16+.50*rise));`}
       // Recess the tops and leave a slim cap on the side that catches light.
       float edge = max(.002,fwidth(vWin.x));
       float inset = smoothstep(.01-edge,.01+edge,vWin.x);

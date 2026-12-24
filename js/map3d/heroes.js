@@ -108,7 +108,7 @@
   const Y = m => gc + m * sc;
   function begin(rec, v, ix, er, gr, gm, s, H) { b = rec; vert = v; idx = ix; ears = er; g = gr; gc = gm; sc = s; ring = []; for (let k = 0; k < b.n; k++) ring.push([b.p[k * 2], b.p[k * 2 + 1]]); u0 = Math.floor(b.tint * 180) * BW; bot = (g - 0.02 - gc) / sc; px = []; B.ring = ring; B.H = H; B.bot = bot; return B; }
   // a material's number, and what real.js's vert() reads of a building for it: the place, and the tint with the number in its whole part
-  const M = mat => { const m = MI[mat]; if (m == null) throw new Error('no material ' + mat); return px[m] || (px[m] = { place: b.place, tint: m + 1.25 + b.tint * 0.5 }); };
+  const M = mat => { const m = MI[mat]; if (m == null) throw new Error('no material ' + mat); return px[m] || (px[m] = { place: b.place, tint: m + 1.25 + b.tint * 0.5 + 256 * litOf(b, mat) }); };   // (and 256 for each step of a lit top's number: LIT)
   // a flat face of four corners (x, y, z each, in turn round it), turned towards (wx, wy, wz); q: M(material); ua, ub: along the wall at the first and the second corner
   function quad(x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, wx, wy, wz, q, kind, hh, ua, ub) {
     let ex = x2 - x0, ey = y2 - y0, ez = z2 - z0, nx = (y1 - y0) * ez - (z1 - z0) * ey, ny = (z1 - z0) * ex - (x1 - x0) * ez, nz = (x1 - x0) * ey - (y1 - y0) * ex, l = Math.hypot(nx, ny, nz);
@@ -658,6 +658,21 @@
     // [G end]
   ];
 
+  // ---- the tops lit by night in life (with the skyline's pop: js/map3d/paint.js PO; ?m3d-pop=0 none): only these, no top by chance. To add one, give it a line. ----
+  // name: its name in TABLE; of: the outline or outlines of it that are lit (left out: all); from, to: the light begins and is whole at these heights (metres over the ground); mat: the material
+  // that is lit (left out: every one), the others then taking wash of it; c: the light's colour (linear); k: how bright; up: it falls to two fifths over this many metres more (light thrown up from below); rows: a dark bar at every so many metres. How sure each is, as its line says.
+  // Not here: Salesforce Tower, whose crown has its own light (js/map3d/models.js); the landmarks' floodlights (theirs too); Embarcadero Center One to Four, edged in white lights from late November to early
+  // January in life: the corners of a wall are not known to the wall's shader, so it would take piers of their own
+  const LIT = !(M3D.paint && M3D.paint.PO) ? [] : [
+    { name: 'One Rincon Hill', of: [-122.392171, 37.785773, 195, 10, 607], from: 172, to: 178, mat: 'wh', wash: 0.16, c: [1.0, 0.56, 0.18], k: 0.9 },   // (sure: the band round the crown of the south tower, amber as it stands on a night with no change of weather)
+    { name: '345 California Center', of: [[-122.400574, 37.792592, 154, 4, 73], [-122.400381, 37.792614, 154, 4, 79]], from: 146, to: 158, mat: 'wh', wash: 0.5, up: 52, c: [1.0, 0.72, 0.40], k: 0.52 },   // (fairly sure: the twin spires)
+    { name: 'Marriott Marquis', from: 0, to: 1, mat: 'mg', wash: 0, rows: 3.6, c: [1.0, 0.68, 0.34], k: 0.55 },   // (fairly sure: the fan windows of its top, lit from inside)
+    { name: '181 Fremont', from: 203, to: 216, mat: 'wh', wash: 0.45, up: 40, c: [0.86, 0.93, 1.0], k: 0.52 },   // (moderately sure: the folded top and the spire, softly)
+  ];
+  // what a lit building's walls carry over their own number (M, above): twice its line's place in LIT, one less where the material is the lit one; and the same as a line of js/map3d/real.js's shader. hk: real.js's heights to a map unit's
+  const litOf = (b, mat) => { const l = b.lit > 0 && LIT[b.lit - 1]; return !l ? 0 : !l.mat || l.mat === mat ? 2 * b.lit - 1 : l.wash > 0 ? 2 * b.lit : 0; };
+  const lit = hk => !ON || !LIT.length ? '' : 'if (uWin.r + uWin.g + uWin.b > 0.0 && m3dLt > 0.5) { float lf = 0.62 + 0.38 * clamp(0.5 + 0.9 * normalize(vNormal).x, 0.0, 1.0); ' + LIT.map((l, i) => `${i < LIT.length - 1 ? `if (m3dLt < ${2 * i + 2}.5) ` : ''}totalEmissiveRadiance += vec3(${l.c.map(v => (v * l.k).toFixed(3)).join(', ')}) * (smoothstep(${(l.from * K * hk).toFixed(4)}, ${(l.to * K * hk).toFixed(4)}, vWin.y)${l.up ? ` * mix(1.0, 0.4, smoothstep(${(l.to * K * hk).toFixed(4)}, ${((l.to + l.up) * K * hk).toFixed(4)}, vWin.y))` : ''} * lf${l.rows ? ` * (1.0 - 0.55 * m3dBox(fract(vWin.y / ${(l.rows * K * hk).toFixed(4)}), 0.0, 0.14, fwidth(vWin.y) / ${(l.rows * K * hk).toFixed(4)}))` : ''} * (m3dLt < ${2 * i + 1}.5 ? 1.0 : ${(l.wash || 0).toFixed(2)}));`).join(' else ') + ' }';
+
   // ---- the three calls of js/map3d/real.js ----
   const found = []; let ok = null;   // ok: whether the look's vertex shader can read the table (shade), null until it has been asked: no building is made here before it is true
   // the shape of an entry's own outlines: with its height in life (H), its options also carry the share (k) its outlines are drawn taller by, from the tallest of them
@@ -665,11 +680,11 @@
     return Array.isArray(sh) ? [sh[0], Object.assign({}, o, { k })] : Object.assign({}, o, { k }); };
   // match(grid, ck): once, as real.js has sorted the outlines; grid.get(ck(x, z)): the outlines about a point. Each outline of the table gets its shape (b.hero).
   // Should it fail as a whole (not one entry: that entry alone is left out), no outline keeps a shape
-  function match(grid, ck) { found.length = 0; if (!ON) return; const find = (x, z) => grid.get(ck(x, z)); for (const l of grid.values()) for (const b of l) b.hero = undefined;   // (every record gets the member, so they all stay of one kind for the engine)
+  function match(grid, ck) { found.length = 0; if (!ON) return; const find = (x, z) => grid.get(ck(x, z)); for (const l of grid.values()) for (const b of l) { b.hero = undefined; if (LIT.length) b.lit = 0; }   // (every record gets the member, so they all stay of one kind for the engine)
     const inRing = (p, n, x, z) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const xi = p[i * 2], zi = p[i * 2 + 1], xj = p[j * 2], zj = p[j * 2 + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
     const one = (k, shape, row) => { const p = Geom.proj(k), l = find(p[0], p[1]) || []; let best = null, bd = 0.12; row.want++;
       for (const b of l) { if (b.h !== k[2] || b.n !== k[3] || b.hero !== undefined || !inRing(b.p, b.n, p[0], p[1])) continue; const d = Math.abs(b.area / (K * K) / k[4] - 1); if (d < bd) { bd = d; best = b; } }
-      if (best) { best.hero = shape; row.got++; } };
+      if (best) { best.hero = shape; row.got++; const i = LIT.findIndex(l => l.name === row.name && (!l.of || (typeof l.of[0] === 'number' ? [l.of] : l.of).some(q => q[0] === k[0] && q[1] === k[1]))); if (i >= 0) { best.lit = i + 1; row.lit = (row.lit || 0) + 1; } } };
     const all = (ks, shape, row) => { if (typeof ks[0] === 'number') one(ks, shape, row); else for (const k of ks) one(k, shape, row); };
     try { for (const e of TABLE) { const row = { name: e[0], want: 0, got: 0 }; try { all(e[1], own(e), row); for (const x of e[3] || []) all(x[0], own([0, x[0], x[1]]), row); } catch (err) { row.err = String(err && err.message || err); } found.push(row); } }
     catch (e) { ok = false; for (const l of grid.values()) for (const b of l) b.hero = undefined; console.warn('3D map, the named buildings left out: ' + (e && e.message || e)); }
@@ -698,5 +713,5 @@
       // (a building made here before this is known carries a material's number in its tint: where the text allows, the line that drops it, so it stands in the look's own colours)
       try { const v = s.vertexShader; if (v.indexOf('vFab = ') >= 0 && v.indexOf('float ft') >= 0) s.vertexShader = v.replace('vFab = ', 'if (ft >= 1.0) ft = fract(ft);\nvFab = '); } catch (e2) {} } }
 
-  M3D.heroes = { on: ON, match, put, shade, tone, found, TABLE, MAT, F, pal: U, get ok() { return ok; } };
+  M3D.heroes = { on: ON, match, put, shade, tone, found, TABLE, MAT, F, LIT, lit, pal: U, get ok() { return ok; } };
 })();

@@ -603,16 +603,23 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 five landmarks rebuilt';
     // Close in, the ground keeps its place's colour, a step deeper and fuller so the buildings stand out on it, and the haze over it is thinner; by
     // night a third of the blue wash stays. ?m3d-wash=1: the grey-green wash it had by day and the blue one by night, to compare (0 to 1: between)
     const WASH = clamp(parseFloat(qsv('wash')) || 0, 0, 1);
+    // The ground between the buildings (js/map3d/paint.js GROUND): ?m3d-ground=old the places' own colours at full strength, as it was; a: the gentler version, the colour held back;
+    // b (the default): paving, yards, parking and desert under a tint of the colour. uGdK: 0 while a lens, a filter, the veil or the quiz tells something by the places' colours (gdStep); uGdS: 0 until San Francisco's street field is there, then in over half a second; uGdL: the open land's colour
+    const GV = /^(old|a|b)$/.test(qsv('ground') || '') ? qsv('ground') : 'b', gdOn = GV !== 'old' && PARKS, gdU = { uGdK: { value: 1 }, uGdS: { value: 0 }, uGdL: { value: new THREE.Color() } };
+    const GDP = gdOn ? PT.GROUND(GV, [[-122.4005, 37.7885, 13], [-122.2712, 37.805, 7], [-121.889, 37.3335, 7], [-122.268, 37.8703, 3], [-122.387, 37.7455, 12], [-122.1617, 37.4447, 2.5]].map(c => proj([c[0], c[1]]).slice(0, 2).concat(c[2]))) : '';
+    function gdStep(dt) { if (!gdOn) return false; gdU.uGdL.value.setRGB(LK.land[0], LK.land[1], LK.land[2]);
+      const ease = (u, t) => { if (u.value === t) return false; u.value = RM.matches || Math.abs(t - u.value) < 0.01 ? t : u.value + (t - u.value) * (1 - Math.exp(-dt / 180)); return u.value !== t; };
+      const k = ease(gdU.uGdK, pkLens || pkMood || quiz ? 0 : 1), s = ease(gdU.uGdS, lanes && lanes.U.uAvenues.value.image.width > 1 ? 1 : 0); return k || s; }
     const pkUL = Object.assign({}, pkU, { uPkK: { value: 0 } }), pkUF = Object.assign({}, pkU, { uPkK: { value: 0 }, uPkF: { value: new THREE.Vector4(0, 0, 0, 0) } }); let pkGOff = false, pkHas = null, pkLens = false, pkMood = false;
     if (PARKS) for (const [m, UU] of [[tileMat, pkU], [landMat, pkUL], [farMat, pkUF]]) {
       m.defines.PAINT_TERRAIN = 1;
-      m.customProgramCacheKey = () => m === tileMat && lanes ? 'm3d-lanes' : 'm3d-pk-g'; m.onBeforeCompile = s => { Object.assign(s.uniforms, UU);   // (no varying of its own: the point and the slope from the view's own, vViewPosition and vNormal, and the camera; as made: the ground's height stretched by vex)
-        let f = 'uniform float uPkK; uniform float uPkKeep; uniform vec4 uPkF; uniform vec3 uPkLawn; uniform vec3 uPkDeep; uniform vec3 uPkPale; uniform vec3 uPkWater; uniform mat4 uPkCam; uniform float uPkVex;\n', g = 'float parkZone=0.;\nvec3 hillN = normalize((uPkCam * vec4(vNormal, 0.0)).xyz);\nfloat closeMap = 1.0-smoothstep(10.0,70.0,cameraPosition.y);\nfloat luma = dot(diffuseColor.rgb,vec3(0.28,0.58,0.14));\nfloat top = smoothstep(.05,.45,hillN.y);\nvec3 wash = mix(vec3(.79,.83,.91),vec3(.65,1.09,.808),top);\ndiffuseColor.rgb = mix(diffuseColor.rgb,luma * mix(wash,vec3(.26,.42,.74),m3dS.x),closeMap*mix(' + (.89 * WASH).toFixed(3) + ',' + (.3 + .56 * WASH).toFixed(3) + ',m3dS.x));\n{ float popL = dot(diffuseColor.rgb, vec3(.2126,.7152,.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, max(vec3(0.), mix(vec3(popL), diffuseColor.rgb, 1.2)) * .8, closeMap * ' + (1 - WASH).toFixed(3) + '); }\nif (uPkK > 0.0) { vec3 pkN = hillN; pkN.y *= uPkVex; vec3 vPkP = vec3((uPkCam * vec4(-vViewPosition, 1.0)).xz, pkN.y / max(length(pkN), 1e-6));\nvec2 q = vPkP.xy, qx = dFdx(q), qy = dFdy(q); vec3 w = vec3(0.0); float pkA = 1.0;\n#ifdef USE_COLOR_ALPHA\npkA = vColor.a >= 0.499 ? smoothstep(0.4, 0.95, vColor.a * 2.0 - 1.0) : 0.0;   // (a place faded by a filter or its region shows no park; one that holds none skips the work: paintTile)\n#endif\nif (pkA > 0.0) {\n';
+      m.customProgramCacheKey = () => m === tileMat && lanes ? 'm3d-lanes' : m === tileMat && gdOn ? 'm3d-gd' : 'm3d-pk-g'; m.onBeforeCompile = s => { Object.assign(s.uniforms, UU); const gd = gdOn && m === tileMat; if (gd) Object.assign(s.uniforms, gdU);   // (no varying of its own: the point and the slope from the view's own, vViewPosition and vNormal, and the camera; as made: the ground's height stretched by vex)
+        let f = 'uniform float uPkK; uniform float uPkKeep; uniform vec4 uPkF; uniform vec3 uPkLawn; uniform vec3 uPkDeep; uniform vec3 uPkPale; uniform vec3 uPkWater; uniform mat4 uPkCam; uniform float uPkVex;\n', g = 'float parkZone=0.;\nvec3 hillN = normalize((uPkCam * vec4(vNormal, 0.0)).xyz);\nfloat closeMap = 1.0-smoothstep(10.0,70.0,cameraPosition.y);\nfloat luma = dot(diffuseColor.rgb,vec3(0.28,0.58,0.14));\nfloat top = smoothstep(.05,.45,hillN.y);\nvec3 wash = mix(vec3(.79,.83,.91),vec3(.65,1.09,.808),top);\ndiffuseColor.rgb = mix(diffuseColor.rgb,luma * mix(wash,vec3(.26,.42,.74),m3dS.x),closeMap*mix(' + (.89 * WASH).toFixed(3) + ',' + (.3 + .56 * WASH).toFixed(3) + ',m3dS.x));\n{ float popL = dot(diffuseColor.rgb, vec3(.2126,.7152,.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, max(vec3(0.), mix(vec3(popL), diffuseColor.rgb, 1.2)) * .8, closeMap * ' + (1 - WASH).toFixed(3) + '); }\nvec3 gPlc = diffuseColor.rgb;\n' + (gd ? (lanes ? lanes.near : 'float gSt=9., gYd=-1.;') + GDP : '') + 'if (uPkK > 0.0) { vec3 pkN = hillN; pkN.y *= uPkVex; vec3 vPkP = vec3((uPkCam * vec4(-vViewPosition, 1.0)).xz, pkN.y / max(length(pkN), 1e-6));\nvec2 q = vPkP.xy, qx = dFdx(q), qy = dFdy(q); vec3 w = vec3(0.0); float pkA = 1.0;\n#ifdef USE_COLOR_ALPHA\npkA = vColor.a >= 0.499 ? smoothstep(0.4, 0.95, vColor.a * 2.0 - 1.0) : 0.0;   // (a place faded by a filter or its region shows no park; one that holds none skips the work: paintTile)\n#endif\nif (pkA > 0.0) {\n';
         for (let k = 0; k < 4; k++) { f += `uniform sampler2D uPk${k}; uniform vec4 uPkB${k};\n`; g += `${k ? 'else ' : ''}if (q.x > uPkB${k}.x && q.y > uPkB${k}.y && q.x < uPkB${k}.z && q.y < uPkB${k}.w) { if (uPkF[${k}] > 0.5) { vec2 e = 1.0 / (uPkB${k}.zw - uPkB${k}.xy); w = textureGrad(uPk${k}, (q - uPkB${k}.xy) * e, qx * e, qy * e).rgb; } }\n`; }
         g += `float a = min(w.r, min(w.g, w.b)); w -= a; float s = w.r + w.g + w.b, c = min(1.0, s + a) * uPkK * pkA * smoothstep(0.35, 0.75, vPkP.z);   // (all three alike: a park's water)
 parkZone=smoothstep(.08,.48,c);
 if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + uPkPale * k.b; p = mix(p, vec3(dot(p, vec3(0.3, 0.55, 0.15))), min(k.g, k.b) * 0.9);
-  diffuseColor.rgb = mix(diffuseColor.rgb, (mix(p, diffuseColor.rgb, uPkKeep) * s + uPkWater * a) / max(s + a, 1e-4), c); } } }
+  diffuseColor.rgb = mix(diffuseColor.rgb, (mix(p, gPlc, uPkKeep) * s + uPkWater * a) / max(s + a, 1e-4), c); } } }
   // One continuous hillside wash anchored to relief.
   vec3 hill = (uPkCam * vec4(-vViewPosition, 1.0)).xyz;
   float dayK = closeMap*(1.-m3dS.x)*(1.-.68*m3dS.w);
@@ -624,7 +631,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
   diffuseColor.rgb=mix(diffuseColor.rgb,ledge,dayK*(1.-top)*.76);
   float air = smoothstep(18.,49.,length(vViewPosition))*dayK*top;
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.32,.57,.63),.22*air*${(.4 + .6 * WASH).toFixed(3)});
-` + PT.NGROUND;   // (uPkKeep: under a lens other than the first, or a filter, a place mostly park keeps half its own colour)
+` + (gd ? PT.NGROUND.replace('nc.g / max(max(nc.r, nc.b), 1e-4)', 'gPlc.g / max(max(gPlc.r, gPlc.b), 1e-4)') : PT.NGROUND);   // (a green place is told by its own colour, not by the yards the calmer ground gave it; uPkKeep: under a lens other than the first, or a filter, a place mostly park keeps half its own colour, gPlc: the place's, not the calmer ground's between its buildings)
+        if (gd) f += 'uniform float uGdK; uniform float uGdS; uniform vec3 uGdL;\n';
         if (m === tileMat && lanes) {
           Object.assign(s.uniforms,lanes.U);
           s.vertexShader = 'attribute vec4 aBlock; varying vec4 vBlock;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlock=aBlock;');
@@ -1470,7 +1478,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
           if (rb.queue.length && !rb.timer && !byFrame()) rb.timer = pumpT(rbPump); }
       }
       const f = U.uFocus.value;
-      if (lanes) { if (PT.NM.on && dark && c.d < 200 && c.d > 40) lanes.update(fx, fz, 40, tgt, streetReady); lanes.update(fx,fz,c.d,tgt,streetReady); }   // (by night the city's street plan is asked for two zooms earlier, for its lamps)
+      if (lanes) { if (PT.NM.on && dark && c.d < 200 && c.d > 40) lanes.update(fx, fz, 40, tgt, streetReady); lanes.update(fx,fz,c.d,tgt,streetReady); if (GV === 'b' && gdOn && tgt > 0 && c.d < 100) lanes.ask(fx, fz, streetReady); }   // (by night the city's street plan is asked for two zooms earlier, for its lamps; for the ground's paint, one)
       U.uRowDetail.value = 1 - smooth(c.d, 14, 25);
       for (const ch of fab.chunks.values()) {
         if (ch.slot == null) continue;
@@ -1548,7 +1556,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       else if (f & 4) { top = mix3(top, L.ink, 0.2); bev = mix3(L.ink, top, 0.1); }
       else if (f & 2) { top = mix3(top, L.liftC, 0.1); bev = mix3(L.ink, top, 0.3); }
       placeData[i * 4] = top[0]; placeData[i * 4 + 1] = top[1]; placeData[i * 4 + 2] = top[2]; placeTex.needsUpdate = true;
-      const K = tileS.kind, S = tileS.shade, A = tileCol.array, N = tileCol.itemSize, Q = N === 4 ? 65535 : 1, al = Math.round((pkHas && !pkHas[i] ? a * 0.5 : 0.5 + a * 0.5) * 65535);   // (with the parks, 16-bit steps and an alpha: half the place's opacity, a half more where it holds a park: the parks' ground)
+      const K = tileS.kind, S = tileS.shade, A = tileCol.array, N = tileCol.itemSize, Q = N === 4 ? 65535 : 1, al = Math.round((pkHas && !pkHas[i] ? a * 0.5 : 0.5 + a * (gdOn ? 0.478 : 0.5)) * 65535);   // (with the parks, 16-bit steps and an alpha: half the place's opacity, a half more where it holds a park: the parks' ground; a hair under the open land's, which has it whole: the ground's paint)
       for (let v = t.v0; v < t.v1; v++) { const k = K[v], c = k === 0 ? top : k === 1 ? bev : wall, s = S[v]; A[v * N] = Math.min(Q, c[0] * s * Q); A[v * N + 1] = Math.min(Q, c[1] * s * Q); A[v * N + 2] = Math.min(Q, c[2] * s * Q); if (N === 4) A[v * 4 + 3] = al; }
       if (t.fine && fineMesh) { const f = t.fine, K2 = fineS.kind, S2 = fineS.shade, A2 = fineCol.array; for (let v = f.v0; v < f.v1; v++) { const k = K2[v], c = k === 0 ? top : k === 1 ? bev : wall, s2 = S2[v]; A2[v * N] = Math.min(Q, c[0] * s2 * Q); A2[v * N + 1] = Math.min(Q, c[1] * s2 * Q); A2[v * N + 2] = Math.min(Q, c[2] * s2 * Q); if (N === 4) A2[v * 4 + 3] = al; } fineCol.needsUpdate = true; }
       if (cs && cs.gl) try { cs.gl.tint(i, top, bev, wall, al); } catch (e) { csGiveUp(e); }   // (the coast's ground, quay walls and rims built up to this block or laid in its place: js/map3d/coast.js)
@@ -1696,14 +1704,15 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (sel >= 0) edge(sel, true);
       if (MOTION) { const e = sel >= 0 ? edgeMeshes.get(sel) : null, m = e && e.key.startsWith(P.accent) ? e.mesh : null; if (m !== olEdge) { const f = m && olEdgeI === sel && olEdge ? olF.find(x => x.m === olEdge) : null; if (m && olEdgeI !== sel) olFade(m); else if (f && !RM.matches) { olF.push({ m, o: m.material.opacity, t0: f.t0 }); m.material.opacity = 0; } olEdge = m; olEdgeI = m ? sel : -1; } }   // (motion: the selected place's edge eases in as it first appears, olFade; made again for the same place it shows at once, or, still easing in, carries on from where the one before was: olStep sets it this frame)
       for (const [i, m] of secMeshes) if (!(subF[i] > 0.01)) { m.lines.visible = false; if (m.gold) m.gold.visible = false; }
+      const lineK = gdOn ? 1 - smooth(kNow(), 18, 44) : 1;   // (close in, a place's faint section lines are only scratches over its streets and lots: gone from there unless the place is selected; ?m3d-ground=old keeps them)
       for (let i = 0; i < HOODS.length; i++) {
         if (!(subF[i] > 0.01)) continue;
         let m = secMeshes.get(i);
         if ((!m || m.dirty) && !can()) { ribMore = true; if (!m) continue; } else if (!m || m.dirty) { ribN++; if (m) { drop(m.lines); if (m.gold) drop(m.gold); } const s = sectionLines(i); m = { lines: new THREE.Mesh(ribbonOn(i, s.segs, 0.012, 1.4), lineMat(P.subLine, 1)), gold: s.gold.length ? new THREE.Mesh(ribbonOn(i, s.gold, 0.014, 2.4), lineMat(P.star, 1)) : null }; m.lines.renderOrder = 2; secG.add(m.lines); if (m.gold) { m.gold.renderOrder = 3; secG.add(m.gold); } secMeshes.set(i, m); if (EVa) EVa.ribbons = (EVa.ribbons || 0) + 1; }
-        m.lines.visible = true; m.lines.material.opacity = subF[i] * (i === sel ? (dark ? .8 : .9) : dark ? .17 : .115); m.lines.position.y = liftV[i];
+        m.lines.visible = true; m.lines.material.opacity = subF[i] * (i === sel ? (dark ? .8 : .9) : (dark ? .17 : .115) * lineK); m.lines.visible = m.lines.material.opacity > .002; m.lines.position.y = liftV[i];
         if (m.gold) { m.gold.visible = true; m.gold.material.opacity = subF[i]; m.gold.position.y = liftV[i]; }
       }
-      if (secMeshes.size > 40) for (const [i, m] of secMeshes) if (!m.lines.visible) { drop(m.lines); if (m.gold) drop(m.gold); secMeshes.delete(i); }
+      if (secMeshes.size > 40) for (const [i, m] of secMeshes) if (!(subF[i] > 0.01)) { drop(m.lines); if (m.gold) drop(m.gold); secMeshes.delete(i); }
       for (let i = 0; i < HOODS.length; i++) if (i !== sel) edge(i, false);
     }
     // how strongly a place's sections show, as in the flat map: from 300 px across, or as soon as it is selected and big enough
@@ -1770,10 +1779,10 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       flags.count = nf; books.count = nb;
       // sections
       if (fineMesh) { const kk = kNow(), want = fineOn ? kk > 2.2 : kk > 2.8; if (want !== fineOn && !(want && moving && upQ.includes(fineMesh))) setFine(want); }   // (not yet sent to the GPU: first shown once the map rests, upOne) the full relief from the scale of the city inwards (with some slack, so it does not flicker between the two)
-      lineW.value = 1 / kNow(); updateSections(subF); rim.material.opacity = (dark ? .42 : .48) * smooth(kNow(), 1.5, 6) * (1 - .91 * smooth(kNow(), 8, 24)); rim.visible = rim.material.opacity > .01; if (rimF) rimF.visible = rim.visible && fineOn;
+      lineW.value = 1 / kNow(); updateSections(subF); rim.material.opacity = (dark ? .42 : .48) * smooth(kNow(), 1.5, 6) * (1 - .91 * smooth(kNow(), 8, 24)) * (gdOn ? 1 - smooth(kNow(), 18, 44) : 1); rim.visible = rim.material.opacity > .01; if (rimF) rimF.visible = rim.visible && fineOn;
       if (MOTION) { const a = olStep(t), b = riseStep(t); if (a || b) pop = true; }   // motion: the outlines easing in, the landmarks and skylines rising: a frame more while one runs (through pop, as the flags')
       if (ferries.length) stepLife();
-      const fabAnim = fabStep(dt || 16, c), pkAnim = pkStep(dt || 16), heroAnim = heroStep(dt || 16); rdStep(c); csStep(c); lrTry(L => L.step(c, kNow(), W, H, prS(), [cur.cx, cur.cz]));
+      const fabAnim = fabStep(dt || 16, c), pkAnim = pkStep(dt || 16), heroAnim = heroStep(dt || 16), gdAnim = gdStep(dt || 16); rdStep(c); csStep(c); lrTry(L => L.step(c, kNow(), W, H, prS(), [cur.cx, cur.cz]));
       // the key light's shadow box is fitted to what the camera sees (the ground under the screen, out to a few view distances, and
       // the height of the tallest things), in the light's own fixed frame; its size moves in steps and its edges snap to whole shadow
       // texels, so a pan moves the shadows by whole texels (nothing crawls) and a zoom changes them only at a step
@@ -1805,7 +1814,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         } else if (L0 !== sh.l || B0 !== sh.b || Wb !== sh.w || N0 !== sh.n || F0 !== sh.f || shadowDirty) box(L0, B0, Wb, N0, F0, tx, false);
       }
       lightMat.uniforms.uScale.value = H * prS() / (2 * Math.tan(FOV * Math.PI / 360)); lightMat.uniforms.uMin.value = 1.4 * prS();
-      return pop || fabAnim || ribMore || pkAnim || heroAnim;
+      return pop || fabAnim || ribMore || pkAnim || heroAnim || gdAnim;
     }
     // which places are in sight (their boxes against the ground the screen covers), how strongly their sections show, and what has
     // to be painted again: a place whose opacity, state or colour changed

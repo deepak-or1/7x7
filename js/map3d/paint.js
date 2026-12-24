@@ -841,9 +841,11 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
   // the paints of what stands on roofs and over shops (real.js, kind 3), in linear light, by number
   const PAINTS = [[.74, .62, .46], [.40, .30, .23], [.66, .50, .36], [.50, .53, .54], [.17, .20, .23], [.12, .12, .13], [.36, .17, .075], [.20, .10, .06], [.13, .25, .07], [.055, .17, .05], [.16, .42, .56], [.028, .07, .20], [.48, .29, .14], [.80, .16, .04], [.85, .47, .06], [.80, .70, .55],
     [.72, .115, .045], [.03, .24, .24], [.82, .40, .045], [.045, .10, .27], [.05, .20, .10], [.42, .05, .07], [.86, .88, .87]];
-  // the piers' (js/map3d/real.js wharf; ?m3d-piers=old: none), from 23: a shed's wall, its roof grey, red-brown and in solar panels, a bulkhead front, its arch, their trim, the number, a clerestory
-  const PON = !/[?&]m3d-piers=old(?:&|$)/.test(location.search), PIER0 = PAINTS.length;
-  if (PON) PAINTS.push([.74, .66, .52], [.34, .37, .39], [.30, .145, .105], [.30, .33, .36], [.86, .77, .61], [.90, .82, .67], [.92, .86, .73], [.035, .075, .16], [.80, .73, .60]);
+  // the piers' (js/map3d/real.js wharf), from 23: a shed's wall, its roof grey, red-brown and in solar panels, a bulkhead front of arches (Piers 1 to 5), a pier's great arch, their trim, the number,
+  // a clerestory; a front of plain openings (Piers 9 to 35), a Mission one (Piers 24 to 38), its great arch, red tiles, a front's rusticated corner. None with ?m3d-piers=old, nor with another
+  // ?m3d-pier or ?m3d-sink or no coast, where there are no low piers to draw them on (js/map3d/coast.js PL): the shader is then as it was
+  const PON = !/[?&](?:m3d-piers=old|m3d-coast=off|m3d-pier=(?:big|low)|m3d-sink=(?:shallow|off))(?:&|$)/.test(location.search), PIER0 = PAINTS.length;
+  if (PON) PAINTS.push([.74, .66, .52], [.34, .37, .39], [.30, .145, .105], [.30, .33, .36], [.86, .79, .66], [.90, .83, .70], [.92, .86, .73], [.035, .075, .16], [.80, .73, .60], [.86, .79, .66], [.84, .70, .49], [.87, .74, .54], [.37, .125, .065], [.88, .81, .68]);
   // (their places: across a wall's cell 0 to 1, and the height over the deck or the street in map units; a roof's: up its slope, and along it)
   const PIERS = PON ? `if (k > ${PIER0 - 0.5}) { float q = k - ${PIER0}., py = vWin.y, ey = fwidth(py) + 1e-5, hh = vWin.w, id = fract(m3dFt*31.7), glow = 0.;
       if (q < .5) { // a shed's wall: boards, a big door to a bay, a band of panes over them, a pale line under the eaves
@@ -858,17 +860,24 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
         if (q > 2.5) c = mix(c,vec3(.022,.055,.16)*(1.+.9*m3dBox(fract(ac*6.),0.,.12,e*6.)),m3dBox(fract(t),.06,.94,ey/.115)*m3dBox(ac,.08,.90,e));
         else c = mix(c,vec3(.50,.63,.68),.8*m3dBox(fract(t),.32,.68,ey/.115)*m3dBox(ac,.30,.56,e));
         c = mix(c,c*1.35+.05,smoothstep(.95-e,.95+e,ac)); c *= 1.-.22*(1.-smoothstep(.0,.05+e,ac));
-      } else if (q < 4.5) { // a bulkhead's wall: an arched window to a bay, a belt and a cornice
-        vec2 a = vec2((ac-.5)*.075,py-.046); float r = a.y < 0. ? abs(a.x) : length(a), er = max(e*.075,ey), in0 = step(.0,py)*(1.-smoothstep(.0205-er,.0205+er,r))*smoothstep(.010-ey,.010+ey,py), ring = smoothstep(.0-ey,ey,py)*(1.-smoothstep(.0265-er,.0265+er,r))-in0;
-        float bar = max(m3dBox(a.x,-.0014,.0014,e*.075),m3dBox(a.y,-.0014,.0014,ey));
-        c = mix(c,c*1.16+.03,max(ring,0.)); c = mix(c,mix(vec3(.045,.12,.16),vec3(.13,.29,.35),smoothstep(.0,.06,py)),in0*(1.-.75*bar)); c *= 1.-.35*in0*m3dBox(length(max(a,vec2(-1.,0.))),.013,.0205,er);
-        c *= 1.-.22*m3dBox(py,.0735,.0765,ey); c = mix(c,c*1.14+.02,m3dBox(py,.0765,.082,ey)); c *= mix(.66,1.,smoothstep(-.012,.010,py)); glow = .62*in0*(1.-bar)*step(.42,vWin.w*10.-1.);
-      } else if (q < 5.5) { // the pier's own arch: tall doors under a fan of panes
-        vec2 a = vec2((ac-.5)*.19,py-.049); float r = a.y < 0. ? abs(a.x) : length(a), er = max(e*.19,ey), in0 = (1.-smoothstep(.0365-er,.0365+er,r))*smoothstep(-ey,ey,py), ring = (1.-smoothstep(.0455-er,.0455+er,r))*smoothstep(-ey,ey,py)-in0, an = atan(a.y,a.x);
-        float fan = step(0.,a.y)*max(m3dBox(fract(an/.6283+.5),.42,.58,fwidth(an/.6283)),m3dBox(r,.0165,.0195,er)), sill = m3dBox(a.y,-.0035,.0025,ey), leaf = step(a.y,0.)*max(m3dBox(a.x,-.0012,.0012,e*.19),m3dBox(fract(py/.0165),0.,.10,ey/.0165));
-        vec3 g = a.y > 0. ? vec3(.10,.27,.34) : vec3(.045,.105,.13); c = mix(c,c*1.12+.03,max(ring,0.)); c *= 1.-.25*m3dBox(r,.0455,.0478,er)*step(0.,py); c = mix(c,mix(g,vec3(.80,.74,.62),clamp(fan+sill+.35*leaf,0.,1.)),in0); c *= 1.-.4*in0*m3dBox(r,.031,.0365,er);
-        float pil = m3dBox(abs(ac-.5),.36,.43,e); c = mix(c,c*1.1+.02,pil*step(.0,py)); c *= mix(.7,1.,smoothstep(-.012,.010,py)); glow = in0*(1.-fan)*(a.y > 0. ? 1.05 : .45);
-      } else if (q > 7.5) { c = mix(c,vec3(.12,.26,.34),m3dBox(fract(ac*6.),.12,.88,e*6.)*m3dBox(py,.006,.018,ey)); glow = .4*m3dBox(fract(ac*6.),.12,.88,e*6.)*m3dBox(py,.006,.018,ey); }
+      } else if (q < 4.5 || (q > 8.5 && q < 10.5)) { // a bulkhead's wall, two storeys, a bay: below an arched opening (Piers 1 to 5), two tall windows or a rolling door (9 to 35) or a broad window of small panes (the Mission ones); over a belt four small windows, or three
+        float A = 1.-step(4.5,q), C = step(9.5,q), n = 4.-C, rn = vWin.w*10.-1., dr = (1.-A-C)*step(rn,.22), ux = (ac-.13)/.74*n, er = max(e*.075,ey);
+        vec2 a = vec2((ac-.5)*.075,max(py-.027,0.)*1.6); float r = length(a), at0 = smoothstep(-ey,ey,py);
+        float up = m3dBox(ac,.13,.87,e)*m3dBox(fract(ux),.2,.8,e*n*1.35)*m3dBox(py,.0605,.0755,ey);
+        float lo = A > .5 ? (1.-smoothstep(.0215-er,.0215+er,r))*at0 : C > .5 ? m3dBox(ac,.14,.86,e)*m3dBox(py,.007,.0445,ey) : mix(max(m3dBox(ac,.13,.38,e),m3dBox(ac,.62,.87,e))*m3dBox(py,.007,.0445,ey),m3dBox(ac,.15,.85,e)*m3dBox(py,-.004,.048,ey),dr);
+        float bar = A > .5 ? max(m3dBox(a.x,-.0011,.0011,e*.075),m3dBox(py,.0262,.0286,ey)) : C > .5 ? max(m3dBox(fract(ac*8.33),0.,.13,e*8.33),m3dBox(fract(py/.0092),0.,.12,ey/.0092)) : m3dBox(py,.030,.0322,ey);
+        c *= 1.-.13*(1.-C)*m3dBox(fract(py/.0098),0.,.13,ey/.0098)*(A > .5 ? 1. : 1.-m3dBox(ac,.08,.92,e)); c = mix(c,c*1.13+.02,A*at0*(1.-smoothstep(.027-er,.027+er,r))*(1.-lo));
+        c = mix(c,mix(vec3(.05,.11,.14),vec3(.13,.27,.33),smoothstep(.0,.05,py)),lo*(1.-.7*bar)*(1.-dr)); c = mix(c,vec3(.30,.33,.31)*(1.-.25*m3dBox(fract(py/.0058),0.,.3,ey/.0058)),lo*dr); c *= 1.-.32*lo*m3dBox(py,A > .5 ? .035 : .040,.048,ey);
+        c = mix(c,vec3(.07,.15,.19),up); c *= 1.-.20*m3dBox(py,.0520,.0545,ey); c = mix(c,c*1.12+.02,m3dBox(py,.0545,.0590,ey)); c *= 1.-.26*smoothstep(.081,.088,py); c *= mix(.68,1.,smoothstep(-.012,.010,py));
+        glow = .62*lo*(1.-bar)*(1.-dr)*step(.42,rn)+.55*up*step(.52,fract(rn*7.3+floor(ux)*.37));
+      } else if (q < 5.5 || (q > 10.5 && q < 11.5)) { // the pier's own great arch: tall doors under a fan of panes, set deep in its ring of stones
+        vec2 a = vec2((ac-.5)*.20,py-.0465); float r = a.y < 0. ? abs(a.x) : length(a), er = max(e*.20,ey), in0 = (1.-smoothstep(.0425-er,.0425+er,r))*smoothstep(-ey,ey,py), ring = (1.-smoothstep(.0520-er,.0520+er,r))*smoothstep(-ey,ey,py)-in0, an = atan(a.y,a.x), as = q < 6. ? 1. : .25;
+        float fan = step(0.,a.y)*max(m3dBox(fract(an/.6283+.5),.42,.58,fwidth(an/.6283)),m3dBox(r,.0180,.0210,er)), sill = m3dBox(a.y,-.0035,.0025,ey), leaf = step(a.y,0.)*max(m3dBox(a.x,-.0012,.0012,e*.20),m3dBox(fract(py/.0165),0.,.10,ey/.0165));
+        vec3 g = a.y > 0. ? vec3(.10,.27,.34) : vec3(.045,.105,.13); c = mix(c,c*1.12+.03,max(ring,0.)); c *= 1.-.22*as*max(ring,0.)*step(0.,a.y)*m3dBox(fract(an/.2417),0.,.13,fwidth(an/.2417)); c *= 1.-.25*m3dBox(r,.0520,.0542,er)*step(0.,py);
+        c = mix(c,mix(g,vec3(.80,.74,.62),clamp(fan+sill+.35*leaf,0.,1.)),in0); c *= 1.-.48*in0*m3dBox(r,.0355,.0425,er); c *= mix(.7,1.,smoothstep(-.012,.010,py)); glow = in0*(1.-fan)*(a.y > 0. ? 1.05 : .45);
+      } else if (q > 7.5 && q < 8.5) { c = mix(c,vec3(.12,.26,.34),m3dBox(fract(ac*6.),.12,.88,e*6.)*m3dBox(py,.006,.018,ey)); glow = .4*m3dBox(fract(ac*6.),.12,.88,e*6.)*m3dBox(py,.006,.018,ey);
+      } else if (q > 11.5 && q < 12.5) { c *= .84+.34*m3dBox(fract(py/.0085),.12,.62,ey/.0085); c *= .94+.12*fract(sin(floor(py/.0085)*17.3)*437.58); c *= 1.-.2*(1.-smoothstep(.0,.07+e,ac));   // (red tiles, in their rows down the slope)
+      } else if (q > 12.5) c *= (1.-.17*m3dBox(fract(py/.0125),0.,.13,ey/.0125))*mix(.72,1.,smoothstep(-.012,.010,py));   // (a corner's heavy courses)
       totalEmissiveRadiance += vec3(1.,.60,.24)*glow*m3dS.x*(1.-.6*m3dS.w); }` : '';
   const PAINTF = `vec3 m3dPaintOf(float k) { ${PAINTS.map((c, i) => `if (k < ${i}.5) return vec3(${c.map(v => v.toFixed(3)).join(',')});`).join(' ')} return vec3(.5); }
 // a building's trim, its cornice and its parapet's cap: cream, terracotta, sage, slate

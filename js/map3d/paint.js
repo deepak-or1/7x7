@@ -876,6 +876,39 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
   // ---- G's fuller picture (full) ----
   // the walls' foot (shade): a short darker band where a house's walls meet the ground (fabric.js, its fragment), and a real building's (real.js, in its walls' block)
   const FABF0 = GK.shade ? 'if (vWin.z > 0.5) diffuseColor.rgb *= 0.56 + 0.44 * smoothstep(0.0, 0.065, vWin.y);' : '';
+  // ---- the ground between the buildings (?m3d-ground: old, a, b) ----
+  // Close in, a place's ground is a city's (paving, yards, parking; desert in Las Vegas) with a tint of the place's colour; with the distance the colour comes back, so the
+  // patchwork of places still reads from afar. Only its broad soft washes are made here, from the shared brush, on the ground's own colour: no texture, no mesh and no draw
+  // call. a: the place's colour, held back, over warm paving. b: paving by the streets and the buildings, green and earth in the blocks' middles where houses have yards, grey
+  // parking on open lots. In js/map3d.js's ground shader, before its parks, its hills and its night. gSt: the distance from the middle of the nearest street, gYd: how much of a place's
+  // blocks is yards, -1 where that is not known (js/map3d/fabric.js near); cores: the downtowns, no yards there: [x, z, radius]
+  const GROUND = (v, cores) => v === 'old' ? '' : `
+#ifdef USE_COLOR_ALPHA
+  if (uGdK > 0.0) {
+    vec2 gp = m3dWorld(-vViewPosition).xz; float gd = length(vViewPosition);
+    float g1 = m3dBr(gp / 3.7 + 3.0), g2 = m3dBr(gp / 1.27 + 21.0), g3 = m3dBr(gp / 0.41 + 47.0), gw = g1 * 0.45 + g2 * 0.4 + g3 * 0.15;
+    // whose ground: a place's own (its alpha, js/map3d.js paintTile), and by its colour the low land painted towards a place's (js/map3d/coast.js); not sand, stone or the open land
+    float gOwn = vColor.a > 0.988 ? smoothstep(0.05, 0.2, distance(normalize(vColor.rgb + 1e-4), normalize(uGdL + 1e-4))) : smoothstep(0.2, 0.45, vColor.a);
+    vec3 own = diffuseColor.rgb; float oy = max(dot(own, vec3(0.3, 0.59, 0.11)), 1e-4);
+    vec3 hue = clamp(own / oy, 0.0, 2.6), pave = vec3(0.355, 0.37, 0.37), sand = vec3(0.58, 0.515, 0.43);
+    float lv = step(2500.0, gp.x), day = 1.0 - m3dS.x;
+${v === 'a' ? `    vec3 gc = mix(pave, sand, lv) * (0.72 + 0.56 * gw);
+    gc *= mix(vec3(1.0), hue, 0.50);
+    float gk = 0.78 * (1.0 - smoothstep(3.3, 5.3, log(gd + 1.0)));` : `    float town = 0.0; ${cores.map(c => `{ vec2 t = (gp - vec2(${c[0].toFixed(1)}, ${c[1].toFixed(1)})) / ${c[2].toFixed(1)}; town = max(town, exp(-dot(t, t))); }`).join(' ')}
+    float yd = gYd >= 0.0 ? gYd : 0.3 * (1.0 - town), mid = smoothstep(0.18, 0.262, gSt + 0.03 * (g3 - 0.5));
+    float yard = mid * smoothstep(0.62 - yd, 0.86 - yd, 0.2 + 0.6 * gw), lot = mid, open = smoothstep(0.235, 0.28, gSt) * step(gSt, 1.0) * (1.0 - 1.1 * yd);   // (open: as far from a street as a block goes)
+    yard *= 1.0 - lv; lot *= (1.0 - yard) * max(0.85 * open, smoothstep(0.44, 0.60, g2 * 0.6 + g1 * 0.4)) * mix(1.0, 0.7, lv);
+    vec3 gc = mix(pave, mix(sand, vec3(0.475, 0.41, 0.33), smoothstep(0.35, 0.7, gw)), lv);
+    gc = mix(gc, vec3(0.17, 0.187, 0.205), 0.8 * lot);
+    gc = mix(gc, mix(vec3(0.28, 0.245, 0.16), vec3(0.12, 0.25, 0.10), smoothstep(0.30, 0.52, g3 * 0.5 + g1 * 0.5)), yard * 0.92);
+    gc *= 0.90 + 0.22 * g2;
+    gc *= mix(vec3(1.0), hue, mix(mix(0.23, 0.12, max(lot, yard)), 0.15, lv) + 0.34 * smoothstep(2.95, 4.0, log(gd + 1.0)));   // (the tint first, a few streets off, then the colour itself)
+    float gk = 0.94 * (1.0 - smoothstep(3.3, 5.3, log(gd + 1.0)));`}
+    gc *= mix(oy / max(dot(gc, vec3(0.3, 0.59, 0.11)), 1e-4), 1.0, day);   // (by night only the hue is its own: as dark as the place's was)
+    diffuseColor.rgb = mix(own, gc, gk * uGdK * gOwn * top);
+  }
+#endif
+`;
   // the night's middle distances (NM): the ground of a place, in js/map3d.js's ground shader after its parks and hills (top, parkZone, hill are that shader's)
   const NGROUND = `
   if (m3dG.z > 0.0) {
@@ -959,7 +992,7 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
 
   window.M3D.paint = {
     live: false, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
-    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD,
+    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD,
     WATER: WATER_R, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,
     frame(t, quality, land, mid) { SH.x = t; SH.y = quality > 0 ? 0 : 1; SH.z = land || 0; SH.w = mid || 0; }

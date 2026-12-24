@@ -7,7 +7,7 @@ function paint(x,z,u,v,type){
   if(!n)return;
   const x0=Math.max(0,Math.floor(ax+Math.min(0,dx)-radius)),x1=Math.min(width-1,Math.ceil(ax+Math.max(0,dx)+radius));
   const y0=Math.max(0,Math.floor(ay+Math.min(0,dy)-radius)),y1=Math.min(height-1,Math.ceil(ay+Math.max(0,dy)+radius));
-  const widen=type===3?.012:type===4?.006:0;
+  const widen=type===3?.012:type===4?.006:type===6?-.022:0;
   for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
     const a=i+.5-ax,b=j+.5-ay,t=Math.max(0,Math.min(1,(a*dx+b*dy)/n));
     const d2=(a-dx*t)**2+(b-dy*t)**2;
@@ -18,7 +18,11 @@ function paint(x,z,u,v,type){
   }
 }
 const get=i=>bytes.charCodeAt(i)|(bytes.charCodeAt(i+1)<<8);
-for(let i=0;i<bytes.length;i+=9)paint(get(i),get(i+2),get(i+4),get(i+6),bytes.charCodeAt(i+8));
+// The small streets whose houses stand nearer than this paint is wide (js/map3d/rowdata.js narrow, six to a letter in the order of the
+// streets here), after the # of the address: painted some 3 m narrower on each side. Without them: every street of a class alike.
+const thin=(self.location&&self.location.hash||'').slice(1),A64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const lean=i=>!!(A64.indexOf(thin[i/6|0]||'A')>>i%6&1);
+for(let i=0;i<bytes.length;i+=9)paint(get(i),get(i+2),get(i+4),get(i+6),bytes.charCodeAt(i+8)===5&&lean(i/9)?6:bytes.charCodeAt(i+8));
 postMessage(field,[field.buffer]);
 // The road paint, a second pass over the same centrelines (js/map3d/fabric.js streets reads it). Made only when asked for, by the worker's
 // name: 'quiet' the big streets' lines alone, at half the field's size; 'full' the small streets' dashes and the crosswalks too, at its whole

@@ -4,7 +4,8 @@
   const mix = .19;   // proportion of conifers
   const attrs = ['position', 'normal', 'aFir', 'aFirNormal'];
 
-  function geometry(THREE, park) {
+  // small: the trees between the rows of houses, seen from above and a few metres tall: a crown and a smaller one beside it on a plain trunk, 27 triangles where the others have 64
+  function geometry(THREE, park, small) {
     const p = [], n = [], fir = [], fn = [], indices = [];
     const vertex = (a,b,shade) => {
       p.push(...a[0]); n.push(...a[1]); fir.push(...b[0],shade); fn.push(...b[1]);
@@ -26,13 +27,16 @@
         else indices.push(i,i+1,next,next,i+1,next+1);
       }
     }
-    stem([0,-.12,0],[.05,.76,.02],.125,.044,false);
-    stem([.018,.20,0],[-.57,.55,-.07],.084,0,true);
-    stem([.018,.23,0],[.55,.59,.08],.076,0,true);
+    if (small) stem([0,-.12,0],[.03,.86,.01],.14,0,true);
+    else {
+      stem([0,-.12,0],[.05,.76,.02],.125,.044,false);
+      stem([.018,.20,0],[-.57,.55,-.07],.084,0,true);
+      stem([.018,.23,0],[.55,.59,.08],.076,0,true);
+    }
 
     // Each crown is a staggered pair of rings closed at the poles. The normals describe
     // a curved envelope so neighboring leaves can share a highlight across a low-poly edge.
-    function crown(sides, oak, pine, phase, tone) {
+    function crown(sides, oak, pine, phase, tone, rings=2) {
       function point([x,y,z,w,h,d], band, j, conifer) {
         const a=(j+band*.39)*2*Math.PI/sides+phase;
         const u=Math.cos(a),v=Math.sin(a);
@@ -45,17 +49,24 @@
         return [[x+w*rho*u,y+h*(dy+ripple),z+d*rho*v],[r*u,normalY,r*v]];
       }
       const add=(band,j)=>vertex(point(oak,band,j,false),point(pine,band,j,true),tone);
-      const root=add(0,0);
-      for(let band=1;band<=2;band++)for(let j=0;j<sides;j++)add(band,j);
+      const root=small?-1:add(0,0);
+      for(let band=1;band<=rings;band++)for(let j=0;j<sides;j++)add(band,j);
       const peak=add(3,0);
       for(let j=0;j<sides;j++){
-        const i=root+1+j, k=root+1+(j+1)%sides;
-        indices.push(root,i,k, i,i+sides,k, k,i+sides,k+sides, i+sides,peak,k+sides);
+        const i=peak-rings*sides+j, k=peak-rings*sides+(j+1)%sides;
+        if(!small)indices.push(root,i,k); else if(j>0&&j<sides-1)indices.push(peak-rings*sides,i,k);   // (small: its underside lies flat)
+        if(rings<2)indices.push(i,peak,k);
+        else indices.push(i,i+sides,k, k,i+sides,k+sides, i+sides,peak,k+sides);
       }
     }
+    if (small) {
+      crown(5,[-.10,.70,-.04,.86,.31,.80],[0,.42,0,.92,.22,.88],.27,1.05);
+      crown(4,[.40,.55,.16,.62,.24,.62],[-.02,.74,0,.64,.26,.62],1.71,.88,1);
+    } else {
     crown(5,[.045,.752,.02,.798,.28,.745],[0,.408,0,.93,.201,.89],.27,1.05);
     crown(4,[-.438,.523,-.09,.666,.25,.66],[.03,.596,0,.785,.219,.77],.64,.81);
     crown(4,[.476,.59,.135,.634,.254,.673],[-.03,.75,0,.632,.254,.62],1.71,.91);
+    }
     if (park) crown(4,[.012,.475,.405,.714,.231,.59],[0,.854,0,.417,.265,.41],3.4,.74);
     const geo = new THREE.BufferGeometry();
     for(const [i,data] of [p,n,fir,fn].entries()) geo.setAttribute(attrs[i],new THREE.Float32BufferAttribute(data,i===2?4:3));

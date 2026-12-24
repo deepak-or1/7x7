@@ -154,6 +154,16 @@ function narrowed(S, near) {
   return { n, list: s.replace(/A+$/, '') };
 }
 
+// The streets of Treasure Island and Yerba Buena, which the map's own list of streets leaves out (js/map3d/garden-worker.js: the City keeps them in a layer of their own), as that list has its streets, nine numbers
+// to a piece: [x, z, x, z in steps of the map's unit, two bytes each, the class], in base64 with this file's 64 letters. A piece that runs through a building here is left out: one or the other is of another year
+function islands(win, list, boxes) {
+  const g = win.M3D.garden, at = index(0.5), out = []; let left = 0; for (const r of boxes) at.put(...r.bb, r);
+  for (const l of list) for (let i = 1; i < l.length; i++) { const [a, b] = l[i - 1], [c, d] = l[i], n = Math.max(1, Math.ceil(Math.hypot(c - a, d - b) / 0.015)), q = [a - g.left, b - g.top, c - g.left, d - g.top].map(v => Math.round(v * g.unit)); if (q.some(v => v < 0 || v > 65535) || (q[0] === q[2] && q[1] === q[3])) continue;
+    let hit = false; for (let k = 0; k <= n && !hit; k++) { const x = a + (c - a) * k / n, z = b + (d - b) * k / n; hit = [...at.get(x - 0.03, z - 0.03, x + 0.03, z + 0.03)].some(r => { const X = x - r.X, Z = z - r.Z; return Math.abs(X * r.c - Z * r.s) < r.dp / 2 + 0.02 && Math.abs(X * r.s + Z * r.c) < r.w / 2 + 0.02; }); }
+    if (hit) { left++; continue; } const e = Buffer.alloc(9); q.forEach((v, k) => e.writeUInt16LE(v, k * 2)); e[8] = 5; out.push(e); }
+  return { n: out.length, left, text: Buffer.concat(out).toString('base64url') };
+}
+
 // The outlines are of 2010. Today's city, from the roll: a building the roll dates after 2010 stands on its lot in place of what the outlines have there, or where they have nothing, as large as its
 // floor area says; and what stood on a lot the roll now calls vacant is gone. lots: { p: the lot's shape on the map, box: as boxOf, year, floors, area (square metres of floors) }
 function today(B, lots, points, near) {
@@ -283,7 +293,7 @@ function lines(rows) {
           if (!n) out.first += pack(g, 2); else out.gap += g < 40 ? pack(g, 1) : g < 1472 ? A64[40 + (g >> 6)] + A64[g & 63] : A64[63] + pack(g, 2);
           out.what += pack(what + 16 * r.cut, 1); out.age += pack(r.age + 8 * ((i ? 0 : ends & 1) + (i === parts - 1 ? ends & 2 : 0)) + (r.lane ? 32 : 0), 1); if (r.lane) out.lane += pack(r.lane, 1); out[home ? 'homeWide' : 'wide'] += pack(w, 1); out[home ? 'homeDeep' : 'deep'] += pack(d, 1); out[home ? 'homeTall' : 'tall'] += pack(h, 1);
           if (home && r.n > 1) out.vary += pack(Math.min(3, Math.round(r.hs / 0.14)) + 4 * (r.ds > 0.12 ? 1 : 0), 1);
-          src.push({ x: r.x + tx * ((i + 0.5) / parts - 0.5) * r.len, z: r.z + tz * ((i + 0.5) / parts - 0.5) * r.len, len: r.len / parts, dp: r.dp, h: r.h, n: r.n, kind: r.kind, age: r.age, k: r.kind === SMALL ? 2 : 1 }); n++; p += wide; } }
+          src.push({ x: r.x + tx * ((i + 0.5) / parts - 0.5) * r.len, z: r.z + tz * ((i + 0.5) / parts - 0.5) * r.len, len: r.len / parts, dp: r.dp, h: r.h, n: r.n, kind: r.kind, age: r.age, k: r.kind === SMALL ? 2 : 1, row: r }); n++; p += wide; } }
       end(); }
     out.at[k] = [count - n0, ...from]; }
   return { out, src, count };
@@ -324,9 +334,10 @@ function proof(win, S, src) {
     for (const q of polysOf(r && r.shape)) { const box = boxOf(q); if (!box) continue; const p = q.map(proj), k = box.lon.toFixed(6) + box.lat.toFixed(6); if (!lots.has(k)) { const [x, z] = proj([box.lon, box.lat]); lots.set(k, { p, box, x, z, year: 0, floors: 0, area: 0 }); } } }
   const placed = index(0.5); for (const p of fresh.values()) placed.put(p.x, p.z, p.x, p.z, p); for (const t of lots.values()) for (const p of placed.get(...bounds(t.p))) if (!p.used && inside(t.p, p.x, p.z)) { p.used = true; t.year = Math.max(t.year, p.year); t.floors = Math.max(t.floors, p.floors); t.area += p.area; }
   const wide = []; await table('state-roads', '3psu-pn9h', 'line', "active=true AND layer='STREETS' AND classcode='2'", 20000, 150, r => { if (r.line && r.line.type === 'LineString' && Array.isArray(r.line.coordinates) && r.line.coordinates.every(inCity)) wide.push(r.line.coordinates.map(proj)); });
+  const isles = []; for (const r of await page(path.join(RAW, 'centerlines.json'), 'https://data.sf.gov/resource/3psu-pn9h.json?' + new URLSearchParams({ $select: 'cnn,streetname,classcode,layer,active,line,data_as_of', $where: 'active=true AND line IS NOT NULL', $order: 'cnn', $limit: 50000 }))) if (r && r.active === true && /^STREETS_(TI|YBI)$/.test(str(r.layer)) && r.line && r.line.type === 'LineString' && Array.isArray(r.line.coordinates) && r.line.coordinates.every(inCity)) isles.push(r.line.coordinates.map(proj));
   const S = streets(win, wide), near = reach(S), { list: B, n: news } = today(first, [...lots.values()].filter(t => t.year), points, near); B.points = points; for (const b of B) b.ind = [...I.get(b.x, b.z, b.x, b.z)].some(p => inside(p, b.x, b.z));
   for (const b of B) { b.on = b.part ? null : facing(b, near, 0.4); if (b.on && b.on.f > 0.19 && b.area > 900) b.on = null; if (b.on) b.on.c.sides[b.on.side].push(b.on); } const { n: lanes, list: narrow } = narrowed(S, near); for (const b of B) { b.cut = cutOf(b); b.p = null; }
-  const { rows: all, off, back, through, aged } = rowsOf(B, S, near), { rows: apartRows, cuts, gone } = apart(all); let rows = planted(opened(apartRows), near); let text = '', packed = null, seen = null;
+  const { rows: all, off, back, through, aged } = rowsOf(B, S, near), { rows: apartRows, cuts, gone } = apart(all); let rows = planted(opened(apartRows), near); let text = '', packed = null, seen = null, treed = false;
   for (let pass = 0; ; pass++) { packed = lines(rows);
     text = '// Generated by tools/rows3d.js (do not edit by hand): the rows San Francisco\'s houses stand in, for js/map3d/fabric.js.\n'
       + '// From San Francisco\'s Building Footprints (DataSF ynuv-fyni, public domain, PDDL: drawn in 2010, split and measured since), Assessor Historical Secured Property Tax Rolls (DataSF wv5m-vpq2, PDDL),\n'
@@ -335,11 +346,16 @@ function proof(win, S, src) {
       + '// js/map3d/garden-worker.js are narrower than it paints them, six to a letter.\n'
       + 'window.M3D = window.M3D || {}; window.M3D.rowData = ' + JSON.stringify({ step: STEP, set: BACK, size: SIZE, narrow, ...packed.out }) + ';\n';
     vm.runInContext(text, ctx); if (!pass) run('js/map3d/fabric.js'); seen = proof(win, S, packed.src); console.log(`proof ${pass}: ${seen.all.length} boxes, ${seen.deep.length} pairs more than 2 m into each other, ${seen.street.length} on the middle of a street, ${seen.bad.length} of no building's size, ${seen.moved.length} not where they were packed`);
-    if (!seen.deep.length && !seen.street.length || pass > 7) break;
+    if (!seen.deep.length && !seen.street.length || pass > 7) { if (treed) break; treed = true;
+      // (where no tree is planted, asked again of the boxes as they come back: packing moves a front by up to 2 m, which is a tree on the pavement or on the road. Then packed once more, with that)
+      const piece = (a, b, c, d, type) => { const len = Math.hypot(c - a, d - b); return len > 0 ? [{ x: a, z: b, dx: (c - a) / len, dz: (d - b) / len, len, type }] : []; };   // (and of the streets as they are painted, one by one: the narrow ones by the list the map reads, and the islands')
+      const paint = reach([...S.small.flatMap((q, i) => piece(q[0], q[1], q[2], q[3], q[4] === 5 && A64.indexOf(narrow[i / 6 | 0] || 'A') >> i % 6 & 1 ? NARROW : q[4])), ...S.filter(c => c.type === 2), ...isles.flatMap(l => l.slice(1).flatMap((q, i) => piece(l[i][0], l[i][1], q[0], q[1], 5)))]);
+      for (const q of packed.src) q.row.lane = 0; planted(seen.all.map((r, i) => ({ x: r.x, z: r.z, nx: -r.c, nz: r.s, tx: r.s, tz: r.c, len: r.w, dp: r.dp, row: packed.src[i].row })), paint).forEach(q => { q.row.lane |= q.lane; }); continue; }
     // (what packing pushed together: the smaller of the two gives way, and goes if that was not enough)
     const home = index(0.1); for (const r of rows) home.put(r.x, r.z, r.x, r.z, r); const mine = q => { let b = null, m = 1; for (const r of home.get(q.x - 0.5, q.z - 0.5, q.x + 0.5, q.z + 0.5)) { const d = Math.hypot(r.x - q.x, r.z - q.z) + Math.abs(r.len - q.w) * 0.3 + Math.abs(r.dp - q.dp) * 0.3; if (d < m) { m = d; b = r; } } return b; };
     for (const [a, b, v] of seen.deep) { const r = mine(a.w * a.dp < b.w * b.dp ? a : b); if (r) { const k = pass > 1 ? 0 : 1 - Math.min(0.5, v / Math.max(0.05, Math.min(r.len, r.dp))); r.len *= k; r.dp *= k; } } for (const q of seen.street) { const r = mine(q); if (r) { r.len *= 0.85; r.dp *= 0.85; } } rows = rows.filter(r => r.len > 0.01); }
   if (seen.deep.length || seen.street.length || seen.bad.length || seen.moved.length) { console.error(JSON.stringify(seen.bad.slice(0, 5)), JSON.stringify(seen.moved.slice(0, 5))); throw new Error('the packed rows do not pass their own check; nothing is written'); }
+  const isle = islands(win, isles, seen.all); text = text.replace('"narrow":', () => `"isles":"${isle.text}","narrow":`).replace(' six to a letter.\n', ' six to a letter. isles: the streets of Treasure\n// Island and Yerba Buena, which that list leaves out: tools/rows3d.js islands.\n');
   // (an answer that came back empty, or in another shape than before, makes no city)
   if (first.length < 100000 || seen.all.length < 50000 || lots.size < ids.length * 0.6) throw new Error(`only ${first.length} outlines, ${seen.all.length} boxes, ${lots.size} lots of ${ids.length}: the records are not whole; nothing is written`);
   const out = path.join(root, 'js/map3d/rowdata.js'); fs.writeFileSync(out + '.part', text); fs.renameSync(out + '.part', out);
@@ -347,6 +363,7 @@ function proof(win, S, src) {
   console.log(`${read} records, ${first.length} boxes of outlines of ${LEAST} m2 or more (${first.filter(b => b.core).length} in the core; ${first.filter(b => b.part).length} are parts of a building), ${away} outlines beyond the City's line, ${parcels} industrial parcels; the roll of ${year}: ${rolled} rows at ${points.length} points`);
   console.log(`since 2010: ${news.added} buildings added, ${news.replaced} in place of older ones, ${news.kept} there already, ${news.skipped} left out; ${news.vacant} on lots now vacant dropped. Age known for ${aged.known} of ${aged.of}`);
   console.log(`${S.length} pieces of street, ${lanes} streets narrower than painted; ${off} buildings on no street, ${back} outside the core, ${through} of them across a street that now runs there; ${houses} houses in ${kinds[0].length} boxes, ${kinds[1].length} wider buildings, ${kinds[2].length} small ones behind, ${kinds[3].length} industrial, ${kinds[4].length} large, ${kinds[5].length} in grounds; ${cuts} cuts, ${gone} left out for want of room; ${seen.all.length} entries on ${packed.count} lines in ${Object.keys(packed.out.at).length} chunks`);
+  console.log(`${isle.n} pieces of street on Treasure Island and Yerba Buena, ${isle.left} left out where a building stands`);
   console.log(`cut out of the boxes: ${[1, 2, 3].map(k => seen.all.filter(r => r.cut === k).length).join(', ')} (a light well, a wing behind, both); ${seen.all.filter(r => r.corner).length} on a corner`);
   console.log(`requests sent now: ${stats.asked} (${stats.bytes} bytes); pages read from disk: ${stats.fromDisk}`);
   console.log(`js/map3d/rowdata.js: ${text.length} bytes raw, ${zlib.gzipSync(Buffer.from(text), { level: 9 }).length} gzipped`);

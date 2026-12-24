@@ -26,6 +26,7 @@
   // large: the Palace of Fine Arts as built stands south of the rotunda, over its lagoon; at true size it would stand off its own place, beside
   // the real rotunda's outline (js/map3d/real.js), so it stands on the rotunda (OpenStreetMap); the Ferry Building on the middle of its hall's outline
   window.M3D.lmAt = Object.assign(window.M3D.lmAt || {}, { palace: [-122.44836, 37.80292], ferry: [-122.39347, 37.79551] });
+  const OLD = /[?&]m3d-place=old(?:&|$)/.test(location.search);   // ?m3d-place=old: the Dragon Gate, Cupid's Span, the Castro Theatre and Fort Point where they stood before (beside Grant Avenue, behind the Embarcadero, with its back to Castro Street, on the bridge's approach), to compare; their places since are OpenStreetMap's
   const D2R = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t;
   // the colours this file adds: [paper, night]
   const M = {
@@ -265,8 +266,189 @@
       b.box('metal', 0, y1, 0, 1.4, 1.4, 16); b.box('metal', 0, y1 + 10, 0, 7, 1.2, 1.2);
     } });
 
+  // ---------- Alamo Square ----------
+  // The Painted Ladies, 722 to 710 Steiner Street, at their true size on the drawn slope, and the block they stand on. The lots' widths, the roofs' heights and the
+  // corner house's bay and porch are the city's own records (DataSF's parcels acdm-wktn and building footprints ynuv-fyni, public domain, PDDL); the colours are by eye.
+  // The map draws its streets wider than they are, so the row stands some 3 m further back and 6 m further up the street than in life, clear of the drawn
+  // pavements, and the apartments at its end are narrower. The frame: x (e) east by north, 9 degrees, z (s) south up Steiner Street, metres from the old model's
+  // point. Two models: the row, which grows as the map zooms out as the landmarks do, its middle (PL) out in the street, so that the circle it keeps clear takes away
+  // the two made-up lots its block stood on and no others; and the rest of its block (js/map3d/buildings.js ends short of it), always at its true size, its
+  // middle (LAWN) on the lawn across the street, whose circle keeps trees out of the postcard view, as in life. ?m3d-ladies=old: the row as it was (js/map3d/models.js)
+  const PL_OLD = /[?&]m3d-ladies=old(?:&|$)/.test(location.search);
+  if (!PL_OLD) {
+    const EX = 3.5, PL = [-122.43298, 37.776127], PE = -10, PS = 18, LAWN = [-122.433725, 37.776051], LE = -76, LS = 16, MD = window.M3D.models, was = MD.PLACED.findIndex(p => p[0] === 'ladies'), icons = MD.icons, C9 = Math.cos(9 * D2R), S9 = Math.sin(9 * D2R), UV = [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]];
+    // js/map3d/models.js keeps the name 'ladies' for its own row: that is taken off its list, this one is built as 'postcard' and handed on as 'ladies', the landmark's name to the rest of the map (its tap, its label)
+    if (was >= 0) MD.PLACED.splice(was, 1); MD.icons = (...a) => { const l = icons(...a); for (const ic of l) if (ic.id === 'postcard') ic.id = 'ladies'; return l; };
+    window.M3D.lmTrue.ladies = 1 / EX; window.M3D.lmAt.ladies = PL; window.M3D.lmOpen = Object.assign(window.M3D.lmOpen || {}, { ladies: true, postcardblock: true });
+    window.M3D.lmMid = Object.assign(window.M3D.lmMid || {}, { ladies: [26, -9, 47] });   // (js/map3d.js: just behind the middle of the row's front walls, not the model's point in the street: the row grows from there, over its block and not back through it, and a tap is on the houses)
+    Object.assign(M, {
+      plSage: ['#b0c0a8', '#4f6a50'], plSageD: ['#98a990', '#3f5640'], plButter: ['#f0e2b4', '#8a7748'], plButterD: ['#e0cf9d', '#73623d'], plLilac: ['#bab1cb', '#5b5474'], plLilacD: ['#a49bb5', '#4a4460'], plCream: ['#f3ecdd', '#827c6e'], plCreamD: ['#ddd2bb', '#6a6455'],
+      plPink: ['#e3bcb7', '#82565b'], plPinkD: ['#cfa5a0', '#6a464c'], plBlue: ['#9cb7cd', '#425f85'], plBlueD: ['#849fb5', '#344d6e'], plClay: ['#cda88f', '#72523f'], plClayD: ['#b8937a', '#5d4232'],
+      plTrim: ['#fbf6ea', '#868996'], plStep: ['#d3cbbd', '#565867'], plRiser: ['#aba193', '#3f4250'], plNavy: ['#3d566f', '#22344c'], plRust: ['#8b6152', '#5a332c'], plWine: ['#7d434c', '#4a2430'], plPine: ['#48645a', '#253c36'], plTeal: ['#5b8485', '#2c4a50'], plPlum: ['#6b5160', '#3c2c3e'],
+      plRoof: ['#a1978e', '#3a3843'], plRoofD: ['#918a86', '#32313c'], plBrick: ['#97827a', '#4b3a3c'], plGlass: ['#4a5c6e', '#1c2738'], plWarm: ['#4a5c6e', '#ffc27c'], plHedge: ['#5d8347', '#28443a'], plYard: ['#93a67c', '#304e40'], plApt: ['#ddcfb6', '#5f5850'], plAptT: ['#f0e6d2', '#777480'], plFlat: ['#b9b2a8', '#43454f'],
+      plCar: ['#e9e7e1', '#777b8a'], plCarB: ['#6f8596', '#35465a'], plCarR: ['#8a6a64', '#503238'],
+    });
+    const ground = (at, PE, PS) => { const land = window.M3D.land, hA = window.M3D.groundAt, o = land.proj(at), y0 = hA(o[0], o[1]), U = land.UNIT_M; return (e, s) => { const x = e - PE, z = s - PS; return (hA(o[0] + (x * C9 + z * S9) / U, o[1] + (z * C9 - x * S9) / U) - y0) * U; }; };
+    // the houses from Grove Street (722, the north end) up to Hayes (710): each its own colour, 712 the blue one and 714 the pink as in life, the others by eye: [the lot's width, its porch to the north (-1) or the south, height of the eaves, of the gable's point, wall, darker wall and shingles, ornament, door, roof, a garage under the bay]
+    const ROW = [[9.5, -1, 9.7, 15, 'plSage', 'plSageD', 'plPine', 'plWine', 'plRoofD', 0], [7.15, 1, 8.9, 13.3, 'plButter', 'plButterD', 'plRust', 'plRust', 'plRoof', 1], [7.15, 1, 8.9, 13.5, 'plLilac', 'plLilacD', 'plPlum', 'plPlum', 'plRoofD', 0], [7.15, 1, 8.9, 13.3, 'plCream', 'plCreamD', 'plTeal', 'plTeal', 'plRoof', 1],
+      [7.15, 1, 8.9, 13.1, 'plPink', 'plPinkD', 'plWine', 'plPlum', 'plRoofD', 0], [7.15, 1, 8.9, 13.2, 'plBlue', 'plBlueD', 'plNavy', 'plNavy', 'plRoof', 1], [7.15, 1, 8.9, 13.4, 'plClay', 'plClayD', 'plRust', 'plPine', 'plRoofD', 0]], FRONT = 12, NORTH = -14;
+    // one house. In here x runs along the street, away from the bay towards the porch, y from the ground at its door, z out to the street, 0 the front wall. small: its small parts
+    function lady(b, h, n, small) {
+      const [lot, m, E, T, wall, deep, orn, door, roof, garage] = h, W = lot - 0.3, hw = W / 2, F = 2.15, D = 17, px = hw - 1.3, bw = W * 0.57, bx = -hw + 0.28, ZG = 1.15;
+      const P = (x, y, z) => [x * m, y, z], quad = (mat, pts, out, lit) => b.sheet(mat, pts.map(p => P(...p)), UV, P(...out), 0, lit ? -lit : 0), box = (mat, x, y, z, sx, sz, hh, o) => b.box(mat, x * m, y, z, sx, sz, hh, o), poly = (mat, rings, o) => b.loft(mat, rings.map(r => r.map(p => P(...p))), Object.assign({ flat: true }, o));
+      const bay = (y, g) => [[bx - g, y, -0.1], [bx + bw * 0.22 - g * 0.6, y, 1.2 + g], [bx + bw * 0.78 + g * 0.6, y, 1.2 + g], [bx + bw + g, y, -0.1]], tri = (w, y0, y1, z) => [[-w, y0, z], [w, y0, z], [0, y1, z]];
+      // a window: a white frame standing out of the wall and its pane; (x, z) its middle, (ax, az) along the wall
+      let k = n * 5 + 3; const lamp = () => (k = (k * 7 + 5) % 11) < 6, pane = (x, y, z, ax, az, w, hh, f = 0.17) => {
+        const nx = -az, nz = ax, at = (u, v, d) => [x + ax * u + nx * d, y + v, z + az * u + nz * d], ring = d => [at(-w / 2 - f, -f, d), at(w / 2 + f, -f, d), at(w / 2 + f, hh + f * 1.5, d), at(-w / 2 - f, hh + f * 1.5, d)], on = lamp();
+        if (small) { quad('plTrim', [at(-w / 2, hh * 0.5 - 0.06, 0.22), at(w / 2, hh * 0.5 - 0.06, 0.22), at(w / 2, hh * 0.5 + 0.06, 0.22), at(-w / 2, hh * 0.5 + 0.06, 0.22)], [nx, 0, nz]); return; }
+        poly('plTrim', [ring(0), ring(0.14)]); quad(on ? 'plWarm' : 'plGlass', [at(-w / 2, 0, 0.18), at(w / 2, 0, 0.18), at(w / 2, hh, 0.18), at(-w / 2, hh, 0.18)], [nx, 0, nz], on ? 0.42 : 0);
+      };
+      const y1 = F + 0.8, y2 = 6.1 * E / 8.9, wh = 1.95, bf = bx + bw / 2, sl = Math.hypot(bw * 0.22, 1.3), sx = bw * 0.22 / sl, sz = 1.3 / sl;
+      for (const y of [y1, y2]) { for (const s of [-1, 1]) pane(bf + s * bw * 0.135, y, 1.2, 1, 0, bw * 0.18, wh); pane(bx + bw * 0.11, y, 0.55, sx, sz, sl * 0.5, wh); pane(bx + bw * 0.89, y, 0.55, sx, -sz, sl * 0.5, wh); }
+      pane(px, y2 + 0.1, 0, 1, 0, 1.05, wh - 0.15); for (const s of [-1, 1]) pane(s * 1.18, E + 0.85, ZG, 1, 0, 0.5, 0.85, 0.14);
+      if (!small) for (const y of [y1, y2]) for (const s of [-1, 1]) { pane(s * hw * 0.5, y, -D, -1, 0, 1.1, 1.7); if (!n) pane(hw, y, -8.5 + s * 4, 0, -1, 1.1, 1.8); }   // (the back; and Grove Street's side of the corner house)
+      if (!small) {
+        box(wall, 0, -7, -D / 2, W, D, 7 + E); box(deep, 0, -7, -D / 2 + 0.05, W + 0.14, D + 0.2, 7 + F - 0.15);
+        // the roof along the house, its broad gable carried out over the bay on a deep white cornice, white boards down both edges, the face in shingles, the point in the ornament's colour
+        poly(roof, [tri(hw + 0.2, E + 0.3, T, -D - 0.2), tri(hw + 0.2, E + 0.3, T, ZG - 0.05)], { cap0: true }); box('plTrim', 0, E - 0.12, 0.55, W + 0.5, 1.9, 0.5, { cap0: true });
+        poly(deep, [tri(hw - 0.1, E + 0.35, T - 0.15, ZG - 0.1), tri(hw - 0.1, E + 0.35, T - 0.15, ZG)]); const cut = E + (T - E) * 0.62, cw = (hw - 0.1) * 0.36;
+        poly(orn, [tri(cw, cut, T - 0.3, ZG), tri(cw, cut, T - 0.3, ZG + 0.12)]); box('plTrim', 0, cut - 0.2, ZG + 0.05, cw * 2 + 0.5, 0.3, 0.24);
+        for (const s of [-1, 1]) b.beam('plTrim', P(s * (hw + 0.28), E + 0.3, ZG + 0.12), P(0, T + 0.1, ZG + 0.12), 0.5, 0.46);
+        poly('plTrim', [archP(0, ZG, 1, 0, E + 0.7, E + 1.55, 0.72, 5), archP(0, ZG + 0.14, 1, 0, E + 0.7, E + 1.55, 0.72, 5)]); poly('plWarm', [archP(0, ZG + 0.1, 1, 0, E + 0.85, E + 1.55, 0.52, 5), archP(0, ZG + 0.19, 1, 0, E + 0.85, E + 1.55, 0.52, 5)], { lit: 0.42 });
+        if (n % 2 || !n) box('plBrick', hw - 1.1, E, -9, 0.7, 1.1, (T - E) * 0.92);
+        // the bay, three sides and two floors: a white sill and head at each, a band of the ornament's colour under each row of windows
+        poly(wall, [bay(-7, 0), bay(E, 0)]); poly(deep, [bay(-7, 0.07), bay(F - 0.15, 0.07)], { cap: false });
+        for (const [mat, y, hh, g] of [['plTrim', F - 0.2, 0.28, 0.16], ['plTrim', y1 + wh + 0.35, 0.3, 0.2], [orn, y2 - 0.72, 0.4, 0.05], [orn, E - 0.62, 0.42, 0.05]]) poly(mat, [bay(y, g), bay(y + hh, g)], { cap0: true });
+        // the porch: a stoop with cheek walls, two posts, a little gable, the door and the lit pane over it
+        box(deep, px, -7, 0.75, 2.35, 1.5, 7 + F); for (let i = 0; i < 8; i++) { const y = F * (1 - (i + 1) / 9), z = 1.5 + i * 0.33, l = i === 7 ? -2 : F * (1 - (i + 2) / 9); quad('plStep', [[px - 0.95, y, z], [px + 0.95, y, z], [px + 0.95, y, z + 0.33], [px - 0.95, y, z + 0.33]], [0, 1, 0]); quad('plRiser', [[px - 0.95, y, z + 0.33], [px + 0.95, y, z + 0.33], [px + 0.95, l, z + 0.33], [px - 0.95, l, z + 0.33]], [0, 0, 1]); }
+        quad('plRiser', [[px - 0.95, F, 1.5], [px + 0.95, F, 1.5], [px + 0.95, F * 8 / 9, 1.5], [px - 0.95, F * 8 / 9, 1.5]], [0, 0, 1]); quad('plStep', [[px - 1.17, F + 0.02, 0], [px + 1.17, F + 0.02, 0], [px + 1.17, F + 0.02, 1.5], [px - 1.17, F + 0.02, 1.5]], [0, 1, 0]);
+        for (const s of [-1, 1]) { const side = x => [[x, -7, 1.4], [x, F + 0.75, 1.4], [x, 0.7, 4.25], [x, -7, 4.25]]; poly(wall, [side(px + s * 1.07 - 0.13), side(px + s * 1.07 + 0.13)], { cap0: true }); b.beam('plTrim', P(px + s * 1.07, F + 0.8, 1.3), P(px + s * 1.07, 0.75, 4.35), 0.36, 0.16); box('plTrim', px + s * 1.0, F, 1.32, 0.24, 0.24, 2.7); }
+        box('plTrim', px, F + 2.65, 0.8, 2.6, 1.7, 0.32, { cap0: true }); poly('plTrim', [[[px - 1.3, F + 2.97, 0], [px + 1.3, F + 2.97, 0], [px, F + 3.8, 0]], [[px - 1.3, F + 2.97, 1.65], [px + 1.3, F + 2.97, 1.65], [px, F + 3.8, 1.65]]]);
+        box('plTrim', px, F, 0.05, 1.6, 0.2, 2.6); quad(door, [[px - 0.52, F, 0.2], [px + 0.52, F, 0.2], [px + 0.52, F + 1.95, 0.2], [px - 0.52, F + 1.95, 0.2]], [0, 0, 1]); quad('plWarm', [[px - 0.52, F + 2.03, 0.2], [px + 0.52, F + 2.03, 0.2], [px + 0.52, F + 2.42, 0.2], [px - 0.52, F + 2.42, 0.2]], [0, 0, 1], 0.7);
+        if (garage) { box('plTrim', bf, -0.6, 1.2, bw * 0.5, 0.36, 2.35); quad(deep, [[bf - bw * 0.21, -0.6, 1.4], [bf + bw * 0.21, -0.6, 1.4], [bf + bw * 0.21, 1.6, 1.4], [bf - bw * 0.21, 1.6, 1.4]], [0, 0, 1]); } else box('plHedge', bf, -1.5, 2.05, bw * 0.8, 1.0, 2.5);
+      } else {
+        // brackets under the cornice, a ray or five in the gable's point, boards across the shingles, a newel post at the foot of the steps, the porch's painted gable, panels on the door and the garage
+        for (let i = 0; i < 9; i++) { const x = lerp(-hw + 0.1, hw - 0.1, i / 8); quad(orn, [[x - 0.12, E - 0.02, 1.53], [x + 0.12, E - 0.02, 1.53], [x + 0.12, E + 0.24, 1.53], [x - 0.12, E + 0.24, 1.53]], [0, 0, 1]); }
+        const cy = E + (T - E) * 0.64, R = (T - E) * 0.2; for (let i = 0; i < 5; i++) { const a = (i + 1) / 6 * Math.PI, c = Math.cos(a), q = Math.sin(a), r = R * (0.75 + 0.5 * q); quad('plTrim', [[-q * 0.03, cy + c * 0.03, ZG + 0.16], [q * 0.03, cy - c * 0.03, ZG + 0.16], [c * r + q * 0.07, cy + q * r - c * 0.07, ZG + 0.16], [c * r - q * 0.07, cy + q * r + c * 0.07, ZG + 0.16]], [0, 0, 1]); }
+        for (const f of [0.17, 0.29, 0.41, 0.53]) { const y = E + (T - E) * f, w = (hw - 0.3) * (1 - f) - 0.25; for (const s of [-1, 1]) if (w > 1.7) quad(wall, [[s * 1.62, y, ZG + 0.03], [s * w, y, ZG + 0.03], [s * w, y + 0.07, ZG + 0.03], [s * 1.62, y + 0.07, ZG + 0.03]], [0, 0, 1]); }
+        for (const s of [-1, 1]) { box('plTrim', px + s * 1.07, -1, 4.3, 0.36, 0.36, 2.15); quad(orn, [[px + s * 1.0 - 0.13, F + 2.2, 1.46], [px + s * 1.0 + 0.13, F + 2.2, 1.46], [px + s * 1.0 + 0.13, F + 2.4, 1.46], [px + s * 1.0 - 0.13, F + 2.4, 1.46]], [0, 0, 1]); }
+        b.loft(orn, [[P(px - 0.85, F + 3.08, 1.66), P(px + 0.85, F + 3.08, 1.66), P(px, F + 3.6, 1.66)], [P(px - 0.85, F + 3.08, 1.7), P(px + 0.85, F + 3.08, 1.7), P(px, F + 3.6, 1.7)]], { flat: true });
+        for (const y of [0.25, 1.1]) quad('plTrim', [[px - 0.34, F + y, 0.24], [px + 0.34, F + y, 0.24], [px + 0.34, F + y + 0.1, 0.24], [px - 0.34, F + y + 0.1, 0.24]], [0, 0, 1]);
+        if (garage) for (const y of [0.45, 1.0]) quad('plTrim', [[bf - bw * 0.21, y, 1.44], [bf + bw * 0.21, y, 1.44], [bf + bw * 0.21, y + 0.08, 1.44], [bf - bw * 0.21, y + 0.08, 1.44]], [0, 0, 1]);
+        b.cyl('plTrim', 0, T, ZG + 0.1, 0.12, 0.03, 0.9, 5, { cap: false });
+      }
+    }
+    X.push({ id: 'postcard', lon: PL[0], lat: PL[1], ex: EX, ry: 9, core: 27, label: 'Painted Ladies', mats: mats(...Object.keys(M).filter(k => k.startsWith('pl'))),
+      build(b) {
+        const G = ground(PL, PE, PS), at = []; let s = NORTH; ROW.forEach((h, i) => { at.push(s + h[0] / 2); s += h[0]; });
+        const run = small => ROW.forEach((h, i) => b.place(FRONT - PE, G(FRONT - 3, at[i]) / HX, at[i] - PS, -90, 1, () => { lady(b, h, i, small); if (small && i % 2) b.light([(h[0] / 2 - 1.45) * h[1], 4.4, 1.5], 'warm', 0.3); }));
+        // (a speck of no size at 23 m, the height the old model had: the map names a landmark, and draws its small parts, by its height on screen, js/map3d.js)
+        b.tri(b.id('plTrim'), ...Array(3).fill(b.X([14 - PE, 23, 0])), ...Array(3).fill([0, 1, 0]), ...Array(3).fill([0, 0]), 0);
+        run(false); window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { ladies: b.pos.length / 3 }); run(true);
+      } });
+    // the rest of the block, plainer: the tall apartments at Hayes Street, the backs and roofs of the houses on Grove and on Hayes, the gardens between them (not beside a row held as large as from afar, ?m3d-scale=big)
+    if (!/[?&]m3d-scale=big(?:&|$)/.test(location.search)) X.push({ id: 'postcardblock', lon: LAWN[0], lat: LAWN[1], ex: 1, ry: 9, label: '', flat: true, core: 56, lids: [],
+      build(b) {
+        const G = ground(LAWN, LE, LS), PE = LE, PS = LS, P = (e, s, y) => [e - PE, y, s - PS];
+        b.box('plYard', 0, -60, 0, 1, 1, 1);   // (a foot far below: the model stands at the height of its own middle, js/map3d/models.js icons)
+        const lay = (m, e0, e1, s0, s1, h, n) => b.loft(m, Array.from({ length: n + 1 }, (_, i) => { const s = lerp(s0, s1, i / n), es = [0, 0.25, 0.5, 0.75, 1].map(t => lerp(e0, e1, t)); return [P(e0, s, G(e0, s) - 3), ...es.map(e => P(e, s, G(e, s) + h)), P(e1, s, G(e1, s) - 3)]; }), { flat: true, cap0: true });
+        lay('plYard', 8.6, 64, -14, 59.4, 0.35, 14); lay('plStep', 6.4, 8.7, -16.4, 61, 0.35, 14); lay('plStep', 8.7, 49.4, -16.4, -13.9, 0.35, 2); lay('plStep', 8.7, 64, 59.3, 61, 0.35, 2);   // (the gardens; the inner edge of the pavement on three sides)
+        // cars at the kerb
+        for (const [s, m] of [[-9, 'plCar'], [-2.8, 'plCarB'], [10.5, 'plCar'], [22, 'plCarR'], [28.2, 'plCar'], [46, 'plCarB'], [52.2, 'plCar']]) { const slab = (mat, w0, l0, h0, w1, l1, h1, d = 0) => b.loft(mat, [[w0, l0, h0], [w1, l1, h1]].map(([w, l, h]) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => P(1 + u * w, s + d + v * l, G(1, s + v * 2.2) + h * HX))), { flat: true }); slab(m, 0.95, 2.25, 0.25, 0.92, 2.15, 1.0); slab('plGlass', 0.85, 1.4, 1.0, 0.7, 0.95, 1.55, 0.2); slab(m, 0.72, 0.97, 1.55, 0.68, 0.9, 1.62, 0.2); }
+        // a house or a block of flats: four walls with their own windows, a cornice, a flat roof inside its edge
+        const flats = (e0, e1, s0, s1, h, m, t, rows, ce, cs) => {
+          const c = [[e0, s0], [e1, s0], [e1, s1], [e0, s1]], lo = Math.min(...c.map(p => G(...p))), y = lo + h * HX;
+          c.forEach((p, i) => { const q = c[(i + 1) % 4], n = i % 2 ? cs : ce, out = [[0, 0, -400], [400, 0, 0], [0, 0, 400], [-400, 0, 0]][i], f = rows * 3 / h; b.sheet(m, [P(...p, lo - 3), P(...q, lo - 3), P(...q, y), P(...p, y)], [[0, -f], [n, -f], [n, rows], [0, rows]], out, 1, 0.8); });
+          const me = (e0 + e1) / 2 - PE, ms = (s0 + s1) / 2 - PS; b.box(t, me, y, ms, e1 - e0 + 0.7, s1 - s0 + 0.7, 0.7, { cap0: true }); b.box('plFlat', me, y + 0.7, ms, e1 - e0 - 0.7, s1 - s0 - 0.7, 0.08);
+          return y; };
+        const top = flats(10.5, 25, 40.4, 58.5, 24, 'plApt', 'plAptT', 8, 4, 5); b.box('plApt', 20 - PE, top, 50 - PS, 5, 4.5, 3.2 * HX);
+        for (const [e0, e1, s0, s1, h, m, r] of [[36.4, 42.8, -13, 6.5, 7, 'plCream', 2], [42.9, 49.4, -13, 8.5, 11.6, 'plSageD', 3], [36.4, 43.2, 37.5, 58.5, 13.2, 'plBlueD', 4], [43.3, 50, 38.5, 58.5, 10, 'plCreamD', 3], [50.1, 56.8, 36.5, 58.5, 13.9, 'plPinkD', 4], [56.9, 63.6, 37, 58.5, 12.8, 'plButterD', 4]]) flats(e0, e1, s0, s1, h, m, 'plTrim', r, 2, 5);
+        for (const [e, s, r, h] of [[40, 18, 2.6, 7], [46.5, 25, 3, 8.5], [55, 27, 2.8, 7.5], [36.8, 29, 2.2, 6]]) { const y = G(e, s); b.cyl('plBrick', e - PE, y - 1, s - PS, 0.3, 0.2, h * 0.5, 5, { cap: false }); b.lathe('plHedge', e - PE, s - PS, [[r * 0.7, y + h * 0.3], [r, y + h * 0.6], [r * 0.65, y + h * 0.92], [0, y + h]], 8, { cap: false }); }
+      } });
+  }
+
   // ---------- Russian Hill, the waterfront ----------
-  X.push({ id: 'lombard', lon: -122.4187, lat: 37.8021, ex: 2.6, ry: 9, label: 'Lombard Street', mats: mats('sfHedge'),
+  // The crooked block of Lombard Street, Hyde to Leavenworth, at its true size on the real ground (drawn 1:1, always: flat). Its frame runs down the
+  // block: x east by north (9 degrees), z south. The road's eight turns stand where OpenStreetMap has them, swung a little wider so they fill
+  // the block between the two flights of steps; the houses either side are the real outlines (js/map3d/real.js), which stand up to the steps:
+  // lmOpen tells js/map3d.js not to clear them away. ?m3d-lombard=old: the block as it was
+  const LOMBARD_OLD = /[?&]m3d-lombard=old(?:&|$)/.test(location.search), LOMBARD = [-122.4187, 37.8021];
+  if (!LOMBARD_OLD) {
+    window.M3D.lmOpen = Object.assign(window.M3D.lmOpen || {}, { lombard: true });
+    Object.assign(M, {
+      loBrick: ['#a05347', '#563536'], loBrickD: ['#8c453b', '#4b2e31'], loKerb: ['#e2d3bd', '#6d6a72'], loHedge: ['#3f7038', '#1f3d31'], loLeaf: ['#6a9a4c', '#2d5140'], loLawn: ['#7f9f5e', '#2f4e3f'],
+      loStep: ['#dccdb6', '#615f6c'], loRiser: ['#a18f7b', '#43434f'], loDrive: ['#b5afa6', '#4b4f5e'], loWhite: ['#fbf4ea', '#77798f'], loPink: ['#f093b4', '#7d4c70'], loBlue: ['#a596dd', '#514d85'], loMagenta: ['#d3387f', '#6b294f'],
+      loTree: ['#4f8444', '#27473a'], loTreeL: ['#76a550', '#33573f'], loTrunk: ['#7d6350', '#3f3737'], loLamp: ['#fff0cc', '#ffd08a'], loPost: ['#3c4a48', '#1b2328'], loCarR: ['#e8b844', '#80683a'], loCarB: ['#3f6fa8', '#2c4466'], loCarW: ['#f5f2ea', '#8b8d9b'], loGlass: ['#33424e', '#151c26'],
+    });
+    X.push({ id: 'lombard', lon: LOMBARD[0], lat: LOMBARD[1], ex: 1, ry: 9, label: 'Lombard Street', flat: true, core: 74, lids: [], mats: mats('loBrick', 'loBrickD', 'loKerb', 'loHedge', 'loLeaf', 'loLawn', 'loStep', 'loRiser', 'loDrive', 'loWhite', 'loPink', 'loBlue', 'loMagenta', 'loTree', 'loTreeL', 'loTrunk', 'loLamp', 'loPost', 'loCarR', 'loCarB', 'loCarW', 'loGlass'),
+      build(b) {
+        const land = window.M3D.land, hA = window.M3D.groundAt, o = land.proj(LOMBARD), UP = [0, 1, 0], Z4 = [[0, 0], [0, 0], [0, 0], [0, 0]];
+        const at = (x, z) => { const p = b.X([x, 0, z]); return hA(o[0] + p[0], o[1] + p[2]) * land.UNIT_M; }, g0 = at(0, 0), G = (x, z) => at(x, z) - g0;   // the ground as drawn at a point, in metres above the ground at the middle
+        const P = (x, z, h) => [x, G(x, z) + h * HX, z], quad = (m, pts, lit = 0, out = UP) => b.sheet(m, pts, Z4, out, 0, -lit);
+        let seed = 7; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+        const X0 = -73.5, X1 = 57.5, N0 = -12, N1 = -10.7, S1 = 6.6, S0 = 7.8, MID = -2, A = 6, HW = 2.35, KW = 2.75;   // the block's two ends; the steps on the north side and on the south; the road's middle, how far it swings, half its width, and with its kerbs
+        // the road: arcs from turn to turn, then stepped off evenly
+        const T = [[-57.3, -1], [-44.3, 1], [-28.8, -1], [-15.4, 1], [0.6, -1], [13.4, 1], [29.6, -1], [42.3, 1]].map(([x, s]) => [x, MID + s * A]), raw = [[X0 - 0.5, 1]];
+        const swing = (p, q) => { const hx = (q[0] - p[0]) / 2, hz = (q[1] - p[1]) / 2, th = 2 * Math.atan2(Math.abs(hz), hx), r = hx / Math.sin(th), s = Math.sign(hz), n = 12;
+          for (let i = 1; i <= n; i++) { const a = th * i / n; raw.push([p[0] + r * Math.sin(a), p[1] + s * r * (1 - Math.cos(a))]); } for (let i = n - 1; i >= 0; i--) { const a = th * i / n; raw.push([q[0] - r * Math.sin(a), q[1] - s * r * (1 - Math.cos(a))]); } };
+        let last = raw[0]; for (const t of [...T, [56, -4.5]]) { swing(last, t); last = t; } raw.push([X1 + 0.5, -4.5]);
+        const C = [raw[0]]; { let left = 1.3; for (let i = 1; i < raw.length; i++) { let [x, z] = raw[i - 1]; const [u, v] = raw[i]; for (;;) { const d = Math.hypot(u - x, v - z); if (d < left) { left -= d; break; } x += (u - x) * left / d; z += (v - z) * left / d; C.push([x, z]); left = 1.3; } } }
+        const dir = C.map((p, i) => { const q = C[Math.min(C.length - 1, i + 1)], r = C[Math.max(0, i - 1)], l = Math.hypot(q[0] - r[0], q[1] - r[1]); return [(q[0] - r[0]) / l, (q[1] - r[1]) / l]; }), off = (i, d, h) => P(C[i][0] - dir[i][1] * d, C[i][1] + dir[i][0] * d, h);
+        const near = (x, z) => { let m = 1e9; for (const c of C) if (Math.abs(c[0] - x) < 12) m = Math.min(m, Math.hypot(c[0] - x, c[1] - z)); return m; };
+        // lamps, in the crook of a turn by the steps: their light lies on the bricks and the flowers round them
+        const LAMPS = [[-65, -10.2], [-50.6, -10.2], [-36.5, 6.1], [-7.4, 6.1], [-7, -10.2], [21.5, 6.1], [21.5, -10.2], [36, -10.2], [50.5, 6.1]], warm = (x, z, k) => { let v = 0; for (const [a, c] of LAMPS) v = Math.max(v, Math.exp(-((a - x) ** 2 + (c - z) ** 2) / 60)); return v < 0.05 ? 0 : v * k; };
+        b.box('loRiser', 0, -90, 0, 1, 1, 1);   // (a foot far below: the model stands at the height of its own middle, js/map3d/models.js icons)
+        // the planted ground from the one flight of steps to the other, and the gardens in the gaps between the houses
+        const bed = (m, x0, x1, z0, z1, h, n) => { const zs = [z0, lerp(z0, z1, 1 / 3), lerp(z0, z1, 2 / 3), z1]; b.loft(m, Array.from({ length: n + 1 }, (_, i) => { const x = lerp(x0, x1, i / n); return [P(x, z0, -3), ...zs.map(z => P(x, z, h)), P(x, z1, -3)]; }), { flat: true, cap0: true }); };
+        bed('loLawn', X0, X1, N0, S0, 0.45, 32);
+        const GAPS = [[-49, -35, -25, N0], [20, 30, -20, N0], [43.5, 57, -27, N0], [-72, -56, S0, 22], [-35, -23.5, S0, 25]];
+        for (const [x0, x1, z0, z1] of GAPS) { bed('loLawn', x0, x1, z0, z1, 0.4, 4); const far = z0 < N0 ? z0 : z1 - 1.1; bed('loHedge', x0, x1, far, far + 1.1, 1.7, 4); if (z1 - z0 > 6) for (const x of [x0, x1 - 1.1]) bed('loHedge', x, x + 1.1, z0, z1, 1.7, 2); }   // (a clipped hedge round each garden)
+        // the bricks, a course of one red and a course of the other, between pale kerbs
+        for (let i = 0; i < C.length - 1; i++) {
+          const [x, z] = C[i]; quad(i % 2 ? 'loBrick' : 'loBrickD', [off(i, -HW, 0.8), off(i + 1, -HW, 0.8), off(i + 1, HW, 0.8), off(i, HW, 0.8)], warm(x, z, 0.4));
+          for (const s of [-1, 1]) { const a = off(i, s * HW, 0.95), c = off(i + 1, s * HW, 0.95), d = off(i + 1, s * KW, 0.95), e = off(i, s * KW, 0.95), w = warm(x, z, 0.25); quad('loKerb', [a, c, d, e], w); quad('loKerb', [e, d, off(i + 1, s * KW, 0.2), off(i, s * KW, 0.2)], w, [-dir[i][1] * s * 400, 0, dir[i][0] * s * 400]); }
+        }
+        // the drive to Montclair Terrace, north from the third turn
+        { const D = [[-29.5, -9.6, 3.4], [-27, -13, 3.2], [-21.5, -17.5, 3.1], [-17.5, -22, 3.1]]; for (let i = 0; i < 3; i++) { const e = [D[i], D[i + 1]].map(([x, z, w], j) => { const k = Math.min(2, i + j), l = Math.hypot(D[k + 1][0] - D[k][0], D[k + 1][1] - D[k][1]), nx = -(D[k + 1][1] - D[k][1]) / l * w, nz = (D[k + 1][0] - D[k][0]) / l * w; return [P(x - nx, z - nz, 1.0), P(x + nx, z + nz, 1.0)]; }); quad('loDrive', [e[0][0], e[1][0], e[1][1], e[0][1]]); } }
+        // the steps, straight down both sides
+        for (const [z0, z1] of [[N0, N1], [S1, S0]]) { const n = 86, zc = (z0 + z1) / 2, Y = i => G(lerp(X0, X1, (i + 0.5) / n), zc) + 0.95 * HX;
+          for (let i = 0; i < n; i++) { const a = lerp(X0, X1, i / n), c = lerp(X0, X1, (i + 1) / n), y = Y(i), y1 = i < n - 1 ? Y(i + 1) : y - 0.6, w = warm(a, zc, 0.18); quad('loStep', [[a, y, z0], [c, y, z0], [c, y, z1], [a, y, z1]], w); quad('loRiser', [[c, y, z0], [c, y, z1], [c, y1 - 0.05, z1], [c, y1 - 0.05, z0]], w, [400, 0, 0]); } }
+        // the beds: in the crook of each turn (and at the two ends) a clipped hedge all round, a bank of leaves in it, and hydrangeas heaped on the bank, two colours to a bed
+        const dome = (m, x, z, y, r, h, n = 7, lit = 0) => b.lathe(m, x, z, [[r * 0.8, y], [r, y + h * 0.4], [r * 0.66, y + h * 0.82], [0, y + h]], n, lit ? { cap: false, lit } : { cap: false });
+        const heads = [], HUES = [['loWhite', 'loPink'], ['loBlue', 'loWhite'], ['loPink', 'loWhite'], ['loWhite', 'loBlue'], ['loPink', 'loBlue']];
+        [[-70.5, 1], ...T, [55, -4.5]].forEach(([tx, tz], q) => {
+          const s = tz > MID ? -1 : 1, z0 = tz + s * (KW + 0.1), z1 = s < 0 ? N1 - 0 + 0.15 : S1 - 0.15, rows = [], lo = q ? (q > 1 ? T[q - 2][0] : X0 + 0.6) : X0 + 0.6, hi = q < 8 ? T[Math.min(7, q)][0] : X1 - 0.4;
+          for (let i = 0; i <= 9; i++) { const z = lerp(z0 + s * 0.4, z1, i / 9); let a = tx, c = tx; if (near(tx, z) < KW + 0.1) continue; while (a > lo && near(a - 0.25, z) > KW + 0.15) a -= 0.25; while (c < hi && near(c + 0.25, z) > KW + 0.15) c += 0.25; if (c - a > 1.4) rows.push([z, a, c]); }
+          if (rows.length < 3) return;
+          const bank = (m, rs, e, h0, h1, rise) => b.loft(m, rs.map(([z, a, c]) => { const w = c - a - 2 * e; return [P(a + e, z, 0.3), P(a + e + 0.12, z, h0), ...(rise ? [P(a + e + w * 0.25, z, h1 + rise * 0.7), P(a + e + w * 0.5, z, h1 + rise), P(a + e + w * 0.75, z, h1 + rise * 0.7)] : []), P(c - e - 0.12, z, h0), P(c - e, z, 0.3)]; }), { flat: true, cap0: true });
+          bank('loHedge', rows, 0, 1.35, 1.35, 0);
+          const inn = rows.filter(r => r[2] - r[1] > 3.4).map(r => r.slice()); if (inn.length < 2) return; inn[0][0] += s * 0.6; inn[inn.length - 1][0] -= s * 0.7;
+          bank('loLeaf', inn, 0.75, 1.45, 1.5, 0.4);
+          const hue = HUES[q % 5], got = [];
+          for (let k = 0; k < 140 && got.length < 16; k++) { const f = R() * (inn.length - 1.001), i = Math.floor(f), g = f - i, z = lerp(inn[i][0], inn[i + 1][0], g), a = lerp(inn[i][1], inn[i + 1][1], g) + 1.6, c = lerp(inn[i][2], inn[i + 1][2], g) - 1.6; if (c < a) continue; const x = lerp(a, c, R()), r = 1.15 + R() * 0.65; if (got.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + r) * 0.66)) continue; got.push([x, z, r]);
+            heads.push([hue[(x - tx) * 0.6 + (z - tz) * s * 0.35 > 1.4 ? 1 : 0], x, z, r]); }
+        });
+        // trees in the gardens and by the steps, a magnolia in flower, bougainvillea on the walls
+        const crown = (x, z, r, h, m = 'loTree', l = 'loTreeL') => { const y = G(x, z); b.cyl('loTrunk', x, y, z, 0.28, 0.2, h * 0.5, 5, { cap: false }); dome(m, x, z, y + h * 0.32, r, h * 0.68, 8); dome(l, x + r * 0.42, z + r * 0.3, y + h * 0.5, r * 0.62, h * 0.42, 7); dome(m, x - r * 0.5, z - r * 0.25, y + h * 0.36, r * 0.66, h * 0.42, 7); };
+        for (const t of [[-45.5, -16, 3, 8.5], [-39, -20, 3.4, 10], [-41, -14.4, 2, 5.5], [24.6, -15.5, 2.8, 8], [47, -15.5, 2.8, 7.5], [53, -18, 3.2, 9.5], [48.5, -22.5, 3, 9], [-68, 11.5, 3, 8.5], [-61, 12.5, 2.8, 8], [-64.5, 17.5, 3.4, 10], [-29.5, 12.5, 3, 9], [-28, 19, 3, 9]]) crown(...t);
+        crown(53.5, 5, 1.9, 5, 'loPink', 'loWhite'); crown(-66, -7.2, 1.9, 5, 'loPink', 'loWhite');
+        for (const [x, z] of [[-56, 8.6], [44, -12.8], [28.5, -12.9], [-12.4, -13]]) { const y = G(x, z); dome('loMagenta', x, z, y + 0.6, 1.5, 3, 7); dome('loMagenta', x + 1.5, z, y + 0.5, 1.1, 2.1, 7); }
+        // from here on what is a pixel or less from afar: drawn only close in (js/map3d.js, lmSmall: the vertices up to here are drawn always)
+        window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { lombard: b.pos.length / 3 });
+        for (const [m, x, z, r] of heads) { const y = G(x, z) + 1.45 * HX, lit = warm(x, z, 0.12); b.lathe(m, x, z, [[r * 0.92, y], [r * 0.84, y + r * 0.5], [r * 0.4, y + r * 0.86], [0, y + r * 0.92]], 6, lit ? { cap: false, lit } : { cap: false }); }
+        // cars going down, one behind another
+        for (const [f, m] of [[0.05, 'loCarR'], [0.19, 'loCarW'], [0.33, 'loCarB'], [0.5, 'loCarW'], [0.66, 'loCarR'], [0.79, 'loCarW'], [0.93, 'loCarB']]) {
+          const i = Math.round(f * (C.length - 1)), d = dir[i], tilt = (G(C[i][0] + d[0] * 2, C[i][1] + d[1] * 2) - G(C[i][0] - d[0] * 2, C[i][1] - d[1] * 2)) / 4, y0 = G(C[i][0], C[i][1]) + 0.8 * HX, Q = (l, w, h) => [C[i][0] + d[0] * l - d[1] * w, y0 + tilt * l + h, C[i][1] + d[1] * l + d[0] * w];
+          const slab = (m, l0, l1, w0, h0, k0, k1, w1, h1) => b.loft(m, [[Q(l0, -w0, h0), Q(l1, -w0, h0), Q(l1, w0, h0), Q(l0, w0, h0)], [Q(k0, -w1, h1), Q(k1, -w1, h1), Q(k1, w1, h1), Q(k0, w1, h1)]], { flat: true });
+          slab('loGlass', -1.9, 1.9, 0.92, 0.05, -1.9, 1.9, 0.92, 0.45); slab(m, -2.2, 2.2, 0.98, 0.42, -2.15, 2.05, 0.92, 1.05); slab('loGlass', -1.75, 1.05, 0.86, 1.05, -1.35, 0.4, 0.72, 1.62); slab(m, -1.4, 0.45, 0.74, 1.6, -1.35, 0.4, 0.7, 1.72);
+        }
+        for (const [x, z] of LAMPS) { const y = G(x, z); b.cyl('loPost', x, y, z, 0.16, 0.1, 4.6, 5, { cap: false }); b.lathe('loLamp', x, z, [[0.16, y + 4.5], [0.42, y + 4.95], [0.34, y + 5.45], [0, y + 5.7]], 6, { cap: false, lit: 1.3 }); b.light([x, y + 5.1, z], 'warm', 0.5); }
+        // the crossings at Hyde and at Leavenworth
+        for (const [x, z] of [[X0 - 2.6, -2], [X1 + 2.8, -3]]) for (let k = -4; k <= 4; k++) quad('loWhite', [P(x - 1.6, z + k * 1.5 - 0.4, 0.35), P(x + 1.6, z + k * 1.5 - 0.4, 0.35), P(x + 1.6, z + k * 1.5 + 0.4, 0.35), P(x - 1.6, z + k * 1.5 + 0.4, 0.35)]);
+      } });
+  }
+  // <old>
+  if (LOMBARD_OLD) X.push({ id: 'lombard', lon: -122.4187, lat: 37.8021, ex: 2.6, ry: 9, label: 'Lombard Street', mats: mats('sfHedge'),
     // the crooked block of Lombard Street, 180 m: the red brick road in eight hairpins down a planted slope from Hyde to Leavenworth, low houses either side
     build(b) {
       const y = x => x < -88 ? 24 : 24 * (88 - x) / 176;
@@ -313,7 +495,176 @@
       b.light([0, 3, -4.4], 'warm', 0.6); b.light([0, 3, 4.4], 'warm', 0.6);
     } });
 
-  X.push({ id: 'pier39', lon: -122.4064, lat: 37.8089, ex: 3.3, ry: 5, label: 'Pier 39', mats: mats('sfWood', 'sfR1', 'sfR3', 'sfR5'),
+  // Pier 39 at its true place (just east of Pier 41 and Fisherman's Wharf), size and angle, drawn 1:1, always (flat), with a marina on either side.
+  // Its plan is OpenStreetMap's: the deck, buildings A to Q, the docks and their fingers, the sea lions' floats. Its frame: c metres across
+  // (east by south), a metres out into the bay from the Embarcadero, heights in metres above the water. The place's block runs out under the pier as a high
+  // plinth (the ground here is drawn some 40 m above the water): the deck goes a little wider than it all round, and its piles stand in front of the plinth's walls.
+  // The real outlines it stands for give way to it (js/map3d.js boxes: the plan's box, grown a little from the model's point; the point is chosen so
+  // that the Pier 41 shed and the garage stay). ?m3d-pier39=old: the pier as it was, 300 m further east on Pier 35, and plain outlines here
+  const PIER39_OLD = /[?&]m3d-pier39=old(?:&|$)/.test(location.search), PIER39 = [-122.410909, 37.810347];
+  if (!PIER39_OLD) {
+    window.M3D.lmTrue.pier39 = 1;
+    Object.assign(M, {
+      p3Deck: ['#c0ad95', '#5a5152'], p3DeckB: ['#b19d86', '#50484a'], p3Edge: ['#96795f', '#463c40'], p3Pile: ['#8f7359', '#40373b'], p3Under: ['#57576a', '#141825'], p3Pave: ['#ddd6ca', '#5f606d'],
+      p3Roof: ['#7c8696', '#2e3646'], p3RoofB: ['#8a94a3', '#353e4f'], p3RoofC: ['#9aa1ac', '#3c4556'], p3RoofD: ['#6a7384', '#272e3d'],
+      p3Wood: ['#a08a76', '#4d4648'], p3WoodD: ['#83705f', '#403b40'], p3WoodL: ['#c2b09a', '#5f5a5e'], p3Blue: ['#7f9db4', '#3b4d61'], p3Red: ['#a9634c', '#533a3c'], p3Trim: ['#f7f2e6', '#8c90a0'],
+      p3Win: ['#3d4d5f', '#ffc574'], p3WinD: ['#3d4d5f', '#1d2532'], p3Sign: ['#1f5fae', '#224a86'], p3Let: ['#fffdf6', '#fff1cf'], p3Metal: ['#5b8fb8', '#26405f'], p3MetalB: ['#6f9fc4', '#2c4a6c'], p3Cream: ['#f1e6d2', '#77778a'], p3Sea: ['#2aa3b5', '#2d6f86'],
+      p3Hull: ['#fbfaf6', '#77809a'], p3Navy: ['#2c4a78', '#1c2b46'], p3Glass: ['#33424e', '#161d28'], p3Mast: ['#efeae0', '#7d8494'], p3Float: ['#d6ccba', '#4c4e5c'], p3Seal: ['#6d452a', '#33272a'], p3SealL: ['#a87848', '#4d3c38'], p3SealD: ['#3f2d26', '#201b20'],
+      p3Palm: ['#5f9a4a', '#2c4d3d'], p3Lamp: ['#fff0cc', '#ffd08a'], p3Flag: ['#2f86d6', '#2b5c96'],
+    });
+    // the frame, from metres east and south of 122.41 W 37.809 N; the deck's outline up either side to the bay end, and its sides (wet: over the water)
+    const FR = (x, z) => [(x + 20) * 0.9026 - z * 0.4305, -(x + 20) * 0.4305 - z * 0.9026], Z4 = [[0, 0], [0, 0], [0, 0], [0, 0]], P = (c, a, h) => [c, h, -a], WATER = [-122.409204, 37.810437];
+    const WEST = [[66, -103], [-47.5, -29.5], [-34, 21], [-22, 36], [-12.5, 46], [-10.5, 80], [-9, 145], [-5, 210], [-3.5, 244.5], [30.5, 263]], EAST = [[66, -103], [83, -75], [83, -37], [88.5, -25.5], [79, -14], [64.5, -4], [64.5, 13], [69, 56], [74.5, 110], [106, 159], [126, 191.5], [127, 234.5], [95, 263]];
+    const RIM = [...WEST, ...EAST.slice(1).reverse()], SEGS = RIM.map((p, i) => { const q = RIM[(i + 1) % RIM.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; return { p, q, l, u, out: [-u[1], u[0]], wet: i >= 2 && i < RIM.length - 2 }; }).slice(1, -1);
+    const tools = (b, seed) => { const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; return { R, pick: l => l[Math.floor(R() * l.length)], quad: (m, pts, out = [0, 1, 0], lit = 0) => b.sheet(m, pts, Z4, out, 0, -lit) }; };
+    X.push({ id: 'pier39', lon: PIER39[0], lat: PIER39[1], ex: 1, ry: 25.5, label: 'Pier 39', flat: true, core: 150, lids: [], mats: mats('p3Deck', 'p3DeckB', 'p3Edge', 'p3Pile', 'p3Under', 'p3Pave', 'p3Roof', 'p3RoofB', 'p3RoofC', 'p3RoofD', 'p3Wood', 'p3WoodD', 'p3WoodL', 'p3Blue', 'p3Red', 'p3Trim', 'p3Win', 'p3WinD', 'p3Sign', 'p3Let', 'p3Metal', 'p3MetalB', 'p3Cream', 'p3Sea', 'p3Hull', 'p3Navy', 'p3Glass', 'p3Mast', 'p3Float', 'p3Seal', 'p3SealL', 'p3SealD', 'p3Palm', 'p3Lamp', 'p3Flag', 'sfR1', 'sfR3', 'sfR4'),
+      build(b) {
+        const land = window.M3D.land, hA = window.M3D.groundAt, o = land.proj(PIER39);
+        const g0 = hA(o[0], o[1]) * land.UNIT_M;
+        b.box('p3Under', 0, -90, 0, 1, 1, 1);   // (a foot far below: the model stands at the height of its own point, js/map3d/models.js icons)
+        b.place(-10.4, -g0, 161.2, 0, 1, () => {
+          const { R, pick, quad } = tools(b, 39);
+          const G = (c, a) => { const p = b.X([c, 0, -a]); return hA(o[0] + p[0], o[1] + p[2]) * land.UNIT_M; };   // the ground as drawn there
+          // ---- the deck: from its south-east corner up either side to the bay end; planks laid across, paving on the Embarcadero side
+          const along = (E, a) => { for (let i = 1; i < E.length; i++) if (a <= E[i][1]) { const [c0, a0] = E[i - 1], [c1, a1] = E[i]; return lerp(c0, c1, (a - a0) / (a1 - a0)); } return E[E.length - 1][0]; };
+          const paved = (c, a) => a < -30.5 - (c + 47.5) * 0.6476, H = (c, a) => paved(c, a) ? G(c, a) + 0.8 : Math.max(G(c, a) + 1, 46);
+          { const as = [...new Set([...WEST, ...EAST].map(p => p[1]))].sort((p, q) => p - q), rows = []; as.forEach((a, i) => { if (!i) return; const p = as[i - 1], n = Math.max(1, Math.round((a - p) / 3)); for (let k = 0; k < n; k++) rows.push([lerp(p, a, k / n), lerp(p, a, (k + 1) / n)]); });
+            rows.forEach(([a, e], i) => { const l0 = along(WEST, a), l1 = along(WEST, e), r0 = along(EAST, a), r1 = along(EAST, e), n = Math.max(1, Math.ceil(Math.max(r0 - l0, r1 - l1) / 10));
+              for (let k = 0; k < n; k++) { const c0 = lerp(l0, r0, k / n), c1 = lerp(l0, r0, (k + 1) / n), d0 = lerp(l1, r1, k / n), d1 = lerp(l1, r1, (k + 1) / n); quad(i % 2 ? 'p3Deck' : 'p3DeckB', [P(d0, e, H(d0, e)), P(d1, e, H(d1, e)), P(c1, a, H(c1, a)), P(c0, a, H(c0, a))]); } }); }
+          for (let i = 0; i < 14; i++) { const S = (t, e) => { const c = lerp(-47.5, 66, t) + e * -4, a = lerp(-29.5, -103, t) + e * -13; return P(c, a, e ? G(c, a) + 0.8 : H(c, a)); }; quad('p3Pave', [S(i / 14, 0), S((i + 1) / 14, 0), S((i + 1) / 14, 1), S(i / 14, 1)]); }
+          quad('p3Pave', [P(66, -103, H(66, -103)), P(62, -116, G(62, -116) + 0.8), P(90, -86, G(90, -86) + 0.8), P(83, -75, H(83, -75))]);   // (the pavement down to the Embarcadero's)
+          // its edge, and under it a dark wall over the plinth's, set back, darker towards the water
+          for (const { p, q, l, out, wet } of SEGS) { const n = Math.max(1, Math.round(l / 12)), D3 = [out[0] * 400, 0, -out[1] * 400];
+            for (let k = 0; k < n; k++) { const a = [lerp(p[0], q[0], k / n), lerp(p[1], q[1], k / n)], e = [lerp(p[0], q[0], (k + 1) / n), lerp(p[1], q[1], (k + 1) / n)], A = H(...a), E = H(...e), f = wet ? 2.4 : 1;
+              const ew = (c, d) => [c[0] + out[0] * d, c[1] + out[1] * d];
+              quad('p3Edge', [P(...ew(a, 0.9), A + 0.25), P(...ew(e, 0.9), E + 0.25), P(...ew(e, 0.9), E - f), P(...ew(a, 0.9), A - f)], D3); quad('p3Edge', [P(...ew(a, 0.9), A + 0.25), P(...ew(e, 0.9), E + 0.25), P(...ew(e, -0.5), E + 0.25), P(...ew(a, -0.5), A + 0.25)]);
+              const back = (y0, y1, ao) => b.loft(wet ? 'p3Under' : 'p3Edge', [y0, y1].map((y, w) => [P(...ew(a, 0), w ? y1 : A + y), P(...ew(e, 0), w ? y1 : E + y), P(...ew(e, -0.3), w ? y1 : E + y), P(...ew(a, -0.3), w ? y1 : A + y)]), { flat: true, cap: false, ao });
+              if (wet) { back(-1, -6, [1.25, 0.5]); back(-50, -130, [0.5, 0.5]); } else back(-1, 24, [1, 0.7]); } }   // (down past the water: the place's block, and the pier on it, rise when the place is picked)
+          // ---- the buildings: walls, and a roof of shingle in courses; o: r the roof's rise, ax its ridge ('a' out to the bay, 'c' across), hip, ry
+          const GREY = ['p3Roof', 'p3RoofB', 'p3RoofC', 'p3RoofD'], WINS = [];
+          const slope = (m, p0, p1, q0, q1, out) => { const i = GREY.indexOf(m), L = (p, q, t) => [0, 1, 2].map(k => lerp(p[k], q[k], t)), n = i < 0 ? 1 : 3; for (let k = 0; k < n; k++) quad(k % 2 ? GREY[(i + 1) % 4] : m, [L(p0, q0, k / n), L(p1, q1, k / n), L(p1, q1, (k + 1) / n), L(p0, q0, (k + 1) / n)], out); };
+          // a roof on the rectangle hc by ha (half sizes) round the frame's middle, its eaves at y
+          const roof = (m, hc, ha, y, r, ax, hip) => { const v = 0.7, a = hc + v, z = ha + v, lng = ax === 'a', w = lng ? a : z, L = lng ? z : a, k = hip ? Math.min(L, w) : 0, S = (s, t, h) => lng ? [s, h, t] : [t, h, s], D = (s, t) => lng ? [s * 400, 300, t * 400] : [t * 400, 300, s * 400];
+            for (const s of [-1, 1]) { slope(m, S(s * w, -L, y - 0.3), S(s * w, L, y - 0.3), S(0, -L + k, y + r), S(0, L - k, y + r), D(s, 0)); quad('p3Trim', [S(s * w, -L, y - 0.3), S(s * w, L, y - 0.3), S(s * w, L, y - 0.95), S(s * w, -L, y - 0.95)], lng ? [s * 400, 0, 0] : [0, 0, s * 400]);
+              if (hip) { slope(m, S(-w, s * L, y - 0.3), S(w, s * L, y - 0.3), S(0, s * (L - k), y + r), S(0, s * (L - k), y + r), D(0, s)); quad('p3Trim', [S(-w, s * L, y - 0.3), S(w, s * L, y - 0.3), S(w, s * L, y - 0.95), S(-w, s * L, y - 0.95)], lng ? [0, 0, s * 400] : [s * 400, 0, 0]); }
+              else for (const t of [-1, 1]) quad('p3Trim', [S(t * w, s * L, y - 0.3), S(0, s * L, y + r), S(0, s * L, y + r - 0.9), S(t * w, s * L, y - 1.1)], lng ? [0, 0, s * 400] : [s * 400, 0, 0]); } };
+          const house = (c0, c1, a0, a1, h, m, o = {}) => { const cc = (c0 + c1) / 2, ca = (a0 + a1) / 2, hc = (c1 - c0) / 2, ha = (a1 - a0) / 2, r = (o.r == null ? 3 : o.r) * HX, ax = o.ax || (ha > hc ? 'a' : 'c'), y0 = o.y || H(cc, ca), y = y0 + h * HX;
+            b.place(cc, 0, -ca, o.ry || 0, 1, () => {
+              b.box(m, 0, y0 - 5, 0, 2 * hc, 2 * ha, y - y0 + 5, { cap: false }); roof(o.roof || pick(GREY), hc, ha, y, r, ax, o.hip);
+              if (!o.hip) for (const s of [-1, 1]) { const t = ax === 'a' ? [[-hc, y, s * ha], [hc, y, s * ha], [0, y + r - 0.4, s * ha]] : [[s * hc, y, -ha], [s * hc, y, ha], [s * hc, y + r - 0.4, 0]]; quad(m, [t[0], t[1], t[2], t[2]], ax === 'a' ? [0, 0, s * 400] : [s * 400, 0, 0]); }
+              if (!o.blind) WINS.push([b.M.clone(), hc, ha, y0, y, o]); }); };
+          // west of the court, from the bay back to the Embarcadero (OpenStreetMap's K, J, I, G, H, F, E, C, D, B)
+          house(17, 44, 216, 242.5, 8, 'p3Wood', { hip: true, r: 4.6 }); house(4.5, 24, 206.5, 229, 7, 'p3Blue', { ax: 'c', r: 4 }); house(10.5, 29, 202.5, 214, 6, 'p3WoodL', { ax: 'a', r: 3.6 }); house(38, 48.5, 217.5, 234.5, 6.4, 'p3Red', { ax: 'a', r: 3 });
+          house(13.5, 33, 191, 200.5, 6, 'p3WoodD', { ax: 'c' }); house(12.5, 34, 181, 190.5, 6.8, 'p3Blue', { ax: 'c', r: 3.4 }); house(8, 23, 167, 179.3, 6, 'p3WoodL', { ax: 'a', r: 3.6 });
+          house(7.2, 19, 139, 163.5, 7.2, 'p3Wood', { ax: 'a', r: 3.6 }); house(8, 30, 125.5, 141.5, 8.2, 'p3WoodD', { hip: true, r: 4.4 }); house(1.8, 11, 111, 135.5, 6, 'p3WoodL', { ax: 'a' }); house(25.2, 36, 148.5, 168, 6, 'p3Red', { ax: 'a', r: 3.4 });
+          house(7, 24, 93, 108.5, 7, 'p3Blue', { ax: 'a', r: 4 }); house(13.6, 24.4, 107, 119.5, 6, 'p3Wood', { ax: 'a', r: 3 }); house(0, 18.8, 80.5, 91.5, 6.4, 'p3WoodL', { ax: 'c', r: 3.4 }); house(0.5, 16, 70, 81, 7, 'p3WoodD', { ax: 'c', r: 3.6 });
+          house(0, 12.5, 37, 60, 6.4, 'p3Wood', { ax: 'a', r: 3.6 }); house(14, 26.2, 43, 65.5, 7, 'p3Red', { hip: true, r: 3.6 }); house(9.5, 27.5, 21.5, 38, 7, 'p3WoodL', { ax: 'c', r: 4 }); house(4.8, 22, 13, 25, 5.6, 'p3Blue', { ax: 'a', r: 3.6 });
+          // east of it (M, L, N, O, P)
+          house(66, 104.5, 205, 240.5, 11, 'p3Red', { hip: true, r: 6 }); house(59, 79, 221.5, 238, 8, 'p3Wood', { ax: 'c', r: 4 }); house(75, 101, 175, 206, 9, 'p3Wood', { ax: 'a', r: 5 }); house(66.6, 82.5, 183, 196, 7, 'p3WoodL', { ax: 'c', r: 3.4 }); house(57.5, 74.5, 199.5, 217.5, 7, 'p3Blue', { hip: true, r: 4 });
+          house(39, 52, 101.3, 126, 6.6, 'p3WoodD', { ax: 'a', r: 3.6 }); house(34, 48.4, 41, 63, 7, 'p3Blue', { ax: 'a', r: 3.6 }); house(33, 50, 62, 81, 8.4, 'p3Wood', { ax: 'c', r: 4.4 }); house(36.6, 50.4, 80, 97.2, 6.6, 'p3WoodL', { ax: 'a', r: 3.6 });
+          // N, the big restaurant: a round front to the marina under a skirt of roof, two rows of white-framed panes, a hipped roof behind
+          { const y0 = H(62, 152), yA = y0 + 9 * HX, arc = d => [[48, 131.5], ...Array.from({ length: 8 }, (_, i) => { const t = -Math.PI / 2 + i / 7 * Math.PI / 2; return [55 + Math.cos(t) * (19 + d), 151 + Math.sin(t) * (19.6 + d)]; }), [74 + d, 166], [48, 172.5]], rg = (d, y) => arc(d).map(([c, a]) => P(c, a, y));
+            b.loft('p3Cream', [rg(0, y0 - 5), rg(0, yA)], { flat: true, cap: false }); b.loft('p3Roof', [rg(1.2, yA - 0.3), rg(-5, yA + 3 * HX)], { flat: true }); b.loft('p3Trim', [rg(1.2, yA - 1.1), rg(1.2, yA - 0.3)], { flat: true, cap: false });
+            for (let i = 1; i < 10; i++) { const f = arc(0.15), [p, q] = [f[i], f[i + 1]], l = Math.hypot(q[0] - p[0], q[1] - p[1]), out = [(q[1] - p[1]) * 400, 0, (q[0] - p[0]) * 400], n = Math.max(1, Math.round(l / 3)); for (const [h0, h1] of [[1, 3.8], [5.2, 8.2]]) for (let k = 0; k < n; k++) { const a = (k + 0.14) / n, e = (k + 0.86) / n; quad('p3Win', [P(lerp(p[0], q[0], a), lerp(p[1], q[1], a), y0 + h0 * HX), P(lerp(p[0], q[0], e), lerp(p[1], q[1], e), y0 + h0 * HX), P(lerp(p[0], q[0], e), lerp(p[1], q[1], e), y0 + h1 * HX), P(lerp(p[0], q[0], a), lerp(p[1], q[1], a), y0 + h1 * HX)], out, 0.75); } }
+            house(49, 67, 137, 172, 11, 'p3WoodL', { hip: true, r: 4, y: y0, blind: true }); }
+          // the Embarcadero end: Fog Harbor and the shop before it (A), the theatre and shops of Q
+          house(-16.3, 4.7, -12, 18.5, 7, 'p3Wood', { ry: -34, hip: true, r: 4.6 }); house(-31.5, -18, -28, -13.5, 6, 'p3WoodL', { ry: -34, ax: 'a', r: 3.6 });
+          house(14, 38, -38, -14, 10.5, 'p3WoodD', { ry: -34, hip: true, r: 3.6 }); house(33, 49, -16, 12.5, 9, 'p3Red', { ax: 'a', r: 4 });
+          // the white many-sided pavilion at the corner, its low tent roof, lantern and flag, the mural of the bay round its foot
+          const V = [15, -50], vy = H(...V), ring = (r, y) => b.circ(V[0], y, -V[1], r, 12, Math.PI / 12);
+          b.loft('p3Cream', [ring(14.2, vy - 5), ring(14.2, vy + 9 * HX)], { flat: true, cap: false }); b.loft('p3Sea', [ring(14.35, vy + 0.6), ring(14.35, vy + 5 * HX)], { flat: true, cap: false }); b.loft('p3Trim', [ring(15.4, vy + 8.6 * HX), ring(15.4, vy + 9.4 * HX), ring(4, vy + 13 * HX)], { flat: true }); b.loft('p3Win', [ring(3, vy + 12.6 * HX), ring(3, vy + 14.4 * HX)], { flat: true, lit: 0.8, cap: false }); b.loft('p3Trim', [ring(3.9, vy + 14.4 * HX), ring(0.2, vy + 16.6 * HX)], { flat: true });
+          // the Aquarium of the Bay: a deep blue ground floor, cream above, sheds of blue metal roof at two heights
+          { const metal = { ry: -34, roof: 'p3Metal', blind: true }; house(45, 76, -86, -52, 8.6, 'p3Cream', { ...metal, ry: 0, ax: 'a', r: 3.6 }); house(57, 78, -56, -24, 10.6, 'p3Cream', { ...metal, ry: 0, ax: 'c', r: 4, roof: 'p3MetalB' });
+            const y = H(60.5, -69); b.box('p3Sign', 60.5, y - 5, 69, 32, 35, 5 + 4 * HX, { cap: false }); b.box('p3Trim', 60.5, y + 4 * HX, 69, 32.4, 35.4, 0.7); b.box('p3Sign', 67.5, y - 5, 40, 22, 33, 5 + 4 * HX, { cap: false });
+            for (let i = 0; i < 8; i++) for (const s of [-1, 1]) quad(R() < 0.7 ? 'p3Win' : 'p3WinD', [[60.5 + s * 15.7, y + 5.4 * HX, 53.4 + i * 4.1], [60.5 + s * 15.7, y + 5.4 * HX, 55.8 + i * 4.1], [60.5 + s * 15.7, y + 7.4 * HX, 55.8 + i * 4.1], [60.5 + s * 15.7, y + 7.4 * HX, 53.4 + i * 4.1]], [s * 400, 0, 0], 0.7);
+            for (let i = 0; i < 7; i++) quad(R() < 0.7 ? 'p3Win' : 'p3WinD', [[47.3 + i * 4, y + 5.4 * HX, 86.2], [49.8 + i * 4, y + 5.4 * HX, 86.2], [49.8 + i * 4, y + 7.4 * HX, 86.2], [47.3 + i * 4, y + 7.4 * HX, 86.2]], [0, 0, 400], 0.7); }
+          // the carousel: two decks under a striped tent
+          { const c = 47.5, a = 187.5, y = H(c, a), n = 16; b.cyl('p3Trim', c, y, -a, 5.6, 5.6, 0.8, n); b.cyl('p3Lamp', c, y + 0.8, -a, 2.4, 2.4, 7 * HX, 10, { cap: false, lit: 0.9 }); b.cyl('sfR3', c, y + 4.4 * HX, -a, 5.5, 5.5, 0.7, n, { cap0: true });
+            for (let i = 0; i < 8; i++) { const t = (i + 0.5) / 8 * Math.PI * 2; b.box(i % 2 ? 'sfR1' : 'p3Flag', c + Math.cos(t) * 4.2, y + 0.8, -a + Math.sin(t) * 4.2, 0.9, 0.9, 7 * HX, { cap: false }); }
+            for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2, u = (i + 1) / n * Math.PI * 2, Q = (r, h, w) => [c + Math.cos(w) * r, y + h * HX, -a + Math.sin(w) * r], out = [Math.cos((t + u) / 2) * 400, 500, Math.sin((t + u) / 2) * 400], m = i % 2 ? 'p3Trim' : 'p3Flag'; quad(m, [Q(6.6, 7.8, t), Q(6.6, 7.8, u), Q(2.2, 10.4, u), Q(2.2, 10.4, t)], out, 0.25); quad(i % 2 ? 'sfR3' : 'sfR1', [Q(6.6, 7.8, t), Q(6.6, 7.8, u), Q(6.6, 6.9, u), Q(6.6, 6.9, t)], [out[0], 0, out[2]], 0.5); quad(m, [Q(2.2, 10.4, t), Q(2.2, 10.4, u), Q(0, 14, u), Q(0, 14, u)], out, 0.25); }
+            b.light(P(c, a, y + 7), 'gold', 1.6); }
+          // the entrance: a blue PIER 39 board on two posts over the way in, white letters lit by night; the same on the pavilion
+          const FONT = { P: [7, 5, 7, 4, 4], I: [1, 1, 1, 1, 1], E: [7, 4, 6, 4, 7], R: [7, 5, 6, 5, 5], 3: [7, 1, 3, 1, 7], 9: [7, 5, 7, 1, 7] };
+          const word = (s, x, y, z, q) => { let w = 0; const L = [...s].map(k => { const at = w; w += k === ' ' ? 2 : k === 'I' ? 2 : 4; return [k, at]; }); w -= 1; for (const [k, at] of L) if (FONT[k]) FONT[k].forEach((bits, r) => { const n = k === 'I' ? 1 : 3; for (let i = 0; i < n; i++) if (bits >> (n - 1 - i) & 1) { let j = i; while (j + 1 < n && bits >> (n - 2 - j) & 1) j++; const x0 = x + (at + i - w / 2) * q, x1 = x + (at + j + 1 - w / 2) * q, y0 = y + (4 - r) * q; quad('p3Let', [[x0, y0, z], [x1, y0, z], [x1, y0 + q * 1.02, z], [x0, y0 + q * 1.02, z]], [0, 0, 400], 1.1); i = j; } }); };
+          b.place(-11.5, 0, 36, -34, 1, () => { const y = H(-11.5, -36); for (const s of [-1, 1]) { b.box('p3Wood', s * 12.4, y - 4, 0, 1.7, 1.7, 4 + 13.4 * HX); b.box('p3Trim', s * 12.4, y + 13.4 * HX, 0, 2.3, 2.3, 0.7); } b.box('p3Trim', 0, y + 7.2 * HX, 0, 24, 0.9, 5.6 * HX); b.box('p3Sign', 0, y + 7.5 * HX, 0, 23.2, 1.3, 5 * HX); word('PIER 39', 0, y + 8.05 * HX, 0.8, 0.98); });
+          b.place(V[0], 0, -V[1], -15, 1, () => { b.box('p3Sign', 0, vy + 5.4 * HX, 14, 13, 1, 3 * HX); word('PIER 39', 0, vy + 5.8 * HX, 14.6, 0.52); });
+          // from here on what is small from afar: drawn only close in (js/map3d.js, lmSmall: the vertices up to here are drawn always)
+          window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { pier39: b.pos.length / 3 });
+          // the piles before the wall, a beam along them and cross-braces, every other bay
+          for (const { p, u, l, out, wet } of SEGS) { if (!wet) continue; const n = Math.max(1, Math.round(l / 6.5)), Q = (d, h, w) => { const c = p[0] + u[0] * d + out[0] * w, a = p[1] + u[1] * d + out[1] * w; return P(c, a, h); }, D3 = [out[0] * 400, 0, -out[1] * 400];
+            for (let k = 0; k < n; k++) { const d = (k + 0.5) * l / n, q = Q(d, 0, 0.55), h = H(p[0] + u[0] * d, p[1] + u[1] * d) - 2; b.cyl('p3Pile', q[0], -130, q[2], 0.95, 0.8, h + 130, 5, { cap: false });
+              if (k < n - 1) { const e = d + l / n; if (k % 2 === 0) for (const [y0, y1] of [[6, h - 4], [h - 4, 6]]) quad('p3Pile', [Q(d, y0 - 0.4, 0.5), Q(e, y1 - 0.4, 0.5), Q(e, y1 + 0.4, 0.5), Q(d, y0 + 0.4, 0.5)], D3); } }
+            for (const y of [-88, -58, -28, 13, 28]) quad('p3Pile', [Q(0, y, 0.6), Q(l, y, 0.6), Q(l, y + 0.9, 0.6), Q(0, y + 0.9, 0.6)], D3); }
+          // the rail round the deck
+          for (const { p, u, l, out, wet } of SEGS) { if (!wet) continue; const n = Math.max(1, Math.round(l / 5)), Q = (d, dh) => { const c = p[0] + u[0] * d + out[0] * 0.3, a = p[1] + u[1] * d + out[1] * 0.3; return P(c, a, H(c, a) + dh); }; for (let k = 0; k < n; k++) { const d = k * l / n, e = (k + 1) * l / n; for (const s of [-400, 400]) quad('p3Trim', [Q(d, 1.35), Q(e, 1.35), Q(e, 1.65), Q(d, 1.65)], [out[0] * s, 0, -out[1] * s]); b.box('p3Trim', Q(d, 0)[0], Q(d, 0)[1], Q(d, 0)[2], 0.3, 0.3, 1.6, { cap: false }); } }
+          // windows in white frames, two rows, the lower ones shopfronts under awnings here and there
+          for (const [m4, hc, ha, y0, y, o] of WINS) { b.stack.push(b.M.clone()); b.M.copy(m4);
+            for (const [L, D, at] of [[hc, ha, (s, h, d) => [s, h, ha + d]], [hc, ha, (s, h, d) => [s, h, -ha - d]], [ha, hc, (s, h, d) => [hc + d, h, s]], [ha, hc, (s, h, d) => [-hc - d, h, s]]]) { const z = at(0, 0, 400), out = [z[0], 0, z[2]], n = Math.max(2, Math.round(L * 2 / 3.6)), up = (y - y0) / HX > 5.8, q = (m, s0, s1, h0, h1, d, lit) => quad(m, [at(s0, h0, d), at(s1, h0, d), at(s1, h1, d), at(s0, h1, d)], out, lit);
+              if (up) q('p3Trim', -L, L, y0 + 3.55 * HX, y0 + 3.85 * HX, 0.12, 0);
+              for (let i = 0; i < n; i++) { const s = (i + 0.5) / n * 2 * L - L, w = L / n * 0.62, lit = R() < 0.75; q('p3Trim', s - w - 0.22, s + w + 0.22, y0 + 0.3, y0 + 3.1 * HX, 0.08, 0); q(lit ? 'p3Win' : 'p3WinD', s - w, s + w, y0 + 0.7, y0 + 2.9 * HX, 0.16, lit ? 0.8 : 0);
+                if (up) { const e = R() < 0.55, w2 = w * 0.7; q('p3Trim', s - w2 - 0.22, s + w2 + 0.22, y0 + 4.3 * HX, y - 0.9, 0.08, 0); q(e ? 'p3Win' : 'p3WinD', s - w2, s + w2, y0 + 4.5 * HX, y - 1.15, 0.16, e ? 0.65 : 0); }
+                if (R() < 0.3) quad(pick(['sfR1', 'p3Flag', 'sfR3', 'sfR4']), [at(s - w - 0.4, y0 + 3.2 * HX, 0.1), at(s + w + 0.4, y0 + 3.2 * HX, 0.1), at(s + w + 0.4, y0 + 2.4 * HX, 1.7), at(s - w - 0.4, y0 + 2.4 * HX, 1.7)], [out[0], 300, out[2]]); } }
+            b.M.copy(b.stack.pop()); }
+          // the upper walk along the court and the two bridges over it, with stairs down
+          const walk = (c0, a0, c1, a1, w) => { const l = Math.hypot(c1 - c0, a1 - a0), u = [(c1 - c0) / l, (a1 - a0) / l], n = [-u[1] * w / 2, u[0] * w / 2], y = Math.max(H(c0, a0), H(c1, a1)) + 3.7 * HX, k = Math.max(2, Math.round(l / 5)), Q = (t, s, h) => P(lerp(c0, c1, t) + n[0] * s, lerp(a0, a1, t) + n[1] * s, y + h);
+            quad('p3Deck', [Q(0, -1, 0), Q(1, -1, 0), Q(1, 1, 0), Q(0, 1, 0)]); for (const s of [-1, 1]) { const D3 = [n[0] * s * 400, 0, -n[1] * s * 400]; quad('p3Edge', [Q(0, s, 0), Q(1, s, 0), Q(1, s, -0.7), Q(0, s, -0.7)], D3); for (const f of [-1, 1]) quad('p3Trim', [Q(0, s, 1.1), Q(1, s, 1.1), Q(1, s, 1.4), Q(0, s, 1.4)], D3.map(v => v * f)); for (let i = 0; i <= k; i++) { const p = Q(i / k, s * 0.94, 0); b.box('p3WoodD', p[0], p[1] - 4.8, p[2], 0.4, 0.4, 6.2, { cap: false }); } } };
+          walk(25.6, 95, 25.6, 121, 2.4); walk(32, 126, 32, 146, 2.6); walk(37.4, 100, 37.4, 126, 2.4); walk(47, 133, 47, 172, 2.4); walk(27.6, 44, 27.6, 65, 2.4); walk(32.2, 42, 32.2, 62, 2.2); walk(26, 108, 37.5, 108, 3); walk(27.6, 54, 32.2, 54, 3); walk(33.5, 143, 46, 143, 3);
+          for (const [c, a, d] of [[29, 99, -1], [40.5, 146, 1], [30, 69, 1], [44, 175.5, 1]]) { const y = H(c, a), top = 3.7 * HX, n = 7; for (let i = 0; i < n; i++) b.box(i % 2 ? 'p3Deck' : 'p3DeckB', c, y, -(a + d * i * 0.95), 2.6, 0.95, top * (n - i) / n); }
+          // flags: along the way in, round the deck and on the ridges
+          const flag = (c, a, y, h, m, l = 3) => { const t = y + h * HX; b.cyl('p3Trim', c, y - 1, -a, 0.17, 0.12, h * HX + 1, 4, { cap: false }); for (const f of [-1, 1]) { quad(m, [[c, t, -a], [c + l * 0.55, t + 0.25, -a - 0.5], [c + l * 0.55, t - 1.65, -a - 0.5], [c, t - 1.9, -a]], [0, 0, f * 400]); quad(m === 'p3Flag' ? 'p3Let' : m, [[c + l * 0.55, t + 0.25, -a - 0.5], [c + l, t - 0.05, -a], [c + l, t - 1.95, -a], [c + l * 0.55, t - 1.65, -a - 0.5]], [0, 0, f * 400]); } };
+          for (const i of [0, 1, 2, 3, 4, 5, 9, 11, 13]) { const c = -44 + i * 7.6, a = -35.5 - i * 5; flag(c, a, H(c, a), 9.5, i % 3 === 1 ? 'sfR3' : 'p3Flag', 4); }
+          for (const [c, a, m] of [[-7, 60, 'p3Flag'], [-6, 104, 'sfR1'], [-5, 150, 'p3Flag'], [-1, 200, 'sfR3'], [2, 240, 'p3Flag'], [40, 259, 'p3Flag'], [56, 259, 'sfR1'], [72, 259, 'p3Flag'], [120, 232, 'p3Flag'], [118, 200, 'sfR3'], [94, 160, 'p3Flag'], [68, 112, 'sfR1'], [63, 66, 'p3Flag'], [60, 22, 'sfR3']]) flag(c, a, H(c, a), 10, m);
+          for (const [c, a, h] of [[30, 229, 12.4], [85, 223, 16.6], [58, 154, 14.6], [20, 134, 12.4], [40, 73, 12.4], [18, 30, 10.8], [26, -26, 14]]) flag(c, a, H(c, a) + h * HX, 5, c > 80 || c === 26 ? 'sfR1' : 'p3Flag', 3.4);
+          flag(V[0], V[1], vy + 16.4 * HX, 5, 'sfR1', 4);
+          // lamps on the way out through the court and round the deck
+          const lamp = (c, a, big) => { const y = H(c, a); b.cyl('p3WoodD', c, y, -a, 0.2, 0.14, 4.4 * HX, 4, { cap: false }); b.lathe('p3Lamp', c, -a, [[0.2, y + 4.3 * HX], [0.6, y + 4.7 * HX], [0.45, y + 5.2 * HX], [0, y + 5.4 * HX]], 6, { cap: false, lit: 1.3 }); b.light(P(c, a, y + 4.8 * HX), 'warm', big ? 0.8 : 0.45); };
+          for (const [c, a] of [[30, 20], [30, 38], [29.5, 72], [31, 90], [31.5, 116], [40.5, 134], [42, 152], [41, 168], [38, 192], [54, 192], [53, 212], [54, 236], [54, 252], [2, -8]]) lamp(c, a, true);
+          for (const [c, a] of [[-6, 70], [-5, 122], [-2, 176], [0, 222], [18, 250], [84, 256], [118, 214], [108, 170], [76, 122], [64, 80], [60, 34], [-34, -30], [-14, -52], [30, -76]]) lamp(c, a);
+          // people, thickest in the court and at the way in
+          { const spots = [[30, 0, 6, 90, 60], [42, 178, 9, 14, 34], [55, 226, 3, 26, 16], [-18, -44, 18, 9, 40], [40, 256, 30, 3, 14], [-5, 190, 2.5, 50, 26]]; for (const [c, a, w, l, n] of spots) for (let i = 0; i < n; i++) { const pc = c + (R() - 0.5) * 2 * w * 0.5, pa = w === 6 ? a + R() * l : a + (R() - 0.5) * 2 * l, y = H(pc, pa); b.cyl(pick(['sfR1', 'p3Flag', 'p3Trim', 'sfR3', 'p3Navy', 'sfR4']), pc, y, -pa, 0.42, 0.3, 1.5 * HX, 3, { cap: false }); b.cyl('p3SealL', pc, y + 1.5 * HX, -pa, 0.3, 0.05, 0.7, 3, { cap: false }); } }
+          // parasols and tables on the wide walks over the marina
+          for (const [c, a] of [[89, 158], [95, 164], [101, 170], [83, 152], [84, 141], [78, 134], [73, 126], [67, 118], [112, 188], [113, 197], [114, 224], [112, 233], [104, 247], [62, 96], [60, 84], [58, 50], [57, 38], [8, 249], [-3, 172], [-4, 160]]) { const y = H(c, a), t = R() * 2; b.cyl('p3Trim', c, y, -a, 0.12, 0.12, 3.4, 3, { cap: false }); b.cyl('p3WoodL', c, y + 0.9, -a, 0.9, 0.9, 0.15, 6); b.lathe(pick(['p3Flag', 'p3Trim', 'sfR1']), c, -a, [[2.1, y + 3], [0, y + 4.1]], 8, { cap: false }); }
+          // palms along the Embarcadero
+          for (const [c, a] of [[-40, -42], [-24, -56], [-6, -67], [12, -78], [32, -90], [48, -99], [86, -30]]) { const y = H(c, a), h = 9 * HX; b.cyl('p3Pile', c, y - 1, -a, 0.45, 0.3, h + 1, 5, { cap: false }); for (let i = 0; i < 9; i++) { const t = i / 9 * Math.PI * 2, x = Math.cos(t), z = Math.sin(t), W = [-z * 0.55, x * 0.55], q = (r, k, d) => [c + x * r + W[0] * k, y + h + d, -a + z * r + W[1] * k]; quad('p3Palm', [q(0, -0.6, 0.3), q(2.2, -1.4, 1), q(2.2, 1.4, 1), q(0, 0.6, 0.3)]); quad('p3Palm', [q(2.2, -1.4, 1), q(4.2, -0.2, -1.2), q(4.2, 0.2, -1.2), q(2.2, 1.4, 1)]); } b.lathe('p3Palm', c, -a, [[0.9, y + h - 0.8], [1.2, y + h + 0.2], [0, y + h + 0.9]], 5, { cap: false }); }
+        });
+      } });
+    // the two marinas and the sea lions' floats: a model of their own, on the water, so that they stay there when the place's block rises under the pier (it has no
+    // name of its own, and clears nothing round it); all of it but its first box is drawn only close in
+    window.M3D.lmOpen = Object.assign(window.M3D.lmOpen || {}, { pier39boats: true });
+    X.push({ id: 'pier39boats', lon: WATER[0], lat: WATER[1], ex: 1, ry: 25.5, label: '', flat: true, core: 150, lids: [], mats: mats('p3Deck', 'p3Edge', 'p3Pile', 'p3Trim', 'p3Hull', 'p3Navy', 'p3Glass', 'p3Mast', 'p3Float', 'p3Flag', 'p3Seal', 'p3SealL', 'p3SealD'),
+      build(b) {
+        const land = window.M3D.land, o = land.proj(WATER), g0 = window.M3D.groundAt(o[0], o[1]) * land.UNIT_M;
+        b.box('p3Pile', 0, -40, 0, 1, 1, 1); window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { pier39boats: b.pos.length / 3 });
+        b.place(-150.1, -g0, 105.7, 0, 1, () => {
+          const { R, pick, quad } = tools(b, 41);
+          // the lower walk by the water, where the docks begin (left out where the sea lions' floats lie)
+          for (const { p, u, l, out, wet } of SEGS) { if (!wet || p[1] < 40 && p[0] < 0 || p[1] > 140 && p[0] < 20 && p[0] > -10 && u[1] > 0) continue; const Q = (d, h, w) => P(p[0] + u[0] * d + out[0] * w, p[1] + u[1] * d + out[1] * w, h), D3 = [out[0] * 400, 0, -out[1] * 400], n = Math.max(1, Math.round(l / 5));
+            quad('p3Deck', [Q(-0.8, 6.4, 0.8), Q(l + 0.8, 6.4, 0.8), Q(l + 0.8, 6.4, 5), Q(-0.8, 6.4, 5)]); quad('p3Edge', [Q(-0.8, 6.4, 5), Q(l + 0.8, 6.4, 5), Q(l + 0.8, 5, 5), Q(-0.8, 5, 5)], D3); for (const f of [-400, 400]) quad('p3Trim', [Q(0, 7.7, 4.9), Q(l, 7.7, 4.9), Q(l, 8, 4.9), Q(0, 8, 4.9)], [out[0] * f, 0, -out[1] * f]);
+            for (let k = 0; k <= n; k++) { const q = Q(k * l / n, 0, 4.8); b.cyl('p3Pile', q[0], -3, q[2], 0.4, 0.4, 11, 4, { cap: false }); } }
+          // ---- the marinas: fingers off the docks the coast draws (js/map3d/coast.js), a boat in most berths. A dock: its two ends (metres east and south of
+          // the first point of the outlines' frame), the berth's width, the fingers' length, the sides
+          
+          const boat = (c, a, ry, L, sail) => b.place(c, 0, -a, ry, 1, () => { const w = L * (sail ? 0.14 : 0.17), m = R() < 0.82 ? 'p3Hull' : 'p3Navy', ring = (k, y) => [[-L / 2, y, -w * k], [L * 0.12, y, -w * k], [L / 2 * (0.86 + k * 0.14), y, 0], [L * 0.12, y, w * k], [-L / 2, y, w * k]];
+            b.loft(m, [ring(0.7, 0.1), ring(1, 4.2)], { flat: true, cap: false }); b.loft('p3Hull', [ring(1.04, 4.2), ring(1, 4.7)], { flat: true });
+            if (sail) { b.box('p3Trim', -L * 0.02, 4.6, 0, L * 0.36, w * 1.1, 0.9); b.cyl('p3Mast', L * 0.1, 4.6, 0, 0.17, 0.12, L * 1.25 * HX, 3, { cap: false }); b.beam(R() < 0.75 ? 'p3Flag' : 'p3Trim', [L * 0.08, 6.9, 0], [-L * 0.36, 6.8, 0], 0.7, 0.8, { cap0: false }); }
+            else { b.box('p3Glass', -L * 0.04, 4.6, 0, L * 0.42, w * 1.45, 1.5, { cap: false }); b.box('p3Hull', -L * 0.06, 6.1, 0, L * 0.5, w * 1.6, 0.4); if (L > 12) { b.box('p3Glass', -L * 0.06, 6.5, 0, L * 0.24, w * 1.1, 1.1, { cap: false }); b.box('p3Hull', -L * 0.08, 7.6, 0, L * 0.3, w * 1.3, 0.35); } } });
+          const dock = (x0, z0, x1, z1, s, l, sides, k0 = 0) => { const p = FR(x0, z0), q = FR(x1, z1), D = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / D, (q[1] - p[1]) / D], n = Math.floor(D / s), ang = Math.atan2(u[1], u[0]) / D2R;
+            for (const sd of sides) { const v = [-u[1] * sd, u[0] * sd], at = (d, w) => [p[0] + u[0] * d + v[0] * w, p[1] + u[1] * d + v[1] * w];
+              for (let i = 0; i <= n; i++) { const e = at(i * s, 4 + l / 2); b.box('p3Float', e[0], 1.4, -e[1], 1.1, l, 2.5, { ry: ang }); if (i % 2 === 0) { const t = at(i * s, 4.4 + l); b.cyl('p3Pile', t[0], -2, -t[1], 0.38, 0.38, 9.5, 4); }
+                if (i < n && i >= k0 && R() < 0.88) { const sail = R() < 0.5, L = Math.min(l * 1.02, s * 2.1) * (0.82 + R() * 0.24), m = at((i + 0.5) * s, 5.2 + L / 2); boat(m[0], m[1], ang + 90 * (R() < 0.75 ? -sd : sd), L, sail); } } } };
+          dock(8, -260, 122, -240, 7.1, 14, [-1]); dock(8, -206, 124, -186, 7.1, 13.5, [1, -1]); dock(3, -149, 136, -126, 6.3, 12.5, [1, -1]); dock(10, -99, 152, -75, 5.6, 11.5, [1, -1]); dock(36, -52, 170, -28, 5.1, 11, [1, -1]); dock(82, 1, 180, 16, 5.1, 10.5, [1, -1]); { const p = FR(136, 9.3), q = FR(181, 16.2); b.beam('p3Float', P(...p, 3.2), P(...q, 3.2), 3, 1.4); }
+          dock(-88, -131, -139, -107, 7.2, 14.5, [1, -1]); dock(-66, -78, -99, -62, 6.4, 13, [1, -1]);
+          // ---- K-Dock: the floats off the west side where the sea lions lie, piled up, a few with their heads raised; posts between
+          const KD = [-48, 201, 15, -53, 201, 21, -44, 201, 6, -40, 201, -1, -37, 201, -2, -33, 201, -6, -29, 201, -12, -29, 208, 9, -32, 208, 9, -36, 207, 7, -40, 207, 12, -44, 207, 7, -48, 207, 10, -51, 208, 4, -52, 215, -14, -46, 214, 17, -43, 214, 8, -39, 214, 0, -35, 215, -1, -31, 214, 0, -28, 215, 6, -27, 222, 11, -31, 222, 6, -35, 222, -2, -39, 222, 6, -42, 222, 4, -46, 222, 1, -39, 229, -16, -36, 230, -17, -30, 230, 4, -24, 231, -5, -18, 232, -2, -14, 232, 2, -9, 233, 11, -10, 225, 3, -10, 218, 0, -13, 218, 0, -14, 210, -4, -10, 209, -6, -18, 209, -4, -18, 202, 7, -14, 202, 3, -9, 201, -6];
+          const lion = (x, z, t, L, up, m) => { const u = Math.cos(t), v = Math.sin(t), F = 2.3, ring = (d, y, r, k = 0.8) => Array.from({ length: 5 }, (_, i) => { const q = i / 5 * Math.PI * 2, s = Math.cos(q) * r; return [x + u * d - v * s, y + Math.sin(q) * r * k, z + v * d + u * s]; });
+            const r = L * 0.19; b.loft(m, up ? [ring(-L * 0.5, F + 0.1, 0.08), ring(-L * 0.18, F + r * 0.8, r), ring(L * 0.14, F + r * 1.5, r * 0.95), ring(L * 0.26, F + r * 3.6, r * 0.55), ring(L * 0.42, F + r * 4.1, r * 0.3)] : [ring(-L * 0.5, F + 0.1, 0.1), ring(-L * 0.1, F + r * 0.75, r), ring(L * 0.25, F + r * 0.7, r * 0.75), ring(L * 0.5, F + r * 0.6, r * 0.32)]); };
+          for (let i = 0; i < KD.length; i += 3) { const [c, a, d] = [KD[i], KD[i + 1], KD[i + 2]], n = R() < 0.1 ? 0 : 2 + Math.floor(R() * 2.3); b.place(c, 0, -a, -d, 1, () => { b.box('p3Float', 0, 0.9, 0, 3, 6.3, 1.4); b.box('p3Pile', 0, 0.2, 0, 2.7, 6, 0.7, { cap: false });
+            for (let k = 0; k < n; k++) lion((R() - 0.5) * 1.1, (k + 0.5) / n * 5.6 - 2.8, (R() < 0.5 ? 0 : Math.PI) + (R() - 0.5) * 0.9, 3.1 + R() * 0.9, R() < 0.24, pick(['p3Seal', 'p3Seal', 'p3SealL', 'p3SealD'])); }); }
+          for (const [c, a] of [[-55.5, 205], [-55, 218], [-46, 226], [-42, 204.5], [-33.5, 218], [-25, 205], [-24.5, 218], [-24, 226], [-6, 205], [-6, 221], [-15.5, 206], [-20, 226]]) { b.cyl('p3Pile', c, -3, -a, 0.55, 0.5, 11, 6, { cap: false }); b.cyl('p3Trim', c, 8, -a, 0.55, 0.1, 0.5, 6, { cap: false }); }
+        });
+      } });
+  }
+  if (PIER39_OLD) X.push({ id: 'pier39', lon: -122.4064, lat: 37.8089, ex: 3.3, ry: 5, label: 'Pier 39', mats: mats('sfWood', 'sfR1', 'sfR3', 'sfR5'),
     // Pier 39: two rows of two-storey weathered-timber shops down the pier under brown shingle roofs, flags along the walk, the double-decker carousel near the end, the sea lions hauled out on the K-dock floats in the marina on the west side, the PIER 39 sign at the entrance
     build(b) {
       b.box('sfWood', -0.5, -20, 0, 17, 106, 20.8);
@@ -380,7 +731,7 @@
     } });
 
   // ---------- Chinatown, North Beach, the Financial District ----------
-  X.push({ id: 'dragongate', lon: -122.4058, lat: 37.7908, ex: 6, ry: 9, label: 'Dragon Gate', mats: mats('sfJade', 'sfGold'),
+  X.push({ id: 'dragongate', lon: OLD ? -122.4058 : -122.40559, lat: OLD ? 37.7908 : 37.79066, ex: 6, ry: 9, label: 'Dragon Gate', mats: mats('sfJade', 'sfGold'),
     // the Dragon Gate, Chinatown, 11 m: three openings in a pale stone gate, each under a green-tiled roof with upturned eaves, the middle one higher, facing south down Grant Avenue
     build(b) {
       for (const x of [-8.2, -3.4, 3.4, 8.2]) b.box('stone', x, -20, 0, 1.8, 2.6, Math.abs(x) > 5 ? 26 : 28.5);
@@ -418,7 +769,7 @@
       b.light([-13, 242, 0], 'red', 1.2);
     } });
 
-  X.push({ id: 'cupidsspan', lon: -122.3909, lat: 37.7910, ex: 6.2, ry: -40, label: "Cupid's Span", mats: mats('sfLawn', 'sfGold'),
+  X.push({ id: 'cupidsspan', lon: OLD ? -122.3909 : -122.39002, lat: OLD ? 37.7910 : 37.79153, ex: 6.2, ry: OLD ? -40 : -75, label: "Cupid's Span", mats: mats('sfLawn', 'sfGold'),
     // Cupid's Span, Rincon Park, 18 m: a giant gold bow sunk to its grip in the lawn, its two thick arms rising to a taut white string, the red arrow driven into the ground with its feathers high (parts thickened so they read from afar)
     build(b) {
       lawn(b, 'sfLawn', 0, 0, 17, 10);
@@ -446,7 +797,8 @@
       b.light([0, 47, 6], 'warm', 1.4);
     } });
 
-  X.push({ id: 'oraclepark', lon: -122.3898, lat: 37.7790, ex: 1.8, ry: 0, label: 'Oracle Park', mats: mats('sfTurf', 'sfSeat'),
+  const ORACLE_OLD = /[?&]m3d-oracle=old(?:&|$)/.test(location.search);   // ?m3d-oracle=old: Oracle Park as it was (this first one), to compare
+  if (ORACLE_OLD) X.push({ id: 'oraclepark', lon: -122.3898, lat: 37.7790, ex: 1.8, ry: 0, label: 'Oracle Park', mats: mats('sfTurf', 'sfSeat'),
     // Oracle Park: the ballpark on the water, home plate at Third and King and the outfield open to the bay, the brick stands and clock tower, light towers, the big Coke bottle and glove in left field
     build(b) {
       const H = [-92, 0], dir = th => [Math.cos(th * D2R), Math.sin(th * D2R)], at = (th, r, y) => { const d = dir(th); return [H[0] + d[0] * r, y, H[1] + d[1] * r]; };
@@ -476,8 +828,292 @@
       // the clock tower over the main gate behind home plate, at Third and King
       { const [x, , z] = at(180, 54, 0); b.box('rust', x, -20, z, 10, 10, 62); for (const [dx, dz] of [[1, 0], [0, 1], [0, -1]]) b.rod('clock', [x + dx * 5, 36, z + dz * 5], [x + dx * 5.5, 36, z + dz * 5.5], 2.8, 2.8, 10, { lit: 1.3 }); b.frustum('roof', x, 42, z, 11, 11, 2, 2, 7); b.rod('metal', [x, 49, z], [x, 56, z], 0.3, 0.1, 4); }
     } });
+  // Oracle Park at its true size and on its real outline (OpenStreetMap: js/map3d/buildings.js). Everything is in metres from OP, x east and z south: the
+  // foul lines run 45 degrees either side of due east from home plate (HP), so centre field looks east and right field ends at the arcade along
+  // McCovey Cove. lmPlan: the two rectangles in which js/map3d.js draws none of the real outlines, the park's own parts (its own square plan would
+  // also take the buildings across King Street). ?m3d-oracle=old: the park as it was
+  if (!ORACLE_OLD) {
+    const OP = [-122.3898, 37.7790], OC = [25, 50], HP = [-25, 69], MX = 111320 * Math.cos(OP[1] * D2R);
+    window.M3D.lmPlan = Object.assign(window.M3D.lmPlan || {}, { oraclepark: [[-99, -36, 165, 166], [25, -92, 62, -60]].map(q => q.map((v, i) => v - OC[i % 2])) }); window.M3D.lmReal = Object.assign(window.M3D.lmReal || {}, { oraclepark: true });   // (lmReal: true size among its neighbours from a place's own view in, and drawn as far as it is wide)
+    Object.assign(M, {
+      opSeat: ['#4a625b', '#2c4a45'], opSeatL: ['#5e776d', '#365850'], opAisle: ['#b3bfae', '#56675f'], opLine: ['#d9d3c2', '#6f7074'], opSteel: ['#3d514c', '#1d332f'], opSteelL: ['#5d736b', '#2b4640'], opRoofG: ['#84938e', '#3b4f51'], opShade: ['#26342f', '#131d20'],
+      opBrick: ['#985f52', '#64403a'], opCream: ['#e3d6bb', '#7a7168'], opCreamD: ['#c6b697', '#5e5851'], opPave: ['#b3b1ab', '#4b4d59'], opFan: ['#a07c70', '#5c4141'], opRoofT: ['#96989a', '#434954'],
+      opTurfA: ['#567b6d', '#477a4b'], opTurfB: ['#668c7c', '#538a55'], opDirt: ['#ad8a70', '#8d6448'], opTrack: ['#96705f', '#74503f'], opChalk: ['#fbf8ee', '#c9d2cf'], opPole: ['#f0b52f', '#c08a2c'],
+      opScreen: ['#1f2a33', '#16212c'], opSign: ['#f08a3c', '#ff9d4a'], opPict: ['#5f9fc0', '#4f9bd0'], opArch: ['#2f4a43', '#ffbd70'], opBottle: ['#83b79c', '#5fa184'], opLabel: ['#c93a31', '#b8362f'], opGlove: ['#a86a3c', '#80522f'], opGloveD: ['#7c4a2b', '#563823'],
+      opTrunk: ['#8a7159', '#40373a'], opFrond: ['#5f8a4c', '#2b4a3a'], opPile: ['#8b7866', '#34323c'], opUnder: ['#66646a', '#1b2030'], opBoat: ['#efb23c', '#8a6a35'], opBoatR: ['#d85a44', '#7c3a35'],
+    });
+    X.push({ id: 'oraclepark', lon: OP[0] + OC[0] / MX, lat: OP[1] - OC[1] / 111320, ex: 1.8, ry: 0, label: 'Oracle Park', core: 118,
+      mats: mats('opSeat', 'opSeatL', 'opAisle', 'opLine', 'opSteel', 'opSteelL', 'opRoofG', 'opShade', 'opBrick', 'opCream', 'opCreamD', 'opPave', 'opFan', 'opRoofT', 'opTurfA', 'opTurfB', 'opDirt', 'opTrack', 'opChalk', 'opPole', 'opScreen', 'opSign', 'opPict', 'opArch', 'opBottle', 'opLabel', 'opGlove', 'opGloveD', 'opTrunk', 'opFrond', 'opPile', 'opUnder', 'opBoat', 'opBoatR'),
+      build(b) { b.place(-OC[0], 0, -OC[1], 0, 1, () => {
+        const UP = [0, 1e3, 0], Z4 = [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]], F = 2.3, R2 = Math.SQRT1_2;   // F: the field, just over the ground as drawn
+        const quad = (m, a, c, d, e, out, lit = 0) => b.sheet(m, [a, c, d, e], Z4, out, 0, -lit);
+        // a flat piece of ground (a fan from its middle)
+        const flat = (m, pts, y, lit = 0) => { const n = pts.length, c = [0, 1].map(k => pts.reduce((s, p) => s + p[k], 0) / n), Q = p => [p[0], y, p[1]]; for (let i = 0; i < n; i += 2) quad(m, Q(c), Q(pts[i]), Q(pts[(i + 1) % n]), Q(i + 1 < n ? pts[(i + 2) % n] : pts[(i + 1) % n]), UP, lit); };
+        // a solid on a plan from y0 to y1
+        const solid = (m, pts, y0, y1, top) => { b.loft(m, [pts.map(p => [p[0], y0, p[1]]), pts.map(p => [p[0], y1, p[1]])], { flat: true, cap: !top }); if (top) flat(top, pts, y1); };
+        // a straight wall from p to q: P(s, o, y) is s metres along it, o out from its face (the side n looks to)
+        const wall = (p, q, side = 1) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), d = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], n = [-d[1] * side, d[0] * side], P = (s, o, y) => [p[0] + d[0] * s + n[0] * o, y, p[1] + d[1] * s + n[1] * o]; return { L, d, n, P, out: [n[0] * 1e3, 0, n[1] * 1e3] }; };
+        const block = (m, w, s0, s1, o0, o1, y0, y1, o) => b.loft(m, [[w.P(s0, o0, y0), w.P(s1, o0, y0), w.P(s1, o1, y0), w.P(s0, o1, y0)], [w.P(s0, o0, y1), w.P(s1, o0, y1), w.P(s1, o1, y1), w.P(s0, o1, y1)]], Object.assign({ flat: true }, o));
+        const pane = (m, w, s0, s1, y0, y1, o, lit = 0) => quad(m, w.P(s0, o, y0), w.P(s1, o, y0), w.P(s1, o, y1), w.P(s0, o, y1), w.out, lit);
+        // an arched opening painted on a wall, wd wide, springing at y1, with a half circle on top
+        const arch = (m, w, s, wd, y0, y1, o, lit = 0, n = 4) => { pane(m, w, s - wd / 2, s + wd / 2, y0, y1, o, lit); const A = i => { const a = i / n * Math.PI; return w.P(s - Math.cos(a) * wd / 2, o, y1 + Math.sin(a) * wd / 2); }; for (let i = 0; i < n; i += 2) quad(m, w.P(s, o, y1), A(i), A(i + 1), A(i + 2), w.out, lit); };
 
-  X.push({ id: 'chasecenter', lon: -122.3877, lat: 37.7688, ex: 2.1, ry: 0, label: 'Chase Center', mats: mats('sfTree'),
+        // ----- the bowl: a line of stations round it, from past the left-field pole, behind home, to the right-field corner. S(u, r, y): u stations along, r metres
+        // back from the foul line (behind home, from home), y up. The two ends draw in towards the field, as the real ones do
+        const ST = [], ease = (t, a, c) => { const k = Math.min(1, Math.max(0, (t - a) / (c - a))); return k * k; }, front = t => 17.5 - 15 * ease(t, 22, 104);
+        for (const t of [126, 114, 103, 88, 72, 56, 40, 20]) ST.push([HP[0] + t * R2, HP[1] - t * R2, -R2, -R2, t > 103 ? 6 : front(t), -10 * ease(t, 78, 126)]);
+        for (let i = 0; i <= 8; i++) { const a = (225 - i * 11.25) * D2R; ST.push([HP[0], HP[1], Math.cos(a), Math.sin(a), 17.5, 0]); }
+        for (const t of [20, 40, 56, 70, 79, 87]) ST.push([HP[0] + t * R2, HP[1] + t * R2, -R2, R2, front(t), -8 * ease(t, 58, 87)]);
+        const NS = ST.length - 1, S = (u, r, y) => { const i = Math.min(NS - 1, Math.floor(u)), f = u - i, at = s => [s[0] + s[2] * (r + (r > 17.5 ? s[5] : 0)), s[1] + s[3] * (r + (r > 17.5 ? s[5] : 0))], p = at(ST[i]), q = at(ST[i + 1]); return [lerp(p[0], q[0], f), y, lerp(p[1], q[1], f)]; };
+        const FR = u => { const i = Math.min(NS - 1, Math.floor(u)); return lerp(ST[i][4], ST[i + 1][4], u - i); };
+        // a band of the bowl from (r0, y0) to (r1, y1), all the way round (r0 null: from the front row); face: 1 it looks up, 0 in at the field, -1 out
+        const band = (m, r0, y0, r1, y1, face, lit = 0) => { for (let i = 0; i < NS; i++) { const a = r0 == null ? FR(i) : r0, c = r0 == null ? FR(i + 1) : r0, k = face < 0 ? 1e3 : -1e3, out = face > 0 ? UP : [(ST[i][2] + ST[i + 1][2]) * k, 0, (ST[i][3] + ST[i + 1][3]) * k];
+          quad(m, S(i, a, y0), S(i + 1, c, y0), S(i + 1, r1 == null ? c : r1, y1), S(i, r1 == null ? a : r1, y1), out, lit); } };
+        const LEN = [0]; for (let i = 1; i <= NS; i++) { const p = S(i - 1, 30, 0), q = S(i, 30, 0); LEN.push(LEN[i - 1] + Math.hypot(q[0] - p[0], q[2] - p[2])); }   // (the way round, in metres: the aisles are evenly spaced along it)
+        const along = d => { let i = 0; while (i < NS - 1 && LEN[i + 1] < d) i++; return [i + (d - LEN[i]) / (LEN[i + 1] - LEN[i]), 0.6 / (LEN[i + 1] - LEN[i])]; };
+        // the three decks: rows of seats in two greens, pale aisles down them, a pale front to each deck and the dark under it
+        const DECK = [[null, 3.7, 31, 10.8, 5, 38], [30.2, 14, 37.6, 18.2, 2, 38], [36.6, 21.6, 52, 33.6, 5, 38]];
+        band('opSteel', null, F, null, 3.7, 0, 0.05);
+        DECK.forEach(([r0, y0, r1, y1, n, aisles], k) => {
+          for (let i = 0; i < NS; i++) { const f = u => r0 == null ? FR(u) : r0; for (let j = 0; j < n; j++) { const p = (u, t) => S(u, lerp(f(u), r1, t), lerp(y0, y1, t)); quad((j + k) % 2 ? 'opSeat' : 'opSeatL', p(i, j / n), p(i + 1, j / n), p(i + 1, (j + 1) / n), p(i, (j + 1) / n), UP, 0.07); } }
+          for (let a = 1; a < aisles; a++) { const [u, w] = along(a / aisles * LEN[NS]), p = (v, t) => S(v, lerp(r0 == null ? FR(v) : r0, r1, t), lerp(y0, y1, t) + 0.3); quad('opAisle', p(u - w, 0.02), p(u + w, 0.02), p(u + w, 0.98), p(u - w, 0.98), UP, 0.06); }
+        });
+        band('opPave', 31, 10.8, 34, 10.8, 1); band('opShade', 34, 10.8, 34, 12.4, 0);
+        band('opLine', 30.2, 11.9, 30.2, 14, 0, 0.1); band('opShade', 37.6, 18.2, 37.6, 19.2, 0); band('opLine', 36.6, 19, 36.6, 21.6, 0, 0.14); band('opSteel', 36.6, 20, 36.55, 20.7, 0, 0.1);
+        // the rim, and the thin roof standing over the last rows
+        band('opLine', 52, 33.6, 52, 35, 0, 0.05); band('opSteel', 53.4, 18, 53.4, 35, -1); band('opLine', 52, 35, 53.4, 35, 1);
+        band('opRoofG', 44.6, 39.6, 56, 38.2, 1); band('opSteelL', 44.6, 38.4, 44.6, 39.6, 0); band('opSteelL', 56, 36.9, 56, 38.2, -1);
+        for (let i = 0; i < NS; i++) quad('opShade', S(i, 44.6, 38.4), S(i + 1, 44.6, 38.4), S(i + 1, 56, 36.9), S(i, 56, 36.9), [0, -1e3, 0]);
+        for (let i = 0; i <= NS; i++) if (i < 8 || i > 16 || i % 2 === 0) b.beam('opSteelL', S(i, 53.8, 17), S(i, 53.8, 37), 1.1, 0.9, { cap: false, cap0: false });
+        band('opBrick', 53.6, -2, 53.6, 17.4, -1); band('opCream', 53.9, 17.4, 53.9, 18.4, -1); band('opSteelL', 53.6, 26, 53.6, 27, -1);   // (outside: brick below, green steel above)
+        // its two open ends
+        for (const u of [0, NS]) { const s = ST[u], o = u ? [R2 * 1e3, 0, R2 * 1e3] : [R2 * 1e3, 0, -R2 * 1e3], f = s[4], E = (r, y) => S(u, r, y);
+          quad('opSteel', E(f, 0), E(f, 3.7), E(31, 10.8), E(31, 0), o); quad('opSteel', E(31, 0), E(31, 19), E(53.4, 19), E(53.4, 0), o); quad('opSteelL', E(30.2, 11.9), E(30.2, 14), E(37.6, 18.2), E(37.6, 11.9), o); quad('opSteelL', E(36.6, 19), E(36.6, 21.6), E(53.4, 34.6), E(53.4, 19), o); quad('opSteelL', E(44.6, 38.4), E(44.6, 39.6), E(56, 38.2), E(56, 36.9), o); for (const [r0, y] of [[33, 10.8], [38, 18.2], [44, 25.6]]) { const Q = (r, h) => E(r, h).map((v, i) => v + o[i] * 4e-4); quad('opLine', Q(r0, y), Q(r0, y + 0.9), Q(54, y + 0.9), Q(54, y), o); } }
+
+        // ----- the field: a red-brown track all round, mown grass, the dirt of the infield and its grass square, the mound, the lines
+        const fair = (u, v) => [HP[0] + (u + v) * R2, HP[1] + (u - v) * R2], LP = fair(0, 103), LC = [96, 52], RC = [94, 110], RP = fair(94, 0);   // the left-field pole, the corners of the wall in left centre and right centre, the right-field pole
+        quad('opSeatL', S(NS, FR(NS), 3.7), [RP[0] - 1.5, 3.7, RP[1] + 0.5], [RP[0] - 13, 8.6, RP[1] + 6.6], S(NS, 31, 10.8), UP, 0.07);   // (the last seats, in the corner by the right-field pole)
+        const inset = d => { const o = []; for (let i = 2; i <= NS; i++) { const q = S(i, Math.max(0, ST[i][4] - d), 0); o.push([q[0], q[2]]); } return o; }, G = 0.4;
+        flat('opTrack', [LP, ...inset(-0.5).slice(1), RP, RC, LC], F, 0.24);
+        { const T = [[LP[0] + 1.5, LP[1] + 6.5], ...inset(5.5).slice(1, -1), [RP[0] + 0.5, RP[1] - 5.5], [RC[0] - 5.5, RC[1] - 3], [LC[0] - 5.2, LC[1] + 2]];
+          const cut = (P, a, s) => { const o = []; P.forEach((p, i) => { const q = P[(i + 1) % P.length], d = (p[1] - a) * s, e = (q[1] - a) * s; if (d >= 0) o.push(p); if (d * e < 0) { const t = d / (d - e); o.push([lerp(p[0], q[0], t), a]); } }); return o; }, z0 = -6, dz = 10.4;   // (mown in stripes that run out from home to centre field)
+          for (let i = 0; i < 16; i++) { const P = cut(cut(T, z0 + i * dz - dz / 2, 1), z0 + (i + 1) * dz - dz / 2, -1); if (P.length > 2) flat(i % 2 ? 'opTurfA' : 'opTurfB', P, F + G, 0.3); } }
+        { const c = [HP[0] + 18.4, HP[1]], A = Array.from({ length: 13 }, (_, i) => { const a = (-71.6 + i * 143.2 / 12) * D2R; return [c[0] + Math.cos(a) * 29, c[1] + Math.sin(a) * 29]; }), disc = (m, q, r, n, y) => flat(m, Array.from({ length: n }, (_, i) => [q[0] + Math.cos(i / n * Math.PI * 2) * r, q[1] + Math.sin(i / n * Math.PI * 2) * r]), y, 0.26);
+          flat('opDirt', [[HP[0] - 1, HP[1]], ...A], F + 2 * G, 0.26); disc('opDirt', HP, 4.6, 12, F + 2 * G + 0.1);
+          flat('opTurfB', [fair(3.4, 3.4), fair(24.6, 3.4), fair(24.6, 24.6), fair(3.4, 24.6)], F + 3 * G, 0.3); disc('opDirt', c, 3.4, 10, F + 4 * G); }
+        // the walls: green pads in left and centre, and the high brick one in right, at the back of the arcade
+        const LW = wall(LP, LC), CW = wall(LC, RC), RW = wall(RP, RC, -1);
+        block('opSteel', LW, 0, LW.L, -1, 0.2, 0, F + 2.9); block('opSteel', CW, 0, CW.L, -1, 0.2, 0, F + 3.4);
+        for (const [p, h] of [[LP, 23], [RP, 21]]) b.box('opPole', p[0], F, p[1], 0.9, 0.9, h);
+
+        // ----- the bleachers behind the left and centre field walls, the dark batter's eye between them, and the red deck behind
+        const rows = (w, s0, s1, dp, y0, y1, n, al) => { for (let j = 0; j < n; j++) { const a = j / n, c = (j + 1) / n; quad(j % 2 ? 'opSeat' : 'opSeatL', w.P(s0, -1 - dp * a, lerp(y0, y1, a)), w.P(s1, -1 - dp * a, lerp(y0, y1, a)), w.P(s1, -1 - dp * c, lerp(y0, y1, c)), w.P(s0, -1 - dp * c, lerp(y0, y1, c)), UP, 0.07); }
+          for (let i = 1; i < al; i++) { const s = lerp(s0, s1, i / al); quad('opAisle', w.P(s - 0.6, -1.2, y0 + 0.3), w.P(s + 0.6, -1.2, y0 + 0.3), w.P(s + 0.6, -0.6 - dp, y1 + 0.3), w.P(s - 0.6, -0.6 - dp, y1 + 0.3), UP, 0.06); }
+          const e = [w.out[0] * -1, 0, w.out[2] * -1]; quad('opBrick', w.P(s0, -1 - dp, 0), w.P(s1, -1 - dp, 0), w.P(s1, -1 - dp, y1 + 1.2), w.P(s0, -1 - dp, y1 + 1.2), e); for (const [s, k] of [[s0, -1e3], [s1, 1e3]]) quad('opSteel', w.P(s, -1, 0), w.P(s, -1, y0), w.P(s, -1 - dp, y1), w.P(s, -1 - dp, 0), [w.d[0] * k, 0, w.d[1] * k]); };
+        rows(LW, 1, LW.L - 1, 19, F + 2.9, 12.6, 6, 8); rows(CW, 1, 15, 18, F + 3.4, 10.5, 4, 2); rows(CW, 33, CW.L - 1, 18, F + 3.4, 10.5, 4, 4);
+        block('opSteel', CW, 15.6, 32.4, -9, -1, 0, 13.5); block('opRoofG', CW, 15, 33, -10, -0.4, 13.5, 14.3);
+        solid('opFan', [[47, -80], [171, 41], [160, 90], [117, 111], [96, 52], [50, -6], [30, -64]], -3, 2.5);
+        for (const [p, q] of [[[52, -76], [171.5, 42]], [[171.5, 42], [160.5, 89]]]) { const w = wall(p, q); block('opBrick', w, 0, w.L, -0.6, 0.6, -4, 6.2); block('opCream', w, 0, w.L, -0.9, 0.9, 6.2, 7); }
+
+        // ----- the arcade on McCovey Cove: a pale arched front on the promenade, a brick band over it, the walk on its roof behind the right-field wall
+        const AW = wall([-35, 184], [161, 91]), AL = AW.L, YA = 10.2, N = 25, S0 = 5, PIT = (AL - 10) / N;
+        block('opCream', AW, 0, AL, -10.6, 0, -4, 6.6); block('opBrick', AW, 0, AL, -10.4, -0.1, 6.6, YA - 0.6, { cap: false }); block('opCream', AW, 0, AL, -0.7, 0.35, YA - 0.6, YA + 0.5); block('opCreamD', AW, 0, AL, 0, 0.4, 6.3, 6.9);
+        quad('opCreamD', AW.P(0, -10.4, YA - 0.6), AW.P(AL, -10.4, YA - 0.6), AW.P(AL, -0.6, YA - 0.6), AW.P(0, -0.6, YA - 0.6), UP, 0.05);
+        for (let i = 0; i < N; i++) arch('opArch', AW, S0 + (i + 0.5) * PIT, 5.4, 0.6, 3.3, 0.12, 0.32);
+        block('opBrick', RW, 0, RW.L, -1.4, 0, 0, YA + 0.1); block('opCream', RW, 0, RW.L, -1.7, 0.3, YA + 0.1, YA + 0.8); for (let i = 0; i < 4; i++) { const s = RW.L * (i + 0.5) / 4; arch('opShade', RW, s, 6, F + 0.6, F + 2.4, 0.15); }
+        // the promenade: a pale deck on piles over the water
+        const DECKS = [[-9, 110, 14], [106, AL + 15, 26]];   // [from, to, how wide]: over the shore as drawn, which stands further out past the middle
+        for (const [s0, s1, dp] of DECKS) { block('opPave', AW, s0, s1, -12, dp, -2.4, 0.5); block('opCreamD', AW, s0, s1, dp, dp + 0.5, -2.6, 0.9); block('opUnder', AW, s0 + 1, s1 - 1, 0, dp - 3.2, -37, -2.4, { cap: false }); block('opPile', AW, s0 + 1, s1 - 1, dp - 2.2, dp - 0.9, -15, -13.6); for (let i = 0; i <= 13; i++) { const p = AW.P(lerp(s0 + 1, s1 - 1, i / 13), dp - 1, 0); b.box('opPile', p[0], -37, p[2], 1.5, 1.5, 34.8, { cap: false }); } }
+
+        // ----- the street sides: the long brick front on King Street, the gate and its plaza at Third, the office wing by the bridge
+        const KW = wall([-94, 57.5], [45, -83.5], -1), KL = KW.L, brick = (w, s0, s1, dp, h, n, wd, y1) => {
+          block('opBrick', w, s0, s1, -dp, 0, -4, h, { cap: false }); quad('opRoofT', w.P(s0, -dp, h - 0.4), w.P(s1, -dp, h - 0.4), w.P(s1, 0, h - 0.4), w.P(s0, 0, h - 0.4), UP); block('opCream', w, s0, s1, -0.5, 0.5, h - 1, h + 0.5); block('opCream', w, s0, s1, 0, 0.35, y1 + wd / 2 + 1.3, y1 + wd / 2 + 2.2); block('opCreamD', w, s0, s1, 0, 0.35, -4, 3.6);
+          for (let i = 0; i < n; i++) { const s = lerp(s0, s1, (i + 0.5) / n); arch('opArch', w, s, wd, 3.4, y1, 0.42, 0.3); for (const k of [-1, 1]) pane('opArch', w, s + k * wd * 0.27 - wd * 0.17, s + k * wd * 0.27 + wd * 0.17, h - 4.6, h - 1.9, 0.15, 0.22); } };
+        brick(KW, 8, KL - 7, 8, 18.4, 18, 5, 8.6);
+        solid('opCream', [[-68, 136], [-88, 164], [-62, 175], [-35, 184], [-8, 170], [-14, 150], [-50, 118]], -4, 13, 'opRoofT'); for (const [x, z, sx, sz, ry] of [[-50, 148, 16, 9, -36], [-70, 152, 9, 7, -36], [-28, 160, 8, 8, -36], [-32, 172, 14, 5, 26]]) b.box('opRoofG', x, 13, z, sx, sz, 2.6, { ry }); { const w = wall([-62, 175], [-35, 184]); for (let i = 0; i < 4; i++) arch('opArch', w, (i + 0.5) * w.L / 4, 4.4, 0.6, 3.6, 0.12, 0.3); }
+        { const w = wall([-122, 130], [-88, 164]); brick(w, 0, w.L, 30, 17, 5, 5, 8); }
+        const GW = wall([-91, 80], [-107, 107]); brick(GW, -4, GW.L + 3, 14, 20, 3, 7.4, 9); pane('opSign', GW, 4, GW.L - 4, 15.6, 18.2, 0.5, 0.5);
+        solid('opPave', [[-104, 57], [-124, 78], [-131, 112], [-123, 129], [-106, 107], [-88, 82]], -4, 3.1);
+        // the two brick clock towers under green pyramids: at Third and King, and at the far end of King Street
+        for (const [x, z, h] of [[-94.5, 67.5, 34], [43.8, -73.4, 31]]) { const O = { ry: 45 }; b.box('opBrick', x, -4, z, 12.6, 12.6, h + 4, O); b.box('opCream', x, h - 10.4, z, 13.4, 13.4, 1, O); b.box('opCream', x, h, z, 14, 14, 1.3, O); b.frustum('opSteelL', x, h + 1.3, z, 13.4, 13.4, 1.2, 1.2, 7.4, O); b.rod('opLine', [x, h + 8, z], [x, h + 15, z], 0.35, 0.15, 4);
+          for (let k = 0; k < 4; k++) { const a = k * 90 + 45, dx = Math.cos(a * D2R), dz = Math.sin(a * D2R), c = r => [x + dx * r, h - 4.6, z + dz * r]; b.rod('opCream', c(6.2), c(6.55), 3.7, 3.7, 12); b.rod('clock', c(6.5), c(6.75), 3, 3, 12, { lit: 0.9 }); } }
+
+        // ----- the scoreboard in centre field on its legs, looking back at home plate
+        const BW = wall([140, 88], [140, 30], -1), BL = BW.L; for (let i = 0; i < 5; i++) { const s = lerp(3, BL - 3, i / 4); block('opSteel', BW, s - 0.9, s + 0.9, -3.4, -1.6, 0, 38); if (i < 4) { const e = lerp(3, BL - 3, (i + 1) / 4); for (const [y, v] of [[2, 15], [15, 2]]) b.beam('opSteelL', BW.P(s, -2.4, y), BW.P(e, -2.4, v), 0.7, 0.7, { cap: false, cap0: false }); } }
+        block('opSteel', BW, 0, BL, -1.6, 0, 14, 41); block('opRoofG', BW, -1, BL + 1, -2.6, 0.8, 41, 42); for (const y of [16, 24, 32, 40]) block('opSteelL', BW, 0, BL, -4, -1.6, y, y + 0.7); pane('opScreen', BW, 1.6, BL - 1.6, 15.4, 39.6, 0.2, 0.3);
+        pane('opSign', BW, 3, BL - 3, 36, 38.6, 0.35, 0.55); pane('opPict', BW, 16, BL - 16, 18, 34.6, 0.35, 0.4); quad('opTurfB', BW.P(16, 0.5, 18), BW.P(BL - 16, 0.5, 18), BW.P(BL - 16, 0.5, 23), BW.P(16, 0.5, 25.5), BW.out, 0.4);
+
+        // ----- the light towers: open steel legs and a wide bank of lamps, three behind the stands, three round the scoreboard
+        const lights = (p, q, y0, y1, h, legs, k) => { const w = wall(p, q, k), L = w.L, X0 = { cap: false, cap0: false };
+          for (let i = 0; i < legs; i++) { const s = lerp(2, L - 2, i / (legs - 1)); b.beam('opSteel', w.P(s, 0, y0), w.P(s, 0, y1 + h), 1.2, 1.2, X0); if (i < legs - 1) { const e = lerp(2, L - 2, (i + 1) / (legs - 1)), n = 2; for (let j = 0; j < n; j++) { const a = lerp(y0, y1, j / n), c = lerp(y0, y1, (j + 1) / n); b.beam('opSteelL', w.P(s, 0, a), w.P(e, 0, c), 0.6, 0.6, X0); b.beam('opSteelL', w.P(e, 0, a), w.P(s, 0, c), 0.6, 0.6, X0); } } }
+          block('opSteel', w, 0, L, -0.5, 0.5, y1, y1 + h); const n = Math.round(L / 2.9); for (let r = 0; r < 2; r++) for (let i = 0; i < n; i++) { const s = (i + 0.5) / n * L, y = y1 + h * (r + 0.5) / 2; pane('lamp', w, s - 0.95, s + 0.95, y - h * 0.17, y + h * 0.17, 0.7, 1.2); }
+          for (let i = 0, m = Math.max(1, Math.round(L / 16)); i < m; i++) b.light(w.P((i + 0.5) / m * L, 1.5, y1 + h / 2), 'white', 1.3); };
+        lights([-52.5, 17.5], [-28.5, -7.5], 18, 51, 5.6, 4, 1); lights([-9.5, -21.5], [19.5, -44.5], 18, 51, 5.6, 4, 1); lights([-42, 127.5], [-3, 156.5], 12, 51, 5.6, 5, -1);
+        lights([140, 104], [136, 92], 0, 46, 6.4, 2, -1); lights([139, 27], [131, 15], 0, 46, 6.4, 2, -1); lights([124, 5], [113, -6], 0, 42, 5.6, 2, -1);
+
+        // ----- the giant bottle, leaning over the bleachers with its slides, and the old four-fingered glove beside it
+        { const p = [97, 2.4, -15], q = [66, 34, -6]; axial(b, 'opBottle', p, q, [[2.6, 0], [3.9, 0.6], [4.1, 4], [3.3, 8.6]], 10, { cap: false }); axial(b, 'opLabel', p, q, [[3.35, 8.6], [3.6, 11], [4.05, 15.6]], 10, { cap: false }); axial(b, 'opBottle', p, q, [[4.05, 15.6], [3.7, 19], [2.3, 24], [1.5, 28], [1.35, 31]], 10, { cap: false }); axial(b, 'opLine', p, q, [[0, 30.9], [1.85, 31], [1.85, 32.6], [0, 32.7]], 10, { cap: false }); axial(b, 'opLine', p, q, [[3.5, 11.6], [3.95, 11.7], [4.1, 13], [3.7, 13.1]], 10, { cap: false });
+          for (const s of [0.25, 0.55]) { const c = [0, 1, 2].map(k => lerp(p[k], q[k], s)); b.beam('opSteel', [c[0], 0, c[2]], [c[0], c[1] - 2, c[2]], 1.2, 1.2, { cap: false, cap0: false }); } }
+        b.place(113, 2.3, 12, -62, 1, () => {   // (its palm to home plate, +z in its own frame)
+          const oval = (y, rx, rz, z = 0) => b.circ(0, y, z, rx, 10, 0, rz); b.loft('opGlove', [oval(0, 3, 1.6), oval(1.6, 5.4, 2.6), oval(5, 6.2, 2.9), oval(8, 5.8, 2.4), oval(9.4, 4.4, 1.6)]);
+          b.loft('opGloveD', [b.circ(0.4, 0, 0, 3.6, 10).map(([x, , z]) => [x, 5.2 + z, 2.5]), b.circ(0.4, 0, 0, 2.6, 10).map(([x, , z]) => [x, 5.2 + z, 3])]);
+          for (const [x, dx, h] of [[-3.7, -1.5, 14.4], [-0.6, -0.4, 15.8], [2.6, 0.9, 14.8]]) b.loft('opGlove', [[x, 7, 1.75], [x + dx * 0.5, 11, 1.8], [x + dx * 0.9, h - 1, 1.6], [x + dx, h, 0.7]].map(([a, y, r]) => b.circ(a, y, 0, r, 7)));
+          b.loft('opGlove', [[5, 3, 1.9], [8, 6.4, 1.9], [9.2, 9.4, 1.6], [9.4, 10.8, 0.7]].map(([a, y, r]) => b.circ(a, y, 0.4, r, 7))); for (const y of [8.2, 9.6]) b.beam('opGloveD', [3.6, y, 0.9], [8.6, y - 0.6, 0.9], 0.7, 0.5); });
+
+        // ----- from here on what is a pixel or less from afar: drawn only close in (js/map3d.js, lmSmall: the vertices up to here are drawn always)
+        window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { oraclepark: b.pos.length / 3 });
+        // chalk, bases, the rubber, the dugouts and the rows of figures on the board
+        const line = (p, q, w, y, m = 'opChalk') => { const l = wall(p, q); quad(m, l.P(0, -w / 2, y), l.P(l.L, -w / 2, y), l.P(l.L, w / 2, y), l.P(0, w / 2, y), UP, 0.4); };
+        line(fair(0, 2), fair(0, 102), 0.55, F + 3.4 * G); line(fair(2, 0), fair(93, 0), 0.55, F + 3.4 * G); for (const [u, v] of [[0, 0], [27, 0.6], [27, 27], [0.6, 27]]) { const c = fair(u, v); line([c[0] - 0.8, c[1]], [c[0] + 0.8, c[1]], 1.6, F + 3.7 * G); } line([HP[0] + 18.4, HP[1] - 0.9], [HP[0] + 18.4, HP[1] + 0.9], 0.6, F + 4.5 * G);
+        for (const s of [-1, 1]) { const w = wall([HP[0] + 13 * R2, HP[1] + s * 13 * R2], [HP[0] + 35 * R2, HP[1] + s * 35 * R2], s); block('opSteelL', w, 0, w.L, 13.6, 17.8, 3, 4.3); block('opShade', w, 0.4, w.L - 0.4, 13.4, 13.8, F, 3.4); }
+        for (let i = 0; i < 9; i++) for (const [a, y] of [[5, 31], [5, 27.4], [BL - 14, 31], [BL - 14, 27.4], [5, 22], [BL - 14, 22]]) if ((i * 7 + y) % 5 > 0.9) pane('opChalk', BW, a + i, a + i + 0.6, y, y + 1.5, 0.5, 0.4);
+        // the arcade's piers, one between each two arches, the rail on the promenade, lamps along it
+        for (let i = 0; i <= N; i++) { const s = S0 + i * PIT; block('opCreamD', AW, s - 0.7, s + 0.7, 0, 0.4, 0.4, 6.3); }
+        for (const [s0, s1, dp] of DECKS) { for (const y of [1.6, 2.2]) quad('opLine', AW.P(s0, dp + 0.2, y), AW.P(s1, dp + 0.2, y), AW.P(s1, dp + 0.2, y + 0.25), AW.P(s0, dp + 0.2, y + 0.25), AW.out); for (let i = 0; i <= 17; i++) { const p = AW.P(lerp(s0, s1, i / 17), dp + 0.1, 0); b.box('opLine', p[0], 0.5, p[2], 0.3, 0.3, 2); } }
+        for (let i = 0; i < 12; i++) { const p = AW.P(lerp(4, AL + 6, i / 11), i < 6 ? 10.6 : 20, 0); b.rod('opSteel', [p[0], 0.5, p[2]], [p[0], 6, p[2]], 0.22, 0.16, 4, { cap: false, cap0: false }); b.box('opArch', p[0], 5.8, p[2], 0.8, 0.8, 1, { lit: 1 }); if (i % 2) b.light([p[0], 6.4, p[2]], 'warm', 0.45); }
+        // pennants along the roof's edge and the right-field wall, orange, black and cream
+        for (let i = 1; i < NS; i++) { const p = S(i, 55, 38.2), t = S(i, 55, 42.6), a = S(i + 0.22, 55, 42.4), c = S(i + 0.22, 55, 40.9), d = S(i, 55, 40.6); b.beam('opLine', p, t, 0.28, 0.28, { cap: false }); const m = ['opSign', 'opShade', 'opChalk'][i % 3], o = [ST[i][2] * 1e3, 0, ST[i][3] * 1e3]; quad(m, t, a, c, d, o); quad(m, t, a, c, d, o.map(v => -v)); }
+        // palms: in the plaza at Third and King, and at the corner by the water
+        const palm = (x, z, h, y0) => { const X0 = { cap: false, cap0: false }; b.rod('opTrunk', [x, y0, z], [x, y0 + h, z], 0.5, 0.34, 5, X0); for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2 + x, c = Math.cos(a), s = Math.sin(a), A = [x, y0 + h - 0.1, z], B = [x + c * 2.4, y0 + h + 0.8, z + s * 2.4], E = [x + c * 4.4, y0 + h - 1.5, z + s * 4.4], w = 0.85, L = [B[0] - s * w, B[1] - 0.35, B[2] + c * w], R = [B[0] + s * w, B[1] - 0.35, B[2] - c * w]; quad('opFrond', A, L, E, B, UP); quad('opFrond', A, B, E, R, UP); } };
+        for (const [x, z] of [[-101, 73], [-107, 67], [-113, 76], [-106, 83], [-118, 86], [-111, 92], [-123, 97], [-116, 103], [-126, 110], [-118, 116]]) palm(x, z, 11 + (x * 7 & 3) * 0.7, 2.6);
+        for (const [x, z] of [[164, 88], [168, 78], [170, 67], [173, 56], [177, 70], [174, 82]]) palm(x, z, 10.5 + (z & 3) * 0.7, 0.2);
+        for (const [x, z] of [[72, -44], [84, -33], [130, 20], [142, 24]]) palm(x, z, 11, 2);
+        for (let i = 0; i < 3; i++) { const p = AW.P(206 + i * 11, 19 - i * 3, 0); palm(p[0], p[2], 10.5 + (i & 1), 0.5); }
+        // kayaks waiting in the cove for a home run
+        const SEA = -35.1; for (const [s, o, r, m] of [[118, 42, 20, 'opBoat'], [132, 50, -30, 'opBoatR'], [147, 40, 60, 'opBoat'], [160, 52, 5, 'opChalk'], [94, 40, -50, 'opBoatR'], [178, 42, 35, 'opBoat']]) { const p = AW.P(s, o, 0); b.place(p[0], SEA, p[2], r, 1.5, () => { b.loft(m, [[[-2.6, 0.5, 0], [-2.6, 0.5, 0], [-2.6, 0.5, 0]], [[0, 0.7, -0.6], [0, 0.7, 0.6], [0, -0.4, 0]], [[2.6, 0.5, 0], [2.6, 0.5, 0], [2.6, 0.5, 0]]], { flat: true, cap: false }); b.box('opShade', 0, 0.6, 0, 0.7, 0.8, 1.3); }); }
+      }); } });
+  }
+
+  // Chase Center at its true size on its real outline, between the streets it stands on: Third (west), Warriors Way (north), Terry Francois Boulevard and
+  // the bay (east), 16th (south). lmOpen: only the arena's own outline gives way to it (its point stands in it); the two office towers, the gatehouse and
+  // the shops beside it are the map's real ones. The gatehouse here goes round the real outline and hides it. ?m3d-chase=old: the arena as it was
+  const CHASE_OLD = /[?&]m3d-chase=old(?:&|$)/.test(location.search), CHASE = [-122.387416, 37.767892];
+  if (!CHASE_OLD) {
+    window.M3D.lmOpen = Object.assign(window.M3D.lmOpen || {}, { chasecenter: true }); window.M3D.lmReal = Object.assign(window.M3D.lmReal || {}, { chasecenter: true });   // (lmReal: true size among them from a place's own view in)
+    Object.assign(M, {
+      ccWhite: ['#dddbd8', '#5b6684'], ccBand: ['#b7c0cc', '#505b79'], ccShade: ['#66728a', '#2f3853'], ccSeam: ['#98a2b0', '#414b67'], ccRoofA: ['#d3d6d8', '#4d5876'], ccRoofB: ['#bcc4cd', '#454f6c'], ccGut: ['#8d97a5', '#343d58'],
+      ccWood: ['#7a4f3d', '#463440'], ccSoffit: ['#dd8f55', '#e8a865'], ccGlassT: ['#5f9cc9', '#d8b083'], ccGlassM: ['#356f9f', '#e4b67c'], ccGlassL: ['#234d6e', '#f0c78e'], ccMull: ['#a9c3d4', '#4a4456'], ccDark: ['#2f3b48', '#1a2030'],
+      ccPave: ['#d8cfc0', '#4b4f66'], ccDeck: ['#cbc3b7', '#474b62'], ccPaveD: ['#b3a99b', '#3b3f55'], ccStep: ['#e4dccd', '#5b5f76'], ccLawn: ['#86ab58', '#2f4e3f'], ccLeaf: ['#5f9448', '#28483a'], ccLeafL: ['#8bb858', '#35593f'], ccTrunk: ['#7d5a45', '#3f3437'],
+      ccInk: ['#1f2f49', '#dfe8ff'], ccBlue: ['#1f6fd0', '#5a9bff'], ccScreen: ['#eadff0', '#5c7fe6'], ccScreenB: ['#b9d0f2', '#3f5fd0'], ccLed: ['#f6f3ee', '#cfdcff'], ccName: ['#ffffff', '#f4f7ff'],
+      ccMirT: ['#dfeaf3', '#8f9dc4'], ccMirM: ['#7f93a8', '#e0b07a'], ccMirL: ['#b8a890', '#5a5568'], ccPost: ['#33404c', '#171d29'],
+    });
+  }
+  if (!CHASE_OLD) X.push({ id: 'chasecenter', lon: CHASE[0], lat: CHASE[1], ex: 2.1, ry: 0, label: 'Chase Center', core: 92, mats: mats('ccWhite', 'ccBand', 'ccShade', 'ccSeam', 'ccRoofA', 'ccRoofB', 'ccGut', 'ccWood', 'ccSoffit', 'ccGlassT', 'ccGlassM', 'ccGlassL', 'ccMull', 'ccDark', 'ccPave', 'ccDeck', 'ccPaveD', 'ccStep', 'ccLawn', 'ccLeaf', 'ccLeafL', 'ccTrunk', 'ccInk', 'ccBlue', 'ccScreen', 'ccScreenB', 'ccLed', 'ccName', 'ccMirT', 'ccMirM', 'ccMirL', 'ccPost'),
+    // a round drum wrapped in swept white bands, each lapping over the one below; out of it two great arms unwind, one along the east side over a leaning glass front to a sharp prow at
+    // the south-east corner, one along the north to a prow at the north-east; a shallow white dome behind a rim; on the west the glass front, the big screen, the raised plaza with its steps
+    // to Third Street and the round glass gatehouse under its saucer roof; at the south-east corner the five mirrored spheres. (x east, z south, metres, from the arena's middle)
+    build(b) {
+      const land = window.M3D.land, hA = window.M3D.groundAt, o = land.proj(CHASE), g0 = hA(o[0], o[1]), G = (x, z) => (hA(o[0] + x / land.UNIT_M, o[1] + z / land.UNIT_M) - g0) * land.UNIT_M / HX;   // the ground as drawn, against that at the middle, in the model's own metres
+      const S4 = [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]], quad = (m, pts, out = [0, 1, 0], lit = 0) => b.sheet(m, pts, S4, out, 0, -lit), sm = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+      const P = (a, r, y) => [Math.cos(a * D2R) * r, y, Math.sin(a * D2R) * r], tab = (T, a) => { let i = 1; while (i < T.length - 1 && a > T[i][0]) i++; return lerp(T[i - 1][1], T[i][1], (a - T[i - 1][0]) / (T[i][0] - T[i - 1][0])); };
+      const steps = (a0, a1, n, f) => Array.from({ length: n + 1 }, (_, i) => f(lerp(a0, a1, i / n), i / n));
+      // the plan, from the real outline: the drum's radius all round (degrees from east, towards the south), the east arm's and the north arm's
+      const DR = [[0, 72], [53, 73], [76, 76], [99, 80.5], [118, 82.5], [134, 82.5], [153, 81], [174, 79], [187, 76.5], [200, 74.5], [214, 72], [232, 71], [280, 72], [318, 73], [360, 72]], Do = a => tab(DR, ((a % 360) + 360) % 360), Dr = a => { const d = (((a - 322) % 360) + 360) % 360; return Do(a) - (d < 86 ? 7.5 * sm(d / 14) * sm((86 - d) / 9) : 0); };   // (Do: the round itself, which the roof keeps; Dr: the drawn wall, drawn in behind the east arm's glass)
+      const ER = [[322, 73.5], [343.5, 74.5], [364, 77.5], [379, 82.6], [394.6, 86.8], [408, 91]], NR = [[226, 71.5], [255.6, 74], [267, 77], [280, 80], [296, 84.5], [317, 90]];
+      const TOP = a => 33.4 + 0.8 * Math.cos((a - 215) * D2R), N = 60, ring = (r, y) => Array.from({ length: N }, (_, j) => { const a = j * 360 / N; return P(a, r(a), y(a)); }), O = { cap: false };
+      // ---- the drum: a timber base, three swept bands, the rim
+      const E = [() => 7.2, a => 7.2 + (TOP(a) - 7.2) * (0.36 + 0.15 * Math.sin((2 * a + 40) * D2R)), a => 7.2 + (TOP(a) - 7.2) * (0.70 + 0.12 * Math.sin((2 * a + 165) * D2R)), TOP], at = (k, s) => a => lerp(E[k](a), E[k + 1](a), s), out = d => a => Dr(a) + d, rim = a => Do(a) - 7.5;
+      b.loft('ccWood', [ring(out(0.6), () => -10), ring(out(0.6), () => 7.6)], O); b.loft('ccWhite', [ring(out(1.1), () => 5.4), ring(out(1.1), () => 6.3)], O);
+      for (let k = 0; k < 3; k++) {
+        b.loft('ccShade', [ring(out(0.2), a => E[k](a) + 0.5), ring(out(3.4), E[k])], O);
+        b.loft(k === 1 ? 'ccBand' : 'ccWhite', [ring(out(3.4), E[k]), ring(out(3.5), at(k, 0.28)), ring(out(2.3), at(k, k < 2 ? 0.68 : 0.97))], O);
+        b.loft(k < 2 ? 'ccShade' : 'ccWhite', [ring(out(2.3), at(k, k < 2 ? 0.68 : 0.97)), ring(out(k < 2 ? 0.8 : 1.2), at(k, 1))], O);
+      }
+      b.loft('ccBand', [ring(out(1.2), TOP), ring(out(-2.2), a => TOP(a) + 0.3)], O); b.loft('ccShade', [ring(out(-2.2), a => TOP(a) + 0.3), ring(out(-2.8), () => 31.6)], { cap: false, flat: true });
+      // ---- the roof: a grey gutter inside the rim, then the dome in gores of two near whites, its seams in rings, darker towards its foot
+      b.loft('ccGut', [ring(out(-2), () => 31.9), ring(a => rim(a) - 1.5, () => 32)], O);
+      const dome = t => 32 + 9.6 * (1 - t * t), DO = [1, 0.8, 0.57, 0.33, 0.13];
+      b.loft('ccRoofB', [ring(a => rim(a) + 0.5, () => 31.8), ring(rim, () => 33)], { cap: false, flat: true });
+      for (let g = 0; g < 20; g++) for (let i = 0; i < 4; i++) { const Q = (a, q) => P(a, rim(a) * DO[q], dome(DO[q]) + 1); for (let h = 0; h < 3; h++) { const a = g * 18 + h * 6; quad((g + (i === 3 ? 1 : 0)) % 2 ? 'ccRoofA' : 'ccRoofB', [Q(a, i), Q(a + 6, i), Q(a + 6, i + 1), Q(a, i + 1)]); } }
+      for (const q of [0.8, 0.57, 0.33]) b.loft('ccSeam', [ring(a => rim(a) * q + 0.55, () => dome(q) + 1.1), ring(a => rim(a) * q - 0.55, () => dome(q) + 1.3)], O);
+      b.lathe('ccGut', 0, 0, [[9.6, 41], [9.2, 43.6], [8.6, 43.8]], 20); b.lathe('ccRoofA', 0, 0, [[7.6, 43.7], [7, 44.6], [0, 45.2]], 20, O);
+      // ---- an arm: a closed section carried round, one per step; and a strip of wall between two edges
+      const arm = (m, R, a0, a1, n, sec, o2) => b.loft(m, steps(a0, a1, n, (a, t) => sec(tab(R, a), t, a).map(([r, y]) => P(a, r, y))), Object.assign({ flat: true, cap0: true }, o2));
+      const wall = (m, a0, a1, n, lo, hi, lit = 0) => { const L = steps(a0, a1, n, (a, t) => [P(a, ...lo(a, t)), P(a, ...hi(a, t)), a]); for (let i = 0; i < n; i++) quad(m, [L[i][0], L[i + 1][0], L[i + 1][1], L[i][1]], P((L[i][2] + L[i + 1][2]) / 2, 400, 0), lit); };
+      const flat = (m, a0, a1, n, p, q, down, lit = 0) => { const L = steps(a0, a1, n, (a, t) => [P(a, ...p(a, t)), P(a, ...q(a, t))]); for (let i = 0; i < n; i++) quad(m, [L[i][0], L[i + 1][0], L[i + 1][1], L[i][1]], [0, down ? -400 : 400, 0], lit); };
+      // ---- the east arm: the lobby, the ribbon, the glass leaning out as it climbs, the open gallery under a timber soffit, and over it the great white visor, rising to the prow
+      const e0 = 322, e1 = 408, eR = a => tab(ER, a), vT = t => 33.6 + 8.4 * Math.pow(t, 1.35), vB = t => vT(t) - lerp(8.6, 5, t), gT = t => vB(t) - lerp(0.4, 5.6, sm(t)), K = [[9.4, -5], [0, -1.4]];
+      const gl = (f, d = 0) => (a, t) => [eR(a) - lerp(5, 1.6, f) + d, lerp(9.4, gT(t), f)];
+      arm('ccWhite', ER, e0, e1, 24, (r, t) => [[r + 1.6, vB(t)], [r + 2.6, lerp(vB(t), vT(t), 0.5)], [r + 1.8, vT(t)], [r - 2, vT(t) + 0.5], [lerp(r - 4, 62, sm(t * 3)), lerp(vT(t), 34.3, sm(t * 3))], [66, 31], [r - 8, vB(t) + 1]]);
+      flat('ccSoffit', e0, e1, 24, (a, t) => [eR(a) + 1.5, vB(t) - 0.05], (a, t) => [eR(a) - 13, vB(t) - 0.05], true, 0.5);
+      wall('ccSoffit', e0, e1, 24, (a, t) => [eR(a) - 9, gT(t) - 1], (a, t) => [eR(a) - 9, vB(t)], 0.42);
+      flat('ccBand', e0, e1, 24, (a, t) => [eR(a) - 1.4, gT(t)], (a, t) => [eR(a) - 9.2, gT(t)]);
+      wall('ccGlassT', e0, e1, 24, gl(0.7), gl(1), 0.13); wall('ccGlassM', e0, e1, 24, gl(0.3), gl(0.7), 0.15); wall('ccGlassL', e0, e1, 24, gl(0), gl(0.3), 0.2);
+      wall('ccBlue', e0, e1, 24, a => [eR(a) - 4.4, 7.6], a => [eR(a) - 4.4, 9.5], 0.5); flat('ccBand', e0, e1, 24, a => [eR(a) - 4.4, 7.6], a => [eR(a) - 9, 7.6], true, 0.2);
+      wall('ccGlassL', e0, e1, 24, a => [eR(a) - 8, -8], a => [eR(a) - 8, 7.7], 0.34);
+      { const a = e1, R = eR(a), side = (m, r0, r1, y0, y1, lean, lit) => quad(m, [P(a, r0, y0), P(a, r1, y0), P(a, r1 + lean, y1), P(a, r0, y1)], P(a + 90, 400, 0), lit); side('ccGlassL', 70, R - 5, -6, 9.4, 0, 0.3); side('ccGlassM', 70, R - 5, 9.4, 22, 2.1, 0.24); side('ccGlassT', 70, R - 2.9, 22, gT(1), 1.3, 0.22); side('ccBand', 70, R - 9, gT(1), vB(1), 0, 0); }   // (the prow's own side, facing 16th Street)
+      // ---- the north arm: a white wall, a ribbon of glass, a terrace under a second visor, opening out to the north-east prow in two decks
+      const n0 = 226, n1 = 317, nT = t => 34 + 5 * Math.pow(t, 1.4), wT = t => 14 + 1.5 * t;
+      arm('ccWhite', NR, n0, n1, 22, (r, t) => [[r + 0.6, 7.2], [r + 1.6, 9.5], [r + 0.8, wT(t)], [66, wT(t)], [66, 7.2]]);
+      wall('ccWood', n0, n1, 22, a => [tab(NR, a) - 1.4, -8], a => [tab(NR, a) - 1.4, 7.3]);
+      wall('ccGlassM', n0, n1, 22, (a, t) => [tab(NR, a) - 2.5, wT(t)], a => [tab(NR, a) - 2, 21.4], 0.26);
+      arm('ccBand', NR, n0, n1, 22, (r, t) => [[r + 0.4 + 2.6 * t, 21], [r + 0.6 + 2.6 * t, 23.6], [66, 23.6], [66, 21]]);
+      wall('ccGlassT', n0, n1, 22, (a, t) => [tab(NR, a) - 2 - 6 * t, 23.4], (a, t) => [tab(NR, a) - 2 - 6 * t, nT(t) - 5], 0.24);
+      flat('ccSoffit', n0, n1, 22, (a, t) => [tab(NR, a) + 0.8, nT(t) - 5.05], a => [66, 28], true, 0.4);
+      arm('ccWhite', NR, n0, n1, 22, (r, t) => [[r + 0.8, nT(t) - 5], [r + 1.7, nT(t) - 2.4], [r + 1, nT(t)], [r - 2, nT(t) + 0.4], [lerp(r - 4, 63, sm(t * 3)), 34.3], [66, 29.4]]);
+      { const a = n1, R = tab(NR, a); quad('ccGlassM', [P(a, 68, wT(1)), P(a, R - 2.5, wT(1)), P(a, R - 2, 21.4), P(a, 68, 21.4)], P(a + 90, 400, 0), 0.26); quad('ccGlassT', [P(a, 68, 23.5), P(a, R - 8, 23.5), P(a, R - 8, nT(1) - 5), P(a, 68, nT(1) - 5)], P(a + 90, 400, 0), 0.24); quad('ccWood', [P(a, 68, -6), P(a, R - 1.4, -6), P(a, R - 1.4, 7.4), P(a, 68, 7.4)], P(a + 90, 400, 0)); }
+      // ---- the west front: a tall glass box set into the bands, its south edge cut on a slant, and before it the big screen
+      const wA = 154, wB = 203, wR = a => Dr(a) + 5, wY = t => 22.5 - 2.4 * t, DK = 4.6;
+      wall('ccGlassL', wA, wB, 12, a => [wR(a), -2], a => [wR(a) + 0.4, 9.5], 0.34); wall('ccGlassM', wA, wB, 12, a => [wR(a) + 0.4, 9.5], (a, t) => [wR(a) + 1.2, wY(t) - 4.5], 0.26); wall('ccGlassT', wA, wB, 12, (a, t) => [wR(a) + 1.2, wY(t) - 4.5], (a, t) => [wR(a) + 1.6, wY(t)], 0.22);
+      flat('ccBand', wA, wB, 12, (a, t) => [wR(a) + 2.2, wY(t) + 0.3], (a, t) => [Dr(a) - 1, wY(t) + 0.3]); wall('ccWhite', wA, wB, 12, (a, t) => [wR(a) + 2.2, wY(t) - 0.6], (a, t) => [wR(a) + 2.2, wY(t) + 0.3]);
+      for (const [a, s] of [[wA, -90], [wB, 90]]) quad('ccGlassM', [P(a, 70, -2), P(a, wR(a), -2), P(a, wR(a) + 1.6, wY(s > 0 ? 1 : 0)), P(a, 70, wY(s > 0 ? 1 : 0))], P(a + s, 400, 0), 0.24);
+      const SX = -89.5, SZ = 9, scr = (u, v, d = 0) => [SX - d - (v - 0.5) * 1.6, lerp(7.2, 23.4, v), SZ + u * (14.6 + 1.2 * v)];   // (u from -1, its north edge, to 1; v from its foot to its top; it leans out a little)
+      b.loft('ccWhite', [[scr(-1.05, -0.06, -1.4), scr(1.05, -0.06, -1.4), scr(1.05, 1.06, -1.4), scr(-1.05, 1.06, -1.4)], [scr(-1.05, -0.06), scr(1.05, -0.06), scr(1.05, 1.06), scr(-1.05, 1.06)]], { flat: true, cap0: true });
+      quad('ccScreenB', [scr(-1, 0, 0.2), scr(1, 0, 0.2), scr(1, 0.32, 0.2), scr(-1, 0.32, 0.2)], [-400, 0, 0], 0.6); quad('ccScreen', [scr(-1, 0.32, 0.2), scr(1, 0.32, 0.2), scr(1, 1, 0.2), scr(-1, 1, 0.2)], [-400, 0, 0], 0.6);
+      for (const u of [-0.8, 0.8]) b.beam('ccPost', [SX + 0.6, DK - 1, SZ + u * 14], [SX + 0.6, 8, SZ + u * 14], 1.1);
+      // ---- the ground: the paved block to its kerbs, on the ground as drawn; the raised plaza on the west and north
+      const uv = (u, v) => [u * 0.9972 + v * 0.0751 - 25, v * 0.9972 - u * 0.0751 - 12], pt = (u, v, h) => { const [x, z] = uv(u, v); return [x, G(x, z) + h, z]; }, U0 = -115, U1 = 117.5, V0 = -92, V1 = 101, NU = 12, NV = 10;
+      for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const u = lerp(U0, U1, i / NU), u1 = lerp(U0, U1, (i + 1) / NU), v = lerp(V0, V1, j / NV), v1 = lerp(V0, V1, (j + 1) / NV); quad('ccPave', [pt(u, v, 0.4), pt(u1, v, 0.4), pt(u1, v1, 0.4), pt(u, v1, 0.4)]); }
+      const slab = (m, ps, y, y0 = -8) => b.loft(m, [ps.map(([x, z]) => [x - 25, y0, z - 12]), ps.map(([x, z]) => [x - 25, y, z - 12])], { flat: true });
+      slab('ccDeck', [[-104, -36], [-40, -36], [-40, 66], [-62, 62], [-104, 41]], DK); slab('ccDeck', [[-36, -87], [98, -85], [98, -52], [60, -40], [-50, -30], [-50, -48]], DK - 0.04);
+      const flight = (x0, x1, z0, z1, n, y0, y1) => { for (let i = 0; i < n; i++) { const x = lerp(x0, x1, i / n), y = lerp(y0, y1, (i + 1) / n); b.box('ccStep', (x + x1) / 2 - 25, -4, (z0 + z1) / 2 - 12, Math.abs(x1 - x), z1 - z0, 4 + y); const s = Math.sign(x0 - x1), X = x - 25 + s * 0.06; quad('ccPaveD', [[X, y - 0.05, z0 - 12], [X, y - 0.05, z1 - 12], [X, lerp(y0, y1, i / n), z1 - 12], [X, lerp(y0, y1, i / n), z0 - 12]], [s * 400, 0, 0]); } };
+      flight(-116, -103.5, -19.5, -8, 7, 1.6, DK); flight(-114.5, -103.5, 25.5, 38, 6, 2, DK); flight(110, 97.5, -76, -57, 8, 0.6, DK);
+      // ---- the gatehouse on Third Street: a round glass hall, a white ribbon climbing round it, a saucer roof (it goes round the real outline, 12 m, and hides it)
+      const gx = -106.6 - 25, gz = 8 - 12, gR = (k, y, n = 22) => Array.from({ length: n }, (_, j) => { const a = j / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); return [gx + c * 11.5 * k + s * 1.2 * k, y, gz + s * 18.8 * k]; });
+      b.loft('ccGlassL', [gR(1.07, -4), gR(1.03, 7)], { cap: false, lit: 0.34 }); b.loft('ccGlassM', [gR(1.03, 7), gR(1.02, 13.9)], { cap: false, lit: 0.28 });
+      b.loft('ccShade', [gR(1.0, 13.7), gR(1.26, 15.1)], { cap: false }); b.loft('ccWhite', [gR(1.28, 15.1), gR(1.31, 15.7), gR(1.24, 16.2), gR(0.6, 17), gR(0.01, 17.2)], { cap: false });
+      { const n = 20, L = Array.from({ length: n + 1 }, (_, i) => { const t = i / n, a = (-100 - 190 * t) * D2R, k = lerp(1.22, 1.08, sm(t * 2)), y = 5 + 6 * sm(t * 1.25); return [gx + Math.cos(a) * 11.5 * k + Math.sin(a) * 1.2, y, gz + Math.sin(a) * 18.8 * k]; }); for (let i = 0; i < n; i++) { const p = L[i], q = L[i + 1], up = (r, h) => [r[0], r[1] + h, r[2]]; quad('ccLed', [p, q, up(q, 2), up(p, 2)], [((p[0] + q[0]) / 2 - gx) * 90, 0, ((p[2] + q[2]) / 2 - gz) * 30], 0.4); } }
+      // ==== from here on what is a pixel or less from afar: drawn only close in (js/map3d.js, lmSmall: the vertices up to here are drawn always)
+      window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { chasecenter: b.pos.length / 3 });
+      // the panel joints on the bands, staggered from band to band; the glass fronts' bars; the gallery's columns
+      const T3 = (a, r, y, w) => { const c = P(a, r, y), t = [-Math.sin(a * D2R) * w / 2, Math.cos(a * D2R) * w / 2]; return [[c[0] - t[0], y, c[2] - t[1]], [c[0] + t[0], y, c[2] + t[1]]]; }, bar = (m, a, r0, y0, r1, y1, w, lit = 0) => { const p = T3(a, r0, y0, w), q = T3(a, r1, y1, w); quad(m, [p[0], p[1], q[1], q[0]], P(a, 400, 0), lit); };
+      for (let k = 0; k < 3; k++) for (let a = 52 + k * 2.3; a < 232; a += 6.9) { if (k < 2 && a > wA - 2 && a < wB + 2 && E[k](a) < 20) continue; bar('ccSeam', a, Dr(a) + 3.5, at(k, 0.03)(a), Dr(a) + 3.6, at(k, 0.28)(a), 0.4); bar('ccSeam', a, Dr(a) + 3.6, at(k, 0.28)(a), Dr(a) + 2.4, at(k, k < 2 ? 0.68 : 0.95)(a), 0.4); }
+      for (let a = 325, i = 0; a < 407.5; a += 2.75, i++) { const t = (a - e0) / (e1 - e0), l = gl(0, 0.2)(a, t), h = gl(1, 0.2)(a, t); bar('ccMull', a, ...l, ...h, 0.35); bar('ccMull', a, eR(a) - 7.8, 0, eR(a) - 7.8, 7.6, 0.3); if (i % 4 === 2 && t > 0.15) b.cyl('ccWhite', ...P(a, eR(a) - 3.6, gT(t)), 0.65, 0.65, vB(t) - gT(t), 7, O); if (i % 4 === 0) b.cyl('ccWhite', ...P(a, eR(a) - 5.2, 0), 0.6, 0.6, 7.7, 7, O); }
+      for (const f of [0.15, 0.3, 0.5, 0.7, 0.85]) wall('ccMull', e0, e1, 24, (a, t) => { const p = gl(f, 0.18)(a, t); return p; }, (a, t) => { const p = gl(f, 0.18)(a, t); return [p[0], p[1] + 0.3]; });
+      for (let a = wA + 3; a < wB; a += 4) { const t = (a - wA) / (wB - wA); bar('ccMull', a, wR(a) + 0.2, DK, wR(a) + 1.75, wY(t), 0.35); } for (const y of [9.4, 14]) wall('ccMull', wA, wB, 12, a => [wR(a) + 0.9, y], a => [wR(a) + 0.95, y + 0.35]);
+      for (let a = 230; a < 316; a += 4.5) { const t = (a - n0) / (n1 - n0), r = tab(NR, a); bar('ccMull', a, r - 2.3, wT(t), r - 1.8, 21.2, 0.35); }
+      for (let j = 0; j < 22; j++) { const p = gR(1.08, 0)[j], q = gR(1.04, 0)[j], d = [p[0] - gx, p[2] - gz], l = Math.hypot(d[0], d[1]) / 0.18, w = [-d[1] / l, d[0] / l]; quad('ccMull', [[p[0] - w[0], 1, p[2] - w[1]], [p[0] + w[0], 1, p[2] + w[1]], [q[0] + w[0], 13.9, q[2] + w[1]], [q[0] - w[0], 13.9, q[2] - w[1]]], [d[0] * 90, 0, d[1] * 30]); }
+      // the name in stroke letters, on the glass over the spheres, on the bands over the screen, and on the screen: S(s, y) the point s along and y up
+      const F = { ' ': [], C: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 0, 2, 0]], H: [[0, 0, 0, 4], [2, 0, 2, 4], [0, 2, 2, 2]], A: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 0], [0, 1.7, 2, 1.7]], S: [[2, 4, 0, 4], [0, 4, 0, 2], [0, 2, 2, 2], [2, 2, 2, 0], [2, 0, 0, 0]], E: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 0, 2, 0], [0, 2, 1.7, 2]], N: [[0, 0, 0, 4], [0, 4, 2, 0], [2, 0, 2, 4]], T: [[0, 4, 2, 4], [1, 4, 1, 0]], R: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 2], [2, 2, 0, 2], [0.8, 2, 2, 0]] };
+      const word = (str, s0, y0, k, S, n, m, lit) => [...str].forEach((ch, i) => F[ch].forEach(([u0, v0, u1, v1]) => { const L = Math.hypot(u1 - u0, v1 - v0), d = [(u1 - u0) / L * 0.4, (v1 - v0) / L * 0.4], e = [-d[1], d[0]], q = (u, v) => S(s0 + (i * 3.1 + u) * k, y0 + v * k); quad(m, [q(u0 - d[0] + e[0], v0 - d[1] + e[1]), q(u0 - d[0] - e[0], v0 - d[1] - e[1]), q(u1 + d[0] - e[0], v1 + d[1] - e[1]), q(u1 + d[0] + e[0], v1 + d[1] + e[1])], n, lit); }));
+      const name = (mid, y, k, S, n, m, lit) => word('CHASE CENTER', mid - 18.05 * k, y, k, S, n, m, lit);   // (twelve places 3.1 wide, the last 2: its middle at mid)
+      name(0, 16.2, 1.34, (s, y) => { const a = 387 - s / 86 / D2R, t = (a - e0) / (e1 - e0), f = (y - 9.4) / (gT(t) - 9.4); return P(a, gl(f, 0.55)(a, t)[0], y); }, P(387, 400, 0), 'ccName', 1.25);
+      name(0, 25.6, 1.0, (s, y) => { const a = 171 - s / 82 / D2R; return P(a, Dr(a) + 4.3, y); }, [-400, 0, 0], 'ccInk', 0.7);
+      name(0, 14.6, 0.62, (s, y) => scr(s / 15.2, (y - 7.2) / 16.2, 0.45), [-400, 0, 0], 'ccInk', 0.8);
+      // the plant and the gantries on the roof
+      b.loft('ccGut', [ring(a => rim(a) * 0.46, () => dome(0.46) + 2.4), ring(a => rim(a) * 0.46 - 0.7, () => dome(0.46) + 2.4)], O); for (let i = 0; i < 10; i++) { const a = i * 36 + 9, p = P(a, rim(a) * 0.46, 0); b.box('ccGut', p[0], dome(0.46), p[2], 1.6, 1.6, 2.2, { ry: -a }); }
+      for (let i = 0; i < 6; i++) { const a = 196 + i * 9, p = P(a, 55, 0); b.box(i % 2 ? 'ccBand' : 'ccGut', p[0], dome(0.8), p[2], 4.2, 5.6, 3.6, { ry: -a }); }
+      // paving joints: on the plaza in arcs round the screen's foot, at the south-east corner in rings round the spheres
+      const SP = [101 * Math.cos(36 * D2R), 101 * Math.sin(36 * D2R)], hoop = (m, x, z, r0, r1, a0, a1, n, y) => { for (let i = 0; i < n; i++) { const c = (a, r) => { const u = x + Math.cos(a * D2R) * r, v = z + Math.sin(a * D2R) * r; return [u, y == null ? G(u, v) + 0.55 : y, v]; }, p = lerp(a0, a1, i / n), q = lerp(a0, a1, (i + 1) / n); quad(m, [c(p, r0), c(q, r0), c(q, r1), c(p, r1)]); } };
+      for (const r of [11, 14.5]) hoop('ccPaveD', SP[0], SP[1], r, r + 0.7, 0, 360, 24); for (const r of [12, 20, 28]) hoop('ccPaveD', SX - 1, SZ - 10, r, r + 0.8, 112, 262, 14, DK + 0.12);
+      // the five mirrored spheres, in a ring: the sky in the top of each, a dark horizon, the paving below
+      const rr = 3.3; for (let i = 0; i < 5; i++) { const a = (i * 72 + 20) * D2R, x = SP[0] + Math.cos(a) * 7.4, z = SP[1] + Math.sin(a) * 7.4, y = G(x, z) + 0.4, q = f => [rr * Math.sin(f * Math.PI), y + (rr - rr * Math.cos(f * Math.PI)) / HX]; b.lathe('ccMirL', x, z, [q(0.12), q(0.27), q(0.42)], 12, O); b.lathe('ccMirM', x, z, [q(0.42), q(0.56)], 12, { cap: false, lit: 0.12 }); b.lathe('ccMirT', x, z, [q(0.56), q(0.7), q(0.85), q(1)], 12, O); }
+      // trees: along 16th Street and the boulevard, in rows on the plaza, and two palms before the gatehouse; lamps and bollards; the planters by the steps
+      const tr = (x, z, y, r, h, m = 'ccLeaf') => { b.cyl('ccTrunk', x, y - 0.5, z, 0.3, 0.22, h * 0.45, 4, O); b.lathe(m, x, z, [[r * 0.55, y + h * 0.28], [r, y + h * 0.5], [r * 0.72, y + h * 0.82], [0, y + h]], 6, O); b.lathe('ccLeafL', x + r * 0.3, z + r * 0.25, [[r * 0.6, y + h * 0.56], [r * 0.5, y + h * 0.85], [0, y + h * 1.04]], 6, O); };
+      for (let i = 0; i < 11; i++) { const [x, z] = uv(-42 + i * 11.5, 97.5); tr(x, z, G(x, z), 2.4, 7); } for (let i = 0; i < 8; i++) { const [x, z] = uv(114.5, -70 + i * 13); tr(x, z, G(x, z), 2.4, 7); }
+      for (const [x, z] of [[-92, -24], [-82, -24], [-72, -24], [-92, -15], [-82, -15], [-92, 32], [-82, 34], [-72, 36]]) { b.box('ccWood', x - 25, DK, z - 12, 5, 5, 0.9); b.box('ccLawn', x - 25, DK + 0.9, z - 12, 4.4, 4.4, 0.15); tr(x - 25, z - 12, DK + 0.8, 2.7, 7.5); }
+      for (let i = 0; i < 3; i++) { const x = -114.5 + i * 3.8, y = 2.4 + i * 0.95; b.box('ccWood', x - 25, -4, -36.4, 3.4, 8.4, 4 + y + 0.6); b.box('ccLawn', x - 25, y + 0.6, -36.4, 2.6, 7.8, 0.25); }
+      for (const z of [-21, 28]) { const x = -117 - 25, y = G(x, z - 12); b.cyl('ccTrunk', x, y, z - 12, 0.5, 0.36, 10, 6, O); for (let k = 0; k < 7; k++) { const a = k * 51.4 * D2R, c = Math.cos(a), s = Math.sin(a), q = (l, h, w) => [[x + c * l - s * w, y + h, z - 12 + s * l + c * w], [x + c * l + s * w, y + h, z - 12 + s * l - c * w]]; const A = q(0.2, 9.8, 0.3), B = q(2.2, 11, 0.7), C = q(4, 9, 0.15); quad('ccLeaf', [A[0], A[1], B[1], B[0]]); quad('ccLeafL', [B[0], B[1], C[1], C[0]]); } }
+      const lampAt = (u, v) => { const [x, z] = uv(u, v), y = G(x, z); b.cyl('ccPost', x, y, z, 0.22, 0.14, 8, 5, O); b.lathe('ccLed', x, z, [[0.2, y + 7.8], [0.65, y + 8.3], [0, y + 9]], 6, { cap: false, lit: 1.1 }); };
+      for (const [u, v] of [[-30, 99.5], [4, 99.5], [38, 99.5], [72, 99.5], [102, 99.5], [116, 80], [116, 48], [116, 16], [116, -16]]) lampAt(u, v);
+      for (let i = 0; i < 26; i++) { const [u, v] = i < 13 ? [78 + i * 2.8, 100.4] : [116.9, 98 - (i - 13) * 2.8], [x, z] = uv(u, v), y = G(x, z); b.box('ccPost', x, y, z, 0.6, 0.6, 1.5); }
+      // the railings: the plaza's edges, the gallery and the north-east decks, the ribbon
+      const rail = (pts, h = 1.2) => { for (let i = 0; i < pts.length - 1; i++) { const p = pts[i], q = pts[i + 1]; b.beam('ccMull', [p[0], p[1] + h, p[2]], [q[0], q[1] + h, q[2]], 0.25, 0.25, O); b.beam('ccMull', p, [p[0], p[1] + h, p[2]], 0.2, 0.2, O); } };
+      rail(steps(288, 316.5, 8, (a, t) => P(a, tab(NR, a) + 2.4 + 0.6 * t, 23.6))); rail([[-122.8, DK, 29], [-90, DK, 28.8]]); rail([[73, DK, -69], [73, DK, -88]].map(p => p));
+      // night: the glass, the soffits, the screen and the name give the light; a few soft pools where people gather
+      b.light([SP[0], 5, SP[1]], 'warm', 0.7); b.light([SX - 6, 12, SZ], 'cool', 0.9); b.light([gx - 8, 6, gz], 'warm', 0.8); for (const a of [335, 362, 395]) b.light(P(a, eR(a) + 2, 6), 'warm', 0.8);
+    } });
+  if (CHASE_OLD) X.push({ id: 'chasecenter', lon: -122.3877, lat: 37.7688, ex: 2.1, ry: 0, label: 'Chase Center', mats: mats('sfTree'),
     // Chase Center, 41 m: a rounded arena wrapped in layered white bands that swoop up and down round its dark glass body and roll over into a low white roof, the tall glass entrance on its plaza to the south-west (set at the north of its site so the higher Potrero block in front does not hide it)
     build(b) {
       const N = 24, ring = (y0, amp, ph, rx, rz) => se(0, 0, 0, rx, rz, N).map(([x, , z], j) => { const a = j / N * Math.PI * 2 + Math.PI / N; return [x, y0 + amp * Math.sin(2 * a + ph), z]; });
@@ -495,7 +1131,7 @@
     } });
 
   // ---------- the Castro, the Mission ----------
-  X.push({ id: 'castrotheatre', lon: -122.4349, lat: 37.7620, ex: 3.8, ry: 0, label: 'Castro Theatre', mats: mats('sfStucco', 'sfR3'),
+  X.push({ id: 'castrotheatre', lon: OLD ? -122.4349 : -122.43488, lat: 37.7620, ex: 3.8, ry: OLD ? 0 : 184, label: 'Castro Theatre', mats: mats('sfStucco', 'sfR3'),
     // the Castro Theatre, 1922: the Spanish Colonial Baroque front on Castro Street (pilasters, the great arched window, an ornate stepped crest with urn finials) on a cream stucco auditorium and stage house, the V-shaped lit marquee over the sidewalk, and the tall vertical CASTRO sign, red letters on cream, standing out over the street and above the crest
     build(b) {
       b.box('sfStucco', -19, -20, 0, 36, 24, 34);
@@ -642,7 +1278,7 @@
       b.light([32, 6, 0], 'warm', 1.2);
     } });
 
-  X.push({ id: 'fortpoint', lon: -122.4770, lat: 37.81015, ex: 3.8, ry: 0, label: 'Fort Point', mats: mats('sfRock'),
+  X.push({ id: 'fortpoint', lon: OLD ? -122.4770 : -122.47711, lat: OLD ? 37.81015 : 37.81055, ex: 3.8, ry: OLD ? 0 : 34, label: 'Fort Point', mats: mats('sfRock'),
     // Fort Point, 1861: a hollow four-tier fort under the south end of the Golden Gate Bridge, granite below and brick above, cut square on the landward side, its open courtyard ringed by three tiers of arched casemates, a small lighthouse on the roof, standing on its granite seawall at the water (the block top is about 68 m above the water here)
     build(b) {
       const O = [[-37, 24], [37, 24], [37, -8], [20, -24], [-20, -24], [-37, -8]], I = [[-27, 14], [27, 14], [27, -4], [15.5, -14], [-15.5, -14], [-27, -4]];

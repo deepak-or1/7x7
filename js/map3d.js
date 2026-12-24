@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks in their real places';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 landmarks lit at night';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -658,7 +658,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
       const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
     })();
     const paneTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#fff'; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) g.fillRect(x * 8 + 1.5, y * 8 + 2, 5, 4.5); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; })();
-    const paneU = { uPane: { value: paneTex }, uPaneK: { value: 0.16 }, uAmb: { value: 0 } };
+    const paneU = { uPane: { value: paneTex }, uPaneK: { value: 0.16 }, uAmb: { value: 0 }, uFlood: { value: 0 } };
     // a crisp facade drawn from the wall's own cells, for a model's wall whose glow is 10 k + its glow (js/map3d/models.js, the builder's o.face): k 1 punched windows in stone,
     // 2 a curtain wall under fine silver fins, 3 tall bay windows in granite (4, 5: plain stone and silver beside such walls), 6 the Salesforce crown's pale screen of bars, lit from within by night. Each line goes over to its plain average before it is under a pixel, so nothing shimmers from afar
     // twLit: where in a cell a window may be lit (not the texture's one solid cell, nor what its edge spills on the cells beside it)
@@ -710,12 +710,16 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     builtMat.onBeforeCompile = s => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
       s.uniforms.uPane = paneU.uPane; s.uniforms.uPaneK = paneU.uPaneK; s.uniforms.uAmb = paneU.uAmb;
+      if (PT.FLOOD) { s.uniforms.uFlood = paneU.uFlood; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 flood;\nvarying vec4 vFlood;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlood = flood;'); }   // (a landmark's own light by night: js/map3d/paint.js FLOODS)
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;\nuniform sampler2D uPane;\nuniform float uPaneK;\nuniform float uAmb;\n' + TWR_FN).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vGlow < 0.0 ? -vGlow * vColor.rgb * 2.4 : (twK > 5.5 ? vColor.rgb * 3.4 * mix(0.7, 1.5, clamp(vEmissiveMapUv.y * 0.8, 0.0, 1.0)) * (1.0 - 0.45 * max(twL(fract(vEmissiveMapUv.x * 8.0), 0.34, fwidth(vEmissiveMapUv.x * 8.0)), twL(fract(vEmissiveMapUv.y * 8.0), 0.30, fwidth(vEmissiveMapUv.y * 8.0)))) : vec3(twK > 0.5 ? twG * twLit(vEmissiveMapUv * 8.0) : twG));\ntotalEmissiveRadiance += vColor.rgb * uAmb + twE;')
         .replace('#include <color_fragment>', '#include <color_fragment>\nfloat twK = vGlow > 0.0 ? floor(vGlow / 10.0 + 0.02) : 0.0, twG = vGlow - 10.0 * twK; vec3 twE = vec3(0.0);\nif (twK < 0.5) diffuseColor.rgb *= 1.0 - uPaneK * step(0.01, vGlow) * texture2D(uPane, vEmissiveMapUv).g;\nelse { ' + PT.SUNW + 'twFace(twK, vEmissiveMapUv * 8.0, normalize(vNormal).x, m3dToW(normalize(vNormal)), normalize(m3dToW(vViewPosition)), m3dSl, m3dWorld(-vViewPosition).y, diffuseColor.rgb, twE); }');
+      if (PT.FLOOD) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFlood;\nvarying vec4 vFlood;').replace('uAmb + twE;', 'uAmb + twE;\n' + PT.FLOODF);
+      if (PT.WHITEF) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', PT.WHITEF + '\n#include <opaque_fragment>');
     };
+    builtMat.defaultAttributeValues = { flood: [0, 0, 0, 0] };   // (what has no light of its own: the bridges, the skylines, the roads)
     // the roads' structure: the same material, with the road paint drawn on the roadway from its own coordinates (js/map3d/roads.js Mesh.lane).
     // Each line is averaged over the ground a pixel covers, so it thins out evenly with the distance and never flickers
-    const deckMat = builtMat.clone(); deckMat.customProgramCacheKey = () => 'm3d-deck'; deckMat.onBeforeCompile = s => { builtMat.onBeforeCompile(s);
+    const deckMat = builtMat.clone(); deckMat.defaultAttributeValues = builtMat.defaultAttributeValues; deckMat.customProgramCacheKey = () => 'm3d-deck'; deckMat.onBeforeCompile = s => { builtMat.onBeforeCompile(s);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aLane;\nattribute vec4 aSide;\nvarying vec4 vLane;\nvarying vec3 vSide;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = aLane; vSide = aSide.xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLane;\nvarying vec3 vSide;\n' + DECK_FN).replace('#include <color_fragment>', '#include <color_fragment>\n' + DECK_GLSL).replace('uAmb + twE;', 'uAmb + twE;\ntotalEmissiveRadiance *= 1.0 - 0.8 * m3dG.z;\n' + PT.NROAD('vLane.w > 0.5 ? vLane.x / max(vLane.z, 1e-3) : 3.0', 'm3dWorld(-vViewPosition).xz', '1.0', 'totalEmissiveRadiance')); };
     const built = []; // { mesh, mat (material index per vertex), names, shade }
@@ -888,7 +892,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     }
     function buildNight() {
       if (nightBuilt || !ready) return; nightBuilt = true;
-      bridges.pts = pointsOf(bridges.lights); icons.forEach(ic => pointsOf(ic.lights, ic.mesh)); cityParts.forEach(p => { if (!p.pts) p.pts = pointsOf(p.lights, p.mesh); }); rdNight(); lifeNight();
+      bridges.pts = pointsOf(bridges.lights); icons.forEach(ic => { pointsOf(ic.lights, ic.mesh); const A = PT.light(ic.id, ic.mesh.geometry, ic.names, ic.mat, ic.names.map(n => BUILT.paper[n] ? lin(BUILT.paper[n]) : null), lin, !!(REGS[HOODS[ic.hood] && HOODS[ic.hood].region] || {}).away); if (A) ic.mesh.geometry.setAttribute('flood', new THREE.BufferAttribute(A, 4, true)); }); cityParts.forEach(p => { if (!p.pts) p.pts = pointsOf(p.lights, p.mesh); }); rdNight(); lifeNight();
       // a scatter of small warm lights over every place, denser where it is busy: on a loose street grid, most crossings dark, so
       // it reads as blocks of lit streets, not as stars
       const R = (() => { let s = 4242; return () => (s = (s * 48271) % 2147483647) / 2147483647; })(), dens = { buzz: 1, sun: 0.55, fog: 0.5, hills: 0.4, water: 0.42, green: 0.07 }, list = [], INFO = window.INFO || {};
@@ -1577,7 +1581,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       { const a = landMesh.geometry.attributes.color, c = L.land; for (let v = 0; v < landS.n; v++) { a.array[v * 3] = c[0] * landS.shade[v]; a.array[v * 3 + 1] = c[1] * landS.shade[v]; a.array[v * 3 + 2] = c[2] * landS.shade[v]; } a.needsUpdate = true; }
       farMat.color.set(L.landHex); inlandMat.color.set(L.water); rim.material.color.set(P.paper);
       const wk = [L.water, L.deep, L.shallow, L.rim, L.shore, L.sand, Math.round(L.key.az / 6), Math.round(L.key.el / 5)].join('|'); if (wk !== waterKey) { waterKey = wk; paintWater(); }
-      tileMat.roughness = L.tileRough; builtMat.roughness = deckMat.roughness = L.builtRough; waterMat.roughness = L.waterRough; waterMat.metalness = L.waterMetal; builtMat.emissiveIntensity = deckMat.emissiveIntensity = L.glow; paneU.uPaneK.value = L.pane; paneU.uAmb.value = L.amb;
+      tileMat.roughness = L.tileRough; builtMat.roughness = deckMat.roughness = L.builtRough; waterMat.roughness = L.waterRough; waterMat.metalness = L.waterMetal; builtMat.emissiveIntensity = deckMat.emissiveIntensity = L.glow; paneU.uPaneK.value = L.pane; paneU.uAmb.value = L.amb; paneU.uFlood.value = L.flood || 0;
       hemi.color.set(L.hemi.sky); hemi.groundColor.set(L.hemi.ground); hemi.intensity = L.hemi.i; key.color.set(L.key.c); key.intensity = L.key.i; key.shadow.radius = L.shadowR;
       paintBuilt(); for (const m of secMeshes.values()) m.dirty = true; selKey = ''; for (const e of edgeMeshes.values()) e.key = '~'; // (stale: kept until replaced, updateSections)
       if (L.lights) buildNight(); lightSets.forEach(p => { p.visible = L.lights; }); for (const l of rd.lamps) if (l) l.pts.visible = !quiz && !!L.lights; if (beam) beam.visible = L.lights;   // (the roads' lamps as the roads: hidden in the quiz)

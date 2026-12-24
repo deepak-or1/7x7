@@ -50,6 +50,8 @@
     // [E materials]
     // [E end]
     // [F materials]
+    // (Fnm: NEMA's dark grey-green glass; Fch: 30 Otis's grey-blue glass; Fbg: 1455 Market's beige concrete. The look throws blue on all glass, so the two glasses are given warmer than they come out)
+    Fnm: [0.5, 0.46, 0.2, 3], Fch: [0.54, 0.48, 0.36, 3], Fbg: [0.88, 0.81, 0.7, 2],
     // [F end]
     // [G materials]
     // [G end]
@@ -379,6 +381,28 @@
     // [E shapes]
     // [E end]
     // [F shapes]
+    // Fifteen Fifty and NEMA: a tower whose one narrow side (the one furthest south, o.n -1 north) is folded in o.d metres, o.w metres of each long wall beside it going with it, glass of its own (o.e);
+    // the walls on either side of the fold run up to points over the roof (o.up: metres, spent o.f metres along the wall; o.c: the second point's share of that). o.g: a lattice over the walls but the fold: [metres along, metres up, a bar's width, material]; o.bk: the walls' backs over the roof
+    Ffold(B, r, H, o) { const n0 = r.length, D = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]) / K, to = (p, q, m) => { const l = D(p, q); return [p[0] + (q[0] - p[0]) * m / l, p[1] + (q[1] - p[1]) * m / l]; }; let k0 = 0, best = -Infinity;
+      for (let k = 0; k < n0; k++) { const a = r[k], c = r[(k + 1) % n0], z = (a[1] + c[1]) / 2 * o.n; if (D(a, c) < 16 && z > best) { best = z; k0 = k; } }
+      const a = to(r[k0], r[(k0 + n0 - 1) % n0], o.w), c = to(r[(k0 + 1) % n0], r[(k0 + 2) % n0], o.w), l = D(a, c), md = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2], v = [md[0] - (c[1] - a[1]) / l * o.d, md[1] + (c[0] - a[0]) / l * o.d];
+      const q = [a, v, c]; for (let i = 2; i < n0; i++) q.push(r[(k0 + i) % n0]);
+      const R = H - o.up, up = p => R + 1.5 + (o.up - 1.5) * Math.max(0, 1 - D(p, a) / o.f, o.c * (1 - D(p, c) / o.f)), n = q.length; let acc = u0;
+      for (let k = 0; k < n; k++) { const s = q[k], e = q[(k + 1) % n], L = D(s, e); if (L < 0.3) continue; const fold = k < 2, m = fold ? o.e : o.m, U = Math.max(1, Math.round(L * K / BW)) * BW, x = acc, h0 = fold ? R + 1.5 : up(s), h1 = fold ? R + 1.5 : up(e), out = [e[1] - s[1], 0, s[0] - e[0]]; acc += U;
+        face([[s[0], Y(B.bot), s[1]], [e[0], Y(B.bot), e[1]], [e[0], Y(h1), e[1]], [s[0], Y(h0), s[1]]], out, m, 1, Math.max(h0, h1) * sc, [x, x + U, x + U, x]);
+        face([[s[0], Y(R), s[1]], [e[0], Y(R), e[1]], [e[0], Y(h1), e[1]], [s[0], Y(h0), s[1]]], [-out[0], 0, -out[2]], o.bk, 2, 0);
+        if (!o.g || fold) continue; const [ga, gu, gw, gm] = o.g, nr = [out[0] / L / K, 0, out[2] / L / K], P = (t, m) => [s[0] + (e[0] - s[0]) * t, Y(m), s[1] + (e[1] - s[1]) * t], nv = Math.max(1, Math.round(L / ga));
+        for (let i = 0; i <= nv; i++) B.beam(P(i / nv, 5), P(i / nv, h0 + (h1 - h0) * i / nv), gw, nr, gm); for (let m = 6; m < R; m += gu) B.beam(P(0, m), P(1, m), gw, nr, gm); B.beam(P(0, h0), P(1, h1), gw, nr, gm); }
+      B.lid(q, R, 'gy', { plain: 1 }); const g = B.fr(q, cen(q)); B.block(B.box(g, 0, 0, g.l * 0.22, 5), R, R + 3.5, 3, 4, o.m); },
+    // 1455 Market: ribbons of windows on the long sides, the cut corners (sides under o.l metres) and a deep band under the roof blank
+    Fcut(B, r, H, o) { const T = H * 0.92, n = r.length; for (let k = 0; k < n; k++) { const a = r[k], c = r[(k + 1) % n], l = Math.hypot(c[0] - a[0], c[1] - a[1]), nr = [(c[1] - a[1]) / l, 0, (a[0] - c[0]) / l], L = Math.max(1, Math.round(l / BW)) * BW;
+        face([[a[0], Y(B.bot), a[1]], [c[0], Y(B.bot), c[1]], [c[0], Y(T), c[1]], [a[0], Y(T), a[1]]], nr, o.m, l / K < o.l ? 2 : 1, H * sc, [u0, u0 + L, u0 + L, u0]); }
+      B.wall(r, T, H, o.m, { kind: 2 }); B.crown(r, H, o.m, { r: 'cp' }); },
+    // glass behind stone: piers o.p wide about every o.w metres (the federal building), or a pale edge to every floor, o.b metres of height each (30 Otis); o.lo: it stands on a lower block this high
+    Fbars(B, r, H, o) { const lo = o.lo || B.bot; B.wall(r, lo, H, o.m, { hh: H }); const top = H - (o.t || 0);
+      if (o.b) for (let m = lo + o.b; m < top - 1; m += o.b) B.wall(move(r, -0.35), m, m + o.b * 0.3, o.e, { kind: 2 });
+      if (o.w) for (let k = 0; k < r.length; k++) { const a = r[k], c = r[(k + 1) % r.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]), n = Math.max(1, Math.round(l / K / o.w)); for (let i = 0; i <= n; i++) B.pier([a[0] + (c[0] - a[0]) * i / n, a[1] + (c[1] - a[1]) * i / n], [(c[1] - a[1]) / l, (a[0] - c[0]) / l], o.p, 0.6, lo, top, o.e); }
+      if (o.t) B.wall(move(r, -0.6), top, H, o.e, { kind: 2 }); B.crown(o.t ? move(r, -0.6) : r, H, o.e); },
     // [F end]
     // [G shapes]
     // [G end]
@@ -539,6 +563,14 @@
     // [E rows]
     // [E end]
     // [F rows]
+    ['Fifteen Fifty (1550 Mission)', K(1965), ['Ffold', { m: 'gs', e: 'gb', bk: 'wh', n: 1, w: 4, d: 8, up: 15, f: 26, c: 1, g: [4.5, 5, 1.3, 'wh'] }]],
+    ['1455 Market', K(101), ['Fcut', { m: 'Fbg', l: 18, H: 96 }]],   // (the data: 112 m; in life 96 m)
+    ['NEMA (1401 Market)', K(1835), ['Ffold', { m: 'Fnm', e: 'gz', bk: 'gy', n: -1, w: 0, d: 3.5, up: 11, f: 18, c: 0.35 }], [[K(1836), { m: 'Fnm', H: 67, st: [[0.98, 0, 'gk']] }]]],   // (the south tower: the data 73 m, in life 67 m)
+    ['Dolby Laboratories (1275 Market)', K(74), { m: 'fx' }],
+    ['Chorus (30 Otis)', K(1977), ['Fbars', { m: 'Fch', e: 'gr', b: 3, lo: 32 }]],
+    ['Phillip Burton Federal Building (450 Golden Gate)', K(2902), ['Fbars', { m: 'bz', e: 'mk', w: 8.2, p: 2.6, t: 5 }]],
+    ['Mark Hopkins Hotel', K(5737), { m: 'tn', st: [[0.86, 0.6, 'st'], [0.93, 2.5, 'gs'], [0.965, 3.2, 'st']], bare: 1 }, [[KS(5736, 5740), { m: 'tn', st: [[0.88, 0.5, 'st']], bare: 1 }]]],
+    ['Cathedral Apartments (1201 California)', K(4524), { m: 'cp', st: [[0.8, 1.8], [0.9, 4.5]] }],
     // [F end]
     // [G rows]
     // [G end]

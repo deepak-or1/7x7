@@ -135,6 +135,7 @@ float ${P}bank(float A) { float m = ${P}n1(A / 15.0, 24.0), t = smoothstep(0.3, 
     if (plain) L.haze=mx(L.haze,'#a3cbd3',plain*.55);
     if (gold) L.haze=mx(L.haze,'#fbb292',gold*.62);
     SS.x = night; SS.y = deck; SS.z = rain; SS.w = fog;
+    L.flood = FLOOD ? night * (1 - 0.6 * dusk) * (1 - 0.1 * rain) : 0;   // (the landmarks' own light: in with the dusk, as the lamps' glow on the ground is)
     if (rain > 0) { L.key = Object.assign({}, L.key, { i: L.key.i * (1 - 0.1 * rain) }); L.hemi = Object.assign({}, L.hemi, { i: L.hemi.i * (1 - 0.08 * rain) }); }   // (rain: the world a little darker than main's rain)
     const hz = lin(L.haze), zn = lin(L.zenith), grey = (c, t) => m3(c, [lum(c), lum(c), lum(c)], t);
     // the sea: the ramp the texture was painted with (js/map3d.js paintWater, from this same look), and the ramp laid again
@@ -650,6 +651,60 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
       }
     }
   }`;
+  // ---- the landmarks' own light by night (?m3d-flood=0: none, as before) and the ceiling on sunlit white (?m3d-white=old: none, as before) ----
+  // A floodlit landmark is lit from lamps at its foot: brightest low on its walls, fading up them, faint on its roofs, one side a little stronger so
+  // its form reads. No light, pass or draw call: each corner of the model carries the lamps' colour on that wall's own day colour (rgb), and how many
+  // fall-off lengths it stands over the lamps (w); js/map3d.js builtMat adds rgb * exp(-w) to what the wall gives off. Made once, on the first night
+  // (light() below, from buildNight there); by day its strength is 0 and the shader steps over it.
+  // By landmark: [the lamps' colour, their strength, the height over which the light falls to about a third (a share of the model's height), more].
+  // more: { material: [colour, strength, fall-off, the lamps' height (a share as well)] }, 0 for one left dark. Glass, roofs, greens, rock and what
+  // already gives off light are left out unless named there. A landmark not in the list takes ANY, or on the Strip FLOOD_LV
+  const FLOOD = !/[?&]m3d-flood=0(?:&|$)/.test(location.search), WHITE = !/[?&]m3d-white=old(?:&|$)/.test(location.search);
+  const FA = '#ffbe78', FG = '#ffb347', FW = '#ffe6c8', FM = '#eef1ff', FC = '#cfe0ff', ANY = [FW, 0.3, 0.45];   // amber, gold, warm white, moon white, cool white
+  const FLOODS = {
+    // San Francisco, the famous ones
+    coit: [FM, 0.5, 0.2, { white: [FM, 0.9, 0.55, 0.18] }],                                 // white, from the roof of its base up the whole shaft
+    pyramid: ['#fff0dc', 0.6, 0.75, { twAlu: [FW, 1.3, 9], whiteShade: [FW, 0.5, 1] }],               // softly from foot to top; the spire a bright cap
+    ferry: [FA, 0.75, 0.5, { white: ['#ffd29a', 0.85, 0.7], glassRoof: ['#ffcf8a', 0.3, 9] }], // the arcade and the clock tower, warm
+    palace: ['#ffc676', 0.92, 0.55, { dome: [FA, 1.1, 3], ochreShade: [FG, 0.45, 1.5] }],        // amber: the rotunda and the walk behind it
+    cityhall: ['#ffdfb2', 0.62, 0.3],                                                      // its walls, under the dome's own light and never over it
+    eiffel: [FG, 1, 9, { bronze: ['#ffcc66', 2.1, 2], bronzeShade: ['#ffd98a', 2.6, 9] }],   // the whole tower gold
+    gracecathedral: [FW, 0.62, 0.6], legion: ['#ffe0b4', 0.62, 0.9], stmarys: [FM, 0.6, 0.7], conservatory: [FW, 0.3, 0.9, { cfPink: 0, cfPurple: 0 }],
+    // San Francisco, the others: softer
+    alcatraz: [FA, 0.34, 0.5], ladies: [FW, 0.26, 0.6], missiondolores: [FW, 0.5, 0.6], castrotheatre: ['#ffc9a0', 0.5, 0.7], sentinel: ['#ffe2b0', 0.42, 0.7],
+    oraclepark: [FM, 0.34, 0.8], chasecenter: [FC, 0.42, 0.9], deyoung: [FA, 0.45, 0.6], calacademy: [FW, 0.35, 0.8, { glass: ['#ffc070', 0.38, 1.2] }], sfmoma: [FW, 0.36, 0.6],
+    peacepagoda: [FW, 0.6, 0.7], dragongate: ['#ffcf8a', 0.6, 1], ghirardelli: [FA, 0.45, 0.6], pier39: [FA, 0.4, 0.7], cliffhouse: [FW, 0.42, 0.8],
+    fortpoint: [FA, 0.45, 0.8], windmill: [FA, 0.5, 0.8, { cfPink: 0, sfR1: 0, sfR3: 0 }], balclutha: [FW, 0.34, 0.5], wharfsign: [FW, 0.4, 1], cupidsspan: ['#ffd9c0', 0.6, 1], cablecar: [FW, 0.3, 1],
+    teagarden: [FA, 0.34, 0.8], lombard: [FA, 0.2, 1], haightashbury: [FA, 0.3, 0.7], rainbowflag: [FW, 0.5, 2], gantry: [FC, 0.2, 0.8],
+    davidsoncross: 0, bison: 0, tunneltops: 0,                                              // dark in life: the cross on its hill, the paddock, the park
+    salesforce: [FC, 0.3, 0.12], ca555: [FA, 0.4, 0.12], sutro: [FW, 0.2, 0.3],             // towers: their feet only, so their crowns and red lamps lead
+    // the rest of the bay
+    campanile: [FW, 0.7, 0.7], tribune: [FA, 0.6, 0.6], oaktemple: [FM, 0.8, 0.8], hoover: [FA, 0.6, 0.7], memchu: [FA, 0.6, 0.7], sjcityhall: [FM, 0.4, 0.5], marincivic: [FA, 0.35, 0.8],
+    winchester: [FA, 0.35, 0.7], applepark: [FM, 0.25, 1], levis: [FC, 0.35, 0.8], coliseum: [FC, 0.3, 0.8], portcranes: [FC, 0.4, 0.8], fordcraneway: [FA, 0.35, 0.8], muirwoods: 0,
+    // Las Vegas: the resorts have their signs and crowns; a warm wash climbs the foot of their walls, and the older palaces are lit whole
+    sphere: 0, luxortw: [FA, 0.16, 0.5], strat: [FM, 0.4, 0.5], strathotel: [FA, 0.2, 0.4], highroller: ['#ff9ad0', 0.4, 9], luxor: [FA, 0.3, 0.5], welcome: [FW, 0.4, 2],
+    bellagio: ['#ffd69a', 0.36, 0.45], caesars: ['#fff0dc', 0.5, 0.6], venetian: ['#ffd9a0', 0.5, 0.5], paris: ['#ffd08a', 0.45, 0.5], nyny: [FW, 0.4, 0.6], excalibur: ['#ffe0f0', 0.42, 0.7],
+  }, FLOOD_LV = ['#ffcf98', 0.3, 0.3], FLOOD_OUT = /lawn|turf|meadow|hedge|tree|rock|path|glass|^dark$|roof|terra|mansard|tar|lamp|clock|lagoon|neon|led$|sph\d|road|boulevard|podium|pool|water|lake/i;
+  // the light of landmark id, for its geometry g (names, mat: its materials; day: their day colours, linear; lin: hex to linear): four numbers a corner, or null where it has none
+  function light(id, g, names, mat, day, lin, away) {
+    const F = FLOODS[id] === undefined ? (away ? FLOOD_LV : ANY) : FLOODS[id]; if (!FLOOD || !F) return null;
+    const P = g.attributes.position.array, N = g.attributes.normal.array, G = g.attributes.glow.array, n = mat.length, A = new Int16Array(n * 4), h = Math.max(1e-6, g.boundingBox.max.y), W = 32767 / 32, more = F[3] || {};
+    const M = names.map((m, i) => { const o = more[m] !== undefined ? more[m] : FLOOD_OUT.test(m) ? 0 : F; if (!o || !day[i]) return null; const c = lin(o[0]); return { c: c.map((v, k) => v * o[1] * Math.pow(day[i][k], 0.8)), up: 1 / ((o[2] || F[2]) * h), from: (o === F ? 0 : o[3] || 0) * h }; });
+    for (let i = 0; i < n; i++) { const m = M[mat[i]]; if (!m || G[i] < 0) continue; const j = i * 3, up = Math.min(1, Math.max(0, (N[j + 1] - 0.4) / 0.5));
+      const k = (1 - 0.86 * up * up * (3 - 2 * up)) * (0.76 + 0.24 * (N[j] * -0.55 + N[j + 2] * 0.83)), q = i * 4;   // (a roof takes little of a light from below; the south-west side a little more than the north-east)
+      for (let a = 0; a < 3; a++) A[q + a] = Math.min(1, m.c[a] * k) * 32767; A[q + 3] = Math.max(-1, Math.min(1, (P[j + 1] - m.from) * m.up / 32)) * 32767; }
+    return A;
+  }
+  // in builtMat (js/map3d.js): the light itself, on the wall as its windows leave it (a pane takes little of it); and, by day, the shoulder on white: what is
+  // brighter than about four fifths is eased towards a ceiling just under paper white, by its own brightness, so two sunlit sides of a white wall still differ
+  const FLOODF = FLOOD ? `if (uFlood > 0.0) totalEmissiveRadiance += vFlood.rgb * exp(-max(vFlood.a * 32.0, 0.0)) * uFlood * clamp(diffuseColor.rgb / max(vColor.rgb, vec3(0.01)), 0.0, 1.2);` : '';
+  const WHITEF = WHITE ? `if (m3dS.x < 0.5) { vec3 wo = outgoingLight; float wm = smoothstep(0.50, 0.90, min(wo.r, min(wo.g, wo.b)));
+    wo = min(wo, vec3(0.55)) + 0.27 * (1.0 - exp(-max(wo - 0.55, 0.0) / 0.27));
+#if NUM_DIR_LIGHTS > 0
+    wo *= mix(vec3(1.0), mix(vec3(0.66, 0.74, 0.86), vec3(1.0), smoothstep(0.30, 0.95, dot(normal, directionalLights[0].direction))), wm);
+#endif
+    outgoingLight = wo; }` : '';
+
   // the paints of what stands on roofs and over shops (real.js, kind 3), in linear light, by number
   const PAINTS = [[.74, .62, .46], [.40, .30, .23], [.66, .50, .36], [.50, .53, .54], [.17, .20, .23], [.12, .12, .13], [.36, .17, .075], [.20, .10, .06], [.13, .25, .07], [.055, .17, .05], [.16, .42, .56], [.028, .07, .20], [.48, .29, .14], [.80, .16, .04], [.85, .47, .06], [.80, .70, .55],
     [.72, .115, .045], [.03, .24, .24], [.82, .40, .045], [.045, .10, .27], [.05, .20, .10], [.42, .05, .07], [.86, .88, .87]];
@@ -869,7 +924,7 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
 
   window.M3D.paint = {
     live: false, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
-    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, NM, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, SUNW, GD,
+    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, SUNW, GD,
     WATER: WATER_R, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,
     frame(t, quality, land, mid) { SH.x = t; SH.y = quality > 0 ? 0 : 1; SH.z = land || 0; SH.w = mid || 0; }

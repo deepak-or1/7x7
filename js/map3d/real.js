@@ -172,11 +172,11 @@
     }
     if (!areas) throw new Error('no area of the building data could be read');
     if (M3D.heroes) try { M3D.heroes.match(grid, ck); } catch (e) { console.warn('3D map, the named buildings left out: ' + (e && e.message || e)); }   // the named buildings (js/map3d/heroes.js): each outline of its table is given its shape (b.hero)
-    // is the circle r round a point built on (by any outline, kept or not: nothing made up stands there either; drawn: not by those of GONE, which are not drawn)
+    // is the circle r round a point built on (by any outline, kept or not: nothing made up stands there either; drawn: not by one that is not drawn, those of GONE and those that stand nowhere, settle below, as the outlines of the Powell and Civic Center stations under Market Street)
     function solid(x, z, r, drawn) {
       for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
         const l = grid.get(i * 8192 + j); if (!l) continue;
-        for (const b of l) { if ((drawn && b.gone) || x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue; if (inRing(b.p, b.n, x, z)) return true;
+        for (const b of l) { if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue; if (drawn) { if (b.place === undefined && !b.gone) settle(b); if (b.gone || b.place < 0) continue; } if (inRing(b.p, b.n, x, z)) return true;
           for (let k = 0, q = b.n - 1; k < b.n; q = k++) { const ax = b.p[q * 2], az = b.p[q * 2 + 1], dx = b.p[k * 2] - ax, dz = b.p[k * 2 + 1] - az, l2 = dx * dx + dz * dz; let t = l2 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax + dx * t - x, ez = az + dz * t - z; if (ex * ex + ez * ez < r * r) return true; } }
       }
       return false;

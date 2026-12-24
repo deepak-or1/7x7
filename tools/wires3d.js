@@ -5,14 +5,15 @@
 //   node tools/wires3d.js --raw <dir>
 //
 // --raw: where the answer lives (<dir>/wires.json). It is asked for, once, only when that file is missing; a refusal stops the run. The answer is
-// treated as untrusted data: size limit, JSON only, type checks on every field used, nothing in it is ever run.
+// treated as untrusted data: size limit, JSON only, type checks on every field used, points off the city dropped, nothing in it is ever run. An answer is kept only once it has been
+// read and found whole, and both files are written under another name first and then renamed: a bad answer, or a run cut short, leaves what was there.
 // Kept, as lines of one of three kinds: 0 a street with trolley_wire=yes; 1 a streetcar's or light rail's track in the open with a contact line over it
 // (railway=tram or light_rail; not a tunnel, a yard or a siding); 2 a cable car's track (railway=tram, electrified=no: no wires). Ways that continue each other are joined, the second of two
 // tracks or roadways side by side (within SIDE metres; of two tracks 7) is left out (of two tracks the line halfway between is kept), and lines are simplified to TOL metres (tracks to 1.2). No names are kept. No packages.
 'use strict';
 const fs = require('fs'), path = require('path'), https = require('https');
 const args = process.argv.slice(2), RAW = args[0] === '--raw' ? args[1] : null; if (!RAW) { console.error('usage: node tools/wires3d.js --raw <dir>'); process.exit(2); }
-const BOX = [37.70, -122.52, 37.82, -122.35], SIDE = 16, TOL = 4, SHORT = 35, MAX = 60 << 20;   // [south, west, north, east]; metres
+const BOX = [37.70, -122.52, 37.82, -122.35], SIDE = 16, TOL = 4, SHORT = 35, MAX = 60 << 20, PAD = .02, LEAST = [60, 8, 3], MOST = 5000;   // [south, west, north, east]; metres; bytes; degrees a way may run on past the box; the fewest lines of each kind a whole answer gives; the most points a line may have (js/map3d/street.js reads no more)
 const QUERY = `[out:json][timeout:120];(way["trolley_wire"="yes"](${BOX});way["railway"~"^(tram|light_rail)$"](${BOX}););out geom;`;
 const post = body => new Promise((done, fail) => { const data = Buffer.from('data=' + encodeURIComponent(body)), req = https.request({ hostname: 'overpass-api.de', path: '/api/interpreter', method: 'POST', timeout: 200000, headers: { 'User-Agent': 'map-data-fetch/1.0', 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': data.length } }, r => {
   const p = []; let n = 0; r.on('data', d => { n += d.length; if (n > MAX) return req.destroy(new Error('answer over size limit')); p.push(d); }); r.on('end', () => r.statusCode === 200 ? done(Buffer.concat(p)) : fail(new Error('refused: HTTP ' + r.statusCode))); r.on('error', fail); });
@@ -50,17 +51,18 @@ function single(L, mid) {
 }
 
 (async () => {
-  const file = path.join(RAW, 'wires.json'); let buf;
-  if (fs.existsSync(file)) buf = fs.readFileSync(file); else { buf = await post(QUERY); fs.mkdirSync(RAW, { recursive: true }); fs.writeFileSync(file, buf); }
+  const file = path.join(RAW, 'wires.json'), had = fs.existsSync(file), write = (f, d) => { fs.writeFileSync(f + '.part', d); fs.renameSync(f + '.part', f); }; if (had && fs.statSync(file).size > MAX) throw new Error('the saved answer is over the size limit');
+  const buf = had ? fs.readFileSync(file) : await post(QUERY), inBox = q => q.lat > BOX[0] - PAD && q.lat < BOX[2] + PAD && q.lon > BOX[1] - PAD && q.lon < BOX[3] + PAD;
   const j = JSON.parse(buf.toString('utf8')); if (!j || !Array.isArray(j.elements) || /error|timed out/i.test(str(j.remark))) throw new Error('the answer is not whole');
   const sets = [[], [], []], seen = new Set();
   for (const e of j.elements) { if (!e || e.type !== 'way' || seen.has(e.id) || !Array.isArray(e.geometry)) continue; seen.add(e.id); const k = kindOf(e.tags && typeof e.tags === 'object' ? e.tags : {}); if (k < 0) continue;
-    const p = e.geometry.filter(q => q && num(q.lat) && num(q.lon)).map(q => [(q.lon - O[0]) * KX, (q.lat - O[1]) * KY]); if (p.length > 1) sets[k].push(p); }
+    const p = e.geometry.filter(q => q && num(q.lat) && num(q.lon) && inBox(q)).map(q => [(q.lon - O[0]) * KX, (q.lat - O[1]) * KY]); if (p.length > 1) sets[k].push(p); }
   const bytes = [], uv = v => { do { let b = v & 127; v = Math.floor(v / 128); if (v) b |= 128; bytes.push(b); } while (v); }, sv = v => uv(v < 0 ? -2 * v - 1 : 2 * v); let x = 0, y = 0, n = 0;
-  sets.forEach((W, kind) => { const L = single(join(W), kind > 0); let m = 0; for (const p of L) { uv(kind + 3 * p.length); for (const q of p) { const a = Math.round(q[0]), b = Math.round(q[1]); sv(a - x); sv(b - y); x = a; y = b; } n++; m += len(p); } console.log(`kind ${kind}: ${W.length} ways, ${L.length} lines, ${(m / 1000).toFixed(1)} km`); });
+  sets.forEach((W, kind) => { const L = single(join(W), kind > 0); let m = 0; if (L.length < LEAST[kind]) throw new Error(`the answer is not whole: ${L.length} lines of kind ${kind}`); for (const p of L) { if (p.length > MOST) throw new Error('a line of too many points'); uv(kind + 3 * p.length); for (const q of p) { const a = Math.round(q[0]), b = Math.round(q[1]); sv(a - x); sv(b - y); x = a; y = b; } n++; m += len(p); } console.log(`kind ${kind}: ${W.length} ways, ${L.length} lines, ${(m / 1000).toFixed(1)} km`); });
+  if (!had) { fs.mkdirSync(RAW, { recursive: true }); write(file, buf); }
   const out = '// Generated by tools/wires3d.js (do not edit by hand): the streets of San Francisco with trolleybus wires (kind 0), streetcar tracks under a wire (1) and cable car\n'
     + '// tracks (2), from OpenStreetMap (Overpass API). data: base64 bytes of varints (7 bits a byte, low first, high bit = more); per line kind + 3 * points, then the points as\n'
     + '// zigzag-signed steps in whole metres east and north, each from the point before (the first from origin). Read by js/map3d/street.js wires.\n'
     + `window.M3D = window.M3D || {};\nwindow.M3D.wireData = ${JSON.stringify({ origin: O, count: n, data: Buffer.from(bytes).toString('base64'), source: 'OpenStreetMap contributors, ODbL' })};\n`;
-  fs.writeFileSync(path.join(__dirname, '../js/map3d/wiredata.js'), out); console.log(`js/map3d/wiredata.js: ${out.length} bytes`);
+  write(path.join(__dirname, '../js/map3d/wiredata.js'), out); console.log(`js/map3d/wiredata.js: ${out.length} bytes`);
 })().catch(e => { console.error(String(e && e.message || e)); process.exit(1); });

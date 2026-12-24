@@ -465,6 +465,8 @@
       // streets(): the big streets as their ribbons are drawn (once far(0) has made them), for what stands on them (js/map3d/street.js): their points in the
       // order they are driven, the roadway's height there, half its width and its lanes; trunk: a highway that is a street (Van Ness, 19th Avenue), drawn close in along all its points and not its ribbon's few: full, a generator that gives [X, Z, Y]
       net.streets = () => L.filter(l => !l.dead && l.area === 0 && l.rib).map(l => ({ X: l.rib.map(k => l.X[k]), Z: l.rib.map(k => l.Z[k]), Y: l.rib.map(k => l.Y[k]), NX: l.rib.map(k => l.NX[k]), NZ: l.rib.map(k => l.NZ[k]), hw: l.hw, lanes: l.lanes, trunk: !l.prim, full: function* () { for (let k = 0; k < l.n; k++) { yAt(l, k); if ((k & 15) === 15) yield; } return [l.X, l.Z, l.Y]; } }));
+      // motorways(): the carriageways on no street (the motorways, their ramps, a raised highway) and on none of the map's own bridges, which carry their own cars: the lines themselves; y: the roadway's height at a station, up: how far that is above the ground
+      net.motorways = () => L.filter(l => !l.dead && !l.prim && l.st !== 2 && (l.cls !== 2 || l.st === 1 || l.area !== 0)).map(l => ({ X: l.X, Z: l.Z, S: l.S, HD: () => l.HD, n: l.n, len: l.len, hw: l.hw, lanes: l.lanes, ramp: l.cls === 1, y: k => yAt(l, k), up: k => l.C[k] }));
       net.lines = L.filter(l => !l.dead).length; net.ready = true; yield;
       for (const p of FP) { put(extras, ck(cellOf(p.p[0]), cellOf(p.p[2])), p); net.portals++; }   // (the bridges' portals, FP)
       yield;

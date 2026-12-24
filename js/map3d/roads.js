@@ -464,7 +464,7 @@
         for (const v of l) { const o = L[v >> 16], k = v & 65535, ax = o.X[k], az = o.Z[k], dx = o.X[k + 1] - ax, dz = o.Z[k + 1] - az, l2 = dx * dx + dz * dz || 1e-12, t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < o.hw + PT + r) u = Math.min(u, lerp(yAt(o, k), yAt(o, k + 1), t) - DT); } return u; };
       // streets(): the big streets as their ribbons are drawn (once far(0) has made them), for what stands on them (js/map3d/street.js): their points in the
       // order they are driven, the roadway's height there, half its width and its lanes; trunk: a highway that is a street (Van Ness, 19th Avenue)
-      net.streets = () => L.filter(l => !l.dead && l.area === 0 && l.rib).map(l => ({ X: l.rib.map(k => l.X[k]), Z: l.rib.map(k => l.Z[k]), Y: l.rib.map(k => l.Y[k]), hw: l.hw, lanes: l.lanes, trunk: !l.prim }));
+      net.streets = () => L.filter(l => !l.dead && l.area === 0 && l.rib).map(l => ({ X: l.rib.map(k => l.X[k]), Z: l.rib.map(k => l.Z[k]), Y: l.rib.map(k => l.Y[k]), NX: l.rib.map(k => l.NX[k]), NZ: l.rib.map(k => l.NZ[k]), hw: l.hw, lanes: l.lanes, trunk: !l.prim }));
       net.lines = L.filter(l => !l.dead).length; net.ready = true; yield;
       for (const p of FP) { put(extras, ck(cellOf(p.p[0]), cellOf(p.p[2])), p); net.portals++; }   // (the bridges' portals, FP)
       yield;

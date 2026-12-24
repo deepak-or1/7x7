@@ -36,33 +36,53 @@
     av: [[0.06, -3.5, 4.1, 0.074, 1], [0.88, -2.9, 3.9, 0.056, 0], [1.69, -2.9, 3.9, 0.056, 0], [2.49, -2.9, 3.9, 0.056, 0], [3.30, -1.2, 3.9, 0.056, 0], [-0.82, 1.28, 3.9, 0.056, 0], [-1.65, -1.92, 3.9, 0.056, 0], [-2.44, -1.92, 3.9, 0.056, 0]],
     nu: [[0.10, -2.6, 3.42, 0.066, 1], [0.70, -2.6, 3.42, 0.056, 0], [1.28, -2.6, 3.42, 0.056, 0], [1.88, -2.6, 3.42, 0.056, 0], [2.47, -2.6, 3.42, 0.056, 0], [3.08, -2.6, 3.42, 0.056, 0], [3.67, -2.6, 3.42, 0.056, 0], [-0.68, 0.06, 3.42, 0.056, 0], [-1.16, 0.06, 3.42, 0.056, 0], [-1.92, 0.06, 2.6, 0.056, 0], [-2.90, 0.06, 2.6, 0.056, 0]] };
   // Market Street's underground stations are outlines of the building data that lie across the roadway. They are not drawn (nor in the way of what stands on it),
-  // but for these two, [from x, to x]: Montgomery and Embarcadero stations, two long low blocks standing in the street. Once they are taken out of the buildings: []
-  const STATIONS = [[441.6, 442.8], [444.45, 445.55]];
+  // but for any listed here, [from x, to x]: blocks that stand in the street. (Montgomery and Embarcadero stations were two, until they were taken out of the buildings)
+  const STATIONS = [];
+  // San Francisco's road tunnels under a hill, mouth to mouth [lon, lat]: Broadway's and Stockton Street's. The centrelines hold each as a long line without a corner
+  // (beside the streets on the hill, which are lines of their own): nothing stands on it between its mouths
+  const TUNNELS = [[[-122.4109, 37.7973], [-122.4188, 37.7963]], [[-122.4071, 37.7904], [-122.4077, 37.7931]]], LONG = 2.6;   // LONG: a street longer than this is laid in pieces, each filed in its own square
   const SFH = 0.0605, WALK = 0.022;               // half a San Francisco street's roadway, as the ground paints it (js/map3d/fabric.js); a drawn sidewalk's width
   const WEST = 412;                               // west of here, the Sunset and the Richmond: few street trees, as in life
   const CAR = 4.5 * K, SLOT = 6.3 * K;
 
+  // is a circle on a street of downtown Oakland's grid: what the made-up houses keep off (js/map3d.js road). From the table alone, so the answer is the same before the plan as after
+  const OA = OAK.deg * Math.PI / 180, OC = Math.cos(OA), OS = Math.sin(OA);
+  const oak = (x, z, r) => { const dx = x - OAK.at[0], dz = z - OAK.at[1]; if (dx * dx + dz * dz > 40) return false; const u = dx * OC + dz * OS, v = dz * OC - dx * OS; for (const [f, a, b, h] of OAK.av) if (Math.abs(u - f) < h + WALK + r && v > a - r && v < b + r) return true; for (const [f, a, b, h] of OAK.nu) if (Math.abs(v - f) < h + WALK + r && u > a - r && u < b + r) return true; return false; };
+
   // env: { marks(): San Francisco's street paint has been made, so gives can be asked; hood(x, z): the place at a point or -1; hAt(i, x, z): its ground; solid(x, z, r): a real building there; blocked(x, z, r): a landmark's model, a highway,
-  // water; streets(): the ribbons of js/map3d/roads.js; gives(x, z): the ribbon there gives way to the painted ground; strip: the boulevard's points; bytes: the
+  // water; streets(): the ribbons of js/map3d/roads.js; gives(x, z, ox, oz): a ribbon's point, its edges at (ox, oz) to its two sides, gives way to the painted ground; strip: the boulevard's points; bytes: the
   // centrelines (Uint8Array), city: their frame }
   function make(env) {
-    const proj = land.proj, cells = new Map(), net = { ready: false, full: false, roads: 0, chunk, has: (ix, iz) => cells.has(ix * 65536 + iz), beds: [], CS }, key = (x, z) => Math.floor(x / CS) * 65536 + Math.floor(z / CS);
-    const named = NAMED.map(n => ({ id: n.id, tol: n.tol, p: n.pts.map(proj) })), emb = EMB.map(proj);
+    const proj = land.proj, cells = new Map(), net = { ready: false, full: false, roads: 0, chunk, box: (ix, iz) => { const l = cells.get(ix * 65536 + iz); return l && l.length ? l.box : null; }, beds: [], CS }, key = (x, z) => Math.floor(x / CS) * 65536 + Math.floor(z / CS);
+    const named = NAMED.map(n => ({ id: n.id, tol: n.tol, p: n.pts.map(proj) })), emb = EMB.map(proj), tuns = TUNNELS.map(t => t.map(proj));
     const toLine = (P, x, z) => { let best = null, bd = Infinity; for (let i = 1; i < P.length; i++) { const ax = P[i - 1][0], az = P[i - 1][1], dx = P[i][0] - ax, dz = P[i][1] - az, l2 = dx * dx + dz * dz, t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1), d = Math.hypot(ax + dx * t - x, az + dz * t - z); if (d < bd) { bd = d; const l = Math.sqrt(l2); best = [d, dx / l, dz / l]; } } return best; };
 
     // a street: a line of points [x, z] (and heights y, where it is not the ground's), half its roadway, how much of each end is a corner (s0, s1), and what it is
-    function road(o) {
+    const road = o => file(line(o));
+    function line(o) {
       const n = o.X.length, S = new Float32Array(n); for (let k = 1; k < n; k++) S[k] = S[k - 1] + Math.hypot(o.X[k] - o.X[k - 1], o.Z[k] - o.Z[k - 1]);
       const L = S[n - 1]; if (!(L > 0.04)) return null; const R = Object.assign({ s0: 0, s1: 0, w0: false, w1: false, one: 0, big: false, id: '', Y: null, n, S, L, lift: 0 }, o); R.seed = mix32(Math.round(R.X[0] * 300), Math.round(R.Z[0] * 300), Math.round(R.X[n - 1] * 300) ^ Math.round(R.Z[n - 1] * 77));
-      const p = pos(R, L / 2), k = key(p[0], p[1]); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(R); net.roads++; return R;
+      return R;
     }
+    // filed by the square its middle is in; the square's box (net.box) holds all that stands on its streets, so what of them reaches past the square is not lost with it
+    function file(R) { if (!R) return null; const p = pos(R, R.L / 2), k = key(p[0], p[1]), e = R.half + .06; let l = cells.get(k); if (!l) { cells.set(k, l = []); l.box = [Infinity, Infinity, -Infinity, -Infinity]; }
+      const b = l.box; for (let i = 0; i < R.n; i++) { b[0] = Math.min(b[0], R.X[i] - e); b[1] = Math.min(b[1], R.Z[i] - e); b[2] = Math.max(b[2], R.X[i] + e); b[3] = Math.max(b[3], R.Z[i] + e); } l.push(R); net.roads++; return R; }
     // the point at s along a street: [x, z, tx, tz, y]
     function pos(R, s) { const S = R.S; let a = 0, b = R.n - 1; while (b - a > 1) { const m = (a + b) >> 1; if (S[m] <= s) a = m; else b = m; } const l = S[b] - S[a] || 1, t = clamp((s - S[a]) / l, 0, 1), dx = R.X[b] - R.X[a], dz = R.Z[b] - R.Z[a]; return [R.X[a] + dx * t, R.Z[a] + dz * t, dx / l, dz / l, R.Y ? lerp(R.Y[a], R.Y[b], t) : 0]; }
 
     // ---- the plan: every street of the map, a slice at a time ----
     let tY = 0; const now = () => performance.now(), late = () => now() - tY > 0.4; function* rest() { yield; tY = now(); }
     // (ready: the Strip and Oakland, their ground painted by nothing else; full: San Francisco too, once env.marks(): its painted streets are known)
-    net.plan = (function* () { tY = now(); strip(); yield* rest(); oakland(); net.ready = true; yield; while (!env.marks()) yield; tY = now(); if (env.bytes) yield* survey(env.bytes, env.city); yield* ribbons(); net.full = true; })();
+    net.plan = (function* () { tY = now(); strip(); yield* rest(); yield* oakland(); net.ready = true; yield; while (!env.marks()) yield; tY = now(); if (env.bytes) yield* survey(env.bytes, env.city); yield* ribbons(); net.full = true; })();
+
+    net.oakland = oakland;   // (asked for again, a generator, when what it is cut by has changed: js/map3d.js stStep)
+
+    // points along lines, each with its line's direction, by square of the map: note files one; beside: is one of them abreast of a point, of a line that runs the same way
+    // (or the other), within `tol` across. laid: along the streets something stands on
+    const laid = new Map(), nk = (x, z) => Math.floor(x * 4) * 65536 + Math.floor(z * 4);
+    function note(M, x, z, dx, dz, w) { const k = nk(x, z), l = M.get(k); if (l) l.push(x, z, dx, dz, w); else M.set(k, [x, z, dx, dz, w]); }
+    function beside(M, x, z, dx, dz, tol) { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const l = M.get(nk(x + a / 4, z + b / 4)); if (l) for (let q = 0; q < l.length; q += 5) { const ox = l[q] - x, oz = l[q + 1] - z; if (Math.abs(ox * dx + oz * dz) < .06 && Math.abs(oz * dx - ox * dz) < tol + l[q + 4] && Math.abs(l[q + 2] * dx + l[q + 3] * dz) > .9) return true; } } return false; }
+    const lay = R => { if (R) for (let s = .04; s < R.L; s += .08) { const p = pos(R, s); note(laid, p[0], p[1], p[2], p[3], R.Y ? 0 : R.wide ? R.half : .1); } };
 
     // San Francisco's centrelines, joined from corner to corner, each end set back clear of the streets it meets; the two roadways of a wide street, side by side, made one
     // (the rules of the road paint, js/map3d/garden-worker.js roadPaint, so what stands on a street agrees with its painted lines)
@@ -74,7 +94,7 @@
       for (let n0 = 0; n0 < adj.length; n0++) { if (!(n0 & 63) && late()) yield* rest(); if (adj[n0].length !== 2) for (const e0 of adj[n0]) { if (used[e0]) continue;
         const P = [n0], S = [0]; let e = e0, n = n0, type = 9; for (;;) { used[e] = 1; type = Math.min(type, E[e][2]); const m = E[e][0] === n ? E[e][1] : E[e][0]; S.push(S[S.length - 1] + Math.hypot(NX[m] - NX[n], NZ[m] - NZ[n])); P.push(m); n = m; if (adj[n].length !== 2 || n === n0) break; e = adj[n][0] === e ? adj[n][1] : adj[n][0]; if (used[e]) break; }
         const c = { P, S, L: S[S.length - 1], type, s: [0, 0], w: [false, false], X: P.map(i => NX[i]), Z: P.map(i => NZ[i]) }; at[n0].push([c, 0]); at[n].push([c, 1]); C.push(c); } }
-      const point = (c, t) => { let k = 1; while (k < c.P.length - 1 && c.S[k] < t) k++; const u = clamp((t - c.S[k - 1]) / (c.S[k] - c.S[k - 1] || 1), 0, 1); return [lerp(c.X[k - 1], c.X[k], u), lerp(c.Z[k - 1], c.Z[k], u)]; };
+      const point = (c, t) => { let k = 1; while (k < c.X.length - 1 && c.S[k] < t) k++; const u = clamp((t - c.S[k - 1]) / (c.S[k] - c.S[k - 1] || 1), 0, 1); return [lerp(c.X[k - 1], c.X[k], u), lerp(c.Z[k - 1], c.Z[k], u)]; };
       const head = (c, e) => { const n = e ? c.P.length - 1 : 0, p = point(c, e ? Math.max(0, c.L - .16) : Math.min(c.L, .16)), x = p[0] - c.X[n], z = p[1] - c.Z[n], l = Math.hypot(x, z) || 1; return [x / l, z / l]; }, half = c => SFH + (c.type === 3 ? .012 : c.type === 4 ? .006 : 0);
       for (let q0 = 0; q0 < C.length; q0++) { const c = C[q0]; if (!(q0 & 15) && late()) yield* rest();
         for (let e = 0; e < 2; e++) { const n = e ? c.P[c.P.length - 1] : c.P[0], h = head(c, e), near = [n], off = [0]; let back = 0, busy = c.type <= 4, arms = 0, on = null, cross = false;
@@ -92,16 +112,22 @@
           for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const o of cell.get(ck(p[0] + a, p[1] + b)) || []) { if (o[2] === c) continue; const x = o[0] - p[0], z = o[1] - p[1], w = x * nx + z * nz, u = Math.abs(x * nz - z * nx); if (Math.abs(w) < .2 && Math.abs(w) > .015 && u < near) { near = u; off = w; } }
           if (off) { hit++; sgn += off * (nx + nz * .5 > 0 ? 1 : -1); O.push(off); } Q.push([p[0], p[1], nx, nz]); }
         if (hit < (m + 1) * .6) continue; O.sort((a, b) => a - b); const u = O[O.length >> 1]; if (Math.abs(u) > .115) { c.one = u > 0 ? 1 : -1; continue; }   // (u > 0: the other roadway on the left of the line as drawn, so its cars go the way it is drawn)
-        if (sgn < 0) { c.skip = true; continue; } c.X = Q.map(q => q[0] + q[2] * u / 2); c.Z = Q.map(q => q[1] + q[3] * u / 2); c.wide = Math.abs(u) / 2; }
-      const lines = env.streets ? env.streets().filter(r => !r.trunk) : [];
-      const rib = new Map(); for (const r of lines) for (let i = 1; i < r.X.length; i++) { const l = Math.hypot(r.X[i] - r.X[i - 1], r.Z[i] - r.Z[i - 1]), m = Math.max(1, Math.ceil(l / .1)); for (let q = 0; q < m; q++) { const x = lerp(r.X[i - 1], r.X[i], q / m), z = lerp(r.Z[i - 1], r.Z[i], q / m), k = ck(x, z); if (!rib.has(k)) rib.set(k, []); rib.get(k).push([x, z]); } }
-      const ribAt = (x, z) => { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const o of rib.get(ck(x + a, z + b)) || []) if (Math.hypot(o[0] - x, o[1] - z) < .13) return true; return false; };
+        if (sgn < 0) { c.skip = true; continue; } c.X = Q.map(q => q[0] + q[2] * u / 2); c.Z = Q.map(q => q[1] + q[3] * u / 2); c.S = Q.map((q, i) => c.L * i / m); c.wide = Math.abs(u) / 2; }
+      // where a big street is drawn as a ribbon (js/map3d/roads.js), and does not give way to the painted ground: there what stands on it is the ribbon's (ribbons, below)
+      const lines = env.streets ? env.streets().filter(r => !r.trunk) : [], rib = new Map(); yield* rest();
+      for (const r of lines) { const e = Math.max(r.hw, .06) + .03; let was = false; for (let i = 0; i < r.X.length; i++) { const g = env.gives(r.X[i], r.Z[i], r.NX[i] * e, r.NZ[i] * e), both = g && was; was = g; if (!i || both) continue;   // (it gives way between two of its points where it does at both: js/map3d.js rdGive)
+          const dx = r.X[i] - r.X[i - 1], dz = r.Z[i] - r.Z[i - 1], l = Math.hypot(dx, dz), m = Math.max(1, Math.ceil(l / .08)); if (l) for (let q = 0; q < m; q++) { if (late()) yield* rest(); note(rib, r.X[i - 1] + dx * q / m, r.Z[i - 1] + dz * q / m, dx / l, dz / l, 0); } } }
+      // the stretches of a street that are its own, [from, to] along it: not where it is a ribbon's, nor in a tunnel
+      const own = c => { const m = Math.max(3, Math.ceil(c.L / .1)), out = [], T = c.L > 2.2 ? tuns : []; let a = -1; for (let i = 0; i <= m; i++) { let ok = i < m; if (ok) { const t = c.L * (i + .5) / m, p = point(c, t), q = point(c, Math.min(c.L, t + .03)), r = point(c, Math.max(0, t - .03)), l = Math.hypot(q[0] - r[0], q[1] - r[1]) || 1; ok = !beside(rib, p[0], p[1], (q[0] - r[0]) / l, (q[1] - r[1]) / l, .13) && !T.some(t => toLine(t, p[0], p[1])[0] < .13); }
+        if (ok) { if (a < 0) a = i; } else if (a >= 0) { if (i - a === m || (i - a) * c.L / m > .25) out.push([c.L * a / m, c.L * i / m]); a = -1; } } return out; };
       const mk = []; for (const c of C) { if (late()) yield* rest(); if (c.skip || c.L < .1) continue; const p = point(c, c.L / 2), a = [c.X[0], c.Z[0]], b = [c.X[c.X.length - 1], c.Z[c.Z.length - 1]], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (c.L > 1.12 * d && c.L < 2.2) continue;   // (a street that winds, as Lombard's crooked block does: nothing on it)
-        if (c.type <= 4 && ribAt(p[0], p[1]) && !env.gives(p[0], p[1])) continue;   // (drawn as a ribbon there: ribbons, below)
+        const O = own(c); if (!O.length) continue;
         let id = '', dir = d ? [(b[0] - a[0]) / d, (b[1] - a[1]) / d] : [1, 0]; for (const N of named) { const l = toLine(N.p, p[0], p[1]); if (l[0] < N.tol && Math.abs(l[1] * dir[0] + l[2] * dir[1]) > .97) { id = N.id; break; } }
-        if (id === 'market') { if (c.type <= 4) mk.push(c); continue; }
-        road({ X: c.X, Z: c.Z, half: half(c) + (c.wide || 0), wide: !!c.wide, big: c.type <= 4, s0: c.s[0], s1: c.s[1], w0: c.w[0], w1: c.w[1], one: c.one || 0, id, cls: c.type }); }
+        if (id === 'market') { if (c.type <= 4 && O.reduce((n, o) => n + o[1] - o[0], 0) > c.L / 2) mk.push(c); continue; }
+        for (const [f, t] of O) { const n = t - f > LONG ? Math.ceil((t - f) / 2.4) : 1; for (let q = 0; q < n; q++) { const e0 = lerp(f, t, q / n), e1 = lerp(f, t, (q + 1) / n), at0 = e0 < 1e-6, at1 = e1 > c.L - 1e-6; let X = c.X, Z = c.Z;
+          if (!at0 || !at1) { X = []; Z = []; const put = p => { X.push(p[0]); Z.push(p[1]); }; put(point(c, e0)); c.S.forEach((v, i) => { if (v > e0 + .002 && v < e1 - .002) put([c.X[i], c.Z[i]]); }); put(point(c, e1)); }
+          lay(road({ X, Z, half: half(c) + (c.wide || 0), wide: !!c.wide, big: c.type <= 4, s0: at0 ? c.s[0] : 0, s1: at1 ? c.s[1] : 0, w0: at0 && c.w[0], w1: at1 && c.w[1], one: c.one || 0, id, cls: c.type })); } } }
       market(mk);
     }
     // Market Street: dead straight in life, its roadways' lines not quite, so each block is laid on the one line through them all, and the two tracks run
@@ -109,17 +135,20 @@
     function market(L) {
       const Q = L.filter(c => c.wide).map(c => { const k = c.X.length >> 1; return [c.X[k], c.Z[k]]; }); if (Q.length < 3) return; let mx = 0, mz = 0, a = 0, b = 0, d = 0; for (const q of Q) { mx += q[0] / Q.length; mz += q[1] / Q.length; } for (const q of Q) { const x = q[0] - mx, z = q[1] - mz; a += x * x; b += x * z; d += z * z; }
       const t = Math.atan2(2 * b, a - d) / 2, ux = Math.cos(t), uz = Math.sin(t), on = (x, z) => (x - mx) * ux + (z - mz) * uz; let lo = Infinity, hi = -Infinity;
-      for (const c of L) { const n = c.X.length - 1, p = on(c.X[0], c.Z[0]), q = on(c.X[n], c.Z[n]); lo = Math.min(lo, p, q); hi = Math.max(hi, p, q); road({ X: [mx + ux * p, mx + ux * q], Z: [mz + uz * p, mz + uz * q], half: .099, big: true, s0: c.s[0], s1: c.s[1], w0: c.w[0], w1: c.w[1], id: 'market', cls: c.type }); }
+      for (const c of L) { const n = c.X.length - 1, p = on(c.X[0], c.Z[0]), q = on(c.X[n], c.Z[n]); lo = Math.min(lo, p, q); hi = Math.max(hi, p, q); lay(road({ X: [mx + ux * p, mx + ux * q], Z: [mz + uz * p, mz + uz * q], half: .099, big: true, s0: c.s[0], s1: c.s[1], w0: c.w[0], w1: c.w[1], id: 'market', cls: c.type })); }
       for (let p = lo; p < hi; p += 1.6) { const q = Math.min(hi, p + 1.6); road({ X: [mx + ux * p, mx + ux * q], Z: [mz + uz * p, mz + uz * q], half: .099, id: 'rail' }); }
     }
     // the big streets drawn as ribbons, and the highways that are streets (js/map3d/roads.js streets): their own heights; in pieces, so each stands in its own square
     function* ribbons() {
-      const A = env.streets ? env.streets() : []; const heads = A.map(r => { const n = r.X.length; return r; });
-      for (const r of heads) { if (late()) yield* rest(); const X = [], Z = [], Y = []; for (let i = 0; i < r.X.length; i++) { if (i) { const l = Math.hypot(r.X[i] - r.X[i - 1], r.Z[i] - r.Z[i - 1]), m = Math.ceil(l / .5); for (let q = 1; q < m; q++) { X.push(lerp(r.X[i - 1], r.X[i], q / m)); Z.push(lerp(r.Z[i - 1], r.Z[i], q / m)); Y.push(lerp(r.Y[i - 1], r.Y[i], q / m)); } } X.push(r.X[i]); Z.push(r.Z[i]); Y.push(r.Y[i]); }
+      const heads = env.streets ? env.streets() : []; yield* rest();
+      for (const r of heads) { if (late()) yield* rest(); const X = [], Z = [], Y = [], sp = r.trunk ? .5 : .1; for (let i = 0; i < r.X.length; i++) { if (i) { const l = Math.hypot(r.X[i] - r.X[i - 1], r.Z[i] - r.Z[i - 1]), m = Math.ceil(l / sp); for (let q = 1; q < m; q++) { X.push(lerp(r.X[i - 1], r.X[i], q / m)); Z.push(lerp(r.Z[i - 1], r.Z[i], q / m)); Y.push(lerp(r.Y[i - 1], r.Y[i], q / m)); } } X.push(r.X[i]); Z.push(r.Z[i]); Y.push(r.Y[i]); }
         // (the other roadway: one going the other way within .7 of the middle of it)
         const m = X.length >> 1, mx = X[m], mz = Z[m], hx = X[X.length - 1] - X[0], hz = Z[Z.length - 1] - Z[0], hl = Math.hypot(hx, hz) || 1; let one = 0; for (const o of heads) { if (o === r) continue; for (let i = 1; i < o.X.length && !one; i++) { const ax = o.X[i - 1], az = o.Z[i - 1], dx = o.X[i] - ax, dz = o.Z[i] - az, l = Math.hypot(dx, dz) || 1, t = clamp(((mx - ax) * dx + (mz - az) * dz) / (l * l), 0, 1), d = Math.hypot(ax + dx * t - mx, az + dz * t - mz); if (d < .7 && d > .03 && (dx * hx + dz * hz) / l / hl < -.8) one = 1; } if (one) break; }
-        for (let i = 0; i + 1 < X.length;) { let j = i + 1, l = 0; while (j < X.length - 1 && l < 1.6) { l += Math.hypot(X[j] - X[j - 1], Z[j] - Z[j - 1]); j++; } const p = [(X[i] + X[j]) / 2, (Z[i] + Z[j]) / 2];
-          if (r.trunk || !env.gives(p[0], p[1])) { const e = toLine(emb, p[0], p[1]); road({ X: X.slice(i, j + 1), Z: Z.slice(i, j + 1), Y: Y.slice(i, j + 1), half: r.hw, big: true, one, lanes: r.lanes, id: r.trunk ? 'trunk' : e[0] < .45 ? 'emb' : 'rib', lift: .0015 }); } i = j; } }
+        // (laid where no street of the survey is, and no ribbon before it on the same line, as where a road's two ways are both drawn down its middle)
+        const free = new Uint8Array(X.length), done = []; for (let i = 0; i + 1 < X.length; i++) { if (late()) yield* rest(); const dx = X[i + 1] - X[i], dz = Z[i + 1] - Z[i], l = Math.hypot(dx, dz); free[i] = l && (r.trunk || !beside(laid, (X[i] + X[i + 1]) / 2, (Z[i] + Z[i + 1]) / 2, dx / l, dz / l, .03)) ? 1 : 0; }
+        for (let i = 0; i + 1 < X.length;) { if (!free[i]) { i++; continue; } let j = i, l = 0; while (j < X.length - 1 && free[j] && (l < 1.6 || !j)) { l += Math.hypot(X[j + 1] - X[j], Z[j + 1] - Z[j]); j++; } if (l > .25 || r.trunk) { const p = [(X[i] + X[j]) / 2, (Z[i] + Z[j]) / 2], e = toLine(emb, p[0], p[1]);
+          done.push(road({ X: X.slice(i, j + 1), Z: Z.slice(i, j + 1), Y: Y.slice(i, j + 1), half: r.hw, big: true, one, lanes: r.lanes, id: r.trunk ? 'trunk' : e[0] < .45 ? 'emb' : 'rib', lift: .0015 })); } i = j; }
+        if (!r.trunk) done.forEach(lay); }
     }
     // the Las Vegas Strip: the boulevard js/map3d/models.js draws, .28 wide, its top .035 over the ground at each of its points
     function strip() {
@@ -127,29 +156,31 @@
         for (let q = 0; q < m; q++) { const t0 = q / m, t1 = (q + 1) / m, x0 = lerp(a[0], b[0], t0), z0 = lerp(a[1], b[1], t0), x1 = lerp(a[0], b[0], t1), z1 = lerp(a[1], b[1], t1), y0 = lerp(ya, yb, t0), y1 = lerp(ya, yb, t1);
           road({ X: [x0, x1], Z: [z0, z1], Y: [y0, y1], half: .138, big: true, id: 'strip', lift: .001 }); net.beds.push(x0, y0 + .0008, z0, 4, x1, y1 + .0008, z1, h, .1405, .138, 0, 0); } }
     }
-    // downtown Oakland: the grid's blocks, each its own bed of asphalt between two sidewalks with the corners plain, cut where a building stands in the way
-    function oakland() {
-      const a = OAK.deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), W = (u, v) => [OAK.at[0] + u * c - v * s, OAK.at[1] + u * s + v * c];
-      if (env.hood(OAK.at[0], OAK.at[1]) < 0) return; const free = (x, z, r) => env.hood(x, z) >= 0 && !env.solid(x, z, r) && !env.blocked(x, z, r), bed = (p, q, type, w, half, lanes, s0) => { const h = env.hood((p[0] + q[0]) / 2, (p[1] + q[1]) / 2); if (h < 0) return; net.beds.push(p[0], env.hAt(h, p[0], p[1]) + .0012, p[1], type, q[0], env.hAt(h, q[0], q[1]) + .0012, q[1], h, w, half, lanes, s0); };
-      const run = (L, X, at) => { for (const [f, e0, e1, half, big] of L) { const cuts = X.filter(o => o[0] > e0 - .02 && o[0] < e1 + .02 && f > o[1] - .02 && f < o[2] + .02).sort((p, q) => p[0] - q[0]);
+    // downtown Oakland: the grid's blocks, each its own bed of asphalt between two sidewalks with the corners plain, cut where a building stands in the way. Laid whole at its
+    // end, in place of what was laid before: run again when the parks, the coast or the roads it is cut by have come (js/map3d.js stStep), it ends the same in whatever order they do
+    function* oakland() {
+      tY = now(); const B = [], L = [], W = (u, v) => [OAK.at[0] + u * OC - v * OS, OAK.at[1] + u * OS + v * OC];
+      const free = (x, z, r) => env.hood(x, z) >= 0 && !env.solid(x, z, r) && !env.blocked(x, z, r), bed = (p, q, type, w, half, lanes, s0) => { const h = env.hood((p[0] + q[0]) / 2, (p[1] + q[1]) / 2); if (h < 0) return; B.push(p[0], env.hAt(h, p[0], p[1]) + .0012, p[1], type, q[0], env.hAt(h, q[0], q[1]) + .0012, q[1], h, w, half, lanes, s0); };
+      const run = function* (G, N, at) { for (const [f, e0, e1, half, big] of G) { const cuts = N.filter(o => o[0] > e0 - .02 && o[0] < e1 + .02 && f > o[1] - .02 && f < o[2] + .02).sort((p, q) => p[0] - q[0]);
         for (let i = 0; i + 1 < cuts.length; i++) { const A = cuts[i], B2 = cuts[i + 1], t0 = A[0] + A[3], t1 = B2[0] - B2[3], n = Math.max(1, Math.round((t1 - t0) / .12)); let g = -1;
-          for (let q = 0; q <= n; q++) { const u0 = lerp(t0, t1, q / n), u1 = lerp(t0, t1, (q + 1) / n), m = at(f, (u0 + u1) / 2), ok = q < n && free(m[0], m[1], half * .8);
+          for (let q = 0; q <= n; q++) { if (late()) yield* rest(); const u0 = lerp(t0, t1, q / n), u1 = lerp(t0, t1, (q + 1) / n), m = at(f, (u0 + u1) / 2), ok = q < n && free(m[0], m[1], half * .8);
             if (ok) { if (g < 0) g = q; bed(at(f, u0), at(f, u1), 3, half + WALK, half, big ? 2 : 1, u0); }
-            else if (g >= 0) { const v0 = lerp(t0, t1, g / n), v1 = lerp(t0, t1, q / n), p = at(f, v0), r = at(f, v1); if (v1 - v0 > .2) road({ X: [p[0], r[0]], Z: [p[1], r[1]], half, big: !!big, id: 'oak', s0: g ? 0 : .01, s1: q < n ? 0 : .01, w0: !g, w1: q === n, lift: .0012 }); g = -1; } } } } };
-      run(OAK.av, OAK.nu, (f, t) => W(f, t)); run(OAK.nu, OAK.av, (f, t) => W(t, f));
-      for (const A of OAK.av) for (const N of OAK.nu) { if (N[0] < A[1] - .02 || N[0] > A[2] + .02 || A[0] < N[1] - .02 || A[0] > N[2] + .02) continue; const m = W(A[0], N[0]); if (free(m[0], m[1], .03)) bed(W(A[0], N[0] - N[3]), W(A[0], N[0] + N[3]), 6, A[3], A[3], 0, 0); }
+            else if (g >= 0) { const v0 = lerp(t0, t1, g / n), v1 = lerp(t0, t1, q / n), p = at(f, v0), r = at(f, v1); if (v1 - v0 > .2) L.push(line({ X: [p[0], r[0]], Z: [p[1], r[1]], half, big: !!big, id: 'oak', s0: g ? 0 : .01, s1: q < n ? 0 : .01, w0: !g, w1: q === n, lift: .0012 })); g = -1; } } } } };
+      if (env.hood(OAK.at[0], OAK.at[1]) >= 0) { yield* run(OAK.av, OAK.nu, (f, t) => W(f, t)); yield* run(OAK.nu, OAK.av, (f, t) => W(t, f));
+        for (const A of OAK.av) for (const N of OAK.nu) { if (late()) yield* rest(); if (N[0] < A[1] - .02 || N[0] > A[2] + .02 || A[0] < N[1] - .02 || A[0] > N[2] + .02) continue; const m = W(A[0], N[0]); if (free(m[0], m[1], .03)) bed(W(A[0], N[0] - N[3]), W(A[0], N[0] + N[3]), 6, A[3], A[3], 0, 0); } }
+      yield* rest(); for (const l of cells.values()) for (let q = l.length - 1; q >= 0; q--) if (l[q].id === 'oak') { l.splice(q, 1); net.roads--; } L.forEach(file); net.beds = net.beds.filter((v, i, A) => A[i - i % NM + 3] === 4).concat(B);
     }
 
     // ---- one chunk: what stands on its streets, a street a slice ----
     function* chunk(ix, iz) {
       const out = { car: [], tram: [], lamp: [], palm: [], mark: [], tree: [], glow: [], pool: [] };
-      for (const R of cells.get(ix * 65536 + iz) || []) { fill(R, out); yield; }
+      tY = now(); for (const R of cells.get(ix * 65536 + iz) || []) { yield* fill(R, out); yield* rest(); }
       // (the cars that stay furthest first: those far from the camera are left out from the end)
       const rows = []; for (let q = 0; q < out.car.length; q += NS) rows.push(out.car.slice(q, q + NS)); const rk = r => { const f = r[11] - Math.floor(r[11]); return f >= .5 ? f - .5 : f; }; rows.sort((a, b) => rk(b) - rk(a));
       const c = { ix, iz, rank: Float32Array.from(rows, r => rk(r) / .45), n: 0 }; c.car = new Float32Array(out.car.length); rows.forEach((r, i) => c.car.set(r, i * NS)); for (const k of ['tram', 'lamp', 'palm', 'mark', 'tree', 'glow', 'pool']) c[k] = Float32Array.from(out[k]); c.n = rows.length; return c;
     }
     const pick = (l, r) => l[Math.min(l.length - 1, Math.floor(r * l.length))];
-    function fill(R, out) {
+    function* fill(R, out) {
       const r = rng(R.seed), a = R.s0 + (R.w0 ? .034 : .01), b = R.L - R.s1 - (R.w1 ? .034 : .01), h = R.half, mk = R.id === 'market', strip = R.id === 'strip', street = !R.id || R.id === 'oak' || R.id === 'cable';
       const rib = !!R.Y && !strip, p0 = pos(R, 0), pm = pos(R, R.L / 2), p1 = pos(R, R.L), hs = [p0, pm, p1].map(p => env.hood(p[0], p[1])), same = hs[0] === hs[1] && hs[1] === hs[2] ? hs[0] : -2;
       const built = (x, z, rad, l) => (mk || R.id === 'rail') && Math.abs(l) <= h ? STATIONS.some(q => x > q[0] - rad && x < q[1] + rad) : env.solid(x, z, rad);
@@ -164,32 +195,32 @@
       // the crossings at its two ends: pale bars from kerb to kerb
       if (R.big || R.id === 'oak' || h > .06) for (const [w, s] of [[R.w0, R.s0 + .014], [R.w1, R.L - R.s1 - .014]]) if (w && R.L > R.s0 + R.s1 + .12) { const p = spot(s, -h + .006, 0, true), q = spot(s, h - .006, 0, true); if (p && q && p[5] === q[5] && !built((p[0] + q[0]) / 2, (p[2] + q[2]) / 2, .01, 0) && !env.blocked((p[0] + q[0]) / 2, (p[2] + q[2]) / 2, .02)) mark([p, q], .0105, 1); }
       // the tracks: the streetcars' on Market Street, the cable cars' on their streets, down the middle, through the corners
-      if (R.id === 'rail' || R.id === 'cable') { const mk = R.id === 'rail', off = mk ? .0215 : .0125, m = Math.max(1, Math.ceil(R.L / .16)); for (let i = 0; i < m; i++) for (const sd of [-1, 1]) { const p = spot(R.L * i / m, off * sd, 0, true), q = spot(R.L * (i + 1) / m, off * sd, 0, true), c = pos(R, R.L * (i + .5) / m); if (p && q && p[5] === q[5] && !built(c[0], c[1], .004, 0)) mark([p, q], mk ? .0125 : .0095, 2, mk ? .0056 : .0044, mk ? 0 : 1); } }
+      if (R.id === 'rail' || R.id === 'cable') { const mk = R.id === 'rail', off = mk ? .0215 : .0125, m = Math.max(1, Math.ceil(R.L / .16)); for (let i = 0; i < m; i++) for (const sd of [-1, 1]) { if (late()) yield* rest(); const p = spot(R.L * i / m, off * sd, 0, true), q = spot(R.L * (i + 1) / m, off * sd, 0, true), c = pos(R, R.L * (i + .5) / m); if (p && q && p[5] === q[5] && !built(c[0], c[1], .004, 0)) mark([p, q], mk ? .0125 : .0095, 2, mk ? .0056 : .0044, mk ? 0 : 1); } }
       // a ribbon's own asphalt and lane lines: the ribbon itself is one plain colour that no shadow falls on
-      if (rib && R.id !== 'trunk') { const m = Math.max(1, Math.ceil(R.L / .2)); for (let i = 0; i < m; i++) { const s0 = R.L * i / m, p = spot(s0, 0, 0, true), q = spot(R.L * (i + 1) / m, 0, 0, true); if (p && q) mark([p, q], h + .0015, 8, h, R.one ? 1 : 2, s0); } }
+      if (rib && R.id !== 'trunk') { const m = Math.max(1, Math.ceil(R.L / .2)); for (let i = 0; i < m; i++) { if (late()) yield* rest(); const s0 = R.L * i / m, p = spot(s0, 0, 0, true), q = spot(R.L * (i + 1) / m, 0, 0, true); if (p && q) mark([p, q], h + .0015, 8, h, R.one ? 1 : 2, s0); } }
       if (b - a < .06 || R.id === 'rail') return;
       if (mk) { // Market Street: old streetcars at their stops, a boarding island beside each, buses and a few taxis; no parked cars, as in life
         const k = R.seed % 4; if (b - a > .45 && k < (FULL ? 3 : 2)) { const d = k & 1 ? 1 : -1, s = d > 0 ? b - .075 : a + .075; if (put(out.tram, s, .0215 * d, d, TRAMS[(R.seed >>> 4) % TRAMS.length], true, 1, 1, 1, .012)) { const e = spot(s - .06, .0405 * d, 0, true), f = spot(s + .06, .0405 * d, 0, true); if (e && f) mark([e, f], .0055, 5); } }
         if (b - a > .4) for (const d of [-1, 1]) if (r() < .5) put(out.tram, lerp(a + .08, b - .08, r()), (h - .017) * d, d, BUS, true, 1, .9, .98, .012);
-        for (const d of [-1, 1]) for (const l of [.0215, h - .036]) for (let s = a + r() * .5; s < b; s += .16 + r() * .75) car(s, l * d, d, true);
+        for (const d of [-1, 1]) for (const l of [.0215, h - .036]) for (let s = a + r() * .5; s < b; s += .16 + r() * .75) { car(s, l * d, d, true); if (late()) yield* rest(); }
       } else if (R.id === 'cable' && b - a > .3 && R.seed % 5 < 2) { const d = R.seed & 8 ? 1 : -1; put(out.tram, lerp(a + .05, b - .05, r()), .0125 * d, d, CABLE, true, 1, .62, .86, .01); }
       // the cars in the lanes: on the right side of the street; both ways, or one on a roadway of its own
       if (!mk) { const lanes = [];   // [from the middle, heading]
         if (strip) for (const d of [-1, 1]) for (const l of [.029, .054, .078, .102, .125]) lanes.push([l * d, d]);
         else if (R.lanes) { const n = R.lanes, w = 2 * (h - .0125) / n; for (let q = 0; q < n; q++) { const l = -(h - .0125) + (q + .5) * w; if (R.one) lanes.push([l, 1]); else if (n > 1) lanes.push([l, l > 0 ? 1 : -1]); } }
         else if (R.one) lanes.push([-.012 * R.one, R.one], [.02 * R.one, R.one]); else if (R.big) for (const d of [-1, 1]) { lanes.push([.017 * d, d]); if (h > .064) lanes.push([(h > .085 ? .058 : .041) * d, d]); } else lanes.push([.02, 1], [-.02, -1]);
-        const gap = (strip ? .16 : R.big ? DEN.lane : DEN.lane * 4.5) * (R.id === 'trunk' ? 1.15 : 1); for (const [l, d] of lanes) for (let s = a + r() * gap * 1.6; s < b; s += .055 + gap * (.25 + 1.5 * r())) car(s, l, d, true); }
+        const gap = (strip ? .16 : R.big ? DEN.lane : DEN.lane * 4.5) * (R.id === 'trunk' ? 1.15 : 1); for (const [l, d] of lanes) for (let s = a + r() * gap * 1.6; s < b; s += .055 + gap * (.25 + 1.5 * r())) { car(s, l, d, true); if (late()) yield* rest(); } }
       // the parked cars, bumper to bumper with gaps, both kerbs (one roadway of two: the outer one); none by a corner, on the highways, the ribbons or the Strip
-      if (street) { const quiet = !R.big && R.L < .55, p = quiet ? DEN.alley : DEN.park * (.82 + .3 * r()); for (const sd of [-1, 1]) { if (R.one && sd !== R.one) continue; let run = 0; for (let s = a + .03; s < b - .02; s += SLOT * (.97 + .1 * r())) { if (run-- > 0) continue; if (r() > p) { if (r() < .3) run = 1 + Math.floor(r() * 2); continue; } car(s, (h - .0085) * sd, sd > 0 ? 1 : -1, false); } } }
+      if (street) { const quiet = !R.big && R.L < .55, p = quiet ? DEN.alley : DEN.park * (.82 + .3 * r()); for (const sd of [-1, 1]) { if (R.one && sd !== R.one) continue; let run = 0; for (let s = a + .03; s < b - .02; s += SLOT * (.97 + .1 * r())) { if (late()) yield* rest(); if (run-- > 0) continue; if (r() > p) { if (r() < .3) run = 1 + Math.floor(r() * 2); continue; } car(s, (h - .0085) * sd, sd > 0 ? 1 : -1, false); } } }
       // the lamp posts: on alternate sides, facing the street; both sides on Market Street and the Strip
-      { const step = mk || strip ? .2 : R.big ? .22 : .36, both = mk || strip; let sd = R.seed & 1 ? 1 : -1; for (let s = a + step * .35; s < b; s += step) for (const e of both ? [-1, 1] : [sd = -sd]) { if (R.one && !both && R.Y && e < 0) continue; const l = e * (h + (strip ? .006 : .008)), q = spot(s, l, .004); if (!q) continue;
-        const yaw = Math.atan2(q[3] * -e, -q[4] * -e), k = R.big ? 1 : .8; out.lamp.push(q[0], q[1], q[2], yaw, 0, 0, rib ? -k : k, k, .10, .13, .14, q[5] + .5 + (R.big ? .449 : .25)); const g = pos(R, s), x = q[0] + Math.cos(yaw) * 1.9 * K * k, z = q[2] + Math.sin(yaw) * 1.9 * K * k; out.glow.push(x, q[1] + 8.1 * K * HV * k, z, q[5], q[1], R.big ? 1 : .7); const w = .052 * k, u = q[3] * w, v = q[4] * w, i = q[5], gy = (X, Z) => R.Y ? q[1] : env.hAt(i, X, Z) + R.lift; out.pool.push(x - u, gy(x - u, z - v) + .0016, z - v, 7, x + u, gy(x + u, z + v) + .0016, z + v, i, w, 0, 0, -w); } }
+      { const step = mk || strip ? .2 : R.big ? .22 : .36, both = mk || strip; let sd = R.seed & 1 ? 1 : -1; for (let s = a + step * .35; s < b; s += step) for (const e of both ? [-1, 1] : [sd = -sd]) { if (late()) yield* rest(); if (R.one && !both && R.Y && e < 0) continue; const l = e * (h + (strip ? -.0035 : .008)), q = spot(s, l, .004); if (!q) continue;
+        const yaw = Math.atan2(q[3] * -e, -q[4] * -e), k = R.big ? 1 : .8; out.lamp.push(q[0], q[1], q[2], yaw, 0, 0, rib ? -k : k, k, .10, .13, .14, q[5] + .5 + (R.big ? .449 : .25)); const g = pos(R, s), x = q[0] + Math.cos(yaw) * 1.9 * K * k, z = q[2] + Math.sin(yaw) * 1.9 * K * k; out.glow.push(x, q[1], z, 8.1 * K * HV * k, q[5], R.big ? 1 : .7, R.big ? 1 : .25 / .449, 0); const w = .052 * k, u = q[3] * w, v = q[4] * w, i = q[5], gy = (X, Z, e) => strip ? q[1] : rib ? Math.max(env.hAt(i, X, Z), pos(R, s + e)[4] + R.lift) : env.hAt(i, X, Z) + R.lift; out.pool.push(x - u, gy(x - u, z - v, -w) + .0016, z - v, 7, x + u, gy(x + u, z + v, w) + .0016, z + v, i, w, 0, rib ? 1 : 0, -w); } }
       // the trees: Market Street's planes, both sides; the palms down the middle of the Embarcadero and the Strip; a share of the small streets, one kind of row to a street
       const tree = (s, l, w) => { const q = spot(s, l, .016); if (!q) return; let t = r(); for (let i = 0; i < 9 && (t * .999 * 77.31) % 1 < .21; i++) t = r(); out.tree.push(q[0], q[1], q[2], w, 1.95, q[5], t, 0); }, palm = (s, l, k) => { const q = spot(s, l, .004); if (q) out.palm.push(q[0], q[1], q[2], r() * 6.28, 0, 0, k, k * (.9 + .25 * r()), .1, .1, .1, q[5] + .449); };
-      if (mk) { for (const sd of [-1, 1]) for (let s = a + .05; s < b; s += .085 + .02 * r()) if (r() < (FULL ? .85 : .5)) tree(s, (h + .021) * sd, .035 + .009 * r()); }
-      else if (R.id === 'emb') for (let s = a; s < b; s += .085) palm(s, -(h + .026), 1.05);
-      else if (strip) { for (let s = a; s < b; s += .1) palm(s, 0, 1.1); for (const sd of [-1, 1]) for (let s = a + .05; s < b; s += .14) palm(s, (h + .012) * sd, .95); }
-      else if (street && b - a > .3 && r() < DEN.tree * (R.big ? .8 : 1) * (R.id !== 'oak' && pm[0] < WEST ? .4 : 1)) for (const sd of [-1, 1]) { if (R.one && sd !== R.one) continue; const st = .1 + .05 * r(); for (let s = a + .06; s < b - .03; s += st * (.85 + .3 * r())) if (r() < .8) tree(s, (h + .0155) * sd, .026 + .011 * r()); }
+      if (mk) { for (const sd of [-1, 1]) for (let s = a + .05; s < b; s += .085 + .02 * r()) { if (r() < (FULL ? .85 : .5)) tree(s, (h + .021) * sd, .035 + .009 * r()); if (late()) yield* rest(); } }
+      else if (R.id === 'emb') for (let s = a; s < b; s += .085) { palm(s, -(h + .026), 1.05); if (late()) yield* rest(); }
+      else if (strip) { for (let s = a; s < b; s += .1) { palm(s, 0, 1.1); if (late()) yield* rest(); } for (const sd of [-1, 1]) for (let s = a + .07; s < b; s += .2) for (const e of [.0667, .1333]) { if (s + e < b) palm(s + e, (h - .0035) * sd, .95); if (late()) yield* rest(); } }   // (at the boulevard's edge, on it, two between each two lamps: beside it the ground is .035 lower)
+      else if (street && b - a > .3 && r() < DEN.tree * (R.big ? .8 : 1) * (R.id !== 'oak' && pm[0] < WEST ? .4 : 1)) for (const sd of [-1, 1]) { if (R.one && sd !== R.one) continue; const st = .1 + .05 * r(); for (let s = a + .06; s < b - .03; s += st * (.85 + .3 * r())) { if (r() < .8) tree(s, (h + .0155) * sd, .026 + .011 * r()); if (late()) yield* rest(); } }
     }
     return net;
   }
@@ -215,10 +246,10 @@
     palm: (box, quad) => { box(9, -.34, .34, .34, 0, 8.2, { X0: -.2, X1: .2, Z: .2 }); for (let i = 0; i < 9; i++) { const a = i * 2.399, c = Math.cos(a), s = Math.sin(a), up = i % 3 === 0 ? .9 : i % 3 === 1 ? .35 : -.25, p = (d, y, w) => [d * c - w * s, y, d * s + w * c], y0 = 8.15; quad(10, p(.1, y0, -.2), p(1.9, y0 + .75 + up * .6, -.52), p(1.9, y0 + .75 + up * .6, .52), p(.1, y0, .2), [0, 1, 0]); quad(10, p(1.9, y0 + .75 + up * .6, -.52), p(3.5, y0 - .5 + up, -.12), p(3.5, y0 - .5 + up, .12), p(1.9, y0 + .75 + up * .6, .52), [0, 1, 0]); } },
   };
   const CAPS = { car: 3200, tram: 90, lamp: 900, palm: 700, mark: 5200, tree: 1100, glow: 900 };
-  // U: { uPlace, uTexW (the places' lift: js/map3d.js placeTex), uStK (how far all of it stands, 0 to 1) }
+  // U: { uPlace, uTexW (the places' lift: js/map3d.js placeTex), uStK (how far all of it stands, 0 to 1), uStB (how far the asphalt of BED's streets is there) }
   function gl(THREE, U) {
     const f1 = v => v.toFixed(5), HEAD = `
-uniform sampler2D uPlace; uniform float uTexW; uniform float uStK;
+uniform sampler2D uPlace; uniform float uTexW; uniform float uStK; uniform float uStB;
 float stLift(float h) { return h < 0.0 ? 0.0 : texture2D(uPlace, vec2((floor(h) + 0.5) / uTexW, 0.25)).a; }
 `;
     const PLACE = `
@@ -256,8 +287,8 @@ float stLift(float h) { return h < 0.0 ? 0.0 : texture2D(uPlace, vec2((floor(h) 
 #endif`).replace('#include <begin_vertex>', `
   vec3 transformed = mix(stA, stB, position.x) + sd * position.z * aC.x; transformed.y += stLift(aB.w);
   float stD = length((modelViewMatrix * vec4(transformed, 1.0)).xyz), bed = step(2.5, aA.w) * step(aA.w, 4.5) + step(5.5, aA.w) * step(aA.w, 6.5);
-  vM = vec4(position.z * aC.x, position.x * ln + aC.w, aA.w, mix(uStK * (1.0 - smoothstep(${f1(FADE[0])}, ${f1(FADE[1])}, stD)), 1.0 - smoothstep(${f1(BED[0])}, ${f1(BED[1])}, stD), bed)); vN2 = vec3(aC.y, aC.z, aC.x);
-`).replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 u2 = projectionMatrix * modelViewMatrix * vec4(transformed + vec3(0.0, aA.w > 7.5 ? 0.061 : 0.002, 0.0), 1.0); gl_Position.z = u2.z / u2.w * gl_Position.w; }');   // (tested as from a little above the ground, so the ground's own triangles never cut it)
+  vM = vec4(position.z * aC.x, position.x * ln + aC.w, aA.w, mix(uStK * (1.0 - smoothstep(${f1(FADE[0])}, ${f1(FADE[1])}, stD)), uStB * (1.0 - smoothstep(${f1(BED[0])}, ${f1(BED[1])}, stD)), bed)); vN2 = vec3(aC.y, aC.z, aC.x);
+`).replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 u2 = projectionMatrix * modelViewMatrix * vec4(transformed + vec3(0.0, aA.w > 7.5 || (aA.w > 6.5 && aC.z > 0.5) ? 0.061 : 0.002, 0.0), 1.0); gl_Position.z = u2.z / u2.w * gl_Position.w; }');   // (tested as from a little above the ground, so the ground's own triangles never cut it; a ribbon's asphalt, and a pool of light on it, from as far up as the ribbon)
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec4 vM; varying vec3 vN2;
 float stLine(float x, float h, float w) { return (clamp(x + .5 * w, -h, h) - clamp(x - .5 * w, -h, h)) / w; }
@@ -276,14 +307,19 @@ float stDash(float s, float p, float k, float w) { return (stSum((s + .5 * w) / 
   else { float r = length(vec2(x, s)) / vN2.z; c = vec3(0.); a = 0.; float g = 1. - smoothstep(0., 1., r); stGlow = vec3(1., .56, .22) * g * g * .46 * nt * vM.w; }
   diffuseColor.rgb = c; diffuseColor.a = a * vM.w; }`).replace('void main() {', 'vec3 stGlow = vec3(0.0);\nvoid main() {').replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (vM.z > 6.5) { float g = max(stGlow.r, 0.0); gl_FragColor = vec4(stGlow / max(g, 1e-4), g); }'); };
 
+    // the lamps' glows: points in the map's own light shader (L: js/map3d.js lightMat, its uniforms shared), each at the head of its post: as high as the post stands, gone at the
+    // same distance, and lifted with its place, all in the shader, so nothing is filled again for any of it. aA: [the post's height, place, how far off it is still drawn]
+    const glow = L => { const m = new THREE.ShaderMaterial({ uniforms: Object.assign({}, L.uniforms, U), transparent: true, depthWrite: false, blending: L.blending, fragmentShader: L.fragmentShader,
+      vertexShader: 'attribute vec4 aA;' + HEAD + L.vertexShader.replace('void main(){', `void main(){ vec3 stP = position; stP.y += stLift(aA.y); float stE = mix(${f1(FADE[0] * .72)}, ${f1(FADE[1])}, aA.z), stG = uStK * (1.0 - smoothstep(stE - 0.7, stE, length((modelViewMatrix * vec4(stP, 1.0)).xyz))); stP.y += aA.x * stG;`).replace('vec4(position, 1.0)', 'vec4(stP, 1.0)').replace(/\}\s*$/, 'vFade *= stG; if (stG <= 0.0) gl_Position = vec4(0.0, 0.0, 2.0, 1.0); }') }); return m; };
+
     const inst = (k, geo, m, per, d) => { const cap = CAPS[k], g = new THREE.InstancedBufferGeometry(); for (const a in geo.attributes) g.setAttribute(a, geo.attributes[a]); if (geo.index) g.setIndex(geo.index); const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * per), per); ib.setUsage(THREE.DynamicDrawUsage); ['aA', 'aB', 'aC'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4))); g.instanceCount = 0;
       const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.visible = false; o.receiveShadow = true; o.castShadow = !!d; if (d) o.customDepthMaterial = d; return { mesh: o, ib, cap, per, n: 0 }; };
     const K1 = {}; for (const k in SHAPES) K1[k] = inst(k, shape(THREE, SHAPES[k]), mat, NS, depth);
     { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -1, 1, 0, -1, 1, 0, 1, 0, 0, 1], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 2, 1, 0, 3, 2]); K1.mark = inst('mark', g, flat, NM, null); K1.mark.mesh.renderOrder = 1; }
     // parts: [[a list of numbers, how many of its things]] in the order they are drawn
     function fill(k, parts) { const o = K1[k], a = o.ib.array; let n = 0; for (const [d, m] of parts) { const c = Math.min(m, o.cap - n); if (c <= 0) break; a.set(c * o.per === d.length ? d : d.subarray(0, c * o.per), n * o.per); n += c; } o.n = n; o.mesh.geometry.instanceCount = n; if (o.ib.clearUpdateRanges) { o.ib.clearUpdateRanges(); o.ib.addUpdateRange(0, Math.max(1, n) * o.per); } o.ib.needsUpdate = true; return n; }
-    return { kinds: K1, fill, mats: { mat, depth, flat } };
+    return { kinds: K1, fill, glow, mats: { mat, depth, flat } };
   }
 
-  M3D.street = { make, gl, MODE, CS, NS, NM, NT, CAPS, FADE, BED };
+  M3D.street = { make, gl, oak, MODE, CS, NS, NM, NT, CAPS, FADE, BED };
 })();

@@ -210,6 +210,6 @@ module.exports = function buildLots({ Geom: G, HP, GEO }, roads, west) {
     encoded[j + 8] = paint[i + 4];
   }
   const worker = 'const width=' + width + ',height=' + height + ',scale=' + scale + ',unit=' + unit +
-    ',bytes=atob("' + encoded.toString('base64') + '");\n' + fs.readFileSync(path.join(__dirname, 'paint.js'), 'utf8');
+    ';let bytes=atob("' + encoded.toString('base64') + '");\n' + fs.readFileSync(path.join(__dirname, 'paint.js'), 'utf8');
   return { garden: { names, open, left, top, width, height, scale, unit, lots }, worker, lotCount };
 };

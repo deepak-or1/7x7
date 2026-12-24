@@ -4,8 +4,10 @@
   const mix = .19;   // proportion of conifers
   const attrs = ['position', 'normal', 'aFir', 'aFirNormal'];
 
-  function geometry(THREE, park) {
-    const p = [], n = [], fir = [], fn = [], indices = [];
+  // small: the trees between the rows of houses, seen from above and a few metres tall: a crown and a smaller one beside it, open underneath, on a plain trunk, 22 triangles where the others have 64; and after
+  // them in the index the same tree as it is seen from far off, one crown of 5 triangles (userData.near, how many numbers of the index are the first; js/map3d/fabric.js wood draws the first, a chunk of it the others)
+  function geometry(THREE, park, small) {
+    const p = [], n = [], fir = [], fn = [], indices = []; let n0 = 0;
     const vertex = (a,b,shade) => {
       p.push(...a[0]); n.push(...a[1]); fir.push(...b[0],shade); fn.push(...b[1]);
       return p.length / 3 - 1;
@@ -26,13 +28,16 @@
         else indices.push(i,i+1,next,next,i+1,next+1);
       }
     }
-    stem([0,-.12,0],[.05,.76,.02],.125,.044,false);
-    stem([.018,.20,0],[-.57,.55,-.07],.084,0,true);
-    stem([.018,.23,0],[.55,.59,.08],.076,0,true);
+    if (small) stem([0,-.12,0],[.03,.86,.01],.14,0,true);
+    else {
+      stem([0,-.12,0],[.05,.76,.02],.125,.044,false);
+      stem([.018,.20,0],[-.57,.55,-.07],.084,0,true);
+      stem([.018,.23,0],[.55,.59,.08],.076,0,true);
+    }
 
     // Each crown is a staggered pair of rings closed at the poles. The normals describe
     // a curved envelope so neighboring leaves can share a highlight across a low-poly edge.
-    function crown(sides, oak, pine, phase, tone) {
+    function crown(sides, oak, pine, phase, tone, rings=2) {
       function point([x,y,z,w,h,d], band, j, conifer) {
         const a=(j+band*.39)*2*Math.PI/sides+phase;
         const u=Math.cos(a),v=Math.sin(a);
@@ -45,20 +50,30 @@
         return [[x+w*rho*u,y+h*(dy+ripple),z+d*rho*v],[r*u,normalY,r*v]];
       }
       const add=(band,j)=>vertex(point(oak,band,j,false),point(pine,band,j,true),tone);
-      const root=add(0,0);
-      for(let band=1;band<=2;band++)for(let j=0;j<sides;j++)add(band,j);
+      const root=small?-1:add(0,0);
+      for(let band=1;band<=rings;band++)for(let j=0;j<sides;j++)add(band,j);
       const peak=add(3,0);
       for(let j=0;j<sides;j++){
-        const i=root+1+j, k=root+1+(j+1)%sides;
-        indices.push(root,i,k, i,i+sides,k, k,i+sides,k+sides, i+sides,peak,k+sides);
+        const i=peak-rings*sides+j, k=peak-rings*sides+(j+1)%sides;
+        if(!small)indices.push(root,i,k);
+        if(rings<2)indices.push(i,peak,k);
+        else indices.push(i,i+sides,k, k,i+sides,k+sides, i+sides,peak,k+sides);
       }
     }
+    if (small) {
+      crown(5,[-.10,.70,-.04,.86,.31,.80],[0,.42,0,.92,.22,.88],.27,1.05);
+      crown(4,[.40,.55,.16,.62,.24,.62],[-.02,.74,0,.64,.26,.62],1.71,.88,1);
+      n0=indices.length;
+      crown(5,[.02,.66,0,1.04,.40,.98],[0,.52,0,.84,.46,.82],.27,1,1);
+    } else {
     crown(5,[.045,.752,.02,.798,.28,.745],[0,.408,0,.93,.201,.89],.27,1.05);
     crown(4,[-.438,.523,-.09,.666,.25,.66],[.03,.596,0,.785,.219,.77],.64,.81);
     crown(4,[.476,.59,.135,.634,.254,.673],[-.03,.75,0,.632,.254,.62],1.71,.91);
+    }
     if (park) crown(4,[.012,.475,.405,.714,.231,.59],[0,.854,0,.417,.265,.41],3.4,.74);
     const geo = new THREE.BufferGeometry();
     for(const [i,data] of [p,n,fir,fn].entries()) geo.setAttribute(attrs[i],new THREE.Float32BufferAttribute(data,i===2?4:3));
+    if (small) geo.userData.near = n0;
     return geo.setIndex(indices);
   }
 
@@ -99,16 +114,19 @@
     return leaves;
   }
 
-  function configure(THREE,material,depth,head,uniforms,park) {
+  // small: the trees between the rows (geometry). From far off those of the yards are drawn a little larger than life, or their green would be lost under a pixel, and those of the streets (less
+  // than .0358 across) shrink away, to nothing where a unit is 40 pixels and less. A tree has the first shape where a unit is 170 pixels and more, else the second: the other of the two is nothing there (uEye: where the camera is, and how many pixels a unit is one unit from it)
+  function configure(THREE,material,depth,head,uniforms,park,small) {
     material.defines = {...material.defines, PAINT_FOLIAGE: 1};
-    const header = head + '\nattribute vec4 aFir; attribute vec3 aFirNormal;\n';
+    const header = head + '\nattribute vec4 aFir; attribute vec3 aFirNormal;\n' + (small ? 'uniform vec4 uEye;\n' : '');
     const place = park ? `
       float growth = pkGrow(); vec4 pl = pkPlace();
       vec3 origin = aT.xyz; float width = aT.w, height = aU.x, seed = fract(aU.z);
       growth = growth*growth*(3.-2.*growth);
     ` : `
       float growth = fabGrow(aPos.xz); vec4 pl = fabPlace();
-      vec3 origin = aPos.xyz; float width = aPos.w, height = 1.89, seed = aInfo.y;
+      vec3 origin = aPos.xyz; float width = aPos.w, height = 1.89, seed = aInfo.y;${small ? `
+      float fine = uEye.w / max(distance(origin, uEye.xyz), .5); if ((abs(aFir.w - 1.) < .001) == (fine > 170.)) width = 0.; width *= width < .0358 ? smoothstep(40., 54., fine) : 1. + .45 * (1. - smoothstep(16., 44., fine));` : ''}
     `;
     const shape = place + `
       float treeKey = fract(seed*31.67), lean = fract(seed*17.51)-.5;
@@ -136,7 +154,7 @@
       if(aFir.w<0.) vLeaf=mix(vec3(.108,.055,.031),vec3(.205,.109,.047),treeKey)*(1.-.86*m3dS.x);
     `;
     for (const [mat,isDepth] of [[material,false],[depth,true]]) {
-      mat.customProgramCacheKey = ()=>'paint-grove-'+park+'-'+isDepth;
+      mat.customProgramCacheKey = ()=>'paint-grove-'+park+'-'+isDepth+(small?'-s':'');
       mat.onBeforeCompile = shader => {
         Object.assign(shader.uniforms,uniforms);
         if (!isDepth) shader.uniforms.uLeafMap = {value:leafTexture(THREE)};

@@ -26,6 +26,7 @@
   // large: the Palace of Fine Arts as built stands south of the rotunda, over its lagoon; at true size it would stand off its own place, beside
   // the real rotunda's outline (js/map3d/real.js), so it stands on the rotunda (OpenStreetMap); the Ferry Building on the middle of its hall's outline
   window.M3D.lmAt = Object.assign(window.M3D.lmAt || {}, { palace: [-122.44836, 37.80292], ferry: [-122.39347, 37.79551] });
+  const OLD = /[?&]m3d-place=old(?:&|$)/.test(location.search);   // ?m3d-place=old: the Dragon Gate, Cupid's Span, the Castro Theatre and Fort Point where they stood before (beside Grant Avenue, behind the Embarcadero, with its back to Castro Street, on the bridge's approach), to compare; their places since are OpenStreetMap's
   const D2R = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t;
   // the colours this file adds: [paper, night]
   const M = {
@@ -380,7 +381,7 @@
     } });
 
   // ---------- Chinatown, North Beach, the Financial District ----------
-  X.push({ id: 'dragongate', lon: -122.4058, lat: 37.7908, ex: 6, ry: 9, label: 'Dragon Gate', mats: mats('sfJade', 'sfGold'),
+  X.push({ id: 'dragongate', lon: OLD ? -122.4058 : -122.40559, lat: OLD ? 37.7908 : 37.79066, ex: 6, ry: 9, label: 'Dragon Gate', mats: mats('sfJade', 'sfGold'),
     // the Dragon Gate, Chinatown, 11 m: three openings in a pale stone gate, each under a green-tiled roof with upturned eaves, the middle one higher, facing south down Grant Avenue
     build(b) {
       for (const x of [-8.2, -3.4, 3.4, 8.2]) b.box('stone', x, -20, 0, 1.8, 2.6, Math.abs(x) > 5 ? 26 : 28.5);
@@ -418,7 +419,7 @@
       b.light([-13, 242, 0], 'red', 1.2);
     } });
 
-  X.push({ id: 'cupidsspan', lon: -122.3909, lat: 37.7910, ex: 6.2, ry: -40, label: "Cupid's Span", mats: mats('sfLawn', 'sfGold'),
+  X.push({ id: 'cupidsspan', lon: OLD ? -122.3909 : -122.39002, lat: OLD ? 37.7910 : 37.79153, ex: 6.2, ry: OLD ? -40 : -75, label: "Cupid's Span", mats: mats('sfLawn', 'sfGold'),
     // Cupid's Span, Rincon Park, 18 m: a giant gold bow sunk to its grip in the lawn, its two thick arms rising to a taut white string, the red arrow driven into the ground with its feathers high (parts thickened so they read from afar)
     build(b) {
       lawn(b, 'sfLawn', 0, 0, 17, 10);
@@ -495,7 +496,7 @@
     } });
 
   // ---------- the Castro, the Mission ----------
-  X.push({ id: 'castrotheatre', lon: -122.4349, lat: 37.7620, ex: 3.8, ry: 0, label: 'Castro Theatre', mats: mats('sfStucco', 'sfR3'),
+  X.push({ id: 'castrotheatre', lon: OLD ? -122.4349 : -122.43488, lat: 37.7620, ex: 3.8, ry: OLD ? 0 : 184, label: 'Castro Theatre', mats: mats('sfStucco', 'sfR3'),
     // the Castro Theatre, 1922: the Spanish Colonial Baroque front on Castro Street (pilasters, the great arched window, an ornate stepped crest with urn finials) on a cream stucco auditorium and stage house, the V-shaped lit marquee over the sidewalk, and the tall vertical CASTRO sign, red letters on cream, standing out over the street and above the crest
     build(b) {
       b.box('sfStucco', -19, -20, 0, 36, 24, 34);
@@ -642,7 +643,7 @@
       b.light([32, 6, 0], 'warm', 1.2);
     } });
 
-  X.push({ id: 'fortpoint', lon: -122.4770, lat: 37.81015, ex: 3.8, ry: 0, label: 'Fort Point', mats: mats('sfRock'),
+  X.push({ id: 'fortpoint', lon: OLD ? -122.4770 : -122.47711, lat: OLD ? 37.81015 : 37.81055, ex: 3.8, ry: OLD ? 0 : 34, label: 'Fort Point', mats: mats('sfRock'),
     // Fort Point, 1861: a hollow four-tier fort under the south end of the Golden Gate Bridge, granite below and brick above, cut square on the landward side, its open courtyard ringed by three tiers of arched casemates, a small lighthouse on the roof, standing on its granite seawall at the water (the block top is about 68 m above the water here)
     build(b) {
       const O = [[-37, 24], [37, 24], [37, -8], [20, -24], [-20, -24], [-37, -8]], I = [[-27, 14], [27, 14], [27, -4], [15.5, -14], [-15.5, -14], [-27, -4]];

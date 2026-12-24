@@ -453,8 +453,8 @@
       for (const c of SQ.values()) c.cnt = null;   // (filled: the starts alone answer)
       // (with the big streets: a portal at each end of a street's tunnel too, the Broadway Tunnel)
       if (!flat) for (const ln of L) if (ln.prim && ln.st === 2 && !ln.dead) for (const nd of [nodes[ln.n0], nodes[ln.n1]]) for (let q = 0; q < nd.ends.length; q += 2) { const o = L[nd.ends[q]], k = nd.ends[q + 1] ? o.n - 1 : 0; if (o.st !== 2 && !o.dead && o.prim && portalOf(nd) === o.i && !lids.some(p => Math.hypot(o.X[k] - p[0], o.Z[k] - p[1]) < p[2])) { put(extras, ck(cellOf(o.X[k]), cellOf(o.Z[k])), { ln: o, k }); net.portals++; } }   // (a road that is not a big street: the loop above)
-      net.near = (x, z, r) => { const i = Math.floor(x), j = Math.floor(z), c = SQ.get(ck(i >> 4, j >> 4)); if (!c) return false; const q0 = (i & 15) << 4 | (j & 15), a = c.s[q0], b = c.s[q0 + 1];
-        for (let q = a; q < b; q += 2) { const i = buf[q], k = buf[q + 1]; let ax, az, dx = 0, dz = 0, rr; if (i < 0) { const d = (-1 - i) * 3; ax = D[d]; az = D[d + 1]; rr = D[d + 2] + r; } else { const ln = L[i]; ax = ln.X[k]; az = ln.Z[k]; dx = ln.X[k + 1] - ax; dz = ln.Z[k + 1] - az; rr = wide(ln, k) + r; }
+      net.near = (x, z, r, noPrim) => { const i = Math.floor(x), j = Math.floor(z), c = SQ.get(ck(i >> 4, j >> 4)); if (!c) return false; const q0 = (i & 15) << 4 | (j & 15), a = c.s[q0], b = c.s[q0 + 1];
+        for (let q = a; q < b; q += 2) { const i = buf[q], k = buf[q + 1]; let ax, az, dx = 0, dz = 0, rr; if (i < 0) { const d = (-1 - i) * 3; ax = D[d]; az = D[d + 1]; rr = D[d + 2] + r; } else { const ln = L[i]; if (noPrim && ln.prim) continue; ax = ln.X[k]; az = ln.Z[k]; dx = ln.X[k + 1] - ax; dz = ln.Z[k + 1] - az; rr = wide(ln, k) + r; }
           const l2 = dx * dx + dz * dz, t = l2 > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0, px = ax + dx * t - x, pz = az + dz * t - z; if (px * px + pz * pz < rr * rr) return true; } return false; };
       // (is a roadway on the ground, of another line than self, within r of a point: a far pier is not stood there, far)
       lowAt = (x, z, r, self) => { const i = Math.floor(x), j = Math.floor(z), c = SQ.get(ck(i >> 4, j >> 4)); if (!c) return false; const q0 = (i & 15) << 4 | (j & 15);
@@ -462,6 +462,9 @@
       // over(x, z, r): the underside of the lowest raised deck within r of a point (Infinity: none), so no tree stands up through it (js/map3d/parks.js)
       net.over = (x, z, r) => { const l = OV.get(ck(Math.floor(x), Math.floor(z))); if (!l) return Infinity; let u = Infinity;
         for (const v of l) { const o = L[v >> 16], k = v & 65535, ax = o.X[k], az = o.Z[k], dx = o.X[k + 1] - ax, dz = o.Z[k + 1] - az, l2 = dx * dx + dz * dz || 1e-12, t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < o.hw + PT + r) u = Math.min(u, lerp(yAt(o, k), yAt(o, k + 1), t) - DT); } return u; };
+      // streets(): the big streets as their ribbons are drawn (once far(0) has made them), for what stands on them (js/map3d/street.js): their points in the
+      // order they are driven, the roadway's height there, half its width and its lanes; trunk: a highway that is a street (Van Ness, 19th Avenue)
+      net.streets = () => L.filter(l => !l.dead && l.area === 0 && l.rib).map(l => ({ X: l.rib.map(k => l.X[k]), Z: l.rib.map(k => l.Z[k]), Y: l.rib.map(k => l.Y[k]), hw: l.hw, lanes: l.lanes, trunk: !l.prim }));
       net.lines = L.filter(l => !l.dead).length; net.ready = true; yield;
       for (const p of FP) { put(extras, ck(cellOf(p.p[0]), cellOf(p.p[2])), p); net.portals++; }   // (the bridges' portals, FP)
       yield;
@@ -502,6 +505,7 @@
         // thirtieth where it is raised, so the structure that takes its place stands at its height)
         const tol = ln.st === 1 ? 0.03 : 0.09;
         for (let q = 0; q + 1 < st.length; q++) { const a = st[q], b = st[q + 1]; if (b - a < 2) continue; const m = (a + b) >> 1, y = yAt(ln, m); if (Math.abs(y - lerp(ln.Y[a], ln.Y[b], (ln.S[m] - ln.S[a]) / (ln.S[b] - ln.S[a]))) > tol) { st.splice(q + 1, 0, m); q--; } if (late()) yield* pause(); }
+        if (ln.prim || (ln.cls === 2 && ln.st === 0)) ln.rib = st;   // (streets, below)
         for (let q = 0; q + 1 < st.length; q++) { const a = st[q], b = st[q + 1]; add(ln.prim ? -1 : ck(cellOf((ln.X[a] + ln.X[a + 1]) / 2), cellOf((ln.Z[a] + ln.Z[a + 1]) / 2)), ln, a, b); }
         if (ln.st === 1) for (let q = 1; q < ln.np; q += 3) { const p = pierAt(ln, q, 0); if (p.c < PMIN || lowAt(p.x, p.z, ln.hw >= WIDE ? 0.03 : 0.018, ln)) continue; yAt(ln, p.k); yAt(ln, p.k + 1); add(ck(cellOf((ln.X[p.k] + ln.X[p.k + 1]) / 2), cellOf((ln.Z[p.k] + ln.Z[p.k + 1]) / 2)), ln, q, -1); }
       }

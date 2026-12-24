@@ -229,7 +229,7 @@
       function known(runs, edge) { proved = true; near.length = 0; for (const r of runs) near.push(r.box); for (const b of edge) near.push(b); rest = new Int32Array(near.length * 9); item = new Int32Array(near.length * 9); let n = 0;
         for (let q = 0; q < near.length; q++) { const b = near[q], R = b[6] + 0.17, i0 = Math.max(0, Math.floor(b[0] - R - ox)), i1 = Math.min(13, Math.floor(b[0] + R - ox)), j0 = Math.max(0, Math.floor(b[1] - R - oz)), j1 = Math.min(13, Math.floor(b[1] + R - oz)); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i * 14 + j; rest[n] = head[k]; item[n] = q; head[k] = n++; } } }
       // industrial ground: a row's length in sheds, side by side, with containers and a truck in the yard behind where there is one
-      function sheds({ x, z, turn, w, dp, h, box: box0 }, P, R) {
+      function sheds({ x, z, turn, w, dp, h, lane, box: box0 }, P, R) {   // (lane: a street right behind it: nothing put down there)
         const c = Math.cos(turn), s = Math.sin(turn), n = Math.max(1, Math.round(w / 0.26)), l = w / n;
         const box = (u, a, ln, wd, kind, tint) => { const X = x + u * s + a * c, Z = z + u * c - a * s; if (yard.some(q => Math.hypot(q[0] - X, q[1] - Z) < (q[2] === box0 ? 0.03 : 0.1)) || !clear(X, Z, ln * 0.6, box0)) return;
           if (!near.some(q => { const dx = X - q[0], dz = Z - q[1]; if (q[2] * c + q[3] * s > -0.7 || dx * dx + dz * dz > (q[6] + 0.8) * (q[6] + 0.8)) return false; const a = q[4] + dx * q[2] - dz * q[3]; return Math.abs(dx * q[3] + dz * q[2]) < q[5] && a < 0 && a > -0.6; })) return;   // (with another row's back beyond it: no street between)
@@ -237,7 +237,7 @@
         for (let k = 0; k < n; k++) { const u = (k + 0.5) * l - w / 2, r3 = R(), tint = R(), wd = l - (n > 1 ? 0.012 : 0), X = x + u * s - dp / 2 * c, Z = z + u * c + dp / 2 * s, high = clamp(h * UP * (0.94 + 0.12 * r3), 0.03 * RKH, 0.2 * RKH); let ok = !proved && room(P, X, Z, c, s, dp, wd); const p1 = Math.ceil(dp / 0.09), q1 = Math.ceil(wd / 0.09);
           for (let p = 0; p < p1 && ok; p++) for (let q = 0; q < q1 && ok; q++) { const a = ((p + 0.5) / p1 - 0.5) * dp, b = ((q + 0.5) / q1 - 0.5) * wd; ok = free(P, X + a * c + b * s, Z - a * s + b * c, 0.045, 0.045); }
           if (ok) put(P, X, Z, turn, dp, wd, 1, 3, high, tint); else if (proved) stand(P, X, Z, turn, dp, wd, 1, 3, high, tint, 0, true, false);
-          for (let q = 0; q < 4; q++) { const v = R(), v2 = R(); if (v < 0.45) box(u + (q - 1.5) * 0.05 + (v2 - 0.5) * 0.012, -dp - 0.075, v < 0.1 ? 0.085 : 0.075, 0.02, v < 0.1 ? 5 : 4, v2); } }
+          for (let q = 0; q < 4; q++) { const v = R(), v2 = R(); if (v < 0.45 && lane < 2) box(u + (q - 1.5) * 0.05 + (v2 - 0.5) * 0.012, -dp - 0.075, v < 0.1 ? 0.085 : 0.075, 0.02, v < 0.1 ? 5 : 4, v2); } }
       }
       return { near, row, real, known, sheds, clear, where };
     }
@@ -246,7 +246,8 @@
     const boxOf = r => { const c = Math.cos(r.turn), s = Math.sin(r.turn); return [r.x - c * r.dp / 2, r.z + s * r.dp / 2, c, s, r.dp / 2, r.w / 2, Math.hypot(r.dp, r.w) / 2]; }, EDGE = 0.6, rims = new Map(), parkAt = new Map();
     const runsOf = (ix, iz) => { const l = rowRuns(ix, iz), k = ix * 65536 + iz; for (const r of l) r.box = boxOf(r); if (!rims.has(k)) { rims.set(k, l.map(r => r.box).filter(b => b[0] < ix * CS + EDGE || b[0] > (ix + 1) * CS - EDGE || b[1] < iz * CS + EDGE || b[1] > (iz + 1) * CS - EDGE)); } return l; };
     const rim = (ix, iz) => { const k = ix * 65536 + iz; if (!rims.has(k)) runsOf(ix, iz); return rims.get(k); };
-    function stands(x, z, r) { if (!env.rows || !rowsIn()) return false; const ix = Math.floor(x / CS), iz = Math.floor(z / CS), k = ix * 65536 + iz; let G = parkAt.get(k);
+    function stands(x, z, r) { if (!env.rows || !rowsIn()) return false; const e = r + EDGE, a0 = Math.floor((x - e) / CS), a1 = Math.floor((x + e) / CS), b0 = Math.floor((z - e) / CS), b1 = Math.floor((z + e) / CS); for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) if (standsOf(a, b, x, z, r)) return true; return false; }   // (by a chunk's side also those the next chunk holds: a house may reach over it)
+    function standsOf(ix, iz, x, z, r) { const k = ix * 65536 + iz; let G = parkAt.get(k);
       if (!G) { G = new Map(); parkAt.set(k, G); for (const q of runsOf(ix, iz)) { const b = q.box, R = Math.hypot(b[4], b[5]); for (let i = Math.floor(b[0] - R); i <= b[0] + R; i++) for (let j = Math.floor(b[1] - R); j <= b[1] + R; j++) { const e = i * 65536 + j; if (G.has(e)) G.get(e).push(b); else G.set(e, [b]); } } }
       for (let i = Math.floor(x - r); i <= x + r; i++) for (let j = Math.floor(z - r); j <= z + r; j++) for (const b of G.get(i * 65536 + j) || []) { const dx = x - b[0], dz = z - b[1]; if (Math.abs(dx * b[2] - dz * b[3]) < b[4] + r && Math.abs(dx * b[3] + dz * b[2]) < b[5] + r) return true; } return false; }
 
@@ -255,7 +256,9 @@
     // ---- one chunk ----
     // made in steps (js/map3d.js fabPump gives each turn a few milliseconds): next() until it is done, and its value is the chunk; chunk: in one go
     function chunk(ix, iz) { const g = making(ix, iz); let q; do q = g.next(); while (!q.done); return q.value; }
-    function* making(ix, iz) {
+    // (kerbs: only its street trees, seven numbers each, without the rest: the same ones, as each terrace draws its own lots. js/map3d/street.js keeps its things clear of them)
+    function* kerbs(ix, iz) { return env.rows && rowsIn() && window.M3D.rowData.at[ix * 65536 + iz] ? yield* making(ix, iz, true) : []; }
+    function* making(ix, iz, kerbs) {
       const x0 = ix * CS, z0 = iz * CS, x1 = x0 + CS, z1 = z0 + CS, B = [], T = [], W = [], styled = env.look === 'b' || env.look === 'c', hs = HOUSE && env.look === 'a' ? HSTEPS : ''; let bays = 0;
       const own = (x, z) => x >= x0 && x < x1 && z >= z0 && z < z1;
       const GT = window.M3D.paint && window.M3D.paint.live && window.M3D.paint.GT || null;   // the painted look's G: more yard and street trees; null: as it is
@@ -267,7 +270,7 @@
       function everywhere() { return all || (all = HOODS.map((h, i) => h.region === 'sf' && reach(i) ? plan(i, hs) : null).filter(q => q)); }   // (and its parks and bases)
       function beside() { return next || (next = HOODS.map((h, i) => ({ i })).filter(q => reach(q.i))); }   // (every place round it, the next town's too: the City's line runs through blocks of houses)
       function inParkOf(P, x, z) { if (env.park) return env.park(x, z, 0, P.i); for (const p of P.parks) if ((x - p[0]) * (x - p[0]) + (z - p[1]) * (z - p[1]) < p[2] * p[2]) return true; return false; }
-      for (let i = 0; i < HOODS.length; i++) {
+      for (let i = 0; i < HOODS.length && !kerbs; i++) {
         const bb = BB[i]; if (bb[2] < x0 - 3 || bb[0] > x1 + 3 || bb[3] < z0 - 3 || bb[1] > z1 + 3) continue;
         const P = plan(i, hs), c = P.c, s = P.s;
         const inPark = (x, z) => { if (env.park) return env.park(x, z, 0, P.i); for (const p of P.parks) if ((x - p[0]) * (x - p[0]) + (z - p[1]) * (z - p[1]) < p[2] * p[2]) return true; return false; };   // (env.park: the real parks, js/map3d/parks.js, once they are known; until then the clearings named after a park)
@@ -507,19 +510,20 @@
         yield; RW.known(runs, edge); yield; let w8 = 0;
         for (const r of runs) { if (++w8 > 40) { w8 = 0; yield; } const { x, z, turn, w, dp } = r, c = Math.cos(turn), s = Math.sin(turn), at = RW.where(r.box[0], r.box[1]), find = a => { const X = r.box[0] - a * c, Z = r.box[1] + a * s; return everywhere().find(q => X > BB[q.i][0] - 1 && X < BB[q.i][2] + 1 && Z > BB[q.i][1] - 1 && Z < BB[q.i][3] + 1 && env.inTop(q.i, X, Z)); }, P = at >= 0 ? plan(at, hs) : find(0) || find(0.1) || find(0.2) || find(-0.25) || everywhere().find(q => [0.15, 0.3].some(d => env.inTop(q.i, r.box[0], r.box[1] - d))); if (!P) continue;   // (its place: where its houses stand, else behind them, else across the street, else north of it: the City's south line runs through the blocks)
           const name = HOODS[P.i].name, R = rng(mix32(P.seed, Math.round(x * 50), Math.round(z * 50)));
-          if (r.kind === 3 && name !== 'Presidio') { RW.sheds(r, P, R); continue; } RW.real(r, P, R); if (r.kind === 2 || P.kind !== 'built') continue;
+          if (r.kind === 3 && name !== 'Presidio') { if (!kerbs) RW.sheds(r, P, R); continue; } if (kerbs) R(); else RW.real(r, P, R); if (r.kind === 2 || P.kind !== 'built') continue;
           // (a street tree stands on the pavement, between the kerb and the front, small enough to keep off the roof, one every so many metres of the front (AVENUE) but for a gap here and there; a yard's as large as its ground has room for)
           const green = ROW_HILL.includes(name) ? 1.2 : ['Bernal Heights', 'Castro/Upper Market', 'Noe Valley', 'Glen Park', 'Lakeshore', 'Haight Ashbury'].includes(name) ? 1 : PAVED.includes(name) ? 0.5 : 0.9;
           if (r.kind !== 5 && !(r.lane & 1)) { const n = Math.floor(w * RM / (AVENUE[name] || 60) + R()); for (let k = 0; k < n; k++) { const tint = R(), seed = R(), u = ((k + 0.5 + (R() - 0.5) * 0.4) / n - 0.5) * w, X = x + 0.0135 * c + u * s, Z = z - 0.0135 * s + u * c; if (RW.clear(X, Z, 0.004, r.box, 0)) tree(P, X, Z, 0.0265 + 0.009 * seed, tint, true, 0.02, ST); } }
-          const lo = r.corner & 1 ? 0.03 : 0, hi = r.corner & 2 ? 0.03 : 0;   // (at a corner, not into the street beside it)
+          if (kerbs) continue; const lo = r.corner & 1 ? 0.03 : 0, hi = r.corner & 2 ? 0.03 : 0;   // (at a corner, not into the street beside it)
           if (r.lane < 2) for (let m = w / 0.27 * TREES * green + R(); m >= 1; m--) { const tint = R(), seed = R(), u = (R() - 0.5) * (w - lo - hi) + (lo - hi) / 2, a = -dp - 0.045 - 0.085 * R(), X = x + a * c + u * s, Z = z - a * s + u * c; for (const q of [0.042 + 0.030 * seed, 0.036]) if (RW.clear(X, Z, q * 0.72, r.box)) { tree(P, X, Z, q, tint, true, 0.02); break; } } } }
+      if (kerbs) return ST;
       // in a seeded random order, so the first half of a chunk is an even half of it (a lighter fabric draws a part of each chunk)
       const shuffle = (A, n) => { const R = rng(mix32(77, ix, iz)), m = A.length / n, tmp = new Array(n); for (let i = m - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); if (i === j) continue; for (let k = 0; k < n; k++) tmp[k] = A[i * n + k]; for (let k = 0; k < n; k++) { A[i * n + k] = A[j * n + k]; A[j * n + k] = tmp[k]; } } return new Float32Array(A); };
       const join = (a, b) => { if (!b.length) return a; const l = new Float32Array(a.length + b.length); l.set(a); l.set(b, a.length); return l; };   // (the street trees last: from far off they are too small to draw)
       if (W.length) yield; const mine = W.length ? [] : T, others = []; if (W.length) for (let q = 0; q < T.length; q += NT) { const l = env.HOODS[T[q + 4]].region === 'sf' ? mine : others; for (let k = 0; k < NT; k++) l.push(T[q + k]); }   // (others: by the county line a chunk with rows has trees of the towns next door too, which stay the trees they are everywhere else)
       const made = { ix, iz, b: shuffle(B, NB), nb: B.length / NB, t: join(shuffle(mine, NT), shuffle(ST, NT)), nt: (mine.length + ST.length) / NT, ny: mine.length / NT, o: shuffle(others, NT), no: others.length / NT, bays, r: shuffle(W, NR), nr: W.length / NR }; return made;
     }
-    return { chunk, making, plan, core, stands };
+    return { chunk, making, plan, core, stands, kerbs };
   }
 
   // ---- drawing ----

@@ -527,7 +527,8 @@
       b.light([0, 47, 6], 'warm', 1.4);
     } });
 
-  X.push({ id: 'oraclepark', lon: -122.3898, lat: 37.7790, ex: 1.8, ry: 0, label: 'Oracle Park', mats: mats('sfTurf', 'sfSeat'),
+  const ORACLE_OLD = /[?&]m3d-oracle=old(?:&|$)/.test(location.search);   // ?m3d-oracle=old: Oracle Park as it was (this first one), to compare
+  if (ORACLE_OLD) X.push({ id: 'oraclepark', lon: -122.3898, lat: 37.7790, ex: 1.8, ry: 0, label: 'Oracle Park', mats: mats('sfTurf', 'sfSeat'),
     // Oracle Park: the ballpark on the water, home plate at Third and King and the outfield open to the bay, the brick stands and clock tower, light towers, the big Coke bottle and glove in left field
     build(b) {
       const H = [-92, 0], dir = th => [Math.cos(th * D2R), Math.sin(th * D2R)], at = (th, r, y) => { const d = dir(th); return [H[0] + d[0] * r, y, H[1] + d[1] * r]; };
@@ -557,6 +558,161 @@
       // the clock tower over the main gate behind home plate, at Third and King
       { const [x, , z] = at(180, 54, 0); b.box('rust', x, -20, z, 10, 10, 62); for (const [dx, dz] of [[1, 0], [0, 1], [0, -1]]) b.rod('clock', [x + dx * 5, 36, z + dz * 5], [x + dx * 5.5, 36, z + dz * 5.5], 2.8, 2.8, 10, { lit: 1.3 }); b.frustum('roof', x, 42, z, 11, 11, 2, 2, 7); b.rod('metal', [x, 49, z], [x, 56, z], 0.3, 0.1, 4); }
     } });
+  // Oracle Park at its true size and on its real outline (OpenStreetMap: js/map3d/buildings.js). Everything is in metres from OP, x east and z south: the
+  // foul lines run 45 degrees either side of due east from home plate (HP), so centre field looks east and right field ends at the arcade along
+  // McCovey Cove. lmPlan: the two rectangles in which js/map3d.js draws none of the real outlines, the park's own parts (its own square plan would
+  // also take the buildings across King Street). ?m3d-oracle=old: the park as it was
+  if (!ORACLE_OLD) {
+    const OP = [-122.3898, 37.7790], OC = [25, 50], HP = [-25, 69], MX = 111320 * Math.cos(OP[1] * D2R);
+    window.M3D.lmPlan = Object.assign(window.M3D.lmPlan || {}, { oraclepark: [[-99, -36, 165, 166], [25, -92, 62, -60]].map(q => q.map((v, i) => v - OC[i % 2])) });
+    Object.assign(M, {
+      opSeat: ['#4a625b', '#2c4a45'], opSeatL: ['#5e776d', '#365850'], opAisle: ['#b3bfae', '#56675f'], opLine: ['#d9d3c2', '#6f7074'], opSteel: ['#3d514c', '#1d332f'], opSteelL: ['#5d736b', '#2b4640'], opRoofG: ['#84938e', '#3b4f51'], opShade: ['#26342f', '#131d20'],
+      opBrick: ['#985f52', '#64403a'], opCream: ['#e3d6bb', '#7a7168'], opCreamD: ['#c6b697', '#5e5851'], opPave: ['#b3b1ab', '#4b4d59'], opFan: ['#a07c70', '#5c4141'], opRoofT: ['#96989a', '#434954'],
+      opTurfA: ['#567b6d', '#477a4b'], opTurfB: ['#668c7c', '#538a55'], opDirt: ['#ad8a70', '#8d6448'], opTrack: ['#96705f', '#74503f'], opChalk: ['#fbf8ee', '#c9d2cf'], opPole: ['#f0b52f', '#c08a2c'],
+      opScreen: ['#1f2a33', '#16212c'], opSign: ['#f08a3c', '#ff9d4a'], opPict: ['#5f9fc0', '#4f9bd0'], opArch: ['#2f4a43', '#ffbd70'], opBottle: ['#83b79c', '#5fa184'], opLabel: ['#c93a31', '#b8362f'], opGlove: ['#a86a3c', '#80522f'], opGloveD: ['#7c4a2b', '#563823'],
+      opTrunk: ['#8a7159', '#40373a'], opFrond: ['#5f8a4c', '#2b4a3a'], opPile: ['#8b7866', '#34323c'], opUnder: ['#66646a', '#1b2030'], opBoat: ['#efb23c', '#8a6a35'], opBoatR: ['#d85a44', '#7c3a35'],
+    });
+    X.push({ id: 'oraclepark', lon: OP[0] + OC[0] / MX, lat: OP[1] - OC[1] / 111320, ex: 1.8, ry: 0, label: 'Oracle Park', core: 118,
+      mats: mats('opSeat', 'opSeatL', 'opAisle', 'opLine', 'opSteel', 'opSteelL', 'opRoofG', 'opShade', 'opBrick', 'opCream', 'opCreamD', 'opPave', 'opFan', 'opRoofT', 'opTurfA', 'opTurfB', 'opDirt', 'opTrack', 'opChalk', 'opPole', 'opScreen', 'opSign', 'opPict', 'opArch', 'opBottle', 'opLabel', 'opGlove', 'opGloveD', 'opTrunk', 'opFrond', 'opPile', 'opUnder', 'opBoat', 'opBoatR'),
+      build(b) { b.place(-OC[0], 0, -OC[1], 0, 1, () => {
+        const UP = [0, 1e3, 0], Z4 = [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]], F = 2.3, R2 = Math.SQRT1_2;   // F: the field, just over the ground as drawn
+        const quad = (m, a, c, d, e, out, lit = 0) => b.sheet(m, [a, c, d, e], Z4, out, 0, -lit);
+        // a flat piece of ground (a fan from its middle)
+        const flat = (m, pts, y, lit = 0) => { const n = pts.length, c = [0, 1].map(k => pts.reduce((s, p) => s + p[k], 0) / n), Q = p => [p[0], y, p[1]]; for (let i = 0; i < n; i += 2) quad(m, Q(c), Q(pts[i]), Q(pts[(i + 1) % n]), Q(i + 1 < n ? pts[(i + 2) % n] : pts[(i + 1) % n]), UP, lit); };
+        // a solid on a plan from y0 to y1
+        const solid = (m, pts, y0, y1, top) => { b.loft(m, [pts.map(p => [p[0], y0, p[1]]), pts.map(p => [p[0], y1, p[1]])], { flat: true, cap: !top }); if (top) flat(top, pts, y1); };
+        // a straight wall from p to q: P(s, o, y) is s metres along it, o out from its face (the side n looks to)
+        const wall = (p, q, side = 1) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), d = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], n = [-d[1] * side, d[0] * side], P = (s, o, y) => [p[0] + d[0] * s + n[0] * o, y, p[1] + d[1] * s + n[1] * o]; return { L, d, n, P, out: [n[0] * 1e3, 0, n[1] * 1e3] }; };
+        const block = (m, w, s0, s1, o0, o1, y0, y1, o) => b.loft(m, [[w.P(s0, o0, y0), w.P(s1, o0, y0), w.P(s1, o1, y0), w.P(s0, o1, y0)], [w.P(s0, o0, y1), w.P(s1, o0, y1), w.P(s1, o1, y1), w.P(s0, o1, y1)]], Object.assign({ flat: true }, o));
+        const pane = (m, w, s0, s1, y0, y1, o, lit = 0) => quad(m, w.P(s0, o, y0), w.P(s1, o, y0), w.P(s1, o, y1), w.P(s0, o, y1), w.out, lit);
+        // an arched opening painted on a wall, wd wide, springing at y1, with a half circle on top
+        const arch = (m, w, s, wd, y0, y1, o, lit = 0, n = 4) => { pane(m, w, s - wd / 2, s + wd / 2, y0, y1, o, lit); const A = i => { const a = i / n * Math.PI; return w.P(s - Math.cos(a) * wd / 2, o, y1 + Math.sin(a) * wd / 2); }; for (let i = 0; i < n; i += 2) quad(m, w.P(s, o, y1), A(i), A(i + 1), A(i + 2), w.out, lit); };
+
+        // ----- the bowl: a line of stations round it, from past the left-field pole, behind home, to the right-field corner. S(u, r, y): u stations along, r metres
+        // back from the foul line (behind home, from home), y up. The two ends draw in towards the field, as the real ones do
+        const ST = [], ease = (t, a, c) => { const k = Math.min(1, Math.max(0, (t - a) / (c - a))); return k * k; }, front = t => 17.5 - 15 * ease(t, 22, 104);
+        for (const t of [126, 114, 103, 88, 72, 56, 40, 20]) ST.push([HP[0] + t * R2, HP[1] - t * R2, -R2, -R2, t > 103 ? 6 : front(t), -10 * ease(t, 78, 126)]);
+        for (let i = 0; i <= 8; i++) { const a = (225 - i * 11.25) * D2R; ST.push([HP[0], HP[1], Math.cos(a), Math.sin(a), 17.5, 0]); }
+        for (const t of [20, 40, 56, 70, 79, 87]) ST.push([HP[0] + t * R2, HP[1] + t * R2, -R2, R2, front(t), -8 * ease(t, 58, 87)]);
+        const NS = ST.length - 1, S = (u, r, y) => { const i = Math.min(NS - 1, Math.floor(u)), f = u - i, at = s => [s[0] + s[2] * (r + (r > 17.5 ? s[5] : 0)), s[1] + s[3] * (r + (r > 17.5 ? s[5] : 0))], p = at(ST[i]), q = at(ST[i + 1]); return [lerp(p[0], q[0], f), y, lerp(p[1], q[1], f)]; };
+        const FR = u => { const i = Math.min(NS - 1, Math.floor(u)); return lerp(ST[i][4], ST[i + 1][4], u - i); };
+        // a band of the bowl from (r0, y0) to (r1, y1), all the way round (r0 null: from the front row); face: 1 it looks up, 0 in at the field, -1 out
+        const band = (m, r0, y0, r1, y1, face, lit = 0) => { for (let i = 0; i < NS; i++) { const a = r0 == null ? FR(i) : r0, c = r0 == null ? FR(i + 1) : r0, k = face < 0 ? 1e3 : -1e3, out = face > 0 ? UP : [(ST[i][2] + ST[i + 1][2]) * k, 0, (ST[i][3] + ST[i + 1][3]) * k];
+          quad(m, S(i, a, y0), S(i + 1, c, y0), S(i + 1, r1 == null ? c : r1, y1), S(i, r1 == null ? a : r1, y1), out, lit); } };
+        const LEN = [0]; for (let i = 1; i <= NS; i++) { const p = S(i - 1, 30, 0), q = S(i, 30, 0); LEN.push(LEN[i - 1] + Math.hypot(q[0] - p[0], q[2] - p[2])); }   // (the way round, in metres: the aisles are evenly spaced along it)
+        const along = d => { let i = 0; while (i < NS - 1 && LEN[i + 1] < d) i++; return [i + (d - LEN[i]) / (LEN[i + 1] - LEN[i]), 0.6 / (LEN[i + 1] - LEN[i])]; };
+        // the three decks: rows of seats in two greens, pale aisles down them, a pale front to each deck and the dark under it
+        const DECK = [[null, 3.7, 31, 10.8, 5, 38], [30.2, 14, 37.6, 18.2, 2, 38], [36.6, 21.6, 52, 33.6, 5, 38]];
+        band('opSteel', null, F, null, 3.7, 0, 0.05);
+        DECK.forEach(([r0, y0, r1, y1, n, aisles], k) => {
+          for (let i = 0; i < NS; i++) { const f = u => r0 == null ? FR(u) : r0; for (let j = 0; j < n; j++) { const p = (u, t) => S(u, lerp(f(u), r1, t), lerp(y0, y1, t)); quad((j + k) % 2 ? 'opSeat' : 'opSeatL', p(i, j / n), p(i + 1, j / n), p(i + 1, (j + 1) / n), p(i, (j + 1) / n), UP, 0.07); } }
+          for (let a = 1; a < aisles; a++) { const [u, w] = along(a / aisles * LEN[NS]), p = (v, t) => S(v, lerp(r0 == null ? FR(v) : r0, r1, t), lerp(y0, y1, t) + 0.3); quad('opAisle', p(u - w, 0.02), p(u + w, 0.02), p(u + w, 0.98), p(u - w, 0.98), UP, 0.06); }
+        });
+        band('opPave', 31, 10.8, 34, 10.8, 1); band('opShade', 34, 10.8, 34, 12.4, 0);
+        band('opLine', 30.2, 11.9, 30.2, 14, 0, 0.1); band('opShade', 37.6, 18.2, 37.6, 19.2, 0); band('opLine', 36.6, 19, 36.6, 21.6, 0, 0.14); band('opSteel', 36.6, 20, 36.55, 20.7, 0, 0.1);
+        // the rim, and the thin roof standing over the last rows
+        band('opLine', 52, 33.6, 52, 35, 0, 0.05); band('opSteel', 53.4, 18, 53.4, 35, -1); band('opLine', 52, 35, 53.4, 35, 1);
+        band('opRoofG', 44.6, 39.6, 56, 38.2, 1); band('opSteelL', 44.6, 38.4, 44.6, 39.6, 0); band('opSteelL', 56, 36.9, 56, 38.2, -1);
+        for (let i = 0; i < NS; i++) quad('opShade', S(i, 44.6, 38.4), S(i + 1, 44.6, 38.4), S(i + 1, 56, 36.9), S(i, 56, 36.9), [0, -1e3, 0]);
+        for (let i = 0; i <= NS; i++) if (i < 8 || i > 16 || i % 2 === 0) b.beam('opSteelL', S(i, 53.8, 17), S(i, 53.8, 37), 1.1, 0.9, { cap: false, cap0: false });
+        band('opBrick', 53.6, -2, 53.6, 17.4, -1); band('opCream', 53.9, 17.4, 53.9, 18.4, -1); band('opSteelL', 53.6, 26, 53.6, 27, -1);   // (outside: brick below, green steel above)
+        // its two open ends
+        for (const u of [0, NS]) { const s = ST[u], o = u ? [R2 * 1e3, 0, R2 * 1e3] : [R2 * 1e3, 0, -R2 * 1e3], f = s[4], E = (r, y) => S(u, r, y);
+          quad('opSteel', E(f, 0), E(f, 3.7), E(31, 10.8), E(31, 0), o); quad('opSteel', E(31, 0), E(31, 19), E(53.4, 19), E(53.4, 0), o); quad('opSteelL', E(30.2, 11.9), E(30.2, 14), E(37.6, 18.2), E(37.6, 11.9), o); quad('opSteelL', E(36.6, 19), E(36.6, 21.6), E(53.4, 34.6), E(53.4, 19), o); quad('opSteelL', E(44.6, 38.4), E(44.6, 39.6), E(56, 38.2), E(56, 36.9), o); for (const [r0, y] of [[33, 10.8], [38, 18.2], [44, 25.6]]) { const Q = (r, h) => E(r, h).map((v, i) => v + o[i] * 4e-4); quad('opLine', Q(r0, y), Q(r0, y + 0.9), Q(54, y + 0.9), Q(54, y), o); } }
+
+        // ----- the field: a red-brown track all round, mown grass, the dirt of the infield and its grass square, the mound, the lines
+        const fair = (u, v) => [HP[0] + (u + v) * R2, HP[1] + (u - v) * R2], LP = fair(0, 103), LC = [96, 52], RC = [94, 110], RP = fair(94, 0);   // the left-field pole, the corners of the wall in left centre and right centre, the right-field pole
+        quad('opSeatL', S(NS, FR(NS), 3.7), [RP[0] - 1.5, 3.7, RP[1] + 0.5], [RP[0] - 13, 8.6, RP[1] + 6.6], S(NS, 31, 10.8), UP, 0.07);   // (the last seats, in the corner by the right-field pole)
+        const inset = d => { const o = []; for (let i = 2; i <= NS; i++) { const q = S(i, Math.max(0, ST[i][4] - d), 0); o.push([q[0], q[2]]); } return o; }, G = 0.4;
+        flat('opTrack', [LP, ...inset(-0.5).slice(1), RP, RC, LC], F, 0.24);
+        { const T = [[LP[0] + 1.5, LP[1] + 6.5], ...inset(5.5).slice(1, -1), [RP[0] + 0.5, RP[1] - 5.5], [RC[0] - 5.5, RC[1] - 3], [LC[0] - 5.2, LC[1] + 2]];
+          const cut = (P, a, s) => { const o = []; P.forEach((p, i) => { const q = P[(i + 1) % P.length], d = (p[1] - a) * s, e = (q[1] - a) * s; if (d >= 0) o.push(p); if (d * e < 0) { const t = d / (d - e); o.push([lerp(p[0], q[0], t), a]); } }); return o; }, z0 = -6, dz = 10.4;   // (mown in stripes that run out from home to centre field)
+          for (let i = 0; i < 16; i++) { const P = cut(cut(T, z0 + i * dz - dz / 2, 1), z0 + (i + 1) * dz - dz / 2, -1); if (P.length > 2) flat(i % 2 ? 'opTurfA' : 'opTurfB', P, F + G, 0.3); } }
+        { const c = [HP[0] + 18.4, HP[1]], A = Array.from({ length: 13 }, (_, i) => { const a = (-71.6 + i * 143.2 / 12) * D2R; return [c[0] + Math.cos(a) * 29, c[1] + Math.sin(a) * 29]; }), disc = (m, q, r, n, y) => flat(m, Array.from({ length: n }, (_, i) => [q[0] + Math.cos(i / n * Math.PI * 2) * r, q[1] + Math.sin(i / n * Math.PI * 2) * r]), y, 0.26);
+          flat('opDirt', [[HP[0] - 1, HP[1]], ...A], F + 2 * G, 0.26); disc('opDirt', HP, 4.6, 12, F + 2 * G + 0.1);
+          flat('opTurfB', [fair(3.4, 3.4), fair(24.6, 3.4), fair(24.6, 24.6), fair(3.4, 24.6)], F + 3 * G, 0.3); disc('opDirt', c, 3.4, 10, F + 4 * G); }
+        // the walls: green pads in left and centre, and the high brick one in right, at the back of the arcade
+        const LW = wall(LP, LC), CW = wall(LC, RC), RW = wall(RP, RC, -1);
+        block('opSteel', LW, 0, LW.L, -1, 0.2, 0, F + 2.9); block('opSteel', CW, 0, CW.L, -1, 0.2, 0, F + 3.4);
+        for (const [p, h] of [[LP, 23], [RP, 21]]) b.box('opPole', p[0], F, p[1], 0.9, 0.9, h);
+
+        // ----- the bleachers behind the left and centre field walls, the dark batter's eye between them, and the red deck behind
+        const rows = (w, s0, s1, dp, y0, y1, n, al) => { for (let j = 0; j < n; j++) { const a = j / n, c = (j + 1) / n; quad(j % 2 ? 'opSeat' : 'opSeatL', w.P(s0, -1 - dp * a, lerp(y0, y1, a)), w.P(s1, -1 - dp * a, lerp(y0, y1, a)), w.P(s1, -1 - dp * c, lerp(y0, y1, c)), w.P(s0, -1 - dp * c, lerp(y0, y1, c)), UP, 0.07); }
+          for (let i = 1; i < al; i++) { const s = lerp(s0, s1, i / al); quad('opAisle', w.P(s - 0.6, -1.2, y0 + 0.3), w.P(s + 0.6, -1.2, y0 + 0.3), w.P(s + 0.6, -0.6 - dp, y1 + 0.3), w.P(s - 0.6, -0.6 - dp, y1 + 0.3), UP, 0.06); }
+          const e = [w.out[0] * -1, 0, w.out[2] * -1]; quad('opBrick', w.P(s0, -1 - dp, 0), w.P(s1, -1 - dp, 0), w.P(s1, -1 - dp, y1 + 1.2), w.P(s0, -1 - dp, y1 + 1.2), e); for (const [s, k] of [[s0, -1e3], [s1, 1e3]]) quad('opSteel', w.P(s, -1, 0), w.P(s, -1, y0), w.P(s, -1 - dp, y1), w.P(s, -1 - dp, 0), [w.d[0] * k, 0, w.d[1] * k]); };
+        rows(LW, 1, LW.L - 1, 19, F + 2.9, 12.6, 6, 8); rows(CW, 1, 15, 18, F + 3.4, 10.5, 4, 2); rows(CW, 33, CW.L - 1, 18, F + 3.4, 10.5, 4, 4);
+        block('opSteel', CW, 15.6, 32.4, -9, -1, 0, 13.5); block('opRoofG', CW, 15, 33, -10, -0.4, 13.5, 14.3);
+        solid('opFan', [[47, -80], [171, 41], [160, 90], [117, 111], [96, 52], [50, -6], [30, -64]], -3, 2.5);
+        for (const [p, q] of [[[52, -76], [171.5, 42]], [[171.5, 42], [160.5, 89]]]) { const w = wall(p, q); block('opBrick', w, 0, w.L, -0.6, 0.6, -4, 6.2); block('opCream', w, 0, w.L, -0.9, 0.9, 6.2, 7); }
+
+        // ----- the arcade on McCovey Cove: a pale arched front on the promenade, a brick band over it, the walk on its roof behind the right-field wall
+        const AW = wall([-35, 184], [161, 91]), AL = AW.L, YA = 10.2, N = 25, S0 = 5, PIT = (AL - 10) / N;
+        block('opCream', AW, 0, AL, -10.6, 0, -4, 6.6); block('opBrick', AW, 0, AL, -10.4, -0.1, 6.6, YA - 0.6, { cap: false }); block('opCream', AW, 0, AL, -0.7, 0.35, YA - 0.6, YA + 0.5); block('opCreamD', AW, 0, AL, 0, 0.4, 6.3, 6.9);
+        quad('opCreamD', AW.P(0, -10.4, YA - 0.6), AW.P(AL, -10.4, YA - 0.6), AW.P(AL, -0.6, YA - 0.6), AW.P(0, -0.6, YA - 0.6), UP, 0.05);
+        for (let i = 0; i < N; i++) arch('opArch', AW, S0 + (i + 0.5) * PIT, 5.4, 0.6, 3.3, 0.12, 0.32);
+        block('opBrick', RW, 0, RW.L, -1.4, 0, 0, YA + 0.1); block('opCream', RW, 0, RW.L, -1.7, 0.3, YA + 0.1, YA + 0.8); for (let i = 0; i < 4; i++) { const s = RW.L * (i + 0.5) / 4; arch('opShade', RW, s, 6, F + 0.6, F + 2.4, 0.15); }
+        // the promenade: a pale deck on piles over the water
+        const DECKS = [[-9, 110, 14], [106, AL + 15, 26]];   // [from, to, how wide]: over the shore as drawn, which stands further out past the middle
+        for (const [s0, s1, dp] of DECKS) { block('opPave', AW, s0, s1, -12, dp, -2.4, 0.5); block('opCreamD', AW, s0, s1, dp, dp + 0.5, -2.6, 0.9); block('opUnder', AW, s0 + 1, s1 - 1, 0, dp - 3.2, -37, -2.4, { cap: false }); block('opPile', AW, s0 + 1, s1 - 1, dp - 2.2, dp - 0.9, -15, -13.6); for (let i = 0; i <= 13; i++) { const p = AW.P(lerp(s0 + 1, s1 - 1, i / 13), dp - 1, 0); b.box('opPile', p[0], -37, p[2], 1.5, 1.5, 34.8, { cap: false }); } }
+
+        // ----- the street sides: the long brick front on King Street, the gate and its plaza at Third, the office wing by the bridge
+        const KW = wall([-94, 57.5], [45, -83.5], -1), KL = KW.L, brick = (w, s0, s1, dp, h, n, wd, y1) => {
+          block('opBrick', w, s0, s1, -dp, 0, -4, h, { cap: false }); quad('opRoofT', w.P(s0, -dp, h - 0.4), w.P(s1, -dp, h - 0.4), w.P(s1, 0, h - 0.4), w.P(s0, 0, h - 0.4), UP); block('opCream', w, s0, s1, -0.5, 0.5, h - 1, h + 0.5); block('opCream', w, s0, s1, 0, 0.35, y1 + wd / 2 + 1.3, y1 + wd / 2 + 2.2); block('opCreamD', w, s0, s1, 0, 0.35, -4, 3.6);
+          for (let i = 0; i < n; i++) { const s = lerp(s0, s1, (i + 0.5) / n); arch('opArch', w, s, wd, 3.4, y1, 0.42, 0.3); for (const k of [-1, 1]) pane('opArch', w, s + k * wd * 0.27 - wd * 0.17, s + k * wd * 0.27 + wd * 0.17, h - 4.6, h - 1.9, 0.15, 0.22); } };
+        brick(KW, 8, KL - 7, 8, 18.4, 18, 5, 8.6);
+        solid('opCream', [[-68, 136], [-88, 164], [-62, 175], [-35, 184], [-8, 170], [-14, 150], [-50, 118]], -4, 13, 'opRoofT'); for (const [x, z, sx, sz, ry] of [[-50, 148, 16, 9, -36], [-70, 152, 9, 7, -36], [-28, 160, 8, 8, -36], [-32, 172, 14, 5, 26]]) b.box('opRoofG', x, 13, z, sx, sz, 2.6, { ry }); { const w = wall([-62, 175], [-35, 184]); for (let i = 0; i < 4; i++) arch('opArch', w, (i + 0.5) * w.L / 4, 4.4, 0.6, 3.6, 0.12, 0.3); }
+        { const w = wall([-122, 130], [-88, 164]); brick(w, 0, w.L, 30, 17, 5, 5, 8); }
+        const GW = wall([-91, 80], [-107, 107]); brick(GW, -4, GW.L + 3, 14, 20, 3, 7.4, 9); pane('opSign', GW, 4, GW.L - 4, 15.6, 18.2, 0.5, 0.5);
+        solid('opPave', [[-104, 57], [-124, 78], [-131, 112], [-123, 129], [-106, 107], [-88, 82]], -4, 3.1);
+        // the two brick clock towers under green pyramids: at Third and King, and at the far end of King Street
+        for (const [x, z, h] of [[-94.5, 67.5, 34], [43.8, -73.4, 31]]) { const O = { ry: 45 }; b.box('opBrick', x, -4, z, 12.6, 12.6, h + 4, O); b.box('opCream', x, h - 10.4, z, 13.4, 13.4, 1, O); b.box('opCream', x, h, z, 14, 14, 1.3, O); b.frustum('opSteelL', x, h + 1.3, z, 13.4, 13.4, 1.2, 1.2, 7.4, O); b.rod('opLine', [x, h + 8, z], [x, h + 15, z], 0.35, 0.15, 4);
+          for (let k = 0; k < 4; k++) { const a = k * 90 + 45, dx = Math.cos(a * D2R), dz = Math.sin(a * D2R), c = r => [x + dx * r, h - 4.6, z + dz * r]; b.rod('opCream', c(6.2), c(6.55), 3.7, 3.7, 12); b.rod('clock', c(6.5), c(6.75), 3, 3, 12, { lit: 0.9 }); } }
+
+        // ----- the scoreboard in centre field on its legs, looking back at home plate
+        const BW = wall([140, 88], [140, 30], -1), BL = BW.L; for (let i = 0; i < 5; i++) { const s = lerp(3, BL - 3, i / 4); block('opSteel', BW, s - 0.9, s + 0.9, -3.4, -1.6, 0, 38); if (i < 4) { const e = lerp(3, BL - 3, (i + 1) / 4); for (const [y, v] of [[2, 15], [15, 2]]) b.beam('opSteelL', BW.P(s, -2.4, y), BW.P(e, -2.4, v), 0.7, 0.7, { cap: false, cap0: false }); } }
+        block('opSteel', BW, 0, BL, -1.6, 0, 14, 41); block('opRoofG', BW, -1, BL + 1, -2.6, 0.8, 41, 42); for (const y of [16, 24, 32, 40]) block('opSteelL', BW, 0, BL, -4, -1.6, y, y + 0.7); pane('opScreen', BW, 1.6, BL - 1.6, 15.4, 39.6, 0.2, 0.3);
+        pane('opSign', BW, 3, BL - 3, 36, 38.6, 0.35, 0.55); pane('opPict', BW, 16, BL - 16, 18, 34.6, 0.35, 0.4); quad('opTurfB', BW.P(16, 0.5, 18), BW.P(BL - 16, 0.5, 18), BW.P(BL - 16, 0.5, 23), BW.P(16, 0.5, 25.5), BW.out, 0.4);
+
+        // ----- the light towers: open steel legs and a wide bank of lamps, three behind the stands, three round the scoreboard
+        const lights = (p, q, y0, y1, h, legs, k) => { const w = wall(p, q, k), L = w.L, X0 = { cap: false, cap0: false };
+          for (let i = 0; i < legs; i++) { const s = lerp(2, L - 2, i / (legs - 1)); b.beam('opSteel', w.P(s, 0, y0), w.P(s, 0, y1 + h), 1.2, 1.2, X0); if (i < legs - 1) { const e = lerp(2, L - 2, (i + 1) / (legs - 1)), n = 2; for (let j = 0; j < n; j++) { const a = lerp(y0, y1, j / n), c = lerp(y0, y1, (j + 1) / n); b.beam('opSteelL', w.P(s, 0, a), w.P(e, 0, c), 0.6, 0.6, X0); b.beam('opSteelL', w.P(e, 0, a), w.P(s, 0, c), 0.6, 0.6, X0); } } }
+          block('opSteel', w, 0, L, -0.5, 0.5, y1, y1 + h); const n = Math.round(L / 2.9); for (let r = 0; r < 2; r++) for (let i = 0; i < n; i++) { const s = (i + 0.5) / n * L, y = y1 + h * (r + 0.5) / 2; pane('lamp', w, s - 0.95, s + 0.95, y - h * 0.17, y + h * 0.17, 0.7, 1.2); }
+          for (let i = 0, m = Math.max(1, Math.round(L / 16)); i < m; i++) b.light(w.P((i + 0.5) / m * L, 1.5, y1 + h / 2), 'white', 1.3); };
+        lights([-52.5, 17.5], [-28.5, -7.5], 18, 51, 5.6, 4, 1); lights([-9.5, -21.5], [19.5, -44.5], 18, 51, 5.6, 4, 1); lights([-42, 127.5], [-3, 156.5], 12, 51, 5.6, 5, -1);
+        lights([140, 104], [136, 92], 0, 46, 6.4, 2, -1); lights([139, 27], [131, 15], 0, 46, 6.4, 2, -1); lights([124, 5], [113, -6], 0, 42, 5.6, 2, -1);
+
+        // ----- the giant bottle, leaning over the bleachers with its slides, and the old four-fingered glove beside it
+        { const p = [97, 2.4, -15], q = [66, 34, -6]; axial(b, 'opBottle', p, q, [[2.6, 0], [3.9, 0.6], [4.1, 4], [3.3, 8.6]], 10, { cap: false }); axial(b, 'opLabel', p, q, [[3.35, 8.6], [3.6, 11], [4.05, 15.6]], 10, { cap: false }); axial(b, 'opBottle', p, q, [[4.05, 15.6], [3.7, 19], [2.3, 24], [1.5, 28], [1.35, 31]], 10, { cap: false }); axial(b, 'opLine', p, q, [[0, 30.9], [1.85, 31], [1.85, 32.6], [0, 32.7]], 10, { cap: false }); axial(b, 'opLine', p, q, [[3.5, 11.6], [3.95, 11.7], [4.1, 13], [3.7, 13.1]], 10, { cap: false });
+          for (const s of [0.25, 0.55]) { const c = [0, 1, 2].map(k => lerp(p[k], q[k], s)); b.beam('opSteel', [c[0], 0, c[2]], [c[0], c[1] - 2, c[2]], 1.2, 1.2, { cap: false, cap0: false }); } }
+        b.place(113, 2.3, 12, -62, 1, () => {   // (its palm to home plate, +z in its own frame)
+          const oval = (y, rx, rz, z = 0) => b.circ(0, y, z, rx, 10, 0, rz); b.loft('opGlove', [oval(0, 3, 1.6), oval(1.6, 5.4, 2.6), oval(5, 6.2, 2.9), oval(8, 5.8, 2.4), oval(9.4, 4.4, 1.6)]);
+          b.loft('opGloveD', [b.circ(0.4, 0, 0, 3.6, 10).map(([x, , z]) => [x, 5.2 + z, 2.5]), b.circ(0.4, 0, 0, 2.6, 10).map(([x, , z]) => [x, 5.2 + z, 3])]);
+          for (const [x, dx, h] of [[-3.7, -1.5, 14.4], [-0.6, -0.4, 15.8], [2.6, 0.9, 14.8]]) b.loft('opGlove', [[x, 7, 1.75], [x + dx * 0.5, 11, 1.8], [x + dx * 0.9, h - 1, 1.6], [x + dx, h, 0.7]].map(([a, y, r]) => b.circ(a, y, 0, r, 7)));
+          b.loft('opGlove', [[5, 3, 1.9], [8, 6.4, 1.9], [9.2, 9.4, 1.6], [9.4, 10.8, 0.7]].map(([a, y, r]) => b.circ(a, y, 0.4, r, 7))); for (const y of [8.2, 9.6]) b.beam('opGloveD', [3.6, y, 0.9], [8.6, y - 0.6, 0.9], 0.7, 0.5); });
+
+        // ----- from here on what is a pixel or less from afar: drawn only close in (js/map3d.js, lmSmall: the vertices up to here are drawn always)
+        window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { oraclepark: b.pos.length / 3 });
+        // chalk, bases, the rubber, the dugouts and the rows of figures on the board
+        const line = (p, q, w, y, m = 'opChalk') => { const l = wall(p, q); quad(m, l.P(0, -w / 2, y), l.P(l.L, -w / 2, y), l.P(l.L, w / 2, y), l.P(0, w / 2, y), UP, 0.4); };
+        line(fair(0, 2), fair(0, 102), 0.55, F + 3.4 * G); line(fair(2, 0), fair(93, 0), 0.55, F + 3.4 * G); for (const [u, v] of [[0, 0], [27, 0.6], [27, 27], [0.6, 27]]) { const c = fair(u, v); line([c[0] - 0.8, c[1]], [c[0] + 0.8, c[1]], 1.6, F + 3.7 * G); } line([HP[0] + 18.4, HP[1] - 0.9], [HP[0] + 18.4, HP[1] + 0.9], 0.6, F + 4.5 * G);
+        for (const s of [-1, 1]) { const w = wall([HP[0] + 13 * R2, HP[1] + s * 13 * R2], [HP[0] + 35 * R2, HP[1] + s * 35 * R2], s); block('opSteelL', w, 0, w.L, 13.6, 17.8, 3, 4.3); block('opShade', w, 0.4, w.L - 0.4, 13.4, 13.8, F, 3.4); }
+        for (let i = 0; i < 9; i++) for (const [a, y] of [[5, 31], [5, 27.4], [BL - 14, 31], [BL - 14, 27.4], [5, 22], [BL - 14, 22]]) if ((i * 7 + y) % 5 > 0.9) pane('opChalk', BW, a + i, a + i + 0.6, y, y + 1.5, 0.5, 0.4);
+        // the arcade's piers, one between each two arches, the rail on the promenade, lamps along it
+        for (let i = 0; i <= N; i++) { const s = S0 + i * PIT; block('opCreamD', AW, s - 0.7, s + 0.7, 0, 0.4, 0.4, 6.3); }
+        for (const [s0, s1, dp] of DECKS) { for (const y of [1.6, 2.2]) quad('opLine', AW.P(s0, dp + 0.2, y), AW.P(s1, dp + 0.2, y), AW.P(s1, dp + 0.2, y + 0.25), AW.P(s0, dp + 0.2, y + 0.25), AW.out); for (let i = 0; i <= 17; i++) { const p = AW.P(lerp(s0, s1, i / 17), dp + 0.1, 0); b.box('opLine', p[0], 0.5, p[2], 0.3, 0.3, 2); } }
+        for (let i = 0; i < 12; i++) { const p = AW.P(lerp(4, AL + 6, i / 11), i < 6 ? 10.6 : 20, 0); b.rod('opSteel', [p[0], 0.5, p[2]], [p[0], 6, p[2]], 0.22, 0.16, 4, { cap: false, cap0: false }); b.box('opArch', p[0], 5.8, p[2], 0.8, 0.8, 1, { lit: 1 }); if (i % 2) b.light([p[0], 6.4, p[2]], 'warm', 0.45); }
+        // pennants along the roof's edge and the right-field wall, orange, black and cream
+        for (let i = 1; i < NS; i++) { const p = S(i, 55, 38.2), t = S(i, 55, 42.6), a = S(i + 0.22, 55, 42.4), c = S(i + 0.22, 55, 40.9), d = S(i, 55, 40.6); b.beam('opLine', p, t, 0.28, 0.28, { cap: false }); const m = ['opSign', 'opShade', 'opChalk'][i % 3], o = [ST[i][2] * 1e3, 0, ST[i][3] * 1e3]; quad(m, t, a, c, d, o); quad(m, t, a, c, d, o.map(v => -v)); }
+        // palms: in the plaza at Third and King, and at the corner by the water
+        const palm = (x, z, h, y0) => { const X0 = { cap: false, cap0: false }; b.rod('opTrunk', [x, y0, z], [x, y0 + h, z], 0.5, 0.34, 5, X0); for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2 + x, c = Math.cos(a), s = Math.sin(a), A = [x, y0 + h - 0.1, z], B = [x + c * 2.4, y0 + h + 0.8, z + s * 2.4], E = [x + c * 4.4, y0 + h - 1.5, z + s * 4.4], w = 0.85, L = [B[0] - s * w, B[1] - 0.35, B[2] + c * w], R = [B[0] + s * w, B[1] - 0.35, B[2] - c * w]; quad('opFrond', A, L, E, B, UP); quad('opFrond', A, B, E, R, UP); } };
+        for (const [x, z] of [[-101, 73], [-107, 67], [-113, 76], [-106, 83], [-118, 86], [-111, 92], [-123, 97], [-116, 103], [-126, 110], [-118, 116]]) palm(x, z, 11 + (x * 7 & 3) * 0.7, 2.6);
+        for (const [x, z] of [[164, 88], [168, 78], [170, 67], [173, 56], [177, 70], [174, 82]]) palm(x, z, 10.5 + (z & 3) * 0.7, 0.2);
+        for (const [x, z] of [[72, -44], [84, -33], [130, 20], [142, 24]]) palm(x, z, 11, 2);
+        for (let i = 0; i < 3; i++) { const p = AW.P(206 + i * 11, 19 - i * 3, 0); palm(p[0], p[2], 10.5 + (i & 1), 0.5); }
+        // kayaks waiting in the cove for a home run
+        const SEA = -35.1; for (const [s, o, r, m] of [[118, 42, 20, 'opBoat'], [132, 50, -30, 'opBoatR'], [147, 40, 60, 'opBoat'], [160, 52, 5, 'opChalk'], [94, 40, -50, 'opBoatR'], [178, 42, 35, 'opBoat']]) { const p = AW.P(s, o, 0); b.place(p[0], SEA, p[2], r, 1.5, () => { b.loft(m, [[[-2.6, 0.5, 0], [-2.6, 0.5, 0], [-2.6, 0.5, 0]], [[0, 0.7, -0.6], [0, 0.7, 0.6], [0, -0.4, 0]], [[2.6, 0.5, 0], [2.6, 0.5, 0], [2.6, 0.5, 0]]], { flat: true, cap: false }); b.box('opShade', 0, 0.6, 0, 0.7, 0.8, 1.3); }); }
+      }); } });
+  }
 
   X.push({ id: 'chasecenter', lon: -122.3877, lat: 37.7688, ex: 2.1, ry: 0, label: 'Chase Center', mats: mats('sfTree'),
     // Chase Center, 41 m: a rounded arena wrapped in layered white bands that swoop up and down round its dark glass body and roll over into a low white roof, the tall glass entrance on its plaza to the south-west (set at the north of its site so the higher Potrero block in front does not hide it)

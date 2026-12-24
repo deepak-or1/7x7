@@ -28,7 +28,23 @@
     st: [0.86, 0.82, 0.7, 0], gn: [0.3, 0.6, 0.24, 0], cu: [0.36, 0.7, 0.56, 0], mm: [1.04, 0.84, 0.72, 2], mg: [0.3, 0.5, 0.72, 3], rs: [0.6, 0.3, 0.22, 4], fx: [0.42, 0.4, 0.38, 2],
     sv: [0.8, 0.86, 0.92, 2], ad: [1.04, 0.94, 0.72, 1], rg: [0.7, 0.4, 0.34, 0], gp: [0.62, 0.86, 0.74, 3], tg: [0.16, 0.42, 0.18, 0], bz: [0.42, 0.34, 0.27, 0],
     // (from a photograph of the block round One Sansome: its cold white, its glass and the panes of its top, dark grey ribs, pale stone, roof tile, brown brick, brown-pink granite twice, grey bands)
-    ws: [1.12, 1.2, 1.24, 0], tq: [0.3, 0.7, 0.6, 3], dg: [0.2, 0.42, 0.36, 3], gk: [0.54, 0.56, 0.58, 1], ps: [0.9, 0.89, 0.87, 0], tl: [0.78, 0.4, 0.27, 0], mb: [0.82, 0.55, 0.35, 0], pn: [0.94, 0.71, 0.57, 0], pm: [0.86, 0.68, 0.58, 0], gt: [0.52, 0.53, 0.53, 2] };
+    ws: [1.12, 1.2, 1.24, 0], tq: [0.3, 0.7, 0.6, 3], dg: [0.2, 0.42, 0.36, 3], gk: [0.54, 0.56, 0.58, 1], ps: [0.9, 0.89, 0.87, 0], tl: [0.78, 0.4, 0.27, 0], mb: [0.82, 0.55, 0.35, 0], pn: [0.94, 0.71, 0.57, 0], pm: [0.86, 0.68, 0.58, 0], gt: [0.52, 0.53, 0.53, 2],
+    // (the tall buildings matched by hand in batches, tools: each batch's own materials between its marks, the name beginning with its letter)
+    // [A materials]
+    // [A end]
+    // [B materials]
+    // [B end]
+    // [C materials]
+    // [C end]
+    // [D materials]
+    // [D end]
+    // [E materials]
+    // [E end]
+    // [F materials]
+    // [F end]
+    // [G materials]
+    // [G end]
+  };
   const MI = {}, PAL = []; Object.keys(MAT).forEach((k, i) => { MI[k] = i; PAL.push(MAT[k][0], MAT[k][1], MAT[k][2], MAT[k][3]); });
   const NM = PAL.length / 4, U = { value: new Float32Array(PAL) };
   const BW = 0.05;   // a bay of an ordinary wall, in map units (js/map3d/real.js BAY): the walls here are given whole ones too, so windows end at the corners
@@ -265,6 +281,21 @@
     // the Hobart Building: the block on its lot, and over the Market Street end of it (o.at) the round tower, its belts and its little pointed roof
     hobart(B, r, H, o) { const p = Geom.proj(o.at), N = 18, t = B.ngon(p, 8.8, N); B.ext(r, B.bot, H * 0.53, o.m); B.wall(t, H * 0.53, H * 0.9, o.m); B.lid(t, H * 0.9, 'rf', { plain: 1 }); for (const m of [0.57, 0.75, 0.89]) B.skirt(B.ngon(p, 9.4, N), H * m - 0.6, H * m + 0.7, 15, o.m);
       const q = B.ngon(p, 6.4, 8); B.wall(q, H * 0.9, H * 0.95, o.m, { kind: 2 }); B.wall(B.ngon(p, 7, 8), H * 0.95, H + 2, 'bz', { s: 0.06, kind: 2 }); },
+    // (the batches' own shapes)
+    // [A shapes]
+    // [A end]
+    // [B shapes]
+    // [B end]
+    // [C shapes]
+    // [C end]
+    // [D shapes]
+    // [D end]
+    // [E shapes]
+    // [E end]
+    // [F shapes]
+    // [F end]
+    // [G shapes]
+    // [G end]
   };
 
   // ---- the table: [name, the outline or outlines that take the shape, the shape (a skin's options, or [a shape of F, options], or 0: not
@@ -332,6 +363,21 @@
     ['Metreon', [-122.403552, 37.784502, 50, 15, 9735], { m: 'sv' }],
     ['Rincon Center towers', [[-122.392455, 37.791716, 93, 9, 883], [-122.392131, 37.791967, 93, 9, 803]], { m: 'mm' }],
     ['Hills Plaza', [[-122.390109, 37.790072, 16, 28, 7158], [-122.389921, 37.790135, 19, 4, 336], [-122.390126, 37.789735, 19, 12, 1014], [-122.390126, 37.789735, 22, 4, 577]], { m: 'bk' }, [[[-122.390563, 37.790076, 48, 4, 841], ['pyr', { m: 'bk', r: 'cu', up: 14 }]]]],
+    // the tall buildings matched by hand, by a description of each from pictures (the batches)
+    // [A rows]
+    // [A end]
+    // [B rows]
+    // [B end]
+    // [C rows]
+    // [C end]
+    // [D rows]
+    // [D end]
+    // [E rows]
+    // [E end]
+    // [F rows]
+    // [F end]
+    // [G rows]
+    // [G end]
   ];
 
   // ---- the three calls of js/map3d/real.js ----

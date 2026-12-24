@@ -54,6 +54,9 @@
     Fnm: [0.5, 0.46, 0.2, 3], Fch: [0.54, 0.48, 0.36, 3], Fbg: [0.88, 0.81, 0.7, 2],
     // [F end]
     // [G materials]
+    // Gsm: brown-beige concrete (The Summit's shaft); Gsv: its window bands, silvery grey glass between warm grey slabs; Gcr: pale pink-cream stucco (Bellaire Tower); Ggn: dark green
+    // glazed tile, a band of windows to each storey (Verde); Grd: deep red-brown concrete (The Canyon)
+    Gsm: [0.36, 0.29, 0.23, 0], Gsv: [0.56, 0.64, 0.65, 2], Gcr: [0.98, 0.72, 0.58, 0], Ggn: [0.16, 0.35, 0.25, 2], Grd: [0.52, 0.22, 0.15, 0],
     // [G end]
   };
   const MI = {}, PAL = []; Object.keys(MAT).forEach((k, i) => { MI[k] = i; PAL.push(MAT[k][0], MAT[k][1], MAT[k][2], MAT[k][3]); });
@@ -405,6 +408,28 @@
       if (o.t) B.wall(move(r, -0.6), top, H, o.e, { kind: 2 }); B.crown(o.t ? move(r, -0.6) : r, H, o.e); },
     // [F end]
     // [G shapes]
+    // The Summit: bands of window either side of a blank shaft in the middle of its south side, the shaft over the roof with its shoulders cut and dark slots up it, and a pale roof slab standing out past the walls
+    Gsum(B, r, H) { r = hull(r); const R = H * 0.93, m = 'Gsm', w = 'Gsv'; B.wall(r, B.bot, R - 5, w); B.wall(r, R - 5, R - 2.6, w, { top: move(r, -1.6), kind: 2 }); const e = move(r, -1.6); B.wall(e, R - 2.6, R, 'ps', { kind: 2 }); B.lid(e, R, 'rf', { plain: 1 });
+      const q = plain(r, 1e9); let k = 0, z = -Infinity; for (let i = 0; i < 4; i++) { const v = q[i][1] + q[(i + 1) % 4][1]; if (v > z) { z = v; k = i; } }
+      const f = B.fr([q[k], q[(k + 1) % 4]]), s = B.box(f, 0, 5, 5.6, 7), t = B.box(f, 0, 5, 4, 5.4), out = [-f.w[0], -f.w[1]]; B.wall(s, B.bot, H - 2.4, m, { kind: 2 }); B.wall(s, H - 2.4, H, m, { top: t, kind: 2 }); B.lid(t, H, m, { plain: 1 });
+      for (const [a, c] of [[0.05, 0.2], [0.23, 0.55], [0.58, 0.9], [0.93, 0.965]]) B.pier(B.at(f, 0, -2), out, 2.8, 0.25, H * a, H * c, m, 4); },
+    // Bellaire Tower: the block with its four corners stopping short, thin flutes up its walls that run a little over the parapet, and a small fluted turret
+    Gdec(B, r, H) { const q = plain(r, 1e9), S = H * 0.77, P = H * 0.925, m = 'Gcr', c = 3.4 * K, x = []; B.ext(q, B.bot, S, m, { r: m });
+      q.forEach((p, k) => { const a = q[(k + 3) % 4], d = q[(k + 1) % 4], la = Math.hypot(a[0] - p[0], a[1] - p[1]), ld = Math.hypot(d[0] - p[0], d[1] - p[1]), u = [(a[0] - p[0]) / la * c, (a[1] - p[1]) / la * c], v = [(d[0] - p[0]) / ld * c, (d[1] - p[1]) / ld * c]; x.push([p[0] + u[0], p[1] + u[1]], [p[0] + u[0] + v[0], p[1] + u[1] + v[1]], [p[0] + v[0], p[1] + v[1]]); });
+      B.ext(x, S, P, m); const f = B.fr(q, cen(q)), tur = B.box(f, 0, 0, 5.4, 3.8); B.ext(tur, P, H - 0.8, m); B.corners(tur, 1.3, 0.4, P, H + 0.6, m);
+      // (a flute between one window and the next: up the block's own walls, then up the taller part's, whose windows are counted along its shorter sides)
+      for (let k = 0; k < 4; k++) { const a = q[k], d = q[(k + 1) % 4], l = Math.hypot(d[0] - a[0], d[1] - a[1]), nr = [(d[1] - a[1]) / l, -(d[0] - a[0]) / l]; for (const [e, m0, m1, i0] of [[0, H * 0.05, S, 1], [c, S, P + 1, 0]]) { const n = Math.max(1, Math.round((l - 2 * e) / BW)); for (let i = i0; i <= n - i0; i++) { const t = (e + (l - 2 * e) * (i0 ? i / n : 0.04 + 0.92 * i / n)) / l; B.pier([a[0] + (d[0] - a[0]) * t, a[1] + (d[1] - a[1]) * t], nr, 1, 0.45, m0, m1 + (i > 0 && i < n && !i0 ? 0.9 : 0), m); } } } },
+    // the towers of Mission Rock, floors in groups that stand out or in. o.t: from the lowest, [up to this share of H, its north, east, south and west sides out by so many metres (in: under 0), and for a
+    // broken east side the metres each of its bays stands out from the outline, from the south]; o.open: an open frame this high round the roof
+    Gter(B, r, H, o) { const q = plain(hull(r), 1e9), E = q.map((a, k) => { const d = q[(k + 1) % 4], l = Math.hypot(d[0] - a[0], d[1] - a[1]), n = [(d[1] - a[1]) / l, -(d[0] - a[0]) / l]; return { n, s: Math.abs(n[0]) > Math.abs(n[1]) ? (n[0] > 0 ? 1 : 3) : n[1] < 0 ? 0 : 2 }; });
+      const mix = (a, c, t) => [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t], T = H - (o.open || 0); let m = B.bot, g;
+      o.t.forEach(([h, d, jag], i) => { g = q.map((p, k) => { const a = E[(k + 3) % 4], c = E[k], x = d[a.s] * K, y = d[c.s] * K, D = a.n[0] * c.n[1] - a.n[1] * c.n[0]; return [p[0] + (x * c.n[1] - y * a.n[1]) / D, p[1] + (y * a.n[0] - x * c.n[0]) / D]; });
+        if (jag) { const k = E.findIndex(e => e.s === 1), a = g[k], c = g[(k + 1) % 4], sw = g[(k + 3) % 4], nw = g[(k + 2) % 4], n = jag.length, b = [], fl = a[1] < c[1];   // (fl: the side runs from the north)
+          for (let j = 0; j < n; j++) { const e = mix(a, c, (j + 0.5) / n), w = mix(sw, nw, (j + 0.5) / n), l = Math.hypot(e[0] - w[0], e[1] - w[1]), s = 1 + jag[fl ? n - 1 - j : j] * K / l; for (const t of [j / n, (j + 1) / n]) { const p = mix(sw, nw, t); b.push([p[0] + (e[0] - w[0]) * s, p[1] + (e[1] - w[1]) * s]); } }
+          g = b.concat([nw, sw]); }
+        const top = i + 1 < o.t.length ? H * h : T; if (i + 1 < o.t.length || o.open) B.ext(g, m, top, o.m, { r: o.r }); else { B.wall(g, m, top, o.m); B.crown(g, top, o.m, o); } m = top; });
+      if (o.open) { const p = move(g, 0.8), n = move(g, 2); for (let k = 0; k < p.length; k++) { const a = p[k], c = p[(k + 1) % p.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]), w = Math.max(1, Math.round(l / K / 6)); for (let i = 0; i < w; i++) B.pier(mix(a, c, i / w), [(c[1] - a[1]) / l, -(c[0] - a[0]) / l], 1.1, 0.4, T, H - 1, o.m); }
+        B.wall(p, H - 1.4, H, o.m, { kind: 2 }); B.wall(p, H, H + 0.3, o.m, { top: n, kind: 2 }); B.wall(n.slice().reverse(), H - 1.4, H + 0.3, o.m, { kind: 2 }); B.block(B.box(B.fr(g, cen(g)), 0, 0, 7, 4), T, T + 2.6, 3, 4, o.m); } },
     // [G end]
   };
 
@@ -573,6 +598,12 @@
     ['Cathedral Apartments (1201 California)', K(4524), { m: 'cp', st: [[0.8, 1.8], [0.9, 4.5]] }],
     // [F end]
     // [G rows]
+    ['The Summit (999 Green)', K(8916), ['Gsum', { H: 96 }]],   // (the data: 80 m; in life 96 m)
+    ['Bellaire Tower (1101 Green)', K(7647), ['Gdec']],
+    ['Verde (1070 Bridgeview Way)', K(2725), ['Gter', { m: 'Ggn', r: 'Ggn', open: 4.6, t: [[0.13, [0, 0, 0, 0]], [0.24, [0, 0, 0, 2]], [0.44, [-2, -1, -2, -1]], [0.6, [-1, -2.2, -0.8, -2]], [0.78, [-2.4, -0.8, -2, -0.8]], [1, [-1.2, -2, -0.8, -2.4]]] }], [[K(2724), { m: 'Ggn', r: 'gn' }]]],   // (with the low part at its foot)
+    ['The Canyon (1023 Third Street)', K(2728), ['Gter', { m: 'Grd', r: 'Grd', t: [[0.14, [0, 0, 0, 0], [0, 3, 1, 5, 3]], [0.28, [0, 0, 0, 0], [0, 1, 4, 2, 4]], [0.42, [0, 0, 0, 0], [0, 2, 0, 3, 1]], [0.56, [0, 0, 0, 0], [0, 0, 2, 0, 2]], [0.7, [0, 0, 0, 0], [0, 1, -1, 1, -2]], [0.84, [0, 0, 0, 0], [0, -1, 0, -2, -4]], [0.93, [-7, 0, 0, 0], [0, -1, -2, -4]], [1, [-15, 0, 0, 0], [0, 0, -2]]] }], [[KS(2729-2732), { m: 'Grd' }]]],   // (with the low blocks of the same red round its passage)
+    ['Visa headquarters (300 Toni Stone Crossing)', K(2727), ['Gter', { m: 'wh', t: [[0.42, [0, 0, 0, 0]], [1, [-3, -15, -2.5, -2]]] }]],
+    ['the three-storey building at 1200 Van Ness', K(3166), { m: 'cp', H: 15 }],   // (the data: 68 m; three storeys by OpenStreetMap; its look not found: a plain pale wall)
     // [G end]
   ];
 

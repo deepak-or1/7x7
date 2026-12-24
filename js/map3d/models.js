@@ -274,10 +274,7 @@
       prev=row;
     }
   }
-  function goldenGate(b, ground) {
-    const f = bridgeFrame([-122.4773, 37.8095], [-122.4790, 37.8335], 2.03, spanScale, ground), L = f.L;
-    const xS = 0.19 * L, xN = xS + 1280, mid = (xS + xN) / 2, xa0 = xS - 343, xa1 = xN + 343;
-    f.setDeck(x => Math.max(62, 75 - 5 * Math.pow((x - mid) / 640, 2)), xS - 120, L - xN - 120);
+  function gateBanks(b, f, ground) {
     // Follow Fort Point around the corner to the beach, with a lower stone apron.
     rockBank(b,f,ground,[[116,-45,.18,-.64],[158,-20,.81,-.24],[163,5,.91,0],
       [157,31,.9,.12],[148,54,.94,.33],[142,77,.57,.8],[79,87,.2,.75],
@@ -292,6 +289,12 @@
       [1810,-60,-.62,.6],[1828,-48,-.23,.58],[1867,-40,0,.53],[1920,-35,0,.47],
       [1980,-30,0,.5],[2060,-26,0,.47],[2120,-24,0,.41],[2210,-21,0,.44],
       [2300,-18,0,.54],[2380,-10,0,.52],[2435,13,-.32,.72],[2492,40,-.7,.69],[2593,80,-1,.4],[2660,119,-1,.21],[2678,160,-.68,.1],[2700,201,0,0]]));
+  }
+  function goldenGate(b, ground) {
+    const f = bridgeFrame([-122.4773, 37.8095], [-122.4790, 37.8335], 2.03, spanScale, ground), L = f.L;
+    const xS = 0.19 * L, xN = xS + 1280, mid = (xS + xN) / 2, xa0 = xS - 343, xa1 = xN + 343;
+    f.setDeck(x => Math.max(62, 75 - 5 * Math.pow((x - mid) / 640, 2)), xS - 120, L - xN - 120);
+    gateBanks(b, f, ground);
     spanDeck(b,f,0,f.visibleEnd,13.7,8.2,70,'gate');
     for (const x of [xS, xN]) {
       for (const s of [-1,1]) gatePier(b,f,x,s);
@@ -404,6 +407,252 @@
     return f;
   }
 
+  // ---------- the three great bridges, closer to life (?m3d-bridge=old: as they were, the three functions above) ----------
+  // What always shows (towers, roadway, piers) goes into the mesh first. What shows from afar only (a truss drawn flat, a few strong hangers) and what
+  // shows close in only (the open truss, the hangers in their pairs, rails, lamps, lane marks, still cars) is kept in `late`, a stretch of a bridge at a
+  // time, and comes after it in the same buffers; each stretch is then a mesh of its own over its part of them (nearParts), so nothing is sent or painted twice.
+  const BR_OLD = /[?&]m3d-bridge=old(?:&|$)/.test(location.search);   // ?m3d-bridge=old: the Golden Gate and the Bay Bridge as they were, to compare
+  const BR_NEAR = 15;                                                 // the camera's distance to a stretch, in map units (about 2.1 km), inside which it is drawn close
+  if (!BR_OLD) (window.M3D.extra = window.M3D.extra || []).push({ mats: {   // (their own colours: [paper, night], taken up with the landmarks', js/map3d.js adoptMats)
+    brWalk: ['#c3b8ae', '#4a4c60'], brStone: ['#d8d5cd', '#58606f'], brStoneDk: ['#a3a09a', '#3a4252'], brLane: ['#f7f1de', '#8d96ab'], brLamp: ['#f3ecda', '#ffa650'],
+    brSteel: ['#aebbc6', '#5f7894'], brSteelLt: ['#c6d2db', '#8fadcb'], brSteelDk: ['#7d8d98', '#35455b'], brWire: ['#c6d5de', '#7d9cbc'], brUnder: ['#4f5f6c', '#1f2c40'],
+    brCarW: ['#fbfaf5', '#6d7685'], brCarS: ['#b9c1c6', '#535e6e'], brCarB: ['#3b6ea8', '#2a4568'], brCarR: ['#c8402f', '#6e2f31'], brCarK: ['#39424b', '#1d2530'], brCarY: ['#f0b73a', '#86683a']
+  } });
+  const CAR = ['brCarW', 'brCarW', 'brCarS', 'brCarK', 'brCarK', 'brCarB', 'brCarR', 'brCarS', 'brCarW', 'brCarY'];
+  // a point on the roadway as the mesh has it (straight between its stations), dm metres above the deck's line
+  const onDeck = f => (x, lat, dm) => f.P(x, lat, f.top(x) + (dm - 1.35) * f.vex * K);
+  // a flat strip along the deck through the stations xs, between two edges (lateral, height), looking along hint
+  function deckStrip(b, f, xs, name, a, c, hint, shade = 1) {
+    const m = b.id(name), z = [0, 0]; let p = f.D(xs[0], ...a), q = f.D(xs[0], ...c);
+    for (let k = 1; k < xs.length; k++) {
+      const r = f.D(xs[k], ...a), t = f.D(xs[k], ...c); let n = norm(cross(sub(q, p), sub(t, p))); const back = dot(n, hint) < 0; if (back) n = mul(n, -1);
+      for (const [i, j, l] of [[p, q, t], [p, t, r]]) b.tri(m, i, back ? l : j, back ? j : l, n, n, n, z, z, z, 0, shade, shade, shade);
+      p = r; q = t;
+    }
+  }
+  // a rail or a chord: a bar along the deck at lat, from y0 to y1 above it, w wide
+  const deckBar = (b, f, xs, name, lat, y0, y1, w) => b.loft(name, xs.map(x => [f.D(x, lat - w / 2, y0), f.D(x, lat + w / 2, y0), f.D(x, lat + w / 2, y1), f.D(x, lat - w / 2, y1)]), { flat: true, cap: false });
+// a thin member from p to q: three sides or four, no ends, each face flat (written straight into the mesh: there are thousands)
+  function stick(b, name, p, q, r, sides = 3) {
+    const m = b.id(name), z = [0, 0], [s, u] = b.frameOf(sub(q, p)), D = Array.from({ length: sides + 1 }, (_, j) => { const a = j / sides * Math.PI * 2, c = Math.cos(a) * r, d = Math.sin(a) * r; return [s[0] * c + u[0] * d, s[1] * c + u[1] * d, s[2] * c + u[2] * d]; });
+    for (let j = 0; j < sides; j++) { const d = D[j], e = D[j + 1], N = norm(add(d, e)), A = add(p, d), B = add(p, e), C = add(q, e), E = add(q, d), ok = dot(cross(sub(B, A), sub(C, A)), N) > 0;
+      if (ok) { b.tri(m, A, B, C, N, N, N, z, z, z, 0); b.tri(m, A, C, E, N, N, N, z, z, z, 0); } else { b.tri(m, A, C, B, N, N, N, z, z, z, 0); b.tri(m, A, E, C, N, N, N, z, z, z, 0); } }
+  }
+  // An upright with notched corners and a groove down the middle of each side, stepping in at its levels: [height, half along the bridge, half across, notch,
+  // groove's half width], in metres (across: as the frame widens them). The bright ribs and the shaded recesses are told in the vertices' shade
+  function fluted(b, f, x, lat, levels, rib, recess, ao = [.84, 1.08]) {
+    const W = f.wex, A = b.id(rib), B = b.id(recess), H1 = levels[levels.length - 1][0], H0 = levels[0][0], z = [0, 0];
+    const ring = ([h, w, t, c, g]) => { const T = t * W, d = c * .62, out = [], side = (a, e, tr) => { for (const [u, v] of [[-a + c, e], [-g, e], [-g, e - d], [g, e - d], [g, e], [a - c, e], [a - c, e - c]]) out.push(tr(u, v)); };
+      side(w, T, (u, v) => [-u, v]); side(T, w, (u, v) => [-v, -u]); side(w, T, (u, v) => [u, -v]); side(T, w, (u, v) => [v, u]); return out.map(([u, v]) => [f.H(x + u, lat + v / W, h), u, v]); };
+    const R = levels.map(ring), n = R[0].length, S = levels.map(l => lerp(ao[0], ao[1], (l[0] - H0) / (H1 - H0)));
+    for (let i = 1; i < R.length; i++) for (let j = 0; j < n; j++) {
+      const k = (j + 1) % n, P = R[i - 1][j], Q = R[i - 1][k], U = R[i][k], V = R[i][j], du = Q[1] - P[1], dv = Q[2] - P[2], kind = j % 7, sh = kind === 0 || kind === 4 ? 1.1 : kind === 2 ? .6 : kind === 1 || kind === 3 ? .74 : .86;
+      const out = [f.u[0] * dv - f.n[0] * du, .0001, f.u[1] * dv - f.n[1] * du]; let N = norm(cross(sub(Q[0], P[0]), sub(U[0], P[0]))); const back = dot(N, out) < 0; if (back) N = mul(N, -1);
+      const m = kind === 0 || kind === 4 ? A : B, s0 = sh * S[i - 1], s1 = sh * S[i];
+      if (back) { b.tri(m, P[0], U[0], Q[0], N, N, N, z, z, z, 0, s0, s1, s0); b.tri(m, P[0], V[0], U[0], N, N, N, z, z, z, 0, s0, s1, s1); } else { b.tri(m, P[0], Q[0], U[0], N, N, N, z, z, z, 0, s0, s0, s1); b.tri(m, P[0], U[0], V[0], N, N, N, z, z, z, 0, s0, s1, s1); }
+    }
+    const last = R[R.length - 1], c = f.H(x, lat, H1), up = [0, 1, 0]; for (let j = 0; j < n; j++) { const p = last[j][0], q = last[(j + 1) % n][0], back = cross(sub(p, c), sub(q, c))[1] < 0; b.tri(A, c, back ? q : p, back ? p : q, up, up, up, z, z, z, 0); }
+  }
+  const hBox = (b, f, mat, x0, x1, l0, l1, h0, h1, o) => bbox(b, f, mat, x0, x1, l0, l1, (x, l) => f.H(x, l, h0), (x, l) => f.H(x, l, h1), o);
+  // the lane marks: dashes at the lanes' edges, a line along each side
+  function laneMarks(b, f, xs, dashes, edges, dm, w, period) {
+    const P = onDeck(f), m = b.id('brLane'), up = [0, 1, 0], z = [0, 0], h = dm + .13;
+    const quad = (x0, x1, l) => { const p = P(x0, l - w, h), q = P(x0, l + w, h), r = P(x1, l + w, h), s = P(x1, l - w, h), back = cross(sub(q, p), sub(r, p))[1] < 0; for (const [i, j, k] of [[p, q, r], [p, r, s]]) b.tri(m, i, back ? k : j, back ? j : k, up, up, up, z, z, z, 0); };
+    for (let i = Math.ceil(xs[0] / period); (i + .42) * period < xs[xs.length - 1]; i++) for (const l of dashes) quad(i * period, (i + .42) * period, l);
+    for (const l of edges) deckStrip(b, f, xs, 'brLane', [l - w * .8, h], [l + w * .8, h], up, .92);
+  }
+  // a few still cars, each in its lane; dm: how high the roadway is on the deck's line; wide: a car's width across, in the frame's metres
+  function stillCars(b, f, x0, x1, lanes, gap, dm, wide, seed) {
+    const P = onDeck(f), R = rng(seed), box = (mat, xa, xb, xc, xd, l, h, y0, y1, k) => b.loft(mat, [[P(xa, l - h, y0), P(xb, l - h, y0), P(xb, l + h, y0), P(xa, l + h, y0)], [P(xc, l - h * k, y1), P(xd, l - h * k, y1), P(xd, l + h * k, y1), P(xc, l + h * k, y1)]], { flat: true });
+    for (const l of lanes) for (let x = x0 + R() * gap; x < x1 - 14; x += gap * (.55 + R() * .9)) {
+      const c = CAR[Math.floor(R() * CAR.length)], h = wide / 2, big = R() < .07;
+      if (big) { box('brCarW', x, x + 15, x, x + 15, l, h * 1.1, dm + .5, dm + 3.6, 1); box(c, x + 15.4, x + 19, x + 15.6, x + 18.4, l, h, dm + .3, dm + 2.7, .9); }
+      else { box(c, x, x + 8.6, x + .2, x + 8.3, l, h, dm + .22, dm + 1.05, .95); box('brCarK', x + 1.6, x + 6.6, x + 2.5, x + 5.6, l, h * .9, dm + 1.05, dm + 1.75, .82); }
+    }
+  }
+  // a street lamp of the deck: a post at lat, its arm reaching in over the road, the lamp under it (lit by night, as every solid light)
+  function deckLamp(b, f, x, lat, base, h, arm, mat) {
+    const P = onDeck(f), s = Math.sign(lat), e = lat - s * arm; stick(b, mat, P(x, lat, base), P(x, lat, base + h), .004, 4); stick(b, mat, P(x, lat, base + h), P(x, e, base + h + .7), .0032);
+    const y = base + h; b.loft('brLamp', [[P(x - 1.3, e - .55, y), P(x + 1.3, e - .55, y), P(x + 1.3, e + .55, y), P(x - 1.3, e + .55, y)], [P(x - .9, e - .4, y + .8), P(x + .9, e - .4, y + .8), P(x + .9, e + .4, y + .8), P(x - .9, e + .4, y + .8)]], { flat: true, cap0: true, lit: .75 });
+  }
+  // the open side of a truss: uprights and leaning members between its two chords, seen through
+  function openTruss(b, f, x0, x1, lat, y0, y1, bay, post, web, r0, r1) {
+    const P = onDeck(f), n = Math.max(2, Math.round((x1 - x0) / bay)), at = i => x0 + (x1 - x0) * i / n;
+    for (let i = 0; i <= n; i++) { stick(b, post, P(at(i), lat, y0), P(at(i), lat, y1), r0, 4); if (i < n) stick(b, web, P(at(i), lat, i % 2 ? y1 : y0), P(at(i + 1), lat, i % 2 ? y0 : y1), r1, 4); }
+  }
+  // the same side from afar: the members as flat bands, laid on what stands behind them
+  function flatTruss(b, f, x0, x1, lat, y0, y1, bay, mat, w) {
+    const P = onDeck(f), s = Math.sign(lat), n = Math.max(2, Math.round((x1 - x0) / bay)), m = b.id(mat), N = [s * f.n[0], 0, s * f.n[1]], z = [0, 0], c = x => clamp(x, x0, x1);
+    for (let i = 0; i < n; i++) { const a = x0 + (x1 - x0) * i / n, e = x0 + (x1 - x0) * (i + 1) / n, ya = i % 2 ? y1 : y0, ye = i % 2 ? y0 : y1, p = P(c(a - w), lat, ya), q = P(c(a + w), lat, ya), r = P(c(e + w), lat, ye), t = P(c(e - w), lat, ye);
+      for (const [A, B, C] of [[p, q, r], [p, r, t]]) { const back = dot(cross(sub(B, A), sub(C, A)), N) < 0; b.tri(m, A, back ? C : B, back ? B : C, N, N, N, z, z, z, 0); } }
+  }
+  // the hangers of one run of cable within [a, c]; pair: how far apart the two ropes of a pair stand (0: one)
+  function hangers(b, f, run, a, c, lat, step, r, pair, mat, least) {
+    const [p, q, sag, , x0, x1] = run, P = onDeck(f), n = Math.max(1, Math.round((x1 - x0) / step));
+    for (let i = 1; i < n; i++) { const x = x0 + (x1 - x0) * i / n; if (x < a || x >= c) continue;
+      for (const d of pair ? [-pair, pair] : [0]) { const t = (x + d - x0) / (x1 - x0), y = cableY(p, q, sag, t), e = P(x + d, lat, 1); if (y - e[1] > least) stick(b, mat, e, [e[0], y, e[2]], r); } }
+  }
+  // the piece of a cable between two places along the bridge
+  const cableRun = (run, a, c, n) => { const [p, q, sag, , x0, x1] = run, t0 = clamp((a - x0) / (x1 - x0), 0, 1), t1 = clamp((c - x0) / (x1 - x0), 0, 1); if (t1 - t0 < 1e-6) return null; const m = Math.max(2, Math.ceil(n * (t1 - t0))); return Array.from({ length: m + 1 }, (_, i) => { const t = lerp(t0, t1, i / m); return [lerp(p[0], q[0], t), cableY(p, q, sag, t), lerp(p[2], q[2], t)]; }); };
+  // a bridge cut into n stretches at its stations: what each shows from afar and close in, made later (nearParts)
+  function stretches(late, f, xs, n, far, near) {
+    for (let i = 0; i < n; i++) { const a = Math.round(i * (xs.length - 1) / n), c = Math.round((i + 1) * (xs.length - 1) / n), s = xs.slice(a, c + 1), y = .6; late.push({ p: f.P(s[0], 0, y), q: f.P(s[s.length - 1], 0, y), far: far && (b => far(b, s, i)), near: b => near(b, s, i) }); }
+  }
+
+  function goldenGateNew(b, ground, late) {
+    const f = bridgeFrame([-122.4773, 37.8095], [-122.4790, 37.8335], 2.03, spanScale, ground), L = f.L, xS = .19 * L, xN = xS + 1280, mid = (xS + xN) / 2, xa0 = xS - 343, xa1 = xN + 343;
+    f.setDeck(x => Math.max(62, 75 - 5 * Math.pow((x - mid) / 640, 2)), xS - 120, L - xN - 120); gateBanks(b, f, ground);
+    const hw = 13.7, curb = 9.9, walk = 12.4, dp = 8.2, xs = range(0, f.visibleEnd, 70), up = [0, 1, 0], down = [0, -1, 0], U = f.vex * K, hOf = x => f.top(x) / U - 1.35;   // (hOf: the deck's height in the frame's metres)
+    f.hw = hw; roadTop(f, xs, 1.35);
+    // the roadway, its footways a step up, the bright red edge, the dark floor beams underneath
+    const S = (name, a, c, hint, sh) => deckStrip(b, f, xs, name, a, c, hint, sh); S('spanStripe', [-.3, 1.35], [.3, 1.35], up); S('gateShade', [-hw, -1.5], [hw, -1.5], down);
+    for (const s of [-1, 1]) { const out = [s * f.n[0], 0, s * f.n[1]], inn = mul(out, -1); S('spanRoad', [s * .3, 1.35], [s * curb, 1.35], up); S('brWalk', [s * curb, 1.35], [s * curb, 1.8], inn, .8); S('brWalk', [s * curb, 1.8], [s * walk, 1.8], up); S('gateSun', [s * walk, 1.8], [s * hw, 2.1], up); S('gateFrame', [s * hw, 2.1], [s * hw, -1.5], out, .96); }
+    for (const x of [xS, xN]) {
+      // the legs: ribbed uprights that step in above each portal; a platform round each at the deck; the saddle on top
+      const dk = hOf(x), lv = [[12, 10.6, 4.7, 2.5, 1.7], [119, 10.2, 4.55, 2.4, 1.6], [122, 9, 4.05, 2.1, 1.5], [157, 8.8, 3.95, 2.1, 1.45], [160, 7.7, 3.5, 1.8, 1.3], [192, 7.5, 3.4, 1.8, 1.25], [195, 6.4, 2.95, 1.5, 1.1], [223, 6.2, 2.85, 1.5, 1.05], [225, 4.9, 2.3, 1.1, .8], [230, 4.7, 2.2, 1.1, .8]];
+      for (const s of [-1, 1]) { const lat = s * hw; fluted(b, f, x, lat, lv, 'gateFrame', 'gateFrame'); hBox(b, f, 'gateFrame', x - 3.4, x + 3.4, lat - 1.5, lat + 1.5, 230, 233);
+        const e = s * hw, pl = (k, h) => [[-17 * k, 0], [17 * k, 0], [11.5 * k, 6.6 * k], [-11.5 * k, 6.6 * k]].map(([u, v]) => f.H(x + u, e + s * v, h)); b.loft('gateFrame', [pl(.74, dk - 5), pl(1, dk - 1.2), pl(1, dk + 2)], { flat: true, ao: [.6, 1] }); }
+      // the portals over the road: a deep strut with upright ribs on both faces, stepped brackets in the corners of the opening under it
+      for (const [h, d, t] of [[116, 6.4, 4.05], [154, 5.8, 3.55], [189, 5.4, 3.0], [221, 5.8, 2.5]]) {
+        const w = hw - t * .5, op = hw - t; hBox(b, f, 'gateFrame', x - 4.6, x + 4.6, -w, w, h - d, h + d * .72, { ao: [.86, 1.02] }); hBox(b, f, 'gateSun', x - 5.4, x + 5.4, -w, w, h + d * .72, h + d * .72 + 1.5);
+        for (const s of [-1, 1]) { hBox(b, f, 'gateFrame', x - 4.2, x + 4.2, s * op - 2.9, s * op + 2.9, h - d - 4.2, h - d, { ao: [.88, .94] }); hBox(b, f, 'gateFrame', x - 4, x + 4, s * op - 1.5, s * op + 1.5, h - d - 8.6, h - d - 4.2, { ao: [.86, .9] });
+          for (const u of [-6.4, -3.2, 0, 3.2, 6.4]) hBox(b, f, 'gateSun', x + s * 4.6 - .55, x + s * 4.6 + .55, u - .42, u + .42, h - d + .6, h + d * .72, { cap: false, cap0: false }); }
+      }
+      // under the deck: two great crosses between the legs, a strut between them
+      const y0 = 15, y1 = dk - 9.4, ym = (y0 + y1) / 2; for (const [a, c] of [[y0, ym - 1.6], [ym + 1.6, y1]]) for (const s of [-1, 1]) b.beam('gateFrame', f.H(x, s * 9.6, a), f.H(x, -s * 9.6, c), .034, .044, { cap: false, cap0: false });
+      hBox(b, f, 'gateFrame', x - 4.4, x + 4.4, -10, 10, ym - 1.9, ym + 1.9); hBox(b, f, 'gateShade', x - 4.4, x + 4.4, -10, 10, y1, y1 + 3);
+      towerLeg(b, f, x, 0, [[-4, 24, 24], [7, 24, 24], [10, 19, 21], [14, 19, 21]], 'spanFoot');
+      b.light(f.H(x, -hw, 234), 'red', 1.5); b.light(f.H(x, hw, 234), 'red', 1.5); for (const hh of [47, 116, 154, 189, 222]) b.light(f.H(x, 0, hh), 'warm', 1.6);
+    }
+    // the concrete pylons, pale and stepped, either side of the deck: at the ends of the side spans and at the land end of the arch
+    const xp = xa0 - 104, low = x => Math.min(...[-1, 0, 1].map(s => { const p = f.P(x, s * 17, 0); return ground(p[0], p[2]); })) / U;
+    for (const x of [xp, xa0, xa1]) {
+      const dk = hOf(x), g = Math.min(low(x) - 6, dk - 14), big = x !== xp;
+      for (const s of [-1, 1]) fluted(b, f, x, s * 16.4, [[g, 9, 3.6, 1.8, 1.7], [dk - 11, 8, 3.3, 1.6, 1.5], [dk + 8, 7.6, 3.2, 1.6, 1.5], [dk + 8.6, 6.2, 2.7, 1.3, 1.2], [dk + (big ? 13 : 11), 6, 2.6, 1.3, 1.2], [dk + (big ? 13.6 : 11.6), 4.4, 1.9, 1, .9], [dk + (big ? 17 : 14), 4.2, 1.8, 1, .9]], 'brStone', 'brStone', [.7, 1.04]);
+      hBox(b, f, 'brStoneDk', x - 5.5, x + 5.5, -14, 14, dk - 15, dk - 8.6);
+    }
+    // the steel arch over Fort Point, between the two pairs of pylons: two ribs, each of two chords laced together, and the columns that carry the deck
+    { const a0 = xp + 9, a1 = xa0 - 9, spring = Math.max(low(a0), low(a1)) * U + .03, n = 14, crown = f.top((a0 + a1) / 2) - (dp + 3.4) * U;
+      if (crown - spring > .1) for (const s of [-1, 1]) {
+        const rib = d => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, x = lerp(a0, a1, t); return f.P(x, s * 11, spring + (crown - spring) * 4 * t * (1 - t) - d * (1 + 1.2 * Math.abs(2 * t - 1))); }), hi = rib(0), lo = rib(.045);
+        b.tube('gateSun', hi, .015, 4); b.tube('gateFrame', lo, .013, 4);
+        for (let i = 0; i < n; i++) stick(b, 'gateFrame', i % 2 ? hi[i] : lo[i], i % 2 ? lo[i + 1] : hi[i + 1], .007, 4);
+        for (let i = 1; i < n; i++) { const x = lerp(a0, a1, i / n), t = f.P(x, s * 11, f.top(x) - (dp + 1.2) * U); if (t[1] - hi[i][1] > .015) stick(b, 'gateFrame', hi[i], t, .009, 4); if (s > 0 && i % 2) stick(b, 'gateShade', hi[i], f.P(x, -11, hi[i][1]), .009, 4); }
+      } }
+    for (const s of [-1, 1]) for (const x of range(xa1 + 78, f.visibleEnd - 37, 92)) bbox(b, f, 'gateFrame', x - 4, x + 4, s * 9 - 1.9, s * 9 + 1.9, (u, l) => f.H(u, l, -2), (u, l) => f.D(u, l, -7), { cap: false, cap0: false });
+    const top = 226 * U, runs = [];
+    for (const s of [-1, 1]) {
+      const lat = s * hw, a0 = f.D(xa0, lat, 3), a1 = f.D(xa1, lat, 3), tS = f.P(xS, lat, top), tN = f.P(xN, lat, top), lo = f.deck(mid) + 9 * U;
+      for (const r of [[a0, tS, .12, 8, xa0, xS], [tS, tN, top - lo, 26, xS, xN], [tN, a1, .12, 8, xN, xa1]]) { runs.push([lat, r]); const [p, q, sag, , x0, x1] = r; for (const x of range(x0, x1, 64)) { const d = f.D(x, lat, 0); b.light([d[0], cableY(p, q, sag, (x - x0) / (x1 - x0)) + .03, d[2]], 'warm', .8); } }
+      for (const x of range(0, f.visibleEnd, 90)) b.light(f.D(x, lat, 3), 'warm', .55);
+    }
+    const lines = (b, s, r, n, step, w, pair) => { for (const [lat, run] of runs) { const c = cableRun(run, s[0], s[s.length - 1], n); if (c) b.tube('gateWire', c, r, 5); hangers(b, f, run, s[0], s[s.length - 1], lat, step, w, pair, 'gateWire', .05); } };
+    stretches(late, f, xs, 5, (b, s) => {
+      lines(b, s, .024, 34, 32, .0055, 0); deckStrip(b, f, s, 'gateShade', [-hw, -dp], [hw, -dp], down);
+      for (const e of [-1, 1]) { const N = [e * f.n[0], 0, e * f.n[1]]; deckStrip(b, f, s, 'gateFrame', [e * hw, -1.5], [e * hw, -dp * .8], N, .64); deckStrip(b, f, s, 'gateFrame', [e * hw, -dp * .8], [e * hw, -dp], N, .95); flatTruss(b, f, s[0], s[s.length - 1], e * (hw + .1), -1.5, -dp * .82, 26, 'gateWeb', 2.4); }
+    }, (b, s, i) => {
+      const x0 = s[0], x1 = s[s.length - 1], P = onDeck(f); lines(b, s, .0135, 60, 16, .0024, 1.15);
+      for (const e of [-1, 1]) { openTruss(b, f, x0, x1, e * (hw - .5), -1.6, -dp + .5, 11, 'gateFrame', 'gateFrame', .0036, .005); deckBar(b, f, s, 'gateFrame', e * (hw - .5), -dp - .3, -dp + 1, 1.1);
+        deckBar(b, f, s, 'gateSun', e * (hw - .55), 3.25, 3.6, .4); deckBar(b, f, s, 'gateFrame', e * (hw - .55), 2.55, 2.72, .2); deckBar(b, f, s, 'gateFrame', e * (curb + .25), 2.25, 2.75, .4);
+        for (let k = Math.ceil(x0 / 8); k * 8 < x1; k++) { stick(b, 'gateFrame', P(k * 8, e * (hw - .55), 2), P(k * 8, e * (hw - .55), 3.3), .0016); if (k % 2) stick(b, 'gateFrame', P(k * 8, e * (curb + .25), 1.8), P(k * 8, e * (curb + .25), 2.4), .0016); }
+        for (let k = Math.ceil(x0 / 45); k * 45 < x1; k++) if (Math.min(Math.abs(k * 45 - xS), Math.abs(k * 45 - xN), Math.abs(k * 45 - xa0), Math.abs(k * 45 - xa1)) > 13) deckLamp(b, f, k * 45, e * 12.1, 1.8, 8.6, 2.6, 'gateFrame'); }
+      for (let k = Math.ceil(x0 / 22); k * 22 < x1; k++) stick(b, 'gateShade', P(k * 22, -hw + .5, -dp + .3), P(k * 22, hw - .5, -dp + .3), .005, 4);
+      laneMarks(b, f, s, [-6.5, -3.3, 3.3, 6.5], [-9.5, 9.5], 1.35, .17, 17); stillCars(b, f, Math.max(x0, 40), x1, [-8, -4.9, -1.8, 1.8, 4.9, 8], 150, 1.35, 1.95, 41 + i);
+    });
+    return f;
+  }
+
+  function bayWestNew(b, ground, off, late) {
+    const f = bridgeFrame(off ? [-122.3886, 37.7870] : [-122.38932, 37.78746], [-122.3668, 37.8085], 2.03, spanScale, ground), L = f.L, a0 = Math.max(60, (L - 2824) * .55), W2 = a0 + 354, W3 = W2 + 704, W4 = W3 + 354, W5 = W4 + 354, W6 = W5 + 704, a1 = W6 + 354;
+    const zr = x => x <= W2 ? lerp(50, 70, sstep(x / W2)) : 70, U = f.vex * K; f.setDeck(zr, a0 + 120, 0);
+    const hw = 10.2, xs = range(0, L, 80), up = [0, 1, 0], down = [0, -1, 0], lowY = -8.1; f.hw = hw; roadTop(f, xs, 1.35);
+    // two roadways, one over the other, between pale steel chords
+    const S = (name, a, c, hint, sh) => deckStrip(b, f, xs, name, a, c, hint, sh); S('spanRoad', [-8.6, 1.35], [8.6, 1.35], up); S('brUnder', [-hw, -1.3], [hw, -1.3], down); S('spanRoad', [-hw, lowY], [hw, lowY], up, .86); S('brUnder', [-hw, -10], [hw, -10], down);
+    for (const s of [-1, 1]) { const out = [s * f.n[0], 0, s * f.n[1]], inn = mul(out, -1); S('brSteelLt', [s * 8.6, 1.35], [s * 8.6, 2.1], inn, .85); S('brSteelLt', [s * 8.6, 2.1], [s * hw, 2.1], up); S('brSteelLt', [s * hw, 2.1], [s * hw, -1.3], out); S('brSteel', [s * hw, lowY + .5], [s * hw, -10], out); }
+    for (const [x, H] of [[W2, 144], [W3, 158], [W5, 158], [W6, 144]]) {
+      const zd = zr(x), y0 = zd + 5, y1 = H - 5, X = (a, c) => { for (const s of [-1, 1]) b.beam('brSteel', f.H(x, s * 9.8, a), f.H(x, -s * 9.8, c), .03, .036, { cap: false, cap0: false }); };
+      for (const s of [-1, 1]) { fluted(b, f, x, s * 11.6, [[8, 8.2, 3.1, 1.9, 2.1], [zd, 7.1, 2.7, 1.7, 1.8], [H, 5.8, 2.2, 1.4, 1.5], [H + 1, 4.4, 1.7, 1, 1.1], [H + 4, 4.2, 1.6, 1, 1.1]], 'brSteel', 'brSteel', [.84, 1.05]); hBox(b, f, 'brSteelDk', x - 2.2, x + 2.2, s * 11.6 - .9, s * 11.6 + .9, H + 4, H + 7); }
+      towerLeg(b, f, x, 0, [[-4, 16, 19], [5, 16, 19], [8, 13, 17], [10, 13, 17]], 'spanFoot');
+      // four crosses, one over the other, from the roadway to the top; two below it; a strut at the top, at the deck and at the foot
+      for (let i = 0; i < 4; i++) X(lerp(y0, y1, i / 4), lerp(y0, y1, (i + 1) / 4)); const u0 = 13, u1 = zd - 13; for (let i = 0; i < 2; i++) X(lerp(u0, u1, i / 2), lerp(u0, u1, (i + 1) / 2));
+      hBox(b, f, 'brSteel', x - 3.4, x + 3.4, -10, 10, H - 5.5, H - .5); hBox(b, f, 'brSteel', x - 3.4, x + 3.4, -10, 10, zd - 14, zd - 10.2); hBox(b, f, 'brSteel', x - 3.4, x + 3.4, -10, 10, 10, 13.5);
+      b.light(f.H(x, 0, H + 6), 'red', 1.3);
+    }
+    // the centre anchorage: one great block of pale concrete, ribbed, wider at its foot, the deck let into its head between two housings; and the San Francisco one
+    const za = zr(W4); towerLeg(b, f, W4, 0, [[-4, 41, 22], [4.5, 41, 22], [6, 36, 19]], 'spanFoot'); fluted(b, f, W4, 0, [[5, 34, 17.4, 6, 7], [za - 12, 29, 15.4, 5.4, 6], [za - 10.4, 31, 16.2, 5.4, 6], [za - 9.4, 31, 16.2, 5.4, 6]], 'brStone', 'brStone', [.84, 1.05]);
+    for (const s of [-1, 1]) b.loft('brSteel', [[-27, za - 9.6], [-24, za + 7], [-10, za + 17]].map(([w, h]) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => f.H(W4 + i * w, s * 12.6 + j * 2.3, h))), { flat: true, ao: [.92, 1.04] });
+    bbox(b, f, 'brStone', a0 - 32, a0 + 15, -16, 16, (x, l) => f.H(x, l, -4), (x, l) => f.D(x, l, -10.2), { ao: [.8, 1] }); for (const s of [-1, 1]) bbox(b, f, 'brStone', a0 - 26, a0 + 10, s * 12.4 - 2.1, s * 12.4 + 2.1, (x, l) => f.D(x, l, -10.4), (x, l) => f.D(x, l, 4.6));
+    const runs = [], tp = (x, lat, h) => f.H(x, lat, h);
+    for (const s of [-1, 1]) {
+      const lat = s * 11.5;
+      for (const [p, q, sg, x0, x1, n] of [[f.D(a0, lat, 3), tp(W2, lat, 143), .05, a0, W2, 8], [tp(W2, lat, 143), tp(W3, lat, 157), 0, W2, W3, 20], [tp(W3, lat, 157), tp(W4, lat, za + 16), .05, W3, W4, 8], [tp(W4, lat, za + 16), tp(W5, lat, 157), .05, W4, W5, 8], [tp(W5, lat, 157), tp(W6, lat, 143), 0, W5, W6, 20], [tp(W6, lat, 143), f.D(a1, lat, 3), .05, W6, a1, 8]]) {
+        const sag = sg || (p[1] + q[1]) / 2 - (f.deck((x0 + x1) / 2) + 3.5 * U); runs.push([lat, [p, q, sag, n, x0, x1]]);
+        // the Bay Lights: white lights up the hangers of the north cable; and along both cables
+        if (s > 0) for (const x of range(x0, x1, 50).slice(1, -1)) { const y = cableY(p, q, sag, (x - x0) / (x1 - x0)), d = f.D(x, lat, 0); if (y - d[1] > .1) for (let k = 1; k <= 3; k++) { const yy = lerp(d[1], y, k / 3.4); if (yy - d[1] > .08) b.light([d[0], yy, d[2]], 'white', .75); } }
+        for (const x of range(x0, x1, 60)) { const d = f.D(x, lat, 0); b.light([d[0], cableY(p, q, sag, (x - x0) / (x1 - x0)) + .03, d[2]], 'white', .8); }
+      }
+      for (const x of range(0, L, 100)) b.light(f.D(x, lat, 3), 'warm', .5);
+    }
+    const lines = (b, s, r, n, div, w, pair) => { for (const [lat, run] of runs) { const c = cableRun(run, s[0], s[s.length - 1], n); if (c) b.tube('brWire', c, r, 5); hangers(b, f, run, s[0], s[s.length - 1], lat, (run[5] - run[4]) / (Math.max(1, Math.round((run[5] - run[4]) / 50)) * div), w, pair, 'brWire', .06); } };   // (div: hangers to each one that carries the Bay Lights)
+    stretches(late, f, xs, 5, (b, s) => {
+      lines(b, s, .0185, 24, 2, .0045, 0); for (const e of [-1, 1]) { deckStrip(b, f, s, 'brSteelDk', [e * (hw - 1.6), -1.3], [e * (hw - 1.6), lowY + .5], [e * f.n[0], 0, e * f.n[1]], .85); flatTruss(b, f, s[0], s[s.length - 1], e * hw, -1.3, lowY + .5, 24, 'brSteel', 1.9); }
+      laneMarks(b, f, s, [-3.4, 3.4], [], 1.35, .2, 44);
+    }, (b, s, i) => {
+      const x0 = s[0], x1 = s[s.length - 1]; lines(b, s, .0125, 48, 4, .0021, 1);
+      for (const e of [-1, 1]) { openTruss(b, f, x0, x1, e * (hw - .4), -1.3, lowY + .3, 13, 'brSteel', 'brSteelLt', .0042, .0055); deckBar(b, f, s, 'brSteelLt', e * (hw - .5), 2.9, 3.2, .35);
+        for (let k = Math.ceil(x0 / 56); k * 56 < x1; k++) if (Math.min(...[W2, W3, W5, W6].map(w => Math.abs(k * 56 - w))) > 12 && Math.abs(k * 56 - W4) > 30) deckLamp(b, f, k * 56, e * 9.5, 2.1, 8, 2.4, 'brSteel'); }
+      laneMarks(b, f, s, [-5, -1.7, 1.7, 5], [-8.2, 8.2], 1.35, .16, 17); laneMarks(b, f, s, [-5, -1.7, 1.7, 5], [-8.2, 8.2], lowY, .16, 34);
+      stillCars(b, f, Math.max(x0, 40), x1, [-6.7, -3.4, 0, 3.4, 6.7], 165, 1.35, 1.9, 61 + i); stillCars(b, f, Math.max(x0, 40), x1, [-6.7, 6.7], 120, lowY, 1.9, 81 + i);
+    });
+    return f;
+  }
+
+  function bayEastNew(b, ground, off, late) {
+    const f = off ? bridgeFrame([-122.3590, 37.8135], [-122.3200, 37.8230], 1.36, spanScale, ground) : bridgeFrame([-122.3641, 37.8110], [-122.3277, 37.8220], 1.36, spanScale, ground), L = f.L, W2 = 300, Tx = 480, E2 = 865, sk1 = Math.min(L - 300, E2 + 160 * 13), H = 160;
+    const zr = x => x <= E2 ? 52 : x <= sk1 ? lerp(52, 12, sstep((x - E2) / (sk1 - E2))) : lerp(12, 6, (x - sk1) / (L - sk1)); f.setDeck(zr, 0, 420);
+    // two white decks side by side with the water between them, joined into one where the road comes ashore
+    const hw = 36, gap = 6.6, xs = range(0, E2, 80).concat(range(E2, L, 110).slice(1)), up = [0, 1, 0], down = [0, -1, 0], g0 = 1, g1 = xs.findIndex(x => x > L - 520); f.hw = hw; roadTop(f, xs, 1.35);
+    const S = (st, name, a, c, hint, sh) => deckStrip(b, f, st, name, a, c, hint, sh), ends = [xs.slice(0, g0 + 1), xs.slice(g1)], open = xs.slice(g0, g1 + 1);
+    for (const e of ends) { S(e, 'brSteelLt', [-gap, 1.35], [gap, 1.35], up); S(e, 'brSteelDk', [-gap, -1.4], [gap, -1.4], down); }
+    for (const x of [open[0], open[open.length - 1]]) bbox(b, f, 'bayWhite', x - 1.5, x + 1.5, -gap, gap, (u, l) => f.D(u, l, -5), (u, l) => f.D(u, l, 1.3));
+    for (const s of [-1, 1]) { const out = [s * f.n[0], 0, s * f.n[1]], inn = mul(out, -1), P = (l, y) => [s * l, y];
+      S(xs, 'spanRoad', P(gap + 1, 1.35), P(hw - 1.4, 1.35), up); S(xs, 'bayWhite', P(gap, 1.9), P(gap + 1, 1.35), up); S(xs, 'bayWhite', P(hw - 1.4, 1.35), P(hw, 1.9), up);
+      S(xs, 'bayWhite', P(hw, 1.9), P(hw, -1.5), out); S(xs, 'bayTrim', P(hw, -1.5), P(28, -5.6), [out[0], -.4, out[2]], .8); S(xs, 'brSteelDk', P(28, -5.6), P(14, -5.6), down); S(xs, 'bayTrim', P(14, -5.6), P(gap, -1.5), [inn[0], -.4, inn[2]], .72); S(open, 'bayWhite', P(gap, -1.5), P(gap, 1.9), inn, .92); }
+    for (const x of range(open[0] + 40, E2 + 40, 46)) if (Math.abs(x - Tx) > 14) bbox(b, f, 'bayTrim', x - 3, x + 3, -gap, gap, (u, l) => f.D(u, l, -4.6), (u, l) => f.D(u, l, -.8));
+    // the piers: a pair of columns under each stretch, one to a deck, opening out to a head that carries it
+    for (const x of [W2].concat(range(E2, sk1, 160))) if (zr(x) > 14) for (const s of [-1, 1]) { const c = s * 21, y = (u, l) => f.D(u, l, -5.4);
+      const ring = (w, t, fn) => [[-w, -t], [w, -t], [w, t], [-w, t]].map(([i, j]) => fn(x + i, c + j)); b.loft('spanFoot', [ring(5.2, 6.4, (u, l) => f.H(u, l, -4)), ring(4.6, 5.6, (u, l) => { const p = y(u, l); p[1] = Math.max(p[1] - 9 * f.vex * K, .01); return p; }), ring(6, 10.5, y)], { flat: true, ao: [.8, 1] }); hBox(b, f, 'spanFoot', x - 9, x + 9, c - 9, c + 9, -4, 2.2); }
+    // the single white tower and its cable, looped down to both edges of the deck
+    for (const dx of [-1, 1]) for (const dz of [-1, 1]) { const leg = (h, a, r, t) => [[-r, -t], [r, -t], [r, t], [-r, t]].map(([i, j]) => f.H(Tx + dx * a + i, dz * a * .63 + j, h)); b.loft('bayWhite', [leg(4, 6.1, 2.9, 1.86), leg(53, 5.3, 2.65, 1.67), leg(156, 2.4, 2.25, 1.42)], { flat: true, ao: [.8, 1.03] }); }
+    for (const y of [29, 66, 80, 94, 108, 122, 136, 148]) { const half = 6.8 - .027 * y; hBox(b, f, 'bayWhite', Tx - half, Tx + half, -half * .65, half * .65, y - 1.1, y + 1.1); }
+    towerLeg(b, f, Tx, 0, [[155, 5, 3.5], [160, 4.6, 3.2]], 'bayWhite'); hBox(b, f, 'spanFoot', Tx - 16, Tx + 16, -12, 12, -4, 6); b.light(f.H(Tx, 0, H + 5), 'red', 1.3);
+    const loops = []; for (const s of [-1, 1]) { const t = f.H(Tx, s * 1.5, H - 3); for (const [xe, sag] of [[E2 - 12, .3], [W2 + 8, .08]]) { const e = f.D(xe, s * 35.5, 1.7); loops.push([s, t, e, sag, xe]); const p = cablePts(t, e, sag, 14); for (let i = 2; i < p.length - 1; i++) b.light(p[i], 'white', .8); } for (const x of range(0, L, 110)) b.light(f.D(x, s * 36, 3), 'white', .5); }
+    const fan = (b, r, n, k, w) => { for (const [s, t, e, sag, xe] of loops) { const p = cablePts(t, e, sag, n); b.tube('bayWhite', p, r, 5); for (let i = Math.ceil(n * .12); i < n; i += k) { const x = lerp(Tx, xe, i / n), d = f.D(x, s * 35.5, 1.2); if (p[i][1] - d[1] > .06) stick(b, 'bayWhite', d, p[i], w); } } };
+    const near0 = Math.max(0, xs.findIndex(x => x >= E2)), first = xs.slice(0, near0 + 1), rest = xs.slice(near0), span = [first];
+    const small = (b, s, i) => { const x0 = s[0], x1 = s[s.length - 1]; laneMarks(b, f, s, [-28, -23.4, -18.8, -14.2, 14.2, 18.8, 23.4, 28], [-33, -9.4, 9.4, 33], 1.35, .2, 26); stillCars(b, f, x0 + 20, x1, [-30.5, -25.7, -21, -16.4, -11.8, 11.8, 16.4, 21, 25.7, 30.5], 210, 1.35, 2.5, 101 + i);
+      for (const e of [-1, 1]) { deckBar(b, f, s, 'bayWhite', e * (hw - .5), 2.7, 3, .4); for (let k = Math.ceil(x0 / 70); k * 70 < x1; k++) if (Math.abs(k * 70 - Tx) > 10) { const P = onDeck(f); stick(b, 'bayWhite', P(k * 70, e * (hw - .8), 1.6), P(k * 70, e * (hw - .8), 15), .0042, 4); deckLamp(b, f, k * 70, e * (hw - .8), 13.4, 1, 3, 'bayWhite'); } } };
+    for (const s of span) stretches(late, f, s, 1, b => fan(b, .021, 20, 1, .0055), (b, q) => { fan(b, .014, 44, 1, .0026); small(b, q, 0); });
+    stretches(late, f, rest, 3, null, (b, s, i) => small(b, s, i + 1));
+    return f;
+  }
+
+  // The stretches kept for later, made into the end of the same mesh; out.mesh, set by the map (js/map3d.js), hangs a small mesh on it for each
+  // of a stretch's two looks, and each asks the camera's distance as it is about to be drawn (or to throw its shadow): one of the two draws, the other nothing.
+  // The Bay Bridge's steel keeps a little light of its own by day (the silver of js/map3d.js TWR_FN, kind 5), so its shaded sides stay pale against the water.
+  const SILVER = ['brSteel', 'brSteelLt', 'brWire'];
+  function nearParts(b, out, late) {
+    const base = b.mat.length, parts = []; for (const s of late) for (const near of [false, true]) { const v0 = b.mat.length, make = near ? s.near : s.far; if (make) make(b); if (b.mat.length > v0) parts.push({ s, near, v0, n: b.mat.length - v0 }); }
+    const pale = SILVER.map(n => b.names.indexOf(n)); for (let i = 0; i < b.mat.length; i++) if (b.glow[i] === 0 && pale.includes(b.mat[i])) b.glow[i] = 50;
+    Object.assign(out, b.finish()); const G = out.geometry; G.setDrawRange(0, base); let mesh = null; const all = [];
+    const dist = (c, { p, q }) => { const d = sub(q, p), w = [c.x - p[0], c.y - p[1], c.z - p[2]], t = clamp(dot(w, d) / dot(d, d), 0, 1); return len(sub(w, mul(d, t))); };
+    for (const k of parts) { const g = k.g = new THREE.BufferGeometry(); for (const n in G.attributes) g.setAttribute(n, G.attributes[n]);   // (the same buffers, not copies: painted with the bridge, js/map3d.js paintBuilt)
+      const bx = new THREE.Box3(), v = new THREE.Vector3(); for (let i = k.v0; i < k.v0 + k.n; i++) bx.expandByPoint(v.fromBufferAttribute(G.attributes.position, i)); g.boundingBox = bx; g.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); g.setDrawRange(k.v0, -1); all.push(g); }
+    G.addEventListener('dispose', () => all.forEach(g => g.dispose()));
+    Object.defineProperty(out, 'mesh', { configurable: true, enumerable: true, get: () => mesh, set: m => { mesh = m; if (m) for (const k of parts) { const c = new THREE.Mesh(k.g, m.material), pick = cam => k.g.setDrawRange(k.v0, (dist(cam.position, k.s) < BR_NEAR) === k.near ? k.n : -1);   // (-1: nothing drawn, no call)
+      c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; c.onBeforeRender = (r, s, cam) => pick(cam); c.onBeforeShadow = (r, o, cam) => pick(cam); m.add(c); } } });
+    return out;
+  }
+
   // the other crossings, kept simple: a deck on piers that climbs over its shipping channel, with a truss or towers there
   function plainBridge(b, ground, a, c, o) {
     const f = bridgeFrame(a, c, o.wex || 2.4, BV, ground), L = f.L, humps = o.humps || [];
@@ -431,8 +680,9 @@
 
   function bridges(ground, off) { // off: where they stood before the roads (?m3d-roads=off, or the roads not there: js/map3d.js)
     if (off == null) off = RD_OFF; const b = new Builder();
-    const out = { frames: {} };
-    out.frames.gg = goldenGate(b, ground); out.frames.bayWest = bayWest(b, ground, off); out.frames.bayEast = bayEast(b, ground, off);
+    const out = { frames: {} }, late = [];
+    if (BR_OLD) { out.frames.gg = goldenGate(b, ground); out.frames.bayWest = bayWest(b, ground, off); out.frames.bayEast = bayEast(b, ground, off); }
+    else { out.frames.gg = goldenGateNew(b, ground, late); out.frames.bayWest = bayWestNew(b, ground, off, late); out.frames.bayEast = bayEastNew(b, ground, off, late); }
     out.list = [out.frames.gg, out.frames.bayWest, out.frames.bayEast]; // every deck, for the soft shadows painted on the water
     if (off) { // where they stood before the roads (the real network's ends, below, came with js/map3d/roads.js)
     out.list.push(plainBridge(b, ground, [-122.4800, 37.9405], [-122.3960, 37.9345], { humps: [[0.3, 0.09, 56], [0.62, 0.09, 56]] }));  // Richmond-San Rafael
@@ -441,14 +691,14 @@
     out.list.push(plainBridge(b, ground, [-122.2262, 38.0562], [-122.2285, 38.0662], { humps: [[0.5, 0.42, 46]], towers: true, pier: 500 })); // Carquinez
     out.list.push(plainBridge(b, ground, [-122.1230, 38.0335], [-122.1265, 38.0470], { humps: [[0.5, 0.3, 42]], pier: 240 }));           // Benicia-Martinez
     out.list.push(plainBridge(b, ground, [-121.7518, 38.0122], [-121.7495, 38.0345], { humps: [[0.45, 0.3, 41]], pier: 300 }));          // Antioch
-    return Object.assign(out, b.finish()); }
+    return nearParts(b, out, late); }
     out.list.push(plainBridge(b, ground, [-122.4778, 37.9426], [-122.4053, 37.9324], { humps: [[0.3, 0.09, 56], [0.62, 0.09, 56]] }));  // Richmond-San Rafael
     out.list.push(plainBridge(b, ground, [-122.2632, 37.5729], [-122.1557, 37.6168], { humps: [[0.12, 0.08, 41]], pier: 420 }));         // San Mateo
     out.list.push(plainBridge(b, ground, [-122.1301, 37.4980], [-122.1084, 37.5141], { humps: [[0.5, 0.3, 26]], pier: 260 }));           // Dumbarton
     out.list.push(plainBridge(b, ground, [-122.2282, 38.0523], [-122.2267, 38.0659], { humps: [[0.5, 0.42, 46]], towers: true, pier: 500 })); // Carquinez
     out.list.push(plainBridge(b, ground, [-122.1171, 38.0326], [-122.1287, 38.0480], { humps: [[0.5, 0.3, 42]], pier: 240 }));           // Benicia-Martinez
     out.list.push(plainBridge(b, ground, [-121.7515, 38.0167], [-121.7516, 38.0427], { humps: [[0.45, 0.3, 41]], pier: 300 }));          // Antioch
-    return Object.assign(out, b.finish());
+    return nearParts(b, out, late);
   }
 
   // ---------- parts the ornate landmarks share. Local frame of each: x across, y up, z outwards ----------

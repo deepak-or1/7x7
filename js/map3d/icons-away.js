@@ -13,6 +13,7 @@
     luxor: [1 / 3, 0.84 * V / 3], // Luxor: 107 m on a 183 m base, a pyramid: its true base (its towers stand 4 m off it), 0.84 V times its height (above its 80 m towers, drawn V times): steeper than the real 51 degrees
     muirwoods: [1, 1],      // Muir Woods: a few redwoods stand for a forest 2 km long: it keeps its size
   });
+  const OLD = /[?&]m3d-place=old(?:&|$)/.test(location.search);   // ?m3d-place=old: the Tribune Tower where it stood before, 265 m from its own outline, to compare
   const D = Math.PI / 180, CELL = 1 / 8;
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -66,7 +67,7 @@
   });
 
   // the Tribune Tower, Oakland, 93 m: a salmon brick shaft, clock faces and red neon, a green copper chateau roof with corner turrets
-  add({ id: 'tribune', lon: -122.268, lat: 37.8039, ex: 4.0, ry: 0, label: 'Tribune Tower' }, b => {
+  add({ id: 'tribune', lon: OLD ? -122.268 : -122.27087, lat: OLD ? 37.8039 : 37.80315, ex: 4.0, ry: OLD ? 0 : -25, label: 'Tribune Tower' }, b => {
     b.box('awBrick', 2, -20, 15, 22, 24, 50, { win: [4, 5], glow: 0.8 });
     b.box('awBrick', 0, -20, 0, 16, 16, 87, { win: [3, 14], glow: 0.8 }); b.box('stone', 0, 67, 0, 17.4, 17.4, 2); b.box('awBrick', 0, 69, 0, 15, 15, 7);
     for (const [dx, dz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { b.rod('clock', [dx * 7.3, 72.5, dz * 7.3], [dx * 7.9, 72.5, dz * 7.9], 2.6, 2.6, 10, { lit: 1.5 }); b.box('red', dx * 8.3, 62, dz * 8.3, dz ? 9 : 0.6, dx ? 9 : 0.6, 2.4, { lit: 1.2 }); }

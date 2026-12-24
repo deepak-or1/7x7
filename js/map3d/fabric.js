@@ -57,36 +57,33 @@
   const CORES = [[-122.3995, 37.7915, 9, 1], [-122.2712, 37.805, 6.5, 0.7], [-121.889, 37.3335, 6.5, 0.65], [-122.268, 37.8703, 3.2, 0.35], [-122.1617, 37.4447, 2.6, 0.3], [-122.0308, 37.9063, 2.6, 0.3]];
 
   // ---- rows of houses (env.rows, gl's last argument; js/map3d.js reads the switch, ?m3d-rows=old: none of this) ----
-  // San Francisco's houses stand in rows along the real frontages, sharing their side walls, as wide, deep and tall as the City's record of building outlines has them round there
-  // (js/map3d/rowdata.js, made by tools/rows3d.js: where each row runs, and by square of 357 m the sizes of its houses, how far they spread, how many buildings are wider than a
-  // house). Without that file: the frontages of garden.js and avenues.js, at the sizes of RHW and RRISE. One
-  // instance is a terrace: up to RMAX houses along the street, on ground that may fall along it. What each house is (its height, its colour, a bay or none, a gable or a
+  // San Francisco's houses stand in rows along the real frontages, sharing their side walls: every one the City's records have, as wide, deep and tall as it is there and of its age
+  // (js/map3d/rowdata.js, made by tools/rows3d.js). Without that file: the frontages of garden.js and avenues.js, at the sizes of RHW and RRISE. One
+  // instance is a terrace: up to RMAX houses along the street, on ground that may fall along it. What each house is (its height in the terrace's spread, its colour, a bay or none, a gable or a
   // cornice) comes in the shader from the terrace's number and the house's place in it, so an instance costs what one box did. Numbers per
-  // terrace, as many as a building's: [x, the ground at its middle, z, turn, depth, height, length, how the ground rises along it, place, houses + 16 * kind + 128 * how far the heights spread (HV steps) + 1024 * the
-  // depths (DV) + 4096 * the widths (WV) + tint, slot, how much higher the ground is at its front than at its middle]. Kinds: 0 tall narrow fronts with bays, cornices and gables; 1 stucco over a garage, a flat pale roof; 2 the
-  // hills' wider houses; 3 a shed; 4 a container, 5 a truck (in a yard); 6 flats, one building of `houses` bays, among the first kind, 7 the same among the second.
+  // terrace, as many as a building's: [x, the ground at its middle, z, turn, depth, height, length, how the ground rises along it, place, houses - 1 + 8 * kind + 128 * how far the heights spread (HV steps) + 1024 * the
+  // depths (DV; 3: one small building behind another, always drawn plain) + 4096 * the widths (WV) + tint, slot, how much higher the ground is at its front than at its middle]. Kinds: 0 Victorians, tall narrow fronts
+  // with bays, cornices and gables; 1 the stucco of the 1920s to 1940s over a garage, a flat pale roof; 2 a house of that time in its own garden; 3 a shed; 4 a container, 5 a truck (in a yard); 8 Edwardians; 9 the
+  // plain boxes of the 1950s; 10 the 1960s to 2009; 11 since 2010; 6, 7, 12 to 15 flats, one building of `houses` bays, of the time of 0, 1, 8, 9, 10, 11.
   const RMAX = 8, RHW = [0.053, 0.055, 0.066], RKH = Math.pow(HXS / 0.5, HE), RRISE = [0.112, 0.082, 0.080].map(h => h * RKH);
-  const RM = 142.75, HV = 0.14, DV = [0, 0.16, 0.3, 0.55], WV = 0.2;   // (RM: metres in a map unit; DV 1: only shallower than the row's depth, 2 and 3 both ways)
+  const RM = 142.75, HV = 0.14, DV = [0, 0.16, 0.3], WV = 0.2, TREES = [0.62, 0.13], isFlat = k => k === 6 || k === 7 || k > 11;   // (RM: metres in a map unit; DV 1: only shallower than the row's depth, 2 both ways)
   // the places whose rows are Victorians and Edwardians, and the hills with houses set wider; the rest of the city's houses are the stucco kind
   const ROW_V = ['Haight Ashbury', 'Castro/Upper Market', 'Noe Valley', 'Mission', 'Western Addition', 'Pacific Heights', 'Presidio Heights', 'Russian Hill', 'Nob Hill', 'North Beach', 'Potrero Hill', 'South of Market', 'Chinatown', 'Downtown/Civic Center', 'Financial District'];
   const ROW_MIX = ['Bernal Heights', 'Glen Park', 'Inner Richmond', 'Marina'];   // (some of each, a terrace at a time)
   const ROW_HILL = ['Twin Peaks', 'Diamond Heights', 'West of Twin Peaks', 'Seacliff'];
-  // rowdata.js read: sizes(x, z), the numbers of a point's square in map units and shares, null where there are none; runs(ix, iz), a chunk's rows
-  // [x, z: the middle of the front line, turn: the way the front faces, length, depth, 0 homes 1 industry 2 one large building, the sizes there]
-  const ROWD = (() => {
-    const D = window.M3D.rowData; if (!D || typeof D.cells !== 'string' || !D.rows || !Array.isArray(D.scale)) return null;
-    const A = {}; [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'].forEach((c, i) => { A[c] = i; }); const num = (s, i, n) => { let v = 0; for (let k = 0; k < n; k++) v = v * 64 + A[s[i + k]]; return v; }, M = new Map();
-    for (let i = 0; i + 15 <= D.cells.length; i += 15) { const [w, wv, d, d0, d1, h, h0, h1, ws, ww, wd, wh, fill] = D.scale.map((k, q) => A[D.cells[i + 2 + q]] * k + D.base[q]), up = 1.25 * RKH / RM;
-      M.set(num(D.cells, i, 2), { w: w / RM, wv: wv / w, d: d / RM, dv: (d1 - d0) / d, h: h * up, hv: (h1 - h0) / h, ws, ww: ww / RM, wd: wd / RM, wh: wh * up, fill }); }   // (heights as every building of the map is drawn: 1.25 times life by default, land.js HX)
-    const sizes = (x, z) => M.get(Math.floor((z - D.top) / D.cell) * D.across + Math.floor((x - D.left) / D.cell)) || null;
-    function runs(ix, iz) { const s = D.rows[ix * 65536 + iz], out = []; if (!s) return out; const cx = (ix + 0.5) * CS, cz = (iz + 0.5) * CS;
-      for (let i = 0; i + 5 <= s.length;) { const head = num(s, i, 5), a = Math.floor(head / 262144) * Math.PI / 2048, o = Math.floor(head / 64) % 4096 / 4095 * 18 - 9, nx = Math.cos(a), nz = Math.sin(a); let p = -9; i += 5;
-        for (let n = head % 64; n > 0; n--) { const e = num(s, i, 3), len = ((e >> 3) & 63) * D.step, k = e & 7; i += 3; p += (e >> 9) * D.step; const t = p + len / 2; p += len; const deep = k > 5 ? A[s[i++]] / 100 : 0; if (!len) continue;
-          const x = cx + nx * o + nz * t, z = cz + nz * o - nx * t, c = sizes(x, z); if (c) out.push([x, z, Math.atan2(nz, -nx), len, k > 5 ? deep : c.d * D.deep[k], k > 5 ? k - 5 : 0, c]); } }
-      return out; }
-    return { sizes, runs };
-  })();
+  // rowdata.js read, a chunk at a time, when it is asked for: rowRuns(ix, iz), its boxes { x, z: the middle of the front line, turn: the way the front faces, w: along the street, dp, h: metres high, n: houses,
+  // kind: 0 homes, 1 a wider building, 2 a small one behind another, 3 industry, 4 a large building, age: tools/rows3d.js ageOf, hs: how far heights spread (HV steps), ds: whether depths do }
+  const rowsIn = () => { const D = window.M3D.rowData; return !!(D && D.rows && Array.isArray(D.size)); };
+  const A64 = {}; [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'].forEach((c, i) => { A64[c] = i; });
+  function rowRuns(ix, iz) {
+    const D = window.M3D.rowData, s = rowsIn() && D.rows[ix * 65536 + iz], out = []; if (!s) return out; const cx = (ix + 0.5) * CS, cz = (iz + 0.5) * CS; let i = 0, a = 0; const num = n => { let v = 0; for (let k = 0; k < n; k++) v = v * 64 + A64[s[i++]]; return v; };
+    while (i < s.length) { const head = num(1); if (head > 31) a = num(2) * Math.PI / 2048; const o = num(2) / 4095 * 18 - 9, nx = Math.cos(a), nz = Math.sin(a), turn = Math.atan2(nz, -nx); let p = -9;
+      for (let n = head & 31; n > 0; n--) { const q = num(1), what = q & 15, m = what < RMAX ? what + 1 : 1, kind = what < RMAX ? 0 : what - 7, S = D.size[kind], one = k => S[k][0] + num(1) * S[k][1]; if (q > 15) p += num(q >> 4) * D.step;
+        const w = one(0) * m / RM, dp = one(1) / RM, h = one(2), g = num(1), t = p + w / 2; p += w; out.push({ x: cx + nx * o + nz * t, z: cz + nz * o - nx * t, turn, w, dp, h, n: m, kind, age: g & 7, hs: (g >> 3) & 3, ds: g >> 5 }); } }
+    return out;
+  }
 
+  // boxes: the landmarks' plans at their true size [x0, z0, x1, z1]: the rows of the records come up to them, where the rest keeps out of the avoid circles
   // env: { HOODS, BB, HT, hAt(i, x, z): the ground of place i at a point (without it: HT[i], a flat top), INFO, SUBD, REGS, proj, inTop(i, x, z), avoid: [[x, z, r], ...], strip: [[x, z], ...],
 //   solid(x, z, r), dense(x, z): where the real buildings stand, and the part of town where every building is real (js/map3d/real.js; both or neither) }
   // Street data is built offline. Index by the block centre so each face is emitted once.
@@ -144,22 +141,22 @@
     }
 
     // ---- rows of houses ----
-    // One chunk's terraces: out, where they go; free(P, x, z, r, rr), whether a point has room for something r across (rr: and as far from a road); tree, as chunk's; places: the plans of the city's places round this chunk
-    function rower(out, free, tree, places) {
-      const near = [];   // the rows of this chunk as boxes in plan [x, z, cos, sin, half depth, half width]
+    // One chunk's terraces: out, where they go; free(P, x, z, r, rr), whether a point has room for something r across (rr: and as far from a road); tree, as chunk's; places: the plans of the city's places round this chunk; beside: all places round it
+    function rower(out, free, tree, places, beside) {
+      const nearAt = new Map(), near = [];   // the rows of this chunk as boxes in plan [x, z, cos, sin, half depth, half width]
       const yard = [];   // the containers and trucks put down so far [x, z, their shed]
-      const stood = new Map(), cellsOf = (x, z, r, f) => { for (let a = Math.floor(x - r); a <= x + r; a++) for (let b = Math.floor(z - r); b <= z + r; b++) if (f(a * 65536 + b)) return true; return false; };   // the terraces put down so far, as near's, by the unit squares they reach
-      // whether a terrace would run more than some 5 m into one that stands (the records' rows meet at corners; a flats' own depth can carry it past)
-      const into = (x, z, c, s, a, b) => cellsOf(x, z, Math.hypot(a, b), k => { for (const q of stood.get(k) || []) { const dx = x - q[0], dz = z - q[1], far = a + b + q[4] + q[5]; if (Math.abs(dx) > far || Math.abs(dz) > far) continue; const u = Math.abs(c * q[2] + s * q[3]), v = Math.abs(s * q[2] - c * q[3]), D = 0.035;
+      let proved = false; const stood = new Map(), cellsOf = (x, z, r, f) => { for (let a = Math.floor(x - r); a <= x + r; a++) for (let b = Math.floor(z - r); b <= z + r; b++) if (f(a * 65536 + b)) return true; return false; };   // the terraces put down so far, as near's, by the unit squares they reach
+      // whether a terrace would run more than some 5 m into one that stands (proved: the records' own rows, looked at when they were packed)
+      const into = (x, z, c, s, a, b) => !proved && cellsOf(x, z, Math.hypot(a, b), k => { for (const q of stood.get(k) || []) { const dx = x - q[0], dz = z - q[1], far = a + b + q[4] + q[5]; if (Math.abs(dx) > far || Math.abs(dz) > far) continue; const u = Math.abs(c * q[2] + s * q[3]), v = Math.abs(s * q[2] - c * q[3]), D = 0.035;
         if (Math.abs(dx * c - dz * s) < a + q[4] * u + q[5] * v - D && Math.abs(dx * s + dz * c) < b + q[4] * v + q[5] * u - D && Math.abs(dx * q[2] - dz * q[3]) < q[4] + a * u + b * v - D && Math.abs(dx * q[3] + dz * q[2]) < q[5] + a * v + b * u - D) return true; } return false; });
       // room for a thing that lies behind a row or in a yard: in no row, nor on the pavement before one
-      const clear = (x, z, r, own) => { for (const q of near) { if (q === own) continue; const dx = x - q[0], dz = z - q[1]; if (Math.abs(dx) > 1.2 || Math.abs(dz) > 1.2) continue; const a = dx * q[2] - dz * q[3], b = dx * q[3] + dz * q[2]; if (Math.abs(b) < q[5] + r && a > -q[4] - r && a < q[4] + 0.1 + r) return false; } return true; };
+      const clear = (x, z, r, own) => { for (const q of proved ? nearAt.get(Math.floor(x) * 65536 + Math.floor(z)) || [] : near) { if (q === own) continue; const dx = x - q[0], dz = z - q[1]; if (Math.abs(dx) > 1.2 || Math.abs(dz) > 1.2) continue; const a = dx * q[2] - dz * q[3], b = dx * q[3] + dz * q[2]; if (Math.abs(b) < q[5] + r && a > -q[4] - r && a < q[4] + 0.1 + r) return false; } return true; };
       // the terrace round (x, z), its front turned to (c, -s): false where the ground is too steep across it
       function put(P, x, z, turn, dp, w, n, kind, rise, tint, l, r, vary = 0) {   // (l, r: the ground at its two ends, where it is known)
         const c = Math.cos(turn), s = Math.sin(turn), i = P.i; if (l === undefined) { l = hAt(i, x - s * w / 2, z - c * w / 2); r = hAt(i, x + s * w / 2, z + c * w / 2); }
         const f = (hAt(i, x + c * dp / 2, z - s * dp / 2) - hAt(i, x - c * dp / 2, z + s * dp / 2)) / 2;
         if (Math.abs(f) > Math.max(rise * 0.72, 0.05) || (kind > 2 && kind < 6 && (Math.abs(f) > rise * 0.3 || Math.abs(r - l) > rise * 0.7))) return false;
-        out.push(x, (l + r) / 2, z, turn, dp, rise, w, (r - l) / w, i, n + 16 * kind + 128 * vary + Math.floor(clamp(tint, 0, 0.999) * 1020) / 1024, 0, f); return true;
+        out.push(x, (l + r) / 2, z, turn, dp, rise, w, (r - l) / w, i, n - 1 + 8 * kind + 128 * vary + Math.floor(clamp(tint, 0, 0.999) * 1020) / 1024, 0, f); return true;
       }
       // a house's own ground: its four corners on the place. A corner may stand a few metres out on the rounded edge of the place's top, hardly lower there: a street between
       // two places is where their blocks end, and the rows along it end just there; without this those blocks stood half empty
@@ -167,57 +164,46 @@
         for (const a of [-A, A]) for (const b of [-B, B]) if (!env.inTop(i, x + a * c + b * s, z - a * s + b * c)) return false;
         return true; };
       // at the edge of a place's top, where a street is the line between two places and both tops end short of it: every corner within a step of a top, and another place's top across that street (its outer edge, over the water, has none)
-      const by = (X, Z, P) => places().some(O => O !== P && (env.inTop(O.i, X, Z) || env.inTop(O.i, X + 0.2, Z) || env.inTop(O.i, X - 0.2, Z) || env.inTop(O.i, X, Z + 0.2) || env.inTop(O.i, X, Z - 0.2)));
+      const by = (X, Z, P) => (proved ? beside() : places()).some(O => O !== P && (env.inTop(O.i, X, Z) || env.inTop(O.i, X + 0.2, Z) || env.inTop(O.i, X - 0.2, Z) || env.inTop(O.i, X, Z + 0.2) || env.inTop(O.i, X, Z - 0.2)));
       const bridge = (P, x, z, c, s, dp, w) => { for (const a of [-dp / 2, dp / 2]) for (const b of [-w / 2, w / 2]) if (!by(x + a * c + b * s, z - a * s + b * c)) return false;
         return [[dp / 2 + 0.25, 0], [-dp / 2 - 0.25, 0], [0, w / 2 + 0.25], [0, -w / 2 - 0.25]].some(([a, b]) => by(x + a * c + b * s, z - a * s + b * c, P)); };
       const apart = (P, x, z, c, s, dp, w, road) => { const r = Math.min(w, dp) * 0.5, e = dp / 2 - r; for (const a of e > r ? [0, -e, e] : [-e, e]) if (!free(P, x + a * c, z - a * s, r, road ? 0.02 : r)) return false; return true; };   // (nothing real, no park, landmark or road in it)
       // a terrace of n houses, all of them where nothing is in the way; else its halves, down to a house at a time. sure: that nothing real, no park and no road is near is known already
       function stand(P, x, z, turn, dp, wd, n, kind, rise, tint, vary, road, sure) {
-        const c = Math.cos(turn), s = Math.sin(turn), l = hAt(P.i, x - s * wd / 2, z - c * wd / 2), h = hAt(P.i, x + s * wd / 2, z + c * wd / 2), one = n < 2 || (kind > 5 && wd < 0.15), hit = into(x, z, c, s, dp / 2, wd / 2);   // (flats are one building, but where a long one is stopped by something a part of it stands)
+        const c = Math.cos(turn), s = Math.sin(turn), l = hAt(P.i, x - s * wd / 2, z - c * wd / 2), h = hAt(P.i, x + s * wd / 2, z + c * wd / 2), one = n < 2 || (isFlat(kind) && wd < 0.15), hit = into(x, z, c, s, dp / 2, wd / 2);   // (flats are one building, but where a long one is stopped by something a part of it stands)
         if (!sure) { const m = Math.ceil(wd / 0.16), r = Math.hypot(dp, wd / m) / 2, half = Math.hypot(dp, wd) / 2; sure = half < 0.24 && free(P, x, z, half, road ? 0.02 : half); if (!sure) { sure = true; for (let q = 0; q < m && sure; q++) { const u = ((q + 0.5) / m - 0.5) * wd; sure = free(P, x + u * s, z + u * c, r, road ? 0.02 : r); } }
           if (!sure && one) sure = apart(P, x, z, c, s, dp, wd, road); }
         const on = !sure || hit ? null : room(P, x, z, c, s, dp, wd) || bridge(P, x, z, c, s, dp, wd) ? P : one && places().find(q => q !== P && room(q, x, z, c, s, dp, wd)) || null;
-        if (on && (one || kind > 5 || Math.abs(hAt(on.i, x, z) - (l + h) / 2) < 0.016) && put(on, x, z, turn, dp, wd, n, kind, rise, tint, on === P ? l : undefined, h, vary)) { const q = [x, z, c, s, dp / 2, wd / 2]; cellsOf(x, z, Math.hypot(dp, wd) / 2, k => { const l = stood.get(k); if (l) l.push(q); else stood.set(k, [q]); }); return; }
-        if (one) { if (on && kind < 6 && tint < 0.7) tree(on, x, z, 0.05 + tint * 0.03, tint, true); return; }   // (a break on the slope)
-        const a = n >> 1, w = wd / n; stand(P, x - (n - a) * w / 2 * s, z - (n - a) * w / 2 * c, turn, dp, a * w, a, kind, rise, tint, vary, road, sure); stand(P, x + a * w / 2 * s, z + a * w / 2 * c, turn, dp, (n - a) * w, n - a, kind, rise, kind > 5 ? tint : (tint + 0.37) % 1, vary, road, sure);
+        if (on && (one || isFlat(kind) || Math.abs(hAt(on.i, x, z) - (l + h) / 2) < 0.016) && put(on, x, z, turn, dp, wd, n, kind, rise, tint, on === P ? l : undefined, h, vary)) { if (proved) return; const q = [x, z, c, s, dp / 2, wd / 2]; cellsOf(x, z, Math.hypot(dp, wd) / 2, k => { const l = stood.get(k); if (l) l.push(q); else stood.set(k, [q]); }); return; }
+        if (one) { if (on && !isFlat(kind) && vary < 24 && tint < 0.7) tree(on, x, z, 0.05 + tint * 0.03, tint, true); return; }   // (a break on the slope)
+        const a = n >> 1, w = wd / n; stand(P, x - (n - a) * w / 2 * s, z - (n - a) * w / 2 * c, turn, dp, a * w, a, kind, rise, tint, vary, road, sure); stand(P, x + a * w / 2 * s, z + a * w / 2 * c, turn, dp, (n - a) * w, n - a, kind, rise, isFlat(kind) ? tint : (tint + 0.37) % 1, vary, road, sure);
       }
       // a frontage: from (x, z), its left end at the middle of the depth, length w along (s, c); a row of houses all along it
       function row(P, x, z, turn, dp, w, kind, R, road) {
         const c = Math.cos(turn), s = Math.sin(turn), N = Math.max(1, Math.round(w / RHW[kind])), hw = w / N, seed = R();
         for (let k = 0; k < N;) { const left = N - k, n = left > RMAX ? (left < RMAX * 2 ? Math.ceil(left / 2) : RMAX) : left, t = (k + n / 2) * hw; stand(P, x + t * s, z + t * c, turn, dp, n * hw, n, kind, RRISE[kind] * (0.94 + 0.12 * seed), R(), 0, road); k += n; }
       }
-      // A real row (ROWD.runs), its front line's middle at (x, z), with the sizes C of its square: as many wider buildings as the square has, the first at the row's ends, where the block turns
-      // its corners, houses between them, and open ground between houses where the square has it. All of it from the row's own seed
-      function real([x, z, turn, w, dp, , C], P, kind, R) {
-        const c = Math.cos(turn), s = Math.sin(turn), end = -w / 2, spread = (v, k) => 1 + v * k * (R() - 0.5);
-        const share = C.fill > 0.97 ? 1 : C.fill, all = w * share, many = all / (C.ws * C.ww + (1 - C.ws) * C.w); let W = Math.floor(many * C.ws + R()); while (W > 0 && W * C.ww > all * 1.12) W--;
-        let H = Math.round((all - W * C.ww) / C.w + 0.2); if (H < 0 || !(H + W)) H = W ? 0 : 1; const fit = all / (W * C.ww + H * C.w), ww = C.ww * fit, hw = C.w * fit, n = H + W;
-        const wide = new Set(); if (W) { const at = R() < 0.5 ? 0 : n - 1; wide.add(at); if (W > 1 && R() < 0.7) wide.add(n - 1 - at); while (wide.size < W) wide.add(Math.floor(R() * n)); }
-        const open = w - all, breaks = Math.min(n - 1, Math.max(open > 0.012 ? 1 : 0, Math.round(open / 0.019))), gap = new Set(); while (gap.size < breaks) gap.add(1 + Math.floor(R() * (n - 1))); const g = breaks > 0 ? open / breaks : 0, slip = breaks > 0 ? 0 : open / 2;
-        const hs = C.hv * 1.25, deep = dp > C.d * 0.88, dv = Math.min(0.55, C.dv * 1.1), wv = Math.min(3, Math.round((C.wv - 0.05) / WV));
-        // (the heights' spread: half of it from terrace to terrace, the rest from house to house)
-        const vary = last => Math.min(7, Math.round(hs * 0.86 / HV)) + 8 * (dv < 0.12 ? 0 : !deep || last ? 1 : dv < 0.4 ? 2 : 3) + 32 * Math.max(0, wv);
-        let t = end + slip;
-        for (let k = 0; k < n;) { if (gap.has(k)) t += g;
-          if (wide.has(k)) { const d = clamp(C.wd, dp * 0.8, dp * (deep && k && k < n - 1 ? 1.35 : 1)), a = -d / 2; stand(P, x + (t + ww / 2) * s + a * c, z + (t + ww / 2) * c - a * s, turn, d, ww, clamp(Math.round(ww / 0.045), 2, RMAX), kind ? 7 : 6, C.wh * spread(0.5, 1), R(), 0, true); t += ww; k++; continue; }
-          let m = 1; while (k + m < n && !wide.has(k + m) && !gap.has(k + m)) m++;
-          const parts = Math.ceil(m / RMAX); for (let q = 0; q < parts; q++) { const e = Math.floor(m * (q + 1) / parts) - Math.floor(m * q / parts), l = e * hw; stand(P, x + (t + l / 2) * s - dp / 2 * c, z + (t + l / 2) * c + dp / 2 * s, turn, dp, l, e, kind, Math.max(0.026 * RKH, C.h * spread(hs, 0.5)), R(), vary((!k && !q) || (k + m === n && q === parts - 1)), true); t += l; }
-          k += m; }
+      // One box of the records (rowRuns), as many houses or the one building it is, of its own age
+      const UP = 1.25 * RKH / RM, HOMES = [0, 8, 1, 9, 10, 11, 2], FLATS = [6, 12, 7, 13, 14, 15, 7];   // (heights as every building of the map is drawn: 1.25 times life by default, land.js HX)
+      function real(r, P, R) {
+        const { x, z, turn, w, dp } = r, X = x - dp / 2 * Math.cos(turn), Z = z + dp / 2 * Math.sin(turn), big = r.kind === 1 || r.kind === 4, tint = R();
+        if (big) stand(P, X, Z, turn, dp, w, clamp(Math.round(w / (r.kind === 4 ? 0.06 : 0.045)), 2, RMAX), FLATS[r.age], r.h * UP, tint, 0, true);
+        else stand(P, X, Z, turn, dp, w, r.n, HOMES[r.age], r.h * UP, tint, r.kind === 2 ? 24 : r.n > 1 ? r.hs + (r.ds ? 16 : 0) + (r.age < 2 || r.age > 5 ? 32 : 0) : 0, true);
       }
-      // one large building: a school, a hospital, a market
-      function large([x, z, turn, w, dp, , C], P, kind, R) { const c = Math.cos(turn), s = Math.sin(turn), n = Math.max(2, Math.round(w / 0.06)), parts = Math.ceil(n / RMAX), l = w / parts, tint = R(), h = Math.max(0.05 * RKH, C.wh * (0.85 + 0.3 * R())); for (let q = 0; q < parts; q++) { const t = (q + 0.5) * l - w / 2; stand(P, x + t * s - dp / 2 * c, z + t * c + dp / 2 * s, turn, dp, l, clamp(Math.round(n / parts), 1, RMAX), kind ? 7 : 6, h, tint, 0, true); } }
+      // the boxes of the chunk and of what it reaches, before any is placed: they are clear of each other
+      function known(runs) { proved = true; near.length = 0; for (const r of runs) { const c = Math.cos(r.turn), s = Math.sin(r.turn); r.box = [r.x - c * r.dp / 2, r.z + s * r.dp / 2, c, s, r.dp / 2, r.w / 2]; near.push(r.box); cellsOf(r.box[0], r.box[1], Math.hypot(r.dp, r.w) / 2 + 0.2, k => { const l = nearAt.get(k); if (l) l.push(r.box); else nearAt.set(k, [r.box]); }); } }
       // industrial ground: a row's length in sheds, side by side, with containers and a truck in the yard behind where there is one
-      function sheds([x, z, turn, w, dp, , C], P, R, box0) {
+      function sheds({ x, z, turn, w, dp, h, box: box0 }, P, R) {
         const c = Math.cos(turn), s = Math.sin(turn), n = Math.max(1, Math.round(w / 0.26)), l = w / n;
         const box = (u, a, ln, wd, kind, tint) => { const X = x + u * s + a * c, Z = z + u * c - a * s; if (yard.some(q => Math.hypot(q[0] - X, q[1] - Z) < (q[2] === box0 ? 0.03 : 0.1)) || !clear(X, Z, ln * 0.6, box0)) return;
           if (!near.some(q => { const dx = X - q[0], dz = Z - q[1], a = q[4] + dx * q[2] - dz * q[3]; return q[2] * c + q[3] * s < -0.7 && Math.abs(dx * q[3] + dz * q[2]) < q[5] && a < 0 && a > -0.6; })) return;   // (with another row's back beyond it: no street between)
            if (apart(P, X, Z, c, s, ln, wd) && room(P, X, Z, c, s, ln, wd) && put(P, X, Z, turn, ln, wd, 1, kind, (kind === 5 ? 0.026 : 0.022) * RKH, tint)) yard.push([X, Z, box0]); };
         for (let k = 0; k < n; k++) { const u = (k + 0.5) * l - w / 2, r3 = R(), tint = R(), wd = l - (n > 1 ? 0.012 : 0), X = x + u * s - dp / 2 * c, Z = z + u * c + dp / 2 * s; let ok = room(P, X, Z, c, s, dp, wd); const p1 = Math.ceil(dp / 0.09), q1 = Math.ceil(wd / 0.09);
           for (let p = 0; p < p1 && ok; p++) for (let q = 0; q < q1 && ok; q++) { const a = ((p + 0.5) / p1 - 0.5) * dp, b = ((q + 0.5) / q1 - 0.5) * wd; ok = free(P, X + a * c + b * s, Z - a * s + b * c, 0.045, 0.045); }
-          if (ok) put(P, X, Z, turn, dp, wd, 1, 3, clamp(C.wh * (0.75 + 0.5 * r3), 0.045 * RKH, 0.1 * RKH), tint);
+          if (ok) put(P, X, Z, turn, dp, wd, 1, 3, clamp(h * UP * (0.94 + 0.12 * r3), 0.03 * RKH, 0.2 * RKH), tint);
           for (let q = 0; q < 4; q++) { const v = R(), v2 = R(); if (v < 0.45) box(u + (q - 1.5) * 0.05 + (v2 - 0.5) * 0.012, -dp - 0.075, v < 0.1 ? 0.085 : 0.075, 0.02, v < 0.1 ? 5 : 4, v2); } }
       }
-      return { near, row, real, large, sheds, clear };
+      return { near, row, real, known, sheds, clear };
     }
     const rowKind = (name, P, v) => ROW_V.includes(name) ? 0 : ROW_HILL.includes(name) ? 2 : ROW_MIX.includes(name) ? (v < 0.55 ? 0 : 1) : 1;
 
@@ -227,8 +213,9 @@
       const own = (x, z) => x >= x0 && x < x1 && z >= z0 && z < z1;
       const GT = window.M3D.paint && window.M3D.paint.live && window.M3D.paint.GT || null;   // the painted look's G: more yard and street trees; null: as it is
       const tree = (P, x, z, r, tint, yard) => { if (env.solid && ((yard && env.dense(x, z)) || env.solid(x, z, r * 0.7))) return; if (!env.inTop(P.i, x, z) || !env.inTop(P.i, x + r, z + r * 0.5) || !env.inTop(P.i, x - r, z - r * 0.5) || blocked(x, z, r * 0.6) || (env.road && env.road(x, z, r + 0.12)) || (env.park && env.park(x, z, 0, P.i))) return; T.push(x, hAt(P.i, x, z), z, r, P.i, tint, 0); };
-      let around = null; const RW = env.rows && hs ? rower(W, (P, x, z, r, rr) => !(blocked(x, z, r) || inParkOf(P, x, z) || (env.solid && (env.dense(x, z) || env.solid(x, z, r + 0.008))) || (env.road && env.road(x, z, rr))), tree, places) : null;
-      function places() { return around || (around = HOODS.map((h, i) => h.region === 'sf' && BB[i][2] > x0 - 1 && BB[i][0] < x1 + 1 && BB[i][3] > z0 - 1 && BB[i][1] < z1 + 1 ? plan(i, hs) : null).filter(q => q && q.kind === 'built')); }   // (the city's places round this chunk)
+      let around = null; const RW = env.rows && hs ? rower(W, (P, x, z, r, rr) => !((env.boxes && rowsIn() ? env.boxes.some(b => x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) : blocked(x, z, r)) || inParkOf(P, x, z) || (env.solid && (env.dense(x, z) || env.solid(x, z, r + 0.008))) || (env.road && env.road(x, z, rr))), tree, places, beside) : null, reach = i => BB[i][2] > x0 - 1 && BB[i][0] < x1 + 1 && BB[i][3] > z0 - 1 && BB[i][1] < z1 + 1; let next = null;
+      function places() { return around || (around = HOODS.map((h, i) => h.region === 'sf' && reach(i) ? plan(i, hs) : null).filter(q => q && q.kind === 'built')); }   // (the city's places round this chunk)
+      function beside() { return next || (next = HOODS.map((h, i) => ({ i })).filter(q => reach(q.i))); }   // (every place round it, the next town's too: the City's line runs through blocks of houses)
       function inParkOf(P, x, z) { if (env.park) return env.park(x, z, 0, P.i); for (const p of P.parks) if ((x - p[0]) * (x - p[0]) + (z - p[1]) * (z - p[1]) < p[2] * p[2]) return true; return false; }
       for (let i = 0; i < HOODS.length; i++) {
         const bb = BB[i]; if (bb[2] < x0 - 3 || bb[0] > x1 + 3 || bb[3] < z0 - 3 || bb[1] > z1 + 3) continue;
@@ -244,7 +231,7 @@
           }
           continue;
         }
-        if (RW && ROWD && (P.fronts || P.avenues)) continue;   // (its houses: the City's own rows, below)
+        if (RW && rowsIn() && (P.fronts || P.avenues)) continue;   // (its houses: the City's own rows, below)
         if (P.fronts && hs) {
           const encoded=P.fronts[ix*65536+iz];
           if (!encoded) continue;
@@ -465,14 +452,13 @@
         }
       }
       // San Francisco's rows where they really run (js/map3d/rowdata.js), with the street's trees before them and some in the yards behind
-      if (RW && ROWD) { const runs = ROWD.runs(ix, iz); for (const r of runs) r.box = [r[0] - Math.cos(r[2]) * r[4] / 2, r[1] + Math.sin(r[2]) * r[4] / 2, Math.cos(r[2]), Math.sin(r[2]), r[4] / 2, r[3] / 2]; RW.near.length = 0; for (const r of runs) RW.near.push(r.box);
-        for (const r of runs) { const [x, z, turn, w, dp, what, C] = r, c = Math.cos(turn), s = Math.sin(turn), find = a => places().find(q => (q.fronts || q.avenues) && env.inTop(q.i, r.box[0] - a * c, r.box[1] + a * s)), P = find(0) || find(0.1) || find(0.2) || find(-0.25); if (!P) continue;   // (its place: where its houses stand, else behind them, else across the street)
-          const name = HOODS[P.i].name, R = rng(mix32(P.seed, Math.round(x * 50), Math.round(z * 50))), kind = rowKind(name, P, R());
-          if (what === 1) { RW.sheds(r, P, R, r.box); continue; } if (what === 2) RW.large(r, P, kind, R); else RW.real(r, P, kind, R);
+      if (RW && rowsIn()) { const runs = rowRuns(ix, iz); RW.known(runs);
+        for (const r of runs) { const { x, z, turn, w, dp } = r, c = Math.cos(turn), s = Math.sin(turn), find = a => places().find(q => (q.fronts || q.avenues) && env.inTop(q.i, r.box[0] - a * c, r.box[1] + a * s)), P = find(0) || find(0.1) || find(0.2) || find(-0.25) || places().find(q => (q.fronts || q.avenues) && [0.15, 0.3].some(d => env.inTop(q.i, r.box[0], r.box[1] - d))); if (!P) continue;   // (its place: where its houses stand, else behind them, else across the street, else north of it: the City's south line runs through the blocks)
+          const name = HOODS[P.i].name, R = rng(mix32(P.seed, Math.round(x * 50), Math.round(z * 50)));
+          if (r.kind === 3) { RW.sheds(r, P, R); continue; } RW.real(r, P, R); if (r.kind === 2) continue;
           const street = ROW_HILL.includes(name) ? 0.39 : ['Bernal Heights', 'Castro/Upper Market', 'Noe Valley', 'Glen Park', 'Lakeshore'].includes(name) ? 0.31 : 0.2;
-          for (let t = 0.13 - w / 2; t < w / 2 - 0.03; t += 0.27) { const tint = R(), seed = R(), leafy = R(), u = t + (tint - 0.5) * 0.16;
-            if (leafy < street) tree(P, x + 0.012 * c + u * s, z - 0.012 * s + u * c, 0.034 + 0.012 * seed, tint, true);
-            else if (leafy > 0.72) { const a = -dp - 0.06 - 0.05 * seed, X = x + a * c + u * s, Z = z - a * s + u * c; if (RW.clear(X, Z, 0.03, r.box)) tree(P, X, Z, 0.045 + 0.03 * seed, tint, true); } } } }
+          for (let m = w / 0.27 * TREES[0] * street + R(); m >= 1; m--) { const tint = R(), seed = R(), u = (R() - 0.5) * w; tree(P, x + 0.012 * c + u * s, z - 0.012 * s + u * c, 0.034 + 0.012 * seed, tint, true); }
+          for (let m = w / 0.27 * TREES[1] + R(); m >= 1; m--) { const tint = R(), seed = R(), u = (R() - 0.5) * w, a = -dp - 0.06 - 0.05 * seed, X = x + a * c + u * s, Z = z - a * s + u * c; if (RW.clear(X, Z, 0.03, r.box)) tree(P, X, Z, 0.045 + 0.03 * seed, tint, true); } } }
       // in a seeded random order, so the first half of a chunk is an even half of it (a lighter fabric draws a part of each chunk)
       const shuffle = (A, n) => { const R = rng(mix32(77, ix, iz)), m = A.length / n, tmp = new Array(n); for (let i = m - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); if (i === j) continue; for (let k = 0; k < n; k++) tmp[k] = A[i * n + k]; for (let k = 0; k < n; k++) { A[i * n + k] = A[j * n + k]; A[j * n + k] = tmp[k]; } } return new Float32Array(A); };
       return { ix, iz, b: shuffle(B, NB), nb: B.length / NB, t: shuffle(T, NT), nt: T.length / NT, bays, r: shuffle(W, NB), nr: W.length / NB };
@@ -741,25 +727,27 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
 
   // ---- drawing the rows (RMAX and what follows it, above) ----
   // Two shapes for one terrace. From afar a box with no floor (10 triangles), its houses, their windows and their roofs told apart by the shader alone. Within
-  // uNear of a point a little ahead of the middle of the view every house has its own height, steps down the hill, a gable or a cornice, a bay, front steps or a drive (28
-  // triangles): one mesh, filled again as the view moves (near), so it costs one draw. The two never show together: both ask how far the terrace's
+  // uNear of a point a little ahead of the middle of the view every house has its own height, steps down the hill, a gable or a cornice, a bay, front steps or a drive (32
+  // triangles, 28 without the steps): two meshes, filled again as the view moves (near), so it costs two draws. The two never show together: both ask how far the terrace's
   // middle is. The near form sinks into the far one towards the edge of its circle (nk), so nothing jumps.
   function rowGL(THREE, U, PT, HEAD, uni, inst) {
     const uNear = { value: new THREE.Vector3(0, 0, -1) }, C = new THREE.Color(), lin = h => { C.set(h); return `vec3(${C.r.toFixed(4)},${C.g.toFixed(4)},${C.b.toFixed(4)})`; }, pal = a => `vec3[${a.length}](${a.map(lin).join(',')})`;
     // a number of house j of a terrace, 0 to 1, for the property k: from a house to the next it moves by about two fifths, so neighbours are never alike
     const HASH = `float rowN(float sd, float j, float k) { return fract(sd * (17.0 + k * 3.7) + j * (0.365 + 0.065 * fract(k * 0.618)) + k * 0.271); }`;
     // what the house is: gable, bay, which side its door is on
-    // (ks: the kind; kk: whose looks it has, a building of flats those of the houses round it). One house's line from the next: the walls between houses, moved a little where the widths spread
+    // (lk: whose looks it has, a building of flats those of the houses of its time; ks: the family those are of, 0 tall narrow fronts with bays, 1 stucco over a garage, 2 in a garden). One house's line from the next: the walls between houses, moved a little where the widths spread
     const WHAT = `
-#define ROWK(ks) (ks > 5.5 ? ks - 6.0 : ks)
+float rowLook(float k) { return k < 5.5 ? k : k < 7.5 ? k - 6.0 : k < 11.5 ? k : k - 4.0; }
+#define ROWK(k) (k > 8.5 ? 1.0 : k > 7.5 ? 0.0 : k)
 float rowEdge(float sd, float q, float cnt, float wv) { return q + (q > 0.5 && q < cnt - 0.5 ? wv * (rowN(sd, q, 10.0) - 0.5) : 0.0); }
-float rowGable(float sd, float j, float ks) { return ks < 0.5 ? step(rowN(sd, j, 1.0), 0.36) : ks > 1.5 && ks < 2.5 ? step(rowN(sd, j, 1.0), 0.45) : 0.0; }
-float rowBay(float sd, float j, float ks) { return ks < 0.5 ? step(rowN(sd, j, 2.0), 0.8) : ks < 1.5 ? step(rowN(sd, j, 2.0), 0.62) : ks < 2.5 ? step(rowN(sd, j, 2.0), 0.35) : 0.0; }
-float rowTile(float sd, float j, float ks) { return ks > 0.5 && ks < 1.5 ? step(rowN(sd, j, 3.0), 0.42) : 0.0; }
+float rowGable(float sd, float j, float lk) { return step(rowN(sd, j, 1.0), lk < 0.5 ? 0.36 : lk > 1.5 && lk < 2.5 ? 0.72 : lk > 7.5 && lk < 8.5 ? 0.12 : -1.0); }
+float rowBay(float sd, float j, float lk) { return step(rowN(sd, j, 2.0), lk < 0.5 ? 0.8 : lk < 1.5 ? 0.62 : lk < 2.5 ? 0.35 : lk < 7.5 ? -1.0 : lk < 8.5 ? 0.74 : lk < 9.5 ? 0.18 : lk < 10.5 ? 0.24 : 0.42); }
+float rowTile(float sd, float j, float lk) { return lk > 0.5 && lk < 1.5 ? step(rowN(sd, j, 3.0), 0.42) : 0.0; }
 float rowSide(float sd, float j) { return fract(sd * 5.3) < 0.5 ? 1.0 : -1.0; }`;
     // The unit shapes. position: the point (its meaning is the part's own); normal: three numbers more for the part; uv: the house (-1: the whole terrace's box), the part:
     // 0 the front, 1 the back, 2 the wall between two houses, 3 the roof, 4 the gables, 5 the bay, 6 the cornice, 7 the front steps or the drive, 8 an end of the box, 9 behind a wall between two
-    const geo = (houses) => {
+    let lite = 0; const STEPS = 2.8;   // (lite: how much of the near shape is drawn further than STEPS from the middle: no front steps)
+    const geo = near => {
       const at = new Map(), p = [], n = [], v = [], ix = [], h = 0.5;
       const pt = (q, j, part) => { const key = q.join() + ',' + j + ',' + part; let i = at.get(key); if (i === undefined) { i = v.length / 2; at.set(key, i); p.push(q[0], q[1], q[2]); n.push(q[3] || 0, q[4] || 0, q[5] || 0); v.push(j, part); } return i; };
       const tri = (j, part, a, b, c) => ix.push(pt(a, j, part), pt(b, j, part), pt(c, j, part)), quad = (j, part, a, b, c, d) => { tri(j, part, a, b, c); tri(j, part, a, c, d); };
@@ -768,34 +756,33 @@ float rowSide(float sd, float j) { return fract(sd * 5.3) < 0.5 ? 1.0 : -1.0; }`
         if (flat) { quad(j, 3, [-h, 1, h], [h, 1, h], [h, 1, -h], [-h, 1, -h]); return; }
         quad(j, 3, [-h, 1, h, 1], [h, 1, h, 1], [h, 1, 0, 1], [-h, 1, 0, 1]); quad(j, 3, [h, 1, -h, -1], [-h, 1, -h, -1], [-h, 1, 0, -1], [h, 1, 0, -1]);
         tri(j, 4, [h, 1, h, 1], [h, 1, -h, 1], [h, 1, 0, 1]); tri(j, 4, [-h, 1, -h, -1], [-h, 1, h, -1], [-h, 1, 0, -1]); };
-      if (!houses) { shell(-1, true); quad(-1, 8, [-h, 0, h, 1], [h, 0, h, 1], [h, 1, h, 1], [-h, 1, h, 1]); quad(-1, 8, [h, 0, -h, -1], [-h, 0, -h, -1], [-h, 1, -h, -1], [h, 1, -h, -1]); }
+      if (!near) { shell(-1, true); quad(-1, 8, [-h, 0, h, 1], [h, 0, h, 1], [h, 1, h, 1], [-h, 1, h, 1]); quad(-1, 8, [h, 0, -h, -1], [-h, 0, -h, -1], [-h, 1, -h, -1], [h, 1, -h, -1]); }
       else {
-        // (the wall between two houses: from the one's top to the other's, so it turns to face the lower of them by itself)
+        // (one house, and the wall between it and the one before it: from the one's top to the other's, so it turns to face the lower of them by itself; house 1 here: the wall after the last one)
         // (and, part 9, the piece of the deeper one's wall that stands out behind the other)
-        for (let j = 0; j <= houses; j++) { quad(j, 2, [h, 0, 0], [-h, 0, 0], [-h, 1, 0], [h, 1, 0]); if (j && j < houses) quad(j, 9, [h, 0, 0], [-h, 0, 0], [-h, 1, 0], [h, 1, 0]); }
-        for (let j = 0; j < houses; j++) { shell(j);
-          quad(j, 5, [h, 0, 1, 1, 0], [h, 0, -1, 1, 0], [h, 1, -1, 1, 0], [h, 1, 1, 1, 0]); quad(j, 5, [h, 0, 1, 0, 1], [h, 0, 1, 1, 1], [h, 1, 1, 1, 1], [h, 1, 1, 0, 1]); quad(j, 5, [h, 0, -1, 1, -1], [h, 0, -1, 0, -1], [h, 1, -1, 0, -1], [h, 1, -1, 1, -1]);
-          quad(j, 6, [h, 1, h, 1, 0], [h, 1, -h, 1, 0], [h, 1, -h, 0, 0], [h, 1, h, 0, 0]); quad(j, 6, [h, 0, h, 1, 1], [h, 0, -h, 1, 1], [h, 1, -h, 1, 1], [h, 1, h, 1, 1]);
-          quad(j, 7, [h, 0, 1, 1, 0], [h, 0, -1, 1, 0], [h, 1, -1, 0, 0], [h, 1, 1, 0, 0]); tri(j, 7, [h, 0, 1, 0, 1], [h, 0, 1, 1, 1], [h, 1, 1, 0, 1]); tri(j, 7, [h, 0, -1, 1, -1], [h, 0, -1, 0, -1], [h, 1, -1, 0, -1]); } }
+        for (const j of [0, 1]) quad(j, 2, [h, 0, 0], [-h, 0, 0], [-h, 1, 0], [h, 1, 0]); shell(0);
+        quad(0, 5, [h, 0, 1, 1, 0], [h, 0, -1, 1, 0], [h, 1, -1, 1, 0], [h, 1, 1, 1, 0]); quad(0, 5, [h, 0, 1, 0, 1], [h, 0, 1, 1, 1], [h, 1, 1, 1, 1], [h, 1, 1, 0, 1]); quad(0, 5, [h, 0, -1, 1, -1], [h, 0, -1, 0, -1], [h, 1, -1, 0, -1], [h, 1, -1, 1, -1]);
+        quad(0, 6, [h, 1, h, 1, 0], [h, 1, -h, 1, 0], [h, 1, -h, 0, 0], [h, 1, h, 0, 0]); quad(0, 6, [h, 0, h, 1, 1], [h, 0, -h, 1, 1], [h, 1, -h, 1, 1], [h, 1, h, 1, 1]); quad(0, 9, [h, 0, 0], [-h, 0, 0], [-h, 1, 0], [h, 1, 0]); lite = ix.length;
+        quad(0, 7, [h, 0, 1, 1, 0], [h, 0, -1, 1, 0], [h, 1, -1, 0, 0], [h, 1, 1, 0, 0]); tri(0, 7, [h, 0, 1, 0, 1], [h, 0, 1, 1, 1], [h, 1, 1, 0, 1]); tri(0, 7, [h, 0, -1, 1, -1], [h, 0, -1, 0, -1], [h, 1, -1, 0, -1]); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(v), 2)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(ix), 1)); return g;
     };
-    const farG = geo(0), nearG = geo(RMAX);
+    const farG = geo(false), nearG = geo(true);
     const K = RKH.toFixed(4);
     // where a point stands (rp, in the terrace's own frame, from the ground at its middle), which way it faces (rn), and what the fragments are told
     const CALC = `
-float fg = fabGrow(aPos.xz); vec4 fpl = fabPlace(); float rq = floor(aInfo.y), sd = aInfo.y - rq, cnt = mod(rq, 16.0), k0 = mod(floor(rq / 16.0), 8.0), ks = ROWK(k0), one = step(5.5, k0);
-float hv = mod(floor(rq / 128.0), 8.0) * ${HV.toFixed(3)}, dc = mod(floor(rq / 1024.0), 4.0), wv = floor(rq / 4096.0) * ${WV.toFixed(3)}, dv = dc < 0.5 ? 0.0 : dc < 1.5 ? ${DV[1].toFixed(3)} : dc < 2.5 ? ${DV[2].toFixed(3)} : ${DV[3].toFixed(3)};
-float dp = aSize.x, rise = aSize.y, W = aSize.z, sl = aSize.w, ff = aHx, j = uv.x, part = uv.y, e0 = rowEdge(sd, j, cnt, wv), e1 = rowEdge(sd, j + 1.0, cnt, wv), hw = W / cnt * max(e1 - e0, 0.05);
+float fg = fabGrow(aPos.xz); vec4 fpl = fabPlace(); float rq = floor(aInfo.y), sd = aInfo.y - rq, cnt = mod(rq, 8.0) + 1.0, k0 = mod(floor(rq / 8.0), 16.0), lk = rowLook(k0), ks = ROWK(lk), one = k0 > 11.5 || (k0 > 5.5 && k0 < 7.5) ? 1.0 : 0.0;
+float hv = mod(floor(rq / 128.0), 8.0) * ${HV.toFixed(3)}, dc = mod(floor(rq / 1024.0), 4.0), wv = floor(rq / 4096.0) * ${WV.toFixed(3)}, dv = dc < 0.5 ? 0.0 : dc < 1.5 ? ${DV[1].toFixed(3)} : ${DV[2].toFixed(3)};
+float dp = aSize.x, rise = aSize.y, W = aSize.z, sl = aSize.w, ff = aHx, j = uv.x + aJ, part = uv.y, e0 = rowEdge(sd, j, cnt, wv), e1 = rowEdge(sd, j + 1.0, cnt, wv), hw = W / cnt * max(e1 - e0, 0.05);
 float dF = distance(aPos.xz, uNear.xy), nk = 1.0 - smoothstep(uNear.z * 0.8, uNear.z * 0.99, dF);
-float on = step(dF, uNear.z) * step(j, part > 1.5 && part < 2.5 ? cnt + 0.1 : cnt - 0.9) * step(part > 8.5 ? 0.02 : -1.0, nk * dv);
+float on = step(dF, uNear.z) * step(uv.x * (cnt - 0.5), j) * step(part > 8.5 ? 0.02 : -1.0, nk * dv * step(0.5, aJ));   // (the wall at the terrace's far end: its last house's)
 float drop = abs(ff) + abs(sl) * hw * 0.5 + 0.09, side = rowSide(sd, j);
 #define ROWH(q) (rise * (1.0 + nk * hv * (rowN(sd, q, 5.0) - 0.5)))
 #define ROWD(q) (dp * (1.0 + nk * dv * (dc < 1.5 ? -rowN(sd, q, 11.0) : rowN(sd, q, 11.0) - 0.5)))
 #define ROWC(q) ((0.5 * (rowEdge(sd, q, cnt, wv) + rowEdge(sd, q + 1.0, cnt, wv)) / cnt - 0.5) * W)
-float gab = rowGable(sd, j, ks) * nk * (1.0 - one), pitch = ks < 0.5 ? 0.92 : 0.42, rid = gab * hw * 0.5 * pitch;
+float gab = rowGable(sd, j, lk) * nk * (1.0 - one), pitch = ks < 0.5 ? 0.92 : 0.42, rid = gab * hw * 0.5 * pitch;
 float cj = ROWC(j), z = cj + position.z * hw, H = ROWH(j), dj = ROWD(j), bx = mix(dp * 0.5 - dj, dp * 0.5, position.x + 0.5);
 float gz = sl * mix(z, cj, nk);
-float bay = rowBay(sd, j, ks), tile = rowTile(sd, j, ks), corn = (1.0 - rowGable(sd, j, ks) * (1.0 - one)) * (ks < 0.5 ? 1.0 : tile) * nk, pH = corn * 0.006 * ${K}, bo = (ks < 0.5 ? 0.0135 : 0.0085) * bay * nk;
+float bay = rowBay(sd, j, lk), tile = rowTile(sd, j, lk), corn = (1.0 - rowGable(sd, j, lk) * (1.0 - one)) * (ks < 0.5 ? 1.0 : tile) * nk, pH = corn * 0.006 * ${K}, bo = (ks < 0.5 ? 0.0135 : 0.0085) * bay * nk;
 vec3 rp = vec3(bx, 0.0, z), rn = vec3(0.0, 1.0, 0.0); float kd = 0.0, ax = j + 0.5 + position.z * 0.996, hv0 = 0.0, hv1 = H, rx = bx;
 if (part < 1.5) { float g0 = part < 0.5 ? ff : -ff; rp.y = gz + mix(-drop, H + (part < 0.5 ? pH : 0.0), position.y); rn = vec3(part < 0.5 ? 1.0 : -1.0, 0.0, 0.0); hv0 = gz + g0; hv1 = gz + H; kd = part < 0.5 ? 1.0 : 2.0; }
 else if (part < 2.5) { float zb = (e0 / cnt - 0.5) * W, jl = j - 1.0;
@@ -809,16 +796,16 @@ else if (part < 5.5) { float sq = ks < 0.5 ? step(0.72, rowN(sd, j, 4.0)) : 0.6,
 else if (part < 6.5) { on *= step(0.02, corn); float tl = tile, o = tl > 0.5 ? 0.011 + bo : bo + 0.0055; float yo = tl > 0.5 ? -0.011 : 0.0; hv0 = gz + ff; hv1 = gz + H;
   rp = vec3(dp * 0.5 + mix(-0.011, o * nk, normal.x), gz + H + pH + (normal.x > 0.5 ? yo * ${K} : tl * 0.004) - (normal.y > 0.5 ? (1.0 - position.y) * (tl > 0.5 ? 0.0025 : 0.0125) * ${K} : 0.0), z);
   rn = normal.y > 0.5 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(tl * 0.65, 1.0, 0.0)); kd = tl > 0.5 ? 8.0 : 7.0; rx = normal.y; }
-else if (part < 7.5) { on *= step(0.02, nk) * step(ks, 2.5) * step(abs(ff), 0.045); float st = step(ks, 0.5), zz = (st > 0.5 ? -side * 0.29 : side * 0.14) + position.z * (st > 0.5 ? 0.125 : 0.235), o = st > 0.5 ? 0.0125 : 0.0145;
+else if (part < 7.5) { float ns = nk * (1.0 - smoothstep(${(STEPS * 0.8).toFixed(2)}, ${STEPS.toFixed(2)}, dF)); on *= step(0.02, ns) * step(ks, 2.5) * step(abs(ff), 0.045); float st = step(ks, 0.5), zz = (st > 0.5 ? -side * 0.29 : side * 0.14) + position.z * (st > 0.5 ? 0.125 : 0.235), o = (st > 0.5 ? 0.0125 : 0.0145) * ns;
   hv0 = gz + ff; hv1 = gz + H; float gs = ff / (dp * 0.5) * o * normal.x + sl * zz * hw * nk;
-  rp = vec3(dp * 0.5 + normal.x * o, hv0 + gs + mix(0.0015, st > 0.5 ? 0.021 * ${K} : 0.0045, position.y) * nk, cj + zz * hw); rn = normal.y == 0.0 ? normalize(vec3(st * 0.5, 1.0, 0.0)) : vec3(0.0, 0.0, normal.y); kd = st > 0.5 ? 9.0 : 10.0; rx = normal.x; ax = j + 0.5 + zz; }
+  rp = vec3(dp * 0.5 + normal.x * o, hv0 + gs + mix(0.0015, st > 0.5 ? 0.021 * ${K} : 0.0045, position.y) * ns, cj + zz * hw); rn = normal.y == 0.0 ? normalize(vec3(st * 0.5, 1.0, 0.0)) : vec3(0.0, 0.0, normal.y); kd = st > 0.5 ? 9.0 : 10.0; rx = normal.x; ax = j + 0.5 + zz; }
 else { float zb = (e0 / cnt - 0.5) * W, jl = j - 1.0, da = ROWD(jl), db = ROWD(j), up = step(da, db), jd = up > 0.5 ? j : jl, g = sl * mix(zb, ROWC(jd), nk), t = g + ROWH(jd);
   rx = dp * 0.5 - (position.x > 0.0 ? da : db); rp = vec3(rx, mix(g - drop, t, position.y), zb); rn = vec3(0.0, 0.0, up > 0.5 ? -1.0 : 1.0); hv0 = sl * zb; hv1 = t; kd = 3.0; ax = up > 0.5 ? j + 0.01 : j - 0.01; }
 float rv = (rp.y - hv0) / max(hv1 - hv0, 0.01);`;
     // the far form's: a box with the terrace's middle height, its flat top lying as the ground does
     const FARC = `
-float fg = fabGrow(aPos.xz); vec4 fpl = fabPlace(); float rq = floor(aInfo.y), sd = aInfo.y - rq, cnt = mod(rq, 16.0), k0 = mod(floor(rq / 16.0), 8.0), ks = ROWK(k0), one = step(5.5, k0), hv = mod(floor(rq / 128.0), 8.0) * ${HV.toFixed(3)}, wv = floor(rq / 4096.0) * ${WV.toFixed(3)}, rise = aSize.y;
-float dp = aSize.x, H = aSize.y, W = aSize.z, part = uv.y, hw = W / cnt, on = ks > 2.5 ? 1.0 : 1.0 - step(distance(aPos.xz, uNear.xy), uNear.z);
+float fg = fabGrow(aPos.xz); vec4 fpl = fabPlace(); float rq = floor(aInfo.y), sd = aInfo.y - rq, cnt = mod(rq, 8.0) + 1.0, k0 = mod(floor(rq / 8.0), 16.0), lk = rowLook(k0), ks = ROWK(lk), one = k0 > 11.5 || (k0 > 5.5 && k0 < 7.5) ? 1.0 : 0.0, small = step(2.5, mod(floor(rq / 1024.0), 4.0)), hv = mod(floor(rq / 128.0), 8.0) * ${HV.toFixed(3)}, wv = floor(rq / 4096.0) * ${WV.toFixed(3)}, rise = aSize.y;
+float dp = aSize.x, H = aSize.y, W = aSize.z, part = uv.y, hw = W / cnt, on = max(small, step(2.5, ks)) > 0.5 ? 1.0 : 1.0 - step(distance(aPos.xz, uNear.xy), uNear.z);
 float z = position.z * W, gz = aSize.w * z, g0 = part < 0.5 ? aHx : part < 1.5 ? -aHx : 0.0;
 vec3 rp = vec3(position.x * dp, gz + mix(-abs(aHx) - 0.09, H, position.y), z), rn = part < 0.5 ? vec3(1.0, 0.0, 0.0) : part < 1.5 ? vec3(-1.0, 0.0, 0.0) : part < 3.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, normal.x);
 float kd = part < 0.5 ? 1.0 : part < 1.5 ? 2.0 : part < 3.5 ? 0.0 : 3.0, ax = part > 4.5 ? (normal.x > 0.0 ? cnt - 0.01 : 0.01) : (position.z + 0.5) * cnt, rx = position.x * dp, hv0 = gz + g0, hv1 = gz + H;
@@ -828,13 +815,17 @@ float rv = (rp.y - hv0) / max(hv1 - hv0, 0.01);`;
     const matOf = (CALC, key) => { const mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.86 }); if (PT) mat.defines.PAINT_BUILDING = 1; if (key === 'f') mat.defines.ROW_FAR = 1;
     mat.customProgramCacheKey = () => 'm3d-row' + key + (PT ? '-p' : '');
     mat.onBeforeCompile = s => { uni(s); s.uniforms.uNear = uNear;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + `\nattribute float aHx; uniform vec3 uNear; ${VARY}\n${HASH}\n${WHAT}`)
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + `\nattribute float aHx; ${key === 'n' ? 'attribute float aJ;' : ''} uniform vec3 uNear; ${VARY}\n${HASH}\n${WHAT}`)
         .replace('#include <beginnormal_vertex>', CALC + '\nvec3 objectNormal = fabTurn(rn, aPos.w);')
         .replace('#include <begin_vertex>', POS + `
-vRow = vec4(ax, rv, kd, hv1 - hv0); vRg = vec4(rx, dp, hw, rp.x); vRs = vec4(sd, cnt, ks, one); vRh = vec3(rise * ${(RM / 1.25 / RKH).toFixed(3)}, hv, wv); vPl = fpl.rgb;
+vRow = vec4(ax, rv, kd, hv1 - hv0); vRg = vec4(rx, dp, hw, rp.x); vRs = vec4(sd, cnt, ks, one + 2.0 * lk); vRh = vec3(rise * ${(RM / 1.25 / RKH).toFixed(3)}, hv, wv); vPl = fpl.rgb;
 vWin = vec3(ax, ks < 2.5 ? max(rv, 0.0) * 0.24 : max(rp.y - hv0, 0.0) / 0.5, kd < 0.5 || kd > 6.5 ? 0.0 : 1.0);`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${VARY} uniform vec3 uWin; uniform vec3 uPale; uniform float uRoofK;\n${HASH}\n${WHAT}
 const vec3 rwV[9] = ${pal(['#e6d8bc', '#a3b8a4', '#93b0c2', '#e3cd92', '#d3a08d', '#b5abc0', '#ece6da', '#c39c7c', '#86a5a3'])};
+const vec3 rwE[8] = ${pal(['#ebe0c8', '#d8cdb8', '#cdd5cc', '#e2cfa9', '#c6c3bb', '#dcc3ab', '#f1ebde', '#b4c0c6'])};
+const vec3 rwP[6] = ${pal(['#ece2cb', '#d3d8cc', '#e3cfb2', '#cdd9dc', '#f0ebdf', '#dfc9ba'])};
+const vec3 rwN[7] = ${pal(['#cdb893', '#b59b78', '#dcd5c6', '#a48d74', '#c2c4be', '#e2d8c6', '#b8a58c'])};
+const vec3 rwM[7] = ${pal(['#f1f0ea', '#7a8086', '#ba8c60', '#dbdcd8', '#969da2', '#c9baa5', '#575e66'])};
 const vec3 rwS[8] = ${pal(['#f3e4c6', '#f1cdae', '#c9dfcb', '#bfd7e6', '#f1df9e', '#f4efe3', '#edc3b8', '#d9d2e2'])};
 const vec3 rwH[7] = ${pal(['#dccaa8', '#b98d66', '#94a28a', '#ece3d1', '#a5b6bf', '#c8a077', '#d9b9a0'])};
 const vec3 rrV[7] = ${pal(['#b5aea2', '#8f8b88', '#a5998a', '#c9c0b0', '#7f7873', '#a98270', '#9a9c9e'])};
@@ -849,7 +840,7 @@ float rwB(vec2 p, vec2 c, vec2 h, vec2 a) { vec2 q = 1.0 - smoothstep(h - a, h +
     }; return mat; };
     const FRAG = `
 float rwLit = 0.0;
-{ float kd = floor(vRow.z + 0.5), sd = vRs.x, cnt = vRs.y, ks = vRs.z, one = vRs.w, hw = vRg.z, H = vRow.w, dp = vRg.y, S = 1.0 - m3dS.x;
+{ float kd = floor(vRow.z + 0.5), sd = vRs.x, cnt = vRs.y, ks = vRs.z, lk = floor(vRs.w * 0.5 + 0.01), one = vRs.w - 2.0 * lk, hw = vRg.z, H = vRow.w, dp = vRg.y, S = 1.0 - m3dS.x;
   float j = clamp(floor(vRow.x), 0.0, cnt - 1.0), uh = vRow.x - j - 0.5;
 #ifdef ROW_FAR
   if (vRh.z > 0.01) { float q = floor(vRow.x + 0.5); j = clamp(vRow.x < rowEdge(sd, q, cnt, vRh.z) ? q - 1.0 : q, 0.0, cnt - 1.0); float l = rowEdge(sd, j, cnt, vRh.z), w = rowEdge(sd, j + 1.0, cnt, vRh.z) - l; uh = (vRow.x - l) / w - 0.5; hw *= w; }   // (the houses' own widths, painted on)
@@ -857,13 +848,13 @@ float rwLit = 0.0;
   float u = uh * rowSide(sd, j), v = vRow.y, jc = one > 0.5 ? 0.0 : j, hm = vRh.x * (one > 0.5 ? 1.0 : 1.0 + vRh.y * (rowN(sd, j, 5.0) - 0.5));   // (u over the front: the bay's side is +, the door's -)
   float fA = fwidth(vRow.x), fX = fwidth(vRg.x), fD = fwidth(vRg.w); vec2 fw = vec2(fA, fwidth(v)) * 0.6 + 1e-4;
   float a1 = rowN(sd, jc, 6.0), a2 = rowN(sd, jc, 7.0), a3 = rowN(sd, jc, 8.0), a4 = rowN(sd, jc, 9.0);
-  vec3 coat = ks < 0.5 ? rwV[int(a1 * 8.99)] : ks < 1.5 ? rwS[int(a1 * 7.99)] : ks < 2.5 ? rwH[int(a1 * 6.99)] : ks < 3.5 ? rwI[int(sd * 5.99)] : ks < 4.5 ? rwC[int(sd * 5.99)] : ${lin('#e9e6dd')};
+  vec3 coat = lk < 0.5 ? rwV[int(a1 * 8.99)] : lk > 10.5 ? rwM[int(a1 * 6.99)] : lk > 9.5 ? rwN[int(a1 * 6.99)] : lk > 8.5 ? rwP[int(a1 * 5.99)] : lk > 7.5 ? rwE[int(a1 * 7.99)] : ks < 1.5 ? rwS[int(a1 * 7.99)] : ks < 2.5 ? rwH[int(a1 * 6.99)] : ks < 3.5 ? rwI[int(sd * 5.99)] : ks < 4.5 ? rwC[int(sd * 5.99)] : ${lin('#e9e6dd')};
   coat *= 0.93 + 0.12 * a2;
   vec3 night = vec3(0.30, 0.34, 0.50), ivory = ks < 0.5 ? ${lin('#f6ecd8')} : ${lin('#f7f1e4')};
-  vec3 wall = mix(mix(coat * night, vPl, 0.5), mix(coat, vPl, 0.07), S); ivory = mix(mix(ivory * night, wall, 0.4), ivory, S);
+  vec3 wall = mix(mix(coat * night, vPl, 0.5), mix(coat, vPl, 0.07), S); if (lk > 10.5) ivory = vec3(0.13, 0.14, 0.155); ivory = mix(mix(ivory * night, wall, 0.4), ivory, S);   // (since 2010: dark frames)
   vec3 c = wall;
   if (kd < 0.5) {   // a roof, from above
-    float gb = ks > 2.5 || one > 0.5 ? 0.0 : rowGable(sd, j, ks);
+    float gb = ks > 2.5 || one > 0.5 ? 0.0 : rowGable(sd, j, lk);
     vec3 r = ks < 0.5 ? (gb > 0.5 ? rrG[int(a3 * 4.99)] : rrV[int(a3 * 6.99)]) : ks < 1.5 ? rrS[int(a3 * 5.99)] : ks < 2.5 ? (gb > 0.5 ? rrG[int(a3 * 4.99)] : rrS[int(a3 * 5.99)]) : ks < 3.5 ? rrI[int(sd * 4.99)] : coat;
     r = mix(mix(r * night, vPl, 0.45), mix(r, vPl, 0.10), S) * (0.95 + 0.1 * a4);
     if (ks < 2.5) {
@@ -923,7 +914,7 @@ float rwLit = 0.0;
         float hd = (1.0 - up) * step(0.0, v); m = max(m, hd * rwB(vec2(u + 0.29, fy), vec2(0.0, 0.36), vec2(0.155, 0.5), af)); dr = hd * rwB(vec2(u + 0.29, fy), vec2(0.0, 0.30), vec2(0.095, 0.44), af);
         dcol = a2 < 0.35 ? ${lin('#7a3326')} : a2 < 0.7 ? ${lin('#2f4a45')} : ${lin('#4a3326')}; dcol = mix(dcol, vec3(0.55, 0.42, 0.22), 0.5 * step(0.50, fy) * step(abs(u + 0.29), 0.06)); }
       float base = 1.0 - smoothstep(b0 - fw.y, b0 + fw.y, v); c *= 1.0 - 0.20 * base;
-      float gr = step(a4, 0.5) * rwB(p, vec2(0.17, 0.045), vec2(0.2, 0.062), fw) * step(kd, 1.5) * (1.0 - rowBay(sd, j, ks)); if (gr > 0.5) { dr = max(dr, gr); dcol = ivory * 0.75; }
+      float gr = step(a4, 0.5) * rwB(p, vec2(0.17, 0.045), vec2(0.2, 0.062), fw) * step(kd, 1.5) * (1.0 - rowBay(sd, j, lk)); if (gr > 0.5) { dr = max(dr, gr); dcol = ivory * 0.75; }
       float belt = 1.0 - smoothstep(0.03, 0.03 + afy * 1.5, abs(ft - (ft > 0.5 ? 1.0 : 0.0))); belt *= step(0.02, v) * step(v, 0.95);
       float cor = smoothstep(0.472 - fw.x, 0.472 + fw.x, abs(u)) * step(kd, 1.5), cap = smoothstep(0.935 - fw.y, 0.935 + fw.y, v);
       m = max(m, max(belt * 0.7, max(cor * 0.85, cap)));
@@ -934,8 +925,9 @@ float rwLit = 0.0;
       float g = min(0.47, 2.75 / hm), n = max(1.0, floor((hm - 2.75) / 3.0 + 0.35)), yy = (v - g) / (0.945 - g) * n, fk = clamp(floor(yy), 0.0, n - 1.0), up = step(g, v), k = up > 0.5 ? 0.475 * n / (0.945 - g) : 0.47 / g, vv = up > 0.5 ? (v > 0.945 ? v : 0.47 + (yy - fk) * 0.475) : v / g * 0.47; vec2 pf = p; p.y = vv; vec2 fo = fw; fw.y *= k;
       float g1 = rwB(p, vec2(0.14, 0.205), vec2(0.25, 0.195), fw), g0 = rwB(p, vec2(0.14, 0.21), vec2(0.28, 0.225), fw) * step(0.0, v);
       float ar = rwB(p, vec2(-0.31, 0.17), vec2(0.105, 0.20), fw), ac = 1.0 - smoothstep(0.9, 1.0 + fw.x * 8.0, length(vec2((u + 0.31) / 0.105, max(vv - 0.33, 0.0) / 0.085)));
-      if (kd < 1.5) { m = g0 * 0.8; dr = g1; dcol = a2 < 0.45 ? ivory * 0.92 : a2 < 0.7 ? ${lin('#9b7350')} : mix(wall, ivory, 0.35) * 0.82; dcol *= 1.0 - 0.20 * step(0.78, fract(vv * 13.0)) * det; float wy = max(ar * step(vv, 0.34), ac * step(0.33, vv) * step(vv, 0.47)) * step(0.0, v); if (wy > dr) { dr = wy; dcol = vec3(0.10, 0.075, 0.06); } }
+      if (kd < 1.5) { m = g0 * 0.8; dr = g1; dcol = a2 < 0.45 ? ivory * 0.92 : a2 < 0.7 ? ${lin('#9b7350')} : mix(wall, ivory, 0.35) * 0.82; dcol *= 1.0 - 0.20 * step(0.78, fract(vv * 13.0)) * det; float wy = max(ar * step(vv, 0.34), lk > 8.5 ? 0.0 : ac * step(0.33, vv) * step(vv, 0.47)) * step(0.0, v); if (wy > dr) { dr = wy; dcol = vec3(0.10, 0.075, 0.06); } }
       float tw = 0.25, xx = u - 0.14, x3 = abs(xx) < 0.095 ? xx : abs(xx) - 0.175; glow = rwB(vec2(xx, vv), vec2(0.0, 0.70), vec2(tw, 0.155), fw); m = max(m, glow); pane = rwB(vec2(x3, vv), vec2(0.0, 0.70), vec2(abs(xx) < 0.095 ? 0.083 : 0.052, 0.125), fw); room = fk * 11.0;
+      if (lk > 8.5) { tw = lk > 10.5 ? 0.33 : 0.29; float th = lk > 10.5 ? 0.17 : 0.135, bar = abs(fract(xx / (tw * 0.66) + 0.5) - 0.5) * tw * 0.66; glow = rwB(vec2(xx, vv), vec2(0.0, 0.70), vec2(tw, th), fw); m = max(m, glow); pane = rwB(vec2(xx, vv), vec2(0.0, 0.70), vec2(tw - 0.018, th - 0.025), fw) * (1.0 - 0.85 * (1.0 - smoothstep(0.008, 0.008 + fw.x * 1.5, bar))); }   // (since the 1950s: one wide window in plain bars)
       if (kd < 1.5) { m = max(m, rwB(p, vec2(-0.31, 0.71), vec2(0.10, 0.135), fw)); float p2 = rwB(p, vec2(-0.31, 0.71), vec2(0.072, 0.105), fw); if (p2 > 0.5) room = 7.0 + fk * 11.0; pane = max(pane, p2); }
       fw = fo; p = pf; float cap = smoothstep(0.945 - fw.y, 0.945 + fw.y, v), bl = 1.0 - smoothstep(0.012, 0.012 + fw.y, abs(v - g - 0.005)); m = max(m, max(cap, bl * 0.7));
       c = mix(c, c * 0.86, step(kd, 1.5) * step(v, g) * step(0.6, a3) * det);
@@ -946,39 +938,40 @@ float rwLit = 0.0;
       c = mix(c * mix(1.0, 0.88, front), mix(mix(c, ivory, m), mix(glass, ivory, 0.6 * sash), pane), det); c = mix(c, dcol * (kd < 6.5 ? mix(0.3, 1.0, S) : 1.0), dr * det); c *= 1.0 - 0.45 * dark * det;
       c *= 0.80 + 0.20 * smoothstep(0.0, 0.16, v); c *= 1.0 - 0.16 * front * smoothstep(0.80, 0.93, v) * (1.0 - smoothstep(0.93, 0.95, v));
       float lamp = 1.0 - smoothstep(0.17, 0.5, max(fw.x, fw.y * 1.1) / 0.6); if (kd == 3.0) lamp *= 1.0 - smoothstep(0.03, 0.09, fD / dp * 0.6);   // (a lit window is seen from further off than its frame)
-      rwLit = mix(0.073, step(0.42, fract(sd * 173.0 + j * 0.618 + room * 0.381)) * max(pane * (1.0 - 0.35 * sash), 0.6 * glow), lamp); }
+      rwLit = 0.88 * mix(0.066, step(0.50, fract(sd * 173.0 + j * 0.618 + room * 0.381)) * max(pane * (1.0 - 0.35 * sash), 0.6 * glow), lamp); }
   }
   diffuseColor.rgb = c;
 }`;
     const depthOf = (CALC, key) => { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.customProgramCacheKey = () => 'm3d-row-d' + key;
-      m.onBeforeCompile = s => { uni(s); s.uniforms.uNear = uNear; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + `\nattribute float aHx; uniform vec3 uNear;\n${HASH}\n${WHAT}`).replace('#include <begin_vertex>', CALC + '\n' + POS); }; return m; };
+      m.onBeforeCompile = s => { uni(s); s.uniforms.uNear = uNear; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + `\nattribute float aHx; ${key === 'n' ? 'attribute float aJ;' : ''} uniform vec3 uNear;\n${HASH}\n${WHAT}`).replace('#include <begin_vertex>', CALC + '\n' + POS); }; return m; };
     const mat = matOf(CALC, 'n'), depth = depthOf(CALC, 'n'), matF = matOf(FARC, 'f'), depthF = depthOf(FARC, 'f');
     const SZ = [['aPos', 4], ['aSize', 4], ['aInfo', 3], ['aHx', 1]];
     const far = (data, n, cx, cy, cz, up) => inst(farG, data, n, NB, cx, cy, cz, up, SZ, matF, depthF);
-    // the near form: one mesh for the terraces round the middle of the view, filled again when the view has moved on or a chunk has come or gone
-    const PAD = 1.2, L = [], at = []; let mesh = null, cap = 0, buf = null, key = 0, nx = 1e9, nz = 1e9;
-    const free = () => { mesh.geometry.index = null; for (const k of ['position', 'normal', 'uv']) mesh.geometry.deleteAttribute(k); mesh.geometry.dispose(); };   // (its own buffer alone: the shape is shared)
-    function grow(n) {
-      cap = Math.ceil(n * 1.3) + 64; if (mesh) free();
-      const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, nearG.attributes[k]); g.setIndex(nearG.index);
-      buf = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * NB), NB); buf.setUsage(THREE.DynamicDrawUsage); let o = 0; for (const [k, sz] of SZ) { g.setAttribute(k, new THREE.InterleavedBufferAttribute(buf, sz, o)); o += sz; }
+    // the near form: one instance a house, for the terraces round the middle of the view, in two meshes (those nearest have front steps), filled again when the view has moved on or a chunk has come or gone
+    const PAD = 0.5, NN = NB + 1, L = [], at = [], M = [0, 1].map(k => ({ k, mesh: null, cap: 0, buf: null, n: 0 })); let key = 0, nx = 1e9, nz = 1e9;
+    const free = q => { const g = q.mesh.geometry; g.index = null; for (const k of ['position', 'normal', 'uv']) g.deleteAttribute(k); g.dispose(); };   // (its own buffer alone: the shape is shared)
+    function grow(q, n) {
+      q.cap = Math.ceil(n * 1.3) + 128; if (q.mesh) free(q);
+      const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, nearG.attributes[k]); g.setIndex(nearG.index); if (q.k) g.setDrawRange(0, lite);
+      q.buf = new THREE.InstancedInterleavedBuffer(new Float32Array(q.cap * NN), NN); q.buf.setUsage(THREE.DynamicDrawUsage); let o = 0; for (const [k, sz] of [...SZ, ['aJ', 1]]) { g.setAttribute(k, new THREE.InterleavedBufferAttribute(q.buf, sz, o)); o += sz; }
       g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-      if (mesh) mesh.geometry = g; else { mesh = new THREE.Mesh(g, mat); mesh.customDepthMaterial = depth; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; }
+      if (q.mesh) q.mesh.geometry = g; else { const m = q.mesh = new THREE.Mesh(g, mat); m.customDepthMaterial = depth; m.receiveShadow = true; m.matrixAutoUpdate = false; m.frustumCulled = false; }
     }
     // chunks: the map's, by key ({ ix, iz, id, r: drawn, wait: not yet, rd: their terraces, nr }); r: how far round (x, z), 0 or less: none; part: how much of each is drawn; true when it was filled again.
-    // Asked every frame, and filled in the frame that asks, not in the pump: a fill of 1,600 terraces takes under 0.5 ms and the shadows drawn again after it under 1 (measured on a laptop)
+    // Asked every frame, and filled in the frame that asks, not in the pump: it takes under 1 ms and so do the shadows drawn again after it (measured on a laptop)
     function near(chunks, x, z, r, part, parent, shadow) {
-      uNear.value.set(x, z, r > 0.3 ? r : -1); if (!(r > 0.3)) { if (mesh) mesh.visible = false; key = 0; return false; }
-      let k = Math.ceil(r) * 64 + Math.round(part * 32), m = 0; const reach = r + PAD * 2 + 0.6;
+      uNear.value.set(x, z, r > 0.3 ? r : -1); if (!(r > 0.3)) { for (const q of M) if (q.mesh) q.mesh.visible = false; key = 0; return false; }
+      const rr = Math.ceil(r * 2) / 2; let k = rr * 128 + Math.round(part * 32), m = 0; const reach = r + PAD * 2 + 0.6;
       for (const ch of chunks.values()) { if (!ch.r || ch.wait || !ch.nr) continue; const dx = Math.max(ch.ix * CS - x, 0, x - (ch.ix + 1) * CS), dz = Math.max(ch.iz * CS - z, 0, z - (ch.iz + 1) * CS); if (dx * dx + dz * dz < reach * reach) { L[m++] = ch; k = (Math.imul(k, 31) + ch.id) | 0; } }
-      let made = false; if (k !== key || !mesh || (x - nx) * (x - nx) + (z - nz) * (z - nz) > PAD * PAD) {
-        made = true; key = k; nx = x; nz = z; const R2 = (Math.ceil(r) + PAD + 0.05) ** 2; let n = 0; L.length = at.length = m;
-        for (let q = 0; q < m; q++) { const D = L[q].rd, l = [], e = Math.ceil(L[q].nr * part); for (let i = 0; i < e; i++) { const dx = D[i * NB] - x, dz = D[i * NB + 2] - z; if (dx * dx + dz * dz < R2 && !((Math.floor(D[i * NB + 9] / 16) & 7) % 6 > 2)) l.push(i); } at[q] = l; n += l.length; }   // (not a shed, nor what stands in its yard)
-        if (!mesh || n > cap) grow(n); const A = buf.array; let o = 0; for (let q = 0; q < m; q++) for (const i of at[q]) { const D = L[q].rd; for (let e = 0; e < NB; e++) A[o + e] = D[i * NB + e]; o += NB; } buf.needsUpdate = true; mesh.geometry.instanceCount = n; if (mesh.parent !== parent) parent.add(mesh); }
-      mesh.visible = mesh.geometry.instanceCount > 0; mesh.castShadow = shadow; return made;
+      let made = false; if (k !== key || (x - nx) * (x - nx) + (z - nz) * (z - nz) > PAD * PAD) {
+        made = true; key = k; nx = x; nz = z; const R2 = (rr + PAD + 0.05) ** 2, S2 = (STEPS + PAD + 0.05) ** 2; L.length = at.length = m; M[0].n = M[1].n = 0;
+        for (let q = 0; q < m; q++) { const D = L[q].rd, l = at[q] = [], e = Math.ceil(L[q].nr * part); for (let i = 0; i < e; i++) { const dx = D[i * NB] - x, dz = D[i * NB + 2] - z, d2 = dx * dx + dz * dz; if (d2 >= R2) continue; const c = Math.floor(D[i * NB + 9]), what = (c >> 3) & 15; if ((what > 2 && what < 6) || ((c >> 10) & 3) === 3) continue; const f = d2 < S2 ? 0 : 1; l.push(i * 2 + f); M[f].n += (c & 7) + 1; } }   // (not a shed, nor what stands in its yard, nor a small building behind another)
+        for (const q of M) { if (!q.mesh || q.n > q.cap) grow(q, q.n); q.o = 0; q.buf.needsUpdate = true; q.mesh.geometry.instanceCount = q.n; if (q.mesh.parent !== parent) parent.add(q.mesh); }
+        for (let q = 0; q < m; q++) { const D = L[q].rd; for (const v of at[q]) { const T = M[v & 1], A = T.buf.array, i = (v >> 1) * NB, n = (Math.floor(D[i + 9]) & 7) + 1; let o = T.o; for (let j = 0; j < n; j++) { for (let e = 0; e < NB; e++) A[o + e] = D[i + e]; A[o + NB] = j; o += NN; } T.o = o; } } }
+      for (const q of M) { q.mesh.visible = q.n > 0; q.mesh.castShadow = shadow; } return made;
     }
-    const drop = () => { if (mesh) { mesh.removeFromParent(); free(); mesh = null; cap = 0; } L.length = at.length = 0; key = 0; };
-    return { far, near, drop, mats: { row: mat, rowDepth: depth, rowFar: matF, rowFarDepth: depthF }, tris: { far: farG.index.count / 3, house: (nearG.index.count / 3 - 2) / RMAX } };
+    const drop = () => { for (const q of M) if (q.mesh) { q.mesh.removeFromParent(); free(q); q.mesh = null; q.cap = q.n = 0; } L.length = at.length = 0; key = 0; };
+    return { far, near, drop, mats: { row: mat, rowDepth: depth, rowFar: matF, rowFarDepth: depthF }, tris: { far: farG.index.count / 3, house: nearG.index.count / 3, lite: lite / 3 } };
   }
 
 
@@ -1205,5 +1198,5 @@ ${city ? `    { vec2 uvS=(m3dWorld(-vViewPosition).xz-vec2(${city.left}.,${city.
     const head = MARKS ? 'uniform sampler2D uMarks; uniform sampler2D uKind; uniform float uMarksOn; ' : '';
     return { U, update, ask:(x,z,redraw)=>loadCity(x,z,redraw,true), prepare, bind, mark, shader, near, head, paved, big, whenMarks, marksOff, marks: MARKS };
   }
-  window.M3D.fabric = { streets, make, gl, CS, NB, NT, HOUSE };
+  window.M3D.fabric = { streets, make, gl, rowRuns, CS, NB, NT, HOUSE };
 })();

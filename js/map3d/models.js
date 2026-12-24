@@ -138,7 +138,8 @@
         let gS = -Infinity; for (let d = Math.max(0, xs - 30); d < xs; d += 10) gS = Math.max(gS, g0(at(d)));
         const rise = gS - 0.005 - base(at(xs)); if (!(rise > 0.005)) return { rise: 0, xs };
         return { rise, xs, R: clamp(rise / K / RG, 150, f.L * 0.4) }; });
-      const yA = base(0), yB = base(f.L), gA = Math.min(ground(A[0], A[1]) - 0.03, yA + 0.3), gB = Math.min(ground(B[0], B[1]) - 0.03, yB + 0.3), [eA, eB] = ends;
+      const gE = g => T.WATER && g <= LOW ? g + 0.005 : g - 0.03;   // (what an end comes down to: just under a block's ground; off the blocks, the shore at its real height, just over the low land: never under it, nor the sea)
+      const yA = base(0), yB = base(f.L), gA = Math.min(gE(ground(A[0], A[1])), yA + 0.3), gB = Math.min(gE(ground(B[0], B[1])), yB + 0.3), [eA, eB] = ends;
       const raw = x => base(x) + (eA.rise ? eA.rise * (1 - sstep((x - eA.xs) / eA.R)) : blendA ? (gA - yA) * (1 - sstep(x / blendA)) : 0) + (eB.rise ? eB.rise * sstep((x - (f.L - eB.xs - eB.R)) / eB.R) : blendB ? (gB - yB) * sstep((x - (f.L - blendB)) / blendB) : 0);
       // (where it is in the land: from each end inwards up to the first point clear of the ground, the ground every 10 m)
       const cut = [0, 1].map(e => { const gs = []; for (let d = 0; d < f.L / 2; d += 10) { const x = e ? f.L - d : d, g = g0(x); if (g <= LOW || g <= raw(x) - 0.02) return { d, gs }; gs.push(g); } return { d: 0, gs: [] }; });
@@ -265,8 +266,9 @@
       const p=pos(-14,0), h=ground(p[0],p[2]);
       const cap=Math.min(.95,h*.87), run=Math.min(68,cap*74+11);
       const j=Math.sin(i*10.34), row=[pos(-16,cap),pos(5+3*j,cap*(.69+.16*j)),
-        pos(run*(.59+.17*j),cap*(.35-.09*j)),pos(run,.013),pos(run+7+j*6,-.013)];
-      if(prev) for(let k=0;k<4;k++) {
+        pos(run*(.59+.17*j),cap*(.35-.09*j)),pos(run,T.WATER?-.01:.013),pos(run+7+j*6,-.013)];
+      // (at the waterfront's real height the rock goes straight into the water: its band of foam showed as pale slivers past the low bank)
+      if(prev) for(let k=0;k<(T.WATER?3:4);k++) {
         const mat=k===3?'surf':k===2?'wetRock':'bluff';
         face(mat,prev[k],row[k],row[k+1]);
         face(mat,prev[k],row[k+1],prev[k+1]);
@@ -570,7 +572,7 @@
   function bayWestNew(b, ground, off, late) {
     const f = bridgeFrame(off ? [-122.3886, 37.7870] : [-122.38932, 37.78746], [-122.3668, 37.8085], 2.03, spanScale, ground), L = f.L, a0 = Math.max(60, (L - 2824) * .55), W2 = a0 + 354, W3 = W2 + 704, W4 = W3 + 354, W5 = W4 + 354, W6 = W5 + 704, a1 = W6 + 354;
     const zr = x => x <= W2 ? lerp(T.WATER ? 30 : 50, 70, sstep(x / W2)) : 70, U = f.vex * K; f.setDeck(zr, T.WATER ? 0 : a0 + 120, 0);
-    const hw = 10.2, xs = range(0, L, 80), up = [0, 1, 0], down = [0, -1, 0], lowY = -8.1; f.hw = hw; roadTop(f, xs, 1.35);
+    const hw = 10.2, xs = range(0, L, 80), up = [0, 1, 0], down = [0, -1, 0], lowY = -8.1; f.hw = hw; f.lowY = lowY; roadTop(f, xs, 1.35);
     // two roadways, one over the other, between pale steel chords
     const S = (name, a, c, hint, sh) => deckStrip(b, f, xs, name, a, c, hint, sh); S('spanRoad', [-8.6, 1.35], [8.6, 1.35], up); S('brUnder', [-hw, -1.3], [hw, -1.3], down); S('spanRoad', [-hw, lowY], [hw, lowY], up, .86); S('brUnder', [-hw, -10], [hw, -10], down);
     for (const s of [-1, 1]) { const out = [s * f.n[0], 0, s * f.n[1]], inn = mul(out, -1); S('brSteelLt', [s * 8.6, 1.35], [s * 8.6, 2.1], inn, .85); S('brSteelLt', [s * 8.6, 2.1], [s * hw, 2.1], up); S('brSteelLt', [s * hw, 2.1], [s * hw, -1.3], out); S('brSteel', [s * hw, lowY + .5], [s * hw, -10], out); }
@@ -586,7 +588,10 @@
     // the centre anchorage: one great block of pale concrete, ribbed, wider at its foot, the deck let into its head between two housings; and the San Francisco one
     const za = zr(W4); towerLeg(b, f, W4, 0, [[-4, 41, 22], [4.5, 41, 22], [6, 36, 19]], 'spanFoot'); fluted(b, f, W4, 0, [[5, 34, 17.4, 6, 7], [za - 12, 29, 15.4, 5.4, 6], [za - 10.4, 31, 16.2, 5.4, 6], [za - 9.4, 31, 16.2, 5.4, 6]], 'brStone', 'brStone', [.84, 1.05]);
     for (const s of [-1, 1]) b.loft('brSteel', [[-27, za - 9.6], [-24, za + 7], [-10, za + 17]].map(([w, h]) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => f.H(W4 + i * w, s * 12.6 + j * 2.3, h))), { flat: true, ao: [.92, 1.04] });
-    bbox(b, f, 'brStone', a0 - 32, a0 + 15, -16, 16, (x, l) => f.H(x, l, -4), (x, l) => f.D(x, l, -10.2), { ao: [.8, 1] }); for (const s of [-1, 1]) bbox(b, f, 'brStone', a0 - 26, a0 + 10, s * 12.4 - 2.1, s * 12.4 + 2.1, (x, l) => f.D(x, l, -10.4), (x, l) => f.D(x, l, 4.6));
+    // (at the waterfront's real height the San Francisco one stands clear of the shore, its foot no longer in the ground: made as the centre one is, ribbed on a stepped foot, up to the deck)
+    if (T.WATER) { const x = a0 - 8.5, h = f.deck(x) / U - 10.2; towerLeg(b, f, x, 0, [[-4, 29, 20], [5, 29, 20], [7, 25, 18]], 'spanFoot'); fluted(b, f, x, 0, [[6, 23.5, 16.6, 5, 5.6], [h - 4, 20.5, 15, 4.6, 5.2], [h - 2.6, 23, 16.2, 4.6, 5.2], [h, 23, 16.2, 4.6, 5.2]], 'brStone', 'brStone', [.84, 1.05]); }
+    else bbox(b, f, 'brStone', a0 - 32, a0 + 15, -16, 16, (x, l) => f.H(x, l, -4), (x, l) => f.D(x, l, -10.2), { ao: [.8, 1] });
+    for (const s of [-1, 1]) bbox(b, f, 'brStone', a0 - 26, a0 + 10, s * 12.4 - 2.1, s * 12.4 + 2.1, (x, l) => f.D(x, l, -10.4), (x, l) => f.D(x, l, 4.6));
     const runs = [], tp = (x, lat, h) => f.H(x, lat, h);
     for (const s of [-1, 1]) {
       const lat = s * 11.5;
@@ -892,7 +897,7 @@
       // the shore: a broken cliff of bare rock right round the island, [how far out, how high the ground is at its edge] at 36 bearings, and a few stacks standing off it
       const shore = [[101, -16, 54, -9], [104, -16, 60, -9], [111, -16, 63, -11], [123, -16, 74, -16], [132, -16, 92, -19], [133, -16, 103, -20], [138, -16, 116, -17], [144, -16, 138, -20], [149, -11, 145, -20], [151, -12, 147, -20], [139, -12, 135, -20], [118, -10, 114, -20], [104, -12, 87, -7], [99, -16, 70, -5], [98, -16, 58, -1], [99, -16, 57, -2], [104, -16, 57, -6], [105, -16, 55, -8], [105, -16, 54, -9], [110, -16, 51, -4], [118, -16, 49, 0], [132, -16, 49, 5], [148, -16, 64, -10], [152, -16, 83, -14], [160, -16, 102, -14], [174, -16, 137, -16], [157, -16, 153, -20], [160, -16, 156, -20], [142, -16, 138, -20], [126, -15, 120, -20], [115, -16, 97, -14], [108, -16, 86, -14], [106, -16, 70, -10], [106, -16, 62, -10], [104, -16, 57, -9], [101, -16, 55, -8]];
       b.loft('sfRock', [[13, 0, -58], [10, 0, -38], [4, 0, null], [0, 0.5, null], [-2, 1, null], [-12, 1, -14]].map(([d, k, y], i) => shore.map(([r, g, ri, gi], j) => {
-        const a = j / 36 * Math.PI * 2, q = lerp(r, ri, k) + d + (i && i < 5 ? 2.4 * Math.sin(j * 2.4 + i * 1.7) : 0); return [Math.cos(a) * q, (y == null ? lerp(g, gi, k) - 2 : i === 5 ? gi + y : y) + (i && i < 5 ? 1.6 * Math.sin(j * 1.9 + i) : 0), Math.sin(a) * q]; })), { flat: true, cap: false });
+        const a = j / 36 * Math.PI * 2, q = lerp(r, ri, k) + d + (i && i < 5 ? 2.4 * Math.sin(j * 2.4 + i * 1.7) : 0); return [Math.cos(a) * q, (y == null ? lerp(g, gi, k) - 2 + (T.WATER ? 6 - i : 0) : i === 5 ? gi + y : y) + (i && i < 5 ? 1.6 * Math.sin(j * 1.9 + i) : 0), Math.sin(a) * q]; })), { flat: true, cap: false });
       [[-124, -34, 9, -32], [-108, 52, 9, -29], [-66, 126, 8, -31], [30, 172, 9, -29], [122, -40, 8, -31], [-26, -192, 9, -32]].forEach(([x, z, r, y], k) => crag(x, z, r, -62 + UP, y + UP, k));
       // the cell house: its terrace, the long pale block, a row of tall barred windows down each side, a cornice
       b.box('stoneShade', 0, -22, -8, 37, 106, 40); b.box('white', 0, -10, -8, 31, 100, 44.5); b.box('stone', 0, 34.5, -8, 33.4, 102.4, 1.5);

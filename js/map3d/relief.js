@@ -26,12 +26,15 @@
   const SF = 0.4, SC = 1.6;               // a fine place's lattice, and the spacing of its far mesh (every fourth point)
   const NK = 1.5;                         // how much of a slope the light sees (1: all of it): softer, so a shaded slope keeps its place's colour
   const OX = 0.137, OZ = 0.071;           // the lattices' common origin: off the hundredths the outlines are written in
-  // the first metres held down (land.js WATER): ground really 0 to 5 m above the sea is drawn 3 to 6 m above it, FLAT_K of its old rise, easing to all of it by FLAT_1 metres: from there up
-  // the hills stand as high over the low ground as before. land.at(r): the height of the ground whose old rise over TOP0 was r (what was set against the old heights reads it)
-  const FLAT_K = land.WATER ? 0.18 : 1, FLAT_0 = 2, FLAT_1 = 32, hold = m => { const t = Math.min(1, Math.max(0, (m - FLAT_0) / (FLAT_1 - FLAT_0))); return FLAT_K + (1 - FLAT_K) * t * t * (3 - 2 * t); };
-  const P0 = Math.pow(M0, KP), rise = m => KH * (Math.pow(m + M0, KP) - P0), curve = m => TOP0 + rise(m) * hold(m);
+  // the first metres held down (land.js WATER): ground really 0 to 5 m above the sea is drawn 3 to 7 m above it, FLAT_K of its old rise. From there up the ground runs along its old
+  // curve, FLAT_D under it (14 m), so a low slope is as steep as it was and the houses on it stand on the same foundations; that difference is let go from FLAT_0 to FLAT_1 metres, so
+  // slowly that no slope is more than a ninth steeper: from there up the hills stand as high over the low ground as before (at 40 m an eighth lower, at 80 m a fortieth).
+  // at(r): the height of the ground whose old rise over TOP0 was r (what was set against the old heights reads it, land.at)
+  const FLAT_K = 0.18, FLAT_D = 0.10, FLAT_0 = 10, FLAT_1 = 120, P0 = Math.pow(M0, KP), rise = m => KH * (Math.pow(m + M0, KP) - P0);
+  const less = m => { const x = (1 - FLAT_K) * rise(m), t = Math.min(1, Math.max(0, (m - FLAT_0) / (FLAT_1 - FLAT_0))); return x * FLAT_D / Math.pow(Math.pow(x, 4) + Math.pow(FLAT_D, 4), 0.25) * (1 - t * t * (3 - 2 * t)); };   // (the lesser of the two, rounded where they meet)
+  const curve = land.WATER ? m => TOP0 + rise(m) - less(m) : m => TOP0 + rise(m);
   // land.lower(x, z): how high the ground at a point stands over the sea, against how high it stood (1: as before), for a model that holds the water at a depth of its own
-  land.at = r => curve(Math.pow(Math.max(0, r) / KH + P0, 1 / KP) - M0);
+  const at = r => curve(Math.pow(Math.max(0, r) / KH + P0, 1 / KP) - M0);
   const CT = new Float32Array(4002); for (let k = 0; k < CT.length; k++) CT[k] = curve(k * 0.5);   // the same by table, every half metre
   const curveT = m => { const f = m < 0 ? 0 : m > 2000 ? 4000 : m * 2, k = f | 0; return CT[k] + (CT[k + 1] - CT[k]) * (f - k); };
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -239,7 +242,7 @@
   function make(TD, BB) {
     const bay = grid(TD && TD.bay, true), sf = grid(TD && TD.sf, false), sb = sf.box;
     const metres = (x, y) => { const lon = lonOf(x), la = latOf(y), d = Math.min(x - sb[0], sb[2] - x, y - sb[1], sb[3] - y); if (d <= 0) return read(bay, lon, la); const m = read(sf, lon, la); if (d >= MARGIN) return m; const w = d / MARGIN, s = w * w * (3 - 2 * w), b = read(bay, lon, la); return b + (m - b) * s; };
-    const heightAt = (x, z) => curve(metres(x, z)); land.lower = (x, z) => { const m = metres(x, z); return land.WATER ? curve(m) / (TOP0 + land.SHIFT + rise(m)) : 1; };
+    const heightAt = (x, z) => curve(metres(x, z)); land.at = at; land.lower = (x, z) => { const m = metres(x, z); return land.WATER ? curve(m) / (TOP0 + land.SHIFT + rise(m)) : 1; };
     const SFC = Geom.proj([-122.44, 37.76]), n = HOODS.length, LAT = new Array(n).fill(null), FAR = new Array(n).fill(null), max = new Float32Array(n), min = new Float32Array(n), fine = new Uint8Array(n), near = new Uint8Array(n);   // near: in or beside the city (its edge is rounded in two steps, further out in one)
     function lattice(b, S) {
       const pad = 1.3 + S, x0 = OX + Math.floor((b[0] - pad - OX) / SC) * SC, z0 = OZ + Math.floor((b[1] - pad - OZ) / SC) * SC; let nx = Math.ceil((b[2] + pad - x0) / S) + 1, nz = Math.ceil((b[3] + pad - z0) / S) + 1;

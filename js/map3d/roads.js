@@ -224,7 +224,8 @@
       // (a line's end on a deck: the deck's height at the point of it the end is at, and that point across the deck as near the end as the deck's width
       // lets the roadway lie (px, pz: the line is eased there, ease); PINNED: the deck's ends that hold a road, which get no portal unless the land is a wall above the deck there, below)
       const pinOf = (q, x, z, l) => { const f = F[q - 1], v = VIS[q - 1], xa = ((x - f.A[0]) * f.u[0] + (z - f.A[1]) * f.u[1]) / K, e = clamp(xa, v[0], v[1]), la = (x - f.A[0]) * f.n[0] + (z - f.A[1]) * f.n[1], room = Math.max(0, (f.hw || 0) * f.wex * K - hwOf(l)), lt = clamp(la, -room, room);
-        PINNED[q - 1][e - v[0] < v[1] - e ? 0 : 1] = 1; return { y: f.deck(e) + 1.4 * f.vex * K + 0.003, f, e, px: f.A[0] + f.u[0] * e * K + f.n[0] * lt, pz: f.A[1] + f.u[1] * e * K + f.n[1] * lt }; };
+        PINNED[q - 1][e - v[0] < v[1] - e ? 0 : 1] = 1; const low = land.WATER && f.lowY != null && l.layer <= 1 && e < f.L / 2;   // (a double deck clear of the ground at its shore end, the Bay Bridge's at Rincon Hill: the lower carriageway meets the lower deck)
+        return { y: f.deck(e) + (low ? f.lowY + 0.1 : 1.4) * f.vex * K + 0.003, f, e, px: f.A[0] + f.u[0] * e * K + f.n[0] * lt, pz: f.A[1] + f.u[1] * e * K + f.n[1] * lt }; };
       // (a line that meets, at one of its ends, a stretch that is on a deck all along, as US 101 meets the Golden Gate's at its north end, beside the model:
       // that end meets the deck too. touch: those ends, by their key, and the deck)
       const touch = new Map(); for (const l of raw) { if (late()) yield* pause(); if (clips[l.area] || !F.length || l.area !== 0 || l.prim) continue; const m = l.x.length, a = onDeck(l, l.x[0], l.z[0]), b = onDeck(l, l.x[m - 1], l.z[m - 1]); if (a) touch.set(l.k0, a); if (b) touch.set(l.k1, b); }
@@ -300,16 +301,17 @@
         // far as it goes on: where the land rises faster, a portal's height and more above that, it goes into the hill at the deck's height and runs in a
         // tunnel until the ground comes down to it again (or for CMAX at most), a portal where it goes in and where it comes out; a ramp that meets it in
         // the hill is left out with the ramps it leads to (bur: such a tunnel). Elsewhere a road climbs from a deck as the ground does)
-        const CGR = 3 * GRADE, CMAX = 14, INTO = [[0, 1], [1, 1], [2, 0]]; net.buried = [0, 0, 0];
+        // (LOW0: at the waterfront's real height the low side of a hill is drawn up to 14 m lower, js/map3d/relief.js curve, the road in it as deep as before)
+        const LOW0 = land.WATER ? 0.05 : 0, CGR = 3 * GRADE, CMAX = 14, INTO = [[0, 1], [1, 1], [2, 0]]; net.buried = [0, 0, 0];
         if (!flat && F.length) { const hi = new Map();
           for (const l0 of L.slice()) { if (l0.dead || l0.prim || l0.area !== 0) continue;
             for (const [pin, e0] of [[l0.pin0, 0], [l0.pin1, 1]]) { if (!pin || !INTO.some(c => F[c[0]] === pin.f && c[1] === (pin.e < pin.f.L / 2 ? 0 : 1))) continue; if (late()) yield* pause(); const seen = new Set(), q = [[l0, e0, 0]];
               while (q.length) { const [ln, e1, d0] = q.pop(); if (seen.has(ln)) continue; seen.add(ln); let H = hi.get(ln), bind = false; if (!H) hi.set(ln, H = new Float32Array(ln.n).fill(Infinity));
-                for (let k = 0; k < ln.n; k++) { const h = pin.y + CGR * (d0 + (e1 ? ln.len - ln.S[k] : ln.S[k])); if (h < H[k]) H[k] = h; if (h < gOf(ln, k) + LIFT) bind = true; }
+                for (let k = 0; k < ln.n; k++) { const h = pin.y + CGR * (d0 + (e1 ? ln.len - ln.S[k] : ln.S[k])); if (h < H[k]) H[k] = h; if (h < gOf(ln, k) + LIFT + LOW0) bind = true; }
                 const d1 = d0 + ln.len, nd = nodes[e1 ? ln.n0 : ln.n1]; if (!bind || d1 > CMAX || nd.pin) continue;
                 for (let j = 0; j < nd.ends.length; j += 2) { const o = L[nd.ends[j]]; if (o !== ln && !o.dead && !o.prim && o.cls !== 1 && o.st !== 2 && o.ref === l0.ref) q.push([o, nd.ends[j + 1], d1]); } } } }
           for (const [o, H] of hi) { if (o.dead || o.st === 2) continue; if (late()) yield* pause();
-            const m = k => H[k] - gOf(o, k) - LIFT + COVER, f = new Uint8Array(o.n); let any = 0; for (let k = 0; k < o.n; k++) if (m(k) < 0) f[k] = any = 1; if (!any) continue;
+            const m = k => H[k] - gOf(o, k) - LIFT - LOW0 + COVER, f = new Uint8Array(o.n); let any = 0; for (let k = 0; k < o.n; k++) if (m(k) < 0) f[k] = any = 1; if (!any) continue;
             for (let a = 0, k = 1; k <= o.n; k++) if (k === o.n || f[k] !== f[a]) { if (f[a] && o.S[k - 1] - o.S[a] < 0.25 && ((a > 0 && k < o.n) || (!a && o.pin0) || (k === o.n && o.pin1))) f.fill(0, a, k); a = k; }   // (a crest it would pass just under, or a hair of the land at the deck's end: over it, on the ground)
             const cs = []; for (let k = 0; k < o.n - 1; k++) if (f[k] !== f[k + 1]) { const s0 = m(k); cs.push([k, clamp(s0 / (s0 - m(k + 1)), 0.02, 0.98)]); }
             if (!cs.length) { if (f[0]) { o.st = 2; o.bur = true; net.buried[0]++; } continue; }
@@ -388,7 +390,10 @@
       for (let it = 0; it < 50; it++) { let ch = false; for (const ln of L) { if (ln.dead || ln.st !== 0 || ln.prim) continue; const a = nodes[ln.n0], b = nodes[ln.n1], d = GRADE * ln.len; if (!b.nr && !b.pin && !b.tun && a.c - d > b.c) { b.c = a.c - d; ch = true; } if (!a.nr && !a.pin && !a.tun && b.c - d > a.c) { a.c = b.c - d; ch = true; } } net.passes[1]++; yield* pause(); if (!ch) break; }
       for (const ln of L) {
         if (ln.dead || ln.st === 2) continue; if (late()) yield* pause(); const ca = nodes[ln.n0].c, cb = nodes[ln.n1].c, n = ln.n, len = ln.len;
-        if (ln.st === 1) { const own = ln.own; for (let k = 0; k < n; k++) { const s = ln.S[k]; ln.C[k] = clamp(clamp(own, ca - GRADE * s, ca + GRADE * s), cb - GRADE * (len - s), cb + GRADE * (len - s)); } ln.np = flat || len < 0.26 ? 0 : Math.max(1, Math.round(len / SPAN)); }
+        if (ln.st === 1) { const own = ln.own; for (let k = 0; k < n; k++) { const s = ln.S[k]; ln.C[k] = clamp(clamp(own, ca - GRADE * s, ca + GRADE * s), cb - GRADE * (len - s), cb + GRADE * (len - s)); }
+          // (at the waterfront's real height a bridge's deck can meet its road well over the ground: the road stands raised all the way there, on piers, not on a bank as high as the deck)
+          if (land.WATER) for (const [pin, k, e] of [[ln.pin0, 0, 0], [ln.pin1, n - 1, 1]]) { if (!pin) continue; const dd = pin.y - gOf(ln, k) - ln.C[k] - LIFT - ln.yo; if (dd > PMIN) { const R = Math.min(len, 2.4); for (let q = 0; q < n; q++) ln.C[q] += dd * fall((e ? len - ln.S[q] : ln.S[q]) / R); } }
+          ln.np = flat || len < 0.26 ? 0 : Math.max(1, Math.round(len / SPAN)); }
         else if (!ln.prim && (ca > 0 || cb > 0)) { for (let k = 0; k < n; k++) ln.C[k] = Math.max(0, ca - GRADE * ln.S[k], cb - GRADE * (len - ln.S[k])); }
       }
       yield* pause();

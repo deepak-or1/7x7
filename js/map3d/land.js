@@ -323,5 +323,8 @@
   }
 
   window.M3D = window.M3D || {};
-  window.M3D.land = { topOf, signature, covered, outlines, pack, unpack, blocks, buildTiles, buildLand, buildInland, extent, tri2, proj, sink, addBlock, KIND, WATER, VEGAS_X, LAND_TOP, LAND_V, FAR_DROP, SHIFT, DRY: WATER ? 0.006 : 0.04, lowAt, baseAt: x => x > VEGAS_X ? V0 : TOP0, TOP0, FLOOR, GAP, BEV, UNIT_M: Geom.UNIT_M, HX };
+  // without the relief (js/map3d/relief.js not there, ?m3d-land=flat): land.at(r), the height of the ground r over a block's at sea level; land.lower(x, z), how high the top of the block
+  // at a point stands over the sea against how high it stood (1: as before). The relief sets its own (relief.js make)
+  const flat = { at: r => TOP0 + r, lower: (x, z) => { if (!WATER || x > VEGAS_X) return 1; const i = POLYS.findIndex(P => P && P.some(R => pip(R[0].map(proj), x, z))), y = i < 0 ? LAND_TOP : topOf(i); return i < 0 ? y / LAND_V : y / (y + SHIFT); } };
+  window.M3D.land = { flat, at: flat.at, lower: flat.lower, topOf, signature, covered, outlines, pack, unpack, blocks, buildTiles, buildLand, buildInland, extent, tri2, proj, sink, addBlock, KIND, WATER, VEGAS_X, LAND_TOP, LAND_V, FAR_DROP, SHIFT, DRY: WATER ? 0.006 : 0.04, lowAt, baseAt: x => x > VEGAS_X ? V0 : TOP0, TOP0, FLOOR, GAP, BEV, UNIT_M: Geom.UNIT_M, HX };
 })();

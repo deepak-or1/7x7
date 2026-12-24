@@ -267,7 +267,87 @@
     } });
 
   // ---------- Russian Hill, the waterfront ----------
-  X.push({ id: 'lombard', lon: -122.4187, lat: 37.8021, ex: 2.6, ry: 9, label: 'Lombard Street', mats: mats('sfHedge'),
+  // The crooked block of Lombard Street, Hyde to Leavenworth, at its true size on the real ground (drawn 1:1, always: flat). Its frame runs down the
+  // block: x east by north (9 degrees), z south. The road's eight turns stand where OpenStreetMap has them, swung a little wider so they fill
+  // the block between the two flights of steps; the houses either side are the real outlines (js/map3d/real.js), which stand up to the steps:
+  // lmOpen tells js/map3d.js not to clear them away. ?m3d-lombard=old: the block as it was
+  const LOMBARD_OLD = /[?&]m3d-lombard=old(?:&|$)/.test(location.search), LOMBARD = [-122.4187, 37.8021];
+  if (!LOMBARD_OLD) {
+    window.M3D.lmOpen = Object.assign(window.M3D.lmOpen || {}, { lombard: true });
+    Object.assign(M, {
+      loBrick: ['#a05347', '#563536'], loBrickD: ['#8c453b', '#4b2e31'], loKerb: ['#e2d3bd', '#6d6a72'], loHedge: ['#3f7038', '#1f3d31'], loLeaf: ['#6a9a4c', '#2d5140'], loLawn: ['#7f9f5e', '#2f4e3f'],
+      loStep: ['#dccdb6', '#615f6c'], loRiser: ['#a18f7b', '#43434f'], loDrive: ['#b5afa6', '#4b4f5e'], loWhite: ['#fbf4ea', '#77798f'], loPink: ['#f093b4', '#7d4c70'], loBlue: ['#a596dd', '#514d85'], loMagenta: ['#d3387f', '#6b294f'],
+      loTree: ['#4f8444', '#27473a'], loTreeL: ['#76a550', '#33573f'], loTrunk: ['#7d6350', '#3f3737'], loLamp: ['#fff0cc', '#ffd08a'], loPost: ['#3c4a48', '#1b2328'], loCarR: ['#e8b844', '#80683a'], loCarB: ['#3f6fa8', '#2c4466'], loCarW: ['#f5f2ea', '#8b8d9b'], loGlass: ['#33424e', '#151c26'],
+    });
+    X.push({ id: 'lombard', lon: LOMBARD[0], lat: LOMBARD[1], ex: 1, ry: 9, label: 'Lombard Street', flat: true, core: 74, lids: [], mats: mats('loBrick', 'loBrickD', 'loKerb', 'loHedge', 'loLeaf', 'loLawn', 'loStep', 'loRiser', 'loDrive', 'loWhite', 'loPink', 'loBlue', 'loMagenta', 'loTree', 'loTreeL', 'loTrunk', 'loLamp', 'loPost', 'loCarR', 'loCarB', 'loCarW', 'loGlass'),
+      build(b) {
+        const land = window.M3D.land, hA = window.M3D.groundAt, o = land.proj(LOMBARD), UP = [0, 1, 0], Z4 = [[0, 0], [0, 0], [0, 0], [0, 0]];
+        const at = (x, z) => { const p = b.X([x, 0, z]); return hA(o[0] + p[0], o[1] + p[2]) * land.UNIT_M; }, g0 = at(0, 0), G = (x, z) => at(x, z) - g0;   // the ground as drawn at a point, in metres above the ground at the middle
+        const P = (x, z, h) => [x, G(x, z) + h * HX, z], quad = (m, pts, lit = 0, out = UP) => b.sheet(m, pts, Z4, out, 0, -lit);
+        let seed = 7; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+        const X0 = -73.5, X1 = 57.5, N0 = -12, N1 = -10.7, S1 = 6.6, S0 = 7.8, MID = -2, A = 6, HW = 2.35, KW = 2.75;   // the block's two ends; the steps on the north side and on the south; the road's middle, how far it swings, half its width, and with its kerbs
+        // the road: arcs from turn to turn, then stepped off evenly
+        const T = [[-57.3, -1], [-44.3, 1], [-28.8, -1], [-15.4, 1], [0.6, -1], [13.4, 1], [29.6, -1], [42.3, 1]].map(([x, s]) => [x, MID + s * A]), raw = [[X0 - 0.5, 1]];
+        const swing = (p, q) => { const hx = (q[0] - p[0]) / 2, hz = (q[1] - p[1]) / 2, th = 2 * Math.atan2(Math.abs(hz), hx), r = hx / Math.sin(th), s = Math.sign(hz), n = 12;
+          for (let i = 1; i <= n; i++) { const a = th * i / n; raw.push([p[0] + r * Math.sin(a), p[1] + s * r * (1 - Math.cos(a))]); } for (let i = n - 1; i >= 0; i--) { const a = th * i / n; raw.push([q[0] - r * Math.sin(a), q[1] - s * r * (1 - Math.cos(a))]); } };
+        let last = raw[0]; for (const t of [...T, [56, -4.5]]) { swing(last, t); last = t; } raw.push([X1 + 0.5, -4.5]);
+        const C = [raw[0]]; { let left = 1.3; for (let i = 1; i < raw.length; i++) { let [x, z] = raw[i - 1]; const [u, v] = raw[i]; for (;;) { const d = Math.hypot(u - x, v - z); if (d < left) { left -= d; break; } x += (u - x) * left / d; z += (v - z) * left / d; C.push([x, z]); left = 1.3; } } }
+        const dir = C.map((p, i) => { const q = C[Math.min(C.length - 1, i + 1)], r = C[Math.max(0, i - 1)], l = Math.hypot(q[0] - r[0], q[1] - r[1]); return [(q[0] - r[0]) / l, (q[1] - r[1]) / l]; }), off = (i, d, h) => P(C[i][0] - dir[i][1] * d, C[i][1] + dir[i][0] * d, h);
+        const near = (x, z) => { let m = 1e9; for (const c of C) if (Math.abs(c[0] - x) < 12) m = Math.min(m, Math.hypot(c[0] - x, c[1] - z)); return m; };
+        // lamps, in the crook of a turn by the steps: their light lies on the bricks and the flowers round them
+        const LAMPS = [[-65, -10.2], [-50.6, -10.2], [-36.5, 6.1], [-7.4, 6.1], [-7, -10.2], [21.5, 6.1], [21.5, -10.2], [36, -10.2], [50.5, 6.1]], warm = (x, z, k) => { let v = 0; for (const [a, c] of LAMPS) v = Math.max(v, Math.exp(-((a - x) ** 2 + (c - z) ** 2) / 60)); return v < 0.05 ? 0 : v * k; };
+        b.box('loRiser', 0, -90, 0, 1, 1, 1);   // (a foot far below: the model stands at the height of its own middle, js/map3d/models.js icons)
+        // the planted ground from the one flight of steps to the other, and the gardens in the gaps between the houses
+        const bed = (m, x0, x1, z0, z1, h, n) => { const zs = [z0, lerp(z0, z1, 1 / 3), lerp(z0, z1, 2 / 3), z1]; b.loft(m, Array.from({ length: n + 1 }, (_, i) => { const x = lerp(x0, x1, i / n); return [P(x, z0, -3), ...zs.map(z => P(x, z, h)), P(x, z1, -3)]; }), { flat: true, cap0: true }); };
+        bed('loLawn', X0, X1, N0, S0, 0.45, 32);
+        const GAPS = [[-49, -35, -25, N0], [20, 30, -20, N0], [43.5, 57, -27, N0], [-72, -56, S0, 22], [-35, -23.5, S0, 25]];
+        for (const [x0, x1, z0, z1] of GAPS) { bed('loLawn', x0, x1, z0, z1, 0.4, 4); const far = z0 < N0 ? z0 : z1 - 1.1; bed('loHedge', x0, x1, far, far + 1.1, 1.7, 4); if (z1 - z0 > 6) for (const x of [x0, x1 - 1.1]) bed('loHedge', x, x + 1.1, z0, z1, 1.7, 2); }   // (a clipped hedge round each garden)
+        // the bricks, a course of one red and a course of the other, between pale kerbs
+        for (let i = 0; i < C.length - 1; i++) {
+          const [x, z] = C[i]; quad(i % 2 ? 'loBrick' : 'loBrickD', [off(i, -HW, 0.8), off(i + 1, -HW, 0.8), off(i + 1, HW, 0.8), off(i, HW, 0.8)], warm(x, z, 0.4));
+          for (const s of [-1, 1]) { const a = off(i, s * HW, 0.95), c = off(i + 1, s * HW, 0.95), d = off(i + 1, s * KW, 0.95), e = off(i, s * KW, 0.95), w = warm(x, z, 0.25); quad('loKerb', [a, c, d, e], w); quad('loKerb', [e, d, off(i + 1, s * KW, 0.2), off(i, s * KW, 0.2)], w, [-dir[i][1] * s * 400, 0, dir[i][0] * s * 400]); }
+        }
+        // the drive to Montclair Terrace, north from the third turn
+        { const D = [[-29.5, -9.6, 3.4], [-27, -13, 3.2], [-21.5, -17.5, 3.1], [-17.5, -22, 3.1]]; for (let i = 0; i < 3; i++) { const e = [D[i], D[i + 1]].map(([x, z, w], j) => { const k = Math.min(2, i + j), l = Math.hypot(D[k + 1][0] - D[k][0], D[k + 1][1] - D[k][1]), nx = -(D[k + 1][1] - D[k][1]) / l * w, nz = (D[k + 1][0] - D[k][0]) / l * w; return [P(x - nx, z - nz, 1.0), P(x + nx, z + nz, 1.0)]; }); quad('loDrive', [e[0][0], e[1][0], e[1][1], e[0][1]]); } }
+        // the steps, straight down both sides
+        for (const [z0, z1] of [[N0, N1], [S1, S0]]) { const n = 86, zc = (z0 + z1) / 2, Y = i => G(lerp(X0, X1, (i + 0.5) / n), zc) + 0.95 * HX;
+          for (let i = 0; i < n; i++) { const a = lerp(X0, X1, i / n), c = lerp(X0, X1, (i + 1) / n), y = Y(i), y1 = i < n - 1 ? Y(i + 1) : y - 0.6, w = warm(a, zc, 0.18); quad('loStep', [[a, y, z0], [c, y, z0], [c, y, z1], [a, y, z1]], w); quad('loRiser', [[c, y, z0], [c, y, z1], [c, y1 - 0.05, z1], [c, y1 - 0.05, z0]], w, [400, 0, 0]); } }
+        // the beds: in the crook of each turn (and at the two ends) a clipped hedge all round, a bank of leaves in it, and hydrangeas heaped on the bank, two colours to a bed
+        const dome = (m, x, z, y, r, h, n = 7, lit = 0) => b.lathe(m, x, z, [[r * 0.8, y], [r, y + h * 0.4], [r * 0.66, y + h * 0.82], [0, y + h]], n, lit ? { cap: false, lit } : { cap: false });
+        const heads = [], HUES = [['loWhite', 'loPink'], ['loBlue', 'loWhite'], ['loPink', 'loWhite'], ['loWhite', 'loBlue'], ['loPink', 'loBlue']];
+        [[-70.5, 1], ...T, [55, -4.5]].forEach(([tx, tz], q) => {
+          const s = tz > MID ? -1 : 1, z0 = tz + s * (KW + 0.1), z1 = s < 0 ? N1 - 0 + 0.15 : S1 - 0.15, rows = [], lo = q ? (q > 1 ? T[q - 2][0] : X0 + 0.6) : X0 + 0.6, hi = q < 8 ? T[Math.min(7, q)][0] : X1 - 0.4;
+          for (let i = 0; i <= 9; i++) { const z = lerp(z0 + s * 0.4, z1, i / 9); let a = tx, c = tx; if (near(tx, z) < KW + 0.1) continue; while (a > lo && near(a - 0.25, z) > KW + 0.15) a -= 0.25; while (c < hi && near(c + 0.25, z) > KW + 0.15) c += 0.25; if (c - a > 1.4) rows.push([z, a, c]); }
+          if (rows.length < 3) return;
+          const bank = (m, rs, e, h0, h1, rise) => b.loft(m, rs.map(([z, a, c]) => { const w = c - a - 2 * e; return [P(a + e, z, 0.3), P(a + e + 0.12, z, h0), ...(rise ? [P(a + e + w * 0.25, z, h1 + rise * 0.7), P(a + e + w * 0.5, z, h1 + rise), P(a + e + w * 0.75, z, h1 + rise * 0.7)] : []), P(c - e - 0.12, z, h0), P(c - e, z, 0.3)]; }), { flat: true, cap0: true });
+          bank('loHedge', rows, 0, 1.35, 1.35, 0);
+          const inn = rows.filter(r => r[2] - r[1] > 3.4).map(r => r.slice()); if (inn.length < 2) return; inn[0][0] += s * 0.6; inn[inn.length - 1][0] -= s * 0.7;
+          bank('loLeaf', inn, 0.75, 1.45, 1.5, 0.4);
+          const hue = HUES[q % 5], got = [];
+          for (let k = 0; k < 140 && got.length < 16; k++) { const f = R() * (inn.length - 1.001), i = Math.floor(f), g = f - i, z = lerp(inn[i][0], inn[i + 1][0], g), a = lerp(inn[i][1], inn[i + 1][1], g) + 1.6, c = lerp(inn[i][2], inn[i + 1][2], g) - 1.6; if (c < a) continue; const x = lerp(a, c, R()), r = 1.15 + R() * 0.65; if (got.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + r) * 0.66)) continue; got.push([x, z, r]);
+            heads.push([hue[(x - tx) * 0.6 + (z - tz) * s * 0.35 > 1.4 ? 1 : 0], x, z, r]); }
+        });
+        // trees in the gardens and by the steps, a magnolia in flower, bougainvillea on the walls
+        const crown = (x, z, r, h, m = 'loTree', l = 'loTreeL') => { const y = G(x, z); b.cyl('loTrunk', x, y, z, 0.28, 0.2, h * 0.5, 5, { cap: false }); dome(m, x, z, y + h * 0.32, r, h * 0.68, 8); dome(l, x + r * 0.42, z + r * 0.3, y + h * 0.5, r * 0.62, h * 0.42, 7); dome(m, x - r * 0.5, z - r * 0.25, y + h * 0.36, r * 0.66, h * 0.42, 7); };
+        for (const t of [[-45.5, -16, 3, 8.5], [-39, -20, 3.4, 10], [-41, -14.4, 2, 5.5], [24.6, -15.5, 2.8, 8], [47, -15.5, 2.8, 7.5], [53, -18, 3.2, 9.5], [48.5, -22.5, 3, 9], [-68, 11.5, 3, 8.5], [-61, 12.5, 2.8, 8], [-64.5, 17.5, 3.4, 10], [-29.5, 12.5, 3, 9], [-28, 19, 3, 9]]) crown(...t);
+        crown(53.5, 5, 1.9, 5, 'loPink', 'loWhite'); crown(-66, -7.2, 1.9, 5, 'loPink', 'loWhite');
+        for (const [x, z] of [[-56, 8.6], [44, -12.8], [28.5, -12.9], [-12.4, -13]]) { const y = G(x, z); dome('loMagenta', x, z, y + 0.6, 1.5, 3, 7); dome('loMagenta', x + 1.5, z, y + 0.5, 1.1, 2.1, 7); }
+        // from here on what is a pixel or less from afar: drawn only close in (js/map3d.js, lmSmall: the vertices up to here are drawn always)
+        window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { lombard: b.pos.length / 3 });
+        for (const [m, x, z, r] of heads) { const y = G(x, z) + 1.45 * HX, lit = warm(x, z, 0.12); b.lathe(m, x, z, [[r * 0.92, y], [r * 0.84, y + r * 0.5], [r * 0.4, y + r * 0.86], [0, y + r * 0.92]], 6, lit ? { cap: false, lit } : { cap: false }); }
+        // cars going down, one behind another
+        for (const [f, m] of [[0.05, 'loCarR'], [0.19, 'loCarW'], [0.33, 'loCarB'], [0.5, 'loCarW'], [0.66, 'loCarR'], [0.79, 'loCarW'], [0.93, 'loCarB']]) {
+          const i = Math.round(f * (C.length - 1)), d = dir[i], tilt = (G(C[i][0] + d[0] * 2, C[i][1] + d[1] * 2) - G(C[i][0] - d[0] * 2, C[i][1] - d[1] * 2)) / 4, y0 = G(C[i][0], C[i][1]) + 0.8 * HX, Q = (l, w, h) => [C[i][0] + d[0] * l - d[1] * w, y0 + tilt * l + h, C[i][1] + d[1] * l + d[0] * w];
+          const slab = (m, l0, l1, w0, h0, k0, k1, w1, h1) => b.loft(m, [[Q(l0, -w0, h0), Q(l1, -w0, h0), Q(l1, w0, h0), Q(l0, w0, h0)], [Q(k0, -w1, h1), Q(k1, -w1, h1), Q(k1, w1, h1), Q(k0, w1, h1)]], { flat: true });
+          slab('loGlass', -1.9, 1.9, 0.92, 0.05, -1.9, 1.9, 0.92, 0.45); slab(m, -2.2, 2.2, 0.98, 0.42, -2.15, 2.05, 0.92, 1.05); slab('loGlass', -1.75, 1.05, 0.86, 1.05, -1.35, 0.4, 0.72, 1.62); slab(m, -1.4, 0.45, 0.74, 1.6, -1.35, 0.4, 0.7, 1.72);
+        }
+        for (const [x, z] of LAMPS) { const y = G(x, z); b.cyl('loPost', x, y, z, 0.16, 0.1, 4.6, 5, { cap: false }); b.lathe('loLamp', x, z, [[0.16, y + 4.5], [0.42, y + 4.95], [0.34, y + 5.45], [0, y + 5.7]], 6, { cap: false, lit: 1.3 }); b.light([x, y + 5.1, z], 'warm', 0.5); }
+        // the crossings at Hyde and at Leavenworth
+        for (const [x, z] of [[X0 - 2.6, -2], [X1 + 2.8, -3]]) for (let k = -4; k <= 4; k++) quad('loWhite', [P(x - 1.6, z + k * 1.5 - 0.4, 0.35), P(x + 1.6, z + k * 1.5 - 0.4, 0.35), P(x + 1.6, z + k * 1.5 + 0.4, 0.35), P(x - 1.6, z + k * 1.5 + 0.4, 0.35)]);
+      } });
+  }
+  // <old>
+  if (LOMBARD_OLD) X.push({ id: 'lombard', lon: -122.4187, lat: 37.8021, ex: 2.6, ry: 9, label: 'Lombard Street', mats: mats('sfHedge'),
     // the crooked block of Lombard Street, 180 m: the red brick road in eight hairpins down a planted slope from Hyde to Leavenworth, low houses either side
     build(b) {
       const y = x => x < -88 ? 24 : 24 * (88 - x) / 176;

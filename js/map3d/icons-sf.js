@@ -393,7 +393,176 @@
       b.light([0, 3, -4.4], 'warm', 0.6); b.light([0, 3, 4.4], 'warm', 0.6);
     } });
 
-  X.push({ id: 'pier39', lon: -122.4064, lat: 37.8089, ex: 3.3, ry: 5, label: 'Pier 39', mats: mats('sfWood', 'sfR1', 'sfR3', 'sfR5'),
+  // Pier 39 at its true place (just east of Pier 41 and Fisherman's Wharf), size and angle, drawn 1:1, always (flat), with a marina on either side.
+  // Its plan is OpenStreetMap's: the deck, buildings A to Q, the docks and their fingers, the sea lions' floats. Its frame: c metres across
+  // (east by south), a metres out into the bay from the Embarcadero, heights in metres above the water. The place's block runs out under the pier as a high
+  // plinth (the ground here is drawn some 40 m above the water): the deck goes a little wider than it all round, and its piles stand in front of the plinth's walls.
+  // The real outlines it stands for give way to it (js/map3d.js boxes: the plan's box, grown a little from the model's point; the point is chosen so
+  // that the Pier 41 shed and the garage stay). ?m3d-pier39=old: the pier as it was, 300 m further east on Pier 35, and plain outlines here
+  const PIER39_OLD = /[?&]m3d-pier39=old(?:&|$)/.test(location.search), PIER39 = [-122.410909, 37.810347];
+  if (!PIER39_OLD) {
+    window.M3D.lmTrue.pier39 = 1;
+    Object.assign(M, {
+      p3Deck: ['#c0ad95', '#5a5152'], p3DeckB: ['#b19d86', '#50484a'], p3Edge: ['#96795f', '#463c40'], p3Pile: ['#8f7359', '#40373b'], p3Under: ['#57576a', '#141825'], p3Pave: ['#ddd6ca', '#5f606d'],
+      p3Roof: ['#7c8696', '#2e3646'], p3RoofB: ['#8a94a3', '#353e4f'], p3RoofC: ['#9aa1ac', '#3c4556'], p3RoofD: ['#6a7384', '#272e3d'],
+      p3Wood: ['#a08a76', '#4d4648'], p3WoodD: ['#83705f', '#403b40'], p3WoodL: ['#c2b09a', '#5f5a5e'], p3Blue: ['#7f9db4', '#3b4d61'], p3Red: ['#a9634c', '#533a3c'], p3Trim: ['#f7f2e6', '#8c90a0'],
+      p3Win: ['#3d4d5f', '#ffc574'], p3WinD: ['#3d4d5f', '#1d2532'], p3Sign: ['#1f5fae', '#224a86'], p3Let: ['#fffdf6', '#fff1cf'], p3Metal: ['#5b8fb8', '#26405f'], p3MetalB: ['#6f9fc4', '#2c4a6c'], p3Cream: ['#f1e6d2', '#77778a'], p3Sea: ['#2aa3b5', '#2d6f86'],
+      p3Hull: ['#fbfaf6', '#77809a'], p3Navy: ['#2c4a78', '#1c2b46'], p3Glass: ['#33424e', '#161d28'], p3Mast: ['#efeae0', '#7d8494'], p3Float: ['#d6ccba', '#4c4e5c'], p3Seal: ['#6d452a', '#33272a'], p3SealL: ['#a87848', '#4d3c38'], p3SealD: ['#3f2d26', '#201b20'],
+      p3Palm: ['#5f9a4a', '#2c4d3d'], p3Lamp: ['#fff0cc', '#ffd08a'], p3Flag: ['#2f86d6', '#2b5c96'],
+    });
+    // the frame, from metres east and south of 122.41 W 37.809 N; the deck's outline up either side to the bay end, and its sides (wet: over the water)
+    const FR = (x, z) => [(x + 20) * 0.9026 - z * 0.4305, -(x + 20) * 0.4305 - z * 0.9026], Z4 = [[0, 0], [0, 0], [0, 0], [0, 0]], P = (c, a, h) => [c, h, -a], WATER = [-122.409204, 37.810437];
+    const WEST = [[66, -103], [-47.5, -29.5], [-34, 21], [-22, 36], [-12.5, 46], [-10.5, 80], [-9, 145], [-5, 210], [-3.5, 244.5], [30.5, 263]], EAST = [[66, -103], [83, -75], [83, -37], [88.5, -25.5], [79, -14], [64.5, -4], [64.5, 13], [69, 56], [74.5, 110], [106, 159], [126, 191.5], [127, 234.5], [95, 263]];
+    const RIM = [...WEST, ...EAST.slice(1).reverse()], SEGS = RIM.map((p, i) => { const q = RIM[(i + 1) % RIM.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; return { p, q, l, u, out: [-u[1], u[0]], wet: i >= 2 && i < RIM.length - 2 }; }).slice(1, -1);
+    const tools = (b, seed) => { const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; return { R, pick: l => l[Math.floor(R() * l.length)], quad: (m, pts, out = [0, 1, 0], lit = 0) => b.sheet(m, pts, Z4, out, 0, -lit) }; };
+    X.push({ id: 'pier39', lon: PIER39[0], lat: PIER39[1], ex: 1, ry: 25.5, label: 'Pier 39', flat: true, core: 150, lids: [], mats: mats('p3Deck', 'p3DeckB', 'p3Edge', 'p3Pile', 'p3Under', 'p3Pave', 'p3Roof', 'p3RoofB', 'p3RoofC', 'p3RoofD', 'p3Wood', 'p3WoodD', 'p3WoodL', 'p3Blue', 'p3Red', 'p3Trim', 'p3Win', 'p3WinD', 'p3Sign', 'p3Let', 'p3Metal', 'p3MetalB', 'p3Cream', 'p3Sea', 'p3Hull', 'p3Navy', 'p3Glass', 'p3Mast', 'p3Float', 'p3Seal', 'p3SealL', 'p3SealD', 'p3Palm', 'p3Lamp', 'p3Flag', 'sfR1', 'sfR3', 'sfR4'),
+      build(b) {
+        const land = window.M3D.land, hA = window.M3D.groundAt, o = land.proj(PIER39);
+        const g0 = hA(o[0], o[1]) * land.UNIT_M;
+        b.box('p3Under', 0, -90, 0, 1, 1, 1);   // (a foot far below: the model stands at the height of its own point, js/map3d/models.js icons)
+        b.place(-10.4, -g0, 161.2, 0, 1, () => {
+          const { R, pick, quad } = tools(b, 39);
+          const G = (c, a) => { const p = b.X([c, 0, -a]); return hA(o[0] + p[0], o[1] + p[2]) * land.UNIT_M; };   // the ground as drawn there
+          // ---- the deck: from its south-east corner up either side to the bay end; planks laid across, paving on the Embarcadero side
+          const along = (E, a) => { for (let i = 1; i < E.length; i++) if (a <= E[i][1]) { const [c0, a0] = E[i - 1], [c1, a1] = E[i]; return lerp(c0, c1, (a - a0) / (a1 - a0)); } return E[E.length - 1][0]; };
+          const paved = (c, a) => a < -30.5 - (c + 47.5) * 0.6476, H = (c, a) => paved(c, a) ? G(c, a) + 0.8 : Math.max(G(c, a) + 1, 46);
+          { const as = [...new Set([...WEST, ...EAST].map(p => p[1]))].sort((p, q) => p - q), rows = []; as.forEach((a, i) => { if (!i) return; const p = as[i - 1], n = Math.max(1, Math.round((a - p) / 3)); for (let k = 0; k < n; k++) rows.push([lerp(p, a, k / n), lerp(p, a, (k + 1) / n)]); });
+            rows.forEach(([a, e], i) => { const l0 = along(WEST, a), l1 = along(WEST, e), r0 = along(EAST, a), r1 = along(EAST, e), n = Math.max(1, Math.ceil(Math.max(r0 - l0, r1 - l1) / 10));
+              for (let k = 0; k < n; k++) { const c0 = lerp(l0, r0, k / n), c1 = lerp(l0, r0, (k + 1) / n), d0 = lerp(l1, r1, k / n), d1 = lerp(l1, r1, (k + 1) / n); quad(i % 2 ? 'p3Deck' : 'p3DeckB', [P(d0, e, H(d0, e)), P(d1, e, H(d1, e)), P(c1, a, H(c1, a)), P(c0, a, H(c0, a))]); } }); }
+          for (let i = 0; i < 14; i++) { const S = (t, e) => { const c = lerp(-47.5, 66, t) + e * -4, a = lerp(-29.5, -103, t) + e * -13; return P(c, a, e ? G(c, a) + 0.8 : H(c, a)); }; quad('p3Pave', [S(i / 14, 0), S((i + 1) / 14, 0), S((i + 1) / 14, 1), S(i / 14, 1)]); }
+          quad('p3Pave', [P(66, -103, H(66, -103)), P(62, -116, G(62, -116) + 0.8), P(90, -86, G(90, -86) + 0.8), P(83, -75, H(83, -75))]);   // (the pavement down to the Embarcadero's)
+          // its edge, and under it a dark wall over the plinth's, set back, darker towards the water
+          for (const { p, q, l, out, wet } of SEGS) { const n = Math.max(1, Math.round(l / 12)), D3 = [out[0] * 400, 0, -out[1] * 400];
+            for (let k = 0; k < n; k++) { const a = [lerp(p[0], q[0], k / n), lerp(p[1], q[1], k / n)], e = [lerp(p[0], q[0], (k + 1) / n), lerp(p[1], q[1], (k + 1) / n)], A = H(...a), E = H(...e), f = wet ? 2.4 : 1;
+              const ew = (c, d) => [c[0] + out[0] * d, c[1] + out[1] * d];
+              quad('p3Edge', [P(...ew(a, 0.9), A + 0.25), P(...ew(e, 0.9), E + 0.25), P(...ew(e, 0.9), E - f), P(...ew(a, 0.9), A - f)], D3); quad('p3Edge', [P(...ew(a, 0.9), A + 0.25), P(...ew(e, 0.9), E + 0.25), P(...ew(e, -0.5), E + 0.25), P(...ew(a, -0.5), A + 0.25)]);
+              const back = (y0, y1, ao) => b.loft(wet ? 'p3Under' : 'p3Edge', [y0, y1].map((y, w) => [P(...ew(a, 0), w ? y1 : A + y), P(...ew(e, 0), w ? y1 : E + y), P(...ew(e, -0.3), w ? y1 : E + y), P(...ew(a, -0.3), w ? y1 : A + y)]), { flat: true, cap: false, ao });
+              if (wet) { back(-1, -6, [1.25, 0.5]); back(-50, -130, [0.5, 0.5]); } else back(-1, 24, [1, 0.7]); } }   // (down past the water: the place's block, and the pier on it, rise when the place is picked)
+          // ---- the buildings: walls, and a roof of shingle in courses; o: r the roof's rise, ax its ridge ('a' out to the bay, 'c' across), hip, ry
+          const GREY = ['p3Roof', 'p3RoofB', 'p3RoofC', 'p3RoofD'], WINS = [];
+          const slope = (m, p0, p1, q0, q1, out) => { const i = GREY.indexOf(m), L = (p, q, t) => [0, 1, 2].map(k => lerp(p[k], q[k], t)), n = i < 0 ? 1 : 3; for (let k = 0; k < n; k++) quad(k % 2 ? GREY[(i + 1) % 4] : m, [L(p0, q0, k / n), L(p1, q1, k / n), L(p1, q1, (k + 1) / n), L(p0, q0, (k + 1) / n)], out); };
+          // a roof on the rectangle hc by ha (half sizes) round the frame's middle, its eaves at y
+          const roof = (m, hc, ha, y, r, ax, hip) => { const v = 0.7, a = hc + v, z = ha + v, lng = ax === 'a', w = lng ? a : z, L = lng ? z : a, k = hip ? Math.min(L, w) : 0, S = (s, t, h) => lng ? [s, h, t] : [t, h, s], D = (s, t) => lng ? [s * 400, 300, t * 400] : [t * 400, 300, s * 400];
+            for (const s of [-1, 1]) { slope(m, S(s * w, -L, y - 0.3), S(s * w, L, y - 0.3), S(0, -L + k, y + r), S(0, L - k, y + r), D(s, 0)); quad('p3Trim', [S(s * w, -L, y - 0.3), S(s * w, L, y - 0.3), S(s * w, L, y - 0.95), S(s * w, -L, y - 0.95)], lng ? [s * 400, 0, 0] : [0, 0, s * 400]);
+              if (hip) { slope(m, S(-w, s * L, y - 0.3), S(w, s * L, y - 0.3), S(0, s * (L - k), y + r), S(0, s * (L - k), y + r), D(0, s)); quad('p3Trim', [S(-w, s * L, y - 0.3), S(w, s * L, y - 0.3), S(w, s * L, y - 0.95), S(-w, s * L, y - 0.95)], lng ? [0, 0, s * 400] : [s * 400, 0, 0]); }
+              else for (const t of [-1, 1]) quad('p3Trim', [S(t * w, s * L, y - 0.3), S(0, s * L, y + r), S(0, s * L, y + r - 0.9), S(t * w, s * L, y - 1.1)], lng ? [0, 0, s * 400] : [s * 400, 0, 0]); } };
+          const house = (c0, c1, a0, a1, h, m, o = {}) => { const cc = (c0 + c1) / 2, ca = (a0 + a1) / 2, hc = (c1 - c0) / 2, ha = (a1 - a0) / 2, r = (o.r == null ? 3 : o.r) * HX, ax = o.ax || (ha > hc ? 'a' : 'c'), y0 = o.y || H(cc, ca), y = y0 + h * HX;
+            b.place(cc, 0, -ca, o.ry || 0, 1, () => {
+              b.box(m, 0, y0 - 5, 0, 2 * hc, 2 * ha, y - y0 + 5, { cap: false }); roof(o.roof || pick(GREY), hc, ha, y, r, ax, o.hip);
+              if (!o.hip) for (const s of [-1, 1]) { const t = ax === 'a' ? [[-hc, y, s * ha], [hc, y, s * ha], [0, y + r - 0.4, s * ha]] : [[s * hc, y, -ha], [s * hc, y, ha], [s * hc, y + r - 0.4, 0]]; quad(m, [t[0], t[1], t[2], t[2]], ax === 'a' ? [0, 0, s * 400] : [s * 400, 0, 0]); }
+              if (!o.blind) WINS.push([b.M.clone(), hc, ha, y0, y, o]); }); };
+          // west of the court, from the bay back to the Embarcadero (OpenStreetMap's K, J, I, G, H, F, E, C, D, B)
+          house(17, 44, 216, 242.5, 8, 'p3Wood', { hip: true, r: 4.6 }); house(4.5, 24, 206.5, 229, 7, 'p3Blue', { ax: 'c', r: 4 }); house(10.5, 29, 202.5, 214, 6, 'p3WoodL', { ax: 'a', r: 3.6 }); house(38, 48.5, 217.5, 234.5, 6.4, 'p3Red', { ax: 'a', r: 3 });
+          house(13.5, 33, 191, 200.5, 6, 'p3WoodD', { ax: 'c' }); house(12.5, 34, 181, 190.5, 6.8, 'p3Blue', { ax: 'c', r: 3.4 }); house(8, 23, 167, 179.3, 6, 'p3WoodL', { ax: 'a', r: 3.6 });
+          house(7.2, 19, 139, 163.5, 7.2, 'p3Wood', { ax: 'a', r: 3.6 }); house(8, 30, 125.5, 141.5, 8.2, 'p3WoodD', { hip: true, r: 4.4 }); house(1.8, 11, 111, 135.5, 6, 'p3WoodL', { ax: 'a' }); house(25.2, 36, 148.5, 168, 6, 'p3Red', { ax: 'a', r: 3.4 });
+          house(7, 24, 93, 108.5, 7, 'p3Blue', { ax: 'a', r: 4 }); house(13.6, 24.4, 107, 119.5, 6, 'p3Wood', { ax: 'a', r: 3 }); house(0, 18.8, 80.5, 91.5, 6.4, 'p3WoodL', { ax: 'c', r: 3.4 }); house(0.5, 16, 70, 81, 7, 'p3WoodD', { ax: 'c', r: 3.6 });
+          house(0, 12.5, 37, 60, 6.4, 'p3Wood', { ax: 'a', r: 3.6 }); house(14, 26.2, 43, 65.5, 7, 'p3Red', { hip: true, r: 3.6 }); house(9.5, 27.5, 21.5, 38, 7, 'p3WoodL', { ax: 'c', r: 4 }); house(4.8, 22, 13, 25, 5.6, 'p3Blue', { ax: 'a', r: 3.6 });
+          // east of it (M, L, N, O, P)
+          house(66, 104.5, 205, 240.5, 11, 'p3Red', { hip: true, r: 6 }); house(59, 79, 221.5, 238, 8, 'p3Wood', { ax: 'c', r: 4 }); house(75, 101, 175, 206, 9, 'p3Wood', { ax: 'a', r: 5 }); house(66.6, 82.5, 183, 196, 7, 'p3WoodL', { ax: 'c', r: 3.4 }); house(57.5, 74.5, 199.5, 217.5, 7, 'p3Blue', { hip: true, r: 4 });
+          house(39, 52, 101.3, 126, 6.6, 'p3WoodD', { ax: 'a', r: 3.6 }); house(34, 48.4, 41, 63, 7, 'p3Blue', { ax: 'a', r: 3.6 }); house(33, 50, 62, 81, 8.4, 'p3Wood', { ax: 'c', r: 4.4 }); house(36.6, 50.4, 80, 97.2, 6.6, 'p3WoodL', { ax: 'a', r: 3.6 });
+          // N, the big restaurant: a round front to the marina under a skirt of roof, two rows of white-framed panes, a hipped roof behind
+          { const y0 = H(62, 152), yA = y0 + 9 * HX, arc = d => [[48, 131.5], ...Array.from({ length: 8 }, (_, i) => { const t = -Math.PI / 2 + i / 7 * Math.PI / 2; return [55 + Math.cos(t) * (19 + d), 151 + Math.sin(t) * (19.6 + d)]; }), [74 + d, 166], [48, 172.5]], rg = (d, y) => arc(d).map(([c, a]) => P(c, a, y));
+            b.loft('p3Cream', [rg(0, y0 - 5), rg(0, yA)], { flat: true, cap: false }); b.loft('p3Roof', [rg(1.2, yA - 0.3), rg(-5, yA + 3 * HX)], { flat: true }); b.loft('p3Trim', [rg(1.2, yA - 1.1), rg(1.2, yA - 0.3)], { flat: true, cap: false });
+            for (let i = 1; i < 10; i++) { const f = arc(0.15), [p, q] = [f[i], f[i + 1]], l = Math.hypot(q[0] - p[0], q[1] - p[1]), out = [(q[1] - p[1]) * 400, 0, (q[0] - p[0]) * 400], n = Math.max(1, Math.round(l / 3)); for (const [h0, h1] of [[1, 3.8], [5.2, 8.2]]) for (let k = 0; k < n; k++) { const a = (k + 0.14) / n, e = (k + 0.86) / n; quad('p3Win', [P(lerp(p[0], q[0], a), lerp(p[1], q[1], a), y0 + h0 * HX), P(lerp(p[0], q[0], e), lerp(p[1], q[1], e), y0 + h0 * HX), P(lerp(p[0], q[0], e), lerp(p[1], q[1], e), y0 + h1 * HX), P(lerp(p[0], q[0], a), lerp(p[1], q[1], a), y0 + h1 * HX)], out, 0.75); } }
+            house(49, 67, 137, 172, 11, 'p3WoodL', { hip: true, r: 4, y: y0, blind: true }); }
+          // the Embarcadero end: Fog Harbor and the shop before it (A), the theatre and shops of Q
+          house(-16.3, 4.7, -12, 18.5, 7, 'p3Wood', { ry: -34, hip: true, r: 4.6 }); house(-31.5, -18, -28, -13.5, 6, 'p3WoodL', { ry: -34, ax: 'a', r: 3.6 });
+          house(14, 38, -38, -14, 10.5, 'p3WoodD', { ry: -34, hip: true, r: 3.6 }); house(33, 49, -16, 12.5, 9, 'p3Red', { ax: 'a', r: 4 });
+          // the white many-sided pavilion at the corner, its low tent roof, lantern and flag, the mural of the bay round its foot
+          const V = [15, -50], vy = H(...V), ring = (r, y) => b.circ(V[0], y, -V[1], r, 12, Math.PI / 12);
+          b.loft('p3Cream', [ring(14.2, vy - 5), ring(14.2, vy + 9 * HX)], { flat: true, cap: false }); b.loft('p3Sea', [ring(14.35, vy + 0.6), ring(14.35, vy + 5 * HX)], { flat: true, cap: false }); b.loft('p3Trim', [ring(15.4, vy + 8.6 * HX), ring(15.4, vy + 9.4 * HX), ring(4, vy + 13 * HX)], { flat: true }); b.loft('p3Win', [ring(3, vy + 12.6 * HX), ring(3, vy + 14.4 * HX)], { flat: true, lit: 0.8, cap: false }); b.loft('p3Trim', [ring(3.9, vy + 14.4 * HX), ring(0.2, vy + 16.6 * HX)], { flat: true });
+          // the Aquarium of the Bay: a deep blue ground floor, cream above, sheds of blue metal roof at two heights
+          { const metal = { ry: -34, roof: 'p3Metal', blind: true }; house(45, 76, -86, -52, 8.6, 'p3Cream', { ...metal, ry: 0, ax: 'a', r: 3.6 }); house(57, 78, -56, -24, 10.6, 'p3Cream', { ...metal, ry: 0, ax: 'c', r: 4, roof: 'p3MetalB' });
+            const y = H(60.5, -69); b.box('p3Sign', 60.5, y - 5, 69, 32, 35, 5 + 4 * HX, { cap: false }); b.box('p3Trim', 60.5, y + 4 * HX, 69, 32.4, 35.4, 0.7); b.box('p3Sign', 67.5, y - 5, 40, 22, 33, 5 + 4 * HX, { cap: false });
+            for (let i = 0; i < 8; i++) for (const s of [-1, 1]) quad(R() < 0.7 ? 'p3Win' : 'p3WinD', [[60.5 + s * 15.7, y + 5.4 * HX, 53.4 + i * 4.1], [60.5 + s * 15.7, y + 5.4 * HX, 55.8 + i * 4.1], [60.5 + s * 15.7, y + 7.4 * HX, 55.8 + i * 4.1], [60.5 + s * 15.7, y + 7.4 * HX, 53.4 + i * 4.1]], [s * 400, 0, 0], 0.7);
+            for (let i = 0; i < 7; i++) quad(R() < 0.7 ? 'p3Win' : 'p3WinD', [[47.3 + i * 4, y + 5.4 * HX, 86.2], [49.8 + i * 4, y + 5.4 * HX, 86.2], [49.8 + i * 4, y + 7.4 * HX, 86.2], [47.3 + i * 4, y + 7.4 * HX, 86.2]], [0, 0, 400], 0.7); }
+          // the carousel: two decks under a striped tent
+          { const c = 47.5, a = 187.5, y = H(c, a), n = 16; b.cyl('p3Trim', c, y, -a, 5.6, 5.6, 0.8, n); b.cyl('p3Lamp', c, y + 0.8, -a, 2.4, 2.4, 7 * HX, 10, { cap: false, lit: 0.9 }); b.cyl('sfR3', c, y + 4.4 * HX, -a, 5.5, 5.5, 0.7, n, { cap0: true });
+            for (let i = 0; i < 8; i++) { const t = (i + 0.5) / 8 * Math.PI * 2; b.box(i % 2 ? 'sfR1' : 'p3Flag', c + Math.cos(t) * 4.2, y + 0.8, -a + Math.sin(t) * 4.2, 0.9, 0.9, 7 * HX, { cap: false }); }
+            for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2, u = (i + 1) / n * Math.PI * 2, Q = (r, h, w) => [c + Math.cos(w) * r, y + h * HX, -a + Math.sin(w) * r], out = [Math.cos((t + u) / 2) * 400, 500, Math.sin((t + u) / 2) * 400], m = i % 2 ? 'p3Trim' : 'p3Flag'; quad(m, [Q(6.6, 7.8, t), Q(6.6, 7.8, u), Q(2.2, 10.4, u), Q(2.2, 10.4, t)], out, 0.25); quad(i % 2 ? 'sfR3' : 'sfR1', [Q(6.6, 7.8, t), Q(6.6, 7.8, u), Q(6.6, 6.9, u), Q(6.6, 6.9, t)], [out[0], 0, out[2]], 0.5); quad(m, [Q(2.2, 10.4, t), Q(2.2, 10.4, u), Q(0, 14, u), Q(0, 14, u)], out, 0.25); }
+            b.light(P(c, a, y + 7), 'gold', 1.6); }
+          // the entrance: a blue PIER 39 board on two posts over the way in, white letters lit by night; the same on the pavilion
+          const FONT = { P: [7, 5, 7, 4, 4], I: [1, 1, 1, 1, 1], E: [7, 4, 6, 4, 7], R: [7, 5, 6, 5, 5], 3: [7, 1, 3, 1, 7], 9: [7, 5, 7, 1, 7] };
+          const word = (s, x, y, z, q) => { let w = 0; const L = [...s].map(k => { const at = w; w += k === ' ' ? 2 : k === 'I' ? 2 : 4; return [k, at]; }); w -= 1; for (const [k, at] of L) if (FONT[k]) FONT[k].forEach((bits, r) => { const n = k === 'I' ? 1 : 3; for (let i = 0; i < n; i++) if (bits >> (n - 1 - i) & 1) { let j = i; while (j + 1 < n && bits >> (n - 2 - j) & 1) j++; const x0 = x + (at + i - w / 2) * q, x1 = x + (at + j + 1 - w / 2) * q, y0 = y + (4 - r) * q; quad('p3Let', [[x0, y0, z], [x1, y0, z], [x1, y0 + q * 1.02, z], [x0, y0 + q * 1.02, z]], [0, 0, 400], 1.1); i = j; } }); };
+          b.place(-11.5, 0, 36, -34, 1, () => { const y = H(-11.5, -36); for (const s of [-1, 1]) { b.box('p3Wood', s * 12.4, y - 4, 0, 1.7, 1.7, 4 + 13.4 * HX); b.box('p3Trim', s * 12.4, y + 13.4 * HX, 0, 2.3, 2.3, 0.7); } b.box('p3Trim', 0, y + 7.2 * HX, 0, 24, 0.9, 5.6 * HX); b.box('p3Sign', 0, y + 7.5 * HX, 0, 23.2, 1.3, 5 * HX); word('PIER 39', 0, y + 8.05 * HX, 0.8, 0.98); });
+          b.place(V[0], 0, -V[1], -15, 1, () => { b.box('p3Sign', 0, vy + 5.4 * HX, 14, 13, 1, 3 * HX); word('PIER 39', 0, vy + 5.8 * HX, 14.6, 0.52); });
+          // from here on what is small from afar: drawn only close in (js/map3d.js, lmSmall: the vertices up to here are drawn always)
+          window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { pier39: b.pos.length / 3 });
+          // the piles before the wall, a beam along them and cross-braces, every other bay
+          for (const { p, u, l, out, wet } of SEGS) { if (!wet) continue; const n = Math.max(1, Math.round(l / 6.5)), Q = (d, h, w) => { const c = p[0] + u[0] * d + out[0] * w, a = p[1] + u[1] * d + out[1] * w; return P(c, a, h); }, D3 = [out[0] * 400, 0, -out[1] * 400];
+            for (let k = 0; k < n; k++) { const d = (k + 0.5) * l / n, q = Q(d, 0, 0.55), h = H(p[0] + u[0] * d, p[1] + u[1] * d) - 2; b.cyl('p3Pile', q[0], -130, q[2], 0.95, 0.8, h + 130, 5, { cap: false });
+              if (k < n - 1) { const e = d + l / n; if (k % 2 === 0) for (const [y0, y1] of [[6, h - 4], [h - 4, 6]]) quad('p3Pile', [Q(d, y0 - 0.4, 0.5), Q(e, y1 - 0.4, 0.5), Q(e, y1 + 0.4, 0.5), Q(d, y0 + 0.4, 0.5)], D3); } }
+            for (const y of [-88, -58, -28, 13, 28]) quad('p3Pile', [Q(0, y, 0.6), Q(l, y, 0.6), Q(l, y + 0.9, 0.6), Q(0, y + 0.9, 0.6)], D3); }
+          // the rail round the deck
+          for (const { p, u, l, out, wet } of SEGS) { if (!wet) continue; const n = Math.max(1, Math.round(l / 5)), Q = (d, dh) => { const c = p[0] + u[0] * d + out[0] * 0.3, a = p[1] + u[1] * d + out[1] * 0.3; return P(c, a, H(c, a) + dh); }; for (let k = 0; k < n; k++) { const d = k * l / n, e = (k + 1) * l / n; for (const s of [-400, 400]) quad('p3Trim', [Q(d, 1.35), Q(e, 1.35), Q(e, 1.65), Q(d, 1.65)], [out[0] * s, 0, -out[1] * s]); b.box('p3Trim', Q(d, 0)[0], Q(d, 0)[1], Q(d, 0)[2], 0.3, 0.3, 1.6, { cap: false }); } }
+          // windows in white frames, two rows, the lower ones shopfronts under awnings here and there
+          for (const [m4, hc, ha, y0, y, o] of WINS) { b.stack.push(b.M.clone()); b.M.copy(m4);
+            for (const [L, D, at] of [[hc, ha, (s, h, d) => [s, h, ha + d]], [hc, ha, (s, h, d) => [s, h, -ha - d]], [ha, hc, (s, h, d) => [hc + d, h, s]], [ha, hc, (s, h, d) => [-hc - d, h, s]]]) { const z = at(0, 0, 400), out = [z[0], 0, z[2]], n = Math.max(2, Math.round(L * 2 / 3.6)), up = (y - y0) / HX > 5.8, q = (m, s0, s1, h0, h1, d, lit) => quad(m, [at(s0, h0, d), at(s1, h0, d), at(s1, h1, d), at(s0, h1, d)], out, lit);
+              if (up) q('p3Trim', -L, L, y0 + 3.55 * HX, y0 + 3.85 * HX, 0.12, 0);
+              for (let i = 0; i < n; i++) { const s = (i + 0.5) / n * 2 * L - L, w = L / n * 0.62, lit = R() < 0.75; q('p3Trim', s - w - 0.22, s + w + 0.22, y0 + 0.3, y0 + 3.1 * HX, 0.08, 0); q(lit ? 'p3Win' : 'p3WinD', s - w, s + w, y0 + 0.7, y0 + 2.9 * HX, 0.16, lit ? 0.8 : 0);
+                if (up) { const e = R() < 0.55, w2 = w * 0.7; q('p3Trim', s - w2 - 0.22, s + w2 + 0.22, y0 + 4.3 * HX, y - 0.9, 0.08, 0); q(e ? 'p3Win' : 'p3WinD', s - w2, s + w2, y0 + 4.5 * HX, y - 1.15, 0.16, e ? 0.65 : 0); }
+                if (R() < 0.3) quad(pick(['sfR1', 'p3Flag', 'sfR3', 'sfR4']), [at(s - w - 0.4, y0 + 3.2 * HX, 0.1), at(s + w + 0.4, y0 + 3.2 * HX, 0.1), at(s + w + 0.4, y0 + 2.4 * HX, 1.7), at(s - w - 0.4, y0 + 2.4 * HX, 1.7)], [out[0], 300, out[2]]); } }
+            b.M.copy(b.stack.pop()); }
+          // the upper walk along the court and the two bridges over it, with stairs down
+          const walk = (c0, a0, c1, a1, w) => { const l = Math.hypot(c1 - c0, a1 - a0), u = [(c1 - c0) / l, (a1 - a0) / l], n = [-u[1] * w / 2, u[0] * w / 2], y = Math.max(H(c0, a0), H(c1, a1)) + 3.7 * HX, k = Math.max(2, Math.round(l / 5)), Q = (t, s, h) => P(lerp(c0, c1, t) + n[0] * s, lerp(a0, a1, t) + n[1] * s, y + h);
+            quad('p3Deck', [Q(0, -1, 0), Q(1, -1, 0), Q(1, 1, 0), Q(0, 1, 0)]); for (const s of [-1, 1]) { const D3 = [n[0] * s * 400, 0, -n[1] * s * 400]; quad('p3Edge', [Q(0, s, 0), Q(1, s, 0), Q(1, s, -0.7), Q(0, s, -0.7)], D3); for (const f of [-1, 1]) quad('p3Trim', [Q(0, s, 1.1), Q(1, s, 1.1), Q(1, s, 1.4), Q(0, s, 1.4)], D3.map(v => v * f)); for (let i = 0; i <= k; i++) { const p = Q(i / k, s * 0.94, 0); b.box('p3WoodD', p[0], p[1] - 4.8, p[2], 0.4, 0.4, 6.2, { cap: false }); } } };
+          walk(25.6, 95, 25.6, 121, 2.4); walk(32, 126, 32, 146, 2.6); walk(37.4, 100, 37.4, 126, 2.4); walk(47, 133, 47, 172, 2.4); walk(27.6, 44, 27.6, 65, 2.4); walk(32.2, 42, 32.2, 62, 2.2); walk(26, 108, 37.5, 108, 3); walk(27.6, 54, 32.2, 54, 3); walk(33.5, 143, 46, 143, 3);
+          for (const [c, a, d] of [[29, 99, -1], [40.5, 146, 1], [30, 69, 1], [44, 175.5, 1]]) { const y = H(c, a), top = 3.7 * HX, n = 7; for (let i = 0; i < n; i++) b.box(i % 2 ? 'p3Deck' : 'p3DeckB', c, y, -(a + d * i * 0.95), 2.6, 0.95, top * (n - i) / n); }
+          // flags: along the way in, round the deck and on the ridges
+          const flag = (c, a, y, h, m, l = 3) => { const t = y + h * HX; b.cyl('p3Trim', c, y - 1, -a, 0.17, 0.12, h * HX + 1, 4, { cap: false }); for (const f of [-1, 1]) { quad(m, [[c, t, -a], [c + l * 0.55, t + 0.25, -a - 0.5], [c + l * 0.55, t - 1.65, -a - 0.5], [c, t - 1.9, -a]], [0, 0, f * 400]); quad(m === 'p3Flag' ? 'p3Let' : m, [[c + l * 0.55, t + 0.25, -a - 0.5], [c + l, t - 0.05, -a], [c + l, t - 1.95, -a], [c + l * 0.55, t - 1.65, -a - 0.5]], [0, 0, f * 400]); } };
+          for (const i of [0, 1, 2, 3, 4, 5, 9, 11, 13]) { const c = -44 + i * 7.6, a = -35.5 - i * 5; flag(c, a, H(c, a), 9.5, i % 3 === 1 ? 'sfR3' : 'p3Flag', 4); }
+          for (const [c, a, m] of [[-7, 60, 'p3Flag'], [-6, 104, 'sfR1'], [-5, 150, 'p3Flag'], [-1, 200, 'sfR3'], [2, 240, 'p3Flag'], [40, 259, 'p3Flag'], [56, 259, 'sfR1'], [72, 259, 'p3Flag'], [120, 232, 'p3Flag'], [118, 200, 'sfR3'], [94, 160, 'p3Flag'], [68, 112, 'sfR1'], [63, 66, 'p3Flag'], [60, 22, 'sfR3']]) flag(c, a, H(c, a), 10, m);
+          for (const [c, a, h] of [[30, 229, 12.4], [85, 223, 16.6], [58, 154, 14.6], [20, 134, 12.4], [40, 73, 12.4], [18, 30, 10.8], [26, -26, 14]]) flag(c, a, H(c, a) + h * HX, 5, c > 80 || c === 26 ? 'sfR1' : 'p3Flag', 3.4);
+          flag(V[0], V[1], vy + 16.4 * HX, 5, 'sfR1', 4);
+          // lamps on the way out through the court and round the deck
+          const lamp = (c, a, big) => { const y = H(c, a); b.cyl('p3WoodD', c, y, -a, 0.2, 0.14, 4.4 * HX, 4, { cap: false }); b.lathe('p3Lamp', c, -a, [[0.2, y + 4.3 * HX], [0.6, y + 4.7 * HX], [0.45, y + 5.2 * HX], [0, y + 5.4 * HX]], 6, { cap: false, lit: 1.3 }); b.light(P(c, a, y + 4.8 * HX), 'warm', big ? 0.8 : 0.45); };
+          for (const [c, a] of [[30, 20], [30, 38], [29.5, 72], [31, 90], [31.5, 116], [40.5, 134], [42, 152], [41, 168], [38, 192], [54, 192], [53, 212], [54, 236], [54, 252], [2, -8]]) lamp(c, a, true);
+          for (const [c, a] of [[-6, 70], [-5, 122], [-2, 176], [0, 222], [18, 250], [84, 256], [118, 214], [108, 170], [76, 122], [64, 80], [60, 34], [-34, -30], [-14, -52], [30, -76]]) lamp(c, a);
+          // people, thickest in the court and at the way in
+          { const spots = [[30, 0, 6, 90, 60], [42, 178, 9, 14, 34], [55, 226, 3, 26, 16], [-18, -44, 18, 9, 40], [40, 256, 30, 3, 14], [-5, 190, 2.5, 50, 26]]; for (const [c, a, w, l, n] of spots) for (let i = 0; i < n; i++) { const pc = c + (R() - 0.5) * 2 * w * 0.5, pa = w === 6 ? a + R() * l : a + (R() - 0.5) * 2 * l, y = H(pc, pa); b.cyl(pick(['sfR1', 'p3Flag', 'p3Trim', 'sfR3', 'p3Navy', 'sfR4']), pc, y, -pa, 0.42, 0.3, 1.5 * HX, 3, { cap: false }); b.cyl('p3SealL', pc, y + 1.5 * HX, -pa, 0.3, 0.05, 0.7, 3, { cap: false }); } }
+          // parasols and tables on the wide walks over the marina
+          for (const [c, a] of [[89, 158], [95, 164], [101, 170], [83, 152], [84, 141], [78, 134], [73, 126], [67, 118], [112, 188], [113, 197], [114, 224], [112, 233], [104, 247], [62, 96], [60, 84], [58, 50], [57, 38], [8, 249], [-3, 172], [-4, 160]]) { const y = H(c, a), t = R() * 2; b.cyl('p3Trim', c, y, -a, 0.12, 0.12, 3.4, 3, { cap: false }); b.cyl('p3WoodL', c, y + 0.9, -a, 0.9, 0.9, 0.15, 6); b.lathe(pick(['p3Flag', 'p3Trim', 'sfR1']), c, -a, [[2.1, y + 3], [0, y + 4.1]], 8, { cap: false }); }
+          // palms along the Embarcadero
+          for (const [c, a] of [[-40, -42], [-24, -56], [-6, -67], [12, -78], [32, -90], [48, -99], [86, -30]]) { const y = H(c, a), h = 9 * HX; b.cyl('p3Pile', c, y - 1, -a, 0.45, 0.3, h + 1, 5, { cap: false }); for (let i = 0; i < 9; i++) { const t = i / 9 * Math.PI * 2, x = Math.cos(t), z = Math.sin(t), W = [-z * 0.55, x * 0.55], q = (r, k, d) => [c + x * r + W[0] * k, y + h + d, -a + z * r + W[1] * k]; quad('p3Palm', [q(0, -0.6, 0.3), q(2.2, -1.4, 1), q(2.2, 1.4, 1), q(0, 0.6, 0.3)]); quad('p3Palm', [q(2.2, -1.4, 1), q(4.2, -0.2, -1.2), q(4.2, 0.2, -1.2), q(2.2, 1.4, 1)]); } b.lathe('p3Palm', c, -a, [[0.9, y + h - 0.8], [1.2, y + h + 0.2], [0, y + h + 0.9]], 5, { cap: false }); }
+        });
+      } });
+    // the two marinas and the sea lions' floats: a model of their own, on the water, so that they stay there when the place's block rises under the pier (it has no
+    // name of its own, and clears nothing round it); all of it but its first box is drawn only close in
+    window.M3D.lmOpen = Object.assign(window.M3D.lmOpen || {}, { pier39boats: true });
+    X.push({ id: 'pier39boats', lon: WATER[0], lat: WATER[1], ex: 1, ry: 25.5, label: '', flat: true, core: 150, lids: [], mats: mats('p3Deck', 'p3Edge', 'p3Pile', 'p3Trim', 'p3Hull', 'p3Navy', 'p3Glass', 'p3Mast', 'p3Float', 'p3Flag', 'p3Seal', 'p3SealL', 'p3SealD'),
+      build(b) {
+        const land = window.M3D.land, o = land.proj(WATER), g0 = window.M3D.groundAt(o[0], o[1]) * land.UNIT_M;
+        b.box('p3Pile', 0, -40, 0, 1, 1, 1); window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { pier39boats: b.pos.length / 3 });
+        b.place(-150.1, -g0, 105.7, 0, 1, () => {
+          const { R, pick, quad } = tools(b, 41);
+          // the lower walk by the water, where the docks begin (left out where the sea lions' floats lie)
+          for (const { p, u, l, out, wet } of SEGS) { if (!wet || p[1] < 40 && p[0] < 0 || p[1] > 140 && p[0] < 20 && p[0] > -10 && u[1] > 0) continue; const Q = (d, h, w) => P(p[0] + u[0] * d + out[0] * w, p[1] + u[1] * d + out[1] * w, h), D3 = [out[0] * 400, 0, -out[1] * 400], n = Math.max(1, Math.round(l / 5));
+            quad('p3Deck', [Q(-0.8, 6.4, 0.8), Q(l + 0.8, 6.4, 0.8), Q(l + 0.8, 6.4, 5), Q(-0.8, 6.4, 5)]); quad('p3Edge', [Q(-0.8, 6.4, 5), Q(l + 0.8, 6.4, 5), Q(l + 0.8, 5, 5), Q(-0.8, 5, 5)], D3); for (const f of [-400, 400]) quad('p3Trim', [Q(0, 7.7, 4.9), Q(l, 7.7, 4.9), Q(l, 8, 4.9), Q(0, 8, 4.9)], [out[0] * f, 0, -out[1] * f]);
+            for (let k = 0; k <= n; k++) { const q = Q(k * l / n, 0, 4.8); b.cyl('p3Pile', q[0], -3, q[2], 0.4, 0.4, 11, 4, { cap: false }); } }
+          // ---- the marinas: fingers off the docks the coast draws (js/map3d/coast.js), a boat in most berths. A dock: its two ends (metres east and south of
+          // the first point of the outlines' frame), the berth's width, the fingers' length, the sides
+          
+          const boat = (c, a, ry, L, sail) => b.place(c, 0, -a, ry, 1, () => { const w = L * (sail ? 0.14 : 0.17), m = R() < 0.82 ? 'p3Hull' : 'p3Navy', ring = (k, y) => [[-L / 2, y, -w * k], [L * 0.12, y, -w * k], [L / 2 * (0.86 + k * 0.14), y, 0], [L * 0.12, y, w * k], [-L / 2, y, w * k]];
+            b.loft(m, [ring(0.7, 0.1), ring(1, 4.2)], { flat: true, cap: false }); b.loft('p3Hull', [ring(1.04, 4.2), ring(1, 4.7)], { flat: true });
+            if (sail) { b.box('p3Trim', -L * 0.02, 4.6, 0, L * 0.36, w * 1.1, 0.9); b.cyl('p3Mast', L * 0.1, 4.6, 0, 0.17, 0.12, L * 1.25 * HX, 3, { cap: false }); b.beam(R() < 0.75 ? 'p3Flag' : 'p3Trim', [L * 0.08, 6.9, 0], [-L * 0.36, 6.8, 0], 0.7, 0.8, { cap0: false }); }
+            else { b.box('p3Glass', -L * 0.04, 4.6, 0, L * 0.42, w * 1.45, 1.5, { cap: false }); b.box('p3Hull', -L * 0.06, 6.1, 0, L * 0.5, w * 1.6, 0.4); if (L > 12) { b.box('p3Glass', -L * 0.06, 6.5, 0, L * 0.24, w * 1.1, 1.1, { cap: false }); b.box('p3Hull', -L * 0.08, 7.6, 0, L * 0.3, w * 1.3, 0.35); } } });
+          const dock = (x0, z0, x1, z1, s, l, sides, k0 = 0) => { const p = FR(x0, z0), q = FR(x1, z1), D = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / D, (q[1] - p[1]) / D], n = Math.floor(D / s), ang = Math.atan2(u[1], u[0]) / D2R;
+            for (const sd of sides) { const v = [-u[1] * sd, u[0] * sd], at = (d, w) => [p[0] + u[0] * d + v[0] * w, p[1] + u[1] * d + v[1] * w];
+              for (let i = 0; i <= n; i++) { const e = at(i * s, 4 + l / 2); b.box('p3Float', e[0], 1.4, -e[1], 1.1, l, 2.5, { ry: ang }); if (i % 2 === 0) { const t = at(i * s, 4.4 + l); b.cyl('p3Pile', t[0], -2, -t[1], 0.38, 0.38, 9.5, 4); }
+                if (i < n && i >= k0 && R() < 0.88) { const sail = R() < 0.5, L = Math.min(l * 1.02, s * 2.1) * (0.82 + R() * 0.24), m = at((i + 0.5) * s, 5.2 + L / 2); boat(m[0], m[1], ang + 90 * (R() < 0.75 ? -sd : sd), L, sail); } } } };
+          dock(8, -260, 122, -240, 7.1, 14, [-1]); dock(8, -206, 124, -186, 7.1, 13.5, [1, -1]); dock(3, -149, 136, -126, 6.3, 12.5, [1, -1]); dock(10, -99, 152, -75, 5.6, 11.5, [1, -1]); dock(36, -52, 170, -28, 5.1, 11, [1, -1]); dock(82, 1, 180, 16, 5.1, 10.5, [1, -1]); { const p = FR(136, 9.3), q = FR(181, 16.2); b.beam('p3Float', P(...p, 3.2), P(...q, 3.2), 3, 1.4); }
+          dock(-88, -131, -139, -107, 7.2, 14.5, [1, -1]); dock(-66, -78, -99, -62, 6.4, 13, [1, -1]);
+          // ---- K-Dock: the floats off the west side where the sea lions lie, piled up, a few with their heads raised; posts between
+          const KD = [-48, 201, 15, -53, 201, 21, -44, 201, 6, -40, 201, -1, -37, 201, -2, -33, 201, -6, -29, 201, -12, -29, 208, 9, -32, 208, 9, -36, 207, 7, -40, 207, 12, -44, 207, 7, -48, 207, 10, -51, 208, 4, -52, 215, -14, -46, 214, 17, -43, 214, 8, -39, 214, 0, -35, 215, -1, -31, 214, 0, -28, 215, 6, -27, 222, 11, -31, 222, 6, -35, 222, -2, -39, 222, 6, -42, 222, 4, -46, 222, 1, -39, 229, -16, -36, 230, -17, -30, 230, 4, -24, 231, -5, -18, 232, -2, -14, 232, 2, -9, 233, 11, -10, 225, 3, -10, 218, 0, -13, 218, 0, -14, 210, -4, -10, 209, -6, -18, 209, -4, -18, 202, 7, -14, 202, 3, -9, 201, -6];
+          const lion = (x, z, t, L, up, m) => { const u = Math.cos(t), v = Math.sin(t), F = 2.3, ring = (d, y, r, k = 0.8) => Array.from({ length: 5 }, (_, i) => { const q = i / 5 * Math.PI * 2, s = Math.cos(q) * r; return [x + u * d - v * s, y + Math.sin(q) * r * k, z + v * d + u * s]; });
+            const r = L * 0.19; b.loft(m, up ? [ring(-L * 0.5, F + 0.1, 0.08), ring(-L * 0.18, F + r * 0.8, r), ring(L * 0.14, F + r * 1.5, r * 0.95), ring(L * 0.26, F + r * 3.6, r * 0.55), ring(L * 0.42, F + r * 4.1, r * 0.3)] : [ring(-L * 0.5, F + 0.1, 0.1), ring(-L * 0.1, F + r * 0.75, r), ring(L * 0.25, F + r * 0.7, r * 0.75), ring(L * 0.5, F + r * 0.6, r * 0.32)]); };
+          for (let i = 0; i < KD.length; i += 3) { const [c, a, d] = [KD[i], KD[i + 1], KD[i + 2]], n = R() < 0.1 ? 0 : 2 + Math.floor(R() * 2.3); b.place(c, 0, -a, -d, 1, () => { b.box('p3Float', 0, 0.9, 0, 3, 6.3, 1.4); b.box('p3Pile', 0, 0.2, 0, 2.7, 6, 0.7, { cap: false });
+            for (let k = 0; k < n; k++) lion((R() - 0.5) * 1.1, (k + 0.5) / n * 5.6 - 2.8, (R() < 0.5 ? 0 : Math.PI) + (R() - 0.5) * 0.9, 3.1 + R() * 0.9, R() < 0.24, pick(['p3Seal', 'p3Seal', 'p3SealL', 'p3SealD'])); }); }
+          for (const [c, a] of [[-55.5, 205], [-55, 218], [-46, 226], [-42, 204.5], [-33.5, 218], [-25, 205], [-24.5, 218], [-24, 226], [-6, 205], [-6, 221], [-15.5, 206], [-20, 226]]) { b.cyl('p3Pile', c, -3, -a, 0.55, 0.5, 11, 6, { cap: false }); b.cyl('p3Trim', c, 8, -a, 0.55, 0.1, 0.5, 6, { cap: false }); }
+        });
+      } });
+  }
+  if (PIER39_OLD) X.push({ id: 'pier39', lon: -122.4064, lat: 37.8089, ex: 3.3, ry: 5, label: 'Pier 39', mats: mats('sfWood', 'sfR1', 'sfR3', 'sfR5'),
     // Pier 39: two rows of two-storey weathered-timber shops down the pier under brown shingle roofs, flags along the walk, the double-decker carousel near the end, the sea lions hauled out on the K-dock floats in the marina on the west side, the PIER 39 sign at the entrance
     build(b) {
       b.box('sfWood', -0.5, -20, 0, 17, 106, 20.8);

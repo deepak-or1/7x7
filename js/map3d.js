@@ -1272,6 +1272,8 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       Promise.all([fetch('js/map3d/garden-worker.js').then(r => r.text()).then(t => { const s = atob(/atob\("([^"]+)"\)/.exec(t)[1]), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); return b; }).catch(e => { console.warn('3D map: the streets were not read: ' + e); return null; }), wires]).then(([b, wd]) => go(b, wd)); }
     const stLines = () => ROADS && (!M3D.roads || rd.dead || rd.far.some(f => f.a === 0)), stMarks = () => !!(st && st.marks && stLines()), stStage = n => (n.ready ? 1 : 0) + (n.out ? 1 : 0) + (n.full ? 1 : 0), stPlan = () => !st.net.ready || (stLines() && (!st.net.out || (!st.net.full && stMarks())));   // San Francisco's streets can be planned: its street paint made, and the ribbons of the big ones (or they failed, and its streets are all in the paint; with ?m3d-roads=off the ground paints none, so nothing stands there)
     const stClear = () => { st.chunks.clear(); st.kerbs.clear(); st.queue.length = 0; st.cj = null; st.see = -1; };
+    // the rows' street trees have changed where T.touches says (as csAgain's; lrAgain): what stands on the streets keeps clear of them, so it is made again; not where no square of the rows is touched
+    const stRows = T => { const D = ROWS && fab.gl && fab.gl.rows && M3D.rowData; if (st && D && D.at && Object.keys(D.at).some(k => { const i = Math.round(k / 65536), j = k - i * 65536; return T.touches(i * CS, j * CS, (i + 1) * CS, (j + 1) * CS); })) stClear(); };
     const stNow = () => (cs && cs.shown ? 1 : 0) | (pk && pk.asked ? 2 : 0) | (roads ? 4 : 0) | (rb.gen ? 8 : 0);   // what the streets keep clear of, as far as it has come
     const stWork = () => !!(st && st.net && ((!moving && (st.oak || stPlan())) || (st.net.ready && (st.cj || st.queue.length))));
     function stTook(t1, what) { const ms = now() - t1; if (ms > st.worst) { st.worst = ms; st.worstAt = what; } }
@@ -1439,7 +1441,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       try {
         if (rb.gen && RB) { for (const [k, ch] of [...rb.chunks]) rbDrop(k, ch); rb.queue.length = 0; rb.key = ''; rbTallDrop();
           glFree(rb.gl); glFree(rb.tallGl); rb.gl = rb.plain || RB.gl(THREE, fabU, '0'); rb.tallGl = rb.plainTall || RB.gl(THREE, rb.tallU, '0'); }   // (the plain ones made and warmed at the start: warmUp)
-        if (fab.gl && FB) { for (const [k, ch] of [...fab.chunks]) fabDrop(k, ch); fab.queue.length = 0; fab.key = ''; fab.fresh = {}; if (fab.gl.rows) { fab.gl.rows.drop(); fab.gl.woodDrop(); } glFree(fab.gl); fab.gl = fab.plain || FB.gl(THREE, fabU, '0'); }
+        if (fab.gl && FB) { for (const [k, ch] of [...fab.chunks]) fabDrop(k, ch); fab.queue.length = 0; fab.key = ''; fab.fresh = {}; if (fab.gl.rows) { fab.gl.rows.drop(); fab.gl.woodDrop(); if (st) stClear(); } glFree(fab.gl); fab.gl = fab.plain || FB.gl(THREE, fabU, '0'); }   // (the plain ones have no rows, so no street trees of theirs: stClear)
       } catch (e) { console.warn('3D map: ' + (e && e.stack || e)); }
       placeTex.needsUpdate = true; shadowDirty = true; needs = true; kick();
     }
@@ -2313,6 +2315,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       try {
         if (fab.gen) { for (const [k, ch] of [...fab.chunks]) if (T.touches(ch.ix * CS, ch.iz * CS, (ch.ix + 1) * CS, (ch.iz + 1) * CS)) { (fab.keep || (fab.keep = new Map())).set(k, ch.g); fabDrop(k, ch); } fab.key = ''; fab.fresh = {}; }
         if (pk && pk.P && pk.P.CS) { const S = pk.P.CS; for (const k of [...pk.chunks.keys()]) { const ix = Math.round(k / 65536), iz = k - ix * 65536; if (T.touches(ix * S, iz * S, (ix + 1) * S, (iz + 1) * S)) { pk.chunks.delete(k); (pk.keep || (pk.keep = new Set())).add(k); } } pk.key = ''; }
+        stRows(T);
       } catch (e) { console.warn('3D map: ' + (e && e.stack || e)); }
       shadowDirty = true; needs = true; kick();
     }

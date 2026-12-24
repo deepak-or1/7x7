@@ -78,6 +78,7 @@ void main() {
   float hw0 = 0.5 * w, hw = (layer > 0.5 ? hw0 : hw0 + ${f2(CASE + EDGE)}) + 0.75;   // (0.75: room for the soft edge)
   vec3 p = position;
   if (aQ.w >= 0.0) p.y += texture2D(uPlace, vec2((aQ.w + 0.5) / uTexW, 0.25)).a;   // it rises with a selected place (the fabric's texture of lifts)
+  else if (aQ.w < -2.5) { float e = -3.0 - aQ.w, i = floor(e); p.y += texture2D(uPlace, vec2((i + 0.5) / uTexW, 0.25)).a * (1.0 - e + i); }   // (on a beach's edge: by its share)
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   float d = max(-mv.z, 0.001), upp = d * uInvG;                                    // the ground a pixel covers at this depth
   if (uPass > 1.5) al *= 1.0 - smoothstep(uFar * 2.2, uFar * 3.6, d);               // (the dashes only near: far off they would be specks in the haze, of roads behind every hill)
@@ -131,8 +132,8 @@ void main() {
   const segBox = (ax, ay, bx, by, x0, y0, x1, y1) => { if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(ay, by) < y0 || Math.min(ay, by) > y1) return false; const dx = bx - ax, dy = by - ay; let t0 = 0, t1 = 1; for (const [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) { if (p === 0) { if (q < 0) return false; } else { const r = q / p; if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } } } return true; };
 
   // env: what js/map3d.js hands over. THREE; parent (the group that stands on the land); o (the app's options); placeU (the fabric's
-  // texture of lifts: { uPlace, uTexW }); ground(x, z, q) -> q.h the ground's height, q.i the place (-1 none); h(i, x, z) a place's ground;
-  // drape(i, segs) a line cut at that place's lattice (null: it has none); lift(i) how far place i is raised; liftSum() of all; ground also sets q.w (1: over
+  // texture of lifts: { uPlace, uTexW }); ground(x, z, q) -> q.h the ground's height, q.i the place (-1 none; under -2.5 a beach's ground that rises with a place by a share, js/map3d.js lrLift); h(i, x, z) a place's ground;
+  // drape(i, segs) a line cut at that place's lattice (null: it has none); lift(i) how far a point whose q.i is i is raised; liftSum() of all; ground also sets q.w (1: over
   // the water); unit (metres in a map unit), decks() (the frames of the map's own bridges, js/map3d/models.js bridges().list, or null) and deckRev() (another number when they, or the ground under them, are others);
   // hidden(c, x, y, z, up) is the point behind a hill from camera c; colors() { road, name (a road's name: the road colour, a little deeper by day so it reads on the bold place colours), paper, ink, accent, halo, dark }; quiz(); still() may work
   // be done now; quality() the governor's level; kick() ask for a frame; again(T) make what stands near the roads again (T.touches(x0, z0, x1, z1));
@@ -298,7 +299,7 @@ void main() {
         ls.push(X.length);
       }
       // each point: out from the line on the ground (the corner's bisector and its miter), the ground's rise out to either side, the length so far
-      const n = X.length, S = { key, n, ls, X: Float32Array.from(X), Z: Float32Array.from(Z), Y: Float32Array.from(Y), HD: Int16Array.from(HD), NX: new Float32Array(n), NZ: new Float32Array(n), MI: new Float32Array(n), SL: new Float32Array(n), SR: new Float32Array(n), LN: new Float32Array(n), e: L1.e };
+      const n = X.length, S = { key, n, ls, X: Float32Array.from(X), Z: Float32Array.from(Z), Y: Float32Array.from(Y), HD: Float32Array.from(HD), NX: new Float32Array(n), NZ: new Float32Array(n), MI: new Float32Array(n), SL: new Float32Array(n), SR: new Float32Array(n), LN: new Float32Array(n), e: L1.e };
       for (let l = 0; l + 1 < ls.length; l++) { const a = ls[l], b = ls[l + 1]; let len = 0;
         for (let j = a; j < b; j++) {
           let n1x = 0, n1z = 0, n2x = 0, n2z = 0;

@@ -186,12 +186,12 @@
         for (let i = 0; i < 4; i++) for (let j = 0; j < w; j++) { const p = [a[0] + (d[0] - a[0]) * j / w, a[1] + (d[1] - a[1]) * j / w], q = [a[0] + (d[0] - a[0]) * (j + 1) / w, a[1] + (d[1] - a[1]) * (j + 1) / w]; B.beam(P(p, H * i / 4), P(q, H * (i + 1) / 4), 1.6, nr, 'bz'); B.beam(P(q, H * i / 4), P(p, H * (i + 1) / 4), 1.6, nr, 'bz'); } } },
     // a tower under a pointed roof (Hills Plaza)
     pyr(B, r, H, o) { B.skin({ m: o.m }); B.wall(r, H, H + o.up, o.r, { s: 0.03, kind: 2 }); },
-    // 201 Spear: a slab of red-brown stone (rs, the waffle's deep square windows) along Spear Street, to its south-west, every wall saw-toothed:
-    // a tooth to each TW of wall, its point on the outline, its two faces each a bay (BAY) wide with a column of windows. A flat roof with a grey
-    // plant room over the middle third; the south-east end coming down in a stair of its last SE bays, STEP storeys a bay, the Howard Street end
-    // (north-west) in one of NW bays, a storey a bay. Bays across the slab, a tooth on each long side, each of one height: its teeth, a wall where
-    // it stands over its neighbour, the roofs of bays of one height together. o.terr: the planted terraces at its foot, TL storeys and shares of
-    // the outline's height stepping down away from the tower at o.to, their roofs green, their walls toothed where they are the outline's own
+    // 201 Spear, at Spear and Howard: a slab of red-brown stone (rs, the waffle's deep square windows) along Spear Street, to its south-west, every wall
+    // saw-toothed: a tooth to each TW of wall, its point on the outline, its two faces each a bay (BAY) wide with a column of windows. The data has it in three
+    // outlines side by side: the tower, a strip across its south-east end and a low wing beyond that. The tower is drawn over the first two in one slab (o.on:
+    // metres it runs on past its own outline's south-east end; the strip itself is not drawn), its last bays, over the strip, a storey lower, as in life (the
+    // data: 54 m). A flat roof with a long grey plant room. Bays across the slab, a tooth on each long side, each of one height: its teeth, a wall where it
+    // stands over its neighbour, the roofs of bays of one height together. o.terr: the low wing at the foot of the tower at o.to, its roof planted
     spear(B, r, H, o) { const sc = B.Y(1) - B.Y(0), hh = H * sc, TW = BAY * Math.SQRT2;
       const wq = (p0, p1, m0, m1, out, u0, u1) => B.face([[p0[0], B.Y(m0), p0[1]], [p1[0], B.Y(m0), p1[1]], [p1[0], B.Y(m1), p1[1]], [p0[0], B.Y(m1), p0[1]]], [out[0], 0, out[1]], 'rs', 1, hh, [u0, u1, u1, u0]);
       const dist = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]) / K, away = (p0, p1, c) => [(p0[0] + p1[0]) / 2 - c[0], (p0[1] + p1[1]) / 2 - c[1]];
@@ -204,35 +204,29 @@
       let fu = 0; const run = (p0, p1, m0, m1, out, l) => { const u = fu; fu += Math.ceil(l - 1e-6); wq(p0, p1, m0, m1, out, u, u + l); };
       const teeth = (pts, last, m0, m1, c) => { const q = pts.concat([last]), a = q[0], dx = last[0] - a[0], dz = last[1] - a[1], w = away(a, last, c); let out = [dz, -dx]; if (out[0] * w[0] + out[1] * w[1] < 0) out = [-dz, dx];
         for (let j = 0; j + 1 < q.length; j++) run(q[j], q[j + 1], m0, m1, out, 1); };
-      if (o && o.terr) { const p = Geom.proj(o.to), f = B.fr(r), C = cen(r), dc = Math.hypot(C[0] - p[0], C[1] - p[1]) || 1, to = [(C[0] - p[0]) / dc, (C[1] - p[1]) / dc]; let u = f.u;
-        if (Math.abs(u[0] * to[0] + u[1] * to[1]) < 0.7) u = to; else if (u[0] * to[0] + u[1] * to[1] < 0) u = [-u[0], -u[1]];   // (the levels step away from the tower: along the longest side when it points away, else straight away)
+      if (o.terr) { const p = Geom.proj(o.to), f = B.fr(r), C = cen(r), sd = f.w[0] * (C[0] - p[0]) + f.w[1] * (C[1] - p[1]) < 0 ? -1 : 1, u = [f.w[0] * sd, f.w[1] * sd];   // (u: across the wing, away from the tower)
         const tq = q => (q[0] - p[0]) * u[0] + (q[1] - p[1]) * u[1]; let t0 = Infinity, t1 = -Infinity; for (const q of r) { t0 = Math.min(t0, tq(q)); t1 = Math.max(t1, tq(q)); }
-        // the seam the two terraces share (o.seam, its two ends): no teeth there, or the two would leave notches open between them
-        const sm = o.seam ? o.seam.map(q => Geom.proj(q)) : null, onSeam = q => { if (!sm) return false; const dx = sm[1][0] - sm[0][0], dz = sm[1][1] - sm[0][1], l = Math.hypot(dx, dz) || 1; return Math.abs((q[0] - sm[0][0]) * dz - (q[1] - sm[0][1]) * dx) / l < near; };
-        const TL = [1, 0.66, 0.36], nb = TL.length, ht = k => Math.max(ST / 2, Math.round(H * TL[k] / (ST / 2)) * ST / 2), near = K;   // (a metre)
-        for (let k = 0; k < nb; k++) { const a = t0 + (t1 - t0) * k / nb, e = t0 + (t1 - t0) * (k + 1) / nb, h = ht(k), lo = k + 1 < nb ? ht(k + 1) : B.bot;
-          // the band of the outline between a and e from the tower (Geom.clipHalf marks the points it cuts in)
-          let q = Geom.clipHalf(r.map(v => [v[0], v[1]]), p[0] + u[0] * e, p[1] + u[1] * e, u[0], u[1]); q = Geom.clipHalf(q, p[0] + u[0] * a, p[1] + u[1] * a, -u[0], -u[1]); if (q.length < 3) continue;
-          const c = cen(q), ring = [], sg = area(q) > 0 ? 1 : -1;   // (sg: the band's winding, so each edge's outside is known even where the band is not convex)
-          for (let j = 0; j < q.length; j++) { const s0 = q[j], s1 = q[(j + 1) % q.length], l = dist(s0, s1); if (l < 0.3) continue; const ox = (s1[1] - s0[1]) * sg, oz = (s0[0] - s1[0]) * sg, out = [ox, oz];
-            if (s0.cut && s1.cut && Math.abs(tq(s0) - tq(s1)) < near * 0.5) { ring.push(s0); if (Math.abs(tq(s0) - e) < near * 0.5 && k + 1 < nb) run(s0, s1, lo, h, out, l / BAY); continue; }   // (a cut, both ends on one line: the wall down to the band beyond it; the band nearer stands over this one's other cut)
-            if (Math.abs(tq(s0) - t0) < near && Math.abs(tq(s1) - t0) < near || l < 2 * TW || onSeam(s0) && onSeam(s1)) { ring.push(s0); run(s0, s1, B.bot, h, out, l / BAY); continue; }   // (against the tower, on the seam with the other terrace, or too short for a tooth)
-            // the teeth kept half a tooth from each corner (a plain piece of wall either side), so two edges' teeth never meet in a sliver
-            const g = TW / 2 / l, m0 = [s0[0] + (s1[0] - s0[0]) * g, s0[1] + (s1[1] - s0[1]) * g], m1 = [s1[0] + (s0[0] - s1[0]) * g, s1[1] + (s0[1] - s1[1]) * g], lo2 = Math.hypot(ox, oz) || 1;
-            const z = zig(m0, m1, [(s0[0] + s1[0]) / 2 - ox / lo2 * K, (s0[1] + s1[1]) / 2 - oz / lo2 * K], TW / 2);
-            run(s0, m0, B.bot, h, out, 0.5 * TW / BAY); teeth(z, m1, B.bot, h, [(s0[0] + s1[0]) / 2 - ox, (s0[1] + s1[1]) / 2 - oz]); run(m1, s1, B.bot, h, out, 0.5 * TW / BAY); ring.push(s0, ...z, m1); }
-          B.lid(fix(ring), h, 'gn'); if (Geom.pip(ring, c[0], c[1])) B.wall(B.ngon(c, 1.8, 5, k), h, h + 2.6, 'tg', { s: 0.15, kind: 2 }); }
+        // its points on the tower's side drawn in under the tower by half a tooth, so its roof fills the notches of the tower's wall
+        const by = q => tq(q) < t0 + (t1 - t0) * 0.45, q = r.map(v => { const d = tq(v) - t0 + TW / 2 * K; return by(v) ? [v[0] - u[0] * d, v[1] - u[1] * d] : v; }), h = Math.round(H / (ST / 2)) * ST / 2, ring = [];
+        for (let j = 0; j < q.length; j++) { const s0 = q[j], s1 = q[(j + 1) % q.length], l = dist(s0, s1); if (l < 0.3) continue; const ox = s1[1] - s0[1], oz = s0[0] - s1[0], out = [ox, oz];
+          if (by(r[j]) && by(r[(j + 1) % r.length])) { ring.push(s0); continue; }   // (inside the tower: no wall)
+          if (l < 2 * TW) { ring.push(s0); run(s0, s1, B.bot, h, out, l / BAY); continue; }
+          // the teeth kept half a tooth from each corner (a plain piece of wall either side), so two edges' teeth never meet in a sliver
+          const g = TW / 2 / l, m0 = [s0[0] + (s1[0] - s0[0]) * g, s0[1] + (s1[1] - s0[1]) * g], m1 = [s1[0] + (s0[0] - s1[0]) * g, s1[1] + (s0[1] - s1[1]) * g], c = [(s0[0] + s1[0]) / 2 - ox, (s0[1] + s1[1]) / 2 - oz], z = zig(m0, m1, c, TW / 2);
+          run(s0, m0, B.bot, h, out, 0.5 * TW / BAY); teeth(z, m1, B.bot, h, c); run(m1, s1, B.bot, h, out, 0.5 * TW / BAY); ring.push(s0, ...z, m1); }
+        B.lid(fix(ring), h, 'gn'); for (const e of [-1, 0, 1]) B.wall(B.ngon(B.at({ m: C, u: f.u, w: f.w }, e * f.l * 0.3, 0), 1.8, 5, e), h, h + 2.6, 'tg', { s: 0.15, kind: 2 });
         return; }
-      if (r.length !== 4) throw new Error('201 Spear: an outline of ' + r.length + ' corners');
+      r = plain(r, 25); if (r.length !== 4) throw new Error('201 Spear: an outline of ' + r.length + ' corners');   // (the data cuts its south corner by 3 m)
       // its corners: of the two long sides the one to the south-west (x east, z south: x - z the least) on Spear Street, D its north-west end (x + z the least), then A, B, C round
       let best = null; for (let k = 0; k < 4; k++) { const a = r[k], c = r[(k + 1) % 4], l = dist(a, c), w = (a[0] + c[0]) / 2 - (a[1] + c[1]) / 2; if (dist(r[(k + 1) % 4], r[(k + 2) % 4]) < l && (!best || w < best.w)) best = { k, w }; }
       if (!best) best = { k: 0 }; let iD = best.k, iA = (best.k + 1) % 4; if (r[iA][0] + r[iA][1] < r[iD][0] + r[iD][1]) [iD, iA] = [iA, iD];
-      const D = r[iD], A = r[iA], Bq = r[(iA + (iA === (iD + 1) % 4 ? 1 : 3)) % 4], Cq = r[(iD + (iA === (iD + 1) % 4 ? 3 : 1)) % 4];
-      const L = dist(D, A), W = dist(D, Cq), n = Math.max(4, Math.round(L / TW)), NW = 2, SE = Math.min(5, n - 3), STEP = 2;
+      const on = (a, c) => { const e = o.on * K / Math.hypot(c[0] - a[0], c[1] - a[1]); return [c[0] + (c[0] - a[0]) * e, c[1] + (c[1] - a[1]) * e]; };   // (the line from a to c run on past c)
+      const D = r[iD], Cq = r[(iD + (iA === (iD + 1) % 4 ? 3 : 1)) % 4], A = on(D, r[iA]), Bq = on(Cq, r[(iA + (iA === (iD + 1) % 4 ? 1 : 3)) % 4]);
+      const L = dist(D, A), W = dist(D, Cq), n = Math.max(4, Math.round(L / TW)), SE = Math.max(1, Math.round(o.on / TW));
       // a point of the slab: s along it from the north-west end, t across from Spear Street (shares)
       const P = (s, t) => [(1 - s) * (1 - t) * D[0] + s * (1 - t) * A[0] + s * t * Bq[0] + (1 - s) * t * Cq[0], (1 - s) * (1 - t) * D[1] + s * (1 - t) * A[1] + s * t * Bq[1] + (1 - s) * t * Cq[1]];
       const dt = TW / 2 / W, tS = i => P(i / n, 0), vS = i => P((i + 0.5) / n, dt), tN = i => P(i / n, 1), vN = i => P((i + 0.5) / n, 1 - dt), mid = i => P((i + 0.5) / n, 0.5);
-      const ht = i => H - ST * Math.max(i < NW ? NW - i : 0, i >= n - SE ? (i - (n - SE) + 1) * STEP : 0);
+      const ht = i => i < n - SE ? H : H - ST;
       // the ends' teeth between the long sides' first notches: the corner's point and the two notches beside it (all but one place) left out, so
       // each corner is a notch of two whole faces, no sliver and no faces crossing
       const end = (a, c, m, va) => [va].concat(zig(a, c, m, TW / 2).slice(2, -1)), endNW = end(tN(0), tS(0), mid(0), vN(0)), endSE = end(tS(n), tN(n), mid(n - 1), vS(n - 1));
@@ -241,12 +235,12 @@
         if (i === 0) teeth([tN(1)], vN(0), B.bot, h, c); else if (i === n - 1) teeth([vN(i)], tN(i), B.bot, h, c); else teeth([tN(i + 1), vN(i)], tN(i), B.bot, h, c);
         if (i === 0) teeth(endNW, vS(0), B.bot, h, P(0.5, 0.5)); if (i === n - 1) teeth(endSE, vN(n - 1), B.bot, h, P(0.5, 0.5));   // (out from the slab's middle: the run's own line passes through its bay's)
         if (i > 0 && ht(i - 1) !== h) { const hi = Math.max(h, ht(i - 1)), up = h > ht(i - 1) ? c : mid(i - 1); run(tS(i), tN(i), Math.min(h, ht(i - 1)), hi, away(tS(i), tN(i), up), dist(tS(i), tN(i)) / BAY); } }
-      // the roofs: each run of bays of one height in one, the long run at the full height light, the steps stone; on the long run the plant room
+      // the roofs: each run of bays of one height in one; on the long run, at the full height, the plant room, its corners cut
       for (let i0 = 0; i0 < n; ) { const h = ht(i0); let i1 = i0; while (i1 + 1 < n && ht(i1 + 1) === h) i1++; const ring = [];
         for (let i = i0; i <= i1; i++) { if (i > 0) ring.push(tS(i)); ring.push(vS(i)); } if (i1 === n - 1) ring.push(...endSE.slice(1)); else ring.push(tS(i1 + 1));
         for (let i = i1; i >= i0; i--) { if (i < n - 1) ring.push(tN(i + 1)); ring.push(vN(i)); } if (i0 === 0) ring.push(...endNW.slice(1)); else ring.push(tN(i0));
-        B.lid(fix(ring), h, h === H ? 'rf' : 'rs', { plain: 1 });
-        if (h === H && i1 > i0) { const s0 = (i0 + (i1 + 1 - i0) / 3) / n, s1 = (i0 + 2 * (i1 + 1 - i0) / 3) / n, bx = fix([P(s0, 1 / 3), P(s1, 1 / 3), P(s1, 2 / 3), P(s0, 2 / 3)]); B.wall(bx, H, H + 4.5, 'gy', { kind: 2 }); B.lid(bx, H + 4.5, 'gy', { plain: 1 }); }
+        B.lid(fix(ring), h, 'rf', { plain: 1 });
+        if (h === H && i1 > i0) { const s0 = (i0 + (i1 + 1 - i0) * 0.15) / n, s1 = (i0 + (i1 + 1 - i0) * 0.85) / n, bx = cham(fix([P(s0, 1 / 3), P(s1, 1 / 3), P(s1, 2 / 3), P(s0, 2 / 3)]), 3 * K); B.wall(bx, H, H + 4.5, 'gy', { kind: 2 }); B.lid(bx, H + 4.5, 'gy', { plain: 1 }); }
         i0 = i1 + 1; } },
     // the banking hall at the foot of One Sansome: stone walls and the glass roof put over it
     hall(B, r, H) { B.ext(r, B.bot, H, 'st'); const q = inset(r, 3 * K); B.wall(q, H, H + 5, 'gs', { s: 0.45, kind: 2 }); B.lid(scl(q, 0.45), H + 5, 'gs', { plain: 1 }); },
@@ -275,7 +269,7 @@
 
   // ---- the table: [name, the outline or outlines that take the shape, the shape (a skin's options, or [a shape of F, options], or 0: not
   // drawn), and what else goes with it: [[outline or outlines, shape], ...]] ----
-  const T101 = [-122.39798, 37.79289], T201 = [-122.392887, 37.79062];
+  const T101 = [-122.39798, 37.79289], T201 = [-122.392046, 37.791294];
   const TABLE = [
     ['181 Fremont', K(6788), ['f181']],
     ['Millennium Tower', K(5948), ['mill', { m: 'gb' }], [[K(5949), { m: 'gb' }]]],
@@ -314,7 +308,7 @@
     ['Mills Tower', K(6514), { m: 'mb' }],
     ['the two small blocks on Market Street north-east of the Hobart Building', KS(6181, 6282), { m: 'gr' }],
     ['45 Fremont', K(5887), { m: 'gz', st: [[0.97, 3]] }],
-    ['201 Spear', K(6374), ['spear'], [[KS(6449, 6450), ['spear', { terr: 1, to: T201, seam: [[-122.392660, 37.790701], [-122.392307, 37.790979]], H: 21 }]]]],   // (the terraces at its back: the data's 13 m and 16 m; in life about five storeys)
+    ['201 Spear', K(6697), ['spear', { on: 8.5 }], [[K(6698), 0], [K(6699), ['spear', { terr: 1, to: T201, H: 21 }]]]],   // (the tower, the strip at its south-east end, drawn with it, and the low wing: the data's 16 m, in life about five storeys)
     // lower, or not asked for by name
     ['Salesforce Transit Center', K(6805), ['deck']],
     ['One Maritime Plaza', K(5817), ['xbrace'], [[K(5818), 0]]],

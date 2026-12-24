@@ -36,8 +36,8 @@ const args = process.argv.slice(2), arg = (k, d) => { const i = args.indexOf(k);
 const RAW = arg('--raw');
 if (!RAW) { console.error('usage: node tools/era3d.js --raw <dir>'); process.exit(2); }
 
-const USES = ['none', 'office', 'retail', 'residential', 'hotel', 'industrial', 'civic'], ERAS = ['none', 'to 1929', '1930-59', '1960-84', '1985 on'];
-const eraOf = y => !y ? 0 : y < 1930 ? 1 : y < 1960 ? 2 : y < 1985 ? 3 : 4;
+const USES = ['none', 'office', 'retail', 'residential', 'hotel', 'industrial', 'civic'], ERAS = ['none', 'to 1929', '1930-59', '1960-84', '1985-99', '2000 on'];
+const eraOf = y => !y ? 0 : y < 1930 ? 1 : y < 1960 ? 2 : y < 1985 ? 3 : y < 2000 ? 4 : 5;
 const OLDEST = 1850, THIS_YEAR = new Date().getFullYear();
 
 // ---------- fetching (each page once, kept on disk) ----------
@@ -81,10 +81,12 @@ function sheetOf(buf) {
   for (let n = buf.readUInt16LE(e + 10), p = buf.readUInt32LE(e + 16); n > 0; n--) { if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('the spreadsheet is not whole'); const a = buf.readUInt16LE(p + 28);
     files[buf.toString('utf8', p + 46, p + 46 + a)] = { packed: buf.readUInt16LE(p + 10) !== 0, size: buf.readUInt32LE(p + 20), at: buf.readUInt32LE(p + 42) }; p += 46 + a + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32); }
   const open = name => { const f = files[name]; if (!f) return ''; const from = f.at + 30 + buf.readUInt16LE(f.at + 26) + buf.readUInt16LE(f.at + 28), b = buf.subarray(from, from + f.size); return (f.packed ? zlib.inflateRawSync(b, { maxOutputLength: 200 << 20 }) : b).toString('utf8'); };
+  const each = (s, tag) => { const out = []; for (let p = 0; (p = s.indexOf('<' + tag, p)) >= 0;) { if (!/^[\s/>]$/.test(s.charAt(p + tag.length + 1))) { p += tag.length + 1; continue; }   // (what each of a tag holds. Walked once, end to end: a pattern would look for a missing close again from every tag)
+    const a = s.indexOf('>', p), z = a < 0 || s[a - 1] === '/' ? a : s.indexOf(`</${tag}>`, a); if (z < 0) throw new Error(`the spreadsheet is not whole: a <${tag}> is never closed`); out.push(s.slice(a + 1, Math.max(z, a + 1))); p = z + 1; } return out; };   // (<si/>, an empty one, counts: the cells name a string by its place)
   const text = s => s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-  const shared = [...open('xl/sharedStrings.xml').matchAll(/<si>([^]*?)<\/si>/g)].map(m => text(m[1])), first = Object.keys(files).filter(n => n.startsWith('xl/worksheets/sheet')).sort()[0], rows = [];
-  for (const r of open(first).matchAll(/<row [^>]*>([^]*?)<\/row>/g)) { const d = {}; rows.push(d);
-    for (const c of r[1].matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([^]*?)<\/c>)/g)) { const v = /<v>([^]*?)<\/v>/.exec(c[3] || ''), t = /<is>([^]*?)<\/is>/.exec(c[3] || ''); if (v) d[c[1]] = /t="s"/.test(c[2]) ? shared[+v[1]] || '' : v[1]; else if (t) d[c[1]] = text(t[1]); } }
+  const shared = each(open('xl/sharedStrings.xml'), 'si').map(text), first = Object.keys(files).filter(n => n.startsWith('xl/worksheets/sheet')).sort()[0], rows = [];
+  for (const r of each(open(first), 'row')) { const d = {}; rows.push(d);
+    for (const c of r.matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([^]*?)<\/c>)/g)) { const v = /<v>([^]*?)<\/v>/.exec(c[3] || ''), t = /<is>([^]*?)<\/is>/.exec(c[3] || ''); if (v) d[c[1]] = /t="s"/.test(c[2]) ? shared[+v[1]] || '' : v[1]; else if (t) d[c[1]] = text(t[1]); } }
   return rows;
 }
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
@@ -248,14 +250,15 @@ const under = (b, parcels, share) => parcels.map(p => ({ p, m: shared(p.s, b.s) 
 
 // ---------- each area's join ----------
 const told = s => `${s.points} with a point (${s.inside} in an outline, ${s.near} within ${NEAR} m of one, ${s.out} in none); ${s.own} outlines by a point of their own, ${s.adopted} from the piece they stand on\n  not believed: ${s.badYear} years, ${s.badFloors} floor counts, ${s.other} records of far too low a building; rows of more than one age: ${s.mixed}`;
-function joinRoll(B, got, origin) { return told(join(B, got['sf-assessor'], origin)); }
-// the roll's points; then, for an outline they give no year, the parcels under it (each over three tenths of it) with their own rows. 1900 on a row with no floors is the roll's "not known"
+// 1900 on a roll row with no floors is the roll's "not known": an outline's year of 1900 is kept only where a row of that year has a floor count (whether or not the count fits its height)
+function clear1900(B) { let n = 0; for (const b of B) if (b.year === 1900 && !b.rows.some(r => r.year === 1900 && r.floors)) { b.year = 0; n++; } return `years of 1900 that mean not known: ${n}`; }
+function joinRoll(B, got, origin) { const s = join(B, got['sf-assessor'], origin); return told(s) + '\n  ' + clear1900(B); }
+// the roll's points; then, for an outline they give no year, the parcels under it (each over three tenths of it) with their own rows
 function joinRollAndLots(B, got, origin) {
-  const s = join(B, got['sf-assessor'], origin), none = B.filter(b => !b.year), lots = lay(got['sf-parcels'], origin); let by = 0, blank = 0; start(B);
-  for (const b of B) if (b.year === 1900 && !b.floors) { b.year = 0; blank++; }
+  const s = join(B, got['sf-assessor'], origin), blank = clear1900(B), none = B.filter(b => !b.year), lots = lay(got['sf-parcels'], origin); let by = 0; start(B);
   for (const b of none) { const rows = under(b, lots, 0.3).flatMap(o => o.p.rows), low = (p, q) => p - q, ys = rows.filter(r => r.year >= OLDEST && r.year <= THIS_YEAR && (r.year !== 1900 || r.floors)).map(r => r.year), fl = rows.map(r => r.floors).filter(v => fits(b, v)), us = rows.map(r => r.use).filter(Boolean);
     const y = ys.length ? commonest(ys, low) : 0; if (y && !impossible(b, y)) b.year = y; if (fl.length) b.floors = Math.max(...fl); if (us.length) b.use = commonest(us, low); if (y || fl.length || us.length) by++; }
-  return told(s) + `\n  by the parcel under them: ${by} outlines; years of 1900 that mean not known: ${blank}`;
+  return told(s) + `\n  by the parcel under them: ${by} outlines; ${blank}`;
 }
 // pieces of one building share its year (and its use, where they have none): one stands in the other, or they touch (1.5 m) and one of them starts above the ground. Two rounds, as in join.
 // since, over TALL_LV metres (the Strip): a tower takes no year from before it, and the pieces that would give one lose it too, with every piece of that year touching those
@@ -316,7 +319,7 @@ const count = (l, f, names) => { const m = {}; l.forEach(b => { const k = names[
   const out = '// Generated by tools/era3d.js (do not edit by hand): how old each real building is, how many floors it has and what it is for, for js/map3d/real.js.\n'
     + [...credits].map(([c, l]) => `// From ${c}: ${l.join('; ')}.\n`).join('')
     + '// Joined to the outlines of js/map3d/buildings.js by where they stand; no address, name or value is kept. Two characters an outline, in the order of the\n'
-    + '// area\'s outlines, each a number by its place in A-Z a-z 0-9 - _ : first age * 8 + use (age 0 not known, 1 to 1929, 2 to 1959, 3 to 1984, 4 since; use 0 not known,\n'
+    + '// area\'s outlines, each a number by its place in A-Z a-z 0-9 - _ : first age * 8 + use (age 0 not known, 1 to 1929, 2 to 1959, 3 to 1984, 4 to 1999, 5 since; use 0 not known,\n'
     + '// 1 office, 2 shops, 3 homes, 4 hotel, 5 industry, 6 civic), then the floors (0 not known). len: the length of the outlines\' own data, so a list made for other\n'
     + '// outlines is left unused.\n'
     + 'window.M3D = window.M3D || {}; window.M3D.eraData = ' + JSON.stringify({ areas }) + ';\n';

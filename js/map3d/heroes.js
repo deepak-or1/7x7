@@ -20,15 +20,16 @@
   const ON = !/[?&]m3d-heroes=off(?:&|$)/.test(location.search), K = 1 / Geom.UNIT_M, UP = [0, 1, 0];
   // the materials: [red, green, blue as shares of the look's pale (1: as pale as the palest tower; the hour's light and the night
   // colour them as they do the others), the kind of wall the look draws: 0 punched windows, 1 vertical ribs, 2 bands, 3 a glass face, 4 a waffle (a deep
-  // square window to each bay of each storey: walls of it give along the wall in bays, as spear below does)]
+  // square window to each bay of each storey: walls of it give along the wall in bays, as spear below does), and for a tower of glass the kind of glass by its name in js/map3d/paint.js GTY
+  // (its frame, how much of a mirror it is; its walls are then a glass face whatever the fourth number) and, where the real one is not quite that kind's, its own colour. ?m3d-glass=0: the first four alone]
   const MAT = {
-    rf: [0.6, 0.62, 0.65, 0], wh: [1.12, 1.12, 1.1, 0], gb: [0.4, 0.62, 0.92, 3], gd: [0.13, 0.24, 0.42, 3], gs: [0.66, 0.86, 1.04, 3], gg: [0.42, 0.76, 0.8, 2], gl: [0.44, 0.78, 0.86, 3],
-    gz: [0.22, 0.16, 0.12, 3], gv: [0.76, 0.88, 0.84, 1], cc: [1.05, 1.04, 1.0, 1], cb: [1.03, 1.0, 0.93, 2], cp: [0.98, 0.94, 0.86, 0], pk: [1.02, 0.82, 0.73, 0], gr: [0.84, 0.84, 0.82, 0],
+    rf: [0.6, 0.62, 0.65, 0], wh: [1.12, 1.12, 1.1, 0], gb: [0.4, 0.62, 0.92, 3, 'sky', [0.03, 0.31, 0.66]], gd: [0.13, 0.24, 0.42, 3, 'band', [0.012, 0.1, 0.13]], gs: [0.66, 0.86, 1.04, 3, 'sky', [0.07, 0.43, 0.7]], gg: [0.42, 0.76, 0.8, 2, 'band', [0.1, 0.38, 0.36]], gl: [0.44, 0.78, 0.86, 3, 'band', [0.05, 0.32, 0.46]],
+    gz: [0.22, 0.16, 0.12, 3, 'bronze'], gv: [0.76, 0.88, 0.84, 1, 'silver', [0.22, 0.42, 0.52]], cc: [1.05, 1.04, 1.0, 1], cb: [1.03, 1.0, 0.93, 2], cp: [0.98, 0.94, 0.86, 0], pk: [1.02, 0.82, 0.73, 0], gr: [0.84, 0.84, 0.82, 0],
     tc: [1.04, 0.86, 0.58, 1], sp: [0.88, 0.7, 0.46, 1], pb: [0.98, 0.96, 0.9, 1], mk: [0.92, 0.92, 0.9, 1], dk: [0.36, 0.34, 0.33, 1], gy: [0.64, 0.64, 0.65, 1], bk: [0.62, 0.27, 0.19, 0], tn: [0.86, 0.64, 0.42, 0],
-    st: [0.86, 0.82, 0.7, 0], gn: [0.3, 0.6, 0.24, 0], cu: [0.36, 0.7, 0.56, 0], mm: [1.04, 0.84, 0.72, 2], mg: [0.3, 0.5, 0.72, 3], rs: [0.6, 0.3, 0.22, 4], fx: [0.42, 0.4, 0.38, 2],
-    sv: [0.8, 0.86, 0.92, 2], ad: [1.04, 0.94, 0.72, 1], rg: [0.7, 0.4, 0.34, 0], gp: [0.62, 0.86, 0.74, 3], tg: [0.16, 0.42, 0.18, 0], bz: [0.42, 0.34, 0.27, 0],
+    st: [0.86, 0.82, 0.7, 0], gn: [0.3, 0.6, 0.24, 0], cu: [0.36, 0.7, 0.56, 0], mm: [1.04, 0.84, 0.72, 2], mg: [0.3, 0.5, 0.72, 3, 'pale', [0.45, 0.66, 0.8]], rs: [0.6, 0.3, 0.22, 4], fx: [0.42, 0.4, 0.38, 2],
+    sv: [0.8, 0.86, 0.92, 2], ad: [1.04, 0.94, 0.72, 1], rg: [0.7, 0.4, 0.34, 0], gp: [0.62, 0.86, 0.74, 3, 'teal', [0.06, 0.36, 0.3]], tg: [0.16, 0.42, 0.18, 0], bz: [0.42, 0.34, 0.27, 0],
     // (from a photograph of the block round One Sansome: its cold white, its glass and the panes of its top, dark grey ribs, pale stone, roof tile, brown brick, brown-pink granite twice, grey bands)
-    ws: [1.12, 1.2, 1.24, 0], tq: [0.3, 0.7, 0.6, 3], dg: [0.2, 0.42, 0.36, 3], gk: [0.54, 0.56, 0.58, 1], ps: [0.9, 0.89, 0.87, 0], tl: [0.78, 0.4, 0.27, 0], mb: [0.82, 0.55, 0.35, 0], pn: [0.94, 0.71, 0.57, 0], pm: [0.86, 0.68, 0.58, 0], gt: [0.52, 0.53, 0.53, 2],
+    ws: [1.12, 1.2, 1.24, 0], tq: [0.3, 0.7, 0.6, 3, 'teal'], dg: [0.2, 0.42, 0.36, 3], gk: [0.54, 0.56, 0.58, 1], ps: [0.9, 0.89, 0.87, 0], tl: [0.78, 0.4, 0.27, 0], mb: [0.82, 0.55, 0.35, 0], pn: [0.94, 0.71, 0.57, 0], pm: [0.86, 0.68, 0.58, 0], gt: [0.52, 0.53, 0.53, 2],
     // (the tall buildings matched by hand in batches, tools: each batch's own materials between its marks, the name beginning with its letter)
     // [A materials]
     // Agw: warm grey precast (575 and 455 Market, 150 California); Awb: bands of bright white metal (One Front); Abl: blue-grey bands (353 Sacramento); Apk: pink-brown granite bands (the Federal Reserve Bank);
@@ -61,8 +62,11 @@
     // glazed tile, a band of windows to each storey (Verde); Grd: deep red-brown concrete (The Canyon)
     Gsm: [0.36, 0.29, 0.23, 0], Gsv: [0.56, 0.64, 0.65, 2], Gcr: [0.98, 0.72, 0.58, 0], Ggn: [0.16, 0.35, 0.25, 2], Grd: [0.52, 0.22, 0.15, 0],
     // [G end]
+    // (glass of one tower's own, where the kinds of glass told apart what shared a material: 181 Fremont, Millennium Tower, the Avery, One Bush Plaza, 45 Fremont)
+    fm: [0.66, 0.86, 1.04, 3, 'fin', [0.09, 0.49, 0.52]], ml: [0.4, 0.62, 0.92, 3, 'fin', [0.03, 0.1, 0.19]], av: [0.66, 0.86, 1.04, 3, 'pale'], ob: [0.44, 0.78, 0.86, 3, 'teal'], fd: [0.22, 0.16, 0.12, 3, 'black'],
   };
-  const MI = {}, PAL = []; Object.keys(MAT).forEach((k, i) => { MI[k] = i; PAL.push(MAT[k][0], MAT[k][1], MAT[k][2], MAT[k][3]); });
+  const GTY = M3D.paint && M3D.paint.GTY, MI = {}, PAL = []; Object.keys(MAT).forEach((k, i) => { MI[k] = i; const m = MAT[k], t = GTY && m[4] ? GTY.findIndex(g => g.name === m[4]) + 1 : 0, c = t ? m[5] || GTY[t - 1].c : m; PAL.push(c[0], c[1], c[2], t ? 3 + 8 * t : m[3]); });   // (the kind of glass above the kind of wall, in eights)
+  if (!GTY) Object.assign(MI, { fm: MI.gs, ml: MI.gb, av: MI.gs, ob: MI.gl, fd: MI.gz });   // (as it was, to the pixel: a material's number shares a float with the building's own, so another number moves the clouds in its glass)
   const NM = PAL.length / 4, U = { value: new Float32Array(PAL) };
   const BW = 0.05;   // a bay of an ordinary wall, in map units (js/map3d/real.js BAY): the walls here are given whole ones too, so windows end at the corners
   const ST = 4.72, BAY = 2.95;   // the waffle's storey and 201 Spear's bay, in metres (the look's shader reads its walls by them: js/map3d/real.js WV, WG)
@@ -177,9 +181,9 @@
   const F = {
     // 181 Fremont: the shaft leaning in on every side, the zig-zag of its braces outside the glass, the faces folding to a point and the spire
     f181(B, r, H) { r = hull(r); const c = cen(r), n = r.length, Hr = H * 0.84, pt = (k, m) => { const q = r[(k % n + n) % n], s = 1 - 0.2 * m / Hr; return [c[0] + (q[0] - c[0]) * s, B.Y(m), c[1] + (q[1] - c[1]) * s]; };
-      B.wall(r, B.bot, Hr, 'gs', { s: 0.8, c });
+      B.wall(r, B.bot, Hr, 'fm', { s: 0.8, c });
       for (let k = 0; k < n; k++) { const a = r[k], d = r[(k + 1) % n], l = Math.hypot(d[0] - a[0], d[1] - a[1]), nr = [(d[1] - a[1]) / l, 0, -(d[0] - a[0]) / l]; for (let i = 0; i < 5; i++) B.beam(pt(k + (i & 1), Hr * i / 5), pt(k + 1 - (i & 1), Hr * (i + 1) / 5), 3, nr, 'wh'); }
-      const t = scl(r, 0.8, c); B.wall(t, Hr, H * 0.9, 'gs', { s: 0.4, c, hh: Hr }); B.lid(scl(t, 0.4, c), H * 0.9, 'wh', { plain: 1 }); B.wall(B.ngon(c, 1.7, 4), H * 0.9, H, 'wh', { s: 0.05, kind: 2 });
+      const t = scl(r, 0.8, c); B.wall(t, Hr, H * 0.9, 'fm', { s: 0.4, c, hh: Hr }); B.lid(scl(t, 0.4, c), H * 0.9, 'wh', { plain: 1 }); B.wall(B.ngon(c, 1.7, 4), H * 0.9, H, 'wh', { s: 0.05, kind: 2 });
       // the open sky-terrace floor two thirds up, the belts the braces are pinned to, white edges up the folded crown, a taller mast
       const lev = m => scl(r, 1 - 0.2 * m / Hr, c); for (const m of [Hr / 5, Hr * 2 / 5, Hr * 4 / 5]) B.skirt(scl(lev(m), 1.012), m - 0.8, m + 0.8, 22, 'wh'); B.skirt(scl(lev(Hr * 0.6), 1.012), Hr * 0.6 - 3, Hr * 0.6 + 3, 4, 'wh'); for (const e of [-3.6, 3]) B.skirt(scl(lev(Hr * 0.6), 1.02), Hr * 0.6 + e, Hr * 0.6 + e + 0.9, 22, 'wh');
       B.skirt(scl(t, 1.012), Hr - 1, Hr + 1, 22, 'wh'); B.block(B.ngon(c, 0.7, 6), H, H + 9, 15, 22, 'wh'); },
@@ -469,7 +473,7 @@
   const T101 = [-122.39798, 37.79289], T201 = [-122.392046, 37.791294];
   const TABLE = [
     ['181 Fremont', [-122.395376, 37.789748, 244, 6, 1288], ['f181']],
-    ['Millennium Tower', [-122.396171, 37.790395, 197, 8, 1498], ['mill', { m: 'gb' }], [[[-122.395836, 37.790687, 44, 6, 2760], { m: 'gb' }]]],
+    ['Millennium Tower', [-122.396171, 37.790395, 197, 8, 1498], ['mill', { m: 'ml' }], [[[-122.395836, 37.790687, 44, 6, 2760], { m: 'ml' }]]],
     ['One Rincon Hill', [[-122.392171, 37.785773, 195, 10, 607], [-122.392023, 37.786420, 165, 7, 605]], ['slant', { m: 'gd', d: 0.09 }]],
     ['One Embarcadero Center', [[-122.399410, 37.794514, 173, 8, 671], [-122.399370, 37.794595, 134, 4, 363], [-122.399893, 37.794577, 112, 4, 232], [-122.399262, 37.794460, 134, 4, 453], [-122.399773, 37.794343, 112, 4, 204]], { m: 'cc' }],
     ['Two Embarcadero Center', [[-122.398256, 37.795026, 130, 6, 952], [-122.398705, 37.794860, 93, 6, 740], [-122.398160, 37.795143, 93, 6, 808]], { m: 'cc' }],
@@ -483,7 +487,7 @@
     ['50 Fremont (Salesforce West)', [-122.397194, 37.790467, 183, 8, 1916], { m: 'pk', st: [[0.8, 3], [0.88, 6], [0.95, 10]] }],
     ['Park Tower at Transbay', [[-122.394518, 37.790350, 86, 4, 570], [-122.394182, 37.790301, 183, 4, 862], [-122.394018, 37.790431, 35, 7, 1354]], { m: 'gs' }],
     ['Salesforce East (350 Mission)', [-122.396716, 37.790867, 129, 4, 1457], { m: 'gb', st: [[0.97, 2.5]] }],
-    ['The Avery', [-122.394563, 37.787750, 188, 4, 1196], { m: 'gs' }],
+    ['The Avery', [-122.394563, 37.787750, 188, 4, 1196], { m: 'av' }],
     ['LUMINA', [[-122.392200, 37.788697, 120, 9, 1209], [-122.391495, 37.788702, 110, 12, 1164]], { m: 'gl', st: [[0.96, 2.5]] }],
     ['The Infinity', [[-122.390648, 37.789421, 132, 13, 1042], [-122.391393, 37.789380, 117, 13, 1032]], { m: 'gg', st: [[0.96, 3]] }],
     ['Four Seasons (757 Market)', [-122.404358, 37.786438, 121, 9, 1852], { m: 'st', st: [[0.93, 3]] }],
@@ -504,13 +508,13 @@
     ['Hobart Building', [-122.401625, 37.789434, 86, 8, 698], ['hobart', { m: 'st', at: [-122.401681, 37.789376] }]],
     ['Mills Tower', [-122.401302, 37.791424, 92, 4, 616], { m: 'mb' }],
     ['the two small blocks on Market Street north-east of the Hobart Building', [[-122.400813, 37.790054, 38, 4, 291], [-122.401188, 37.789780, 32, 10, 698]], { m: 'gr' }],
-    ['45 Fremont', [-122.397182, 37.791258, 149, 4, 1782], { m: 'gz', st: [[0.97, 3]] }],
+    ['45 Fremont', [-122.397182, 37.791258, 149, 4, 1782], { m: 'fd', st: [[0.97, 3]] }],
     ['201 Spear', [-122.392046, 37.791294, 81, 5, 1148], ['spear', { on: 8.5 }], [[[-122.391779, 37.791199, 54, 7, 243], 0], [[-122.391864, 37.791029, 16, 5, 192], ['spear', { terr: 1, to: T201, H: 21 }]]]],   // (the tower, the strip at its south-east end, drawn with it, and the low wing: the data's 16 m, in life about five storeys)
     // lower, or not asked for by name
     ['Salesforce Transit Center', [-122.396876, 37.789120, 13, 4, 19630], ['deck']],
     ['One Maritime Plaza', [-122.399279, 37.795763, 121, 4, 2098], ['xbrace'], [[[-122.399273, 37.795722, 121, 4, 558], 0]]],
     ['388 Market', [-122.398228, 37.792214, 118, 9, 1336], { m: 'rg' }],
-    ['One Bush Plaza', [-122.400103, 37.790993, 99, 12, 1729], { m: 'gl' }],
+    ['One Bush Plaza', [-122.400103, 37.790993, 99, 12, 1729], { m: 'ob' }],
     ['555 Mission', [-122.398574, 37.788536, 148, 8, 2004], { m: 'gp' }],
     ['Hilton Union Square', [-122.410949, 37.785315, 150, 4, 875], { m: 'cc' }, [[[[-122.411063, 37.785859, 106, 7, 1666], [-122.410642, 37.785630, 31, 6, 2859]], { m: 'cp' }]]],
     ['Westin St. Francis', [-122.408659, 37.788060, 60, 24, 3304], { m: 'st' }, [[[-122.409341, 37.787786, 120, 10, 1700], { m: 'dk' }]]],
@@ -683,10 +687,10 @@
   // building of its height takes, so it moves as its neighbours do; its walls a little darker below about 15 m, as real.js's are (aW.y: heights as real.js sends them, divided by its SV)
   const NEED = ['#include <common>', 'vFab = ', 'float ft', 'bool top', 'tall = ', 'st = r1', 'vec3 fc = ', 'vec4 fpl', ' aW = ', 'uniform vec3 uPale', 'uniform float uRoofK', 'uniform float uWallK'];
   function shade(s) { if (!ON) return;
-    try { const v = s && s.vertexShader, V = M3D.real && M3D.real.V, miss = NEED.filter(t => typeof v !== 'string' || v.indexOf(t) < 0);
+    try { const v = s && s.vertexShader, gt = typeof v === 'string' && v.indexOf('float gT') >= 0, V = M3D.real && M3D.real.V, miss = NEED.filter(t => typeof v !== 'string' || v.indexOf(t) < 0);
       if (miss.length || !(V > 0)) throw new Error('the look\'s vertex shader has no ' + (miss.length ? miss.join(', ') : 'height factor'));
       const vs = v.replace('#include <common>', '#include <common>\nuniform vec4 uHero[' + NM + '];\nuniform float uHeroL;')
-        .replace('vFab = ', 'if (ft >= 1.0) { vec4 hm = uHero[int(ft) - 1]; ft = fract(ft); st = hm.a; fc = mix(fpl.rgb, uPale * hm.rgb, mix(0.9, top ? uRoofK + (0.82 - uRoofK) * 0.7 * tall : uWallK + (0.86 - uWallK) * 0.72 * tall, uHeroL)) * (top ? 1.0 : 0.86 + 0.14 * smoothstep(0.0, ' + (14.85 * K * V / (M3D.real.SV || 1)).toFixed(3) + ', aW.y)); }\nvFab = ');
+        .replace('vFab = ', 'if (ft >= 1.0) { vec4 hm = uHero[int(ft) - 1]; ft = fract(ft); ' + (gt ? 'st = mod(hm.a, 8.0); gT = floor(hm.a / 8.0);' : GTY ? 'st = mod(hm.a, 8.0);' : 'st = hm.a;') + ' fc = mix(fpl.rgb, uPale * hm.rgb, mix(0.9, top ? uRoofK + (0.82 - uRoofK) * 0.7 * tall : uWallK + (0.86 - uWallK) * 0.72 * tall, uHeroL)) * (top ? 1.0 : 0.86 + 0.14 * smoothstep(0.0, ' + (14.85 * K * V / (M3D.real.SV || 1)).toFixed(3) + ', aW.y)); }\nvFab = ');
       if (ok === false) return; s.vertexShader = vs; if (s.uniforms) s.uniforms.uHero = U; ok = true; }
     catch (e) { if (ok !== false) console.warn('3D map, the named buildings left out: ' + (e && e.message || e)); ok = false;
       // (a building made here before this is known carries a material's number in its tint: where the text allows, the line that drops it, so it stands in the look's own colours)

@@ -40,6 +40,8 @@
   // the looks: where the houses are Victorians (a gable and a bay to the street), and where they are the avenues' rows (a flat roof and a bay)
   const VICT = ['Haight Ashbury', 'Castro/Upper Market', 'Noe Valley', 'Mission', 'Western Addition', 'Pacific Heights', 'Presidio Heights', 'Russian Hill', 'Nob Hill', 'North Beach', 'Bernal Heights', 'Potrero Hill', 'Glen Park', 'Inner Richmond'];
   const ROWS = ['Marina', 'Inner Sunset', 'Outer Sunset', 'Outer Richmond', 'Parkside'];
+  // the San Francisco places whose blocks are paved from street to street: downtown, and the yards and sheds of the south-east
+  const PAVED = ['Financial District', 'Downtown/Civic Center', 'Chinatown', 'South of Market', 'Bayview', 'Treasure Island/YBI'];
   const POCKET_RE = /(Regional|State|Memorial|Shoreline|Community|Central|City) Park|Preserve|Open Space|Wilderness|Golf|Marsh|Arboretum|Redwood|Woods\b|Botanical|Reservoir/;
   // where the buildings stand tall: [lon, lat, radius in map units, strength]; and along the Strip (given by the caller)
   // the houses (look a): ?m3d-house=0 the plain houses as they were; 1 (the default) with the steps kept: a, each house its own tone; b, roofs a shade
@@ -604,8 +606,8 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
     U.uMarks={value:bare}; U.uKind={value:bare}; U.uMarksOn={value:0};
     let bigAt=null, marksDead=false; const marksHeard=[];   // (bigAt: whether the road paint has a big street at a point, once the worker has answered)
     let loading=false;
-    function loadCity(x,z,redraw) {
-      if (!city || loading || U.uLaneK.value<=0) return;
+    function loadCity(x,z,redraw,ask) {   // (ask: before any street is painted, for the ground's paint, near)
+      if (!city || loading || !(ask || U.uLaneK.value>0)) return;
       const {left,top,width,height,scale}=city;
       if (x<left-16 || x>left+width/scale+16 || z<top-16 || z>top+height/scale+16) return;
       loading=true;
@@ -686,12 +688,13 @@ ${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; e
         const i = hoods.findIndex(h=>h.name===name && h.region==='sf');
         if (i<0 || !tiles[i].fine) continue;
         const P=gen.plan(i,'abcde'), [x,y]=offset(id), range=tiles[i].fine;
+        const yards=PAVED.includes(name) ? 0 : P.roof>0 ? .8 : .5;   // how much of its blocks is yards (the sheds of Bayview and downtown: next to none)
         for (let k=range.v0; k<range.v1; k++) {
           const u=pos.getX(k)-P.ox, v=pos.getZ(k)-P.oz;
           data[4*k]=x+(u*P.c-v*P.s)/P.bw;
           data[4*k+1]=y+(u*P.s+v*P.c)/P.bh;
           data[4*k+2]=!city ? P.bw : P.avenues ? -1 : P.fronts ? -2 : 0;
-          data[4*k+3]=P.bh;
+          data[4*k+3]=city ? yards : P.bh;   // (with the surveyed streets only the ground's paint reads it: near)
         }
       }
       g.getAttribute('aBlock').needsUpdate = true;
@@ -785,12 +788,20 @@ ${MARKS?'      pigment=mix(pigment,paint.rgb,paint.a*lane*(1.-smoothstep(.074,.0
       float coverage=pavement;
       diffuseColor.rgb=mix(diffuseColor.rgb,pigment,coverage*visibility*.94);
     }`;
+    // The ground's paint (js/map3d/paint.js GROUND) asks for the street before the streets are drawn: gSt, the distance from the middle of the
+    // nearest one (9: not known, also until the streets are there: uGdS, js/map3d.js gdStep), and gYd, how much of the blocks is yards (bind; -1: not known: the waterfront, and everywhere outside San Francisco).
+    const near = `float gSt=9., gYd=-1.;
+${city ? `    { vec2 uvS=(m3dWorld(-vViewPosition).xz-vec2(${city.left}.,${city.top}.))*vec2(${city.scale/city.width},${city.scale/city.height}); bool own=vBlock.z<-.1;
+      float s=texture2D(uAvenues,uvS).r*.19*(vBlock.z>-1.5 && own ? 1. : 1.105)*1.5;
+      if (own) gYd=vBlock.w;
+      if (uGdS>0. && (own || (uvS.x>0. && uvS.y>0. && uvS.x<1. && uvS.y<1.))) gSt=s; }
+`:''}`;
     const paved = name => !!(MARKS && city && (city.lots[name] || (avenues && avenues.names.includes(name))) && !(city.open||[]).includes(name));   // (a place whose ground paints its own streets)
     // big(x,z): the road paint has a big street there (null until the worker has answered: whenMarks calls back then); marksOff: the ground's
     // own shader was given up (js/map3d.js pkGroundOff), so nothing paints a street and no ribbon may give way to one
     const big = (x,z) => bigAt ? bigAt(x,z) : null, whenMarks = f => { if (bigAt) f(); else marksHeard.push(f); }, marksOff = () => { marksDead=true; U.uMarksOn.value=0; marksHeard.length=0; };
     const head = MARKS ? 'uniform sampler2D uMarks; uniform sampler2D uKind; uniform float uMarksOn; ' : '';
-    return { U, update, prepare, bind, mark, shader, head, paved, big, whenMarks, marksOff, marks: MARKS };
+    return { U, update, ask:(x,z,redraw)=>loadCity(x,z,redraw,true), prepare, bind, mark, shader, near, head, paved, big, whenMarks, marksOff, marks: MARKS };
   }
   window.M3D.fabric = { streets, make, gl, CS, NB, NT };
 })();

@@ -2,6 +2,8 @@
 // js/map3d/buildings.js. In the four areas that file covers (the core of San Francisco, the city's tall buildings, downtown
 // Oakland, the Las Vegas Strip) every outline is stood up from its footprint to its height, on the ground where it is, in place
 // of what js/map3d/fabric.js and the filler towers of js/map3d/models.js make up there.
+// Where js/map3d/era.js has the City's record of a building, its walls are those of its time and use, with as many rows of windows as it has floors (dated below).
+// Where js/map3d/roof.js has the colour of its roof, seen from the air, its roof is drawn in that tone (ROOFC below).
 // Two halves, as the fabric has. make(data, env) unpacks the outlines, sorts them by square of the map (a chunk) and answers the
 // fabric's questions (is a point built on, is it in the part of town where every building is real); chunk(ix, iz) makes one
 // square's buildings as one merged shape: plain numbers in typed arrays, no THREE in it. gl(THREE, U) draws a chunk with the
@@ -31,6 +33,8 @@
   const FAR = 300;                                // an outline further than this from its area's origin, in map units (about 43 km), is not a building of that area
   let RX = new Float64Array(66), RZ = new Float64Array(66);   // a ring's points, for the roofs of the looks (shape below)
   const DT = !/[?&]m3d-detail=0(?:&|$)/.test(location.search);   // ?m3d-detail=0: no shopfronts, awnings, parapets or things on the roofs, the plant rooms as they were, to compare
+  const EON = !/[?&]m3d-era=0(?:&|$)/.test(location.search) && !!(M3D.eraData && Array.isArray(M3D.eraData.areas));   // ?m3d-era=0, or js/map3d/era.js missing: every building's look is picked by its number alone, as it was
+  const RON = !/[?&]m3d-roof=0(?:&|$)/.test(location.search) && !!(M3D.roofData && Array.isArray(M3D.roofData.areas));   // ?m3d-roof=0, or js/map3d/roof.js missing: every roof its neighbourhood's colour, as it was
   const BAY = 0.05;                               // a bay of a wall, in map units (about 7 m): every wall is given a whole number of them, so windows and shopfronts end at its corners
   const NV = 3, NB = 4, NW = 4;                   // numbers per vertex as made: position; aB [the ground it grows from, place, tint, the chunk's slot]; aW [along the wall, above the ground, 1 wall / 0 roof, the building's height]
   // as sent to the GPU (pack: 44 bytes a vertex, not 56): position (3 floats); normal (4 signed bytes, the last unused); aG [ground, tint] and aV [along, above,
@@ -80,6 +84,33 @@
     if (v.length === 3 && X(v[0], v[1], v[2]) >= 0) out.push(v[0], v[1], v[2]);
   }
 
+  // The look of a building the City has a record of (js/map3d/era.js: its age, what it is for, how many floors). Everything about a wall is picked, here and in the
+  // look's shaders, from the building's one number (tint): brick or stone, the shape of its windows, its crown. So the record is not a second way of drawing: it
+  // moves the building to a number that gives the look of its time (the first in a fixed walk from its own number, so it is always the same one), and neighbours
+  // of one time still differ. Three things more are sent with a wall (vert below): its kind, its floors, so the rows of windows are the real ones, and its tone
+  // (a family of colours, ERAC below; which of them, by its number).
+  //   to 1929   brick, buff and cream stone, punched windows, a cornice
+  //   to 1959   plainer and paler, a third of the offices in bands
+  //   to 1984   concrete in ribs or bands: sand, pale, slate, granite or bronze; a third of the offices over 60 m a deeper glass
+  //   since     over GLASSM metres glass that shows the sky, nearly all of it blue, so the skyline keeps its colour; lower, windows in a wall
+  const frac = v => v - Math.floor(v), A64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', GLASSM = 25;
+  function dated(b) { b.era = 0; const c = b.rec; if (!c || b.hero != null) return;   // (a named building keeps its own look)
+    const fl = A64.indexOf(c[1]), eu = A64.indexOf(c[0]), e = eu >> 3, use = eu & 7, home = use === 3 || use === 4; if (fl > 1) b.rows = fl - 1;   // (the street's floor is the shopfronts')
+    if (!e) return; const h = b.h, q = frac(b.tint * 913.7);
+    let st = 0, s0 = 0, s1 = 0.6, v0 = 0, v1 = 1, pa = 1, c0 = 0, c1 = 1, tone = 1, blue = false;   // (st: the kind of wall, 0 windows, 1 ribs, 2 bands, 3 glass; s: the seed, 0 brick to 0.6 warm stone, above that a cool sheen; v: under 0.25 wide windows, over 0.55 pairs; pa: up to 0.78 the creams, 1 the pastels too; c: the crown; blue: the glass's own colour teal to navy)
+    if (e === 1) { s0 = use === 5 ? 0 : h > 40 ? 0.26 : use === 3 ? 0.08 : 0.18; if (use === 5) { s1 = 0.3; v1 = 0.3; } else v0 = 0.25; if (use !== 3) pa = 0.78; if (h < 150) c1 = 0.62; }
+    else if (e === 2) { tone = 2; s0 = 0.36; if (use !== 3) { pa = 0.78; if (q < 0.34) st = 2; } if (st === 0) v1 = 0.55; c1 = 0.62; }
+    else if (e === 3) { tone = 3; pa = 0.78; s0 = 0.36; if (home) st = q < 0.6 ? 2 : 0; else st = q < 0.34 ? 1 : q < 0.65 || h < 60 ? 2 : 3; if (h >= 150) c0 = 0.6; c1 = 0.62; if (st === 3) { tone = 6; s0 = 0; s1 = 0.7; blue = true; } }
+    else { st = h < GLASSM ? (home ? (q < 0.55 ? 0 : 2) : q < 0.3 ? 1 : q < 0.45 ? 0 : 2) : use === 3 ? (h > 40 ? (q < 0.85 ? 3 : 2) : q < 0.25 ? 3 : q < 0.65 ? 2 : 0) : use === 4 ? (q < 0.6 ? 3 : q < 0.85 ? 2 : 0) : q < 0.9 ? 3 : 1;
+      if (st === 3) { tone = 4; s1 = 0.75; blue = frac(b.tint * 377.1) < 0.8; } else { tone = 5; s0 = 0.4; if (st === 0) v1 = 0.55; } if (h >= 90) c0 = h >= 150 ? 0.6 : 0.3; }
+    b.era = e; b.tone = tone; b.kind = st + 1;
+    for (let k = 0, t = b.tint; k < 6000; k++, t = frac(t + 0.6180339887498949)) { const sd = frac(t * 15.37), v = frac(sd * 7.3), cr = frac(t * 91.7); if (sd < s0 || sd > s1 || v < v0 || v > v1 || (blue && frac(sd * 13.7) > 0.62) || frac(t * 43.1) > pa || cr < c0 || cr > c1) continue; b.tint = t; return; } }
+
+  // The roofs' real colours (js/map3d/roof.js: one of 13 tones an outline, by number from 1; tools/roof3d makes it, and its names are the tones' there). What is drawn is the
+  // map's own version of each: the white of a membrane held to a warm ivory, or the sun bleaches the town, and the greys given a hue, so a street of them is calm and not grey.
+  const ROOFC = ['#dbd3c5', '#d6c3a4', '#b2b6b2', '#8fb2c4', '#8c979f', '#5f6f7d', '#47505f', '#35507c', '#b39a7a', '#96897d', '#865c4a', '#b5583c', '#6f9a78'];
+  //                 white      cream      gravel     blue-grey  mid grey   dark grey  tar        solar      tan        taupe      brown      red tile   green
+
   // env: { inTop(x, z): the place whose block's top holds the point, or -1; inTopOf(i, x, z); hAt(i, x, z): the ground of place i
   // there; boxes: [[x0, z0, x1, z1], ...] the plans of the landmark models (a model wins over the outline at its spot);
   // look: the look of the buildings, read as each shape is made ('0' or none: plain); road(x, z, r): is the circle on a road (optional);
@@ -97,15 +128,15 @@
         if (!a.origin || !isFinite(a.origin[0]) || !isFinite(a.origin[1])) throw new Error('the area has no origin'); O = Geom.proj(a.origin); }
       catch (e) { console.warn('3D map, the real buildings of ' + (a && a.name) + ' left out: ' + (e && e.message || e)); continue; }
       areas++;
-      const o = a.origin, kx = 1 / (111320 * Math.cos(o[1] * Math.PI / 180)), core = a.name === 'sf-core';
-      for (const b of list) {
+      const o = a.origin, kx = 1 / (111320 * Math.cos(o[1] * Math.PI / 180)), core = a.name === 'sf-core', er = EON && M3D.eraData.areas.find(q => q && q.name === a.name), ed = er && er.count === list.length && er.len === a.data.length && typeof er.data === 'string' && er.data.length === list.length * 2 ? er.data : null, rr = RON && M3D.roofData.areas.find(q => q && q.name === a.name), rd = rr && rr.count === list.length && rr.len === a.data.length && typeof rr.data === 'string' && rr.data.length === list.length ? rr.data : null; let li = -1;   // (ed: the City's records of the area's outlines, two characters each; made for other outlines than these: not used. rd: the tones of their roofs, one character each, in the same way)
+      for (const b of list) { li++;
         const n = b.pts.length / 2, p = new Float32Array(n * 2); let ar = 0, cx = 0, cz = 0, x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
         for (let k = 0; k < n; k++) { const q = Geom.proj([o[0] + b.pts[k * 2] * kx, o[1] + b.pts[k * 2 + 1] / 111320]); p[k * 2] = q[0]; p[k * 2 + 1] = q[1]; cx += q[0]; cz += q[1]; if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < z0) z0 = q[1]; if (q[1] > z1) z1 = q[1]; }
         if (!(x1 - x0 <= CS && z1 - z0 <= CS) || !(Math.abs(x0 - O[0]) < FAR && Math.abs(x1 - O[0]) < FAR && Math.abs(z0 - O[1]) < FAR && Math.abs(z1 - O[1]) < FAR)) continue;
         for (let k = 0, j = n - 1; k < n; j = k++) ar += p[j * 2] * p[k * 2 + 1] - p[k * 2] * p[j * 2 + 1];
         if (ar < 0) { for (let k = 0; k < n >> 1; k++) { const j = n - 1 - k, tx = p[k * 2], tz = p[k * 2 + 1]; p[k * 2] = p[j * 2]; p[k * 2 + 1] = p[j * 2 + 1]; p[j * 2] = tx; p[j * 2 + 1] = tz; } ar = -ar; }   // the solid on the left, as land.js winds its rings
         if (!(ar > 1e-5) || !(b.h > 0)) continue;
-        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: ((total * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0 }; total++;
+        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: ((total * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0 }; total++;   // ('AA': no record)
         const key = Math.floor(rec.cx / CS) * 65536 + Math.floor(rec.cz / CS); if (b.h >= TALL) { rec.key = key; tallOf.push(rec); } else { let l = chunks.get(key); if (!l) chunks.set(key, l = []); l.push(rec); }
         for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const g = i * 8192 + j; let q = grid.get(g); if (!q) grid.set(g, q = []); q.push(rec); }
         if (core) { const g = ck(rec.cx, rec.cz); dens.set(g, (dens.get(g) || 0) + 1); }
@@ -152,9 +183,10 @@
     function shape(list, ix, iz, near) {
       if (!list) return null;
       const keep = []; for (const b of list) { if (b.place === undefined) settle(b); if (b.place >= 0) keep.push(b); } if (!keep.length) return null;
-      keep.sort((a, b) => b.h - a.h);
+      keep.sort((a, b) => b.h - a.h); if (EON) for (const b of keep) if (b.era < 0) { dated(b); b.code = 4 * b.tone + 32 * b.rows + 2048 * b.kind; }   // (sent beside a vertex's kind of face: its tone, rows of windows and kind of wall, 0: as its number says)
+      for (const b of keep) b.rcode = RON ? 32 * (b.hero == null && b.roofC > 0 && b.roofC <= ROOFC.length ? b.roofC : 0) + 2048 * b.kind : b.code;   // (a roof has no rows of windows: its tone is sent in their place. A named building keeps its own roof)
       const pos = [], nor = [], aB = [], aW = [], aC = [], idx = [], tri = [], cuts = []; let nv = 0, y0 = Infinity, y1 = -Infinity, cm = 0;   // (cm: the middle of the building being made, mid above)
-      const vert = (x, y, z, nx, ny, nz, g, b, u, v, wall, bh) => { pos.push(x, y, z); nor.push(nx, ny, nz); aB.push(g, b.place, b.tint, 0); aW.push(u, v / SV, wall, bh / SV); aC.push(cm); if (y < y0) y0 = y; if (y > y1) y1 = y; return nv++; };
+      const vert = (x, y, z, nx, ny, nz, g, b, u, v, wall, bh) => { pos.push(x, y, z); nor.push(nx, ny, nz); aB.push(g, b.place, b.tint, 0); aW.push(u, v / SV, wall === 0 ? b.rcode : b.code && wall < 3 ? wall + b.code : wall, bh / SV); aC.push(cm); if (y < y0) y0 = y; if (y > y1) y1 = y; return nv++; };
       keep.forEach((b, bi) => {
         const p = b.p, n = b.n, i = b.place, gc = env.hAt(i, b.cx, b.cz); let g = gc; cm = mid(b.cx, b.cz); for (let k = 0; k < n; k++) { const q = env.hAt(i, p[k * 2], p[k * 2 + 1]); if (q < g) g = q; } if (b.edge) g -= EDGE;
         // on a slope it stands on the lowest ground under its outline and is as tall above the ground at its middle as on the flat; a part that starts above the ground (base) hangs from there
@@ -234,9 +266,14 @@
             for (let k = 0; k < n; k++) { const c = (k + 1) % n, y = top + ph, ax = p[k * 2], az = p[k * 2 + 1], cx = p[c * 2], cz = p[c * 2 + 1], ix = Q[k * 2], iz = Q[k * 2 + 1], jx = Q[c * 2], jz = Q[c * 2 + 1];
               face([[ax, y, az], [cx, y, cz], [jx, y, jz], [ix, y, iz]], 0, 1, 0, 0); face([[ix, top, iz], [jx, top, jz], [jx, y, jz], [ix, y, iz]], -(cz - az), 0, cx - ax, 1); }
             RP = p.map((v, k) => v * 0.45 + Q[k] * 0.55); return true; };   // (the roof itself ends inside the parapet: at the wall's own face its edge showed through in specks)
+          // a cornice, for a building from before 1930: a ledge of its trim standing out over the street at the top of its walls, none over a neighbour (a party wall has none in life)
+          const cornice = (w, y0, y1) => { const Q = []; for (let k = 0; k < n; k++) { const a = (k + n - 1) % n, c = (k + 1) % n, x = p[k * 2], z = p[k * 2 + 1]; let ux = x - p[a * 2], uz = z - p[a * 2 + 1], vx = p[c * 2] - x, vz = p[c * 2 + 1] - z; const lu = Math.hypot(ux, uz), lv = Math.hypot(vx, vz); if (lu < 1e-5 || lv < 1e-5) return; ux /= lu; uz /= lu; vx /= lv; vz /= lv;
+              const d = Math.max(0.6, 1 + ux * vx + uz * vz); Q.push(x + (uz + vz) / d * w, z - (ux + vx) / d * w); }
+            for (let k = 0; k < n; k++) { const c = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], cx = p[c * 2], cz = p[c * 2 + 1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz); if (l < 0.03 || solid((ax + cx) / 2 + dz / l * 0.03, (az + cz) / 2 - dx / l * 0.03, 0)) continue; const ox = Q[k * 2], oz = Q[k * 2 + 1], qx = Q[c * 2], qz = Q[c * 2 + 1];
+              face([[ox, y0, oz], [qx, y0, qz], [qx, y1, qz], [ox, y1, oz]], dz, 0, -dx, 0); face([[ax, y1, az], [cx, y1, cz], [qx, y1, qz], [ox, y1, oz]], 0, 1, 0, 0); } };
           // what a roof carries: the clearest places of the roof, best first, each given one thing off the building's own list (from afar only the plant room, where it stands near too)
           const dress = (s, y, most) => { if (!DT) return; const R = k => (b.tint * (k * 173.13 + 61.7)) % 1, got = [], G = 7, L = span * s * 0.75, hts = []; for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) { const e = ((i + 0.5) / G * 2 - 1) * L, f = ((j + 0.5) / G * 2 - 1) * L, x = Cx + e * lx - f * lz, z = Cz + e * lz + f * lx, d = inside(x, z, s); if (d > 0.024) hts.push([d * (0.8 + 0.4 * R(i * 7 + j + 3)), d, x, z]); }
-            hts.sort((u, v) => v[0] - u[0]); const old = !glassy && b.h < 75, menu = [];
+            hts.sort((u, v) => v[0] - u[0]); const old = !glassy && b.h < 75 && !(b.era > 2), menu = [];
             if (b.area > 0.022 || R(6) < 0.45) menu.push('head'); if (old && b.h > 14 && R(1) < 0.17) menu.unshift('tank'); if (b.h < 60 && R(2) < 0.2) menu.unshift('garden'); if (R(3) < 0.55) menu.push('vents'); if (R(4) < 0.5) menu.push('solar'); if (R(5) < 0.5) menu.push('sky'); if (b.area > 0.05) menu.push('vents', 'vents');
             for (const [, d, x, z] of hts) { if (got.length >= most) break; const o = menu[got.length]; if (!o) break; const r = Math.min(d * 0.72, o === 'garden' ? 0.13 : 0.062); if (got.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + r + 0.008)) continue; const m = R(got.length + 9);
               if (o === 'head') { const ph = Math.min(0.017 + 0.017 * m, r * 1.1); pbox(x, z, r * 0.8, r * 0.52, y, ph, 2, 1); if (!near) break; if (r > 0.028) pbox(x + lx * r * 0.2, z + lz * r * 0.2, r * 0.28, r * 0.26, y + ph, 0.008, 5, 4); }
@@ -260,13 +297,14 @@
                 face([P(e0, 0.0005, y1), P(e1, 0.0005, y1), P(e1, d, y2), P(e0, d, y2)], nx, 1, nz, pick, ACR); face([P(e0, d, y2), P(e1, d, y2), P(e1, d, y3), P(e0, d, y3)], nx, 0, nz, pick, ACR);
                 face([P(e0, 0, y1), P(e0, d, y2), P(e0, 0, y2)], -ex, 0, -ez, pick); face([P(e1, 0, y1), P(e1, d, y2), P(e1, 0, y2)], ex, 0, ez, pick); } } };
           // (the kind of wall, as the shader works it out)
-          const tl = Math.max(0, Math.min(1, (hh / SV - 0.3) / 1.4)), glassy = (b.tint * 13.37) % 1 < 0.03 + 0.47 * tl * tl * (3 - 2 * tl);
+          const tl = Math.max(0, Math.min(1, (hh / SV - 0.3) / 1.4)), glassy = b.kind ? b.kind === 4 : (b.tint * 13.37) % 1 < 0.03 + 0.47 * tl * tl * (3 - 2 * tl);
           let RP = p;   // (the roof's own outline: drawn in where a parapet stands round it)
           const PW = Math.min(0.0095, span * 0.05), PH = b.h < 9 ? 0.005 : 0.0065 + 0.005 * ((b.tint * 311.3) % 1);
           const r1 = (b.tint * 91.7) % 1, r2 = (b.tint * 517.3) % 1, r3 = (b.tint * 2731.1) % 1, tower = star && b.h >= 40 && span > 0.12 && r0 > 0.05;
+          const ledge = y => { if (near && b.era === 1 && b.h >= 9 && b.area > 0.005 && n <= 40) cornice(0.0055 + Math.min(0.0055, b.h * 0.00009), y - Math.min(0.017, 0.007 + b.h * 0.00016) * SV, y); };   // (y: the top of the parapet, its cap and the ledge one surface)
           if (b.roof === 1 || b.roof === 2 || b.roof === 3 || b.roof === 4 || b.roof === 6 || b.roof === 7) {
             // a roof that rises to the middle, as it was (no edge to draw on it)
-            walls(1, bot, top - bot, 1);
+            walls(1, bot, top - bot, 1); ledge(top);
             const round = b.roof === 2 || b.roof === 6 || b.roof === 7, rh = Math.min(round ? 0.5 * span : 0.28 * span, 0.7), tiers = round ? [[0.66, 0.68], [0, 1]] : [[0, 1]]; let ps = 1, py = 0;
             for (const [s, f] of tiers) { for (let k = 0; k < n; k++) { const c = (k + 1) % n, A = [b.cx + (p[k * 2] - b.cx) * ps, top + rh * py, b.cz + (p[k * 2 + 1] - b.cz) * ps], B = [b.cx + (p[c * 2] - b.cx) * ps, top + rh * py, b.cz + (p[c * 2 + 1] - b.cz) * ps], C = [b.cx + (p[c * 2] - b.cx) * s, top + rh * f, b.cz + (p[c * 2 + 1] - b.cz) * s], D = [b.cx + (p[k * 2] - b.cx) * s, top + rh * f, b.cz + (p[k * 2 + 1] - b.cz) * s];
                 let nx = (C[1] - A[1]) * (B[2] - A[2]) - (C[2] - A[2]) * (B[1] - A[1]), ny = (C[2] - A[2]) * (B[0] - A[0]) - (C[0] - A[0]) * (B[2] - A[2]), nz = (C[0] - A[0]) * (B[1] - A[1]) - (C[1] - A[1]) * (B[0] - A[0]); const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
@@ -279,7 +317,7 @@
             walls(1, bot, y1 - bot, 1); flat(1, y1); walls(0.8, y1, y2 - y1, 1); flat(0.8, y2); walls(0.58, y2, top - y2, 1); flat(0.58, top); street();
             if (b.h >= 180 && r2 < 0.5) box(Cx, Cz, 0.012, 0.012, top, (0.22 + 0.2 * r3) * SV);
           } else if (tower) {
-            const pp = near && parapet(PW, PH); walls(1, bot, top - bot + (pp ? PH : 0), 1); flat(1, top, RP); street(); const st = Math.min(0.09 * SV, hh * 0.05) + 0.02 * SV * b.tint;
+            const pp = near && parapet(PW, PH); walls(1, bot, top - bot + (pp ? PH : 0), 1); flat(1, top, RP); ledge(top + (pp ? PH : 0)); street(); const st = Math.min(0.09 * SV, hh * 0.05) + 0.02 * SV * b.tint;
             if (b.h >= 90 && r1 > 0.62) { // a chamfered crown: the walls lean in to a smaller top
               const s1 = 0.8, y1 = top + st * 1.5; ring(1);
               for (let k = 0; k < n; k++) { const ax = RX[k], az = RZ[k], cx = RX[k + 1], cz = RZ[k + 1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz); if (l < 1e-6) continue;
@@ -289,7 +327,7 @@
             } else { // a set-back storey, and on the tallest a plant room on that (as the plain towers have)
               walls(0.72, top, st, 1); flat(0.72, top + st); if (b.h >= 110) { const pr = (0.07 + 0.05 * b.tint) * SV; walls(0.4, top + st, pr, 2); flat(0.4, top + st + pr); } else dress(0.72, top + st, 3); }
           } else {
-            const pp = near && b.area > 0.0095 && parapet(PW, PH); walls(1, bot, top - bot + (pp ? PH : 0), 1); flat(1, top, RP); street();
+            const pp = near && b.area > 0.0095 && parapet(PW, PH); walls(1, bot, top - bot + (pp ? PH : 0), 1); flat(1, top, RP); ledge(top + (pp ? PH : 0)); street();
             if (b.area > 0.009 && b.h >= 6) dress(1, top, b.area > 0.12 ? 7 : b.area > 0.05 ? 5 : b.area > 0.025 ? 3 : b.area > 0.014 ? 2 : 1);
             // (?m3d-detail=0) what stood on a large flat roof: one to three plant rooms about its middle
             if (!DT && star && b.h >= 9 && r0 >= 0.06 && r1 > 0.2) { const nb = r0 > 0.17 ? 3 : r0 > 0.1 ? 2 : 1;
@@ -320,7 +358,7 @@
 attribute vec2 aG; attribute vec3 aV; attribute vec4 aI;
 uniform sampler2D uPlace; uniform float uTexW; uniform float uGrow; uniform vec4 uFocus; uniform float uRise;`;
     const POS = `
-vec4 aB = vec4(aG.x, aI.x, aG.y, aI.y), aW = vec4(aV.x, aV.y, aI.z, aV.z);   // (as made: see pack)
+vec4 aB = vec4(aG.x, aI.x, aG.y, aI.y), aW = vec4(aV.x, aV.y, ${EON || RON ? 'mod(aI.z, 4.0)' : 'aI.z'}, aV.z);   // (as made: see pack)
 vec4 fpl = texture2D(uPlace, vec2((aB.y + 0.5) / uTexW, 0.25));
 // how far it stands is asked at the building's middle (aI.w: mid, above), not at each vertex: asked at each vertex, a building on the edge of the circle
 // had some corners standing and the others gone to the origin (the step below), and its walls were drawn as long lines across the map
@@ -329,7 +367,7 @@ float fg = uGrow * texture2D(uPlace, vec2((aB.w + 0.5) / uTexW, 0.75)).r * (1.0 
 vec3 transformed = step(0.02, fg) * vec3(position.x, aB.x + (position.y - aB.x) * fg * uRise + fpl.a, position.z);`;
     const uni = s => { for (const k in U) s.uniforms[k] = U[k]; };
     const mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.84 });
-    const NEW = look === 'a' || look === 'b' || look === 'c'; mat.customProgramCacheKey = () => 'm3d-real' + (NEW ? '-' + look : '') + (window.M3D.paint && window.M3D.paint.live ? '-p' : '');
+    const NEW = look === 'a' || look === 'b' || look === 'c'; mat.customProgramCacheKey = () => 'm3d-real' + (NEW ? '-' + look : '') + (window.M3D.paint && window.M3D.paint.live ? '-p' : '') + (EON ? '-e' : '') + (RON ? '-r' : '');
     // the looks. K: how strongly the windows are drawn; G: how far a glass face goes to the glass colour; R: how dark the line
     // inside a roof's coping; c keeps the plain walls' faint floors and takes the roofs only
     const LK = { a: { K: 1, G: 0.5, R: 0.13 }, b: { K: 1.7, G: 0.8, R: 0.2 }, c: { K: 0, G: 0, R: 0.13 } }[look] || {}, fl = v => v.toFixed(3);
@@ -337,23 +375,46 @@ vec3 transformed = step(0.02, fg) * vec3(position.x, aB.x + (position.y - aB.x) 
     // the waffle (kind 4, a named building's own: js/map3d/heroes.js, whose walls give along the wall in bays): WR rows of windows to a storey of 4.72 m
     // (heroes.js ST), a row's height in heights at 2.5 (WV); each window 0.7 of a bay of 2.95 m (heroes.js BAY) wide and as tall as that is wide as drawn (WG: its share of a row)
     const WR = 2, WV = (2.5 * 4.72 / WR * K).toFixed(5), WG = Math.min(0.9, 0.7 * 2.95 * WR / (4.72 * V)), wg = d => (0.5 + WG * d).toFixed(3);
-    const styled = s => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nuniform vec3 uPale; uniform float uRoofK; uniform float uWallK; uniform vec3 uGlass;\nvarying vec4 vFab; varying vec4 vWin;')
+    // the records' share of the walls (EON, dated above): the tone of its time, and as many rows of windows as the building has floors.
+    // The tones: each time a small family, multiplied into the wall's own colour (so its place's is still in it), one to a building by its number: [red, green, blue, up to this
+    // share]. Rich by being unlike one another, none of them bright by itself. A low wall takes six tenths of it, a tower all: from above its walls are half in the blue shade
+    const ERAC = [null,
+      [[1.12, 0.73, 0.59, 0.21], [1.11, 0.98, 0.82, 0.50], [1.16, 1.08, 0.97, 0.74], [1.00, 0.80, 0.68, 0.88], [0.97, 0.94, 0.86, 1]],   // to 1929: brick, buff, cream, rose brown, grey stone
+      [[1.14, 1.06, 0.94, 0.36], [0.89, 1.04, 0.92, 0.56], [1.14, 0.92, 0.76, 0.80], [0.93, 1.00, 1.07, 1]],   // to 1959: cream, sage, salmon, a cool pale stone
+      [[1.12, 0.95, 0.72, 0.30], [1.14, 1.08, 0.94, 0.44], [0.50, 0.80, 1.06, 0.66], [0.92, 0.58, 0.46, 0.84], [0.66, 0.47, 0.33, 1]],   // to 1984: sand, pale, slate, red granite, bronze
+      [[0.90, 1.05, 1.04, 1]],   // since, glass
+      [[1.12, 1.08, 1.00, 0.30], [1.14, 0.75, 0.58, 0.52], [0.55, 0.66, 0.82, 0.72], [0.83, 1.00, 0.86, 0.85], [1.15, 0.92, 0.66, 1]],   // since, windows in a wall: white, terracotta, charcoal, sage, ochre
+      [[0.62, 0.78, 0.82, 1]]];   // to 1984, glass: deeper
+    const tones = l => l.slice(0, -1).map(c => `eH < ${c[3].toFixed(2)} ? vec3(${c.slice(0, 3).map(v => v.toFixed(2)).join(',')}) : `).join('') + `vec3(${l[l.length - 1].slice(0, 3).map(v => v.toFixed(2)).join(',')})`;
+    const ETONE = `
+float eT = floor(mod(aI.z, 32.0) / 4.0), eR = floor(mod(aI.z, 2048.0) / 32.0);
+if (!top && eT > 0.5) { float eH = fract(ft * 23.93); vec3 ec = ${ERAC.slice(1, -1).map((l, i) => `eT < ${i + 1}.5 ? (${tones(l)}) : `).join('')}${tones(ERAC[ERAC.length - 1])};
+  fc *= mix(vec3(1.0), ec, (0.6 + 0.4 * smoothstep(0.0, 0.45, tall)) * (1.0 - 0.6 * uEraL)); }`;
+    // (the rows of windows: js/map3d/paint.js's TOWN counts them from the height unless m3dRw, the building's own floors from the records, is given: 0 where there is none, and with ?m3d-era=0)
+    // a real roof (RON): its tone in place of the neighbourhood's, with a breath of the place's colour and a shade of its own; from as far as the whole city
+    // half the place's colour, or the pale roofs are salt on it; by night taken to the painted look's dusk and half the
+    // place's, as every roof is (js/map3d/paint.js NROOF, REAL). The painted look lays one of five made-up roofs over that colour by day: not on a roof with a tone of its own (m3dRt, read by its TOWN)
+    const lin = h => [1, 3, 5].map(k => { const c = parseInt(h.substr(k, 2), 16) / 255; return (c < 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).toFixed(4); }).join(', ');
+    const ROOFT = `${EON ? '' : '\nfloat eR = floor(mod(aI.z, 2048.0) / 32.0);'}
+if (top && eR > 0.5) { vec3 rc = ${ROOFC.slice(0, -1).map((h, i) => `eR < ${i + 1}.5 ? vec3(${lin(h)}) : `).join('')}vec3(${lin(ROOFC[ROOFC.length - 1])});
+  ${PT ? 'rc = mix(rc, rc * vec3(0.34, 0.32, 0.42), m3dS.x); ' : ''}fc = mix(rc, fpl.rgb, max(0.05 + 0.5 * smoothstep(45.0, 110.0, distance(cameraPosition, vec3(m3dMid.x, 0.0, m3dMid.y))), ${PT ? '0.5 * m3dS.x' : '0.0'})) * (0.93 + 0.14 * fract(ft * 17.3)); }`;
+    const styled = s => { if (EON) s.uniforms.uEraL = U.uHeroL;   // (a lens, the quiz or a selection recolouring the places takes most of the tone back; under a name of its own, as heroes.js declares uHeroL here only while it is on)
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nuniform vec3 uPale; uniform float uRoofK; uniform float uWallK; uniform vec3 uGlass;' + (EON ? ' uniform float uEraL;' : '') + '\nvarying vec4 vFab; varying vec4 vWin;')
         .replace('#include <begin_vertex>', POS + `
 bool top = aW.z < 0.5; float ft = aB.z, tall = smoothstep(0.3, 1.7, aW.w), r1 = fract(ft * 13.37);
 // the kind of wall, by building: 3 a glass face (the taller the likelier), 1 vertical ribs, 2 horizontal bands, 0 punched windows
-float pg = ${LK.G > 0 ? '0.03 + 0.47 * tall' : '0.0'}, pr = 0.12 + 0.16 * tall, st = r1 < pg ? 3.0 : r1 < pg + pr ? 1.0 : r1 < pg + pr + 0.27 ? 2.0 : 0.0;
+float pg = ${LK.G > 0 ? '0.03 + 0.47 * tall' : '0.0'}, pr = 0.12 + 0.16 * tall, st = r1 < pg ? 3.0 : r1 < pg + pr ? 1.0 : r1 < pg + pr + 0.27 ? 2.0 : 0.0;${EON ? ' { float eK = floor(aI.z / 2048.0); if (eK > 0.5) st = eK - 1.0; }' : ''}
 vec3 fc = mix(fpl.rgb, uPale, top ? uRoofK + (0.82 - uRoofK) * 0.7 * tall : uWallK + (0.86 - uWallK) * 0.72 * tall) * (0.9 + 0.2 * fract(ft * 7.31));
 if (st > 2.5 && !top) fc = mix(fc, uGlass * (0.92 + 0.16 * fract(ft * 7.31)), ${fl(LK.G)});
 if (top && fract(ft * 3.17) > 0.8) fc = mix(fc, fpl.rgb * 0.8, 0.55 * (1.0 - tall));
-if (!top) fc *= 0.84 + 0.16 * smoothstep(0.0, ${fl(14.85 * K * V / SV)}, aW.y);${PT ? '\n' + PT.REAL : ''}
+if (!top) fc *= 0.84 + 0.16 * smoothstep(0.0, ${fl(14.85 * K * V / SV)}, aW.y);${PT ? '\n' + PT.REAL : ''}${EON ? ETONE : ''}${RON ? ROOFT : ''}
 float own = aB.z >= 1.0 ? 32.0 : 0.0;   // (a named building's, told apart: read back as m3dOwn)
-vFab = vec4(fc, ft); vWin = vec4(aW.x, aW.y, aW.z + 4.0 * st + own, aW.w);   // (two varyings, not three: the face's kind and the walls' kind in z, the height in w, the tint with the colour; read back as m3dKd, m3dSt, m3dHh, m3dFt)`);
+vFab = vec4(fc, ft); vWin = vec4(aW.x, aW.y, aW.z + 4.0 * st + own${EON || RON ? ' + 64.0 * eR' : ''}, aW.w);   // (two varyings, not three: the face's kind, the walls' kind and a wall's rows or a roof's tone in z, the height in w, the tint with the colour; read back as m3dKd, m3dSt, m3dHh, m3dFt)`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec4 vFab; varying vec4 vWin; uniform vec3 uWin; uniform float uHeroL;
 // how much of a cell's stretch a to b a pixel covers (f: where in the cell, w: the cell's share of a pixel): soft at its ends, and its plain average once the cell is too small to draw
 float m3dBox(float f, float a, float b, float w) { float e = min(w, 0.3) + 0.0001; return mix(b - a, smoothstep(a - e, a + e, f) * (1.0 - smoothstep(b - e, b + e, f)), 1.0 - clamp(w * 1.7 - 0.2, 0.0, 1.0)); }${PT ? '\n' + PT.PAINTF + PT.GLASS : ''}`)
-        .replace('#include <color_fragment>', `float m3dOwn = step(31.5, vWin.z), m3dZ = vWin.z - 32.0 * m3dOwn, m3dSt = floor((m3dZ + 0.5) / 4.0), m3dKd = m3dZ - 4.0 * m3dSt, m3dHh = vWin.w, m3dTall = smoothstep(0.3, 1.7, m3dHh), m3dFt = vFab.w;
+        .replace('#include <color_fragment>', `float ${EON || RON ? 'm3dRw = floor((vWin.z + 0.5) / 64.0), m3dVz = vWin.z - 64.0 * m3dRw, m3dOwn = step(31.5, m3dVz), m3dZ = m3dVz - 32.0 * m3dOwn' : 'm3dRw = 0.0, m3dOwn = step(31.5, vWin.z), m3dZ = vWin.z - 32.0 * m3dOwn'}, m3dRt = ${RON ? 'm3dRw' : '0.0'}, m3dSt = floor((m3dZ + 0.5) / 4.0), m3dKd = m3dZ - 4.0 * m3dSt, m3dHh = vWin.w, m3dTall = smoothstep(0.3, 1.7, m3dHh), m3dFt = vFab.w;
 diffuseColor.rgb = vFab.rgb;
 { float st = m3dSt, hh = m3dHh, y = vWin.y, fy = fwidth(y) + 0.00001;
   if (m3dS.x < .5) {
@@ -432,14 +493,14 @@ ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2
     }
   }${PT ? '\n  ' + PT.PROP : ''} }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = ${LK.K > 0 ? 'm3dSt' : '0.0'}, hh = m3dHh, y = vWin.y, cw = ${PT ? '0.05' : 'm3dOwn < 0.5 || (st > 0.5 && st < 1.5) ? 0.05 : 0.075'};
-  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WV}) : vec2(vWin.x / cw, y / 0.058), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi;
+if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = ${LK.K > 0 ? 'm3dSt' : '0.0'}, hh = m3dHh, y = vWin.y, cw = ${PT ? '0.05' : 'm3dOwn < 0.5 || (st > 0.5 && st < 1.5) ? 0.05 : 0.075'};${EON ? ' float m3dHb = hh > .9 ? .13 : hh > .3 ? .105 : .088;' : ''}
+  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WV}) : vec2(vWin.x / cw, ${EON ? 'm3dRw > .5 ? (y - m3dHb) / max(.008, (hh - .024 - m3dHb) / m3dRw) : y / 0.058' : 'y / 0.058'}), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi;
   // each kind lit in its own way: single windows; vertical ribs; runs of three bays along a floor; a glass face, a little more of it lit, cooler; the waffle's squares, one by one
   if (st > 3.5) { lo = vec2(0.2, ${wg(-0.4)}); hi = vec2(0.8, ${wg(0.4)}); }
   else if (st > 2.5) { lo = vec2(0.14, 0.28); hi = vec2(0.86, 0.74); hk = vec2(floor(wi.x / 2.0), wi.y); }
   else if (st > 1.5) { lo = vec2(0.1, 0.36); hi = vec2(0.9, 0.7); hk = vec2(floor(wi.x / 3.0), wi.y); }
   else if (st > 0.5) { lo = vec2(0.21, 0.23); hi = vec2(0.79, 0.74); hk = vec2(floor(wi.x/2.),wi.y); }
-  float mid = step(0.2, hh) > 0.5 ? step(0.074, y) * step(y, hh - 0.022) : 1.0;
+  float mid = step(0.2, hh) > 0.5 ? step(0.074, y) * step(y, hh - 0.022) : 1.0;${EON ? ' if (m3dRw > .5) mid *= step(m3dHb, y) * step(y, hh - .024);   // (the rows of the records: only where the day has them, over the street\'s band and under the parapet)' : ''}
 
   float fw = max(fwidth(wc.x),fwidth(wc.y));
   float panes = 1.-smoothstep(.21,.84,fw);

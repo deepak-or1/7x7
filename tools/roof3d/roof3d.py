@@ -91,7 +91,7 @@ STAC, TOKEN, BLOB = 'https://planetarycomputer.microsoft.com/api/stac/v1/search?
 
 def photos(raw, O):
     """The 512-pixel blocks round the outlines, one file a photo in raw. What is there already is not asked for."""
-    if glob.glob(raw + '*_060_*.tif'): return
+    if os.path.exists(raw + 'done') and glob.glob(raw + '*_060_*.tif'): return   # (done: written below once every photo is here, so a download cut short goes on where it stopped)
     import urllib.parse, urllib.request
     os.environ.update(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_HTTP_USERAGENT=AGENT, CPL_VSIL_CURL_ALLOWED_EXTENSIONS='.tif', GDAL_HTTP_MULTIRANGE='SERIAL', GDAL_NUM_THREADS='1',
                       CPL_VSIL_CURL_CHUNK_SIZE='524288', GDAL_CACHEMAX='300', GDAL_HTTP_MAX_RETRY='0', CPL_VSIL_CURL_CACHE_SIZE='67108864')
@@ -104,6 +104,7 @@ def photos(raw, O):
     for f in sorted(found, key=lambda f: f['id']):
         href, name = f['assets']['image']['href'], os.path.basename(str(f['id']))
         if not href.startswith(BLOB): raise SystemExit('a photo is not where the photos are kept')
+        if os.path.exists(raw + name + '.tif'): continue   # (whole: it has this name only once it is written to its end)
         with rasterio.open('/vsicurl/' + href + '?' + token) as d:
             B = d.block_shapes[0][0]; need = set()
             for o in O:
@@ -116,7 +117,7 @@ def photos(raw, O):
                 for r, c in sorted(need):
                     bw = Window(c * B, r * B, B, B).intersection(w); t.write(d.read(window=bw), window=Window(bw.col_off - w.col_off, bw.row_off - w.row_off, bw.width, bw.height)); total += int(d.get_tag_item(f'BLOCK_SIZE_{c}_{r}', 'TIFF', bidx=1) or 0)
             os.replace(raw + name + '.part', raw + name + '.tif'); print(f'  {name}: {len(need)} blocks', flush=True)
-    print(f'  {total / 1e6:.1f} MB read')
+    open(raw + 'done', 'w').close(); print(f'  {total / 1e6:.1f} MB read')
 
 
 def sample(name, data):

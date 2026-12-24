@@ -136,7 +136,7 @@
         for (let k = 0, j = n - 1; k < n; j = k++) ar += p[j * 2] * p[k * 2 + 1] - p[k * 2] * p[j * 2 + 1];
         if (ar < 0) { for (let k = 0; k < n >> 1; k++) { const j = n - 1 - k, tx = p[k * 2], tz = p[k * 2 + 1]; p[k * 2] = p[j * 2]; p[k * 2 + 1] = p[j * 2 + 1]; p[j * 2] = tx; p[j * 2 + 1] = tz; } ar = -ar; }   // the solid on the left, as land.js winds its rings
         if (!(ar > 1e-5) || !(b.h > 0)) continue;
-        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: ((total * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, rec: ed && ed.charCodeAt(li * 2) + ed.charCodeAt(li * 2 + 1) !== 130 ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0 }; total++;   // (130: 'AA', no record)
+        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: ((total * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0 }; total++;   // ('AA': no record)
         const key = Math.floor(rec.cx / CS) * 65536 + Math.floor(rec.cz / CS); if (b.h >= TALL) { rec.key = key; tallOf.push(rec); } else { let l = chunks.get(key); if (!l) chunks.set(key, l = []); l.push(rec); }
         for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const g = i * 8192 + j; let q = grid.get(g); if (!q) grid.set(g, q = []); q.push(rec); }
         if (core) { const g = ck(rec.cx, rec.cz); dens.set(g, (dens.get(g) || 0) + 1); }
@@ -494,13 +494,13 @@ ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2
   }${PT ? '\n  ' + PT.PROP : ''} }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = ${LK.K > 0 ? 'm3dSt' : '0.0'}, hh = m3dHh, y = vWin.y, cw = ${PT ? '0.05' : 'm3dOwn < 0.5 || (st > 0.5 && st < 1.5) ? 0.05 : 0.075'};${EON ? ' float m3dHb = hh > .9 ? .13 : hh > .3 ? .105 : .088;' : ''}
-  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WV}) : vec2(vWin.x / cw, ${EON ? 'm3dRw > .5 ? (y - m3dHb) / max(.03, (hh - .024 - m3dHb) / m3dRw) : y / 0.058' : 'y / 0.058'}), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi;
+  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WV}) : vec2(vWin.x / cw, ${EON ? 'm3dRw > .5 ? (y - m3dHb) / max(.008, (hh - .024 - m3dHb) / m3dRw) : y / 0.058' : 'y / 0.058'}), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi;
   // each kind lit in its own way: single windows; vertical ribs; runs of three bays along a floor; a glass face, a little more of it lit, cooler; the waffle's squares, one by one
   if (st > 3.5) { lo = vec2(0.2, ${wg(-0.4)}); hi = vec2(0.8, ${wg(0.4)}); }
   else if (st > 2.5) { lo = vec2(0.14, 0.28); hi = vec2(0.86, 0.74); hk = vec2(floor(wi.x / 2.0), wi.y); }
   else if (st > 1.5) { lo = vec2(0.1, 0.36); hi = vec2(0.9, 0.7); hk = vec2(floor(wi.x / 3.0), wi.y); }
   else if (st > 0.5) { lo = vec2(0.21, 0.23); hi = vec2(0.79, 0.74); hk = vec2(floor(wi.x/2.),wi.y); }
-  float mid = step(0.2, hh) > 0.5 ? step(0.074, y) * step(y, hh - 0.022) : 1.0;
+  float mid = step(0.2, hh) > 0.5 ? step(0.074, y) * step(y, hh - 0.022) : 1.0;${EON ? ' if (m3dRw > .5) mid *= step(m3dHb, y) * step(y, hh - .024);   // (the rows of the records: only where the day has them, over the street\'s band and under the parapet)' : ''}
 
   float fw = max(fwidth(wc.x),fwidth(wc.y));
   float panes = 1.-smoothstep(.21,.84,fw);

@@ -10,6 +10,7 @@
 // A model that fails as it is built is left out alone (add below); no part is made after the first frame or per frame.
 (() => {
   const M3 = window.M3D, X = M3.extra = M3.extra || [];
+  const OLD = /[?&]m3d-vegas=old(?:&|$)/.test(location.search);   // (?m3d-vegas=old: the Strip as it was before its street, its desert and mountains, its walls and its rebuilt hotels, to compare)
   const D = Math.PI / 180, CELL = 1 / 8, V = M3.hx(), RD = Math.sqrt(V);   // (V: how many times its real height everything built is drawn, js/map3d/land.js HX)
   // the outlines, from REF (lon, lat): [x0, z0, x1, z1, ...] metres east and south (tools: the test folder's gen.js, from buildings.js)
   const REF = [-115.17, 36.11], KX = 111320 * Math.cos(REF[1] * D), KY = 111320;
@@ -28,7 +29,17 @@
     lvSpray: ['#f2f8fa', '#d6ecff'], lvNeonPink: ['#e98bb6', '#ff6fc2'], lvNeonGold: ['#ebc878', '#ffcf6a'], lvNeonRed: ['#dc6c5c', '#ff5a4a'], lvNeonBlue: ['#8fb2e0', '#5aa8ff'],
     luxGlass0: ['#4b3626', '#2a1f18'], luxGlass1: ['#5f4530', '#33261c'], luxSheen: ['#8f6b43', '#4c3826'], luxRib: ['#a67c4a', '#6b4f30'], luxEdge: ['#dcae62', '#f2a552'], luxGold: ['#e6b84f', '#a98236'], luxCloth: ['#2f62ad', '#27497e'], // (the Luxor's, js/map3d/models.js)
     lvNeonWhite: ['#f6f2e8', '#fff2d6'], lvLed: ['#cbb0dc', '#c896ff'], lvNeonGreen: ['#8cc8a0', '#5aff9e'], lvNeonOrange: ['#efae88', '#ff9a6a'], lvNeonCyan: ['#92d0d8', '#6aeeff'],
+    // (the newer Strip's, NEW below: the street and what stands on it, the walls, the roofs; the names keep to js/map3d/paint.js's night rules: glass, roof, road, water take no floodlight)
+    lvRoad: ['#5c6068', '#1c2029'], lvWalk: ['#d3cab9', '#3b414b'], lvKerb: ['#efe9dc', '#4c535e'], lvSoil: ['#a3968a', '#3a352f'], lvBush: ['#75944f', '#2b4530'], lvPaint: ['#f6f3ea', '#7c8494'], lvEarth: ['#bfa88e', '#2c2832'],
+    lvPalmA: ['#5d8f43', '#28472f'], lvPalmB: ['#86ad55', '#355c3a'], lvPalmTrunk: ['#9c7e5e', '#45392f'], lvLeaf: ['#5f8a45', '#29462f'], lvLeafB: ['#7ba04f', '#345537'],
+    lvCar0: ['#f1f1ee', '#69717d'], lvCar1: ['#33383f', '#181d25'], lvCar2: ['#b5382f', '#5a2320'], lvCar3: ['#98a4ad', '#414b57'], lvCar4: ['#f0b02c', '#7d5f24'], lvCar5: ['#3f6da6', '#243c5e'], lvCarGlass: ['#2c3842', '#161d26'], lvHead: ['#fff6e0', '#ffeec8'], lvTail: ['#c23a30', '#ff3b28'],
+    lvRoofDeck: ['#c2bcb2', '#363d49'], lvRoofUnit: ['#e4e1da', '#444c58'], lvRoofGlass: ['#7fa0b4', '#2f4a62'], lvStoneCream: ['#f3e3c6', '#74684f'], lvStoneTan: ['#e3cba8', '#66543c'], lvTrim: ['#fbf3e2', '#7d7564'], lvRoofTerra: ['#c06f4c', '#6b3f30'],
+    lvVenPink: ['#dfbda3', '#6d5648'], lvVenWhite: ['#faf5ea', '#7a7568'], lvPalazzo: ['#ead7b0', '#74684c'], lvBrickTan: ['#bd9176', '#6c4a38'], lvRoofGreen: ['#86aa9c', '#3a6256'],
+    lvParisRoof: ['#5d86a8', '#2f4a66'], lvParisWall: ['#f4e8cf', '#786c54'], lvBalloon: ['#2f55a8', '#3a6ae0'], lvBlackGlass: ['#1b2029', '#10141c'], lvLuxEdge: ['#767d88', '#ffb45e'], lvSphinx: ['#efe3c8', '#7a6c52'], lvStripeBlue: ['#5f8fc4', '#34557c'], lvStripeGold: ['#e2b352', '#8f7034'],
+    lvRoman: ['#fbf6ec', '#807a6c'], lvNyPink: ['#d9a596', '#6e4c46'], lvNyBlue: ['#9dbccb', '#3c566a'], lvNyGreen: ['#84ab99', '#3a5a4c'], lvNyBrown: ['#9a6a50', '#4c3428'], lvNyGrey: ['#b9b3a8', '#4f4d4c'], lvNyCream: ['#f0e2c4', '#70664f'], lvNyTeal: ['#5c97a0', '#264a54'],
+    lvLetter: ['#c8452f', '#ff6a42'], lvLetterGold: ['#d9a13a', '#ffcf6a'], lvLetterWhite: ['#ffffff', '#fff4da'], lvBoardRed: ['#d23b2e', '#ff4c3a'], lvBoardBlue: ['#2f5fae', '#5a92ff'],
   };
+  if (!OLD) Object.assign(MATS, { lvPodium: ['#e6e1d8', '#48525e'], lvLime: ['#e0d9c8', '#6a6250'], lvGold: ['#d2b57c', '#8a7040'] });   // (the newer walls show more of their own colour: these three a little quieter)
   // the Sphere's ring of colours (js/map3d/models.js sphere): 48 steps through these and back to the first, by day and by night
   const RING = [['#3a4fb0', '#2438c8'], ['#4a86d0', '#2f74e0'], ['#66bfc9', '#35b4cc'], ['#5f86d2', '#3f6ee0'], ['#7c62c4', '#6a45d8'], ['#b765b4', '#b04cc0'], ['#e58a8c', '#ee6f86'], ['#efb27c', '#f79a5a'], ['#d47c98', '#d85a92'], ['#8160bd', '#7440cc']], hx3 = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   for (let i = 0; i < 48; i++) { const u = i / 48 * RING.length, a = RING[Math.floor(u)], c = RING[(Math.floor(u) + 1) % RING.length], f = u % 1; MATS['sph' + i] = [0, 1].map(k => { const p = hx3(a[k]), q = hx3(c[k]); return '#' + p.map((v, j) => Math.round(v + (q[j] - v) * f).toString(16).padStart(2, '0')).join(''); }); }
@@ -40,12 +51,17 @@
   const area = r => { let s = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; s += p[0] * q[1] - q[0] * p[1]; } return s / 2; };
   const ccw = r => area(r) < 0 ? r.slice().reverse() : r;
   // add(entry, build): at its true size (ex 1, lmTrue [1, 1]); the heights inside build are real metres, drawn V times; a failure leaves this model out alone
-  function add(e, build) {
+  // neu: the newer model, unless ?m3d-vegas=old asks for the one before
+  function add(e, build, neu) {
+    if (neu && !OLD) build = neu;
     e.mats = MATS; e.ex = 1; M3.lmTrue[e.id] = [1, 1];
     safe(e, b => {
       if (!F) { const a = Geom.proj(REF), c = Geom.proj([REF[0] + 0.01, REF[1]]); F = (c[0] - a[0]) * Geom.UNIT_M / (0.01 * KX); }
-      B = b; OM = mx(e.lon, e.lat); b.push(new THREE.Matrix4().makeScale(F, F * V, F)); build(b, e); b.pop(); });
+      B = b; OM = mx(e.lon, e.lat); LATER = []; b.push(new THREE.Matrix4().makeScale(F, F * V, F)); build(b, e); b.pop(); small(e.id, b); });
   }
+  // what is a pixel or less from afar: kept for the end of the model, and drawn only close in (js/map3d.js, lmSmall: how many of its vertices are drawn always, and under how many pixels of the model's height)
+  let LATER = null; const soft = fn => { if (!LATER) return void fn(); const M = B.M.clone(); LATER.push([M, fn]); };
+  function small(id, b, px = 110) { const L = LATER; LATER = null; if (!L || !L.length) return; M3.lmSmall = M3.lmSmall || {}; M3.lmSmall[id] = [b.pos.length / 3, px]; for (const [M, fn] of L) { const M0 = b.M.clone(); b.M.copy(M); fn(); b.M.copy(M0); } }
   // safe(entry, fn): the entry's build is fn, and a failure in it takes back what it made, leaves a speck under the ground (the model has a size) and says
   // so; the others are made as if it were not there
   function safe(e, fn) {
@@ -77,6 +93,7 @@
   }
   // a prism on a plan ring [[x, z], ...] from y0 to y1 (real metres). o: { win: false, lit (a glow), glow, wf (floor height), wa (window width), top: false, ao }
   function pr(mat, ring, y0, y1, o = {}) {
+    if (!OLD && o.lit == null && !o.plain) return void wall(mat, ring, y0, y1, o);
     const m = B.id(mat), r = ccw(ring), n = r.length, lit = o.lit != null, g = lit ? -o.lit : o.win === false ? 0 : (o.glow != null ? o.glow : 1), solid = [CELL / 2, CELL / 2], z0 = [0, 0];
     const wf = o.wf || 3.4, wa = o.wa || 4, rows = (y1 - Math.max(y0, 0)) / wf * CELL, ao = o.ao || [0.72, 1];
     for (let i = 0; i < n; i++) {
@@ -87,6 +104,33 @@
     }
     if (o.top !== false) cap(m, r, y1, lit ? -o.lit : 0, lit ? solid : z0);
   }
+  // ---- the newer walls (js/map3d/paint.js LVFACE) ----
+  const GLASSY = /Glass|lvSilver|lvChrome|lvCopper|lvBlack|lvEmerald|lvGold/, HALL = /^(lvPodium|lvGray)$/, FACE = { glass: [7, 6, 5], stone: [8, 6.4, 6.2] };   // (a face: its kind, the width and the height of a cell in metres)
+  // a wall as pr's, its windows made by the shader: whole cells along each side and up; a low hall's (lvPodium, lvGray) under a flat roof with a rim and what stands on roofs.
+  // o.face [kind, metres across a cell, metres up a cell (0: one cell the whole height)]
+  function wall(mat, ring, y0, y1, o) {
+    const r = ccw(ring), n = r.length, big = Math.abs(area(r)), hall = o.win === false && HALL.test(mat) && y0 <= -2 && big > 900 && y1 > 6, f = o.face || (o.win === false ? hall ? [12, 9, 0] : null : FACE[GLASSY.test(mat) ? 'glass' : 'stone']), m = B.id(mat);
+    const base = Math.max(y0, 0), H = y1 - base, rows = f ? (f[2] ? Math.max(1, Math.round(H / f[2])) : 1) : 0, g = f ? f[0] * 10 + Math.min(4, o.glow != null ? o.glow : 1) : 0, ao = f ? [1, 1] : o.ao || [0.8, 1], vv = y => f ? (y - base) / H * rows * CELL : 0;
+    for (let i = 0; i < n; i++) {
+      const p = r[i], q = r[(i + 1) % n], dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz); if (len < 0.05) continue;
+      const a0 = v3(p, y0), b0 = v3(q, y0), a1 = v3(p, y1), b1 = v3(q, y1), w0 = v3([p[0] + dz / len, p[1] - dx / len], y0), N = nrm([w0[0] - a0[0], w0[1] - a0[1], w0[2] - a0[2]]), u = f ? Math.max(1, Math.round(len / f[1])) * CELL : 0;
+      tri(m, a0, b0, b1, N, [0, vv(y0)], [u, vv(y0)], [u, vv(y1)], g, [ao[0], ao[0], ao[1]]); tri(m, a0, b1, a1, N, [0, vv(y0)], [u, vv(y1)], [0, vv(y1)], g, [ao[0], ao[1], ao[1]]);
+    }
+    if (o.top === false) return;
+    const inn = hall ? insetOk(r, 1.6) : null; if (!inn) return void cap(m, r, y1, 0, [0, 0]);
+    rim(mat, r, inn, y1, 1.6); cap(B.id('lvRoofDeck'), inn, y1 - 1.6, 0, [0, 0]); if (big > 2500 && o.units !== false) soft(() => units(r, y1 - 1.6));
+  }
+  // a ring moved in, or null where that would fold it over
+  const insetOk = (r, d) => { const i = inset(r, d), a = Math.abs(area(r)), c = area(i); if (!(c > a * 0.35) || c > a) return null; for (let k = 0; k < r.length; k++) { const p = r[k], q = r[(k + 1) % r.length], s = i[k], t = i[(k + 1) % r.length]; if ((q[0] - p[0]) * (t[0] - s[0]) + (q[1] - p[1]) * (t[1] - s[1]) < 0) return null; } return i; };
+  // the top of a wall round a sunken roof: its flat rim and its inner side, d down
+  function rim(mat, r, inn, y, d) { const m = B.id(mat), u = [0, 0], up = [0, 1, 0]; for (let i = 0; i < r.length; i++) { const j = (i + 1) % r.length, a = v3(r[i], y), b = v3(r[j], y), c = v3(inn[j], y), e = v3(inn[i], y), c0 = v3(inn[j], y - d), e0 = v3(inn[i], y - d); tri(m, a, b, c, up, u, u, u, 0, [1, 1, 1]); tri(m, a, c, e, up, u, u, u, 0, [1, 1, 1]);
+    const dx = inn[j][0] - inn[i][0], dz = inn[j][1] - inn[i][1], l = Math.hypot(dx, dz) || 1, N = [-dz / l, 0, dx / l]; tri(m, e, c, c0, N, u, u, u, 0, [0.8, 0.8, 0.7]); tri(m, e, c0, e0, N, u, u, u, 0, [0.8, 0.7, 0.7]); } }
+  const inR = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+  const rnd = seed => { let s = Math.abs(Math.round(seed * 97)) % 2147483646 + 1; return () => (s = (s * 48271) % 2147483647) / 2147483647; };
+  // what stands on a low roof: rows of air plant, a skylight here and there, on a loose grid clear of the edge
+  function units(r, y) { const xs = r.map(p => p[0]), zs = r.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), R = rnd(x0 * 3.1 + z1), st = Math.max(24, Math.sqrt((x1 - x0) * (z1 - z0) / 90));
+    for (let x = x0 + st * 0.6; x < x1; x += st) for (let z = z0 + st * 0.6; z < z1; z += st) { const a = R(), b = R(), c = R(); if (a > 0.72) continue; const px = x + (b - 0.5) * st * 0.4, pz = z + (c - 0.5) * st * 0.4, w = a < 0.18 ? 14 : 6 + b * 4, d = a < 0.18 ? 5 : 4 + c * 2;
+      if (![[-w, -d], [w, -d], [w, d], [-w, d]].every(([i, j]) => inR(r, px + i, pz + j))) continue; pr(a < 0.18 ? 'lvRoofGlass' : 'lvRoofUnit', box(px, pz, w, d), y, y + (a < 0.18 ? 1.4 : 2.2 + b * 1.6), { win: false }); } }
   function cap(m, r, y, g, u) {
     const up = B.X([r[0][0], y + 1, r[0][1]]), a = B.X([r[0][0], y, r[0][1]]), N = nrm([up[0] - a[0], up[1] - a[1], up[2] - a[2]]), P = r.map(p => v3(p, y));
     for (const t of THREE.ShapeUtils.triangulateShape(r.map(p => new THREE.Vector2(p[0], p[1])), [])) tri(m, P[t[0]], P[t[1]], P[t[2]], N, u, u, u, g, [1, 1, 1]);
@@ -111,6 +155,11 @@
   // a tower: the shaft on outline j (or a ring) to h, then its crown: o.crown 'plate' (default), 'band' (a band of mat o.band that lights up), 'hip' (a low roof of o.roof), 'none'
   function tower(j, h, mat, o = {}) {
     const r = Array.isArray(j) ? ccw(j) : R(j), bh = o.bh || 5;
+    if (!OLD && o.crown !== 'hip') { // (the newer top: a rim round a sunken roof, the plant room on it)
+      if (o.crown === 'none') { pr(mat, r, -20, h, o); return r; }
+      pr(mat, r, -20, o.crown === 'band' ? h - bh : h, Object.assign({}, o, { top: false })); if (o.crown === 'band') pr(o.band || 'lvNeonWhite', inset(r, -0.3), h - bh, h, { lit: o.bl || 0.8, top: false });
+      const i = insetOk(r, 1.4), k = insetOk(r, Math.max(4.5, Math.sqrt(area(r)) * 0.13)); if (i) { rim('lvTrim', r, i, h, 2); cap(B.id('lvRoofDeck'), i, h - 2, 0, [0, 0]); } else cap(B.id('lvRoofDeck'), r, h, 0, [0, 0]); if (k) pr('lvRoofUnit', k, h - 2, h + 3.4, { win: false }); return r;
+    }
     if (o.crown === 'band') { pr(mat, r, -20, h - bh, o); pr(o.band || 'lvNeonWhite', inset(r, -0.3), h - bh, h, { lit: o.bl || 0.8, top: false }); pr('lvRoofTop', r, h - 0.3, h, { win: false }); }
     else if (o.crown === 'hip') { pr(mat, r, -20, h, o); hip(o.roof || 'lvTerra', r, h, o.rh || 5); }
     else { pr(mat, r, -20, h, o); if (o.crown !== 'none') pr(o.plate || 'lvRoofTop', inset(r, 1.2), h, h + 1.5, { win: false }); }
@@ -139,11 +188,340 @@
     for (const t of [p, q]) pr(o.mat || 'lvWhite', box(t[0], t[1], 9, 9, ry), -2, y + 6.5, { glow: 1.2, wf: 4, wa: 3 });
   }
 
+
+  // ---- letters: a few straight strokes each, on a grid 4 wide and 6 tall; write() stands a line of them up, h metres tall, its middle at x, z, facing ry (as sign's) ----
+  const FONT = { A: '002640 1232', B: '00063645443303 3342413000', C: '4536160501103041', D: '00062644422000', E: '46060040 0333', F: '460600 0333', G: '45361605011030414323', H: '0006 4046 0343', I: '2026', K: '0006 4603 1440', L: '060040', M: '0006234640', N: '00064046', O: '100105163645413010', P: '00063645443303', Q: '100105163645413010 2240', R: '00063645443303 2340', S: '45361605143241301001', T: '0646 2620', U: '060110304146', V: '062046', W: '0610233046', X: '0046 0640', Y: '062346 2320', Z: '06460040', "'": '2625' };   // (points, two digits each: across, up)
+  const strokes = ch => (FONT[ch] || '').split(' ').map(t => { const p = []; for (let i = 0; i + 1 < t.length; i += 2) p.push([+t[i], +t[i + 1]]); return p; });
+  function write(text, mat, x, z, y, h, ry, o = {}) {
+    const k = h / 6, w = o.w || h * 0.17, adv = 5.6 * k * (o.wide || 1), m = B.id(mat), g = o.lit ? -o.lit : 0, u = g ? [CELL / 2, CELL / 2] : [0, 0], c = Math.cos(ry * D), s = Math.sin(ry * D), tot = text.length * adv - 1.6 * k, V1 = o.flat ? 1 : 1;
+    const P = (a, b, d = 0) => { const t = tot / 2 - a; return B.X([x + d * c + t * s, y + b * V1, z - d * s + t * c]); }, a0 = P(0, 0), a1 = P(0, 0, 1), N = nrm([a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]]);   // (read by someone standing where it faces: from their left to their right)
+    [...text].forEach((ch, i) => { for (const line of strokes(ch)) for (let q = 1; q < line.length; q++) { const A = [i * adv + line[q - 1][0] * k * (o.wide || 1), line[q - 1][1] * k], C = [i * adv + line[q][0] * k * (o.wide || 1), line[q][1] * k], l = Math.hypot(C[0] - A[0], C[1] - A[1]) || 1, ex = (C[0] - A[0]) / l * w / 2, ey = (C[1] - A[1]) / l * w / 2;
+      const p = [P(A[0] - ex - ey, A[1] - ey + ex), P(A[0] - ex + ey, A[1] - ey - ex), P(C[0] + ex + ey, C[1] + ey - ex), P(C[0] + ex - ey, C[1] + ey + ex)]; tri(m, p[0], p[1], p[2], N, u, u, u, g, [1, 1, 1]); tri(m, p[0], p[2], p[3], N, u, u, u, g, [1, 1, 1]); } });
+  }
+
+  // ---- the Strip as a street ----
+  // The middle of the boulevard, metres from REF, south to north: as js/map.js has it, moved over where that line runs into the real outlines (the Flamingo, Harrah's,
+  // the Venetian's campanile, the Strat), to the middle of the gap between the two sides
+  const MID = [[-246, 3395], [-248, 3173], [-253, 2839], [-258, 2170], [-262, 1500], [-264.5, 835], [-268, 167], [-264.5, -167], [-263, -540], [-264, -760], [-261, -900], [-251, -985], [-237, -1070], [-206, -1165], [-152, -1290], [-93, -1428], [-8, -1582], [124, -1837], [302, -2171], [479, -2505], [656, -2839], [845, -3190], [1012, -3507], [1186, -3841], [1290, -4040], [1362, -4180], [1425, -4310], [1475, -4420]];
+  // the wide streets across it: [name, half its roadway, its middle from west to east]
+  const CROSS = [['Russell', 11, [[-1100, 2722], [700, 2722]]], ['Tropicana', 13, [[-1100, 1052], [700, 1052]]], ['Flamingo', 13, [[-1100, -524], [-264, -522], [700, -540]]], ['Spring Mountain', 12, [[-1100, -1740], [-350, -1738], [66, -1722], [120, -1712], [240, -1658], [312, -1570], [345, -1482], [420, -1412], [560, -1376], [1100, -1370]]], ['Sahara', 13, [[-200, -3856], [1180, -3856], [2200, -3856]]]];
+  const RW = { m: 2.6, k: 16.6, s: 22.4 };   // (the boulevard, metres from its middle: the edge of the planted middle, the kerb, the back of the sidewalk)
+  // road(Builder, placeAt, ground, foot): the parts js/map3d/models.js city() adds, one mesh a place and one for what runs on over the desert: a dark roadway of
+  // four lanes a side (painted by js/map3d.js's deckMat from aLane, as the highways are), kerbs, pale sidewalks, a planted middle with palms, crossings at the big streets, cars standing in the
+  // lanes. It lies on each place's top and goes down on a bank of earth where the next one is lower, and at both ends down to the desert and on. Heights are the map's own (land: they
+  // stretch with the ground); few: the vertices drawn from afar: the palms and the cars are last
+  function road(Builder, placeAt, ground, foot) {
+    const UM = Geom.UNIT_M, at = p => Geom.proj([REF[0] + p[0] / KX, REF[1] - p[1] / KY]), low = (M3.land ? M3.land.LAND_TOP : 0.09) - 0.03, parts = {}, m = v => v / UM, R = rnd(77);
+    const part = pl => parts[pl] || (parts[pl] = Object.assign(new Builder(), { lanes: [], late: [] }));
+    // the middle line, evenly spaced and its corners rounded
+    const chaikin = p => { const o = [p[0]]; for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } o.push(p[p.length - 1]); return o; };
+    function lay(pts, step) { const q = pts, out = []; let left = 0, sum = 0; for (let i = 1; i < q.length; i++) { const a = q[i - 1], b = q[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = left; d < l; d += step) out.push({ x: a[0] + (b[0] - a[0]) * d / l, z: a[1] + (b[1] - a[1]) * d / l, s: sum + d }); left = (left - l) % step; if (left < 0) left += step; sum += l; } out.push({ x: q[q.length - 1][0], z: q[q.length - 1][1], s: sum });
+      out.forEach((o, i) => { const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; o.dx = (b.x - a.x) / l; o.dz = (b.z - a.z) / l; }); return out; }
+    // heights: the ground at each station; below a step a bank eased down from it
+    function level(st) { for (const o of st) { const p = at([o.x, o.z]); o.pl = placeAt(p[0], p[1]) || ''; o.g = o.pl ? ground(p[0], p[1]) : low; } for (let i = 1; i < st.length - 1; i++) if (!st[i].pl && st[i - 1].pl) { let j = i; while (j < st.length && !st[j].pl) j++; if (j < st.length && st[j].s - st[i].s < 60) for (let k = i; k < j; k++) { st[k].g = Math.max(st[i - 1].g, st[j].g); st[k].pl = st[i - 1].g > st[j].g ? st[i - 1].pl : st[j].pl; } }
+      for (const o of st) o.y = o.g; for (let i = 1; i < st.length; i++) { const d = st[i].g - st[i - 1].g; if (Math.abs(d) < 0.01) continue; const Rr = Math.abs(d) > 0.3 ? 1250 : 230, dir = d < 0 ? 1 : -1, hi = Math.abs(d); for (let k = d < 0 ? i : i - 1; k >= 0 && k < st.length; k += dir) { const t = Math.abs(st[k].s - st[i].s) / Rr; if (t >= 1) break; st[k].y += hi * (1 - t * t * (3 - 2 * t)); } } }
+    // round the Welcome sign the planted middle widens to an island and both sides swing out round it: wide(o), how far, metres; off(o, t) a place across the street, t, moved with it
+    const SG = [(-115.1728 - REF[0]) * KX, -(36.082 - REF[1]) * KY], wide = o => { const u = Math.hypot(o.x - SG[0], o.z - SG[1]) / 190; return u < 1 ? 9.5 * Math.pow(1 - u * u, 2) : 0; }, off = (o, t) => Math.abs(t) > 1.9 ? t + Math.sign(t) * wide(o) : t;
+    const W = (o, t0, h) => { const t = off(o, t0), p = at([o.x - o.dz * t, o.z + o.dx * t]); return [p[0], o.y + h, p[1]]; };   // (t: metres to the right of someone walking along it)
+    const up = [0, 1, 0], z2 = [0, 0];
+    function flat(b, mat, a, c, d, e, n = up, lane) { const i = b.id(mat), t = (p, q, w, l) => { const cr = (q[1] - p[1]) * (w[2] - p[2]) - (q[2] - p[2]) * (w[1] - p[1]), cu = (q[2] - p[2]) * (w[0] - p[0]) - (q[0] - p[0]) * (w[2] - p[2]), cv = (q[0] - p[0]) * (w[1] - p[1]) - (q[1] - p[1]) * (w[0] - p[0]), f = cr * n[0] + cu * n[1] + cv * n[2] < 0; if (l) b.lanes.push([b.pos.length / 3, f ? [l[0], l[2], l[1]] : l]); if (f) b.tri(i, p, w, q, n, n, n, z2, z2, z2, 0); else b.tri(i, p, q, w, n, n, n, z2, z2, z2, 0); };
+      t(a, c, d, lane && [lane[0], lane[1], lane[2]]); t(a, d, e, lane && [lane[0], lane[2], lane[3]]); }
+    const box3 = (b, mat, o, t, s0, len, wid, h0, h1, lit) => { const P = (ds, dt, h) => { const q = off(o, t) + dt, p = at([o.x + o.dx * (s0 + ds) - o.dz * q, o.z + o.dz * (s0 + ds) + o.dx * q]); return [p[0], o.y + h, p[1]]; }, r = h => [P(-len / 2, -wid / 2, h), P(len / 2, -wid / 2, h), P(len / 2, wid / 2, h), P(-len / 2, wid / 2, h)]; const lo = r(h0), hi = r(h1), nx = [o.dx, 0, o.dz], nz = [-o.dz, 0, o.dx], neg = v => v.map(q => -q); if (lit) { b.loft(mat, [lo, hi], { flat: true, lit }); return; }
+      flat(b, mat, hi[0], hi[1], hi[2], hi[3]); if (h1 - h0 < 0.0015) return; flat(b, mat, lo[1], lo[2], hi[2], hi[1], nx); flat(b, mat, lo[3], lo[0], hi[0], hi[3], neg(nx)); flat(b, mat, lo[2], lo[3], hi[3], hi[2], nz); flat(b, mat, lo[0], lo[1], hi[1], hi[0], neg(nz)); };
+    const Y = { road: 0.007, walk: 0.0125 }, junction = (o, list) => list.some(c => Math.hypot(o.x - c.x, o.z - c.z) < c.r);
+    // the streets across first: their crossings with the boulevard
+    const main = lay(chaikin(chaikin(MID)), 32); level(main);
+    { // beyond both ends the street goes straight on over the desert
+      const a = main[0], z = main[main.length - 1], A = [], Z = []; for (let i = 60; i > 0; i--) A.push([a.x - a.dx * i * 90, a.z - a.dz * i * 90]); for (let i = 1; i <= 46; i++) Z.push([z.x + z.dx * i * 90, z.z + z.dz * i * 90]); const all = lay(A.concat(main.map(o => [o.x, o.z]), Z), 32); level(all); main.length = 0; const far = o => Math.min(Math.hypot(o.x - a.x, o.z - a.z), Math.hypot(o.x - z.x, o.z - z.z)) > 1500; main.push(...all.filter((o, i) => o.pl || i % 4 === 0 || !far(o))); }
+    const cross = CROSS.map(([name, half, pts]) => { const st = lay(pts.length > 2 ? chaikin(chaikin(pts)) : pts, 32); level(st); let best = 1e9, bm = null; for (const o of st) for (const q of main) { const d = Math.hypot(o.x - q.x, o.z - q.z); if (d < best) { best = d; bm = [(o.x + q.x) / 2, (o.z + q.z) / 2]; } } return { name, half, st, x: bm[0], z: bm[1], r: half + 9 }; });
+    const lit = [], palms = [];
+    function street(st, w, o2) { // w: { m, k, s } as RW; o2: { lanes a side, palms, cars, cuts: the junctions }
+      for (let i = 0; i < st.length - 1; i++) { const a = st[i], c = st[i + 1], b = part(a.pl && c.pl ? a.pl : ''), mid = { x: (a.x + c.x) / 2, z: (a.z + c.z) / 2 }, jn = junction(mid, o2.cuts);
+        if (o2.skip && o2.skip(mid)) continue;
+        for (const sd of [-1, 1]) {
+          const M = jn ? 0 : w.m, k = w.k, hw = m((k - M) / 2), n = jn ? 0 : o2.lanes, ln = (o, t) => [m(t), o.s / UM, hw, n, 1, 1, w.m > 0 ? 1 : 1, 0];
+          flat(b, 'lvRoad', W(a, sd * M, Y.road), W(a, sd * k, Y.road), W(c, sd * k, Y.road), W(c, sd * M, Y.road), up, [ln(a, (k - M) / 2), ln(a, -(k - M) / 2), ln(c, -(k - M) / 2), ln(c, (k - M) / 2)]);   // (aLane x: from the middle of its own side, the paint's left edge line, yellow, by the middle of the street)
+          if (!jn) { const nI = [a.dz * sd, 0, -a.dx * sd], nO = [-nI[0], 0, -nI[2]];
+            flat(b, 'lvWalk', W(a, sd * k, Y.walk), W(a, sd * w.s, Y.walk), W(c, sd * w.s, Y.walk), W(c, sd * k, Y.walk)); flat(b, 'lvKerb', W(a, sd * k, Y.road - 0.002), W(c, sd * k, Y.road - 0.002), W(c, sd * k, Y.walk), W(a, sd * k, Y.walk), nI); flat(b, 'lvKerb', W(a, sd * k, Y.walk + 0.0006), W(a, sd * (k + 0.9), Y.walk + 0.0006), W(c, sd * (k + 0.9), Y.walk + 0.0006), W(c, sd * k, Y.walk + 0.0006));
+            if (w.m > 0) { flat(b, 'lvSoil', W(a, 0, Y.walk), W(a, sd * (w.m - 0.6), Y.walk), W(c, sd * (w.m - 0.6), Y.walk), W(c, 0, Y.walk)); flat(b, 'lvKerb', W(a, sd * (w.m - 0.6), Y.walk), W(a, sd * w.m, Y.walk), W(c, sd * w.m, Y.walk), W(c, sd * (w.m - 0.6), Y.walk)); flat(b, 'lvKerb', W(a, sd * w.m, Y.road - 0.002), W(c, sd * w.m, Y.road - 0.002), W(c, sd * w.m, Y.walk), W(a, sd * w.m, Y.walk), nO); }
+            const ea = a.y - a.g, ec = c.y - c.g, sa = w.s + 4 + ea * UM * 0.75, sc = w.s + 4 + ec * UM * 0.75, dn = -0.03; // (the edge of the walk, and the bank under it where the street stands over the ground)
+            flat(b, ea + ec > 0.01 ? 'lvEarth' : 'lvKerb', W(a, sd * w.s, Y.walk), W(c, sd * w.s, Y.walk), W(c, sd * (ec > 0.004 ? sc : w.s + 0.1), dn - ec), W(a, sd * (ea > 0.004 ? sa : w.s + 0.1), dn - ea), ea + ec > 0.01 ? nrm([nO[0] * 0.25, 1, nO[2] * 0.25]) : nO); }
+          else flat(b, 'lvRoad', W(a, sd * k, Y.road), W(a, sd * (w.s + 6), Y.road), W(c, sd * (w.s + 6), Y.road), W(c, sd * k, Y.road));
+        } }
+      // the ends of a street that stops: closed down to the ground
+      if (o2.end) for (const [o, d] of [[st[0], -1], [st[st.length - 1], 1]]) flat(part(o.pl), 'lvKerb', W(o, -w.s, Y.walk), W(o, w.s, Y.walk), W(o, w.s, -0.02), W(o, -w.s, -0.02), [o.dx * d, 0, o.dz * d]);
+    }
+    const inside = st => { let i = 0, j = st.length - 1; while (i < j && !st[i].pl) i++; while (j > i && !st[j].pl) j--; return st.slice(i + 1, j); };
+    street(main, RW, { lanes: 4, cuts: cross });
+    for (const c of cross) { c.st = inside(c.st); if (c.st.length < 3) continue; const w = { m: 0, k: c.half, s: c.half + 4.5 }, onMain = o => Math.hypot(o.x - c.x, o.z - c.z) < 34; street(c.st, w, { lanes: 3, cuts: [], end: true, skip: onMain }); c.st.forEach((o, i) => { if (i % 3 === 0) { const p = at([o.x, o.z]); foot.push([p[0], p[1], 0.17]); } }); }
+    // the crossings, and the stop lines before them: at each big street, across the boulevard and across the street
+    for (const c of cross) { const near = main.reduce((q, o) => Math.hypot(o.x - c.x, o.z - c.z) < Math.hypot(q.x - c.x, q.z - c.z) ? o : q), b = part(near.pl);
+      for (const sd of [-1, 1]) { b.late.push(() => { for (let t = -RW.k + 1.4; t < RW.k; t += 2.3) box3(b, 'lvPaint', near, t, sd * (c.half + 13.5), 4.6, 1.1, Y.road, Y.road + 0.0012); for (const e of [-1, 1]) if (e === sd) box3(b, 'lvPaint', near, e * (RW.k + RW.m) / 2, sd * (c.half + 18.5), 0.9, RW.k - RW.m - 1, Y.road, Y.road + 0.0012); }); }
+      const st = c.st.filter(o => o.pl); for (const sd of [-1, 1]) { const o = st.reduce((q, v) => { const f = v => { const d = (v.x - c.x) * sd; return d < 0 ? 1e9 : Math.abs(Math.hypot(v.x - c.x, v.z - c.z) - 36); }; return f(v) < f(q) ? v : q; }, st[0]); if (o) b.late.push(() => { for (let t = -c.half + 1.3; t < c.half; t += 2.3) box3(b, 'lvPaint', o, t, 0, 4.4, 1.1, Y.road, Y.road + 0.0012); }); } }
+    // a palm: a thin trunk and a crown of eight fronds, each up and over (seen from above and from the side; heights as everything built, V)
+    const palmAt = (b, x, z, y, h, k) => { const p = at([x, z]), H = m(h) * V, r = m(h) * 0.42, tr = m(0.42), tw = k * 6.283; b.loft('lvPalmTrunk', [b.circ(p[0], y, p[1], tr * 1.3, 4, tw), b.circ(p[0] + tr, y + H, p[1], tr * 0.8, 4, tw)], { cap: false });
+      for (let q = 0; q < 8; q++) { const a = tw + q * 0.7854 + (q % 2) * 0.16, ca = Math.cos(a), sa = Math.sin(a), wd = r * 0.17, P = (d, v, w) => [p[0] + tr + ca * d - sa * w, y + H + v, p[1] + sa * d + ca * w], lo = q % 2 ? 0.10 : -0.02; const mt = q % 3 ? 'lvPalmA' : 'lvPalmB', i = b.id(mt), A0 = P(0, 0, 0), B0 = P(r * 0.5, r * (0.20 + lo), wd), B1 = P(r * 0.5, r * (0.20 + lo), -wd), C0 = P(r, -r * (0.22 - lo), 0), nn = nrm([ca * 0.25, 1, sa * 0.25]);
+        b.tri(i, A0, B0, B1, nn, nn, nn, z2, z2, z2, 0); b.tri(i, B1, B0, C0, nn, nn, nn, z2, z2, z2, 0, 1, 1, 0.75); b.tri(i, A0, B1, B0, nn, nn, nn, z2, z2, z2, 0, 0.6, 0.6, 0.6); b.tri(i, B1, C0, B0, nn, nn, nn, z2, z2, z2, 0, 0.6, 0.5, 0.6); } };
+    const sgn = SG;
+    let nextM = 0, nextS = 0; for (const o of main) { if (!o.pl || o.y - o.g > 0.01) continue; const b = part(o.pl), jn = cross.some(c => Math.hypot(o.x - c.x, o.z - c.z) < c.r + 22);
+      if (o.s >= nextM && !jn && Math.hypot(o.x - sgn[0], o.z - sgn[1]) > 34) { nextM = o.s + 31; const h = 11 + R() * 4, k = R(), x = o.x, z = o.z; b.late.push(() => { palmAt(b, x, z, o.y + Y.walk, h, k); for (const d of [-9, 9]) box3(b, 'lvBush', o, 0, d, 7, 2.6, Y.walk, Y.walk + 0.008); }); }
+      if (o.s >= nextS && !jn) { nextS = o.s + 60; for (const sd of [-1, 1]) { const h = 9 + R() * 4, k = R(), t = sd * (RW.s - 1.3); if (R() < 0.16) continue; b.late.push(() => palmAt(b, o.x - o.dz * off(o, t), o.z + o.dx * off(o, t), o.y + Y.walk, h, k)); } }
+    }
+    // the cars, standing where the picture caught them: closer together before the big streets; a taxi or a two-storey bus here and there
+    const car = (b, o, t, dir, R1) => { const v = R1(), c = v < 0.05 ? 'bus' : 'lvCar' + (v < 0.36 ? 0 : v < 0.52 ? 1 : v < 0.62 ? 2 : v < 0.78 ? 3 : v < 0.92 ? 4 : 5), y = Y.road, q = V * 1.12;
+      if (c === 'bus') { box3(b, 'lvCar0', o, t, 0, 13, 2.9, y, y + m(1.6) * q); box3(b, 'lvCarGlass', o, t, 0, 12.8, 2.8, y + m(1.6) * q, y + m(2.4) * q); box3(b, 'lvCar5', o, t, 0, 13, 2.9, y + m(2.4) * q, y + m(4.4) * q); }
+      else { box3(b, c, o, t, 0, 5.3, 2.3, y + m(0.25), y + m(1.0) * q); const cb = dir * -0.35; box3(b, 'lvCarGlass', o, t, cb, 3.0, 2.0, y + m(1.0) * q, y + m(1.45) * q); box3(b, c, o, t, cb, 2.7, 1.95, y + m(1.45) * q, y + m(1.62) * q); }
+      const L2 = c === 'bus' ? 6.6 : 2.7; for (const [mt, e, g] of [['lvHead', 1, 3], ['lvTail', -1, 2.6]]) for (const sd of [-0.75, 0.75]) { const P = (w, h) => { const c1 = off(o, t) + sd + w, p = at([o.x + o.dx * dir * e * (L2 + 0.05) - o.dz * c1, o.z + o.dz * dir * e * (L2 + 0.05) + o.dx * c1]); return [p[0], o.y + y + m(h) * q, p[1]]; }, n = [o.dx * dir * e, 0.3, o.dz * dir * e], i0 = b.glow.length; { const top = v => { const w = P(v, 1.06); return [w[0] - n[0] * m(1.3), w[1], w[2] - n[2] * m(1.3)]; }; flat(b, mt, P(-0.5, 0.5), P(0.5, 0.5), top(0.5), top(-0.5), n); } for (let i = i0; i < b.glow.length; i++) { b.glow[i] = -g; b.uv[i * 2] = b.uv[i * 2 + 1] = CELL / 2; } } };
+    for (const sd of [-1, 1]) for (let l = 0; l < 4; l++) { const t = sd * (RW.m + 1.7 + (l + 0.5) * 3.1), dir = sd > 0 ? 1 : -1; let s = 20 + R() * 60; for (let i = 0; i < main.length - 1; i++) { const o = main[i], c = main[i + 1]; while (s < c.s) { const f = (s - o.s) / (c.s - o.s), p = Object.assign({}, o, { x: o.x + (c.x - o.x) * f, z: o.z + (c.z - o.z) * f, y: o.y + (c.y - o.y) * f }); let gap = 1e9; for (const q of cross) { const d = ((q.x - p.x) * p.dx + (q.z - p.z) * p.dz) * dir; if (d > 0 && Math.hypot(q.x - p.x, q.z - p.z) < 260) gap = Math.min(gap, d); }
+        const jn = cross.some(q => Math.hypot(p.x - q.x, p.z - q.z) < q.half + 21); if (p.pl && !jn && o.y - o.g < 0.01 && f >= 0) { const b = part(p.pl), R1 = rnd(s * 7 + t * 13); b.late.push(() => car(b, p, t, dir, R1)); } s += gap < 75 ? 9 + R() * 9 : 24 + Math.pow(R(), 1.3) * 190; } } }
+    for (const c of cross) c.st.forEach((o, i) => { if (Math.hypot(o.x - c.x, o.z - c.z) < 46 || !o.pl) return; for (const sd of [-1, 1]) if (R() < 0.5) { const b = part(o.pl), t = sd * (2.2 + Math.floor(R() * 3) * 3.7), R1 = rnd(i * 31 + sd * 7 + c.z); b.late.push(() => car(b, o, t, sd > 0 ? 1 : -1, R1)); } });
+    // the lamps: a warm light over each side, every 90 m or so
+    main.forEach((o, i) => { if (o.pl && i % 3 === 0) for (const sd of [-1, 1]) { const p = W(o, sd * (RW.k + 1), 0.09); part(o.pl).light(p, 'gold', i % 6 === 0 ? 0.85 : 0.5); } }); for (const c of cross) c.st.forEach((o, i) => { if (o.pl && i % 4 === 0) part(o.pl).light(W(o, i % 8 ? c.half : -c.half, 0.09), 'gold', 0.36); });
+    const out = Object.keys(parts).map(pl => { const b = parts[pl], few = b.pos.length / 3; b.late.forEach(f => f()); const d = b.finish(), n = b.pos.length / 3, L4 = new Float32Array(n * 4), S4 = new Float32Array(n * 4); for (const [i, l] of b.lanes) l.forEach((q, k) => { L4.set(q.slice(0, 4), (i + k) * 4); S4.set(q.slice(4, 8), (i + k) * 4); });
+      d.geometry.setAttribute('aLane', new THREE.BufferAttribute(L4, 4)); d.geometry.setAttribute('aSide', new THREE.BufferAttribute(S4, 4)); return Object.assign(d, { place: pl, g0: null, land: true, few: few < n ? few : 0 }); });
+    return out;
+  }
+  if (!OLD) M3.lvRoad = road;
+
+  // ---- the desert and the mountains round the Strip (one mesh; its material: js/map3d/paint.js lvSetting) ----
+  // The floor is flat, from beside the Strip out to the mountains. The mountains stand where the real ones do by bearing (the Spring Mountains and Red Rock west, the Sheep Range north,
+  // Frenchman and Sunrise Mountain east, the McCullough Range south), brought in to about 15 to 20 km and drawn as tall over the horizon as they look, a little more
+  if (!OLD) M3.lvSetting = () => {
+    const P = [], A = [], I = [], CX = 4894, CZ = 2128, low = M3.land.LAND_TOP - 0.02, NB = 420, hs = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+    const n1 = (t, per, k) => { const x = t * per, i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hs(i % per, k) * (1 - u) + hs((i + 1) % per, k) * u; };   // (a value round the ring that runs into itself)
+    const at = (th, r) => [CX + Math.sin(th) * r, CZ - Math.cos(th) * (r + 22)];   // (th: the bearing, 0 north, clockwise)
+    const add = (p, y, a, hill, up) => { P.push(p[0], y, p[1]); A.push(a, hill, up); return P.length / 3 - 1; };
+    const fr = [[5.5, 0], [9, 0.55], [15, 0.9], [40, 0.96], [90, 1], [150, 1], [260, 1], [700, 1]], N0 = 72; fr.forEach(([r, a]) => { for (let j = 0; j < N0; j++) add(at(j / N0 * Math.PI * 2, r), low, a, 0, 0); }); for (let i = 0; i < fr.length - 1; i++) for (let j = 0; j < N0; j++) { const a = i * N0 + j, b = i * N0 + (j + 1) % N0, c = a + N0, d = b + N0; I.push(a, b, c, b, d, c); }
+    const bump = (deg, c, w) => { const d = Math.abs(((deg - c) % 360 + 540) % 360 - 180) / w; return d < 1 ? Math.pow(1 - d * d, 1.5) : 0; };
+    // [distance of the ridge, how wide its foot is, its height by bearing]: the far one first, so the near one is drawn over it
+    const RANGES = [[205, 60, d => 5.5 + 8.5 * bump(d, 285, 55) + 6 * bump(d, 350, 45) + 3 * bump(d, 200, 50), 3], [138, 38, d => 0.4 + 7.6 * bump(d, 268, 42) + 5.8 * bump(d, 77, 27) + 3.8 * bump(d, 178, 34) + 3.4 * bump(d, 20, 24) + 2.6 * bump(d, 135, 22), 11]], NR = 9;
+    for (const [r0, wd, hf, sd] of RANGES) { const b0 = P.length / 3, rg = (u, per, k) => 1 - Math.abs(2 * n1(u, per, k) - 1);   // (spurs run down from the ridge, their valleys between: a crest line of sharp noise, less of it down the slope)
+      for (let i = 0; i <= NR; i++) for (let j = 0; j < NB; j++) { const u = j / NB, deg = u * 360, t = i < NR ? -1 + i / (NR - 1) : 0.5, q = 1 + t, k = i < NR ? Math.pow(q, 1.35) : 0.4, su = (u + 0.004 * Math.sin(i * 1.7 + j * 0.3) + 1) % 1;
+        const crest = 0.50 + 0.42 * rg(u, 18, sd) + 0.30 * rg(u, 44, sd + 1) + 0.20 * rg(u, 110, sd + 2), spur = (rg(su, 70, sd + 3) - 0.5) * 0.55 + (rg(su, 150, sd + 4) - 0.5) * 0.3, mid = Math.sin(Math.min(1, q) * Math.PI), h = hf(deg) * crest * Math.max(0, k + spur * mid * 0.62);
+        add(at(u * Math.PI * 2, r0 + wd * (t - spur * mid * 0.10)), low + h, i === 0 ? 0 : 1, 1, Math.min(1, k)); }
+      for (let i = NR - 1; i >= 0; i--) for (let j = 0; j < NB; j++) { const a = b0 + i * NB + j, b = b0 + i * NB + (j + 1) % NB, c = a + NB, d = b + NB; if ((i + j) % 2) I.push(a, b, c, b, d, c); else I.push(a, b, d, a, d, c); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('aSet', new THREE.BufferAttribute(new Float32Array(A), 3)); g.setIndex(I); g.computeVertexNormals(); return g;
+  };
+
+
+  // ================= the newer models of the key hotels (?m3d-vegas=old: the ones below) =================
+  const NEW = {}, OVER = {};
+  // a ledge round a ring at y, h tall, standing d out; a gable: a temple front's triangle over a wall from p to q (metres), its foot at y, h tall, set d out
+  const ledge = (r, y, h, d, mat = 'lvTrim') => { const o = inset(r, -d); pr(mat, o, y, y + h, { win: false }); };
+  const area2 = r => Math.abs(area(r));
+  const crownOf = (r, y, mat = 'lvTrim') => { const i = insetOk(r, 1.6); if (i) { rim(mat, ccw(r), i, y, 2); cap(B.id('lvRoofDeck'), i, y - 2, 0, [0, 0]); } else cap(B.id('lvRoofDeck'), ccw(r), y, 0, [0, 0]); };
+  const plant = (r, y, h = 4) => { const k = insetOk(ccw(r), Math.max(5, Math.sqrt(area2(r)) * 0.14)); if (k) pr('lvRoofUnit', k, y - 2, y + h, { win: false }); };
+  function gable(mat, p, q, y, h, d, dep) { const l = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / l, uz = (q[1] - p[1]) / l, nx = uz, nz = -ux, P = (t, yy, o) => [p[0] + ux * l * t + nx * o, yy, p[1] + uz * l * t + nz * o];
+    const f = [P(0, y, d), P(1, y, d), P(0.5, y + h, d)], b = [P(0, y, d - dep), P(1, y, d - dep), P(0.5, y + h, d - dep)], c = P(0.5, y - 40, d - dep / 2); quad(mat, f, P(0.5, y, d - 9)); quad(mat, b, P(0.5, y, d + 9)); quad('lvRoofDeck', [f[0], f[2], b[2], b[0]], c); quad('lvRoofDeck', [f[1], f[2], b[2], b[1]], c); }
+  // an open member between two points (no ends): a lattice is hundreds of them
+  const bar = (b, mat, p, q, w, h) => b.beam(mat, p, q, w, h || w, { cap: false, cap0: false });
+  // a palm, a round tree, a cypress, on their own ground
+  const palm2 = (x, z, h = 13, k = 0) => keep(x, z, k * 57, 1, () => { B.rod('lvPalmTrunk', [0, -1, 0], [h * 0.04, h, 0], h * 0.032, h * 0.022, 4, { cap: false, cap0: false }); const r = h * 0.42, u = [0, 0];
+    for (let q = 0; q < 8; q++) { const a = q * 0.7854 + (q % 2) * 0.16, ca = Math.cos(a), sa = Math.sin(a), wd = r * 0.17, lo = q % 2 ? 0.10 : -0.02, P = (d, v, w) => B.X([h * 0.04 + ca * d - sa * w, h + v, sa * d + ca * w]), m = B.id(q % 3 ? 'lvPalmA' : 'lvPalmB'), A = P(0, 0, 0), C = P(r * 0.5, r * (0.2 + lo), wd), E = P(r * 0.5, r * (0.2 + lo), -wd), G = P(r, -r * (0.22 - lo), 0), N = nrm([ca * 0.25, 1, sa * 0.25]);
+      B.tri(m, A, C, E, N, N, N, u, u, u, 0); B.tri(m, E, C, G, N, N, N, u, u, u, 0, 1, 1, 0.75); B.tri(m, A, E, C, N, N, N, u, u, u, 0, 0.6, 0.6, 0.6); B.tri(m, E, G, C, N, N, N, u, u, u, 0, 0.6, 0.5, 0.6); } });
+  const leafy = (x, z, h = 9, r = 3.6, k = 0) => keep(x, z, k * 41, 1, () => { B.lathe(k % 2 ? 'lvLeafB' : 'lvLeaf', 0, 0, [[0.4, 0], [r * 0.8, h * 0.28], [r, h * 0.55], [r * 0.62, h * 0.85], [0, h]], 6, { cap: false }); });
+  const cypress = (x, z, h = 15) => keep(x, z, 0, 1, () => B.lathe('lvLeaf', 0, 0, [[0.5, -0.5], [1.7, h * 0.2], [1.5, h * 0.6], [0, h]], 6, { cap: false }));
+  // a white plume of water: a narrow stem opening into a feathered head
+  const spray = (x, z, h, r) => B.lathe('lvSpray', x, z, [[r * 0.55, -0.5], [r * 0.6, h * 0.35], [r * 0.85, h * 0.68], [r * 0.9, h * 0.86], [r * 0.45, h * 1.02], [0, h * 1.08]], 7, { cap: false, win: [6, 5], face: 13, glow: 0.8 });
+  // a curtain of thin jets along a line (closed: a ring), h tall, a jet every d metres, both its sides
+  function curtain(pts, closed, h, d) { const m = B.id('lvSpray'); let u = 0; for (let i = 0; i < pts.length - (closed ? 0 : 1); i++) { const p = pts[i], q = pts[(i + 1) % pts.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.round(l / d)), a = B.X([p[0], -0.3, p[1]]), b = B.X([q[0], -0.3, q[1]]), c = B.X([q[0], h, q[1]]), e = B.X([p[0], h, p[1]]), N = [(q[1] - p[1]) / l, 0, -(q[0] - p[0]) / l], M = N.map(v => -v), u0 = u * CELL, u1 = (u + n) * CELL, v = 5 * CELL; u += n;
+    const f = (A, C, E, nn, x, y, z) => { const cr = [(C[1] - A[1]) * (E[2] - A[2]) - (C[2] - A[2]) * (E[1] - A[1]), 0, (C[0] - A[0]) * (E[1] - A[1]) - (C[1] - A[1]) * (E[0] - A[0])]; if (cr[0] * nn[0] + cr[2] * nn[2] < 0) B.tri(m, A, E, C, nn, nn, nn, x, z, y, 130.8); else B.tri(m, A, C, E, nn, nn, nn, x, y, z, 130.8); };
+    for (const nn of [N, M]) { f(a, b, c, nn, [u0, 0], [u1, 0], [u1, v]); f(a, c, e, nn, [u0, 0], [u1, v], [u0, v]); } } }
+  const foam = (x, z, r, rz = r) => pr('lvSpray', circle(x, z, r, 10, rz), 0.2, 0.75, { face: [13, 90, 90], glow: 0.35 });
+  // a small house of a lakeside village: cream walls under a hipped tile roof
+  const villa = (x, z, w, d, h, ry, dome) => { const r = box(x, z, w, d, ry); pr('lvStoneCream', r, -3, h, { face: [10, 5, 0], glow: 1 }); pr('lvTrim', inset(r, -0.7), h, h + 0.8, { win: false }); if (dome) { keep(x, z, 0, 1, () => { B.lathe('lvTrim', 0, 0, [[w * 0.36, (h + 0.8) * V], [w * 0.36, (h + 2.6) * V], [w * 0.3, (h + 4.8) * V], [w * 0.14, (h + 6.4) * V], [0, (h + 6.9) * V]], 10, { cap: false }); }); } else B.loft('lvRoofTerra', [inset(r, -1.2).map(p => [p[0], h + 0.8, p[1]]), inset(r, Math.min(w, d) * 0.36).map(p => [p[0], h + 4.6, p[1]])], { flat: true }); };
+
+  // Bellagio: the curved cream tower over its lake (36 storeys), nearly level along its top: a tall arcade and a cornice over the middle, the far ends one step lower, a pale domed cupola on the round bay
+  // in the middle; the same walls on the wing behind it and the Spa tower; along the water the villas under tile roofs; the fountains, a long curved curtain of white water and rings of plumes
+  NEW.bellagio = () => {
+    const r = R(1), cut = -4, curve = band(r, [1, 0], cut, 999), west = band(r, [1, 0], -999, cut), END = 84, B1 = [8, 6.6, 6.2];
+    const body = (p, top, tall) => { if (!p) return; const a = top - (tall ? 24 : 15); pr('lvStoneCream', p, -20, 15, { face: [10, 7.2, 0], glow: 0.9, top: false }); ledge(p, 15, 2, 0.9); pr('lvStoneTan', p, 17, a, { face: B1, glow: 1, top: false }); ledge(p, a, 2, 1.1); pr('lvStoneCream', p, a + 2, top - 4, tall ? { face: [10, 6.6, 0], glow: 1.3, top: false } : { face: [8, 6.6, 0], glow: 1, top: false }); pr('lvTrim', inset(p, -1.6), top - 4, top - 1.4, { win: false }); pr('lvStoneCream', p, top - 1.4, top, { win: false, top: false }); crownOf(p, top, 'lvStoneCream'); plant(p, top, 3); };
+    body(band(curve, [0, 1], -END, END), 152, true); body(band(curve, [0, 1], END, 999), 136, false); body(band(curve, [0, 1], -999, -END), 136, false); body(west, 136, false); body(R(3), 112, false);
+    const bay = inset(R(2), -1.5), c0 = cen(bay, 0); pr('lvStoneCream', bay, -20, 150, { face: [8, 5, 6.2], top: false }); pr('lvStoneCream', bay, 150, 164, { face: [10, 5, 0], glow: 1.6 }); ledge(bay, 164, 2, 1.6);
+    keep(c0[0], c0[2], 0, 1, () => { const y = 166 * V; B.lathe('lvTrim', 0, 0, [[7.6, y], [7.6, y + 7], [8.6, y + 7.2], [8.4, y + 9.5], [6.4, y + 13.5], [3.4, y + 16.2], [1.2, y + 17.2], [1.1, y + 20], [0, y + 22]], 12, { cap: false }); B.lathe('lvNeonGold', 0, 0, [[7.75, y + 1.4], [7.75, y + 5.4]], 12, { cap: false, lit: 0.7 }); });
+    pr('lvPodium', R(225), -20, 18, { win: false }); for (const [j, h] of [[228, 16], [226, 16], [27, 29], [36, 16], [37, 19], [44, 16], [46, 16], [235, 16], [238, 13]]) pr('lvPodium', R(j), -20, h, { win: false });
+    pr('lvStoneCream', R(0), -20, 11, { face: [10, 7, 0], top: false }); hip('lvRoofGlass', R(0), 11, 5); // the conservatory and its glass roof
+    const O = (x, z) => [x - OM[0], z - OM[1]];   // (from metres from REF to this model's own)
+    // the lake (metres from REF): the real one is the coast's (js/map3d/coast.js), a little below its banks; this one lies just inside its outline all the way round, so that it is under it once that is made, and there without it
+    const lake = [[-306, -172], [-306, -452], [-330, -446], [-384, -410], [-424, -390], [-430, -362], [-440, -342], [-438, -314], [-422, -300], [-420, -270], [-402, -226], [-380, -194], [-342, -168]].map(p => O(p[0], p[1])); water(lake, 0.5);
+    { // the fountains: a low line of jets in a long bow across the lake, and on it three rings of tall ones, each a curtain of thin jets seen through, the middle one the widest; foam where they rise
+      const at = t => O(-320 - 42 * Math.sin(t * Math.PI), -192 - 246 * t), bow = Array.from({ length: 25 }, (_, i) => at(i / 24)); curtain(bow, false, 13, 2.6); for (let i = 0; i <= 14; i++) { const p = at(0.04 + 0.92 * i / 14); foam(p[0], p[1], 4, 9); }
+      for (const [t, rr, h] of [[0.5, 21, 46], [0.17, 11, 36], [0.83, 11, 36]]) { const p = at(t); foam(p[0] - 3, p[1], rr + 6, rr + 8); curtain(circle(p[0], p[1], rr, 20), true, h, 2.7); if (rr > 15) curtain(circle(p[0], p[1], rr * 0.45, 12), true, h * 1.18, 2.7); } }
+    { // the village on the far bank, on its true shore and clear of the casino's walls; the promenade's balustrade and trees on the Strip side
+      const SH = [[-172, -356], [-187, -384], [-222, -407], [-259, -421], [-277, -444], [-332, -446], [-347, -450], [-374, -438], [-390, -435], [-400, -422], [-415, -396]].map(([z, x]) => { const p = O(x, z); return [p[1], p[0]]; }), sx = z => { let i = 1; while (i < SH.length - 1 && SH[i][0] > z) i++; const [z0, x0] = SH[i - 1], [z1, x1] = SH[i]; return x0 + (x1 - x0) * (z - z0) / (z1 - z0); }, walls = [225, 228, 226, 27, 36, 37, 44, 46, 235, 238, 0].map(j => R(j));
+      for (let i = 0; i < 15; i++) { const z = O(0, -180 - i * 16.4)[1], dm = i % 5 === 2, w = dm ? 13 : 12 + (i * 5) % 4, d = dm ? 13 : 15, x = Math.min(sx(z - 6), sx(z + 6)) - w / 2 - 2.5, q = box(x, z, w + 1.4, d + 1.4, 0), hit = walls.some(o => q.some(p => inR(o, p[0], p[1])) || o.some(p => inR(q, p[0], p[1]))); if (hit) continue; villa(x, z, w, d - 2, dm ? 11 : 7 + (i * 3) % 3, 0, dm); soft(() => { leafy(x + w / 2 + 0.6, z + 8.2, 7, 3, i); cypress(x - w / 2 + 1, z + 8.2, 12); }); }
+      const PR = [[-291, -470], [-291, -390], [-292, -300], [-296, -164]].map(p => O(p[0], p[1])); for (let i = 0; i < PR.length - 1; i++) { const p = PR[i], q = PR[i + 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]), ry = -Math.atan2(q[1] - p[1], q[0] - p[0]) / D; pr('lvTrim', box((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, l + 1, 1.4, ry), -1, 1.5, { win: false }); soft(() => { for (let d = 8; d < l; d += 17) leafy(p[0] + (q[0] - p[0]) * d / l - (q[1] - p[1]) / l * -4, p[1] + (q[1] - p[1]) * d / l, 8, 3.4, Math.round(d)); }); } }
+    const sg = L(-115.17300, 36.11035); sign('lvNeonGold', sg[0], sg[1], 12, 14, 12, 0);
+    bridge([-115.17340, 36.11415], [-115.17340, 36.11500]); bridge([-115.17330, 36.11410], [-115.17240, 36.11410]);
+    for (const [lo, la, k] of [[-362, -315, 2.2], [-342, -234, 1.4], [-342, -396, 1.4]]) { const p = O(lo, la); B.light([p[0], 20, p[1]], 'cool', k); }
+  };
+
+  // Paris: the cream tower (a cross of four wings after the Hotel de Ville) under steep blue mansards with dormers, a taller pavilion on the crossing; before it on the Strip the casino's stone fronts, the
+  // Opera's and the Louvre's, under the legs of the Eiffel Tower; the Arc de Triomphe; the balloon, deep blue banded in gold over its two screens
+  NEW.paris = () => {
+    const r = R(6), mans = (q, y, h, d) => { const hi = insetOk(ccw(q), d) || inset(q, d * 0.5); B.loft('lvParisRoof', [inset(q, -0.6).map(p => [p[0], y, p[1]]), hi.map(p => [p[0], y + h, p[1]])], { flat: true, cap: false }); cap(B.id('lvRoofDeck'), ccw(hi), y + h, 0, [0, 0]); };
+    pr('lvParisWall', r, -20, 14, { face: [10, 7, 0], top: false }); ledge(r, 14, 1.6, 0.9); pr('lvParisWall', r, 15.6, 86, { face: [8, 6, 5.8], glow: 1.05, top: false }); ledge(r, 86, 2, 1.2); pr('lvParisWall', r, 88, 99, { face: [10, 6, 0], glow: 1.1, top: false }); ledge(r, 99, 2, 1.6); mans(r, 101, 12, 4.5);
+    const mid = box(0, 0, 40, 40, 45), md = mid.map(p => [p[0] - 42 + 0, p[1] - 0]); const cc = cen(r, 0), pv = circle(cc[0], cc[2], 21, 8, 21, Math.PI / 8); pr('lvParisWall', pv, 80, 116, { face: [8, 6, 5.8], top: false }); ledge(pv, 116, 2, 1.4); mans(pv, 118, 18, 9);
+    pr('lvParisWall', R(21), -20, 18, { face: [10, 8, 0], glow: 1.4, top: false }); { const q = ccw(R(21)), i = insetOk(q, 6); if (i) { B.loft('lvParisRoof', [q.map(p => [p[0], 18, p[1]]), i.map(p => [p[0], 24, p[1]])], { flat: true, cap: false }); cap(B.id('lvRoofDeck'), i, 23, 0, [0, 0]); soft(() => units(i, 23)); } else cap(B.id('lvRoofDeck'), q, 18, 0, [0, 0]); }
+    pr('lvGray', R(22), -20, 29, { win: false }); pr('lvPodium', R(48), -20, 22, { win: false });
+    for (const [lo, la, w, d, h, dm] of [[-115.17236, 36.11192, 24, 26, 20, 1], [-115.17236, 36.11310, 20, 26, 22, 0]]) { const p = L(lo, la), q = box(p[0], p[1], w, d, 0); pr('lvParisWall', q, -20, h, { face: [10, 6, 0], glow: 1.4, top: false }); ledge(q, h, 1.6, 1); if (dm) keep(p[0], p[1], 0, 1, () => { const y = (h + 1.6) * V; B.lathe('lvRoofGreen', 0, 0, [[9.5, y], [9.4, y + 3], [7.6, y + 7], [4, y + 10], [0.8, y + 11.4], [0.6, y + 14], [0, y + 15]], 12, { cap: false }); }); else mans(q, h + 1.6, 11, 5); }
+    const a = L(-115.17220, 36.11330); keep(a[0], a[1], 0, 1, () => { for (const sz of [-1, 1]) { B.box('lvNyCream', 0, -2, sz * 10, 15, 9.6, 24); B.box('lvTrim', 7.7, 4, sz * 10, 0.8, 5, 10); } B.box('lvNyCream', 0, 22, 0, 15, 30, 8); for (const sx of [-1, 1]) B.loft('lvNyCream', [[-5.2, 16], [-4.6, 18.4], [-2.6, 20.8], [0, 21.8], [2.6, 20.8], [4.6, 18.4], [5.2, 16]].map(([z, y]) => [[sx * 7.4, y, z], [sx * 7.4, 23, z], [sx * 6.4, 23, z], [sx * 6.4, y, z]]), { flat: true }); B.box('lvTrim', 0, 29, 0, 16.4, 31.4, 1.4); B.box('lvNyCream', 0, 30.4, 0, 14, 28.6, 3.6); B.box('lvTrim', 0, 34, 0, 14.6, 29.2, 0.7); });
+    const bl = L(-115.17253, 36.11141); keep(bl[0], bl[1], 0, RD, () => { // the balloon (46 m)
+      B.frustum('lvTrim', 0, -2, 0, 9, 9, 5, 5, 8); B.box('lvLed', 0, 6, 0, 13, 13, 0.8, { lit: 0.8 }); B.box('lvParisRoof', 0, 6.8, 0, 14, 14, 7.6); for (let k = 0; k < 4; k++) B.place(0, 0, 0, k * 90, 1, () => B.loft('lvBoardRed', [[[-6, 7.6, 7.05], [6, 7.6, 7.05], [6, 7.6, 7.3], [-6, 7.6, 7.3]], [[-6, 13.6, 7.05], [6, 13.6, 7.05], [6, 13.6, 7.3], [-6, 13.6, 7.3]]], { flat: true, win: [6, 3], face: 15, glow: 0.7 })); B.frustum('lvGold', 0, 14.4, 0, 3, 3, 4, 4, 2.4);
+      const pf = [[2.2, 16.6], [5, 18.6], [8, 22], [10, 26.4], [10.6, 31], [9.7, 35.6], [7.4, 39.2], [4, 41.6], [0, 42.6]]; for (let i = 0; i < pf.length - 1; i++) { const m = i === 3 ? 'lvNeonGold' : i > 5 ? 'lvTrim' : 'lvBalloon'; B.lathe(m, 0, 0, [pf[i], pf[i + 1]], 14, Object.assign({ cap: false }, m === 'lvNeonGold' ? { lit: 0.7 } : m === 'lvBalloon' ? { lit: 0.35 } : {})); }
+      soft(() => { for (let k = 0; k < 14; k += 2) { const c = Math.cos(k / 14 * Math.PI * 2), sn = Math.sin(k / 14 * Math.PI * 2); for (let i = 1; i < pf.length - 2; i++) bar(B, 'lvGold', [c * (pf[i][0] + 0.15), pf[i][1], sn * (pf[i][0] + 0.15)], [c * (pf[i + 1][0] + 0.15), pf[i + 1][1], sn * (pf[i + 1][0] + 0.15)], 0.5); } }); });
+    B.light([bl[0], 40, bl[1]], 'gold', 1.4); B.light([bl[0], 26, bl[1]], 'cool', 1.2);
+    soft(() => { for (let i = 0; i < 9; i++) { const p = L(-115.17246, 36.11165 + i * 0.00021); if (i !== 2 && i !== 3 && i !== 6) leafy(p[0] + 3, p[1], 8, 3.4, i); } });
+  };
+
+  // the Eiffel Tower at Paris Las Vegas, half the real one (165 m): four legs, each an open shaft of lattice, curving in to the first and the second platform; under the first an arch between
+  // every two legs; one tapering lattice from there to the cabin at the top. (Its lamps and its material names are the older one's: the night's gold light finds them by name.)
+  OVER.eiffel = b => {
+    const PF = [[-6, 31.6], [0, 30.6], [10, 25.6], [20, 21.4], [29, 18.2], [40, 14.4], [50, 11.8], [58, 10.2], [70, 7.9], [84, 6.0], [100, 4.5], [118, 3.4], [138, 2.6], [150, 2.3]], half = y => { let i = 1; while (i < PF.length - 1 && PF[i][0] < y) i++; const [y0, a] = PF[i - 1], [y1, c] = PF[i]; return a + (c - a) * (y - y0) / (y1 - y0); };
+    const leg = y => y < 29 ? 12.4 - 3.4 * y / 29 : 8.6 - 2.6 * (y - 29) / 29, CH = 'bronze', LT = 'bronzeShade', late = [];
+    const face4 = (y0, y1, h0, h1, w, n) => { // the four sides of a square shaft between two heights: posts, a rail, a cross of ties (n across)
+      const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; for (let k = 0; k < 4; k++) { const p = c[k], q = c[(k + 1) % 4], A = [p[0] * h0, y0, p[1] * h0], E = [p[0] * h1, y1, p[1] * h1], C = [q[0] * h0, y0, q[1] * h0], G = [q[0] * h1, y1, q[1] * h1]; bar(b, CH, A, E, w); bar(b, LT, E, G, w * 0.7); bar(b, LT, A, G, w * 0.55); bar(b, LT, C, E, w * 0.55); } };
+    const YL = [-6, 4, 12.5, 21, 29], YU = [32, 41, 50, 58];
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { b.frustum('lvTrim', sx * (half(-4) - leg(0) / 2), -20, sz * (half(-4) - leg(0) / 2), 17, 17, 15, 15, 22.5);
+      for (const ys of [YL, YU]) for (let i = 0; i < ys.length - 1; i++) { const y0 = ys[i], y1 = ys[i + 1], P = (y, o, u) => { const H = half(y), l = leg(y); return [sx * (H - (o & 1 ? l : 0)), y, sz * (H - (o & 2 ? l : 0))]; }; // its four posts (0 the outer corner), the outer two sides crossed twice
+        for (let o = 0; o < 4; o++) bar(b, CH, P(y0, o), P(y1, o), o ? 1.5 : 2.1); for (const [o, q] of [[0, 1], [0, 2], [1, 3], [2, 3]]) { bar(b, LT, P(y0, o), P(y1, q), 0.95); bar(b, LT, P(y0, q), P(y1, o), 0.95); bar(b, LT, P(y1, o), P(y1, q), 1.05);
+          if (o === 0) late.push(() => { const m = (p, q2, t) => p.map((v, k) => v + (q2[k] - v) * t), A = P(y0, o), C = P(y0, q), E = P(y1, o), G = P(y1, q); bar(b, LT, m(A, E, 0.5), m(C, G, 0.5), 0.6); bar(b, LT, m(A, C, 0.5), m(A, E, 0.5), 0.55); bar(b, LT, m(A, C, 0.5), m(C, G, 0.5), 0.55); bar(b, LT, m(E, G, 0.5), m(A, E, 0.5), 0.55); bar(b, LT, m(E, G, 0.5), m(C, G, 0.5), 0.55); }); } } }
+    // the arches and the platforms
+    for (let k = 0; k < 4; k++) b.place(0, 0, 0, k * 90, 1, () => { const z = half(16) - 0.6, A = Array.from({ length: 13 }, (_, i) => { const a = Math.PI * i / 12; return [Math.cos(a) * 17.6, 5.5 + Math.sin(a) * 19, half(5.5 + Math.sin(a) * 19) - 0.4]; }), O = A.map((p, i) => { const a = Math.PI * i / 12; return [Math.cos(a) * 20.4, 5.5 + Math.sin(a) * 22, half(5.5 + Math.sin(a) * 22) - 0.4]; });
+      for (let i = 0; i < 12; i++) { bar(b, CH, A[i], A[i + 1], 1.1); bar(b, CH, O[i], O[i + 1], 1.1); bar(b, LT, A[i], O[i + 1], 0.6); if (i % 2) bar(b, LT, O[i], A[i + 1], 0.6); }
+      for (const [y, w, n] of [[29.6, 20.4, 14], [58.4, 12.4, 8]]) late.push(() => { for (let i = 0; i < n; i++) { const x = -w + 2 * w * (i + 0.5) / n; bar(b, CH, [x, y + 2.6, w - 0.2], [x, y + 5, w - 0.2], 0.5); } bar(b, CH, [-w, y + 5, w - 0.2], [w, y + 5, w - 0.2], 0.6); }); });
+    b.box('bronze', 0, 28.6, 0, 40, 40, 1.4); b.box('bronzeShade', 0, 30, 0, 38.6, 38.6, 1.8); b.box('bronze', 0, 31.8, 0, 41.4, 41.4, 0.9); b.box('glassDark', 0, 32.7, 0, 25, 25, 4, { win: [10, 1], glow: 2 }); b.box('bronzeShade', 0, 36.7, 0, 27, 27, 0.8);
+    b.box('bronze', 0, 57.6, 0, 23.6, 23.6, 1.4); b.box('bronzeShade', 0, 59, 0, 22.4, 22.4, 1.6); b.box('bronze', 0, 60.6, 0, 25.2, 25.2, 0.8); b.box('glassDark', 0, 61.4, 0, 13, 13, 3.6, { win: [6, 1], glow: 2 }); b.box('bronzeShade', 0, 65, 0, 14, 14, 0.7);
+    const YS = [58, 67, 76, 85, 94, 103, 112, 121, 130, 139, 148]; for (let i = 0; i < YS.length - 1; i++) face4(YS[i], YS[i + 1], half(YS[i]), half(YS[i + 1]), Math.max(0.95, 1.7 - i * 0.09));
+    b.box('bronze', 0, 147, 0, 8.4, 8.4, 1.2); b.box('glassDark', 0, 148.2, 0, 7, 7, 3.4, { win: [4, 1], glow: 2.4 }); b.box('bronze', 0, 151.6, 0, 8, 8, 1); b.lathe('bronzeShade', 0, 0, [[3, 152.6], [2.8, 156], [1.6, 159], [0.9, 160], [0.8, 163]], 8, { cap: false }); b.rod('bronze', [0, 162, 0], [0, 172, 0], 0.6, 0.25, 5);
+    for (const y of [36, 71, 150]) for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) b.light([sx * (half(Math.min(y, 149)) + 3), y + 3, sz * (half(Math.min(y, 149)) + 3)], 'gold', 1.4); for (const y of [15, 50, 92, 120]) for (const s of [1, -1]) { b.light([s * half(y), y, half(y)], 'gold', 0.9); b.light([s * half(y), y, -half(y)], 'gold', 0.9); } b.light([0, 172, 0], 'gold', 2.2);
+    M3.lmSmall = M3.lmSmall || {}; M3.lmSmall.eiffel = [b.pos.length / 3, 170]; late.forEach(f => f());
+  };
+
+  // Luxor: a smooth pyramid of black glass, a fine pale grid of panes over it, its lamp room at the tip and its edges lit by night; on the east a low hall, and before it the Sphinx, taller than the real one, in pale
+  // stone under a striped cloth of blue and gold, a walk between rows of small sphinxes, and palms
+  OVER.luxor = b => {
+    const H = 107, S = 91.5, half = y => S * (1 - y / H), N = 34, u = 44; b.frustum('lvTrim', 0, -20, 0, 198, 198, 195, 195, 21);
+    for (let f = 0; f < 4; f++) b.place(0, 0, 0, f * 90, 1, () => { const YS = [0, 27, 54, 80, 100]; for (let i = 0; i < YS.length - 1; i++) { const y0 = YS[i], y1 = YS[i + 1], P = (s, y) => [s * half(y), y, half(y)], c = (s, y) => [s * half(y) / S * u / 2 + u / 2 + 0.5, y / H * N]; b.sheet('lvBlackGlass', [P(-1, y0), P(1, y0), P(1, y1), P(-1, y1)], [c(-1, y0), c(1, y0), c(1, y1), c(-1, y1)], [0, 40, 400], 7, 0.22); } });
+    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) b.beam('lvLuxEdge', [x * S, 0, z * S], [x * half(100), 100, z * half(100)], 1.9, 1.9, { lit: 0.9 });
+    b.frustum('lvLuxEdge', 0, 99.4, 0, half(99.4) * 2 + 1.6, half(99.4) * 2 + 1.6, 0.6, 0.6, 8.4, { lit: 1.1 });
+    b.box('lvSphinx', 92, -4, 0, 28, 74, 15); b.box('lvTrim', 92, 11, 0, 30, 76, 1.6); b.box('lvLuxEdge', 107.2, 9.4, 0, 0.8, 72, 1, { lit: 0.5 }); for (const z of [-30, -20, 20, 30]) b.box('dark', 106.3, 1.2, z, 0.8, 6, 7.5);
+    b.box('lvTrim', 135, -20, 0, 78, 44, 22); // the plinth
+    b.place(6, 0, 0, 0, 1.12, () => {
+      const arch = (x, w, h) => Array.from({ length: 11 }, (_, i) => { const a = i / 10 * Math.PI; return [x, 1.8 + Math.pow(Math.sin(a), 0.6) * h, -Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), 0.6) * w]; });
+      b.loft('lvSphinx', [arch(98, 7, 9), arch(102, 11, 15), arch(112, 11.5, 16), arch(126, 9.5, 16), arch(136, 10.5, 19.5), arch(141, 10.5, 21), arch(145, 8, 16)], { cap0: true });
+      for (const s of [-1, 1]) { b.place(0, 0, s * 11, 0, 1, () => b.loft('lvSphinx', [arch(98, 3, 7), arch(104, 4.6, 12), arch(113, 4.2, 10.5), arch(121, 2.6, 4.5)], { cap0: true })); b.box('lvSphinx', 146, 1.8, s * 7.6, 27, 6.6, 5.4); b.box('lvTrim', 160.5, 1.8, s * 7.6, 5, 7.6, 4.2); }
+      // the cloth: a hood flaring from the brow to the shoulders, in stripes; its lappets on the chest; the face, the band, the cobra, the beard
+      const hood = [[17.5, 13.6, 7.6], [22, 14.6, 8], [26.5, 14.2, 8.2], [31, 12.6, 8.2], [35, 10.6, 7.8], [38.5, 8.4, 7], [41, 5.8, 5.4], [42.4, 2.6, 2.6]], ring = ([y, w, d]) => [[-d, -w * 0.55], [-d * 0.5, -w * 0.9], [d * 0.45, -w], [d * 0.8, -w * 0.62], [d * 0.8, w * 0.62], [d * 0.45, w], [-d * 0.5, w * 0.9], [-d, w * 0.55]].map(([x, z]) => [139 + x, y, z]), HR = []; for (let i = 0; i < hood.length - 1; i++) for (let k = 0; k < 2; k++) HR.push([0, 1, 2].map(j => hood[i][j] + (hood[i + 1][j] - hood[i][j]) * k / 2)); HR.push(hood[hood.length - 1]);
+      for (let i = 0; i < HR.length - 1; i++) b.loft(i % 2 ? 'lvStripeBlue' : 'lvStripeGold', [ring(HR[i]), ring(HR[i + 1])], { cap: i === HR.length - 2 });
+      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) b.box(i % 2 ? 'lvStripeBlue' : 'lvStripeGold', 146.4, 8 + i * 3, s * 8.2, 2.6, 5, 3);
+      b.loft('lvSphinx', [[22.4, 4.4, 1.4], [25, 6.2, 3.4], [29, 7.2, 4.4], [34, 7.2, 4.4], [37, 6.6, 3.6]].map(([y, w, d]) => [[143, y, -w], [144 + d, y, -w * 0.72], [144.6 + d, y, 0], [144 + d, y, w * 0.72], [143, y, w]]), {});
+      b.box('lvStripeGold', 145, 36.6, 0, 7.4, 15, 1.8); b.box('lvSphinx', 149.2, 28.4, 0, 1.6, 2, 4); for (const s of [-1, 1]) { b.box('lvStripeBlue', 148.4, 31.6, s * 3.1, 0.7, 3, 1.3); b.box('lvSphinx', 142.6, 28, s * 8.4, 2, 1.6, 4.6); } b.box('lvBrickTan', 148.7, 26, 0, 0.7, 3.4, 0.9); b.box('lvStripeGold', 149, 38, 0, 1.6, 1.8, 4); b.frustum('lvStripeBlue', 148, 15.5, 0, 2.6, 3.4, 2.4, 2.8, 7); });
+    const e0 = b.pos.length / 3; // the walk east to the Strip: paving, two rows of small sphinxes, palms round the pyramid's foot
+    b.box('lvWalk', 191, -8, 0, 36, 15, 8.7);
+    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { const x = 178 + i * 7; b.box('lvTrim', x, -2, s * 10, 5.6, 3, 3.6); b.box('lvSphinx', x - 0.4, 1.6, s * 10, 4.4, 2, 1.8); b.box('lvSphinx', x + 1.4, 3.2, s * 10, 1.6, 1.8, 2.4); }
+    const pal = (x, z, h) => { const V1 = V * 0.84 / 1; b.rod('lvPalmTrunk', [x, -2, z], [x + 0.5, h, z], 0.45, 0.3, 4, { cap: false, cap0: false }); for (let q = 0; q < 8; q++) { const a = q * 0.7854 + x, c = Math.cos(a), sn = Math.sin(a), r = h * 0.4, w = r * 0.18, P = (d, v, t) => b.X([x + 0.5 + c * d - sn * t, h + v, z + sn * d + c * t]), m = b.id(q % 3 ? 'lvPalmA' : 'lvPalmB'), A = P(0, 0, 0), C = P(r * 0.5, r * 0.22, w), E = P(r * 0.5, r * 0.22, -w), G = P(r, -r * 0.2, 0), n = nrm([c * 0.25, 1, sn * 0.25]), z2 = [0, 0]; b.tri(m, A, C, E, n, n, n, z2, z2, z2, 0); b.tri(m, E, C, G, n, n, n, z2, z2, z2, 0, 1, 1, 0.75); b.tri(m, A, E, C, n, n, n, z2, z2, z2, 0, 0.6, 0.6, 0.6); b.tri(m, E, G, C, n, n, n, z2, z2, z2, 0, 0.6, 0.6, 0.6); } };
+    for (let i = 0; i < 11; i++) if (Math.abs(i - 5) > 2) pal(114 + (i % 2) * 7, -90 + i * 18, 12 + (i * 7 % 4)); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) pal(174 + i * 7.5, s * 17, 11 + (i % 3)); for (let i = 0; i < 9; i++) pal(-80 + i * 20, 104 + (i % 2) * 5, 12 + i % 3);
+    M3.lmSmall = M3.lmSmall || {}; M3.lmSmall.luxor = [e0, 110];
+    b.light([0, 109, 0], 'beam', 6); b.light([158, 24, 0], 'gold', 0.9);
+  };
+
+  // New York-New York: the towers on their own outlines, each in its own stone or glass: the Empire State (grey limestone, 161 m), the Chrysler (white under its steel crown), the pink one with the broken
+  // gable, the green and the blue glass of the fifties, brick and brownstone; round their feet a row of small town houses; the Statue of Liberty in her pool; the red coaster round it all
+  NEW.nyny = () => {
+    pr('lvPodium', R(54), -20, 15, { win: false, units: false }); pr('lvNyBrown', R(68), -20, 9, { win: false });
+    const st = (w, h) => ({ face: [8, w, h] }), pier = (w, h) => ({ face: [11, w, h] }), gl = (w, h) => ({ face: [7, w, h] });
+    const T = { 55: ['lvNyGrey', 161, pier(4.4, 5)], 56: ['lvNyPink', 90, st(5, 5.4)], 57: ['lvNyBlue', 112, gl(4.4, 4.6)], 59: ['lvNyGreen', 74, gl(4.2, 5)], 60: ['lvNyCream', 128, pier(4.6, 5)], 61: ['lvNyBrown', 112, st(4.6, 5)], 62: ['lvNyPink', 102, pier(4.4, 5)], 63: ['lvWhite', 112, pier(4, 5)], 64: ['lvNyTeal', 128, gl(4.2, 4.8)], 65: ['lvNyCream', 122, st(4.8, 5.2)], 66: ['lvBrickTan', 90, st(4.6, 5)], 67: ['lvWhite', 154, pier(4, 5)] };
+    for (const j in T) { const [m, h, f] = T[j], r = R(+j), c = cen(r, 0), W2 = Object.assign({ top: false }, f);
+      if (+j === 55) { pr(m, r, -20, 104, f); pr(m, inset(r, 4), 104, 134, f); pr(m, inset(r, 6.4), 134, 148, f); pr('lvNeonWhite', inset(r, 6.2), 146, 149, { lit: 0.7 }); keep(c[0], c[2], 0, 1, () => { B.lathe('lvChrome', 0, 0, [[4.4, 149 * V], [4, 155 * V], [2, 158 * V], [0.8, 160 * V], [0.5, 172 * V], [0, 174 * V]], 8, { cap: false }); }); }
+      else if (+j === 67) { pr(m, r, -20, 118, f); pr(m, inset(r, 2.6), 118, 128, f); const q = [[128, 9.4], [133, 8.2], [138, 6.4], [143, 4.4], [148, 2.6], [152, 1.2]]; for (let i = 0; i < q.length - 1; i++) { B.frustum('lvChrome', c[0], q[i][0], c[2], q[i][1] * 2, q[i][1] * 2, q[i + 1][1] * 2 + 0.6, q[i + 1][1] * 2 + 0.6, 5, { lit: 0.18 }); B.box('lvNeonWhite', c[0], q[i][0] + 0.4, c[2], q[i][1] * 2 + 0.3, q[i][1] * 2 + 0.3, 0.9, { lit: 0.7 }); } B.cyl('lvChrome', c[0], 152, c[2], 0.8, 0.1, 14, 5); }
+      else if (+j === 56 || +j === 62) { pr(m, r, -20, h - 8, f); const q = inset(r, 0.8); B.loft(m, [q.map(p => [p[0], h - 8, p[1]]), q.map(p => [c[0] + (p[0] - c[0]) * 0.12, h + 3, c[2] + (p[1] - c[2])])], { flat: true }); pr('lvNeonGold', inset(r, -0.25), h - 9, h - 8, { lit: 0.5, top: false }); }
+      else if (+j === 60 || +j === 65) { pr(m, r, -20, h - 20, f); { const k = v => ccw(r).map(p => [c[0] + (p[0] - c[0]) * v, c[2] + (p[1] - c[2]) * v]); pr(m, k(0.86), h - 20, h - 8, f); pr(m, k(0.72), h - 8, h, f); } { const q = ccw(r).map(p => [c[0] + (p[0] - c[0]) * 0.72, c[2] + (p[1] - c[2]) * 0.72]); B.loft('lvRoofGreen', [q.map(p => [p[0], h, p[1]]), q.map(p => [c[0] + (p[0] - c[0]) * 0.06, h + 11, c[2] + (p[1] - c[2]) * 0.06])], { flat: true }); } pr('lvNeonWhite', inset(r, 2.2), h - 9, h - 8, { lit: 0.45, top: false }); }
+      else { pr(m, r, -20, h, W2); crownOf(r, h, m); plant(r, h, 4); pr('lvNeonWhite', inset(r, -0.2), h - 1.4, h - 0.4, { lit: 0.4, top: false }); } }
+    // the small houses along the Strip and Tropicana: brick, brownstone and cream, a cornice on each, a water tank here and there
+    const R1 = rnd(5), cols = ['lvBrickTan', 'lvNyBrown', 'lvNyCream', 'lvNyPink', 'lvNyGrey', 'lvBrick']; const row = (x0, z0, x1, z1, d, ry) => { const l = Math.hypot(x1 - x0, z1 - z0), n = Math.round(l / 13); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, h = 17 + R1() * 13, m = cols[Math.floor(R1() * 6)], q = box(x, z, d, l / n - 0.4, ry); pr(m, q, -4, h, { face: [8, 4.4, 5] }); pr('lvTrim', inset(q, -0.7), h, h + 1.2, { win: false }); if (R1() < 0.4) soft(() => { B.cyl('lvNyBrown', x, h + 2.4, z, 1.7, 1.7, 3.4, 7); B.cyl('lvRoofUnit', x, h + 5.8, z, 1.9, 0, 1.4, 7, { cap: false }); }); } };
+    const a0 = L(-115.17351, 36.1029), a1 = L(-115.17351, 36.10172); row(a0[0], a0[1], a1[0], a1[1], 13, 0); const b0 = L(-115.17385, 36.1013), b1 = L(-115.17478, 36.1013); row(b0[0], b0[1], b1[0], b1[1], 12, 90);
+    const s0 = L(-115.17358, 36.10128); water(circle(s0[0], s0[1], 19, 16, 15), 0.7); keep(s0[0], s0[1], -90, RD * 1.22, () => { // the Statue of Liberty on her star of a base, 46 m in life, drawn a fifth larger
+      B.frustum('lvNyCream', 0, -2, 0, 17, 17, 14, 14, 5); B.frustum('lvNyCream', 0, 3, 0, 9.6, 9.6, 7, 7, 13); B.box('lvTrim', 0, 16, 0, 8.4, 8.4, 1.2);
+      B.lathe('lvRoofGreen', 0, 0, [[3.5, 17], [3.1, 22], [2.9, 28], [2.4, 32], [2.5, 34.4], [1.0, 36.4]], 8, { cap: false }); B.lathe('lvRoofGreen', 0, 0, [[0, 36.2], [1.3, 37], [1.4, 38.6], [0.9, 40.2], [0, 40.6]], 8, { cap: false });
+      for (let k = 0; k < 7; k++) { const a = (k - 3) * 0.42; B.beam('lvRoofGreen', [Math.sin(a) * 1.1, 39.6 + Math.cos(a) * 0.5, 0.2], [Math.sin(a) * 3, 40 + Math.cos(a) * 2.6, 0.2], 0.35); } B.beam('lvRoofGreen', [-2, 33.6, 0.6], [-3.4, 43, 1], 1.3); B.cyl('lvGold', -3.4, 43, 1, 0.5, 1.4, 1.4, 6); B.cyl('lvNeonGold', -3.4, 44.4, 1, 1.0, 0.2, 2.4, 6, { lit: 1.2 }); B.box('lvRoofGreen', 1.9, 29, 1.9, 2.2, 1, 3.6); });
+    // the coaster: two red rails on red posts, round the towers and out over the Strip side, a loop and a dive at the front
+    const c0 = L(-115.17455, 36.1022), pts = Array.from({ length: 65 }, (_, i) => { const t = i / 64 * Math.PI * 2, e = 1 + 0.06 * Math.sin(t * 5); return [c0[0] + 6 + Math.cos(t) * 96 * e, 36 + 11 * Math.sin(t * 3 + 0.6) + 8 * Math.cos(t * 2), c0[1] + Math.sin(t) * 108 * e]; });
+    B.tube('lvBoardRed', pts, 1.5, 4); soft(() => { for (let i = 0; i < 64; i += 2) B.beam('lvRed', [pts[i][0], 8, pts[i][2]], [pts[i][0], pts[i][1], pts[i][2]], 0.9, 0.9, { cap: false, cap0: false }); B.tube('lvTrim', pts.map(p => [p[0], p[1] + 1.5, p[2]]), 0.6, 3); });
+    const x0 = L(-115.17330, 36.1022); { const by = 6, z0 = x0[1] - 45, z1 = x0[1] + 45, x = x0[0] + 1; pr('lvNyCream', box(x, x0[1], 7, 94, 0), by, by + 1.4, { win: false }); for (const z of [z0 + 22, z1 - 22]) { for (const s of [-3.6, 0, 3.6]) pr('lvLime', box(x + s, z, 1.8, 5), -2, 25, { win: false }); pr('lvLime', box(x, z, 9.6, 5.4), 21, 26, { win: false }); }
+      soft(() => { for (const s of [-1, 1]) B.tube('lvTrim', [[x + s * 3.4, by + 1.5, z0], [x + s * 3.4, 25, z0 + 22], [x + s * 3.4, 12, z0 + 33], [x + s * 3.4, 9, x0[1]], [x + s * 3.4, 12, z1 - 33], [x + s * 3.4, 25, z1 - 22], [x + s * 3.4, by + 1.5, z1]], 0.4, 3); }); } // the Brooklyn Bridge
+    const sg = L(-115.17318, 36.10290); sign('lvNeonRed', sg[0], sg[1], 12, 14, 14, 0); bridge([-115.17330, 36.10265], [-115.17240, 36.10265]); B.light([s0[0], 40, s0[1]], 'cool', 1.2);
+  };
+
+  // the Venetian and the Palazzo: three-armed towers in pale rose stone with tall round-headed windows of blue glass up them, under a white arcade and cornice, their roofs level (not tiled); the Palazzo taller and warmer.
+  // On the Strip the campanile, the Doge's Palace in white and rose over its arcades, the Ca d'Oro, the lagoon with its gondolas and the Rialto Bridge
+  NEW.venetian = () => {
+    const wing = (r, h, wall, wh, k) => { pr(wh, r, -20, 14, { face: [10, 7, 0], top: false }); ledge(r, 14, 1.8, 0.9, wh); const H = h - 14 - 26, n = Math.max(1, Math.round(H / 42)); for (let i = 0; i < n; i++) { const y0 = 15.8 + (H - 1.8) * i / n, y1 = 15.8 + (H - 1.8) * (i + 1) / n; pr(wall, r, y0, y1 - 1.8, { face: [9, k, 0], glow: 1, top: false }); ledge(r, y1 - 1.8, 1.8, 0.7, wh); } pr(wh, r, h - 26, h - 7, { face: [9, k * 1.0, 0], glow: 1.1, top: false }); ledge(r, h - 7, 1.6, 1, wh); pr(wall, r, h - 5.4, h - 1.6, { win: false, top: false }); pr(wh, inset(r, -1.7), h - 1.6, h, { win: false, top: false }); rim(wh, ccw(inset(r, -1.7)), inset(r, 1), h, 2); crownOf(inset(r, 1), h - 0.1, wh); plant(r, h, 5); };
+    wing(R(282), 145, 'lvVenPink', 'lvVenWhite', 7); wing(R(296), 99, 'lvVenPink', 'lvVenWhite', 7); const p = R(281); wing(p, 190, 'lvPalazzo', 'lvVenWhite', 7); const pk = insetOk(ccw(p), 6); if (pk) { pr('lvPalazzo', pk, 188, 197, { face: [10, 7, 0], glow: 1.3, top: false }); crownOf(pk, 197, 'lvPalazzo'); }
+    pr('lvNeonGold', inset(R(282), -1.8), 136, 137, { lit: 0.5, top: false }); pr('lvNeonGold', inset(p, -1.8), 181, 182, { lit: 0.5, top: false });
+    for (const [j, h] of [[426, 18], [367, 18], [299, 15], [382, 16]]) pr('lvPodium', R(j), -20, h, { win: false });
+    const c = R(291), cc = cen(c, 0); pr('lvBrickTan', c, -20, 66, { face: [11, 4.2, 60], glow: 0, top: false }); ledge(c, 66, 1.6, 0.9, 'lvVenWhite'); pr('lvVenWhite', inset(c, 0.4), 67.6, 78, { face: [10, 5, 0], glow: 2 }); ledge(c, 78, 1.6, 1.1, 'lvVenWhite'); pr('lvBrickTan', inset(c, 1), 79.6, 85, { win: false }); // the campanile (96 m)
+    { const q = inset(c, 0.6); B.loft('lvRoofGreen', [q.map(v => [v[0], 85, v[1]]), q.map(v => [cc[0] + (v[0] - cc[0]) * 0.05, 101, cc[2] + (v[1] - cc[2]) * 0.05])], { flat: true }); } keep(cc[0], cc[2], 0, 1, () => B.lathe('lvNeonGold', 0, 0, [[0.5, 100 * V], [1.2, 101.5 * V], [0.5, 104 * V], [0, 105.5 * V]], 6, { cap: false, lit: 0.9 }));
+    const f = L(-115.17085, 36.12245); turned(f[0], f[1], 69, () => { // (x runs along the Strip, z away from it)
+      water(box(-2, 1, 176, 15), 0.6); pr('lvTrim', box(-2, 9.4, 176, 1.2), -1, 2, { win: false }); pr('lvTrim', box(-2, -7.4, 176, 1.2), -1, 2, { win: false });
+      const dp = box(-58, 24, 78, 22); pr('lvVenWhite', dp, -2, 8, { face: [10, 4.6, 0], glow: 1.7, top: false }); ledge(dp, 8, 0.9, 0.6, 'lvVenWhite'); pr('lvVenWhite', dp, 8.9, 14.5, { face: [10, 3.2, 0], glow: 1.7, top: false }); pr('lvVenPink', dp, 14.5, 25, { face: [8, 9, 0], glow: 1, top: false }); ledge(dp, 25, 1, 0.7, 'lvVenWhite'); crownOf(dp, 26, 'lvVenWhite'); soft(() => { for (let i = 0; i < 20; i++) B.frustum('lvVenWhite', -96 + i * 4, 26, 13.4, 1.8, 0.8, 0.3, 0.6, 2.6); }); // the Doge's Palace
+      const cd = box(8, 24, 26, 20); pr('lvVenWhite', cd, -2, 22, { face: [10, 4.4, 8], glow: 1.7, top: false }); ledge(cd, 22, 1, 0.7, 'lvVenWhite'); crownOf(cd, 23, 'lvVenWhite'); const lb = box(66, 25, 46, 20); pr('lvPalazzo', lb, -2, 20, { face: [10, 5, 9], glow: 1.6, top: false }); ledge(lb, 20, 1.2, 0.8, 'lvVenWhite'); hip('lvRoofTerra', lb, 21.2, 4);
+      { const x = 38, sp = [[-13, 0.6], [-8, 4.6], [-3, 7.2], [3, 7.2], [8, 4.6], [13, 0.6]]; B.loft('lvVenWhite', sp.map(([z, y]) => [[x - 6, y - 2, z + 1], [x + 6, y - 2, z + 1], [x + 6, y + 0.9, z + 1], [x - 6, y + 0.9, z + 1]]), { flat: true, cap0: true }); pr('lvVenWhite', box(x, 1, 9, 13), 7, 13, { face: [10, 3.4, 0], glow: 1.6, top: false }); B.loft('lvRoofTerra', [[[x - 5.4, 13, -6.4], [x + 5.4, 13, -6.4], [x + 5.4, 13, 8.4], [x - 5.4, 13, 8.4]], [[x - 0.3, 17, -6], [x + 0.3, 17, -6], [x + 0.3, 17, 8], [x - 0.3, 17, 8]]], { flat: true }); } // the Rialto Bridge
+      soft(() => { for (const [x, zz, ry] of [[-26, 1, 82], [4, 3, 96], [62, 0, 88], [78, 3, 95], [-74, 2, 90]]) keep(x, zz, ry, 1.1, () => { B.loft('lvDark', [[-5.4, 0.1, 1.8, 3.2], [-3, 0.7, 0.9, 1.9], [0, 0.95, 0.7, 1.6], [3, 0.7, 0.9, 1.9], [5.4, 0.1, 1.8, 3.4]].map(([gz, w, y0, y1]) => [[-w, y0, gz], [w, y0, gz], [w, y1, gz], [-w, y1, gz]]), { flat: true, cap0: true }); B.box('lvBoardRed', 0, 1.6, 0.6, 1.2, 2, 0.5); B.box('lvStripeBlue', 0, 1.7, -3.6, 0.6, 0.6, 2.4); }); for (let i = 0; i < 11; i++) { B.box('lvStripeBlue', -84 + i * 16, 0, 7.6, 0.5, 0.5, 5); } }); });
+    const sg = L(-115.17080, 36.12120); sign('lvNeonGold', sg[0], sg[1], 10, 14, 14, 21); B.light([cc[0], 74, cc[2]], 'gold', 1.4);
+  };
+
+  // Caesars Palace: white towers ribbed with columns over deep bays, a gold frieze, a cornice and a temple's gable at each end, the name on the tallest; the Colosseum in three rings of arches; the Forum
+  // Shops; on the Strip the long pools with their fountains between rows of cypress, the round temple
+  NEW.caesars = () => {
+    for (const [j, h, k] of [[338, 133, 1], [321, 107, 1], [416, 111, 0], [339, 52, 0], [340, 45, 0], [341, 71, 0], [342, 40, 0]]) { const r = R(j), tall = h > 80;
+      pr('lvRoman', r, -20, 13, { face: [10, 6.4, 0], glow: 1.2, top: false }); ledge(r, 13, 1.6, 0.9, 'lvRoman'); pr('lvRoman', r, 14.6, h - 13, { face: [11, 6.6, 5.6], glow: 1.1, top: false }); ledge(r, h - 13, 1.8, 1.1, 'lvRoman'); pr('lvNeonGold', inset(r, -0.4), h - 11.2, h - 10, { lit: 0.45, top: false }); pr('lvRoman', r, h - 11.2, h - 2.4, { face: [10, 5.4, 0], glow: 1.4, top: false }); pr('lvRoman', inset(r, -1.7), h - 2.4, h, { win: false }); plant(r, h + 2, 3);
+      if (tall) { const q = ccw(r), n = q.length, E = q.map((p, i) => [Math.hypot(q[(i + 1) % n][0] - p[0], q[(i + 1) % n][1] - p[1]), i]).filter(e => e[0] > 13 && e[0] < 40).sort((a, b) => b[0] - a[0]).slice(0, 6); for (const [, i] of E) gable('lvRoman', q[i], q[(i + 1) % n], h, 7.5, 2, 12); } }
+    { const r = ccw(R(338)), n = r.length; let best = 0, bi = 0; r.forEach((p, i) => { const q = r[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l > best) { best = l; bi = i; } }); const p = r[bi], q = r[(bi + 1) % n], ry = -Math.atan2(-(q[0] - p[0]), q[1] - p[1]) / D; const x = (p[0] + q[0]) / 2, z = (p[1] + q[1]) / 2; for (const s of [0, 180]) /* (both long faces: the tower is 30 m deep) */ { const c = Math.cos((ry + s) * D), sn = Math.sin((ry + s) * D), w = s ? 31.2 : 1.2; write('CAESARS PALACE', 'lvLetter', x + c * w, z - sn * w, 113, 7.4, ry + s, { lit: 0.9 }); } }
+    pr('lvPodium', R(307), -20, 18, { win: false }); for (const [j, h] of [[308, 15], [343, 22], [344, 22]]) pr('lvGray', R(j), -20, h, { win: false });
+    pr('lvPodium', R(290), -20, 16, { win: false }); const fe = L(-115.17342, 36.11905), RI = (x, z, rr, y0, y1, k, m = 'lvRoman') => pr(m, circle(x, z, rr, 24), y0, y1, { face: [10, k, 0], glow: 1.6, top: false }); // the Forum Shops and their round corner
+    RI(fe[0], fe[1], 15, -20, 20, 6); ledge(circle(fe[0], fe[1], 15, 24), 20, 1.6, 1, 'lvRoman'); keep(fe[0], fe[1], 0, 1, () => B.lathe('lvRoofGreen', 0, 0, [[13.5, 21.6 * V], [12.4, 25 * V], [8, 29 * V], [0, 31 * V]], 16, { cap: false }));
+    const co = L(-115.17493, 36.11802); [[0, 11, 34], [11, 20.5, 33], [20.5, 29, 32]].forEach(([y0, y1, rr], i) => { RI(co[0], co[1], rr, i ? y0 : -20, y1, 6.4); ledge(circle(co[0], co[1], rr, 24), y1, 1.1, 0.9, 'lvRoman'); }); pr('lvRoofDeck', circle(co[0], co[1], 30, 24), 28, 30.6, { win: false }); // the Colosseum
+    const fd = L(-115.17372, 36.11640); for (const s of [-1, 0, 1]) { const w = s ? 62 : 74; water(box(fd[0] - 30, fd[1] + s * 24, w, s ? 11 : 15), 0.6); ledge(box(fd[0] - 30, fd[1] + s * 24, w, s ? 11 : 15), -0.5, 1, 1.2, 'lvRoman'); for (let i = 0; i < (s ? 4 : 5); i++) { const x = fd[0] - 54 + i * 13; spray(x, fd[1] + s * 24, s ? 10 : 15, 1.7); foam(x, fd[1] + s * 24, 3); } }
+    soft(() => { for (const s of [-1, 1]) for (let i = 0; i < 10; i++) { cypress(fd[0] - 72 + i * 8.4, fd[1] + s * 34, 15); if (i % 2) cypress(fd[0] - 66 + i * 7, fd[1] + s * 12.4, 11); } });
+    const tp = L(-115.17342, 36.11585); pr('lvRoman', circle(tp[0], tp[1], 13, 16), -2, 1.6, { win: false }); for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; B.cyl('lvRoman', tp[0] + Math.cos(a) * 10, 1.6, tp[1] + Math.sin(a) * 10, 0.95, 0.85, 11, 6, { cap: false }); } pr('lvRoman', circle(tp[0], tp[1], 11.8, 16), 12.6, 15, { win: false }); keep(tp[0], tp[1], 0, 1, () => { B.lathe('lvRoman', 0, 0, [[11, 15 * V], [8, 18 * V], [4, 20 * V], [0, 20.6 * V]], 14, { cap: false }); B.cyl('lvGold', 0, 2, 0, 1.5, 1.1, 9, 6, { lit: 0.3 }); });
+    const sg = L(-115.17320, 36.11710); sign('lvNeonGold', sg[0], sg[1], 14, 14, 14, 0); bridge([-115.17330, 36.11520], [-115.17240, 36.11520]); B.light([co[0], 34, co[1]], 'gold', 1.6); B.light([fd[0] - 30, 12, fd[1]], 'cool', 1.3);
+  };
+  // the Welcome sign as it reads close in: the stretched white diamond in its rim of gold bulbs, WELCOME in seven white discs, to Fabulous in blue, LAS VEGAS in red, Nevada in blue; the red star in gold;
+  // the back says to drive carefully and come back soon. On an island of planting in the middle of the street. Close in it stands 3 times its true 7.6 m, or it could not be read
+  NEW.welcome = b => { B = b;
+    b.box('stone', 0, -3, 0, 7.2, 4.4, 4.1); b.box('lvSoil', 0, 1.1, 0, 6.8, 4, 0.12); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) b.lathe(i % 3 ? 'lvLeafB' : 'lvLetter', (i - 4) * 0.78, s * 1.5, [[0.46, 1.1], [0.52, 1.5], [0.3, 1.85], [0, 1.95]], 5, { cap: false });
+    for (const s of [-1, 1]) b.box('white', s * 1.5, -3, 0, 0.44, 0.44, 11.1);
+    const Y = 5.4, hex = (k, z) => [[-4.4, 0], [-1.9, 2.45], [1.9, 2.45], [4.4, 0], [1.9, -2.45], [-1.9, -2.45]].map(([x, y]) => [x * k, Y + y * k, z]);
+    b.loft('awGold', [hex(1.1, -0.16), hex(1.1, 0.16)], { flat: true, cap0: true, lit: 0.5 }); b.loft('lvBoardBlue', [hex(1.045, -0.2), hex(1.045, 0.2)], { flat: true, cap0: true, lit: 0.35 }); b.loft('lvLetterWhite', [hex(1, -0.24), hex(1, 0.24)], { flat: true, cap0: true, lit: 0.34 });
+    { const h = hex(1.075, 0), m = 7; for (let i = 0; i < 6; i++) { const p = h[i], q = h[(i + 1) % 6]; for (let k = 0; k < m; k++) { const t = k / m; b.box('lvLetterGold', p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t - 0.09, 0, 0.18, 0.5, 0.18, { lit: 1.6 }); } } } // the bulbs
+    const disc = (x, y, z, r, mat, lit) => { const s = Math.sign(z), a = Array.from({ length: 12 }, (_, i) => [x + Math.cos(i / 6 * Math.PI) * r, y + Math.sin(i / 6 * Math.PI) * r]); b.loft(mat, [a.map(p => [p[0], p[1], z - 0.04 * s]), a.map(p => [p[0], p[1], z + 0.04 * s])], { flat: true, cap0: true, lit }); };
+    'WELCOME'.split('').forEach((ch, i) => { const x = (i - 3) * 0.86, y = Y + 1.62 - Math.abs(i - 3) * 0.1; disc(x, y, 0.3, 0.45, 'lvBoardBlue', 0.35); disc(x, y, 0.36, 0.38, 'lvLetterWhite', 0.6); write(ch, 'lvLetter', x, 0.42, y - 0.24, 0.48, -90, { lit: 0.8, w: 0.11 }); });
+    write('TO FABULOUS', 'lvBoardBlue', 0, 0.27, Y + 0.42, 0.5, -90, { lit: 0.7, w: 0.1 }); write('LAS VEGAS', 'lvLetter', 0, 0.27, Y - 0.86, 1.06, -90, { lit: 0.95, w: 0.24, wide: 0.82 }); write('NEVADA', 'lvBoardBlue', 0, 0.27, Y - 1.72, 0.5, -90, { lit: 0.7, w: 0.1 });
+    write('DRIVE', 'lvBoardBlue', 0, -0.27, Y + 1.2, 0.66, 90, { lit: 0.7 }); write('CAREFULLY', 'lvLetter', 0, -0.27, Y + 0.2, 0.7, 90, { lit: 0.9 }); write('COME BACK', 'lvBoardBlue', 0, -0.27, Y - 0.8, 0.6, 90, { lit: 0.7 }); write('SOON', 'lvLetter', 0, -0.27, Y - 1.8, 0.66, 90, { lit: 0.9 });
+    const star = (k, z) => Array.from({ length: 16 }, (_, j) => { const a = -Math.PI / 2 + j * Math.PI / 8, r = (j % 2 ? 0.5 : j % 4 ? 1.0 : 1.55) * k; return [Math.cos(a) * r, 9.15 + Math.sin(a) * r, z]; });
+    b.loft('awGold', [star(1.16, -0.12), star(1.16, 0.12)], { flat: true, cap0: true, lit: 0.8 }); b.loft('red', [star(0.92, -0.2), star(0.92, 0.2)], { flat: true, cap0: true, lit: 0.5 });
+    for (const [x, z, h, k] of [[-3.3, -7, 7.6, 1], [3.3, -9, 8.4, 2], [0, -14, 7.4, 3]]) palm2(x, z, h, k);
+    for (const s of [-1, 1]) b.light([s * 4.4, 1.6, 1], 'gold', 0.5); b.light([0, 9.15, 0.3], 'red', 0.6); };
+  // the Strat, 350 m: three white legs, the shaft, and a pod that opens like a cup to a flat rim, ribs up it, two rows of windows under the rim; on the roof the mast of the Big Shot and the two rides out over the edge
+  OVER.strat = b => {
+    for (let i = 0; i < 3; i++) { const a = Math.PI / 2 + i * Math.PI * 2 / 3, P = (r, y) => [Math.cos(a) * r, y, Math.sin(a) * r], q = [[27, -20], [19, 20], [12.5, 60], [8, 104]]; for (let k = 0; k < 3; k++) b.beam('white', P(...q[k]), P(...q[k + 1]), 10 - k * 1.6, 10 - k * 1.6); }
+    b.cyl('white', 0, 60, 0, 8.6, 7.2, 172, 12); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; b.box('glassDark', Math.cos(a) * 7.4, 104, Math.sin(a) * 7.4, 1.6, 1.6, 118, { win: [1, 24], glow: 1 }); }
+    b.lathe('white', 0, 0, [[7.2, 224], [8.6, 232], [13, 242], [20, 252], [26, 258.6]], 24, { cap: false }); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, P = (r, y) => [Math.cos(a) * r, y, Math.sin(a) * r]; b.beam('white', P(8.8, 229), P(14.4, 242), 1.1); b.beam('white', P(14.4, 242), P(27.2, 258.6), 1.1); }
+    b.lathe('glassDark', 0, 0, [[26, 258.6], [28.4, 265]], 24, { cap: false, win: [36, 1], glow: 2 }); b.lathe('white', 0, 0, [[28.6, 265], [30, 266], [30, 267.6]], 24, { cap: false }); b.lathe('glassDark', 0, 0, [[29.4, 267.6], [31, 273.6]], 24, { cap: false, win: [36, 1], glow: 2 }); b.lathe('white', 0, 0, [[31.2, 273.6], [32.6, 274.6], [32.6, 277], [31, 277], [30.6, 275.6], [0, 275.6]], 24, { cap: false });
+    b.cyl('white', 0, 275.6, 0, 15, 14, 7, 16); b.cyl('glassDark', 0, 282.6, 0, 11, 10, 4, 12, { win: [16, 1], glow: 1.6 }); b.cyl('white', 0, 286.6, 0, 11.6, 5, 4, 12);
+    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) b.beam('white', [x * 3.2, 288, z * 3.2], [x * 2, 336, z * 2], 1); for (let y = 290; y < 334; y += 8) for (let k = 0; k < 4; k++) b.place(0, 0, 0, k * 90, 1, () => b.beam('red', [-3, y, 3], [3, y + 8, 2.7], 0.7)); b.rod('red', [0, 334, 0], [0, 350, 0], 1.6, 0.5, 6);
+    b.beam('red', [18, 279, 6], [42, 274, 14], 2.6, 1.4); b.beam('white', [-10, 288, -8], [-34, 292, -22], 2, 2); b.cyl('red', -34, 283, -22, 4.6, 3, 5, 8);
+    b.light([0, 352, 0], 'red', 2); b.light([0, 270, 0], 'gold', 5); b.light([0, 312, 0], 'red', 1.4); };
+  // (what trees and houses keep clear of: as wide as the models before, whose palms and rides did not reach so far)
+  if (!OLD) M3.lvR = { eiffel: 1.16, luxor: 3.38, strat: 0.54, welcome: 0.93 };
+  if (!OLD) M3.lvOver = Object.assign(M3.lvOver || {}, OVER);
+
   // ================= the Strip, south to north =================
   // the Welcome to Fabulous Las Vegas sign, 7.6 m: the white diamond on two posts, its gold rim, the red star, on the median with palms
   // (as it was in icons-away.js: drawn 12 times its size from afar, true size close in; ex 12 and no frame of its own)
   const wpalm = (b, x, z, h, y0 = -3) => { const tx = x + h * 0.04; b.rod('awTrunk', [x, y0, z], [tx, h, z], h * 0.035, h * 0.022, 5); for (let k = 0; k < 6; k++) { const a = k * 60 * D + 0.3; b.beam('awTree', [tx, h, z], [tx + Math.cos(a) * h * 0.34, h - h * 0.15, z + Math.sin(a) * h * 0.34], h * 0.09, h * 0.02); } };
-  safe({ id: 'welcome', lon: -115.1728, lat: 36.082, ex: 12, ry: 0, label: 'Welcome to Fabulous Las Vegas sign', mats: MATS }, b => {
+  safe({ id: 'welcome', lon: -115.1728, lat: 36.082, ex: 12, ry: 0, label: 'Welcome to Fabulous Las Vegas sign', mats: MATS }, !OLD ? NEW.welcome : b => {
     b.box('stone', 0, -3, 0, 20, 6.5, 3.25);
     for (const s of [-1, 1]) b.box('white', s * 1.15, -3, 0, 0.42, 0.42, 6.3);
     const hex = (k, z) => [[-3.8, 0], [-1.4, 2.0], [1.4, 2.0], [3.8, 0], [1.4, -2.0], [-1.4, -2.0]].map(([px, py]) => [px * k, 4.8 + py * k, z]);
@@ -155,6 +533,7 @@
     wpalm(b, -7.4, 0.6, 10); wpalm(b, 7.6, -0.4, 9);
     b.light([0, 4.8, 1.4], 'gold', 2.2); b.light([0, 4.8, -1.4], 'gold', 2.2); b.light([0, 7.6, 0.3], 'red', 1.2);
   });
+  if (!OLD) M3.lmTrue.welcome = [3 / 12, 3 * V / 12];
 
   // Mandalay Bay, 146 m: the gold glass Y of three wings (the Four Seasons in its top floors), Delano's gold L to the west, the casino,
   // the convention centre and the arena behind, and the beach with its wave pool to the south-west
@@ -218,7 +597,7 @@
     B.tube('lvRed', pts, 1.4, 4); for (let i = 0; i < 32; i += 4) B.beam('lvGray', [pts[i][0], -2, pts[i][2]], pts[i], 1.2);
     const sg = L(-115.17325, 36.10180); sign('lvNeonRed', sg[0], sg[1], 12, 14, 14, 0);
     bridge([-115.17330, 36.10265], [-115.17240, 36.10265]); // over the Strip to the MGM Grand
-  });
+  }, NEW.nyny);
   const cen = (r, y) => { const c = r.reduce((s, p) => [s[0] + p[0] / r.length, s[1] + p[1] / r.length], [0, 0]); return [c[0], y, c[1]]; };
 
   // MGM Grand, 89 m: the emerald glass cross of four wings (its west wing stepping down towards the Strip) with white edges, the
@@ -313,7 +692,7 @@
     bridge([-115.17340, 36.11415], [-115.17340, 36.11500]); // over Flamingo Road to Caesars
     bridge([-115.17330, 36.11410], [-115.17240, 36.11410]); // over the Strip to the Horseshoe
     B.light([c[0], 40, c[1]], 'cool', 2.4); B.light([c[0] + 60, 30, c[1] - 120], 'cool', 1.6); B.light([c[0] + 60, 30, c[1] + 110], 'cool', 1.6);
-  });
+  }, NEW.bellagio);
 
   // Caesars Palace: the white towers on their outlines (Augustus 133 m, Palace 111 m, Octavius 107 m, the first curved towers lower) under
   // gold friezes and white crowns, the casino, the Colosseum, the Forum Shops, and on the Strip the fountains, the temple and the cypresses
@@ -338,7 +717,7 @@
     const sg = L(-115.17320, 36.11710); sign('lvNeonGold', sg[0], sg[1], 14, 14, 14, 0);
     bridge([-115.17330, 36.11520], [-115.17240, 36.11520]); // over the Strip to the Cromwell
     B.light([co[0], 34, co[1]], 'gold', 1.6);
-  });
+  }, NEW.caesars);
 
   // the Flamingo, 83 m: its towers on their outlines, white with hot pink bands, and on the Strip corner the neon plume: a column bursting
   // into pink and orange feathers
@@ -377,7 +756,7 @@
       B.lathe('lvNeonGold', 0, 0, [[9.1, 25], [9.1, 28]], 12, { cap: false, lit: 0.9 });
     });
     B.light([bl[0], 40, bl[1]], 'gold', 1.6);
-  });
+  }, NEW.paris);
 
   // Planet Hollywood, 122 m: the dark glass tower, a long zigzag striped top to bottom with white fins, its lit crown, the Miracle Mile casino
   // and the LED wall on the Strip; and Elara behind it, 183 m of blue glass
@@ -407,7 +786,7 @@
   // the Mirage, 102 m (closed in 2024 to become Hard Rock Las Vegas: drawn as it stands, the white Y with its gold glass bands and the glass
   // dome of the atrium; the volcano and its lagoon in front are gone, a fenced building site in their place)
   add({ id: 'mirage', lon: -115.17518, lat: 36.12126, label: 'The Mirage (becoming Hard Rock)' }, () => {
-    const r = R(284); pr('lvWhite', r, -20, 102, { glow: 0.9 }); for (let y = 6; y < 98; y += 7.6) pr('lvGold', inset(r, -0.3), y, y + 3.2, { win: false, top: false }); pr('lvGold', inset(r, 0.5), 102, 106, { win: false });
+    const r = R(284); pr('lvWhite', r, -20, 102, { glow: 0.9 }); for (let y = 6; y < 98; y += 7.6) pr('lvGold', inset(r, -0.3), y, y + 3.2, { win: false, top: false }); if (OLD) pr('lvGold', inset(r, 0.5), 102, 106, { win: false }); else { pr('lvGold', inset(r, -0.4), 98, 103, { win: false, top: false }); crownOf(inset(r, -0.4), 103, 'lvWhite'); }
     pr('lvPodium', R(283), -20, 16, { win: false }); pr('lvPodium', R(286), -20, 15, { win: false });
     const d = R(285), dc = cen(d, 0); B.lathe('lvGlass', dc[0], dc[2], [[23, 15], [21, 21], [15, 26], [8, 28.5], [0, 29.2]], 14, { cap: false, glow: 0.8 });
     const site = L(-115.17220, 36.12130); pr('lvSand', box(site[0], site[1], 70, 200, 21), -1.2, 0.4, { win: false }); pr('lvDark', box(site[0], site[1], 72, 202, 21), 0.4, 3, { win: false, top: false });
@@ -444,7 +823,7 @@
     for (const [x, zz] of [[-20, -2], [10, 2], [65, -1]]) keep(x, zz, 10, 1, () => B.loft('lvDark', [[-5, 0.1, 1.2, 2.6], [0, 0.9, 0.8, 1.9], [5, 0.1, 1.2, 2.8]].map(([gz, w, y0, y1]) => [[-w, y0, gz], [w, y0, gz], [w, y1, gz], [-w, y1, gz]]), { flat: true, cap0: true }));
     });
     const sg = L(-115.17080, 36.12120); sign('lvNeonGold', sg[0], sg[1], 10, 14, 14, 21);
-  });
+  }, NEW.venetian);
 
   // Wynn and Encore, 187 and 192 m: two curved slabs of bronze glass, the Wynn's name in light at the top of each, the casinos, and on the Strip
   // the Wynn's wooded mountain with the Lake of Dreams behind it (the golf course is the parks' own green, behind)

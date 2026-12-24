@@ -13,7 +13,7 @@
   };
   // The skyline's pop: towers told apart by light and dark, near ones from far ones, a sky with an edge to it in their glass, a fuller night. ?m3d-pop=strong (the default), soft, or 0 the picture
   // without it, no line of a shader changed. k: how far light and shade are pushed (value alone: a colour's strength is held to what soft has, so strong is deeper and brighter and no more coloured);
-  // n: the night's lamps and their glow; ink, tone: the last stage's line and contrast (js/map3d/post.js); cap: how strong a blue a building may show on the screen, (max - min) / max
+  // n: the night's lamps and their glow; ink, tone: the last stage's line and contrast (js/map3d/post.js); cap: how strong a blue a building may show before the last stage's contrast (which adds about a tenth), (max - min) / max
   const PO = (() => { const m = /[?&]m3d-pop=([a-z0-9]*)/.exec(location.search), v = m ? m[1] : ''; return v === '0' ? null : v === 'soft' ? { k: 1, n: 1, ink: 1, tone: 1, cap: 0.84 } : { k: 1.6, n: 1.45, ink: 1.25, tone: 1.35, cap: 0.80 }; })();
   // The plain day's sun, lower and from the south-west (222 degrees round, 40 up), so every building shows a lit side and a shaded
   // one and throws a long shadow across its street; with it a softer shadow edge (r, against 2.5), a wider bias so the grazing light
@@ -173,7 +173,7 @@ float ${P}bank(float A) { float m = ${P}n1(A / 15.0, 24.0), t = smoothstep(0.3, 
     put('tw', SK.town ? [qn('gtv', 0.76) * (1 - 0.6 * deck) * (1 - 0.7 * night), dark ? 0.1 : qn('gtg', 0.54), qn('gth', 0.21) * (dark ? 0.6 : 1)] : [0, 0, 0]); put('tg', lin(mx(L.zenith, L.haze, dark ? 0.6 : 0.4)));
     put('fsh', dark ? [0.8, 0.82, 0.96] : [0.86, 0.87, 1.0]);
     if (PO) {   // (pf: the camera's distance to what it looks at, read back from the haze's two ends, which js/map3d.js sets as shares of it. sun: the light along a tower's edges, js/map3d/post.js)
-      const a0 = L.fog[0], a1 = L.fog[1], b0 = (L.fog[2] || 0.75) - a0, b1 = (L.fog[3] || 3.4) - a1, dt = a0 * b1 - a1 * b0; put('pf', Math.abs(dt) > 0.05 ? [b1 / dt, -b0 / dt, 0] : [0, 1 / a1, 0]);
+      const a0 = L.fog[0], a1 = L.fog[1], b0 = (L.fog[2] || 0.75) - a0, b1 = (L.fog[3] || 3.4) - a1, dt = a0 * b1 - a1 * b0; put('pf', Math.abs(dt) > 0.002 ? [b1 / dt, -b0 / dt, 0] : [0, 1 / a1, 0]);
       PO.sun = { az: L.key.az, el: L.key.el, k: dark ? 0.45 * PO.n * (1 - deck) * (1 - fog) : (1 - 0.35 * gold) * (1 - 0.75 * deck) * (1 - 0.9 * fog), c: dark ? [0.50, 0.66, 1.0] : gold > 0.3 ? [1.0, 0.76, 0.44] : [1.0, 0.95, 0.80] }; }
   }
   const rgbTint = (v, k) => v.map(x => 1 + (x - 1) * k);
@@ -339,7 +339,7 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
   vec3 pSh = mix(mix(vec3(0.42, 0.52, 0.72), vec3(0.50, 0.60, 0.70), pG), mix(vec3(1.66, 1.58, 1.42), vec3(1.52, 1.48, 1.42), pG), pV);
   vec3 pI = mix(mix(vec3(0.76, 0.82, 0.93), vec3(1.0), pSun), mix(pSh, vec3(0.86, 0.84, 0.84), pSun), pW), pD = mix(vec3(1.04), mix(vec3(0.92, 0.85, 0.76), vec3(1.16, 1.12, 1.03), smoothstep(-0.5, 0.6, pT)), pW);
   reflectedLight.indirectDiffuse *= m3dPop(mix(vec3(1.0), pI, pO), pK, 0.38); vec3 pF = m3dPop(mix(vec3(1.0), pD, pO), ${PO.k.toFixed(2)}, 0.5); reflectedLight.directDiffuse *= mix(pF, min(pF, vec3(1.0)), smoothstep(0.42, 0.85, dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, W3p)));   // (a wall already near white is not lit further, or its windows go)
-  float pY = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, W3p); reflectedLight.directDiffuse *= mix(1.0, (0.80 + 0.20 * (1.0 - exp((0.80 - pY) / 0.20))) / max(pY, 1e-3), step(0.80, pY) * pO);   // (held under white, so a white wall keeps its shading)
+  float pY = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, W3p); float pCl = mix(1.0, (0.80 + 0.20 * (1.0 - exp((0.80 - pY) / 0.20))) / max(pY, 1e-3), step(0.80, pY) * pO); reflectedLight.directDiffuse *= pCl; reflectedLight.indirectDiffuse *= pCl;   // (held under white, so a white wall keeps its shading)
 #ifdef PAINT_BUILDING
   vec3 pE = mix(mix(vec3(0.44, 0.54, 0.74), vec3(1.12, 1.10, 1.06), pV), mix(vec3(0.94), vec3(1.06, 1.05, 1.03), smoothstep(-0.5, 0.6, pT)), pSun); pE = mix(pE, vec3(dot(pE, W3p)), 0.85 * pG);
   totalEmissiveRadiance *= m3dPop(mix(vec3(1.0), pE, pO * pW), ${PO.k.toFixed(2)}, 0.34);
@@ -1016,7 +1016,7 @@ ${v === 'a' ? `    vec3 gc = mix(pave, sand, lv) * (0.72 + 0.56 * gw);
     diffuseColor.rgb = mix(nc, deep, m3dG.z);
 #ifdef USE_COLOR_ALPHA
     // the light of the streets: on the ground between the houses, warm with something of the place's own colour, a little uneven over a few blocks
-    totalEmissiveRadiance += mix(vec3(1.0, 0.45, 0.14), hue * vec3(0.66, 0.60, 0.70), ${PO ? '0.120' : qn('nmix', 0.45).toFixed(3)}) * (${qn('nst', 0.085).toFixed(4)} * (0.45 + 0.75 * smoothstep(0.15, 0.85, m3dBr(hill.xz / 4.2 + 5.0))) * m3dTownK(hill.xz) * (1.0 - park) * top * ${PO ? 'max(m3dG.w, 0.9)' : 'm3dG.w'});   // (w, not z: close in the streets are drawn themselves, and keep their own blue under the lit windows)
+    totalEmissiveRadiance += mix(vec3(1.0, 0.45, 0.14), hue * vec3(0.66, 0.60, 0.70), ${PO ? '0.120' : qn('nmix', 0.45).toFixed(3)}) * (${qn('nst', 0.085).toFixed(4)} * (0.45 + 0.75 * smoothstep(0.15, 0.85, m3dBr(hill.xz / 4.2 + 5.0))) * m3dTownK(hill.xz) * (1.0 - park) * top * ${PO ? 'max(m3dG.w, 0.9 * m3dG.z)' : 'm3dG.w'});   // (w, not z: close in the streets are drawn themselves, and keep their own blue under the lit windows)
 #endif
   }
 `;

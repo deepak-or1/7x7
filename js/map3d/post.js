@@ -11,6 +11,11 @@
 //     is never blurred;
 //   glow (?m3d-glow=0 none): the brightest things spill a little light around them (a white wall in the sun, a window at night);
 //   tone (?m3d-tone=0 none): a little more contrast and colour, warm lights and cool shade, the corners a touch darker.
+// With the skyline's pop (?m3d-pop, js/map3d/paint.js PO; ?m3d-pop=0 none of these, no line of a shader changed) the same passes also carry:
+//   the light along a tower's edges on the sun's side (by night the moon's), read with the ink; a breath of haze behind a near tower, by
+//     how much farther off a thing lies than what stands round it (that distance rides in the glow's alpha, which its blur carries anyway);
+//   the lit front in the water by night: a point of the water shows the lights of what stands above it on the screen, drawn down in columns
+//     and broken by ripples that lie still on the water, so each column has the place and the colour of the towers over it.
 // Each dial is a strength (1 as designed, 0 off, up to 2). Every zoom keeps what reads at it and loses what would be noise there:
 //   close in (a street, a few blocks): all five as designed;
 //   a district or the city from its edge: the ink has faded with distance (none on anything more than 40 map units off: thousands
@@ -91,20 +96,22 @@ void main() { gl_FragColor = texture2D(tC, vUv) * 0.22702703 + (texture2D(tC, vU
 uniform sampler2D tC; uniform vec2 uDir; varying vec2 vUv;
 void main() { gl_FragColor = texture2D(tC, vUv) * 0.29411765 + (texture2D(tC, vUv + uDir * 1.33333333) + texture2D(tC, vUv - uDir * 1.33333333)) * 0.35294118; }`;
   // what glows: the brightest of the picture (before its blur, so a small window counts), the sky's own brightness mostly left out
-  const FS_BRIGHT = `
-uniform sampler2D tC; uniform vec2 uPx; uniform float uMid; varying vec2 vUv;${DEPTH}
+  const FS_BRIGHT = P => `
+uniform sampler2D tC; uniform vec2 uPx; uniform float uMid;${P ? ' uniform float uFd;' : ''} varying vec2 vUv;${DEPTH}
 void main() {
   vec3 c = 0.25 * (texture2D(tC, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tC, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(tC, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tC, vUv + uPx * vec2(1.0, 1.0)).rgb);
-  gl_FragColor = vec4(c * smoothstep(mix(0.88, 0.40, uMid), mix(1.0, 0.85, uMid), dot(c, vec3(0.3, 0.59, 0.11))) * (texture2D(tD, vUv).x < 0.99999 ? 1.0 : 0.15), 1.0);
+  gl_FragColor = vec4(c * smoothstep(mix(0.88, 0.40, uMid), mix(1.0, 0.85, uMid), dot(c, vec3(0.3, 0.59, 0.11))) * (texture2D(tD, vUv).x < 0.99999 ? 1.0 : 0.15), ${P ? 'clamp(log2(zAt(vUv) / uFd) * 0.25 + 0.375, 0.0, 1.0)' : '1.0'});
 }`;
   // the ink, at the picture's full size: eight readings on a ring, each that lies clearly farther off counting toward an outline, so
   // the line is drawn on the nearer thing, fading inward, and the sky is never drawn on; a fold is where the surface turns sharply
   // between opposite readings. uInk: the ring in pixels, the picture's scale (see uT below; a sharp frame's: the light one's). It fades with distance
-  const FS_INK = `
-uniform vec2 uPx, uInk; varying vec2 vUv;${DEPTH}
+  // (the pop, P: with it, in green, the light along a tower's edges: on an outline where it looks towards the sun, all round where the sun stands behind, and on a fold that stands out at us, which is
+  // then lit and not inked. uSun: the sun's way on the screen, how far it stands behind, 1 with any)
+  const FS_INK = P => `
+uniform vec2 uPx, uInk;${P ? ' uniform vec4 uSun;' : ''} varying vec2 vUv;${DEPTH}
 float far(vec2 uv, float iz) { return smoothstep(0.035, 0.09, zAt(uv) * iz - 1.0); }
 void main() {
-  float d0 = texture2D(tD, vUv).x, ink = 0.0;
+  float d0 = texture2D(tD, vUv).x, ink = 0.0${P ? ', rim = 0.0, cv = 0.0' : ''};
   if (d0 < 0.99999) {
     float z0 = zOf(d0), iz = 1.0 / z0; vec2 ox = vec2(uPx.x * uInk.x, 0.0), oy = vec2(0.0, uPx.y * uInk.x), dg = uPx * uInk.x * 0.7071;
     float zl = zAt(vUv - ox), zr = zAt(vUv + ox), zd = zAt(vUv - oy), zu = zAt(vUv + oy);
@@ -113,23 +120,32 @@ void main() {
     float back = 1.0 - min(min(zl, zr), min(zd, zu)) * iz;
     vec3 P = pAt(vUv, z0), a = normalize(P - pAt(vUv - ox, zl)), b = normalize(pAt(vUv + ox, zr) - P), e = normalize(P - pAt(vUv - oy, zd)), f = normalize(pAt(vUv + oy, zu) - P);
     float fold = max(1.0 - dot(a, b), 1.0 - dot(e, f));
-    ink = max(min(1.0, n / 3.0), 0.6 * smoothstep(0.3, 0.8, fold) * (1.0 - smoothstep(0.02, 0.05, back)) * (1.0 - min(1.0, n))) * (1.0 - smoothstep(6.0, 40.0, z0 / uInk.y));
+${P ? `    if (uSun.w > 0.0) { float fade = 1.0 - smoothstep(9.0, 46.0, z0 / uInk.y), ur = far(vUv + dg, iz), dl = far(vUv - dg, iz), dr = far(vUv + dg * vec2(1.0, -1.0), iz), ul = far(vUv + dg * vec2(-1.0, 1.0), iz);
+      vec2 g = vec2(far(vUv + ox, iz) - far(vUv - ox, iz), far(vUv + oy, iz) - far(vUv - oy, iz)) + 0.7071 * vec2(ur - dl + dr - ul, ur - dl - dr + ul); float gl = length(g);
+      if (gl > 0.05) rim = min(1.0, gl / 2.0) * clamp(max(0.0, dot(g / gl, uSun.xy)) + 0.45 * uSun.z * smoothstep(-0.5, 0.3, g.y / gl), 0.0, 1.0);
+      float ah = 1.0 - dot(a, b), av = 1.0 - dot(e, f), near = 1.0 - smoothstep(0.02, 0.06, max(max(zl, zr), max(zd, zu)) * iz - 1.0); vec3 m = ah > av ? 0.5 * (pAt(vUv - ox, zl) + pAt(vUv + ox, zr)) : 0.5 * (pAt(vUv - oy, zd) + pAt(vUv + oy, zu));
+      cv = step(length(P), length(m)) * smoothstep(0.25, 0.7, fold) * near; rim = max(rim, 0.42 * cv) * fade; }
+` : ''}    ink = max(min(1.0, n / 3.0), 0.6 * smoothstep(0.3, 0.8, fold) * (1.0 - smoothstep(0.02, 0.05, back)) * (1.0 - min(1.0, n))) * (1.0 - smoothstep(6.0, 40.0, z0 / uInk.y));${P ? ' ink *= 1.0 - cv;' : ''}
   }
-  gl_FragColor = vec4(ink, ink, ink, 1.0);
+  gl_FragColor = vec4(ink, ${P ? 'rim, 0.0' : 'ink, ink'}, 1.0);
 }`;
-  // the screen. uK: the strengths of shade, ink, focus, glow; uT: tone, the distance in focus, (unused), the picture's scale (its height
+  // the screen. uK: the strengths of shade, ink, focus, glow; uT: tone, the distance in focus, a sharp frame's pixels for one of a light one's (1 else), the picture's scale (its height
   // against a phone's 1688, so a line's width and fading hold on every screen); uF: the scene's haze, where it begins and where it is
   // whole, and what the fog bank leaves (1 with none). The shade and the ink are laid on the finished picture, haze and all, so each
   // is given only as much as the haze leaves of the thing itself: what the haze has taken is neither outlined nor shaded, and under
   // the bank (drawn without depths: where it lies cannot be told here) both go by its strength
-  const FS_OUT = `
-uniform sampler2D tC, tH, tQ, tG, tE, tK; uniform vec2 uPx; uniform vec4 uK, uT; uniform vec3 uF;
+  // (the pop, P: uRim: the edge light's colour, how strong; uHz: the haze's, how much; uW: how strong the lights stand in the water, the height under which a point is water; uV: from the camera's frame to the world)
+  const FS_OUT = P => `
+uniform sampler2D tC, tH, tQ, tG, tE, tK; uniform vec2 uPx; uniform vec4 uK, uT; uniform vec3 uF;${P ? `
+uniform vec4 uRim, uHz; uniform vec2 uW; uniform mat4 uV;
+float wh(vec2 p) { vec2 i = floor(p), f = p - i; i = mod(i, 289.0); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + vec2(1.0, 1.0), vec2(12.9898, 78.233)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }` : ''}
 varying vec2 vUv;${DEPTH}
 void main() {
   vec3 c = texture2D(tC, vUv).rgb; float d0 = texture2D(tD, vUv).x, scene = d0 < 0.99999 ? 1.0 : 0.0, z0 = zOf(d0), clear = (1.0 - smoothstep(uF.x, uF.y, z0)) * uF.z;
   if (uK.y > 0.0) {   // (the ink, read a little wide so its line is as smooth as the picture's own edges)
     vec2 o = uPx * 0.75; float ink = 0.25 * (texture2D(tK, vUv + o).r + texture2D(tK, vUv - o).r + texture2D(tK, vUv + o * vec2(1.0, -1.0)).r + texture2D(tK, vUv + o * vec2(-1.0, 1.0)).r);
-    c *= 1.0 - 0.6 * uK.y * ink * clear * (1.0 - vec3(0.22, 0.2, 0.34));
+${P ? `    float rm = min(0.92, 0.25 * (texture2D(tK, vUv + o).g + texture2D(tK, vUv - o).g + texture2D(tK, vUv + o * vec2(1.0, -1.0)).g + texture2D(tK, vUv + o * vec2(-1.0, 1.0)).g) * uRim.w * clear); ink *= 1.0 - rm;
+` : ''}    c *= 1.0 - 0.6 * uK.y * ink * clear * (1.0 - vec3(0.22, 0.2, 0.34));${P ? ' c = mix(c, max(c, uRim.rgb), rm);' : ''}
   }
   vec4 h = texture2D(tH, vUv);
   if (uK.z > 0.0) {
@@ -140,9 +156,17 @@ void main() {
   }
   c *= 1.0 - 0.7 * uK.x * h.a * scene * clear * (1.0 - vec3(0.40, 0.36, 0.60));
   if (uK.w > 0.0) c += uK.w * (0.12 * texture2D(tG, vUv).rgb + 0.10 * texture2D(tE, vUv).rgb);
-  c = clamp(c, 0.0, 1.0);
+${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.25 + 0.375, 0.0, 1.0), nb = 0.45 * texture2D(tG, vUv).a + 0.55 * texture2D(tE, vUv).a; c += clamp((uHz.rgb - c) * uHz.w * smoothstep(0.004, 0.085, lz - nb) * (1.0 - 0.85 * smoothstep(1.6, 2.8, z0 / uT.y)) * uF.z, -0.13, 0.13); }
+  if (uW.x > 0.0) { vec3 P = (uV * vec4(pAt(vUv, z0), 1.0)).xyz; float wet = scene > 0.5 ? (1.0 - smoothstep(uW.y, uW.y * 1.6, abs(P.y))) * (1.0 - smoothstep(0.15, 0.4, fwidth(P.y) / max(z0 * uCam.w * uPx.y * 2.0, 1e-5))) : 0.0;   // (flat and at the water's height: not the foot of a pier)
+    if (wet > 0.0) {   // (the lights in the water: the softened picture, less the night's own blue and nothing of the sky, read at six heights over the point, each band of ripples at a height a little of its own, so a window is drawn out and not repeated)
+      float far = max(length(P.xz - uV[3].xz), 0.01), px = z0 * uCam.w * uPx.y * 2.0 * uT.z * far / max(abs(uV[3].y), 0.01), fine = 1.0 - smoothstep(0.012, 0.045, px);   // (px: how much of the water a pixel covers, away from us, a light frame's pixel in a sharp one too, so the ripples are the same at rest as moving; they even out before one is under a pixel)
+      vec2 q = vec2(dot(P.xz, vec2(0.64, 0.77)), dot(P.xz, vec2(0.77, -0.64)));   // (the waves run along the city's front on the bay, fixed to the water: long that way, short across)
+      float r = mix(0.5, 0.45 * wh(q / vec2(0.62, 0.075)) + 0.55 * wh(q / vec2(0.27, 0.036) + 7.0), fine); vec3 w = vec3(0.0); float k = 1.0;
+      for (int i = 0; i < 6; i++) { float h = (float(i) + 0.35 + 0.7 * (r - 0.5)) / 6.0; vec2 u = vec2(vUv.x, vUv.y + 0.03 + 0.5 * h * h + 0.12 * h); if (u.y < 1.0) w += k * (1.0 - smoothstep(0.60, 0.85, texture2D(tG, u).a)) * max(0.5 * (texture2D(tQ, u - vec2(0.006, 0.0)).rgb + texture2D(tQ, u + vec2(0.006, 0.0)).rgb) - vec3(0.23, 0.23, 0.32), 0.0); k *= 0.78; }
+      c += (1.0 - exp(-w * uW.x)) * 0.85 * wet * uF.z * clear * mix(0.5, 0.12 + 0.88 * smoothstep(0.42, 0.60, r), fine) * (1.0 - c); } }
+` : ''}  c = clamp(c, 0.0, 1.0);
   if (uT.x > 0.0) {
-    c += 0.22 * uT.x * (c * c * (3.0 - 2.0 * c) - c); float y = dot(c, vec3(0.3, 0.59, 0.11)); c = y + (c - y) * (1.0 + 0.14 * uT.x);
+    c += 0.22 * ${P ? 'mix(' + P.tone.toFixed(2) + ', 0.6, smoothstep(0.70, 0.95, dot(c, vec3(0.3, 0.59, 0.11)))) * ' : ''}uT.x * (c * c * (3.0 - 2.0 * c) - c); float y = dot(c, vec3(0.3, 0.59, 0.11)); c = y + (c - y) * (1.0 + 0.14 * uT.x);
     c *= 1.0 + 0.05 * uT.x * (y - 0.5) * vec3(1.0, 0.2, -1.0);
     vec2 q = (vUv - vec2(0.5, 0.55)) / 0.75; c *= 1.0 - 0.2 * uT.x * smoothstep(0.35, 1.1, dot(q, q));
   }
@@ -163,6 +187,7 @@ void main() {
   function make(THREE, renderer, o) {
     if (!K.on || !renderer.capabilities.isWebGL2) return null;
     const aa = !o || o.aa !== false, own = !!o && !!o.own, SHARP_AA = 2, sz = new THREE.Vector2(), V2 = (x, y) => new THREE.Vector2(x, y);
+    const PT = M3D.paint, P = PT && PT.live && PT.PO || null;   // (the pop's numbers, null: none)
     let ok = true, tried = false, T = null, TL = null, TS = null, TP = null, plainNo = false, plainTried = false, sharpNo = false, sharpTried = false, last = false, frames = 0, np = 0;
     const tri = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), null); tri.frustumCulled = false;
     const quad = new THREE.Scene(), cam = new THREE.Camera(); quad.add(tri); quad.matrixAutoUpdate = false; quad.matrixWorldAutoUpdate = false;
@@ -170,11 +195,12 @@ void main() {
     const mat = (fs, u) => new THREE.ShaderMaterial({ uniforms: Object.assign({ tD: U.D, uCam: U.cam }, u), vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
     const half = mat(FS_HALF, { tC: { value: null }, uPx: { value: V2(1, 1) }, uR: { value: new THREE.Vector3(0.07, 0.28, 1) }, uAo: { value: new THREE.Vector4() } });
     const blur = mat(FS_BLUR, { tC: { value: null }, uDir: { value: V2(0, 0) } }), blur5 = mat(FS_BLUR5, { tC: { value: null }, uDir: { value: V2(0, 0) } });
-    const inkM = mat(FS_INK, { uPx: { value: V2(1, 1) }, uInk: { value: V2(2, 1) } });
-    const bright = mat(FS_BRIGHT, { tC: { value: null }, uMid: { value: 0 }, uPx: { value: V2(1, 1) } });
-    const out = mat(FS_OUT, { tC: { value: null }, tH: { value: null }, tQ: { value: null }, tG: { value: null }, tE: { value: null }, tK: { value: null }, uPx: { value: V2(1, 1) }, uK: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector3(1e9, 2e9, 1) } });
+    const inkM = mat(FS_INK(P), { uPx: { value: V2(1, 1) }, uInk: { value: V2(2, 1) } });
+    const bright = mat(FS_BRIGHT(P), { tC: { value: null }, uMid: { value: 0 }, uPx: { value: V2(1, 1) } });
+    const out = mat(FS_OUT(P), { tC: { value: null }, tH: { value: null }, tQ: { value: null }, tG: { value: null }, tE: { value: null }, tK: { value: null }, uPx: { value: V2(1, 1) }, uK: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector3(1e9, 2e9, 1) } });
+    if (P) { const V4 = () => ({ value: new THREE.Vector4() }); bright.uniforms.uFd = { value: 1 }; inkM.uniforms.uSun = V4(); Object.assign(out.uniforms, { uRim: V4(), uHz: V4(), uW: { value: V2(0, 0.02) }, uV: { value: new THREE.Matrix4() } }); }
     const copy = mat('uniform sampler2D tC; varying vec2 vUv;\nvoid main() { gl_FragColor = vec4(texture2D(tC, vUv).rgb, 1.0); }', { tC: { value: null } });   // a finished picture onto the canvas (a light frame: enlarged)
-    const mats = [half, blur, blur5, bright, inkM, out, copy];
+    const sv = new THREE.Vector3(), mats = [half, blur, blur5, bright, inkM, out, copy];
     const target = (w, h, main, n = 4) => { const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: !!main, stencilBuffer: false, generateMipmaps: false, samples: main && aa ? n : 0 });
       if (main === true) { const d = t.depthTexture = new THREE.DepthTexture(w, h); d.type = THREE.UnsignedIntType; d.minFilter = d.magFilter = THREE.NearestFilter; } return t; };
     const drop = S => { if (S) for (const k in S) if (S[k] && S[k].isWebGLRenderTarget) { if (S[k].depthTexture) S[k].depthTexture.dispose(); S[k].dispose(); } };
@@ -205,23 +231,30 @@ void main() {
     function draw(scene, camera, on, focus, bank, lightSize, wantSharp) {
       const hi = Math.min(1, Math.max(0, (camera.position.y - 60) / 140)), g = hi * hi * (3 - 2 * hi), fd = Math.max(0.05, focus || 1);   // (g: 0 close in, 1 at the wide overview)
       const fair = 1 - Math.min(1, Math.max(0, bank || 0));   // (under the fog bank the glow and the tone go with the shade and the ink: fog is pale all over, so the glow would spread over the whole picture and the tone warm it, and a foggy city is to stay the cool grey it was)
-      const ao = K.ao * (1 - 0.4 * g), foc = K.focus * (1 - g), glow = K.glow * (1 - 0.4 * g) * fair, tone = K.tone * (1 - 0.3 * g) * fair;
+      const nt = P ? PT.state.x : 0, deck = P ? PT.state.y : 0;   // (the pop: how much of a night it is, how much of a deck of cloud)
+      const ao = K.ao * (P ? 1.25 : 1) * (1 - 0.4 * g), foc = K.focus * (1 - g), glow = K.glow * (1 - 0.4 * g) * fair * (P ? 1 + 1.9 * nt * P.n : 1), tone = K.tone * (1 - 0.3 * g) * fair;
       if (!on || !live()) { last = false; plain(scene, camera); return; }
       const sharp = !!wantSharp && !sharpNo, light = sharp ? null : lightSize || null;
       try {   // (whatever goes wrong in the stage's own passes leaves the stage out, not the map: the frame is then drawn as before)
-      const like = sharp ? lightSize : null; fit(light, sharp, like); const th = Math.tan(camera.fov * Math.PI / 360), k = T.h / 1688, kl = like ? like[1] / 1688 : k, ink = camera.position.y > 44 * kl ? 0 : K.ink;   // (from that high nothing is near enough to be inked: the pass is left out. kl: the light frame's scale, by which a sharp one is inked as far off as it is)
+      const like = sharp ? lightSize : null; fit(light, sharp, like); const th = Math.tan(camera.fov * Math.PI / 360), k = T.h / 1688, kl = like ? like[1] / 1688 : k, ink = camera.position.y > 44 * kl ? 0 : K.ink * (P ? P.ink : 1);   // (from that high nothing is near enough to be inked: the pass is left out. kl: the light frame's scale, by which a sharp one is inked as far off as it is)
       if (!tried || (sharp && !sharpTried)) try { renderer.getContext().getError(); } catch (e) {}   // (an error left from before the stage is not the stage's)
       U.cam.value.set(camera.near, camera.far, th * camera.aspect, th); U.D.value = T.s.depthTexture;
       renderer.setRenderTarget(T.s); renderer.render(scene, camera); const ir = renderer.info.render, c0 = ir.calls, t0 = ir.triangles; np = 0;
       if (ao > 0 || foc > 0 || glow > 0) {
         half.uniforms.tC.value = T.s.texture; half.uniforms.uPx.value.set(1 / T.w, 1 / T.h); half.uniforms.uAo.value.set(ao, T.h / 2 / th, 70 * k, k / kl); half.uniforms.uR.value.set(0.07, Math.max(0.28, fd * 0.02), fd); pass(half, T.h1);
-        if (glow > 0) { bright.uniforms.uMid.value = stage.mid; bright.uniforms.tC.value = T.h1.texture; bright.uniforms.uPx.value.set(1 / T.h1.width, 1 / T.h1.height); pass(bright, T.g1); run(blur, T.g1, T.g2, 1, 0); run(blur, T.g2, T.g1, 0, 1); run(blur, T.g1, T.e2, 2, 0); run(blur, T.e2, T.e1, 0, 1); }
+        if (glow > 0) { if (P) bright.uniforms.uFd.value = fd; bright.uniforms.uMid.value = Math.max(stage.mid, 0.72 * nt); bright.uniforms.tC.value = T.h1.texture; bright.uniforms.uPx.value.set(1 / T.h1.width, 1 / T.h1.height); pass(bright, T.g1); run(blur, T.g1, T.g2, 1, 0); run(blur, T.g2, T.g1, 0, 1); run(blur, T.g1, T.e2, 2, 0); run(blur, T.e2, T.e1, 0, 1); }
         if (ao > 0 || foc > 0) { run(blur5, T.h1, T.h2, 1, 0); run(blur5, T.h2, T.h1, 0, 1); }
         if (foc > 0) { run(blur5, T.h1, T.q2, 2, 0); run(blur5, T.q2, T.q1, 0, 1); }
       }
+      if (P) {   // (the haze behind the near towers, the edges' light, the lights in the water)
+        const O = out.uniforms, f = scene.fog && scene.fog.color, q = PT.PO.sun; let w = 0;
+        if (f) { if (nt > 0.5) O.uHz.value.set(0.20, 0.21, 0.40, 0); else O.uHz.value.set(f.r, f.g, f.b, 0); O.uHz.value.w = glow > 0 ? 0.42 * Math.sqrt(P.k) * (1 - g) * (1 - 0.35 * nt) * (1 - 0.45 * deck) : 0; }
+        if (q && ink > 0 && q.k > 0) { w = 1.15 * q.k * fair; const A = q.az * Math.PI / 180, E = q.el * Math.PI / 180; sv.set(Math.sin(A) * Math.cos(E), Math.sin(E), -Math.cos(A) * Math.cos(E)).transformDirection(camera.matrixWorldInverse); const m = Math.hypot(sv.x, sv.y) || 1; inkM.uniforms.uSun.value.set(sv.x / m, sv.y / m, Math.max(0, -sv.z), 1); } else inkM.uniforms.uSun.value.w = 0;
+        O.uRim.value.set(q ? q.c[0] : 0, q ? q.c[1] : 0, q ? q.c[2] : 0, w); O.uV.value.copy(camera.matrixWorld);
+        O.uW.value.set(glow > 0 && nt > 0 && foc > 0 ? 2.0 * nt * (1 - g) * fair * (1 - 0.4 * deck) * Math.sqrt(P.n) : 0, 0.012 + fd * 0.0006); }
       if (ink > 0) { inkM.uniforms.uPx.value.set(1 / T.w, 1 / T.h); inkM.uniforms.uInk.value.set(Math.max(1, Math.round(2 * k)), kl); pass(inkM, T.k); }   // (the ring a whole number of pixels: its readings fall on the middles of pixels)
       const u = out.uniforms; u.tK.value = T.k.texture; u.tC.value = T.s.texture; u.tH.value = T.h1.texture; u.tQ.value = T.q1.texture; u.tG.value = T.g1.texture; u.tE.value = T.e1.texture; u.uPx.value.set(1 / T.w, 1 / T.h);
-      u.uK.value.set(ao, ink, foc, glow); u.uT.value.set(tone, fd, 0, k); const fg = scene.fog; if (fg && fg.isFog) u.uF.value.set(fg.near, Math.max(fg.far, fg.near + 1e-3), 1 - Math.min(1, Math.max(0, bank || 0))); else u.uF.value.set(1e9, 2e9, 1);
+      u.uK.value.set(ao, ink, foc, glow); u.uT.value.set(tone, fd, k / kl, k); const fg = scene.fog; if (fg && fg.isFog) u.uF.value.set(fg.near, Math.max(fg.far, fg.near + 1e-3), 1 - Math.min(1, Math.max(0, bank || 0))); else u.uF.value.set(1e9, 2e9, 1);
       if (light) { pass(out, T.o); copy.uniforms.tC.value = T.o.texture; pass(copy, null); } else pass(out, null); last = true; frames++; ir.calls = c0 + np; ir.triangles = t0 + np;   // (the renderer counts its last draw only: the frame's count is the scene's and one for each pass, for stats())
       // the first frame through the stage: did the device take it? (one question of the GPU, once: a picture it could not make, or a shader
       // it could not build, and every later frame is drawn as before)

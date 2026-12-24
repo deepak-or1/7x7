@@ -1135,13 +1135,14 @@
   function icons(ground, near) {
     adopt();
     return PLACED.map(([id, lon, lat, ex, ry, label, flat, core]) => {
-      const b = new Builder(), p = proj([lon, lat]); let out;
-      try { b.place(0, 0, 0, ry, ex * K, () => ICONS[id](b)); out = b.finish(); out.geometry.computeBoundingBox(); } catch (e) { console.warn('3D map, the landmark ' + id + ' left out: ' + (e && e.message || e)); return null; }   // (one model that fails is one landmark less, not the whole map)
+      const p = proj([lon, lat]); let b, out;
+      const make = fn => { b = new Builder(); b.place(0, 0, 0, ry, ex * K, () => fn(b)); out = b.finish(); out.geometry.computeBoundingBox(); }, lv = (window.M3D.lvOver || {})[id];   // (lvOver: the Strip's own newer models of these, js/map3d/icons-lv2.js)
+      try { if (lv) try { make(lv); } catch (e) { console.warn('3D map, the newer ' + id + ' left out for the one before: ' + (e && e.message || e)); delete (window.M3D.lmSmall || {})[id]; make(ICONS[id]); } else make(ICONS[id]); } catch (e) { console.warn('3D map, the landmark ' + id + ' left out: ' + (e && e.message || e)); return null; }   // (one model that fails is one landmark less, not the whole map)
       const bb = out.geometry.boundingBox;
       let y = ground(p[0], p[1]);
       if (near) { let low = y; for (const [fx, fz] of [[bb.min.x, bb.min.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z], [bb.min.x, bb.max.z], [bb.min.x, 0], [bb.max.x, 0], [0, bb.min.z], [0, bb.max.z]]) { const g = near(p[0] + fx * 0.8, p[1] + fz * 0.8, p[0], p[1]); if (g != null && g < low) low = g; } y = Math.min(y, low + Math.max(0, -bb.min.y) * 0.85); }
       const far = Math.max(bb.max.x, bb.max.z, -bb.min.x, -bb.min.z);
-      return Object.assign(out, { id, label, x: p[0], z: p[1], y, h: bb.max.y, r: core ? Math.min(far, core * ex * K) : far, flat: !!flat });   // (r: what keeps trees and houses clear of it, and its width on screen)
+      return Object.assign(out, { id, label, x: p[0], z: p[1], y, h: bb.max.y, r: (window.M3D.lvR || {})[id] || (core ? Math.min(far, core * ex * K) : far), flat: !!flat });   // (r: what keeps trees and houses clear of it, and its width on screen)
     }).filter(Boolean);
   }
 
@@ -1214,6 +1215,9 @@
     }
     const blvd = [[-115.15383, 36.1505], [-115.15497, 36.1475], [-115.15682, 36.1445], [-115.15878, 36.1415], [-115.16075, 36.1385], [-115.16271, 36.1355], [-115.16467, 36.1325], [-115.16664, 36.1295], [-115.16862, 36.1265], [-115.1705, 36.1235], [-115.17193, 36.1205], [-115.17265, 36.1175], [-115.17287, 36.1145], [-115.17294, 36.1115], [-115.17298, 36.1085], [-115.17297, 36.1055], [-115.17296, 36.1025], [-115.17293, 36.0995], [-115.17291, 36.0965], [-115.17289, 36.0935], [-115.17287, 36.0905], [-115.17285, 36.0875], [-115.17281, 36.0845], [-115.17275, 36.0815], [-115.17273, 36.0795]].map(proj); // js/map.js ROADS
     const strip = blvd.map((p, i) => { const a = blvd[Math.max(0, i - 1)], c = blvd[Math.min(blvd.length - 1, i + 1)], d = [c[0] - a[0], c[1] - a[1]], l = Math.hypot(d[0], d[1]), n = [-d[1] / l * 0.14, d[0] / l * 0.14], y = ground(p[0], p[1]); return [[p[0] - n[0], y - 0.05, p[1] - n[1]], [p[0] + n[0], y - 0.05, p[1] + n[1]], [p[0] + n[0], y + 0.035, p[1] + n[1]], [p[0] - n[0], y + 0.035, p[1] - n[1]]]; });
+    let street = null; if (window.M3D.lvRoad) { const n0 = foot.length; try { street = window.M3D.lvRoad(Builder, placeAt, ground, foot); } catch (e) { foot.length = n0; console.warn('3D map, the Strip\'s street left out, its older slab in its place: ' + (e && e.message || e)); } }
+    if (street) { blvd.forEach((p, i) => { if (i) for (let t = 0; t < 1; t += 0.2) foot.push([blvd[i - 1][0] + (p[0] - blvd[i - 1][0]) * t, blvd[i - 1][1] + (p[1] - blvd[i - 1][1]) * t, 0.3]); });   // (the Strip as a street: js/map3d/icons-lv2.js; ?m3d-vegas=old the white slab below)
+      const out = Object.keys(parts).map(place => Object.assign(parts[place].finish(), { place, g0: parts[place].gn ? parts[place].gs / parts[place].gn : null })).concat(street); out.foot = foot; out.strip = blvd; return out; }
     // the boulevard, cut where it passes from one place to the next
     const on = blvd.map(p => placeAt(p[0], p[1]) || ''); let i0 = 0;
     for (let i = 1; i <= blvd.length; i++) if (i === blvd.length || on[i] !== on[i0]) { const run = strip.slice(i0, Math.min(blvd.length, i + 1)); if (run.length > 1) of(on[i0]).loft('boulevard', run, { flat: true, cap0: true }); i0 = i; }

@@ -48,6 +48,9 @@
     Djp: [0.09, 0.22, 0.15, 3], Dsk: [0.62, 0.88, 1.12, 3], Dsv: [0.64, 0.76, 0.9, 1], Dbk: [0.2, 0.19, 0.17, 3], Dpg: [0.58, 0.88, 0.77, 3], Dgs: [0.7, 0.8, 0.66, 1],
     // [D end]
     // [E materials]
+    // Eic: pale sea-green glass (InterContinental); Env: deep navy glass (415 Natoma); Etr: the greenish glass in Trinity Place's pale grid; Ebf: grey-buff brick (Marines' Memorial);
+    // Ebg: warm grey stone (450 Sutter, Hotel Nikko); Ebb: beige concrete in bands (Grand Hyatt, the Marriott on Sutter)
+    Eic: [0.4, 0.92, 0.72, 3], Env: [0.1, 0.2, 0.42, 3], Etr: [0.5, 0.84, 0.6, 3], Ebf: [0.74, 0.63, 0.48, 0], Ebg: [0.8, 0.73, 0.63, 0], Ebb: [0.8, 0.72, 0.58, 2],
     // [E end]
     // [F materials]
     // (Fnm: NEMA's dark grey-green glass; Fch: 30 Otis's grey-blue glass; Fbg: 1455 Market's beige concrete. The look throws blue on all glass, so the two glasses are given warmer than they come out)
@@ -382,6 +385,34 @@
       if (o.drum) { const p = Geom.proj(o.drum), R = o.drum[2], w = B.ngon(p, R, 16), h = B.ngon(p, R + 1.8, 16); B.ext(w, B.bot, H + 7, 'gz', { r: 'gy' }); for (let m = 9; m < H + 5; m += 6) B.wall(B.ngon(p, R + 0.35, 16), m, m + 3, o.m, { kind: 2 }); B.wall(h, H + 4.4, H + 6.2, o.m, { kind: 2 }); B.lid(h, H + 6.2, o.m, { plain: 1 }); } },
     // [D end]
     // [E shapes]
+    // a building in blocks and folded walls. o.t: its tiers from the lowest, [share of H it rises to, metres drawn in, [[compass degrees, metres], ...]: cut off square that far from the middle on
+    // that side, material]; o.p: [width, how far out, n]: every wall folded into bays of about that width, flat-faced (n 0) or bowed in n pieces; o.e: a blank pier this wide at each end of a wall;
+    // o.f: [metres between, width, how far out, paint or material]: uprights; o.b: [metres between, height, material]: belts; on the roof o.g: [width, rise]: a row of pointed gables; o.cap: [metres drawn in, rise, material, paint of the
+    // finial]; o.eave: a thin slab standing out this far; o.q: [[compass degrees], half its width, share of H, material]: a glass bay up the corner on that side
+    Etier(B, r, H, o) { const C = cen(r), way = d => [Math.sin(d * Math.PI / 180), -Math.cos(d * Math.PI / 180)], dot = (q, n) => ((q[0] - C[0]) * n[0] + (q[1] - C[1]) * n[1]) / K;
+      const cut = (q, [deg, m]) => { const n = way(deg), out = []; q.forEach((a, i) => { const c = q[(i + 1) % q.length], x = dot(a, n) - m, y = dot(c, n) - m; if (x <= 0) out.push(a); if (x * y < 0) { const t = x / (x - y); out.push([a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t]); } }); return out; };
+      const side = (q, k) => { const a = q[k], c = q[(k + 1) % q.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1e-9, u = [(c[0] - a[0]) / l, (c[1] - a[1]) / l], n = [u[1], -u[0]]; return { l: l / K, n, at: (s, d) => [a[0] + (u[0] * s + n[0] * d) * K, a[1] + (u[1] * s + n[1] * d) * K] }; };
+      const [w, d, n] = o.p || [0, 0, 0];
+      // the walls of one tier: its folded ring, each piece's stretch of windows (whole ones to a bay) or none, and the faces
+      const walls = (q, m0, m1, mat) => { const P = [], push = (p, u, kind) => P.push([p, u * BW, kind]);
+        for (let k = 0; k < q.length; k++) { const S = side(q, k), e = o.e && S.l > 3 * o.e ? o.e : 0, L = S.l - 2 * e; if (S.l < 0.2) continue; if (e) push(S.at(0, 0.8), 0, 2), push(S.at(e, 0.8), 0, 2);
+          if (!w || L < w * 0.8) push(S.at(e, 0), S.l < 3 ? 0 : Math.max(1, Math.round(L / 3.575)) / 2, S.l < 3 ? 2 : 1);
+          else { const b = Math.round(L / w), z = L / b, uu = Math.max(1, Math.round(z / 3.6)) / 2; for (let j = 0; j < b; j++) if (n) for (let i = 0; i < n; i++) push(S.at(e + (j + i / n) * z, d * Math.sin(i / n * Math.PI)), uu / n, 1); else { push(S.at(e + j * z, 0), uu * 0.14, 1); push(S.at(e + (j + 0.22) * z, d), uu * 0.72, 1); push(S.at(e + (j + 0.78) * z, d), uu * 0.14, 1); } }
+          if (e) push(S.at(S.l - e, 0), 0, 2), push(S.at(S.l - e, 0.8), 0, 2); push(S.at(S.l, e ? 0.8 : 0), 0, 2); }
+        let u = u0; P.forEach(([a, l, kind], i) => { const c = P[(i + 1) % P.length][0], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L > 1e-6) B.face([[a[0], Y(m0), a[1]], [c[0], Y(m0), c[1]], [c[0], Y(m1), c[1]], [a[0], Y(m1), a[1]]], [(c[1] - a[1]) / L, 0, -(c[0] - a[0]) / L], kind > 1 && o.e ? o.m : mat, kind, m1 * sc, [u, u + l, u + l, u]); u += l; });
+        B.lid(P.map(v => v[0]).filter((p, i, A) => Math.hypot(p[0] - A[(i + 1) % A.length][0], p[1] - A[(i + 1) % A.length][1]) > 1e-6), m1, o.r || 'rf', { plain: 1 });
+        if (o.f) for (let k = 0; k < q.length; k++) { const S = side(q, k), b = Math.round(S.l / o.f[0]); for (let i = 0; i <= b && b; i++) B.pier(S.at(S.l * i / b, 0), S.n, o.f[1], o.f[2], m0, m1 + 0.6, o.f[3] >= 0 ? mat : o.f[3], o.f[3] >= 0 ? o.f[3] : null); } };
+      const belts = (q, m0, m1) => { const b = Math.round((m1 - m0) / o.b[0]), v = move(q, -0.35); for (let i = 1; i <= b; i++) { const y = m0 + (m1 - m0) * i / b; B.wall(v, y - o.b[1], y, o.b[2], { kind: 2 }); } };
+      let m = B.bot, q = r; for (const [s, i, c, mat] of o.t || [[1, 0]]) { q = i ? inset(r, i * K) : r; for (const x of c || []) q = cut(q, x); walls(q, m, H * s, mat || o.m); if (o.b) belts(q, Math.max(m, 7), H * s); m = H * s; }
+      if (o.q) { const nn = way(o.q[0]); let p = r[0]; for (const v of r) if (dot(v, nn) > dot(p, nn)) p = v; const S = side(r, r.indexOf(p)), h = o.q[1], f = { m: p, u: [-S.n[1], S.n[0]], w: [-S.n[0], -S.n[1]] }; B.ext(B.box(f, h - 1, h - 1, h, h), B.bot, H * o.q[2], o.q[3]); }
+      if (o.g) for (let k = 0; k < q.length; k++) { const S = side(q, k), b = Math.floor(S.l / o.g[0]), z = S.l / b, h = m + o.g[1]; for (let j = 0; j < b; j++) { const G = (s, v, y) => { const p = S.at((j + s) * z, v); return [p[0], Y(y), p[1]]; }, N = S.n; B.face([G(0, 0.3, m), G(1, 0.3, m), G(0.5, 0.3, h)], [N[0], 0, N[1]], o.m, 2, 0); B.face([G(0, -1.2, m), G(1, -1.2, m), G(0.5, -1.2, h)], [-N[0], 0, -N[1]], o.m, 2, 0); for (const s of [0, 1]) B.face([G(s, 0.3, m), G(0.5, 0.3, h), G(0.5, -1.2, h), G(s, -1.2, m)], [0, 1, 0], o.m, 2, 0); } }
+      if (o.eave) { const e = plain(q, 40), v = move(e, -o.eave); B.wall(v, m + 2.8, m + 3.6, o.m, { kind: 2 }); B.lid(v, m + 3.6, o.r || 'rf'); B.wall(move(e, 1.5), m, m + 2.8, o.m, { kind: 2 }); }
+      else if (o.cap) { const v = inset(q, o.cap[0] * K), c = cen(v); B.wall(v, m, m + o.cap[1], o.cap[2], { s: 0.06, kind: 2 }); if (o.cap[3]) B.block(B.ngon(c, 1.3, 6), m + o.cap[1] - 0.5, m + o.cap[1] + 4, o.cap[3], o.cap[3], o.m); }
+      else B.crown(inset(q, 0.6 * K), m, o.m, { r: o.r, bare: o.bare }); },
+    // a plain block of many corners with a low parapet, and a glass dome standing on its roof at o.at, o.R across half of it, o.up high (San Francisco Centre: the Emporium's old dome)
+    Edome(B, r, H, o) { const p = Geom.proj(o.at), q = move(r, 1.2), g = t => B.ngon(p, Math.cos(t) * o.R, 20), h = t => H + 4 + Math.sin(t) * o.up; B.wall(r, B.bot, H, o.m); B.wall(r, H, H + 1.8, o.m, { kind: 2 }); B.wall(r, H + 1.8, H + 2.1, o.m, { top: q, kind: 2 }); B.wall(q.slice().reverse(), H, H + 2.1, o.m, { kind: 2 }); B.lid(q, H, o.r, { plain: 1 });
+      const f = B.fr(r, p); for (const [a, c, l] of [[-46, 16, 9], [44, 30, 11], [30, 62, 7], [-20, 48, 8]]) B.block(B.box(f, a, c, l, 6), H, H + 4, 3, 4, o.m);
+      B.block(B.ngon(p, o.R + 1.2, 20), H, H + 4, 15, 15, o.m); for (let i = 0; i < 4; i++) { const a = i * 0.36, c = a + 0.36; B.wall(g(a), h(a), h(c), o.g, { top: g(c), kind: 2 }); B.skirt(scl(g(a), 1.015), h(a) - 0.2, h(a) + 0.4, 22, o.g); if (i === 3) B.lid(g(c), h(c), 'wh', { plain: 1 }); } },
     // [E end]
     // [F shapes]
     // Fifteen Fifty and NEMA: a tower whose one narrow side (the one furthest south, o.n -1 north) is folded in o.d metres, o.w metres of each long wall beside it going with it, glass of its own (o.e);
@@ -586,6 +617,20 @@
     ['Blu (631 Folsom)', K(6060), ['Dmark', { m: 'gs', edge: 'wh' }]],
     // [D end]
     // [E rows]
+    ['Parc 55', K(5560), ['Etier', { m: 'mm', H: 107, p: [5, 1.1, 0], t: [[0.46, 0], [0.64, 0, [[170, 34]]], [0.8, 0, [[170, 20], [260, 14]]], [0.92, 0, [[170, 6], [260, 14], [350, 34]]], [1, 0, [[170, -8], [260, 8], [350, 26]]]] }]],   // (the data: 125 m; in life 350 ft)
+    ['Hotel Nikko', K(2949), ['Etier', { m: 'Ebg', p: [4.2, 0.6, 0], e: 3.5, bare: 1, g: [9, 4.5], q: [305, 4.5, 0.93, 'gv'], t: [[0.84, 0], [0.92, 0, [[80, 11], [170, 13]]], [1, 0, [[80, 5], [170, 7]]]] }], [[K(2948), { m: 'Ebg' }]]],
+    ['450 Sutter', K(5696), ['Etier', { m: 'Ebg', p: [4.6, 1.6, 0] }]],
+    ['San Francisco Marriott Union Square', K(2827), ['Etier', { m: 'Ebb', p: [5.2, 1.2, 0], e: 3 }]],
+    ['Grand Hyatt', K(2810), ['Etier', { m: 'Ebb', H: 108, e: 5, t: [[0.93, 0], [0.97, 0, null, 'dk'], [1, 0]] }]],   // (the data: 94 m; in life 108 m)
+    ['JW Marriott Union Square', K(2920), ['Etier', { m: 'bk', t: [[0.17, 0, null, 'cp'], [1, 0]], f: [8, 0.45, 0.25, 15], b: [8, 0.45, 'cp'] }]],
+    ['Marines\' Memorial Club', K(2930), ['Etier', { m: 'Ebf', b: [28, 1.3, 'Ebf'] }]],
+    ['Beacon Grand (Sir Francis Drake)', K(2808), ['Etier', { m: 'sp', H: 96, t: [[0.86, 0], [1, 1.6]], g: [6, 5], cap: [2.5, 8, 'tl', 14] }], [[K(2809), { m: 'sp' }]]],   // (2808 the tower; the data stands both at 62 m; in life the tower 96 m)
+    ['San Francisco Centre', K(5601), ['Edome', { m: 'st', at: [-122.40673, 37.78415], R: 15.5, up: 13, g: 'mg', r: 'rf' }]],
+    ['InterContinental', K(3521), ['Etier', { m: 'Eic', p: [19.6, 3, 6], f: [19.6, 1.8, 0.7, 'wh'] }]],
+    ['415 Natoma', K(5692), ['Etier', { m: 'Env', H: 132, f: [5, 0.8, 0.5, 11], t: [[0.33, 0], [0.48, 0, [[225, 26]]], [1, 0, [[225, 12], [315, 12]]]] }]],   // (the data: 80 m; in life 132 m)
+    ['100 McAllister', K(3569), { m: 'sp', H: 94, st: [[0.74, 1.6], [0.88, 3.6], [0.95, 5.2]] }, [[KS(3567, 3570), { m: 'sp' }]]],   // (the data: 114 m; in life 94 m)
+    ['SoMa Grand', K(565), ['Etier', { m: 'cp', eave: 2, q: [135, 3.5, 1, 'tq'] }]],
+    ['Trinity Place, 1188 and 1190 Mission', KS(319, 320), ['Etier', { m: 'Etr', f: [4.4, 1.3, 0.5, 'cp'], b: [4.4, 1.2, 'cp'] }]],
     // [E end]
     // [F rows]
     ['Fifteen Fifty (1550 Mission)', K(1965), ['Ffold', { m: 'gs', e: 'gb', bk: 'wh', n: 1, w: 4, d: 8, up: 15, f: 26, c: 1, g: [4.5, 5, 1.3, 'wh'] }]],

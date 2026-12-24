@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 ground';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 rows of houses';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -134,6 +134,8 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 ground';   // the build 
     const PARKS = qsv('parks') !== 'off', SCALE = qsv('scale') === 'big' ? 'big' : 'true';
     // ?m3d-coast=off: no real coast (js/map3d/coast.js): the land, the water and the lake as they were; ?m3d-pier=big: only the larger piers; ?m3d-pier=low: the waterfront and its wharves low (not flush with the city); ?m3d-sand=strong: wider sand slopes; ?m3d-cliff=data: rock faces only where the data marks a cliff (else also where a block's edge stands high over the sea); ?m3d-sink: below
     const COAST = qsv('coast') !== 'off', CS_PIERS = qsv('pier') === 'big' ? 'big' : qsv('pier') === 'low' ? 'low' : 'all', CS_SAND = qsv('sand') === 'strong' ? 'strong' : 'soft', CS_CLIFF = qsv('cliff') === 'data' ? 'data' : 'all', CS_SINK = qsv('sink') === 'shallow' ? 'shallow' : qsv('sink') === 'off' ? 'off' : 'sea', CS_SHORE = qsv('shore') === 'a' || qsv('shore') === 'b' ? qsv('shore') : 'c';   // ?m3d-sink=shallow: a channel cut out of a block lies a little below its banks (else at the sea's level); off: water laid on the block (the prototype); the shore: a quay's face fades into the water below its top third, the natural banks soft, a rim of mud at the water; ?m3d-shore=a the faces whole and the banks brown as before, b the faces faded, the banks as before (js/map3d/coast.js)
+    // ?m3d-rows=old: San Francisco's houses as they were, one wide box a lot, and houses on Bayview's industrial blocks too; else rows of narrow houses that touch, and sheds (js/map3d/fabric.js RMAX)
+    const ROWS = qsv('rows') !== 'old';
     // ?m3d-motion=off: none of the four small motions (the map as before them): the first frame fading in (firstFade), the selection's outlines easing in
     // (olFade), a landmark or a skyline rising from the ground (riseStep), a new spot's dot popping in (popSpot). Each ends by itself; none under reduced motion
     const MOTION = qsv('motion') !== 'off'; let firstFade = MOTION;
@@ -850,8 +852,8 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         },
         () => { // the city fabric (js/map3d/fabric.js): only its plan; its chunks are made as the camera comes near
           const t0 = now(); try { if (FB && FB.gl) {
-            const avoid = []; for (const ic of icons) avoid.push([ic.x, ic.z, ic.flat ? ic.r * 0.95 : SCALE === 'big' ? ic.r * 1.8 + 0.2 : ic.r * lmClear(ic, 1.3) + 0.06]); for (const f of cityFoot) avoid.push(f); HOODS.forEach(h => avoid.push([h.cx, h.cy, h.region==='sf' && window.M3D.garden?.lots[h.name] ? .12 : .5])); // (landmarks are drawn up to about 1.8 times their size while the fabric shows)
-            fab.gen = FB.make({ lanes, HOODS, BB, HT, hAt, INFO: window.INFO, SUBD, REGS, proj, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z) || csUp(x, z) === i, avoid, strip: cityStrip, solid: rb.gen ? (x, z, r) => !!rb.gen && rb.gen.solid(x, z, r) : null, dense: rb.gen ? (x, z) => !!rb.gen && rb.gen.dense(x, z) : null, get look() { return LOOK.v; }, road: (x, z, r) => rdNearL(x, z, r) || csWet(x, z, r, true), get park() { return pk && pk.asked ? pkIn : null; } }); fab.gl = FB.gl(THREE, fabU, LOOK.v); if (LOOK.v !== '0') fab.plain = FB.gl(THREE, fabU, '0'); // (fab.plain: as rb.plain; solid, dense: once the real buildings have given up, rbGiveUp, nothing real stands anywhere)   // (inTop: also the waterfront land the coast builds up to a place's block, js/map3d/coast.js; road: nor in the water, a yard or a marsh)
+            const avoid = []; for (const ic of icons) avoid.push([ic.x, ic.z, ic.flat ? ic.r * 0.95 : SCALE === 'big' ? ic.r * 1.8 + 0.2 : ic.r * lmClear(ic, 1.3) + 0.06]); for (const f of cityFoot) avoid.push(f); HOODS.forEach(h => avoid.push([h.cx, h.cy, h.region==='sf' && (window.M3D.garden?.lots[h.name] || (ROWS && window.M3D.avenues?.names.includes(h.name))) ? .12 : .5])); // (landmarks are drawn up to about 1.8 times their size while the fabric shows)
+            fab.gen = FB.make({ rows: ROWS, lanes, HOODS, BB, HT, hAt, INFO: window.INFO, SUBD, REGS, proj, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z) || csUp(x, z) === i, avoid, strip: cityStrip, solid: rb.gen ? (x, z, r) => !!rb.gen && rb.gen.solid(x, z, r) : null, dense: rb.gen ? (x, z) => !!rb.gen && rb.gen.dense(x, z) : null, get look() { return LOOK.v; }, road: (x, z, r) => rdNearL(x, z, r) || csWet(x, z, r, true), get park() { return pk && pk.asked ? pkIn : null; } }); fab.gl = FB.gl(THREE, fabU, LOOK.v, ROWS); if (LOOK.v !== '0') fab.plain = FB.gl(THREE, fabU, '0'); // (fab.plain: as rb.plain; solid, dense: once the real buildings have given up, rbGiveUp, nothing real stands anywhere)   // (inTop: also the waterfront land the coast builds up to a place's block, js/map3d/coast.js; road: nor in the water, a yard or a marsh)
             if (lanes) { lanes.prepare(fab.gen,HOODS); lanes.bind(fineMesh,fab.gen,HOODS,tiles); }
             // its four shaders are made now, one a frame, on a building and a tree nobody sees: not in the middle of the first flight in
             const d = fab.gl.mesh({ ix: 0, iz: 0, nb: 1, nt: 1, b: new Float32Array([cur.cx, 0, cur.cz, 0, 1, 1, 1, 0, 0, 0, 0]), t: new Float32Array([cur.cx, 0, cur.cz, 1, 0, 0, 0]) }, fab.slots.shift());
@@ -947,6 +949,15 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     function applyAir() { const L = LK; if (wash) wash.U.uCol.value.set(L.wash); if (fogBank) fogBank.U.uCol.value.set(L.fogC); if (L.fogWide && fogWide === null && fogBank) { try { fogWide = buildFog(true); } catch (e) { fogWide = false; console.warn('3D map, the wide fog bank left out: ' + (e && e.message || e)); } } if (fogWide) fogWide.U.uCol.value.set(L.fogC); for (const f of ferries) f.wake.material.uniforms.uCol.value.set(L.wash); }
 
     // ---- the city fabric: chunks of it made as the camera comes near, a few milliseconds at a time, kept while they are near ----
+    // San Francisco's houses in rows (js/map3d/fabric.js RMAX, rowGL): ch.r, a chunk's terraces as they stand from afar; those nearest the camera, within ROW_R map units of a point a
+    // little way in from the bottom of the view, are drawn house by house. Not from the governor's second step down (Q.near), nor where even the bottom of the view is
+    // further off than ROW_D's second distance (eased out from the first)
+    const ROW_R = 5, ROW_D = [9, 16]; let rowId = 0;
+    function rowsNear(c, fx, fz, on) {
+      const b = H / 2 - 100, dx = c.fx * c.g - c.ux * b, dy = c.fy * c.g - c.uy * b, dz = c.fz * c.g - c.uz * b, hill = RL ? Math.max(RL.heightAt(fx, fz), RL.heightAt((fx + c.px) / 2, (fz + c.pz) / 2)) * c.vex : FOCUS_Y, t = dy < -1e-3 ? Math.max(0.5, c.py - Math.max(FOCUS_Y, hill)) / -dy : 1, bx = c.px + dx * t, bz = c.pz + dz * t, near = t * Math.hypot(dx, dy, dz);   // (where the bottom of the view meets the ground, and how far off that is)
+      const l = Math.hypot(c.fx, c.fz) || 1, hx = c.fx / l, hz = c.fz / l, go = Math.min(ROW_R * 0.76, Math.max(0, (fx + c.fx * 0.9 - bx) * hx + (fz + c.fz * 0.9 - bz) * hz));
+      return fab.gl.rows.near([...fab.chunks.values()].filter(ch => ch.r && !ch.wait), bx + hx * go, bz + hz * go, on && Q.near ? ROW_R * (1 - smooth(near, ROW_D[0], ROW_D[1])) : 0, Q.fab, landG, Q.fabShadow);
+    }
     const CS = FB ? FB.CS : 8, Q = { level: 0, life: true, fabShadow: true, near: true, post: true, shadows: SW.shadows, fab: 1, cap: [2, 3] }; // Q: what the frame rate allows (the governor below)
     const T = {}, TQ = {}; let plainMat = null, onDraw = null, EVa = null; // the speed test's settings (tune below): T the pixel ratio and the rules, TQ what it sets of Q; onDraw: told of every frame drawn; EVa: what happened since the last frame (only with onDraw)
     // a chunk's geometry shares the unit building's and tree's position, normal and uv (js/map3d/fabric.js inst): detached first, so
@@ -954,7 +965,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     const fabFree = m => { const g = m.geometry; for (const k of ['position','normal','uv','aFir','aFirNormal']) if (g.attributes[k]) g.deleteAttribute(k); if (g.index) g.setIndex(null); g.dispose(); };
     const fabDist = (ch, f) => Math.hypot((ch.ix + 0.5) * CS - f.x, (ch.iz + 0.5) * CS - f.y);
     function fabLand(ix, iz) { const k = ix * 65536 + iz; let v = fab.land.get(k); if (v === undefined) { const x0 = ix * CS, z0 = iz * CS; v = false; for (let i = 0; i < HOODS.length && !v; i++) { const b = BB[i]; v = b[2] > x0 && b[0] < x0 + CS && b[3] > z0 && b[1] < z0 + CS; } fab.land.set(k, v); } return v; }
-    function fabDrop(k, ch) { for (const m of [ch.b, ch.t]) if (m) { landG.remove(m); fabFree(m); } if (ch.slot != null) { placeData[(TW + ch.slot) * 4] = 0; fab.slots.push(ch.slot); fab.live--; fab.nb -= ch.nb; fab.nt -= ch.nt; } fab.chunks.delete(k); }
+    function fabDrop(k, ch) { for (const m of [ch.b, ch.t, ch.r]) if (m) { landG.remove(m); fabFree(m); } if (ch.slot != null) { placeData[(TW + ch.slot) * 4] = 0; fab.slots.push(ch.slot); fab.live--; fab.nb -= ch.nb; fab.nt -= ch.nt; } fab.chunks.delete(k); }
     // While frames are drawn, for any reason (the map moves, something animates or grows in, the ambient motion), the three pumps below are not run
     // from timers: draw gives them one turn a frame between them, after the render, until end (pumpTurn: 2.5 ms while the map moves or a finger is down, else 4). Only when no frame has been drawn for
     // 100 ms does a timer run them, one pump a turn, at most 4 ms, turns at least 16 ms apart (idleTurn). A frame at rest that drew nothing (the pumps' frames: the roads' plan, the parks made) gives them a second turn of 4 ms, a timer's, before the next frame (moreTurn) (m3d-pump=old: always their own timers, as before)
@@ -967,10 +978,10 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (!end) fab.timer = 0; if (dead || !fab.gen || (!end && byFrame())) return; const t0 = now(), budget = moving ? 2.5 : 7, f = fabU.uFocus.value; let made = false;
       while (fab.queue.length && (end ? now() < end : now() - t0 < budget)) {
         const q = fab.queue.shift(); if (fab.chunks.has(q.k) || fabDist(q, f) > f.w + CS * 2) continue;     // made already, or the view has moved on
-        const c = fab.gen.chunk(q.ix, q.iz); if (!c.nb && !c.nt) { fab.chunks.set(q.k, { ix: q.ix, iz: q.iz }); continue; }
+        const c = fab.gen.chunk(q.ix, q.iz); if (!c.nb && !c.nt && !c.nr) { fab.chunks.set(q.k, { ix: q.ix, iz: q.iz }); continue; }
         if (!fab.slots.length) { fab.queue.length = 0; break; }
-        const slot = fab.slots.pop(), m = fab.gl.mesh(c, slot), ch = { ix: q.ix, iz: q.iz, slot, b: m.b, t: m.t, g: fab.keep && fab.keep.get(q.k) || 0, nb: c.nb, nt: c.nt, wait: CAP }, k = q.k; if (fab.keep) fab.keep.delete(k); placeData[(TW + slot) * 4] = ch.g ? 1 - Math.pow(1 - ch.g, 3) : 0; placeTex.needsUpdate = true; const nB = CAP || EVa ? bytesOf([m.b, m.t], true) : 0; addLater([m.b, m.t], () => fab.chunks.get(k) === ch && !(ch.wait = false), nB);
-        fab.chunks.set(q.k, ch); fab.live++; fab.nb += c.nb; fab.nt += c.nt; made = true; if (EVa) evMade('fabric', [m.b, m.t], true, nB);
+        const slot = fab.slots.pop(), m = fab.gl.mesh(c, slot), ch = { ix: q.ix, iz: q.iz, slot, b: m.b, t: m.t, r: m.r, rd: c.r, nr: c.nr, id: ++rowId, g: fab.keep && fab.keep.get(q.k) || 0, nb: c.nb, nt: c.nt, wait: CAP }, k = q.k; if (fab.keep) fab.keep.delete(k); placeData[(TW + slot) * 4] = ch.g ? 1 - Math.pow(1 - ch.g, 3) : 0; placeTex.needsUpdate = true; const nB = CAP || EVa ? bytesOf([m.b, m.t, m.r], true) : 0; addLater([m.b, m.t, m.r], () => fab.chunks.get(k) === ch && !(ch.wait = false), nB);
+        fab.chunks.set(q.k, ch); fab.live++; fab.nb += c.nb; fab.nt += c.nt; made = true; if (EVa) evMade('fabric', [m.b, m.t, m.r], true, nB);
       }
       if (made) { needs = true; kick(); } if (EVa && !end) EVa.pumpTimers = (EVa.pumpTimers || 0) + now() - t0;
       if (fab.live > FAB_MAX) { const far = [...fab.chunks].filter(e => e[1].slot != null).map(e => [fabDist(e[1], f), e]).sort((a, b) => b[0] - a[0]); for (let i = 0; i < far.length && fab.live > FAB_MAX * 0.8; i++) fabDrop(far[i][1][0], far[i][1][1]); }
@@ -1077,6 +1088,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         () => { if (!ROADS || !M3D.roads) return null; if (!rdMat) rdMat = rdFarMat(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); return Object.assign(new THREE.Mesh(g, rdMat), { renderOrder: -1, done: () => g.dispose() }); },
         () => { if (!ROADS || !M3D.roads || /[?&]m3d-marks=0(?:&|$)/.test(location.search)) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); return Object.assign(new THREE.Mesh(g, deckMat), { renderOrder: -1, done: () => g.dispose() }); }]; // (the roads' ribbons, js/map3d/roads.js, and their structure with its road paint, deckMat; the lamps and the parks' trees use programs made already or warmed by their own steps)
       for (const gp of [() => rb.plain, () => fab.plain]) for (const k of ['mat', 'depth', 'bld', 'bldDepth', 'tree', 'treeDepth']) list.push(() => { const g = gp(), m = g && g.mats[k]; if (!m || LOOK.v === '0') return null; const geo = new THREE.BufferGeometry(); return Object.assign(new THREE.Mesh(geo, m), { done: () => geo.dispose() }); });   // (the plain buildings' programs, should a look's fail: lookGiveUp)
+      if (fab.gl && fab.gl.rows) for (const k in fab.gl.rows.mats) list.unshift(() => { const m = fab.gl && fab.gl.mats[k]; if (!m) return null; const geo = new THREE.BufferGeometry(); return Object.assign(new THREE.Mesh(geo, m), { done: () => geo.dispose() }); });   // (the rows of houses, first: they come with the first chunks)
       let q = 0; stat.build.warmPlan = list.length; stat.build.warmAll = 0; upQ.push(rim); if (wash) upQ.push(wash.mesh); upQ.push(...upAway()); needs = true; kick(); // (the blocks' rim and the wash show only from close in: their buffers now, a frame at rest each; the areas away: upAway)
       const go = () => { if (dead) return; if (ptrs.size || fly || moving) return void setTimeout(go, 150); const t1 = now(), o = list[q++](); if (o) { try { renderer.compile(o, camera, scene); } catch (e) {} if (o.done) o.done(); }
         const ms = now() - t1; stat.build['warmC' + q] = ms; stat.build.warmAll += ms; if (q < list.length) setTimeout(go, 40); else stat.build.warmEnd = Math.round(now() - stat.firstFrame); };
@@ -1318,7 +1330,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       try {
         if (rb.gen && RB) { for (const [k, ch] of [...rb.chunks]) rbDrop(k, ch); rb.queue.length = 0; rb.key = ''; rbTallDrop();
           glFree(rb.gl); glFree(rb.tallGl); rb.gl = rb.plain || RB.gl(THREE, fabU, '0'); rb.tallGl = rb.plainTall || RB.gl(THREE, rb.tallU, '0'); }   // (the plain ones made and warmed at the start: warmUp)
-        if (fab.gl && FB) { for (const [k, ch] of [...fab.chunks]) fabDrop(k, ch); fab.queue.length = 0; fab.key = ''; glFree(fab.gl); fab.gl = fab.plain || FB.gl(THREE, fabU, '0'); }
+        if (fab.gl && FB) { for (const [k, ch] of [...fab.chunks]) fabDrop(k, ch); fab.queue.length = 0; fab.key = ''; if (fab.gl.rows) fab.gl.rows.drop(); glFree(fab.gl); fab.gl = fab.plain || FB.gl(THREE, fabU, '0'); }
       } catch (e) { console.warn('3D map: ' + (e && e.stack || e)); }
       placeTex.needsUpdate = true; shadowDirty = true; needs = true; kick();
     }
@@ -1479,7 +1491,9 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         }
         if (ch.b) { ch.b.visible = vis; ch.b.geometry.instanceCount = Math.ceil(ch.nb * Q.fab); ch.b.castShadow = Q.fabShadow; }
         if (ch.t) { ch.t.visible = vis; ch.t.geometry.instanceCount = Math.ceil(ch.nt * Q.fab); ch.t.castShadow = Q.fabShadow; }
+        if (ch.r) { ch.r.visible = vis; ch.r.geometry.instanceCount = Math.ceil(ch.nr * Q.fab); ch.r.castShadow = Q.fabShadow; }
       }
+      if (fab.gl && fab.gl.rows && rowsNear(c, fx, fz, tgt > 0)) shadowDirty = true;
       for (const ch of rb.chunks.values()) { // the real buildings: the same rise; a lighter picture keeps the tallest half, then quarter, of each chunk
         if (!ch.m) continue;
         if (ch.g < 1 && tgt > 0 && !ch.wait) { ch.g = RM.matches ? 1 : Math.min(1, ch.g + dt / 450); placeData[(TW + ch.slot) * 4] = 1 - Math.pow(1 - ch.g, 3); placeTex.needsUpdate = true; anim = true; shadowDirty = true; }

@@ -143,7 +143,7 @@
       // (where it is in the land: from each end inwards up to the first point clear of the ground, the ground every 10 m)
       const cut = [0, 1].map(e => { const gs = []; for (let d = 0; d < f.L / 2; d += 10) { const x = e ? f.L - d : d, g = g0(x); if (g <= LOW || g <= raw(x) - 0.02) return { d, gs }; gs.push(g); } return { d: 0, gs: [] }; });
       const under = (e, d) => { const c = cut[e]; if (!(d < c.d)) return Infinity; const i = d / 10, j = Math.min(c.gs.length - 1, Math.floor(i)), t = Math.min(1, i - j); return lerp(c.gs[j], c.gs[Math.min(c.gs.length - 1, j + 1)], t) - 0.03; };
-      f.visibleEnd = f.L - cut[1].d;
+      f.visibleStart = cut[0].d; f.visibleEnd = f.L - cut[1].d;   // (where it comes out of the ground, and where it goes in)
       f.deckRaw = raw; f.shores = ends.map(o => o.xs != null ? [o.xs, o.rise / K] : null);
       f.deck = x => Math.min(raw(x), under(0, x), under(1, f.L - x));
     };
@@ -422,16 +422,21 @@
   // a point on the roadway as the mesh has it (straight between its stations), dm metres above the deck's line
   const onDeck = f => (x, lat, dm) => f.P(x, lat, f.top(x) + (dm - 1.35) * f.vex * K);
   // a flat strip along the deck through the stations xs, between two edges (lateral, height), looking along hint
-  function deckStrip(b, f, xs, name, a, c, hint, shade = 1) {
-    const m = b.id(name), z = [0, 0]; let p = f.D(xs[0], ...a), q = f.D(xs[0], ...c);
+  function deckStrip(b, f, xs, name, a, c, hint, shade = 1, P = f.D) {
+    const m = b.id(name), z = [0, 0]; let p = P(xs[0], ...a), q = P(xs[0], ...c);
     for (let k = 1; k < xs.length; k++) {
-      const r = f.D(xs[k], ...a), t = f.D(xs[k], ...c); let n = norm(cross(sub(q, p), sub(t, p))); const back = dot(n, hint) < 0; if (back) n = mul(n, -1);
+      const r = P(xs[k], ...a), t = P(xs[k], ...c); let n = norm(cross(sub(q, p), sub(t, p))); const back = dot(n, hint) < 0; if (back) n = mul(n, -1);
       for (const [i, j, l] of [[p, q, t], [p, t, r]]) b.tri(m, i, back ? l : j, back ? j : l, n, n, n, z, z, z, 0, shade, shade, shade);
       p = r; q = t;
     }
   }
-  // a rail or a chord: a bar along the deck at lat, from y0 to y1 above it, w wide
-  const deckBar = (b, f, xs, name, lat, y0, y1, w) => b.loft(name, xs.map(x => [f.D(x, lat - w / 2, y0), f.D(x, lat + w / 2, y0), f.D(x, lat + w / 2, y1), f.D(x, lat - w / 2, y1)]), { flat: true, cap: false });
+  // the part of the stations xs between a and c, cut there (null: none of it); and the part in the open air: what stands on the deck stops where the
+  // deck runs into the ground, or its lamps and rails would come up through the hillside
+  // (m: metres further in, for a deck that runs into a steep bank, which hides them itself)
+  const within = (xs, a, c) => { a = Math.max(a, xs[0]); c = Math.min(c, xs[xs.length - 1]); return c - a > 1 ? [a, ...xs.filter(x => x > a && x < c), c] : null; };
+  const inOpen = (f, xs, m = 0) => within(xs, f.visibleStart - m, f.visibleEnd + m), isOpen = (f, x, l = 0) => x >= f.visibleStart && x + l <= f.visibleEnd;
+  // a rail or a chord: a bar along the deck at lat, from y0 to y1 above it, w wide (xs null: none)
+  const deckBar = (b, f, xs, name, lat, y0, y1, w) => { const P = onDeck(f); if (xs) b.loft(name, xs.map(x => [P(x, lat - w / 2, y0), P(x, lat + w / 2, y0), P(x, lat + w / 2, y1), P(x, lat - w / 2, y1)]), { flat: true, cap: false }); };
 // a thin member from p to q: three sides or four, no ends, each face flat (written straight into the mesh: there are thousands)
   function stick(b, name, p, q, r, sides = 3) {
     const m = b.id(name), z = [0, 0], [s, u] = b.frameOf(sub(q, p)), D = Array.from({ length: sides + 1 }, (_, j) => { const a = j / sides * Math.PI * 2, c = Math.cos(a) * r, d = Math.sin(a) * r; return [s[0] * c + u[0] * d, s[1] * c + u[1] * d, s[2] * c + u[2] * d]; });
@@ -456,23 +461,23 @@
   const hBox = (b, f, mat, x0, x1, l0, l1, h0, h1, o) => bbox(b, f, mat, x0, x1, l0, l1, (x, l) => f.H(x, l, h0), (x, l) => f.H(x, l, h1), o);
   // the lane marks: dashes at the lanes' edges, a line along each side
   function laneMarks(b, f, xs, dashes, edges, dm, w, period) {
-    const P = onDeck(f), m = b.id('brLane'), up = [0, 1, 0], z = [0, 0], h = dm + .13;
+    if (!xs) return; const P = onDeck(f), m = b.id('brLane'), up = [0, 1, 0], z = [0, 0], h = dm + .13;
     const quad = (x0, x1, l) => { const p = P(x0, l - w, h), q = P(x0, l + w, h), r = P(x1, l + w, h), s = P(x1, l - w, h), back = cross(sub(q, p), sub(r, p))[1] < 0; for (const [i, j, k] of [[p, q, r], [p, r, s]]) b.tri(m, i, back ? k : j, back ? j : k, up, up, up, z, z, z, 0); };
     for (let i = Math.ceil(xs[0] / period); (i + .42) * period < xs[xs.length - 1]; i++) for (const l of dashes) quad(i * period, (i + .42) * period, l);
-    for (const l of edges) deckStrip(b, f, xs, 'brLane', [l - w * .8, h], [l + w * .8, h], up, .92);
+    for (const l of edges) deckStrip(b, f, xs, 'brLane', [l - w * .8, h], [l + w * .8, h], up, .92, P);
   }
   // a few still cars, each in its lane; dm: how high the roadway is on the deck's line; wide: a car's width across, in the frame's metres
   function stillCars(b, f, x0, x1, lanes, gap, dm, wide, seed) {
     const P = onDeck(f), R = rng(seed), box = (mat, xa, xb, xc, xd, l, h, y0, y1, k) => b.loft(mat, [[P(xa, l - h, y0), P(xb, l - h, y0), P(xb, l + h, y0), P(xa, l + h, y0)], [P(xc, l - h * k, y1), P(xd, l - h * k, y1), P(xd, l + h * k, y1), P(xc, l + h * k, y1)]], { flat: true });
     for (const l of lanes) for (let x = x0 + R() * gap; x < x1 - 14; x += gap * (.55 + R() * .9)) {
-      const c = CAR[Math.floor(R() * CAR.length)], h = wide / 2, big = R() < .07;
+      const c = CAR[Math.floor(R() * CAR.length)], h = wide / 2, big = R() < .07; if (!isOpen(f, x, big ? 19 : 9)) continue;
       if (big) { box('brCarW', x, x + 15, x, x + 15, l, h * 1.1, dm + .5, dm + 3.6, 1); box(c, x + 15.4, x + 19, x + 15.6, x + 18.4, l, h, dm + .3, dm + 2.7, .9); }
       else { box(c, x, x + 8.6, x + .2, x + 8.3, l, h, dm + .22, dm + 1.05, .95); box('brCarK', x + 1.6, x + 6.6, x + 2.5, x + 5.6, l, h * .9, dm + 1.05, dm + 1.75, .82); }
     }
   }
   // a street lamp of the deck: a post at lat, its arm reaching in over the road, the lamp under it (lit by night, as every solid light)
   function deckLamp(b, f, x, lat, base, h, arm, mat) {
-    const P = onDeck(f), s = Math.sign(lat), e = lat - s * arm; stick(b, mat, P(x, lat, base), P(x, lat, base + h), .004, 4); stick(b, mat, P(x, lat, base + h), P(x, e, base + h + .7), .0032);
+    if (!isOpen(f, x)) return; const P = onDeck(f), s = Math.sign(lat), e = lat - s * arm; stick(b, mat, P(x, lat, base), P(x, lat, base + h), .004, 4); stick(b, mat, P(x, lat, base + h), P(x, e, base + h + .7), .0032);
     const y = base + h; b.loft('brLamp', [[P(x - 1.3, e - .55, y), P(x + 1.3, e - .55, y), P(x + 1.3, e + .55, y), P(x - 1.3, e + .55, y)], [P(x - .9, e - .4, y + .8), P(x + .9, e - .4, y + .8), P(x + .9, e + .4, y + .8), P(x - .9, e + .4, y + .8)]], { flat: true, cap0: true, lit: .75 });
   }
   // the open side of a truss: uprights and leaning members between its two chords, seen through
@@ -531,14 +536,13 @@
       for (const s of [-1, 1]) fluted(b, f, x, s * 16.4, [[g, 9, 3.6, 1.8, 1.7], [dk - 11, 8, 3.3, 1.6, 1.5], [dk + 8, 7.6, 3.2, 1.6, 1.5], [dk + 8.6, 6.2, 2.7, 1.3, 1.2], [dk + (big ? 13 : 11), 6, 2.6, 1.3, 1.2], [dk + (big ? 13.6 : 11.6), 4.4, 1.9, 1, .9], [dk + (big ? 17 : 14), 4.2, 1.8, 1, .9]], 'brStone', 'brStone', [.7, 1.04]);
       hBox(b, f, 'brStoneDk', x - 5.5, x + 5.5, -14, 14, dk - 15, dk - 8.6);
     }
-    // the steel arch over Fort Point, between the two pairs of pylons: two ribs, each of two chords laced together, and the columns that carry the deck
-    { const a0 = xp + 9, a1 = xa0 - 9, spring = Math.max(low(a0), low(a1)) * U + .03, n = 14, crown = f.top((a0 + a1) / 2) - (dp + 3.4) * U;
-      if (crown - spring > .1) for (const s of [-1, 1]) {
-        const rib = d => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, x = lerp(a0, a1, t); return f.P(x, s * 11, spring + (crown - spring) * 4 * t * (1 - t) - d * (1 + 1.2 * Math.abs(2 * t - 1))); }), hi = rib(0), lo = rib(.045);
-        b.tube('gateSun', hi, .015, 4); b.tube('gateFrame', lo, .013, 4);
-        for (let i = 0; i < n; i++) stick(b, 'gateFrame', i % 2 ? hi[i] : lo[i], i % 2 ? lo[i + 1] : hi[i + 1], .007, 4);
-        for (let i = 1; i < n; i++) { const x = lerp(a0, a1, i / n), t = f.P(x, s * 11, f.top(x) - (dp + 1.2) * U); if (t[1] - hi[i][1] > .015) stick(b, 'gateFrame', hi[i], t, .009, 4); if (s > 0 && i % 2) stick(b, 'gateShade', hi[i], f.P(x, -11, hi[i][1]), .009, 4); }
-      } }
+    // the steel arch over Fort Point, from pylon to pylon: a rib along each edge of the deck, braced up to it, in the place of the truss (sides: the deck's
+    // stretches that have one). The fort's roof all but touches the roadway's floor here, so the arch is flat over the fort and comes down steeply past its
+    // walls. Its feet are at a set depth under the deck, not at the ground's height: the bluff stands over the landward one
+    const sides = s => [within(s, 0, xp), within(s, xa0, L)].filter(Boolean), P = onDeck(f);
+    { const a0 = xp + 2, a1 = xa0 - 2, n = 15, at = i => lerp(a0, a1, i / n), under = x => { const t = (x - a0) / (a1 - a0) * 2 - 1; return -1.1 - (t < 0 ? 11 : 23) * t * t * t * t; };
+      for (const s of [-1, 1]) { const l = s * (hw + .5); b.tube('gateSun', range(a0, a1, 3.4).map(x => P(x, l, under(x))), .0125, 4);
+        for (let i = 1; i < n; i++) { const x = at(i), y = at(i + 1); if (under(x) < -3) stick(b, 'gateFrame', P(x, l, under(x)), P(x, l, -1.2), .0065, 4); if (i < n - 1 && Math.min(under(x), under(y)) < -4) stick(b, 'gateFrame', P(x, l, i * 2 < n ? under(x) : -1.2), P(y, l, i * 2 < n ? -1.2 : under(y)), .0055, 4); } } }
     for (const s of [-1, 1]) for (const x of range(xa1 + 78, f.visibleEnd - 37, 92)) bbox(b, f, 'gateFrame', x - 4, x + 4, s * 9 - 1.9, s * 9 + 1.9, (u, l) => f.H(u, l, -2), (u, l) => f.D(u, l, -7), { cap: false, cap0: false });
     const top = 226 * U, runs = [];
     for (const s of [-1, 1]) {
@@ -548,16 +552,17 @@
     }
     const lines = (b, s, r, n, step, w, pair) => { for (const [lat, run] of runs) { const c = cableRun(run, s[0], s[s.length - 1], n); if (c) b.tube('gateWire', c, r, 5); hangers(b, f, run, s[0], s[s.length - 1], lat, step, w, pair, 'gateWire', .05); } };
     stretches(late, f, xs, 5, (b, s) => {
-      lines(b, s, .024, 34, 32, .0055, 0); deckStrip(b, f, s, 'gateShade', [-hw, -dp], [hw, -dp], down);
-      for (const e of [-1, 1]) { const N = [e * f.n[0], 0, e * f.n[1]]; deckStrip(b, f, s, 'gateFrame', [e * hw, -1.5], [e * hw, -dp * .8], N, .64); deckStrip(b, f, s, 'gateFrame', [e * hw, -dp * .8], [e * hw, -dp], N, .95); flatTruss(b, f, s[0], s[s.length - 1], e * (hw + .1), -1.5, -dp * .82, 26, 'gateWeb', 2.4); }
+      lines(b, s, .024, 34, 32, .0055, 0);
+      for (const t of sides(s)) { deckStrip(b, f, t, 'gateShade', [-hw, -dp], [hw, -dp], down, 1, P);
+        for (const e of [-1, 1]) { const N = [e * f.n[0], 0, e * f.n[1]]; deckStrip(b, f, t, 'gateFrame', [e * hw, -1.5], [e * hw, -dp * .8], N, .64, P); deckStrip(b, f, t, 'gateFrame', [e * hw, -dp * .8], [e * hw, -dp], N, .95, P); flatTruss(b, f, t[0], t[t.length - 1], e * (hw + .1), -1.5, -dp * .82, 26, 'gateWeb', 2.4); } }
     }, (b, s, i) => {
-      const x0 = s[0], x1 = s[s.length - 1], P = onDeck(f); lines(b, s, .0135, 60, 16, .0024, 1.15);
-      for (const e of [-1, 1]) { openTruss(b, f, x0, x1, e * (hw - .5), -1.6, -dp + .5, 11, 'gateFrame', 'gateFrame', .0036, .005); deckBar(b, f, s, 'gateFrame', e * (hw - .5), -dp - .3, -dp + 1, 1.1);
-        deckBar(b, f, s, 'gateSun', e * (hw - .55), 3.25, 3.6, .4); deckBar(b, f, s, 'gateFrame', e * (hw - .55), 2.55, 2.72, .2); deckBar(b, f, s, 'gateFrame', e * (curb + .25), 2.25, 2.75, .4);
-        for (let k = Math.ceil(x0 / 8); k * 8 < x1; k++) { stick(b, 'gateFrame', P(k * 8, e * (hw - .55), 2), P(k * 8, e * (hw - .55), 3.3), .0016); if (k % 2) stick(b, 'gateFrame', P(k * 8, e * (curb + .25), 1.8), P(k * 8, e * (curb + .25), 2.4), .0016); }
+      const x0 = s[0], x1 = s[s.length - 1], P = onDeck(f), o = inOpen(f, s); lines(b, s, .0135, 60, 16, .0024, 1.15);
+      for (const e of [-1, 1]) { for (const t of sides(s)) { openTruss(b, f, t[0], t[t.length - 1], e * (hw - .5), -1.6, -dp + .5, 11, 'gateFrame', 'gateFrame', .0036, .005); deckBar(b, f, t, 'gateFrame', e * (hw - .5), -dp - .3, -dp + 1, 1.1); }
+        deckBar(b, f, o, 'gateSun', e * (hw - .55), 3.25, 3.6, .4); deckBar(b, f, o, 'gateFrame', e * (hw - .55), 2.55, 2.72, .2); deckBar(b, f, o, 'gateFrame', e * (curb + .25), 2.25, 2.75, .4);
+        for (let k = Math.ceil(x0 / 8); k * 8 < x1; k++) if (isOpen(f, k * 8)) { stick(b, 'gateFrame', P(k * 8, e * (hw - .55), 2), P(k * 8, e * (hw - .55), 3.3), .0016); if (k % 2) stick(b, 'gateFrame', P(k * 8, e * (curb + .25), 1.8), P(k * 8, e * (curb + .25), 2.4), .0016); }
         for (let k = Math.ceil(x0 / 45); k * 45 < x1; k++) if (Math.min(Math.abs(k * 45 - xS), Math.abs(k * 45 - xN), Math.abs(k * 45 - xa0), Math.abs(k * 45 - xa1)) > 13) deckLamp(b, f, k * 45, e * 12.1, 1.8, 8.6, 2.6, 'gateFrame'); }
-      for (let k = Math.ceil(x0 / 22); k * 22 < x1; k++) stick(b, 'gateShade', P(k * 22, -hw + .5, -dp + .3), P(k * 22, hw - .5, -dp + .3), .005, 4);
-      laneMarks(b, f, s, [-6.5, -3.3, 3.3, 6.5], [-9.5, 9.5], 1.35, .17, 17); stillCars(b, f, Math.max(x0, 40), x1, [-8, -4.9, -1.8, 1.8, 4.9, 8], 150, 1.35, 1.95, 41 + i);
+      for (let k = Math.ceil(x0 / 22); k * 22 < x1; k++) { const y = k * 22 > xp && k * 22 < xa0 ? -1.9 : -dp + .3; stick(b, 'gateShade', P(k * 22, -hw + .5, y), P(k * 22, hw - .5, y), .005, 4); }
+      laneMarks(b, f, o, [-6.5, -3.3, 3.3, 6.5], [-9.5, 9.5], 1.35, .17, 17); stillCars(b, f, Math.max(x0, 40), x1, [-8, -4.9, -1.8, 1.8, 4.9, 8], 150, 1.35, 1.95, 41 + i);
     });
     return f;
   }
@@ -598,10 +603,10 @@
       lines(b, s, .0185, 24, 2, .0045, 0); for (const e of [-1, 1]) { deckStrip(b, f, s, 'brSteelDk', [e * (hw - 1.6), -1.3], [e * (hw - 1.6), lowY + .5], [e * f.n[0], 0, e * f.n[1]], .85); flatTruss(b, f, s[0], s[s.length - 1], e * hw, -1.3, lowY + .5, 24, 'brSteel', 1.9); }
       laneMarks(b, f, s, [-3.4, 3.4], [], 1.35, .2, 44);
     }, (b, s, i) => {
-      const x0 = s[0], x1 = s[s.length - 1]; lines(b, s, .0125, 48, 4, .0021, 1);
-      for (const e of [-1, 1]) { openTruss(b, f, x0, x1, e * (hw - .4), -1.3, lowY + .3, 13, 'brSteel', 'brSteelLt', .0042, .0055); deckBar(b, f, s, 'brSteelLt', e * (hw - .5), 2.9, 3.2, .35);
+      const x0 = s[0], x1 = s[s.length - 1], o = inOpen(f, s); lines(b, s, .0125, 48, 4, .0021, 1);
+      for (const e of [-1, 1]) { openTruss(b, f, x0, x1, e * (hw - .4), -1.3, lowY + .3, 13, 'brSteel', 'brSteelLt', .0042, .0055); deckBar(b, f, o, 'brSteelLt', e * (hw - .5), 2.9, 3.2, .35);
         for (let k = Math.ceil(x0 / 56); k * 56 < x1; k++) if (Math.min(...[W2, W3, W5, W6].map(w => Math.abs(k * 56 - w))) > 12 && Math.abs(k * 56 - W4) > 30) deckLamp(b, f, k * 56, e * 9.5, 2.1, 8, 2.4, 'brSteel'); }
-      laneMarks(b, f, s, [-5, -1.7, 1.7, 5], [-8.2, 8.2], 1.35, .16, 17); laneMarks(b, f, s, [-5, -1.7, 1.7, 5], [-8.2, 8.2], lowY, .16, 34);
+      laneMarks(b, f, o, [-5, -1.7, 1.7, 5], [-8.2, 8.2], 1.35, .16, 17); laneMarks(b, f, o, [-5, -1.7, 1.7, 5], [-8.2, 8.2], lowY, .16, 34);
       stillCars(b, f, Math.max(x0, 40), x1, [-6.7, -3.4, 0, 3.4, 6.7], 165, 1.35, 1.9, 61 + i); stillCars(b, f, Math.max(x0, 40), x1, [-6.7, 6.7], 120, lowY, 1.9, 81 + i);
     });
     return f;
@@ -629,8 +634,8 @@
     const loops = []; for (const s of [-1, 1]) { const t = f.H(Tx, s * 1.5, H - 3); for (const [xe, sag] of [[E2 - 12, .3], [W2 + 8, .08]]) { const e = f.D(xe, s * 35.5, 1.7); loops.push([s, t, e, sag, xe]); const p = cablePts(t, e, sag, 14); for (let i = 2; i < p.length - 1; i++) b.light(p[i], 'white', .8); } for (const x of range(0, L, 110)) b.light(f.D(x, s * 36, 3), 'white', .5); }
     const fan = (b, r, n, k, w) => { for (const [s, t, e, sag, xe] of loops) { const p = cablePts(t, e, sag, n); b.tube('bayWhite', p, r, 5); for (let i = Math.ceil(n * .12); i < n; i += k) { const x = lerp(Tx, xe, i / n), d = f.D(x, s * 35.5, 1.2); if (p[i][1] - d[1] > .06) stick(b, 'bayWhite', d, p[i], w); } } };
     const near0 = Math.max(0, xs.findIndex(x => x >= E2)), first = xs.slice(0, near0 + 1), rest = xs.slice(near0), span = [first];
-    const small = (b, s, i) => { const x0 = s[0], x1 = s[s.length - 1]; laneMarks(b, f, s, [-28, -23.4, -18.8, -14.2, 14.2, 18.8, 23.4, 28], [-33, -9.4, 9.4, 33], 1.35, .2, 26); stillCars(b, f, x0 + 20, x1, [-30.5, -25.7, -21, -16.4, -11.8, 11.8, 16.4, 21, 25.7, 30.5], 210, 1.35, 2.5, 101 + i);
-      for (const e of [-1, 1]) { deckBar(b, f, s, 'bayWhite', e * (hw - .5), 2.7, 3, .4); for (let k = Math.ceil(x0 / 70); k * 70 < x1; k++) if (Math.abs(k * 70 - Tx) > 10) { const P = onDeck(f); stick(b, 'bayWhite', P(k * 70, e * (hw - .8), 1.6), P(k * 70, e * (hw - .8), 15), .0042, 4); deckLamp(b, f, k * 70, e * (hw - .8), 13.4, 1, 3, 'bayWhite'); } } };
+    const small = (b, s, i) => { const x0 = s[0], x1 = s[s.length - 1], o = inOpen(f, s, 20); laneMarks(b, f, o, [-28, -23.4, -18.8, -14.2, 14.2, 18.8, 23.4, 28], [-33, -9.4, 9.4, 33], 1.35, .2, 26); stillCars(b, f, x0 + 20, x1, [-30.5, -25.7, -21, -16.4, -11.8, 11.8, 16.4, 21, 25.7, 30.5], 210, 1.35, 2.5, 101 + i);
+      for (const e of [-1, 1]) { deckBar(b, f, o, 'bayWhite', e * (hw - .5), 2.7, 3, .4); for (let k = Math.ceil(x0 / 70); k * 70 < x1; k++) if (Math.abs(k * 70 - Tx) > 10 && isOpen(f, k * 70)) { const P = onDeck(f); stick(b, 'bayWhite', P(k * 70, e * (hw - .8), 1.6), P(k * 70, e * (hw - .8), 15), .0042, 4); deckLamp(b, f, k * 70, e * (hw - .8), 13.4, 1, 3, 'bayWhite'); } } };
     for (const s of span) stretches(late, f, s, 1, b => fan(b, .021, 20, 1, .0055), (b, q) => { fan(b, .014, 44, 1, .0026); small(b, q, 0); });
     stretches(late, f, rest, 3, null, (b, s, i) => small(b, s, i + 1));
     return f;
@@ -644,12 +649,14 @@
     const base = b.mat.length, parts = []; for (const s of late) for (const near of [false, true]) { const v0 = b.mat.length, make = near ? s.near : s.far; if (make) make(b); if (b.mat.length > v0) parts.push({ s, near, v0, n: b.mat.length - v0 }); }
     const pale = SILVER.map(n => b.names.indexOf(n)); for (let i = 0; i < b.mat.length; i++) if (b.glow[i] === 0 && pale.includes(b.mat[i])) b.glow[i] = 50;
     Object.assign(out, b.finish()); const G = out.geometry; G.setDrawRange(0, base); let mesh = null; const all = [];
-    const dist = (c, { p, q }) => { const d = sub(q, p), w = [c.x - p[0], c.y - p[1], c.z - p[2]], t = clamp(dot(w, d) / dot(d, d), 0, 1); return len(sub(w, mul(d, t))); };
+    // (is the camera within BR_NEAR of a stretch: asked for every part in every frame, so the stretch's direction, and the square of its length, are worked out once here)
+    for (const { s } of parts) { s.d = sub(s.q, s.p); s.dd = dot(s.d, s.d); }
+    const isNear = (c, { p, d, dd }) => { const x = c.x - p[0], y = c.y - p[1], z = c.z - p[2], t = clamp((x * d[0] + y * d[1] + z * d[2]) / dd, 0, 1), u = x - d[0] * t, v = y - d[1] * t, w = z - d[2] * t; return u * u + v * v + w * w < BR_NEAR * BR_NEAR; };
     for (const k of parts) { const g = k.g = new THREE.BufferGeometry(); for (const n in G.attributes) g.setAttribute(n, G.attributes[n]);   // (the same buffers, not copies: painted with the bridge, js/map3d.js paintBuilt)
       const bx = new THREE.Box3(), v = new THREE.Vector3(); for (let i = k.v0; i < k.v0 + k.n; i++) bx.expandByPoint(v.fromBufferAttribute(G.attributes.position, i)); g.boundingBox = bx; g.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); g.setDrawRange(k.v0, -1); all.push(g); }
     G.addEventListener('dispose', () => all.forEach(g => g.dispose()));
-    Object.defineProperty(out, 'mesh', { configurable: true, enumerable: true, get: () => mesh, set: m => { mesh = m; if (m) for (const k of parts) { const c = new THREE.Mesh(k.g, m.material), pick = cam => k.g.setDrawRange(k.v0, (dist(cam.position, k.s) < BR_NEAR) === k.near ? k.n : -1);   // (-1: nothing drawn, no call)
-      c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; c.onBeforeRender = (r, s, cam) => pick(cam); c.onBeforeShadow = (r, o, cam) => pick(cam); m.add(c); } } });
+    Object.defineProperty(out, 'mesh', { configurable: true, enumerable: true, get: () => mesh, set: m => { mesh = m; if (m) for (const k of parts) { const c = new THREE.Mesh(k.g, m.material), pick = cam => { const n = isNear(cam.position, k.s) === k.near ? k.n : -1; if (n !== k.g.drawRange.count) { k.g.drawRange.count = n; return true; } };   // (-1: nothing drawn, no call)
+      c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; c.onBeforeRender = (r, s, cam) => { if (pick(cam) && out.onSwap) out.onSwap(); }; c.onBeforeShadow = (r, o, cam) => { pick(cam); }; m.add(c); } } });
     return out;
   }
 

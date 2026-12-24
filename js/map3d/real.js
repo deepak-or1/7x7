@@ -138,7 +138,8 @@
   // env: { inTop(x, z): the place whose block's top holds the point, or -1; inTopOf(i, x, z); hAt(i, x, z): the ground of place i
   // there; boxes: [[x0, z0, x1, z1], ...] the plans of the landmark models (a model wins over the outline at its spot);
   // look: the look of the buildings, read as each shape is made ('0' or none: plain); road(x, z, r): is the circle on a road (optional);
-  // nearTop(i, x, z, d): is the point within d of place i's top (optional) }
+  // nearTop(i, x, z, d): is the point within d of place i's top (optional);
+  // named(x, z): is the point on land; given, a named building (js/map3d/heroes.js) stands in a landmark's plan and at its block's edge (settle; optional) }
   function make(data, env) {
     if (!data || !Array.isArray(data.areas) || !data.areas.length) throw new Error('the building data is not there');
     const chunks = new Map(), grid = new Map(), dens = new Map(), groups = [], ck = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let total = 0;
@@ -187,15 +188,18 @@
     // its plan is in the band: a corner or a wall in the band's margin beside a raised road or a freeway is a building beside it, as in life (One Rincon
     // Hill, 100 Van Ness); the band, js/map3d/roads.js near: the roadway and a margin round it.
     // On the top: seven in ten of its corners on its place's block, the rounded edge of the top (land.js BEV) counted: a building at the
-    // block's edge stands there, its walls taken down past the rounded edge (b.edge; the Avery, LUMINA, the Infinity, Hills Plaza))
+    // block's edge stands there, its walls taken down past the rounded edge (b.edge; the Avery, LUMINA, the Infinity, Hills Plaza)).
+    // A named building (own: it has a row in js/map3d/heroes.js) is cleared only by a landmark whose middle is on it (the model is that building: St. Regis and
+    // the W stand beside SFMOMA), and needs its middle on the top and every corner on land, not seven in ten on the top (MIRA))
     function settle(b) {
-      b.place = -1; b.edge = 0;
-      for (const q of env.boxes || []) { if (b.cx > q[0] && b.cx < q[2] && b.cz > q[1] && b.cz < q[3]) return; const mx = (q[0] + q[2]) / 2, mz = (q[1] + q[3]) / 2; if (mx > b.x0 && mx < b.x1 && mz > b.z0 && mz < b.z1 && inRing(b.p, b.n, mx, mz)) return; }
+      b.place = -1; b.edge = 0; const own = !!env.named && b.hero !== undefined;
+      for (const q of env.boxes || []) { if (!own && b.cx > q[0] && b.cx < q[2] && b.cz > q[1] && b.cz < q[3]) return; const mx = (q[0] + q[2]) / 2, mz = (q[1] + q[3]) / 2; if (mx > b.x0 && mx < b.x1 && mz > b.z0 && mz < b.z1 && inRing(b.p, b.n, mx, mz)) return; }
       if (env.road) { if (env.road(b.cx, b.cz, 0.04)) return; let hit = false;
         for (let k = 0, j = b.n - 1; k < b.n; j = k++) { const x = b.p[k * 2], z = b.p[k * 2 + 1], mx = (x + b.p[j * 2]) / 2, mz = (z + b.p[j * 2 + 1]) / 2; if (env.road(x, z, -RM) || env.road(mx, mz, -RM)) return; if (!hit) hit = env.road(x, z, 0) || env.road(mx, mz, 0); }
         if (hit && onRoad(b) >= 0.2) return; }
       const i = env.inTop(b.cx, b.cz); if (i < 0) return; let on = 0, edge = 0; for (let k = 0; k < b.n; k++) { const x = b.p[k * 2], z = b.p[k * 2 + 1]; if (env.inTopOf(i, x, z)) on++; else if (EDGE > 0 && env.nearTop && env.nearTop(i, x, z, EDGE)) { on++; edge = 1; } }
       if (on >= b.n * 0.7) { b.place = i; b.edge = edge; }
+      else if (own) { for (let k = 0; k < b.n; k++) if (!env.named(b.p[k * 2], b.p[k * 2 + 1])) return; b.place = i; b.edge = 1; }
     }
     // the share of an outline's plan in the roads' band (points about a tenth of its width apart; asked only of an outline a road touches)
     function onRoad(b) { const st = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 10; let n = 0, on = 0; for (let x = b.x0 + st / 2; x < b.x1; x += st) for (let z = b.z0 + st / 2; z < b.z1; z += st) if (inRing(b.p, b.n, x, z)) { n++; if (env.road(x, z, 0)) on++; } return n ? on / n : 1; }

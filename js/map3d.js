@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 tall buildings matched by hand';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 the two great bridges';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -774,7 +774,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
           stat.build.blocks = now() - t0;
         },
         () => { // the bridges, the landmarks, the flag and the bookmark
-          const t0 = now(); const off = !(ROADS && M3D.roads && M3D.roads.make); bridges = MD.bridges(ground, off); bridges.off = off; bridges.mesh = addBuilt(bridges);   // (without the roads, the seven bridges where they stood before them; the roads failing later puts them back there: bridgesBack)
+          const t0 = now(); const off = !(ROADS && M3D.roads && M3D.roads.make); bridges = MD.bridges(ground, off); bridges.off = off; bridges.onSwap = () => { if (moving) lmShade = true; else shadowDirty = needs = true; }; bridges.mesh = addBuilt(bridges);   // (without the roads, the seven bridges where they stood before them; the roads failing later puts them back there: bridgesBack)
           icons = MD.icons(ground, (x, z, x0, z0) => { const i = hoodAt(x0, z0); return i >= 0 && inPolys(tiles[i].tops, x, z) ? hAt(i, x, z) : null; }); icons.forEach(ic => { ic.mesh = addBuilt(ic); ic.hood = hoodAt(ic.x, ic.z); ic.lm = LM_ID[ic.id]; [ic.tk, ic.tv] = lmTrue(ic); const at = SCALE === 'true' && (M3D.lmAt || {})[ic.id]; if (at) { const p = proj(at); ic.x = p[0]; ic.z = p[1]; ic.y = ground(ic.x, ic.z); ic.hood = hoodAt(ic.x, ic.z); } ic.mesh.position.set(ic.x, ic.y, ic.z); }); camTall = icons.filter(ic => !ic.flat && ic.h * ic.tv > 1);   // (M3D.lmAt: a model whose true size would leave the real place it stands for stands on that place: icons-sf.js)
           const inst = model => { const m = new THREE.InstancedMesh(model.geometry, markMat, HOODS.length); m.count = 0; m.castShadow = true; m.frustumCulled = false; landG.add(m); built.push({ mesh: m, mat: model.mat, names: model.names, shade: model.shade }); return m; };
           flags = inst(MD.flag()); books = inst(MD.bookmark()); stat.build.models = now() - t0;
@@ -1373,7 +1373,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     }
     // without the roads: the bridges made again where they stood before them (models.js bridges, off), and the night's traffic on the bridges' own frames only
     function bridgesBack() {
-      if (dead || !bridges || bridges.off) return; const old = bridges, nb = MD.bridges(ground, true); nb.off = true;
+      if (dead || !bridges || bridges.off) return; const old = bridges, nb = MD.bridges(ground, true); nb.off = true; nb.onSwap = old.onSwap;
       old.mesh.removeFromParent(); old.mesh.geometry.dispose(); const i = built.findIndex(b => b.mesh === old.mesh); if (i >= 0) built.splice(i, 1);
       if (old.pts) { old.pts.removeFromParent(); old.pts.geometry.dispose(); const j = lightSets.indexOf(old.pts); if (j >= 0) lightSets.splice(j, 1); }
       bridges = nb; nb.mesh = addBuilt(nb); if (nightBuilt) nb.pts = pointsOf(nb.lights); paintBuilt();

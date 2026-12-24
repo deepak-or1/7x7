@@ -888,15 +888,15 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
     vec2 gp = m3dWorld(-vViewPosition).xz; float gd = length(vViewPosition);
     float g1 = m3dBr(gp / 3.7 + 3.0), g2 = m3dBr(gp / 1.27 + 21.0), g3 = m3dBr(gp / 0.41 + 47.0), gw = g1 * 0.45 + g2 * 0.4 + g3 * 0.15;
     // whose ground: a place's own (its alpha, js/map3d.js paintTile), and by its colour the low land painted towards a place's (js/map3d/coast.js); not sand, stone or the open land
-    float gOwn = vColor.a > 0.988 ? smoothstep(0.05, 0.2, distance(normalize(vColor.rgb + 1e-4), normalize(uGdL + 1e-4))) : smoothstep(0.2, 0.45, vColor.a);
+    float gOwn = vColor.a > 0.988 ? smoothstep(0.05, 0.2, distance(normalize(vColor.rgb + 1e-4), normalize(uGdL + 1e-4))) : smoothstep(0.4, 0.9, vColor.a < 0.502 ? vColor.a * 2.0 : (vColor.a - 0.5) / 0.478);
     vec3 own = diffuseColor.rgb; float oy = max(dot(own, vec3(0.3, 0.59, 0.11)), 1e-4);
     vec3 hue = clamp(own / oy, 0.0, 2.6), pave = vec3(0.355, 0.37, 0.37), sand = vec3(0.58, 0.515, 0.43);
     float lv = step(2500.0, gp.x), day = 1.0 - m3dS.x;
 ${v === 'a' ? `    vec3 gc = mix(pave, sand, lv) * (0.72 + 0.56 * gw);
     gc *= mix(vec3(1.0), hue, 0.50);
     float gk = 0.78 * (1.0 - smoothstep(3.3, 5.3, log(gd + 1.0)));` : `    float town = 0.0; ${cores.map(c => `{ vec2 t = (gp - vec2(${c[0].toFixed(1)}, ${c[1].toFixed(1)})) / ${c[2].toFixed(1)}; town = max(town, exp(-dot(t, t))); }`).join(' ')}
-    float yd = gYd >= 0.0 ? gYd : 0.3 * (1.0 - town), mid = smoothstep(0.18, 0.262, gSt + 0.03 * (g3 - 0.5));
-    float yard = mid * smoothstep(0.62 - yd, 0.86 - yd, 0.2 + 0.6 * gw), lot = mid, open = smoothstep(0.235, 0.28, gSt) * step(gSt, 1.0) * (1.0 - 1.1 * yd);   // (open: as far from a street as a block goes)
+    float yd = gYd >= 0.0 ? gYd : 0.3 * (1.0 - town), mid = mix(gYd >= 0.0 ? 0.42 : 1.0, smoothstep(0.18, 0.262, gSt + 0.03 * (g3 - 0.5)), uGdS);
+    float yard = mid * smoothstep(0.62 - yd, 0.86 - yd, 0.2 + 0.6 * gw), lot = mid, open = smoothstep(0.235, 0.28, gSt) * step(gSt, 1.0) * step(0.0, gYd) * uGdS * (1.0 - 1.1 * yd);   // (open: as far from a street as a block goes, where the streets are surveyed; mid: about the share of a block, until they are there)
     yard *= 1.0 - lv; lot *= (1.0 - yard) * max(0.85 * open, smoothstep(0.44, 0.60, g2 * 0.6 + g1 * 0.4)) * mix(1.0, 0.7, lv);
     vec3 gc = mix(pave, mix(sand, vec3(0.475, 0.41, 0.33), smoothstep(0.35, 0.7, gw)), lv);
     gc = mix(gc, vec3(0.17, 0.187, 0.205), 0.8 * lot);

@@ -604,11 +604,12 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-23 a calmer ground';   // t
     // night a third of the blue wash stays. ?m3d-wash=1: the grey-green wash it had by day and the blue one by night, to compare (0 to 1: between)
     const WASH = clamp(parseFloat(qsv('wash')) || 0, 0, 1);
     // The ground between the buildings (js/map3d/paint.js GROUND): ?m3d-ground=old the places' own colours at full strength, as it was; a: the gentler version, the colour held back;
-    // b (the default): paving, yards, parking and desert under a tint of the colour. uGdK: 0 while a lens, a filter, the veil or the quiz tells something by the places' colours (gdStep); uGdL: the open land's colour
-    const GV = /^(old|a|b)$/.test(qsv('ground') || '') ? qsv('ground') : 'b', gdOn = GV !== 'old' && PARKS, gdU = { uGdK: { value: 1 }, uGdL: { value: new THREE.Color() } };
+    // b (the default): paving, yards, parking and desert under a tint of the colour. uGdK: 0 while a lens, a filter, the veil or the quiz tells something by the places' colours (gdStep); uGdS: 0 until San Francisco's street field is there, then in over half a second; uGdL: the open land's colour
+    const GV = /^(old|a|b)$/.test(qsv('ground') || '') ? qsv('ground') : 'b', gdOn = GV !== 'old' && PARKS, gdU = { uGdK: { value: 1 }, uGdS: { value: 0 }, uGdL: { value: new THREE.Color() } };
     const GDP = gdOn ? PT.GROUND(GV, [[-122.4005, 37.7885, 13], [-122.2712, 37.805, 7], [-121.889, 37.3335, 7], [-122.268, 37.8703, 3], [-122.387, 37.7455, 12], [-122.1617, 37.4447, 2.5]].map(c => proj([c[0], c[1]]).slice(0, 2).concat(c[2]))) : '';
-    function gdStep(dt) { if (!gdOn) return false; const t = pkLens || pkMood || quiz ? 0 : 1, u = gdU.uGdK; gdU.uGdL.value.setRGB(LK.land[0], LK.land[1], LK.land[2]); if (u.value === t) return false;
-      u.value = RM.matches || Math.abs(t - u.value) < 0.01 ? t : u.value + (t - u.value) * (1 - Math.exp(-dt / 180)); return u.value !== t; }
+    function gdStep(dt) { if (!gdOn) return false; gdU.uGdL.value.setRGB(LK.land[0], LK.land[1], LK.land[2]);
+      const ease = (u, t) => { if (u.value === t) return false; u.value = RM.matches || Math.abs(t - u.value) < 0.01 ? t : u.value + (t - u.value) * (1 - Math.exp(-dt / 180)); return u.value !== t; };
+      const k = ease(gdU.uGdK, pkLens || pkMood || quiz ? 0 : 1), s = ease(gdU.uGdS, lanes && lanes.U.uAvenues.value.image.width > 1 ? 1 : 0); return k || s; }
     const pkUL = Object.assign({}, pkU, { uPkK: { value: 0 } }), pkUF = Object.assign({}, pkU, { uPkK: { value: 0 }, uPkF: { value: new THREE.Vector4(0, 0, 0, 0) } }); let pkGOff = false, pkHas = null, pkLens = false, pkMood = false;
     if (PARKS) for (const [m, UU] of [[tileMat, pkU], [landMat, pkUL], [farMat, pkUF]]) {
       m.defines.PAINT_TERRAIN = 1;
@@ -630,8 +631,8 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
   diffuseColor.rgb=mix(diffuseColor.rgb,ledge,dayK*(1.-top)*.76);
   float air = smoothstep(18.,49.,length(vViewPosition))*dayK*top;
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.32,.57,.63),.22*air*${(.4 + .6 * WASH).toFixed(3)});
-` + PT.NGROUND;   // (uPkKeep: under a lens other than the first, or a filter, a place mostly park keeps half its own colour, gPlc: the place's, not the calmer ground's between its buildings)
-        if (gd) f += 'uniform float uGdK; uniform vec3 uGdL;\n';
+` + (gd ? PT.NGROUND.replace('nc.g / max(max(nc.r, nc.b), 1e-4)', 'gPlc.g / max(max(gPlc.r, gPlc.b), 1e-4)') : PT.NGROUND);   // (a green place is told by its own colour, not by the yards the calmer ground gave it; uPkKeep: under a lens other than the first, or a filter, a place mostly park keeps half its own colour, gPlc: the place's, not the calmer ground's between its buildings)
+        if (gd) f += 'uniform float uGdK; uniform float uGdS; uniform vec3 uGdL;\n';
         if (m === tileMat && lanes) {
           Object.assign(s.uniforms,lanes.U);
           s.vertexShader = 'attribute vec4 aBlock; varying vec4 vBlock;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlock=aBlock;');
@@ -1475,7 +1476,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
           if (rb.queue.length && !rb.timer && !byFrame()) rb.timer = pumpT(rbPump); }
       }
       const f = U.uFocus.value;
-      if (lanes) { if (PT.NM.on && dark && c.d < 200 && c.d > 40) lanes.update(fx, fz, 40, tgt, streetReady); lanes.update(fx,fz,c.d,tgt,streetReady); }   // (by night the city's street plan is asked for two zooms earlier, for its lamps)
+      if (lanes) { if (PT.NM.on && dark && c.d < 200 && c.d > 40) lanes.update(fx, fz, 40, tgt, streetReady); lanes.update(fx,fz,c.d,tgt,streetReady); if (GV === 'b' && gdOn && tgt > 0 && c.d < 100) lanes.ask(fx, fz, streetReady); }   // (by night the city's street plan is asked for two zooms earlier, for its lamps; for the ground's paint, one)
       U.uRowDetail.value = 1 - smooth(c.d, 14, 25);
       for (const ch of fab.chunks.values()) {
         if (ch.slot == null) continue;
@@ -1709,7 +1710,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         m.lines.visible = true; m.lines.material.opacity = subF[i] * (i === sel ? (dark ? .8 : .9) : (dark ? .17 : .115) * lineK); m.lines.visible = m.lines.material.opacity > .002; m.lines.position.y = liftV[i];
         if (m.gold) { m.gold.visible = true; m.gold.material.opacity = subF[i]; m.gold.position.y = liftV[i]; }
       }
-      if (secMeshes.size > 40) for (const [i, m] of secMeshes) if (!m.lines.visible) { drop(m.lines); if (m.gold) drop(m.gold); secMeshes.delete(i); }
+      if (secMeshes.size > 40) for (const [i, m] of secMeshes) if (!(subF[i] > 0.01)) { drop(m.lines); if (m.gold) drop(m.gold); secMeshes.delete(i); }
       for (let i = 0; i < HOODS.length; i++) if (i !== sel) edge(i, false);
     }
     // how strongly a place's sections show, as in the flat map: from 300 px across, or as soon as it is selected and big enough

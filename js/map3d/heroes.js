@@ -33,40 +33,42 @@
     // (the tall buildings matched by hand in batches, tools: each batch's own materials between its marks, the name beginning with its letter)
     // [A materials]
     // Agw: warm grey precast (575 and 455 Market, 150 California); Awb: bands of bright white metal (One Front); Abl: blue-grey bands (353 Sacramento); Apk: pink-brown granite bands (the Federal Reserve Bank);
-    // two dark walls of upright metal and glass (ribs, as the look's glass is lifted by the sky): Abz, smoky bronze (333 Market); Abk, near black (50 Beale)
-    Agw: [0.86, 0.79, 0.71, 0], Awb: [1.14, 1.15, 1.14, 2], Abl: [0.36, 0.53, 0.62, 2], Apk: [0.84, 0.62, 0.52, 2], Abz: [0.26, 0.22, 0.19, 1], Abk: [0.13, 0.12, 0.11, 1],
+    // two towers of dark glass behind close uprights (?m3d-glass=0: walls of ribs, as the one glass is lifted by the sky): Abz, smoky bronze (333 Market); Abk, near black (50 Beale)
+    Agw: [0.86, 0.79, 0.71, 0], Awb: [1.14, 1.15, 1.14, 2], Abl: [0.36, 0.53, 0.62, 2, 'band', [0.1, 0.32, 0.5]], Apk: [0.84, 0.62, 0.52, 2], Abz: [0.26, 0.22, 0.19, 1, 'bronze', [0.06, 0.036, 0.022]], Abk: [0.13, 0.12, 0.11, 1, 'bronze', [0.022, 0.017, 0.013]],
     // [A end]
     // [B materials]
     // (dark red-brown granite: 100 Spear. Glass, each tower's own: slate grey-blue, 301 Howard, One Steuart Lane and Solaire's corners; sky blue, 399 Fremont; teal, 340 Fremont; blue-black, Jasper's dark half; grey-green window bands, 33 Tehama)
-    Bbr: [0.54, 0.35, 0.29, 0], Bsl: [0.42, 0.46, 0.5, 3], Bsk: [0.3, 0.62, 0.9, 3], Btl: [0.2, 0.68, 0.72, 3], Bnb: [0.05, 0.09, 0.14, 3], Bgn: [0.56, 0.7, 0.58, 2],
+    Bbr: [0.54, 0.35, 0.29, 0], Bsl: [0.42, 0.46, 0.5, 3, 'sky', [0.1, 0.18, 0.25]], Bsk: [0.3, 0.62, 0.9, 3, 'sky'], Btl: [0.2, 0.68, 0.72, 3, 'teal', [0.02, 0.3, 0.4]], Bnb: [0.05, 0.09, 0.14, 3, 'black', [0.006, 0.016, 0.045]], Bgn: [0.56, 0.7, 0.58, 2, 'band', [0.15, 0.24, 0.17]],
     // [B end]
     // [C materials]
     // (C: a white waffle, 650 California; bands of grey-tan concrete, 601 and 400 California and the Hilton; dark blue-green mirror glass, 425 California; golden buff stone and terra cotta, Hunter-Dulin and the Omni's foot; glass: pale blue-grey, 350 Bush; steel grey-green, 600 California)
-    Cwf: [1.14, 1.13, 1.09, 4], Cbd: [0.76, 0.7, 0.61, 2], Cdg: [0.12, 0.2, 0.24, 3], Cbf: [0.98, 0.85, 0.64, 0], Cgp: [0.98, 0.98, 0.94, 3], Cgs: [0.5, 0.54, 0.46, 3],
+    Cwf: [1.14, 1.13, 1.09, 4], Cbd: [0.76, 0.7, 0.61, 2], Cdg: [0.12, 0.2, 0.24, 3, 'gold', [0.012, 0.055, 0.055]], Cbf: [0.98, 0.85, 0.64, 0], Cgp: [0.98, 0.98, 0.94, 3, 'pale', [0.4, 0.5, 0.54]], Cgs: [0.5, 0.54, 0.46, 3, 'teal', [0.15, 0.2, 0.165]],
     // [C end]
     // [D materials]
     // (560 Mission's near-black green, 535 Mission's bright sky mirror, 706 Mission's silver upright strips, 222 Second's black-grey, 680 Folsom's pale sea green, 55 Second's stone and green glass in upright strips)
-    Djp: [0.09, 0.22, 0.15, 3], Dsk: [0.62, 0.88, 1.12, 3], Dsv: [0.64, 0.76, 0.9, 1], Dbk: [0.2, 0.19, 0.17, 3], Dpg: [0.58, 0.88, 0.77, 3], Dgs: [0.7, 0.8, 0.66, 1],
+    Djp: [0.09, 0.22, 0.15, 3, 'black', [0.01, 0.032, 0.022]], Dsk: [0.62, 0.88, 1.12, 3, 'silver', [0.18, 0.54, 0.84]], Dsv: [0.64, 0.76, 0.9, 1, 'fin', [0.26, 0.42, 0.56]], Dbk: [0.2, 0.19, 0.17, 3, 'gold', [0.045, 0.045, 0.044]], Dpg: [0.58, 0.88, 0.77, 3, 'band', [0.25, 0.5, 0.42]], Dgs: [0.7, 0.8, 0.66, 1, 'fin', [0.17, 0.34, 0.27]],
     // [D end]
     // [E materials]
     // Eic: pale sea-green glass (InterContinental); Env: deep navy glass (415 Natoma); Etr: the greenish glass in Trinity Place's pale grid; Ebf: grey-buff brick (Marines' Memorial);
     // Ebg: warm grey stone (450 Sutter, Hotel Nikko); Ebb: beige concrete in bands (Grand Hyatt, the Marriott on Sutter)
-    Eic: [0.4, 0.92, 0.72, 3], Env: [0.1, 0.2, 0.42, 3], Etr: [0.5, 0.84, 0.6, 3], Ebf: [0.74, 0.63, 0.48, 0], Ebg: [0.8, 0.73, 0.63, 0], Ebb: [0.8, 0.72, 0.58, 2],
+    Eic: [0.4, 0.92, 0.72, 3, 'teal', [0.18, 0.5, 0.46]], Env: [0.1, 0.2, 0.42, 3, 'deep', [0.008, 0.035, 0.11]], Etr: [0.5, 0.84, 0.6, 3, 'pale', [0.24, 0.46, 0.34]], Ebf: [0.74, 0.63, 0.48, 0], Ebg: [0.8, 0.73, 0.63, 0], Ebb: [0.8, 0.72, 0.58, 2],
     // [E end]
     // [F materials]
-    // (Fnm: NEMA's dark grey-green glass; Fch: 30 Otis's grey-blue glass; Fbg: 1455 Market's beige concrete. The look throws blue on all glass, so the two glasses are given warmer than they come out)
-    Fnm: [0.5, 0.46, 0.2, 3], Fch: [0.54, 0.48, 0.36, 3], Fbg: [0.88, 0.81, 0.7, 2],
+    // (Fnm: NEMA's dark grey-green glass; Fch: 30 Otis's grey-blue glass; Fbg: 1455 Market's beige concrete. The one glass of ?m3d-glass=0 has blue thrown on it, so for that the two are given warmer than they come out; their real colours are the last three)
+    Fnm: [0.5, 0.46, 0.2, 3, 'gold', [0.13, 0.19, 0.18]], Fch: [0.54, 0.48, 0.36, 3, 'band', [0.17, 0.28, 0.35]], Fbg: [0.88, 0.81, 0.7, 2],
     // [F end]
     // [G materials]
     // Gsm: brown-beige concrete (The Summit's shaft); Gsv: its window bands, silvery grey glass between warm grey slabs; Gcr: pale pink-cream stucco (Bellaire Tower); Ggn: dark green
     // glazed tile, a band of windows to each storey (Verde); Grd: deep red-brown concrete (The Canyon)
-    Gsm: [0.36, 0.29, 0.23, 0], Gsv: [0.56, 0.64, 0.65, 2], Gcr: [0.98, 0.72, 0.58, 0], Ggn: [0.16, 0.35, 0.25, 2], Grd: [0.52, 0.22, 0.15, 0],
+    Gsm: [0.36, 0.29, 0.23, 0], Gsv: [0.56, 0.64, 0.65, 2, 'band', [0.35, 0.41, 0.4]], Gcr: [0.98, 0.72, 0.58, 0], Ggn: [0.16, 0.35, 0.25, 2], Grd: [0.52, 0.22, 0.15, 0],
     // [G end]
-    // (glass of one tower's own, where the kinds of glass told apart what shared a material: 181 Fremont, Millennium Tower, the Avery, One Bush Plaza, 45 Fremont)
+    // (glass of one tower's own, where the kinds of glass told apart what shared a material: 181 Fremont, Millennium Tower, the Avery (with MIRA, Blu and the St. Regis's cap), One Bush Plaza, 45 Fremont;
+    // of: One Front's long walls; fo: 500 Folsom; mw: 655 Montgomery's corner bays; be: 388 Beale. A kind is taken for its frame and its mirror: 'gold' above is a flush mirror that keeps most of its own colour, here grey or near-black)
     fm: [0.66, 0.86, 1.04, 3, 'fin', [0.09, 0.49, 0.52]], ml: [0.4, 0.62, 0.92, 3, 'fin', [0.03, 0.1, 0.19]], av: [0.66, 0.86, 1.04, 3, 'pale'], ob: [0.44, 0.78, 0.86, 3, 'teal'], fd: [0.22, 0.16, 0.12, 3, 'black'],
+    of: [0.13, 0.24, 0.42, 3, 'deep', [0.008, 0.035, 0.1]], fo: [0.3, 0.7, 0.6, 3, 'fin', [0.2, 0.36, 0.28]], mw: [0.52, 0.53, 0.53, 2, 'band', [0.015, 0.03, 0.055]], be: [0.8, 0.86, 0.92, 2, 'pale', [0.36, 0.46, 0.52]],
   };
   const GTY = M3D.paint && M3D.paint.GTY, MI = {}, PAL = []; Object.keys(MAT).forEach((k, i) => { MI[k] = i; const m = MAT[k], t = GTY && m[4] ? GTY.findIndex(g => g.name === m[4]) + 1 : 0, c = t ? m[5] || GTY[t - 1].c : m; PAL.push(c[0], c[1], c[2], t ? 3 + 8 * t : m[3]); });   // (the kind of glass above the kind of wall, in eights)
-  if (!GTY) Object.assign(MI, { fm: MI.gs, ml: MI.gb, av: MI.gs, ob: MI.gl, fd: MI.gz });   // (as it was, to the pixel: a material's number shares a float with the building's own, so another number moves the clouds in its glass)
+  if (!GTY) Object.assign(MI, { fm: MI.gs, ml: MI.gb, av: MI.gs, ob: MI.gl, fd: MI.gz, of: MI.gd, fo: MI.tq, mw: MI.gt, be: MI.sv });   // (as it was, to the pixel: a material's number shares a float with the building's own, so another number moves the clouds in its glass)
   const NM = PAL.length / 4, U = { value: new Float32Array(PAL) };
   const BW = 0.05;   // a bay of an ordinary wall, in map units (js/map3d/real.js BAY): the walls here are given whole ones too, so windows end at the corners
   const ST = 4.72, BAY = 2.95;   // the waffle's storey and 201 Spear's bay, in metres (the look's shader reads its walls by them: js/map3d/real.js WV, WG)
@@ -315,7 +317,7 @@
     // One Front: its side to Market Street (south-east) in five rounded ripples of white and black bands, the long walls behind them dark glass, the ripples ending below the top in a planted terrace
     Awave(B, r, H) { const s = Math.SQRT1_2, t = q => (q[0] + q[1]) * s; let hi = -Infinity; for (const q of r) hi = Math.max(hi, t(q)); const lim = hi - 7.5 * K, T = H * 0.94;
       const up = (r, m0, m1) => { let u = 0; for (let k = 0; k < r.length; k++) { const a = r[k], d = r[(k + 1) % r.length], l = Math.hypot(d[0] - a[0], d[1] - a[1]), n = [(d[1] - a[1]) / l, 0, -(d[0] - a[0]) / l], glass = l > 22 * K && (n[0] + n[2]) * s < 0.8, v = u + (l > 6 * K ? Math.round(l / BW) * BW : l);
-        if (l > 1e-6) B.face([[a[0], B.Y(m0), a[1]], [d[0], B.Y(m0), d[1]], [d[0], B.Y(m1), d[1]], [a[0], B.Y(m1), a[1]]], n, glass ? 'gd' : 'Awb', 1, m1 * sc, [u, v, v, u]); u = v; } };
+        if (l > 1e-6) B.face([[a[0], B.Y(m0), a[1]], [d[0], B.Y(m0), d[1]], [d[0], B.Y(m1), d[1]], [a[0], B.Y(m1), a[1]]], n, glass ? 'of' : 'Awb', 1, m1 * sc, [u, v, v, u]); u = v; } };
       const w = []; round(r, 5, 3).forEach((q, i) => { const p = r[i >> 2]; if (t(p) > lim) w.push(q); else if (i % 4 === 0) w.push(p); });   // (a back corner stays sharp)
       const top = plain(r.map(q => { const e = Math.max(0, t(q) - lim) * s; return [q[0] - e, q[1] - e]; }), 4); up(w, B.bot, T); B.lid(w, T, 'tg', { plain: 1 }); up(top, T, H); B.crown(top, H, 'Awb'); },
     // the 1920s fronts of Market Street: a row of tall arched windows (o.a: from, to, shares of its height) under a deep cornice; o.up: the storeys over the cornice, drawn in by this;
@@ -343,7 +345,7 @@
     Bmira(B, r, H) { const T = H * 0.945, n = 19, L = [0]; r.forEach((a, k) => { const d = r[(k + 1) % r.length]; L.push(L[k] + Math.hypot(d[0] - a[0], d[1] - a[1])); }); const P = L[r.length], N = Math.round(P / K / 8.6), C = cen(r);
       const at = s => { s = (s % P + P) % P; let k = 0; while (k < r.length - 1 && L[k + 1] < s) k++; const a = r[k], d = r[(k + 1) % r.length], t = (s - L[k]) / (L[k + 1] - L[k]); return [a[0] + (d[0] - a[0]) * t, a[1] + (d[1] - a[1]) * t]; };
       for (let i = 0; i < n; i++) { const q = []; for (let j = 0; j < N; j++) { const s = (j + i * 0.17) * P / N, a = at(s), l = Math.hypot(a[0] - C[0], a[1] - C[1]), e = 1 - 2.1 * K / l; q.push([C[0] + (a[0] - C[0]) * e, C[1] + (a[1] - C[1]) * e], at(s + 0.5 * P / N)); }
-        const m0 = i ? T * i / n : B.bot, m1 = T * (i + 1) / n; B.wall(q, m0, m1 - 2.4, 'gs', { hh: H }); B.wall(q, m1 - 2.4, m1, 'ws', { kind: 2 }); B.lid(q, m1, 'ws', { plain: 1 }); }
+        const m0 = i ? T * i / n : B.bot, m1 = T * (i + 1) / n; B.wall(q, m0, m1 - 2.4, 'av', { hh: H }); B.wall(q, m1 - 2.4, m1, 'ws', { kind: 2 }); B.lid(q, m1, 'ws', { plain: 1 }); }
       const d = round(move(r, 6), 6, 3); B.wall(d, T, H, 'ws', { kind: 2 }); B.lid(d, H, 'ws', { plain: 1 }); },
     // [B end]
     // [C shapes]
@@ -570,12 +572,12 @@
     // batch 4: Rincon Hill
     ['399 Fremont', [-122.392114, 37.787152, 134, 6, 879], ['Badd', { m: 'Bsk', H: 122, rd: 9, add: [[[[-7.9, 16.1], [-9.7, 14.2], [-7.9, 12.6], [-6.1, 14.5]], 0, 0.95, 'sv'], [[[-8, -12.8], [-6, -14.8], [-4.3, -13.1], [-6.4, -11.1]], 0, 0.95, 'sv']] }]],   // (the data: 134 m; in life 122 m)
     ['340 Fremont', [-122.392779, 37.787000, 134, 6, 816], ['Badd', { m: 'Btl', H: 122, add: [[[[1.4, -22.6], [20.4, -3.6], [16.3, 0.5], [-2.7, -18.5]], 0, 1.045, 'wh']] }]],   // (the data: 134 m; in life 122 m)
-    ['500 Folsom', [-122.395074, 37.787242, 134, 4, 975], ['Bstack', { m: 'tq', w: 'wh', n: 4, d: 3, b: 1, p: 3.2, slot: 6 }]],
+    ['500 Folsom', [-122.395074, 37.787242, 134, 4, 975], ['Bstack', { m: 'fo', w: 'wh', n: 4, d: 3, b: 1, p: 3.2, slot: 6 }]],
     ['Jasper', [-122.393824, 37.785922, 131, 4, 1355], ['Badd', { m: 'wh', h: 0.97, add: [[[[4.7, -27.2], [27.6, -5.3], [19.5, 3.1], [-3.3, -18.8]], 0, 1.02, 'Bnb'], [[[-20.3, -1.7], [-16, -6.1], [-14.3, -4.4], [-18.7, -0.1]], 0, 0.95, 'cb'], [[[-11.6, -10.4], [-7.3, -14.7], [-5.7, -13.1], [-10, -8.8]], 0, 0.95, 'cb'], [[[14.1, 7.7], [9.6, 12.2], [8, 10.6], [12.5, 6.1]], 0, 0.95, 'cb'], [[[5.2, 16.7], [0.7, 21.2], [-1, 19.5], [3.5, 15]], 0, 0.95, 'cb']] }]],
     ['33 Tehama', [-122.396501, 37.787103, 109, 4, 1925], ['Badd', { m: 'Bgn', h: 0.96, add: [[[[0.5, 18.8], [-7.2, 11.1], [-4, 7.9], [3.7, 15.6]], 0, 0.85, 'wh'], [[[-0.5, 18.1], [-6.5, 12.1], [-3.1, 8.7], [2.9, 14.7]], 0, 0.84, 'dk'], [[[-17.6, 0.6], [-25.9, -7.6], [-22.7, -10.8], [-14.4, -2.6]], 0, 0.97, 'wh'], [[[-18.6, 0], [-25.2, -6.6], [-21.8, -10], [-15.2, -3.4]], 0, 0.95, 'dk'], [[[-25.9, -7.6], [-37.2, -18.9], [-19.4, -36.7], [-8.1, -25.4]], 0, 1.03, 'Bgn', 'gt']] }]],
     ['The Metropolitan', [[-122.393461, 37.786887, 102, 9, 1087]], ['Badd', { m: 'cp', add: [[[1.3, 18.6, 4.6], 0.07, 1.035, 'gp', 'gk'], [[-20.4, 0.5, 4.6], 0.07, 1.035, 'gp', 'gk'], [[-2.0, -18.4, 4.6], 0.07, 1.035, 'gp', 'gk'], [[19.6, 1.3, 4.6], 0.07, 1.035, 'gp', 'gk']] }], [[[-122.393921, 37.787152, 81, 16, 1000], ['Badd', { m: 'cp', add: [[[-11.6, 20.0, 4.6], 0.08, 1.04, 'gp', 'gk'], [[-21.9, 9.0, 4.6], 0.08, 1.04, 'gp', 'gk'], [[7.4, -19.4, 4.6], 0.08, 1.04, 'gp', 'gk'], [[20.4, -1.3, 4.6], 0.08, 1.04, 'gp', 'gk']] }]]]],
     ['BridgeView', [-122.391080, 37.787058, 85, 12, 1790], { m: 'cp', H: 101, st: [[0.87, 2.5], [0.94, 5.5]] }],   // (the data: 85 m; in life 333 ft)
-    ['388 Beale', [-122.392086, 37.787754, 75, 26, 2769], { m: 'sv' }],
+    ['388 Beale', [-122.392086, 37.787754, 75, 26, 2769], { m: 'be' }],
     ['Solaire', [-122.393717, 37.788419, 91, 5, 1037], ['Badd', { m: 'sv', add: [[[[-19.6, 7.4], [-23.8, 3.2], [-19.9, -0.7], [-15.7, 3.5]], 0, 1.02, 'Bsl'], [[[-1.4, -18.7], [3.7, -23.6], [7.5, -19.7], [2.4, -14.7]], 0, 1.02, 'Bsl'], [[[-24.7, 2.5], [3.4, -24.5], [6.4, -21.4], [-21.7, 5.7]], 1.02, 1.035, 'wh']] }]],
     // [B end]
     // [C rows]
@@ -585,7 +587,7 @@
     ['456 Montgomery Plaza', [-122.402637, 37.793593, 114, 6, 1071], ['Ctier', { t: [[0.12, 2.2, 'gr'], [0.135, 3, 'ps', 0, 1], [0.17, -1.5, 'gz', 0, 1], [1, 0, 'mk']] }]],
     ['425 California', [-122.401370, 37.792812, 109, 4, 626], ['Ctier', { t: [[1, 0, 'Cdg']], u: [2, 1, 0.4, 5, 0, 1] }]],
     ['505 Montgomery', [-122.403347, 37.793975, 100, 4, 1463], ['Ctier', { t: [[0.82, 0, 'ws'], [0.88, -1.6, 'ws'], [0.96, -1.8, 'gk', 5, 1], [1, -8, 'ws', 0, 1]], z: [129, 1.1] }]],   // (the data: 100 m, its roof; the spire: 129 m in life)
-    ['655 Montgomery (the Montgomery-Washington Tower)', [-122.403614, 37.795233, 103, 4, 1458], ['Ctier', { cut: [16, 22, 15], t: [[0.95, 0, 'ws'], [1, -2.5, 'ws']], p: [[12, 15, 20, 3, 3, 0.09, 0.94, 'gt']] }]],
+    ['655 Montgomery (the Montgomery-Washington Tower)', [-122.403614, 37.795233, 103, 4, 1458], ['Ctier', { cut: [16, 22, 15], t: [[0.95, 0, 'ws'], [1, -2.5, 'ws']], p: [[12, 15, 20, 3, 3, 0.09, 0.94, 'mw']] }]],
     ['580 California', [-122.404148, 37.792982, 98, 4, 1486], ['Ctier', { H: 107, t: [[0.895, 0, 'wh'], [0.91, 0.7, 'wh', 0, 1], [1, -0.8, 'Cdg', 4, 1]], p: [[0, -19, 22, 1.7, -4, 0.06, 0.88, 'cb'], [0, 19, 22, 1.7, -4, 0.06, 0.88, 'cb'], [19, 0, 22, 1.7, -4, 0.06, 0.88, 'cb'], [-19, 0, 22, 1.7, -4, 0.06, 0.88, 'cb']], g: [3, 0.91, 0.965, 0.1] }]],   // (the data: 98 m; in life 107)
     ['the Bank of California tower, 400 California', [-122.401813, 37.793288, 89, 9, 1132], ['Ctier', { t: [[1, 0, 'Cbd']], p: [[10, -18, 7, 2, 0, 0, 1.06, 'Cbd']] }]],
     ['the Commercial Union Assurance Building, 315 Montgomery', [-122.402887, 37.792228, 101, 8, 1458], ['Ctier', { t: [[0.17, 0.3, 'ps'], [0.18, 0.9, 'ps', 0, 1], [0.8, 0, 'mb'], [0.95, 0.3, 'cc'], [0.975, 1.6, 'wh', 0, 1], [1, 0.4, 'wh', 0, 1]], up: 0.8, scr: 3 }]],
@@ -610,7 +612,7 @@
     ['690 Market (the old Chronicle Building)', [-122.403239, 37.788271, 66, 8, 1085], ['Dtier', { H: 95, eave: 'gz', st: [[0.46, 0, 0, 'bk'], [0.68, 1.5, 0, 'ad'], [0.86, 3, 0, 'ad'], [1, 5, 0, 'ad']] }]],   // (the data: 66 m; in life 95 m)
     ['Central Tower (703 Market)', [-122.403591, 37.787184, 91, 4, 527], ['Dtier', { st: [[0.7, 0, 0, 'tc'], [0.94, 1, 2.6, 'tc'], [1, 3, 3.4, 'tc']], pole: 12 }]],
     ['Four Seasons Residences (706 Mission)', [-122.402819, 37.786034, 160, 6, 1290], ['Dmark', { m: 'Dsv', H: 146, foot: [17, 'gt'], faces: [[1, -1, 'gb'], [1, 1, 'gb']] }]],   // (the data: 160 m; in life 146 m)
-    ['St. Regis Museum Tower', [-122.401336, 37.786357, 148, 4, 823], { m: 'cp', st: [[0.94, 2.2, 'gs']] }, [[[-122.401336, 37.786317, 89, 6, 2084], { m: 'cp' }]]],
+    ['St. Regis Museum Tower', [-122.401336, 37.786357, 148, 4, 823], { m: 'cp', st: [[0.94, 2.2, 'av']] }, [[[-122.401336, 37.786317, 89, 6, 2084], { m: 'cp' }]]],
     ['The Paramount', [-122.401887, 37.786793, 127, 4, 870], ['Dmark', { m: 'cp', wings: [0.78, 2.5], slab: 3.4 }], [[[-122.402114, 37.786847, 54, 10, 1460], { m: 'cp' }]]],
     ['Hyatt Regency SOMA (50 Third)', [-122.403285, 37.786654, 129, 6, 971], { m: 'pk', H: 114 }, [[[[-122.403444, 37.786604, 42, 3, 81], [-122.402739, 37.786604, 42, 3, 81]], { m: 'pk' }]]],   // (the data: 129 m; in life 114 m)
     ['W San Francisco', [-122.400347, 37.785464, 96, 8, 892], { m: 'rf', st: [[0.74, 1.8], [0.88, 4]] }],
@@ -618,7 +620,7 @@
     ['631 Howard', [-122.398751, 37.786101, 93, 4, 1050], { m: 'ps', H: 16 }],   // (the data: 93 m, the height of One Hawthorne behind it; in life 4 storeys. Its look is not known: a placeholder)
     ['One Hawthorne', [-122.399057, 37.785868, 93, 6, 1174], { m: 'ps', st: [[0.33, 0.6]] }],
     ['680 Folsom', [-122.398705, 37.784493, 70, 6, 2954], { m: 'Dpg', up: 4.5 }],
-    ['Blu (631 Folsom)', [-122.396841, 37.784776, 82, 12, 929], ['Dmark', { m: 'gs', edge: 'wh' }]],
+    ['Blu (631 Folsom)', [-122.396841, 37.784776, 82, 12, 929], ['Dmark', { m: 'av', edge: 'wh' }]],
     // [D end]
     // [E rows]
     ['Parc 55', [-122.408949, 37.785127, 125, 13, 3618], ['Etier', { m: 'mm', H: 107, p: [5, 1.1, 0], t: [[0.46, 0], [0.64, 0, [[170, 34]]], [0.8, 0, [[170, 20], [260, 14]]], [0.92, 0, [[170, 6], [260, 14], [350, 34]]], [1, 0, [[170, -8], [260, 8], [350, 26]]]] }]],   // (the data: 125 m; in life 350 ft)

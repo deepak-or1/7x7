@@ -87,8 +87,9 @@
   }
 
   // ---- the speed test (?m3d-bench=1) ----
+  // (each: its name, what tune sets, whether a frame is drawn as at rest: on a phone sharp at rest, js/map3d.js SP, that is a larger picture than a moving one's; elsewhere the second row is left out)
   const SETTINGS = [
-    ['as live at rest', null], ['pr 3', { pr: 3 }], ['pr 2', { pr: 2 }], ['pr 1.5', { pr: 1.5 }], ['pr 2, no shadows', { pr: 2, shadows: false }],
+    ['as live at rest', null, true], ['as live while the map moves', null, false], ['pr 3', { pr: 3 }], ['pr 2', { pr: 2 }], ['pr 1.5', { pr: 1.5 }], ['pr 2, no shadows', { pr: 2, shadows: false }],
     ['pr 2, no building shadows', { pr: 2, fabShadow: false }], ['pr 2, half the buildings', { pr: 2, fab: 0.5 }], ['pr 2, no ambient life', { pr: 2, life: false }],
     ['pr 2, old shadow rule', { pr: 2, shadowHold: false }], ['pr 2, plain materials', { pr: 2, plain: true }],
   ];
@@ -147,10 +148,11 @@
         else { say(`Flying to ${name}`); const f = await fly(to); check(); out.push(`  flight here (${Math.round(f.ms)} ms): ${gapLine(f.g)}`); flyLongs(f); if (!f.ok) out.push('  (did not settle within 10 s: measured anyway)'); }
         const s = st(); out.push(`  at rest: quality ${s.quality}, pixel ratio ${s.pr}, ${s.triangles} triangles, ${s.calls} draw calls`);
         out.push('  cost of one frame (ms, bench(30) after bench(8), each finished on the GPU):', '  ' + pad('setting', 28) + pad('middle', 8) + pad('95th', 8) + 'shadow redraws');
-        for (const [label, o] of SETTINGS) {
+        for (const [label, o, rest] of SETTINGS) {
           if (o && o.pr === 3 && dpr < 3) { out.push('  ' + pad(label, 28) + 'skipped (the screen\'s ratio is below 3)'); continue; }
+          if (rest === false && !st().sharp.can) { out.push('  ' + pad(label, 28) + 'skipped (no sharp frames at rest here)'); continue; }
           say(`${name}: ${label}`); m.tune(Object.assign({}, BACK, o || {})); await frame(); await frame(); check();
-          m.bench(8); const d0 = st().shadowDraws, b = m.bench(30), d1 = st().shadowDraws;
+          m.bench(8, rest); const d0 = st().shadowDraws, b = m.bench(30, rest), d1 = st().shadowDraws;
           out.push('  ' + pad(label, 28) + pad(r1(b.p50), 8) + pad(r1(b.p95), 8) + (d1 - d0));
           m.tune(BACK); await frame();
         }

@@ -21,7 +21,7 @@
 //     js/map3d/paint.js): no ink and no focus (the map under the place names stays sharp), the shade at six tenths as relief, the
 //     glow at six tenths, the tone at seven tenths.
 // Under the fog bank the glow and the tone leave by the bank's strength, as the shade and the ink do: a city in fog keeps its cool grey.
-// It runs at the governor's levels 0 and 1 only (js/map3d.js qSet) and is the first thing given up, alone, before any step down
+// It runs at the governor's levels 0 and 1 only (js/map3d.js qSet) and is the first thing given up (after a phone's sharp frames), alone, before any step down
 // (postDrop there: at the first slow judgement it goes and the level stays; ten good seconds bring it back once). It needs WebGL 2
 // (a multisampled picture with a depth texture), and a device that cannot make that picture, or a shader of it, draws as before
 // for the rest of the session.
@@ -30,6 +30,11 @@
 // both, the renderer is told its output is linear and the one chunk that ends every shader (colorspace_fragment) does the display
 // encoding itself; js/map3d.js then hands the two colours three.js would have encoded (the clear colour, the fog's) already encoded
 // (enc below). Nothing of this happens when the stage is not made.
+// On a touch screen of more than two pixels a point the canvas keeps the screen's full size and the scene's picture has two sizes (js/map3d.js SP): a light
+// one while the map moves, every pass at that size and one more that enlarges the result onto the canvas, and a sharp one at the canvas's own size once the
+// map rests. Each keeps its pictures, so going from one to the other makes nothing anew. The canvas is then made without antialiasing of its own (four
+// samples a pixel of a full-size canvas are about 95 MB on such a phone, and nothing but a finished picture is laid on it); a frame without the stage is
+// antialiased in a picture instead, and looks as it did (plain below).
 // Defines window.M3D.post.
 (function () {
   'use strict';
@@ -51,10 +56,10 @@ vec2 mid(vec2 uv, vec2 px) { return (floor(uv / px) + 0.5) * px; }   // the midd
   // at each of the two sizes: one that stands in front of the surface, and near enough, shades it. Every point is taken at the middle
   // of a pixel of the depths (mid above): read between pixels, flat water far off came out in stripes of shade
   const FS_HALF = `
-uniform sampler2D tC; uniform vec2 uPx; uniform vec3 uAo, uR;   // uPx: one pixel of the full picture; uAo: strength, pixels per (map unit / distance), the widest ring in pixels; uR: the two rings, in map units, and the distance in focus
+uniform sampler2D tC; uniform vec2 uPx; uniform vec4 uAo; uniform vec3 uR;   // uPx: one pixel of the full picture; uAo: strength, pixels per (map unit / distance), the widest ring in pixels, a sharp frame's pixels for one of a light one's (1 else: a ring too small to show leaves at the same distance in both); uR: the two rings, in map units, and the distance in focus
 varying vec2 vUv;${DEPTH}
 float ring(vec2 uc, vec3 P, vec3 n, float r, float seed) {
-  float px = r * uAo.y / max(-P.z, 0.01), k0 = smoothstep(1.0, 3.0, px), occ = 0.0; if (k0 <= 0.0) return 0.0; px = min(px, uAo.z);
+  float px = r * uAo.y / max(-P.z, 0.01), k0 = smoothstep(1.0, 3.0, px / uAo.w), occ = 0.0; if (k0 <= 0.0) return 0.0; px = min(px, uAo.z);
   for (int i = 0; i < 6; i++) {
     float a = 6.2831853 * (float(i) + seed) / 6.0, k = 0.25 + 0.75 * (float(i) + 0.5) / 6.0; vec2 uv = mid(uc + vec2(cos(a), sin(a)) * px * k * uPx, uPx);
     vec3 v = pAt(uv, zAt(uv)) - P; float l = length(v) + 1e-6;
@@ -94,7 +99,7 @@ void main() {
 }`;
   // the ink, at the picture's full size: eight readings on a ring, each that lies clearly farther off counting toward an outline, so
   // the line is drawn on the nearer thing, fading inward, and the sky is never drawn on; a fold is where the surface turns sharply
-  // between opposite readings. uInk: the ring in pixels, the picture's scale (see uT below). It fades with distance
+  // between opposite readings. uInk: the ring in pixels, the picture's scale (see uT below; a sharp frame's: the light one's). It fades with distance
   const FS_INK = `
 uniform vec2 uPx, uInk; varying vec2 vUv;${DEPTH}
 float far(vec2 uv, float iz) { return smoothstep(0.035, 0.09, zAt(uv) * iz - 1.0); }
@@ -144,71 +149,92 @@ void main() {
   gl_FragColor = vec4(c + (ign(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
 }`;
 
-  // make(THREE, renderer, { aa }): null where the stage cannot be (the switch, no WebGL 2), else
+  // make(THREE, renderer, { aa, own }) (own: the canvas has no antialiasing, see above): null where the stage cannot be (the switch, no WebGL 2), else
   //   { enc(color): a colour three.js would have encoded for the screen, encoded here (see the head of this file),
   //     draw(scene, camera, on, focus, bank): one frame; on false (the governor) or every dial at 0: straight to the screen;
-  //       bank: the fog bank's strength, 0 with none,
+  //       bank: the fog bank's strength, 0 with none; light: [w, h], a frame drawn at that size and enlarged onto the canvas (none: at the canvas's
+  //       own size); sharp: this one at the canvas's size all the same, in pictures of its own,
   //     mid: set before a frame, how much of the night's middle distances it is (js/map3d/paint.js NM; 0 else): the lit city is then small and
   //       under what counts as bright by day, so the glow takes from a lower brightness,
   //     live(): would a frame go through the stage (the device took it, and some dial is above 0)?
-  //     free(): its pictures given back to the GPU, for when it will not draw for a while (the next frame through it makes them again),
+  //     free(): its pictures given back to the GPU, for when it will not draw for a while (the next frame through it makes them again); freeSharp(): the
+  //       sharp ones alone; sharpOk(): false once the device could not make those (that frame was then drawn light),
   //     state(): for stats(), dispose() }
   function make(THREE, renderer, o) {
     if (!K.on || !renderer.capabilities.isWebGL2) return null;
-    const aa = !o || o.aa !== false, sz = new THREE.Vector2(), V2 = (x, y) => new THREE.Vector2(x, y);
-    let ok = true, tried = false, T = null, last = false, frames = 0, np = 0;
+    const aa = !o || o.aa !== false, own = !!o && !!o.own, SHARP_AA = 2, sz = new THREE.Vector2(), V2 = (x, y) => new THREE.Vector2(x, y);
+    let ok = true, tried = false, T = null, TL = null, TS = null, TP = null, plainNo = false, plainTried = false, sharpNo = false, sharpTried = false, last = false, frames = 0, np = 0;
     const tri = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), null); tri.frustumCulled = false;
     const quad = new THREE.Scene(), cam = new THREE.Camera(); quad.add(tri); quad.matrixAutoUpdate = false; quad.matrixWorldAutoUpdate = false;
     const U = { cam: { value: new THREE.Vector4() }, D: { value: null } };
     const mat = (fs, u) => new THREE.ShaderMaterial({ uniforms: Object.assign({ tD: U.D, uCam: U.cam }, u), vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
-    const half = mat(FS_HALF, { tC: { value: null }, uPx: { value: V2(1, 1) }, uR: { value: new THREE.Vector3(0.07, 0.28, 1) }, uAo: { value: new THREE.Vector3() } });
+    const half = mat(FS_HALF, { tC: { value: null }, uPx: { value: V2(1, 1) }, uR: { value: new THREE.Vector3(0.07, 0.28, 1) }, uAo: { value: new THREE.Vector4() } });
     const blur = mat(FS_BLUR, { tC: { value: null }, uDir: { value: V2(0, 0) } }), blur5 = mat(FS_BLUR5, { tC: { value: null }, uDir: { value: V2(0, 0) } });
     const inkM = mat(FS_INK, { uPx: { value: V2(1, 1) }, uInk: { value: V2(2, 1) } });
     const bright = mat(FS_BRIGHT, { tC: { value: null }, uMid: { value: 0 }, uPx: { value: V2(1, 1) } });
     const out = mat(FS_OUT, { tC: { value: null }, tH: { value: null }, tQ: { value: null }, tG: { value: null }, tE: { value: null }, tK: { value: null }, uPx: { value: V2(1, 1) }, uK: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector3(1e9, 2e9, 1) } });
-    const mats = [half, blur, blur5, bright, inkM, out];
-    const target = (w, h, main) => { const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: !!main, stencilBuffer: false, generateMipmaps: false, samples: main && aa ? 4 : 0 });
-      if (main) { const d = t.depthTexture = new THREE.DepthTexture(w, h); d.type = THREE.UnsignedIntType; d.minFilter = d.magFilter = THREE.NearestFilter; } return t; };
-    const free = () => { if (T) for (const k in T) if (T[k].isWebGLRenderTarget) { if (T[k].depthTexture) T[k].depthTexture.dispose(); T[k].dispose(); } T = null; };
-    function fit() {   // the pictures at the screen's size in pixels: the scene's own and the ink's, two halves, two quarters and the glow's two, two eighths
-      renderer.getDrawingBufferSize(sz); const w = sz.x, h = sz.y; if (T && T.w === w && T.h === h) return; free();
-      const d = n => [Math.max(1, Math.ceil(w / n)), Math.max(1, Math.ceil(h / n))];
-      T = { w, h, s: target(w, h, true), k: target(w, h), h1: target(...d(2)), h2: target(...d(2)), q1: target(...d(4)), q2: target(...d(4)), g1: target(...d(4)), g2: target(...d(4)), e1: target(...d(8)), e2: target(...d(8)) };
+    const copy = mat('uniform sampler2D tC; varying vec2 vUv;\nvoid main() { gl_FragColor = vec4(texture2D(tC, vUv).rgb, 1.0); }', { tC: { value: null } });   // a finished picture onto the canvas (a light frame: enlarged)
+    const mats = [half, blur, blur5, bright, inkM, out, copy];
+    const target = (w, h, main, n = 4) => { const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: !!main, stencilBuffer: false, generateMipmaps: false, samples: main && aa ? n : 0 });
+      if (main === true) { const d = t.depthTexture = new THREE.DepthTexture(w, h); d.type = THREE.UnsignedIntType; d.minFilter = d.magFilter = THREE.NearestFilter; } return t; };
+    const drop = S => { if (S) for (const k in S) if (S[k] && S[k].isWebGLRenderTarget) { if (S[k].depthTexture) S[k].depthTexture.dispose(); S[k].dispose(); } };
+    const freeSharp = () => { drop(TS); if (T === TS) T = null; TS = null; }, free = () => { freeSharp(); drop(TL); TL = T = null; }, freePlain = () => { if (TP) TP.dispose(); TP = null; };
+    // the pictures at the canvas's size in pixels (or the light one): the scene's own and the ink's, two halves, two quarters and the glow's two, two eighths;
+    // o: a light frame finished, before it is enlarged. T: the set this frame is drawn in: TS the sharp one, TL the other. The sharp set's halves, quarters
+    // and eighths are the light one's in size (like), so that the soft things (focus, shade, glow) are as wide on the screen at rest as moving. Each new sharp
+    // set is asked about once more (sharpTried): one made after a turn of the phone may find no memory where the first did
+    function fit(light, sharp, like) {
+      freePlain(); renderer.getDrawingBufferSize(sz); const w = light ? light[0] : sz.x, h = light ? light[1] : sz.y, S = sharp ? TS : TL;
+      if (S && S.w === w && S.h === h) { T = S; if (light && !T.o) T.o = target(w, h); return; } drop(S);
+      const [lw, lh] = like || [w, h], d = n => [Math.max(1, Math.ceil(lw / n)), Math.max(1, Math.ceil(lh / n))];
+      T = { w, h, s: target(w, h, true, sharp ? SHARP_AA : 4), o: light ? target(w, h) : null, k: target(w, h), h1: target(...d(2)), h2: target(...d(2)), q1: target(...d(4)), q2: target(...d(4)), g1: target(...d(4)), g2: target(...d(4)), e1: target(...d(8)), e2: target(...d(8)) }; if (sharp) { TS = T; sharpTried = false; } else TL = T;
     }
     const pass = (m, to) => { tri.material = m; renderer.setRenderTarget(to); renderer.render(quad, cam); np++; };
     const run = (m, from, to, dx, dy) => { m.uniforms.tC.value = from.texture; m.uniforms.uDir.value.set(dx / from.width, dy / from.height); pass(m, to); };
     function fail(why) { ok = false; free(); try { console.warn('3D map: the last stage is left out (' + why + ')'); } catch (e) {} }
     const live = () => ok && K.ao + K.ink + K.focus + K.glow + K.tone > 0.004;
-    function draw(scene, camera, on, focus, bank) {
+    // a frame without the stage: straight to the canvas, or (own) antialiased in a picture of the canvas's size and copied onto it
+    function plain(scene, camera) {
+      if (own && aa && !plainNo) try {
+        const gl = renderer.getContext(); if (!plainTried) gl.getError(); renderer.getDrawingBufferSize(sz); if (!TP || TP.width !== sz.x || TP.height !== sz.y) { freePlain(); TP = target(sz.x, sz.y, 'depth'); }
+        renderer.setRenderTarget(TP); renderer.render(scene, camera); const ir = renderer.info.render, c0 = ir.calls, t0 = ir.triangles; copy.uniforms.tC.value = TP.texture; pass(copy, null); ir.calls = c0 + 1; ir.triangles = t0 + 1;
+        if (plainTried || !gl.getError()) { plainTried = true; return; } plainNo = true; freePlain();
+      } catch (e) { plainNo = true; freePlain(); }
+      renderer.setRenderTarget(null); renderer.render(scene, camera);
+    }
+    function draw(scene, camera, on, focus, bank, lightSize, wantSharp) {
       const hi = Math.min(1, Math.max(0, (camera.position.y - 60) / 140)), g = hi * hi * (3 - 2 * hi), fd = Math.max(0.05, focus || 1);   // (g: 0 close in, 1 at the wide overview)
       const fair = 1 - Math.min(1, Math.max(0, bank || 0));   // (under the fog bank the glow and the tone go with the shade and the ink: fog is pale all over, so the glow would spread over the whole picture and the tone warm it, and a foggy city is to stay the cool grey it was)
       const ao = K.ao * (1 - 0.4 * g), foc = K.focus * (1 - g), glow = K.glow * (1 - 0.4 * g) * fair, tone = K.tone * (1 - 0.3 * g) * fair;
-      if (!on || !live()) { last = false; renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+      if (!on || !live()) { last = false; plain(scene, camera); return; }
+      const sharp = !!wantSharp && !sharpNo, light = sharp ? null : lightSize || null;
       try {   // (whatever goes wrong in the stage's own passes leaves the stage out, not the map: the frame is then drawn as before)
-      fit(); const th = Math.tan(camera.fov * Math.PI / 360), k = T.h / 1688, ink = camera.position.y > 44 * k ? 0 : K.ink;   // (from that high nothing is near enough to be inked: the pass is left out)
-      if (!tried) try { renderer.getContext().getError(); } catch (e) {}   // (an error left from before the stage is not the stage's)
+      const like = sharp ? lightSize : null; fit(light, sharp, like); const th = Math.tan(camera.fov * Math.PI / 360), k = T.h / 1688, kl = like ? like[1] / 1688 : k, ink = camera.position.y > 44 * kl ? 0 : K.ink;   // (from that high nothing is near enough to be inked: the pass is left out. kl: the light frame's scale, by which a sharp one is inked as far off as it is)
+      if (!tried || (sharp && !sharpTried)) try { renderer.getContext().getError(); } catch (e) {}   // (an error left from before the stage is not the stage's)
       U.cam.value.set(camera.near, camera.far, th * camera.aspect, th); U.D.value = T.s.depthTexture;
       renderer.setRenderTarget(T.s); renderer.render(scene, camera); const ir = renderer.info.render, c0 = ir.calls, t0 = ir.triangles; np = 0;
       if (ao > 0 || foc > 0 || glow > 0) {
-        half.uniforms.tC.value = T.s.texture; half.uniforms.uPx.value.set(1 / T.w, 1 / T.h); half.uniforms.uAo.value.set(ao, T.h / 2 / th, 70 * k); half.uniforms.uR.value.set(0.07, Math.max(0.28, fd * 0.02), fd); pass(half, T.h1);
+        half.uniforms.tC.value = T.s.texture; half.uniforms.uPx.value.set(1 / T.w, 1 / T.h); half.uniforms.uAo.value.set(ao, T.h / 2 / th, 70 * k, k / kl); half.uniforms.uR.value.set(0.07, Math.max(0.28, fd * 0.02), fd); pass(half, T.h1);
         if (glow > 0) { bright.uniforms.uMid.value = stage.mid; bright.uniforms.tC.value = T.h1.texture; bright.uniforms.uPx.value.set(1 / T.h1.width, 1 / T.h1.height); pass(bright, T.g1); run(blur, T.g1, T.g2, 1, 0); run(blur, T.g2, T.g1, 0, 1); run(blur, T.g1, T.e2, 2, 0); run(blur, T.e2, T.e1, 0, 1); }
         if (ao > 0 || foc > 0) { run(blur5, T.h1, T.h2, 1, 0); run(blur5, T.h2, T.h1, 0, 1); }
         if (foc > 0) { run(blur5, T.h1, T.q2, 2, 0); run(blur5, T.q2, T.q1, 0, 1); }
       }
-      if (ink > 0) { inkM.uniforms.uPx.value.set(1 / T.w, 1 / T.h); inkM.uniforms.uInk.value.set(Math.max(1, Math.round(2 * k)), k); pass(inkM, T.k); }   // (the ring a whole number of pixels: its readings fall on the middles of pixels)
+      if (ink > 0) { inkM.uniforms.uPx.value.set(1 / T.w, 1 / T.h); inkM.uniforms.uInk.value.set(Math.max(1, Math.round(2 * k)), kl); pass(inkM, T.k); }   // (the ring a whole number of pixels: its readings fall on the middles of pixels)
       const u = out.uniforms; u.tK.value = T.k.texture; u.tC.value = T.s.texture; u.tH.value = T.h1.texture; u.tQ.value = T.q1.texture; u.tG.value = T.g1.texture; u.tE.value = T.e1.texture; u.uPx.value.set(1 / T.w, 1 / T.h);
       u.uK.value.set(ao, ink, foc, glow); u.uT.value.set(tone, fd, 0, k); const fg = scene.fog; if (fg && fg.isFog) u.uF.value.set(fg.near, Math.max(fg.far, fg.near + 1e-3), 1 - Math.min(1, Math.max(0, bank || 0))); else u.uF.value.set(1e9, 2e9, 1);
-      pass(out, null); last = true; frames++; ir.calls = c0 + np; ir.triangles = t0 + np;   // (the renderer counts its last draw only: the frame's count is the scene's and one for each pass, for stats())
+      if (light) { pass(out, T.o); copy.uniforms.tC.value = T.o.texture; pass(copy, null); } else pass(out, null); last = true; frames++; ir.calls = c0 + np; ir.triangles = t0 + np;   // (the renderer counts its last draw only: the frame's count is the scene's and one for each pass, for stats())
       // the first frame through the stage: did the device take it? (one question of the GPU, once: a picture it could not make, or a shader
       // it could not build, and every later frame is drawn as before)
       if (!tried) { tried = true; try { const gl = renderer.getContext(), err = gl.getError(); const bad = mats.find(m => { const p = renderer.properties.get(m).currentProgram; return p && p.diagnostics && p.diagnostics.runnable === false; });
-        if (err || bad) { fail(err ? 'GL error ' + err : 'a shader'); renderer.setRenderTarget(null); renderer.render(scene, camera); last = false; } } catch (e) { fail(String(e)); } }
-      } catch (e) { fail(String(e)); last = false; renderer.setRenderTarget(null); renderer.render(scene, camera); }
+        if (err || bad) { fail(err ? 'GL error ' + err : 'a shader'); plain(scene, camera); last = false; } } catch (e) { fail(String(e)); } }
+      // the sharp pictures, asked once as well: a device without the memory for them keeps to the light ones
+      if (sharp && !sharpTried) { sharpTried = true; if (renderer.getContext().getError()) { sharpNo = true; freeSharp(); draw(scene, camera, on, focus, bank, lightSize, false); } }
+      } catch (e) { fail(String(e)); last = false; plain(scene, camera); }
     }
     // (last, when nothing above can fail any more: a stage that could not be made leaves three.js as it was)
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace; THREE.ShaderChunk.colorspace_fragment = 'gl_FragColor = sRGBTransferOETF( gl_FragColor );';
-    const stage = { mid: 0, enc: c => c.convertLinearToSRGB(), draw, live, free, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, dials: K }),
-      dispose() { free(); for (const m of mats) m.dispose(); tri.geometry.dispose(); } };
+    const stage = { mid: 0, enc: c => c.convertLinearToSRGB(), draw, live, free, freeSharp, sharpOk: () => !sharpNo, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, light: TL ? [TL.w, TL.h] : null, sharp: TS ? [TS.w, TS.h] : null, plain: TP ? [TP.width, TP.height] : null, dials: K }),
+      dispose() { free(); freePlain(); for (const m of mats) m.dispose(); tri.geometry.dispose(); } };
     return stage;
   }
   M3D.post = { make, K };

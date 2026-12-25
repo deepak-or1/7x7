@@ -1,7 +1,7 @@
 // Seven by Seven, the 3D map: the surface parking lots of the Las Vegas Strip. Asked for, with its data js/map3d/lotdata.js (from OpenStreetMap, made by tools/lots3d.js), only once the Las Vegas map is open
 // (js/map3d.js ltAsk): nothing of it is loaded, made or drawn for the Bay Area.
 // A lot is asphalt with a pale kerb, cut to its block and to what stands on it, and rows of painted stalls with cars in some of them. Two halves, as js/map3d/street.js has. make(env) decides what lies where, plain
-// numbers with no THREE in them: plan() cuts the lots, a slice at a time; fill() gives a square's cars, lamps and palms, which stand in street.js's meshes, after all that is on its streets. gl(THREE, U) draws all that lies flat as one mesh:
+// numbers with no THREE in them: plan() cuts the lots, a slice at a time; fill() gives a square's lamps and palms, which stand in street.js's meshes, after all that is on its streets, and parked() its cars, which have a mesh of their own there. gl(THREE, U) draws all that lies flat as one mesh:
 // a few triangles a lot and two a row, the stalls' lines and, further off than street.js shows its cars, the cars too, as painted ones, by the shader from a small picture with a dot for each stall.
 // ?m3d-lots=off: none of it; a: sparse cars, nothing else; b (the default): fuller lots, with lamps, islands at the rows' ends and palms on them.
 // World frame: x = map x, z = map y (south), y = up; a unit is about 143 m.
@@ -63,7 +63,7 @@
   // env: { tops: [[place, its flat top's pieces: [[outer, hole, ...] of [x, z], ...]], ...] of Las Vegas, hAt(i, x, z): its ground; built(box): the real buildings that stand in a box, a ring of [x, z] each; solid(x, z, r): one of them within r;
   // tris(box): the hotels' models' triangles there (footing); ways: the Strip's own streets with their sidewalks, lines of [x, z, half as wide] (js/map3d/icons-lv2.js); road(x, z, r): a highway there; wet(x, z, r): water }
   function make(data, env) {
-    const lots = read(data), net = { ready: false, lots: 0, traps: 0, rows: 0, stalls: 0, cars: 0, lamps: 0, palms: 0, has, touches, plan, fill, box, flat: null, dots: null, debug: null }; let cells = new Map(), ground = [], made = cells, tY = 0;   // (cells, ground: as last planned, made: the squares of the plan being made)
+    const lots = read(data), net = { ready: false, lots: 0, traps: 0, rows: 0, stalls: 0, cars: 0, lamps: 0, palms: 0, has, touches, plan, fill, parked, box, flat: null, dots: null, debug: null }; let cells = new Map(), ground = [], made = cells, tY = 0;   // (cells, ground: as last planned, made: the squares of the plan being made)
     const late = () => performance.now() - tY > .5; function* rest() { yield; tY = performance.now(); } function* slow(g) { for (;;) { const r = g.next(); if (r.done) return r.value; if (late()) yield* rest(); } }
     // is a point on a lot as it is drawn, or within r of one: no tree of the made-up blocks stands there (js/map3d/fabric.js paved); touches: does one's box meet another
     function has(x, z, r = 0) { for (const [b, P] of ground) { if (x < b[0] - r || x > b[2] + r || z < b[1] - r || z > b[3] + r) continue; for (const q of P) if (inRing(q, x, z) || (r && nearRing(q, x, z, r))) return true; } return false; }
@@ -107,12 +107,14 @@
         const e = [P(g, 0), P(g + n, 0), P(g + n, l.deep), P(g, l.deep)], m = l.deep / K; quad(e, i, [[1, 0, 0, at], [1, n, 0, at], [1, n, m, at], [1, 0, m, at]], m); for (let q = 0; q < C.length; q += NS) { const b = cell(C[q], C[q + 2]); for (let e = 0; e < NS; e++) b.rows.push(C[q + e]); } N.rows++; N.stalls += n; }
     }
 
-    // what stands in a square, in lists as street.js's own, or null. A car goes sooner than any on a street (S.NEAR): from there on it is the painted one (gl)
+    // what stands in a square but its cars, in lists as street.js's own, or null
     function fill(ix, iz) {
-      const c = net.ready && cells.get(ix * 65536 + iz), out = { car: [], lamp: [], palm: [], glow: [], pool: [] }; if (!c) return null; out.car = c.rows; out.palm = c.palm;
+      const c = net.ready && cells.get(ix * 65536 + iz), out = { lamp: [], palm: [], glow: [], pool: [] }; if (!c) return null; out.palm = c.palm;
       for (let q = 0; q < c.lamp.length; q += 5) { const [x, y, z, yaw, i] = c.lamp.slice(q, q + 5), X = x + Math.cos(yaw) * 1.9 * K, Z = z + Math.sin(yaw) * 1.9 * K, w = .125; out.lamp.push(x, y, z, yaw, 0, 0, 1, 1, .10, .13, .14, i + .5 + .25); out.glow.push(X, y, Z, 8.1 * K * HV, i, .85, .25 / .449, 0); out.pool.push(X - w * 1.45, y + .012, Z, 7, X + w * 1.45, y + .012, Z, i, w, 0, 0, -w * 1.45); }
       for (const k in out) out[k] = Float32Array.from(out[k]); return out;
     }
+    // a square's cars, in such a list (js/map3d.js stParked). A car goes sooner than any on a street (S.NEAR): from there on it is the painted one (gl)
+    function parked(ix, iz) { const c = cells.get(ix * 65536 + iz); return c.car || (c.car = Float32Array.from(c.rows)); }
     function box(ix, iz) { const c = net.ready && cells.get(ix * 65536 + iz); return c ? c.box : null; }
     return net;
   }

@@ -68,11 +68,11 @@
   const R = j => { if (!O[j]) throw new Error('no outline ' + j); return ccw(plan(j).map(p => [p[0] - OM[0], p[1] - OM[1]])); };
   // outline j in metres from REF; the newer Strip's drawn back to the far edge of the sidewalks of the boulevard and of the wide streets across it (MID, RW, CROSS below), where the map's own simplified outline stands a little over it
   const PLANS = {}; function plan(j) { if (PLANS[j]) return PLANS[j]; const a = O[j], r = []; for (let i = 0; i < a.length; i += 2) r.push([a[i], a[i + 1]]); return PLANS[j] = OLD ? r : clear(r); }
-  let WAYS = null; function clear(r) {
-    if (!WAYS) { const cut = q => { const o = [q[0]]; for (let i = 0; i < q.length - 1; i++) for (const t of [0.25, 0.75]) o.push(q[i].map((v, k) => v + (q[i + 1][k] - v) * t)); o.push(q[q.length - 1]); return o; }; WAYS = [cut(cut(MID)).map(p => [p[0], p[1], RW.s + 1 + p[2]])].concat(CROSS.map(c => cut(cut(c[4])).map(p => [p[0], p[1], c[1] + 5.5]))); }
+  let WAYS = null; function ways() { if (!WAYS) { const cut = q => { const o = [q[0]]; for (let i = 0; i < q.length - 1; i++) for (const t of [0.25, 0.75]) o.push(q[i].map((v, k) => v + (q[i + 1][k] - v) * t)); o.push(q[q.length - 1]); return o; }; WAYS = [cut(cut(MID)).map(p => [p[0], p[1], RW.s + 1 + p[2]])].concat(CROSS.map(c => cut(cut(c[4])).map(p => [p[0], p[1], c[1] + 5.5]))); } return WAYS; }
+  function clear(r) {
     // (the way a point must go to be clear of a street: from the nearest place on its middle line)
     const push = (p, w) => { let b = null; for (let i = 1; i < w.length; i++) { const s = w[i - 1], e = w[i], dx = e[0] - s[0], dz = e[1] - s[1], t = Math.max(0, Math.min(1, ((p[0] - s[0]) * dx + (p[1] - s[1]) * dz) / (dx * dx + dz * dz))), x = s[0] + dx * t, z = s[1] + dz * t, d = Math.hypot(p[0] - x, p[1] - z); if (!b || d < b.d) b = { d, x, z, k: s[2] + (e[2] - s[2]) * t, end: t === 0 && i === 1 || t === 1 && i === w.length - 1 }; } return b.d < b.k && b.d > 1 && !b.end ? [b.x + (p[0] - b.x) * b.k / b.d, b.z + (p[1] - b.z) * b.k / b.d] : null; };
-    for (const w of WAYS) { const out = []; let any = false; r.forEach((p, i) => { const q = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 14)); for (let k = 0; k < n; k++) { const s = [p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n], m = push(s, w); if (m) any = true; if (m || !k) out.push(m || s); } }); if (!any) continue; r = []; out.forEach((p, i) => { const a = r[r.length - 1], c = out[(i + 1) % out.length], l = a ? Math.hypot(c[0] - a[0], c[1] - a[1]) || 1 : 1; if (!a || Math.abs((p[0] - a[0]) * (c[1] - a[1]) - (p[1] - a[1]) * (c[0] - a[0])) / l > 0.06) r.push(p); }); }
+    for (const w of ways()) { const out = []; let any = false; r.forEach((p, i) => { const q = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 14)); for (let k = 0; k < n; k++) { const s = [p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n], m = push(s, w); if (m) any = true; if (m || !k) out.push(m || s); } }); if (!any) continue; r = []; out.forEach((p, i) => { const a = r[r.length - 1], c = out[(i + 1) % out.length], l = a ? Math.hypot(c[0] - a[0], c[1] - a[1]) || 1 : 1; if (!a || Math.abs((p[0] - a[0]) * (c[1] - a[1]) - (p[1] - a[1]) * (c[0] - a[0])) / l > 0.06) r.push(p); }); }
     return r; }
   const area = r => { let s = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; s += p[0] * q[1] - q[0] * p[1]; } return s / 2; };
   const ccw = r => area(r) < 0 ? r.slice().reverse() : r;
@@ -328,6 +328,8 @@
   }
   // lvBack(ring): a real outline's ring (lon, lat) in the same way drawn back to the far edge of those sidewalks (plan above): the Strip's lower buildings, whose fronts stand up to a few metres into them (js/map3d/real.js); the ring itself where it is clear of them
   if (!OLD) M3.lvBack = ring => { const a = ring.map(q => mx(q[0], q[1])), b = clear(a); return b === a ? ring : b.map(p => [REF[0] + p[0] / KX, REF[1] - p[1] / KY]); };
+  // lvWays(): those streets with their sidewalks, each a line of [x, z, half as wide], in map units (js/map3d/lots.js: no lot reaches into them)
+  if (!OLD) M3.lvWays = () => ways().map(w => w.map(p => [...Geom.proj([REF[0] + p[0] / KX, REF[1] - p[1] / KY]), p[2] / Geom.UNIT_M]));
   if (!OLD) M3.lvRoad = road;
 
   // ---- the desert and the mountains round the Strip (one mesh; its material: js/map3d/paint.js lvSetting) ----

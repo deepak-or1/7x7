@@ -670,7 +670,9 @@
     const resettle = () => { for (const l of chunks.values()) for (const b of l) b.place = undefined; for (const l of groups) for (const b of l) b.place = undefined; };
     // the height in metres of the tallest outline with its middle within r of a point, not counting one the point is inside (js/map3d.js: is a landmark among towers)
     function top(x, z, r) { let m = 0; for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) { const l = grid.get(i * 8192 + j); if (l) for (const b of l) { const h = b.drawn || b.h; if (h > m && Math.hypot(b.cx - x, b.cz - z) < r && !inRing(b.p, b.n, x, z)) m = h; } } return m; }
-    M3D.real.whole = full; return { chunk, has, solid, dense, planted, paved, total: total + late, CS, tall, tallCount: groups.length, TALL, resettle, top };
+    // the outlines that stand in a box [x0, z0, x1, z1], a ring of [x, z] each (js/map3d/lots.js: what a parking lot is cut to)
+    function within(q) { const out = new Set(); for (let i = Math.floor(q[0] / CELL); i <= Math.floor(q[2] / CELL); i++) for (let j = Math.floor(q[1] / CELL); j <= Math.floor(q[3] / CELL); j++) for (const b of grid.get(i * 8192 + j) || []) { if (b.gone || b.x1 < q[0] || b.x0 > q[2] || b.z1 < q[1] || b.z0 > q[3]) continue; if (b.place === undefined) settle(b); if (b.place >= 0) out.add(b); } return [...out].map(b => Array.from({ length: b.n }, (_, k) => [b.p[k * 2], b.p[k * 2 + 1]])); }
+    M3D.real.whole = full; return { chunk, has, solid, within, dense, planted, paved, total: total + late, CS, tall, tallCount: groups.length, TALL, resettle, top };
   }
 
   // ---- drawing ----

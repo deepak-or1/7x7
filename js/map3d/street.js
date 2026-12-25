@@ -301,7 +301,7 @@
         const k = R.seed % 4; if (b - a > .45 && k < (FULL ? 3 : 2)) { const d = k & 1 ? 1 : -1, s = d > 0 ? b - .075 : a + .075; if (put(out.tram, s, .0215 * d, d, TRAMS[(R.seed >>> 4) % TRAMS.length], true, 1, 1, 1, .012)) { const e = spot(s - .06, .0405 * d, 0, true), f = spot(s + .06, .0405 * d, 0, true); if (e && f) mark([e, f], .0055, 5); } }
         if (b - a > .4) for (const d of [-1, 1]) if (r() < .5) put(out.tram, lerp(a + .08, b - .08, r()), (h - .017) * d, d, BUS, true, 1, .9, .98, .012);
         for (const d of [-1, 1]) for (const l of [.0215, h - .036]) for (let s = a + r() * .5; s < b; s += .16 + r() * .75) { car(s, l * d, d, true); if (late()) yield* rest(); }
-      } else if (cable && b - a > .3 && R.seed % 5 < 2) { const d = R.seed & 8 ? 1 : -1; put(out.tram, lerp(a + .05, b - .05, r()), .0125 * d, d, CABLE, true, 1, .62, .86, .01); }
+      } else if (cable && b - a > .3 && R.seed % 5 < 2) { const d = R.seed & 8 ? 1 : -1, s = lerp(a + .05, b - .05, r()); if (!M3D.sqTop || [-.036, .036].every(e => spot(s + e, .0125 * d, .01))) put(out.tram, s, .0125 * d, d, CABLE, true, 1, .62, .86, .01); }   // (sqTop: with the city's squares, js/map3d/icons-squares.js, which has two of its own standing on Powell Street: this one's two ends clear of those too, not its middle only)
       // the cars in the lanes: on the right side of the street; both ways, or one on a roadway of its own
       const lanes = []; if (!mk && !track) {   // [from the middle, heading]
         if (strip) for (const d of [-1, 1]) for (const l of [.029, .0537, .078, .1023, .1222]) lanes.push([l * d, d]);

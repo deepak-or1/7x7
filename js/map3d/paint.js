@@ -205,7 +205,7 @@ ${PO ? 'vec3 m3dPop(vec3 m, float k, float lo) { float y = dot(m, vec3(0.3, 0.59
 uniform vec4 m3dS; uniform vec3 m3dP[${P_.length}];   // (the sky: the state, and its colours and numbers, after())
 ${PDEF}
 float m3dTwn = 0.0;   // (the town: how much a fragment is a tower's, set in js/map3d/real.js's walls, read by the shade and the haze below)
-float m3dSoft(float x) { x = clamp(x, 0.0, 1.0); return 1.0 - (1.0 - x) * (1.0 - x); }
+${window.M3D.sqGreen ? 'float m3dLawn = 0.0;   // (1 on a lawn of the city\'s squares, js/map3d/icons-squares.js, set in js/map3d.js builtMat: grass, not leaves)\n' : ''}float m3dSoft(float x) { x = clamp(x, 0.0, 1.0); return 1.0 - (1.0 - x) * (1.0 - x); }
 uniform sampler2D m3dBrush;
 // how much a town a point is, for the night's light on the ground and the water (NM): San Francisco from its downtown out, Oakland and Berkeley, a little everywhere else
 float m3dBr(vec2 p) { vec2 i = floor(p), f = fract(p); return texture2D(m3dBrush, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 128.0).r; }   // (one soft value a unit of p, no texel edges)
@@ -246,7 +246,7 @@ vec3 m3dWash(vec3 c, vec3 vp) {
   // A little grass and reflected sky in the sunlit ground between buildings.
   float field=smoothstep(.31,.52,c.r)*(1.-smoothstep(.08,.23,abs(c.r-c.g)))*smoothstep(.052,.17,c.g-c.b);
   c=mix(c,c*mix(vec3(.79,.935,.87),vec3(1.01,1.04,.91),t),field*.76*(1.-m3dS.x));
-  float mx = max(c.r, max(c.g, c.b)), gk = clamp((c.g - max(c.r, c.b * 1.3)) / max(mx, 0.001) * 5.0, 0.0, 1.0);
+  float mx = max(c.r, max(c.g, c.b)), gk = clamp((c.g - max(c.r, c.b * 1.3)) / max(mx, 0.001) * 5.0, 0.0, 1.0)${window.M3D.sqGreen ? ' * (1.0 - 0.74 * m3dLawn)' : ''};
   // Cool leaf clusters in the shade, with broken yellow-green edges.
   if (gk > 0.05 && cameraPosition.y < 100.0 && m3dG.y > 0.5) {
     vec2 p = vec2(wp.x*0.78-wp.z*0.63, wp.x*0.63+wp.z*0.78-wp.y*0.65);
@@ -278,7 +278,7 @@ ${CLOUDG('m3dG')}${!SK.heaps ? '\n' + CLOUDB('m3dB') : ''}`;
 // G: far off, on green ground facing up, loose clusters of trees as dabs (where the fabric's own trees are not made), at a size that follows the
 // distance in steps (cross-faded, as the wash), so a dab is always some pixels across and nothing shimmers
 vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
-  float d = length(vp), mx = max(c.r, max(c.g, c.b)), gk = clamp((c.g - max(c.r, c.b * 1.3)) / max(mx, 0.001) * 5.0, 0.0, 1.0) * smoothstep(0.75, 0.95, dot(n, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)) * smoothstep(14.0, 40.0, d) * (1.0 - smoothstep(150.0, 300.0, d));   // (none in the far overview, where the land's own colour reads best)
+  float d = length(vp), mx = max(c.r, max(c.g, c.b)), gk = clamp((c.g - max(c.r, c.b * 1.3)) / max(mx, 0.001) * 5.0, 0.0, 1.0) * smoothstep(0.75, 0.95, dot(n, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)) * smoothstep(14.0, 40.0, d) * (1.0 - smoothstep(150.0, 300.0, d))${window.M3D.sqGreen ? ' * (1.0 - m3dLawn)' : ''};   // (none in the far overview, where the land's own colour reads best)
   if (gk < 0.01) return c; vec3 wp = m3dWorld(vp); float ls = log2(max(d, 2.0)), fl = floor(ls), s0 = exp2(fl) * 0.006;
   float cl = smoothstep(0.42, 0.6, m3dN(wp.xz / 9.0 + 11.0)), t = mix(smoothstep(0.6, 0.72, m3dN(wp.xz / s0 + 4.0)), smoothstep(0.6, 0.72, m3dN(wp.xz / (s0 * 2.0) + 4.0)), ls - fl);
   return mix(c, c * ${tint([0.62, 0.74, 0.7], 1)}, t * cl * gk * ${qn('gfar', 0.75).toFixed(3)}); }`;
@@ -792,6 +792,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
   // already gives off light are left out unless named there. A landmark not in the list takes ANY, or on the Strip FLOOD_LV
   const FLOOD = !/[?&]m3d-flood=0(?:&|$)/.test(location.search), WHITE = !/[?&]m3d-white=old(?:&|$)/.test(location.search);
   const FA = '#ffbe78', FG = '#ffb347', FW = '#ffe6c8', FM = '#eef1ff', FC = '#cfe0ff', ANY = [FW, 0.3, 0.45];   // amber, gold, warm white, moon white, cool white
+  const NOL = s => Object.fromEntries(s.split(' ').map(q => ['sq' + q, 0]));   // (of a city square's materials, those with no light of their own)
   const FLOODS = {
     // San Francisco, the famous ones
     coit: [FM, 0.5, 0.2, { white: [FM, 0.9, 0.55, 0.18] }],                                 // white, from the roof of its base up the whole shaft
@@ -807,8 +808,12 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     peacepagoda: [FW, 0.6, 0.7], dragongate: ['#ffcf8a', 0.6, 1], ghirardelli: [FA, 0.45, 0.6], pier39: [FA, 0.4, 0.7, { p3Pile: 0, p3Under: 0, p3Edge: 0 }], cliffhouse: [FW, 0.42, 0.8],
     fortpoint: [FA, 0.45, 0.8], windmill: [FA, 0.5, 0.8, { cfPink: 0, sfR1: 0, sfR3: 0 }], balclutha: [FW, 0.34, 0.5], wharfsign: [FW, 0.4, 1], cupidsspan: ['#ffd9c0', 0.6, 1], cablecar: [FW, 0.3, 1],
     teagarden: [FA, 0.34, 0.8], lombard: [FA, 0.2, 1], haightashbury: [FA, 0.3, 0.7], rainbowflag: [FW, 0.5, 2], gantry: [FC, 0.2, 0.8],
-    unionsquare: ['#ffe2b4', 0.7, 0.9, { sqBronze: ['#ffe6b8', 0.9, 1.2], sqDark: 0, sqGran: 0, sqGranB: 0, sqStep: 0 }], washingtonsquare: ['#ffd9a0', 0.42, 0.9, { sqWhite: ['#ffe2b0', 0.3, 0.9], sqDark: 0, sqGran: 0, sqGranB: 0 }], civiccenterplaza: [FA, 0.25, 1, { sqDark: 0, sqGran: 0, sqSand: 0 }],   // the city's squares (js/map3d/icons-squares.js): the monument, the church; their paving has the lamps' own light
-    dolorespark: [FA, 0.2, 0.6, { sqSand: 0, sqCourtB: 0, sqCourtO: 0, sqTeal: 0, sqOrange: 0, sqBallast: 0, sqGran: 0, sqDark: 0 }], portsmouthsquare: [FA, 0.45, 1, { sqTile: [FA, 0.3, 1], sqGran: 0, sqGranB: 0, sqStep: 0, sqDark: 0 }],
+    // the city's squares (js/map3d/icons-squares.js): the monument, the church, the flags and the pavilion; all else on them has the lamps' own light only, as the streets round them have
+    unionsquare: ['#ffe2b4', 0.7, 0.9, { sqBronze: ['#ffe6b8', 0.9, 1.2], sqWhite: ['#ffe2b4', 0.22, 1], ...NOL('Stone StoneS Dark Gran GranB GranD Step Red Cream Maroon Blue Orange Teal Steel Gold') }],
+    washingtonsquare: ['#ffd9a0', 0.42, 0.9, { sqTrim: ['#ffe2b0', 0.3, 0.9], ...NOL('Stone StoneS Step Bronze White Dark Gran GranB GranD Steel Door') }],
+    civiccenterplaza: [FA, 0.25, 1, NOL('Dark Gran GranD Sand Stone Teal Orange CourtB Steel Door Gold')],
+    dolorespark: [FA, 0.2, 0.6, NOL('Sand CourtB CourtG CourtO Line Teal Orange Ballast Rail Gran GranB GranD Dark TileD Red Blue RugR RugC RugB RugY RugP RugW RugT Door')],
+    portsmouthsquare: [FA, 0.45, 1, { sqTile: [FA, 0.3, 1], ...NOL('Gran GranB GranD Step Stone StoneS Dark Teal Orange Blue Door Bronze') }],
     davidsoncross: 0, bison: 0, tunneltops: 0,                                              // dark in life: the cross on its hill, the paddock, the park
     salesforce: [FC, 0.3, 0.12], ca555: [FA, 0.4, 0.12], sutro: [FW, 0.2, 0.3],             // towers: their feet only, so their crowns and red lamps lead
     // the rest of the bay

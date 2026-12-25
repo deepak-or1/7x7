@@ -743,6 +743,9 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
         float belt2 = step(.6,hh)*(1.-glass)*m3dBox(y, hb+rh*floor(rows*.8)-.008, hb+rh*floor(rows*.8)+.008, fyy);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb*1.16,m3dTrim(v),(v<.45?.38:.62)*(1.-glass)*(1.-.75*m3dOwn)), seeC*max(corn,belt2)); diffuseColor.rgb *= 1.-.34*under*seeC;
       }
+      // (5: Embarcadero Center, tools/heroes3d.src.js ec: the waffle's square windows, their glass near black under the shade of its head, so that no sun washes it out)
+      if (st > 4.5) { vec2 ec = vec2(vWin.x, y/.04133), ea = fwidth(ec), ef = fract(ec); float en = 1.-smoothstep(.3,.9,max(ea.x,ea.y)), eg = m3dBox(ef.x,.16,.84,ea.x)*m3dBox(ef.y,.16,.84,ea.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.050,.075,.105),vec3(.018,.028,.045),smoothstep(.45,.8,ef.y)*en), day*wall*step(.01,y)*eg*mix(.55,.93,en)); }
       ${GD.form > 0 ? 'diffuseColor.rgb = mix(diffuseColor.rgb,m3dForm(diffuseColor.rgb,m3dNw,m3dSl,y,yf),max(wall,.6*m3dOwn));' : ''}
       float clean = 0.;   // (the soft groups of panes gone from every wall)
       diffuseColor.rgb *= 1. - clean * ((.275-.115*glass)*${(1 + 0.5 * HK.glass).toFixed(3)}*windows*vec3(1.,.83,.59)+(.14-.063*glass)*rib);

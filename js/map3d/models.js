@@ -421,6 +421,21 @@
     brSteel: ['#aebbc6', '#5f7894'], brSteelLt: ['#c6d2db', '#8fadcb'], brSteelDk: ['#7d8d98', '#35455b'], brWire: ['#c6d5de', '#7d9cbc'], brUnder: ['#4f5f6c', '#1f2c40'],
     brCarW: ['#fbfaf5', '#6d7685'], brCarS: ['#b9c1c6', '#535e6e'], brCarB: ['#3b6ea8', '#2a4568'], brCarR: ['#c8402f', '#6e2f31'], brCarK: ['#39424b', '#1d2530'], brCarY: ['#f0b73a', '#86683a']
   } });
+  // The Palace of Fine Arts' exhibition hall, the long curved hall behind the colonnade: a ring of 122 degrees between 113.8 and 156.4 m about a point 56.5 m east of the rotunda, as the City's footprint has it (12,200 square metres, its
+  // roof 13.8 m high), in the Palace's own colours. A part of the Palace at its true size at every distance (flat), as from afar the Palace itself is drawn larger than life and the hall so enlarged would cover the Marina (?m3d-scale=big, where it is so at every distance: no hall). lmOpen: the houses beside it stay
+  const HALL_MATS = ['pfOchre', 'pfShade', 'pfSand', 'pfDome'];
+  if (SFFIX && !/[?&]m3d-scale=big(?:&|$)/.test(location.search)) { window.M3D.lmOpen = Object.assign(window.M3D.lmOpen || {}, { palacehall: true });
+    (window.M3D.extra = window.M3D.extra || []).push({ id: 'palacehall', lon: -122.44836, lat: 37.80292, ex: 1, ry: 9, label: '', flat: true, core: 100, lids: [], mats: {},
+      build(b) {
+        const [OC, OS, SD, DM] = HALL_MATS, X = 56.5, Z = -1, R0 = 113.8, R1 = 156.4, RM = (R0 + R1) / 2, A0 = 118.8 * Math.PI / 180, A1 = 241.2 * Math.PI / 180, N = 26, V = window.M3D.hx ? window.M3D.hx() : 1.25;   // (V: heights as every building's)
+        const P = (t, r, y) => [X + Math.cos(t) * r, y * V, Z + Math.sin(t) * r], run = (m, ring, a0 = A0, a1 = A1, n = N) => b.loft(m, Array.from({ length: n + 1 }, (_, i) => ring.map(([r, y]) => P(lerp(a0, a1, i / n), r, y))), { flat: true, cap0: true });
+        const e = 0.6 / RM;
+        run(OC, [[R0, -20], [R1, -20], [R1, 10.4], [R0, 10.4]]); run(SD, [[R0 - 0.7, 10.4], [R1 + 0.7, 10.4], [R1 + 0.7, 11.4], [R0 - 0.7, 11.4]], A0 - e, A1 + e); run(OS, [[R0 - 0.35, -20], [R1 + 0.35, -20], [R1 + 0.35, 1], [R0 - 0.35, 1]], A0 - e / 2, A1 + e / 2);
+        run(SD, [[R0 + 0.5, 11.4], [R1 - 0.5, 11.4], [RM + 5.5, 13.4], [RM - 5.5, 13.4]]); run(SD, [[RM - 5, 13.2], [RM + 5, 13.2], [RM + 5, 14.4], [RM - 5, 14.4]], A0 + 0.03, A1 - 0.03); run(DM, [[RM - 5.6, 14.4], [RM + 5.6, 14.4], [RM, 15.2]], A0 + 0.026, A1 - 0.026);   // (the low roof, and the raised light along its ridge)
+        // the walls: a flat pier between bays, a plain panel in each, three tall doors through to the colonnade and three to the road behind
+        for (let i = 0; i <= N; i++) { const t = lerp(A0 + 0.012, A1 - 0.012, i / N), turn = 90 - t * 180 / Math.PI; b.place(X, 0, Z, turn, 1, () => { b.box(SD, 0, 0, R0 - 0.25, 1.5, 0.9, 10.4 * V); b.box(SD, 0, 0, R1 + 0.25, 1.5, 0.9, 10.4 * V); }); if (i === N) break;
+          const u = lerp(A0 + 0.012, A1 - 0.012, (i + 0.5) / N), door = i === 4 || i === 13 || i === 21; b.place(X, 0, Z, 90 - u * 180 / Math.PI, 1, () => { for (const [r, s] of [[R0, -1], [R1, 1]]) { const w = r * (A1 - A0) / N; b.box(OS, 0, (door ? 1 : 3) * V, r + s * 0.1, w * (door ? 0.62 : 0.5), 0.4, (door ? 6.6 : 5.4) * V, door ? { lit: 0.25 } : {}); if (door) b.box(DM, 0, 7.6 * V, r + s * 0.3, w * 0.72, 0.9, 0.7 * V); } }); }
+      } }); }
   const CAR = ['brCarW', 'brCarW', 'brCarS', 'brCarK', 'brCarK', 'brCarB', 'brCarR', 'brCarS', 'brCarW', 'brCarY'];
   // a point on the roadway as the mesh has it (straight between its stations), dm metres above the deck's line
   const onDeck = f => (x, lat, dm) => f.P(x, lat, f.top(x) + (dm - 1.35) * f.vex * K);
@@ -1085,8 +1100,8 @@
     palace(b) {
       const [OC, OS, SD, DM] = SFFIX ? ['pfOchre', 'pfShade', 'pfSand', 'pfDome'] : ['ochre', 'ochreShade', 'sand', 'dome'];   // (its own colours: walls and columns a warm ochre-rose, the dome a pale buff)
       const TAU = Math.PI * 2, deg = t => 90 - t * 180 / Math.PI, oct = (r, y) => b.circ(0, y, 0, r, 8, Math.PI / 8), ring8 = (mat, r0, y0, r1, y1, o) => b.loft(mat, [oct(r0, y0), oct(r1, y1)], Object.assign({ flat: true }, o));
-      // (a dish of water at the foot of the open side, as it was: the map draws the real lagoon now, js/map3d/parks.js, and the dish floated over it)
-      if (!SFFIX) { b.loft(OS, [b.circ(11, -4, 0, 16.4, 28, 0, 50), b.circ(11, 1.1, 0, 16.4, 28, 0, 50)]); b.loft('lagoon', [b.circ(11, 1.1, 0, 15.2, 28, 0, 48.4), b.circ(11, 1.5, 0, 15.2, 28, 0, 48.4)]); }
+      // (a dish of water at the foot of the open side: the map draws the real lagoon now, with the coast (js/map3d/coast.js FORMAL), and the dish floated over it. Without the coast, ?m3d-coast=off, there is no lagoon, and the dish is its water as before)
+      if (!SFFIX || /[?&]m3d-coast=off(?:&|$)/.test(location.search)) { b.loft(OS, [b.circ(11, -4, 0, 16.4, 28, 0, 50), b.circ(11, 1.1, 0, 16.4, 28, 0, 50)]); b.loft('lagoon', [b.circ(11, 1.1, 0, 15.2, 28, 0, 48.4), b.circ(11, 1.5, 0, 15.2, 28, 0, 48.4)]); }
       // the rotunda: eight heavy piers on two steps, a tall arch in each side between them, all open to the middle
       b.place(-7, 0, 0, 0, 1, () => {
       ring8(OS, 23.4, -15, 23.4, 1.7); ring8(SD, 22.2, 1.7, 22.2, 2.7);
@@ -1109,17 +1124,17 @@
       b.lathe(SD, 0, 0, [[18.5, 36], [18.5, 36.9]], 24); b.lathe(DM, 0, 0, [[17.8, 36.9], [17.8, 38], [16.9, 38], [15.9, 41], [13.2, 44.3], [9, 47], [4.4, 48.6], [0, 49.2]], 24, { cap: false });
       });
       // the colonnade: a curved walk of two rows of tall columns; at each group of four a big planter box stands on the entablature
-      const A0 = Math.PI * 0.645, A1 = Math.PI * 1.355, R0 = 55.6, R1 = 62, N = 7, arc = (y0, y1, r0, r1, a0 = A0 - 0.055, a1 = A1 + 0.055, n = 28) => Array.from({ length: n + 1 }, (_, i) => { const t = lerp(a0, a1, i / n), c = Math.cos(t), s = Math.sin(t); return [[c * r0, y0, s * r0 - 2], [c * r1, y0, s * r1 - 2], [c * r1, y1, s * r1 - 2], [c * r0, y1, s * r0 - 2]]; });
+      const CX = SFFIX ? 14 : 0, A0 = Math.PI * 0.645, A1 = Math.PI * 1.355, R0 = 55.6, R1 = 62, N = 7, arc = (y0, y1, r0, r1, a0 = A0 - 0.055, a1 = A1 + 0.055, n = 28) => Array.from({ length: n + 1 }, (_, i) => { const t = lerp(a0, a1, i / n), c = Math.cos(t), s = Math.sin(t); return [[c * r0 + CX, y0, s * r0 - 2], [c * r1 + CX, y0, s * r1 - 2], [c * r1 + CX, y1, s * r1 - 2], [c * r0 + CX, y1, s * r0 - 2]]; });   // (CX: 14 m nearer the rotunda, as it is in life, clear of the hall behind it)
       b.loft(OS, arc(-15, 1.6, 53.4, 64.2), { flat: true, cap0: true });
       b.loft(SD, arc(18, 19.2, 53.9, 63.7), { flat: true, cap0: true }); b.loft(OC, arc(19.2, 21.6, 54.4, 63.2), { flat: true, cap0: true }); b.loft(SD, arc(21.6, 22.6, 53.4, 64.2), { flat: true, cap0: true });
       for (let i = 0; i < N; i++) {
         const t = lerp(A0, A1, i / (N - 1));
-        b.place(0, 0, -2, deg(t), 1, () => {
+        b.place(CX, 0, -2, deg(t), 1, () => {
           for (const x of [-2.1, 2.1]) for (const r of [R0, R1]) column(b, x, r, 1.6, 18, 1.15, OC, SD, 7);
           b.box(OC, 0, 22.6, 58.8, 6.6, 7.4, 4.6); b.box(SD, 0, 27.2, 58.8, 7.6, 8.4, 0.9); for (const z of [55, 62.6]) b.box(OS, 0, 23.4, z, 4.4, 0.4, 3);
           for (const x of [-3.2, 3.2]) for (const z of [55.2, 62.4]) b.frustum(SD, x, 22.6, z, 1.5, 1.5, 0.9, 0.9, 4);
         });
-        if (i < N - 1) for (const k of [1, 2]) { const u = lerp(t, lerp(A0, A1, (i + 1) / (N - 1)), k === 1 ? 0.39 : 0.61); b.place(0, 0, -2, deg(u), 1, () => { for (const r of [R0, R1]) column(b, 0, r, 1.6, 18, 1.15, OC, SD, 7); }); }
+        if (i < N - 1) for (const k of [1, 2]) { const u = lerp(t, lerp(A0, A1, (i + 1) / (N - 1)), k === 1 ? 0.39 : 0.61); b.place(CX, 0, -2, deg(u), 1, () => { for (const r of [R0, R1]) column(b, 0, r, 1.6, 18, 1.15, OC, SD, 7); }); }
       }
     },
     // Sphere, 112 m high and 157 m wide: a ball of light on a low round hall. Its skin is slow waves of colour, made up here (no picture and no

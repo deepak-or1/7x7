@@ -28,7 +28,7 @@
   window.M3D.lmAt = Object.assign(window.M3D.lmAt || {}, { palace: [-122.44836, 37.80292], ferry: [-122.39347, 37.79551] });
   const SHORE_OLD = /[?&](?:m3d-shore=(?:old|a|b)|m3d-sink=off|m3d-coast=off)(?:&|$)/.test(location.search);   // ?m3d-shore=old (a, b), ?m3d-sink=off, ?m3d-coast=off: the Cliff House's headland as it was too (js/map3d/coast.js)
   const OLD = /[?&]m3d-place=old(?:&|$)/.test(location.search);   // ?m3d-place=old: the Dragon Gate, Cupid's Span, the Castro Theatre and Fort Point where they stood before (beside Grant Avenue, behind the Embarcadero, with its back to Castro Street, on the bridge's approach), to compare; their places since are OpenStreetMap's
-  const FIX = !/[?&]m3d-sffix=old(?:&|$)/.test(location.search);   // ?m3d-sffix=old: the colours of the Conservatory, 555 California, the Castro Theatre and Mission Dolores, Haight and Ashbury's ground, Chase Center's second name and City Hall's lamps as they were
+  const FIX = !/[?&]m3d-sffix=old(?:&|$)/.test(location.search);   // ?m3d-sffix=old: the colours of the Conservatory, 555 California, the Castro Theatre and Mission Dolores, Haight and Ashbury's ground, Chase Center's name on the bands over its screen too, and City Hall's and the Conservatory's lamps as they were
   const D2R = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t;
   // the colours this file adds: [paper, night]
   const M = {
@@ -148,7 +148,8 @@
         for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.52, c = Math.cos(a), n = Math.sin(a); lay(i % 2 ? 'cfPink' : 'white', oval(s * 22, 28.4, 1, 1).map((_, k) => { const t = k / 18 * TAU, u = 7.2 + Math.cos(t) * 4.2, v = Math.sin(t) * 2.7; return [s * 22 + c * u - n * v, 28.4 + (n * u + c * v) * 0.66]; }), 1.25); }
         lay('sfR3', oval(s * 22, 28.4, 3.4, 2.3), 1.6);
       }
-      b.light([0, 15, 0], 'warm', 4); for (const s of [-1, 1]) { b.light([s * 22, 9, 6], 'warm', 2); b.light([s * 37.6, 9, 11], 'warm', 1.4); } b.light([0, 8, 18], 'warm', 1.2);
+      // (softly lit from within: larger lamps burnt the whole house out to one white glare, ?m3d-sffix=old)
+      const [Q0, Q1, Q2, Q3] = FIX ? [0.9, 0.45, 0.35, 0.5] : [4, 2, 1.4, 1.2]; b.light([0, 15, 0], 'warm', Q0); for (const s of [-1, 1]) { b.light([s * 22, 9, 6], 'warm', Q1); b.light([s * 37.6, 9, 11], 'warm', Q2); } b.light([0, 8, 18], 'warm', Q3);
     } });
 
   X.push({ id: 'cliffhouse', lon: -122.5138, lat: 37.7784, ex: 3.4, ry: 0, label: 'Cliff House & Sutro Baths', mats: SHORE_OLD ? mats('sfRock', 'sfR3') : mats('sfRock', 'sfR3', 'chRock', 'chFoot', 'chScrub'), core: 92,   // (core: the house and its rock; the baths lie beyond, at the water, and clear no trees inland)
@@ -1106,7 +1107,7 @@
       for (let a = wA + 3; a < wB; a += 4) { const t = (a - wA) / (wB - wA); bar('ccMull', a, wR(a) + 0.2, DK, wR(a) + 1.75, wY(t), 0.35); } for (const y of [9.4, 14]) wall('ccMull', wA, wB, 12, a => [wR(a) + 0.9, y], a => [wR(a) + 0.95, y + 0.35]);
       for (let a = 230; a < 316; a += 4.5) { const t = (a - n0) / (n1 - n0), r = tab(NR, a); bar('ccMull', a, r - 2.3, wT(t), r - 1.8, 21.2, 0.35); }
       for (let j = 0; j < 22; j++) { const p = gR(1.08, 0)[j], q = gR(1.04, 0)[j], d = [p[0] - gx, p[2] - gz], l = Math.hypot(d[0], d[1]) / 0.18, w = [-d[1] / l, d[0] / l]; quad('ccMull', [[p[0] - w[0], 1, p[2] - w[1]], [p[0] + w[0], 1, p[2] + w[1]], [q[0] + w[0], 13.9, q[2] + w[1]], [q[0] - w[0], 13.9, q[2] - w[1]]], [d[0] * 90, 0, d[1] * 30]); }
-      // the name in stroke letters, on the glass over the spheres, on the bands over the screen, and on the screen: S(s, y) the point s along and y up
+      // the name in stroke letters, on the glass over the spheres and on the screen (and on the bands over the screen, ?m3d-sffix=old: there it stood twice on one wall): S(s, y) the point s along and y up
       const F = { ' ': [], C: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 0, 2, 0]], H: [[0, 0, 0, 4], [2, 0, 2, 4], [0, 2, 2, 2]], A: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 0], [0, 1.7, 2, 1.7]], S: [[2, 4, 0, 4], [0, 4, 0, 2], [0, 2, 2, 2], [2, 2, 2, 0], [2, 0, 0, 0]], E: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 0, 2, 0], [0, 2, 1.7, 2]], N: [[0, 0, 0, 4], [0, 4, 2, 0], [2, 0, 2, 4]], T: [[0, 4, 2, 4], [1, 4, 1, 0]], R: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 2], [2, 2, 0, 2], [0.8, 2, 2, 0]] };
       const word = (str, s0, y0, k, S, n, m, lit) => [...str].forEach((ch, i) => F[ch].forEach(([u0, v0, u1, v1]) => { const L = Math.hypot(u1 - u0, v1 - v0), d = [(u1 - u0) / L * 0.4, (v1 - v0) / L * 0.4], e = [-d[1], d[0]], q = (u, v) => S(s0 + (i * 3.1 + u) * k, y0 + v * k); quad(m, [q(u0 - d[0] + e[0], v0 - d[1] + e[1]), q(u0 - d[0] - e[0], v0 - d[1] - e[1]), q(u1 + d[0] - e[0], v1 + d[1] - e[1]), q(u1 + d[0] + e[0], v1 + d[1] + e[1])], n, lit); }));
       const name = (mid, y, k, S, n, m, lit) => word('CHASE CENTER', mid - 18.05 * k, y, k, S, n, m, lit);   // (twelve places 3.1 wide, the last 2: its middle at mid)
@@ -1155,7 +1156,7 @@
 
   // ---------- the Castro, the Mission ----------
   X.push({ id: 'castrotheatre', lon: OLD ? -122.4349 : -122.43488, lat: 37.7620, ex: 3.8, ry: OLD ? 0 : 184, label: 'Castro Theatre', mats: mats(...(FIX ? ['sfTile'] : []), 'sfStucco', 'sfR3'),
-    // the Castro Theatre, 1922: the Spanish Colonial Baroque front on Castro Street (pilasters, the great arched window, an ornate stepped crest with urn finials) on a cream stucco auditorium and stage house, the V-shaped lit marquee over the sidewalk, and the tall vertical CASTRO sign, red letters on cream, standing out over the street and above the crest
+    // the Castro Theatre, 1922: the Spanish Colonial Baroque front on Castro Street (pilasters, the great arched window, an ornate stepped crest with urn finials) on a cream stucco auditorium and stage house, the V-shaped lit marquee over the sidewalk, and the tall vertical CASTRO sign, cream letters on red, standing out over the street and above the crest
     build(b) {
       const TL = FIX ? 'sfTile' : 'dome';
       b.box('sfStucco', -19, -20, 0, 36, 24, 34);
@@ -1173,12 +1174,12 @@
       const V = y => [[2.5, y, -11], [2.5, y, 11], [10, y, 0]];
       b.loft('lamp', [V(4.6), V(7.4)], { flat: true, cap0: true, lit: 1.2 });
       b.loft('red', [V(7.4), V(8.1)].map(r => r.map(p => [p[0] + 0.2, p[1], p[2] * 1.03])), { flat: true, lit: 0.5 });
-      // the vertical sign: a cream blade edged in red, CASTRO in red stroke letters down both faces
-      b.box('red', 5.2, 8.4, 0, 5, 0.7, 26.2, { lit: 0.4 }); b.box('white', 5.2, 8.6, 0, 4.6, 0.9, 25.8);
+      // the vertical sign: a cream blade edged in red, CASTRO in red stroke letters down both faces (?m3d-sffix=old); in life a red blade edged in cream, its letters cream
+      b.box(FIX ? 'white' : 'red', 5.2, 8.4, 0, 5, 0.7, 26.2, { lit: 0.4 }); b.box(FIX ? 'red' : 'white', 5.2, 8.6, 0, 4.6, 0.9, 25.8);
       const F = { C: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 0, 2, 0]], A: [[0, 0, 1, 4], [1, 4, 2, 0], [0.5, 1.6, 1.5, 1.6]], S: [[2, 4, 0, 4], [0, 4, 0, 2], [0, 2, 2, 2], [2, 2, 2, 0], [2, 0, 0, 0]], T: [[0, 4, 2, 4], [1, 4, 1, 0]], R: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 2], [2, 2, 0, 2], [0.7, 2, 2, 0]], O: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 0], [2, 0, 0, 0]] };
       for (const f of [-1, 1]) [...'CASTRO'].forEach((ch, i) => F[ch].forEach(([u0, v0, u1, v1]) => {
         const P = (u, v) => [5.2 + f * (u - 1) * 1.2, 30.4 - i * 4.15 + v * 0.8, f * 0.47], p = P(u0, v0), q = P(u1, v1), L = Math.hypot(q[0] - p[0], q[1] - p[1]), d = [(q[0] - p[0]) / L * 0.3, (q[1] - p[1]) / L * 0.3], n = [-d[1], d[0]];
-        panel(b, 'red', [[p[0] - d[0] + n[0], p[1] - d[1] + n[1], p[2]], [p[0] - d[0] - n[0], p[1] - d[1] - n[1], p[2]], [q[0] + d[0] - n[0], q[1] + d[1] - n[1], p[2]], [q[0] + d[0] + n[0], q[1] + d[1] + n[1], p[2]]], [0, 0, f], { lit: 1.3 });
+        panel(b, FIX ? 'white' : 'red', [[p[0] - d[0] + n[0], p[1] - d[1] + n[1], p[2]], [p[0] - d[0] - n[0], p[1] - d[1] - n[1], p[2]], [q[0] + d[0] - n[0], q[1] + d[1] - n[1], p[2]], [q[0] + d[0] + n[0], q[1] + d[1] + n[1], p[2]]], [0, 0, f], { lit: 1.3 });
       }));
       b.lathe('sfR3', 5.2, 0, [[0.9, 34.4], [1.2, 35.2], [0, 36.4]], 6, { cap: false, lit: 0.8 });
       b.light([7, 6, 0], 'warm', 1.6); b.light([6, 26, 0], 'red', 1.2);
@@ -1374,7 +1375,7 @@
         [...'HAIGHT'].forEach((_, i) => { const t = (i - 2.5) * 1.75; panel(b, 'sfSign', vrect(5.4 + f * t, 12.8, 5.4 + f * 0.23, 1, 0, 1.15, 1.45), [0, 0, f], { lit: 1 }); });
         [...'ASHBURY'].forEach((_, i) => { const t = (i - 3) * 1.6; panel(b, 'sfSign', vrect(5.4 + f * 0.23, 10, 5.4 - f * t, 0, 1, 1.05, 1.45), [f, 0, 0], { lit: 1 }); });
       }
-      b.light([5.4, 14.6, 5.4], 'warm', 0.8); b.light([30.5, 6, -2], 'warm', 0.8);
+      b.light([5.4, 14.6, 5.4], 'warm', 0.8); b.light([30.5 + DX, 6, -2 - DZ], 'warm', 0.8);
     } });
 
   X.push({ id: 'bison', lon: -122.4998, lat: 37.7697, ex: 4, ry: 0, label: 'Bison paddock', mats: mats('sfLawn', 'sfTree'),

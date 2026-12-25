@@ -141,7 +141,7 @@
       const deg = sf ? (TURN[h.name] != null ? TURN[h.name] : 9) : away ? 0 : [0, 0, 12, -20, 33, 45, -8, 24][Math.floor(R() * 8)], a = deg * Math.PI / 180; P.a = a; P.c = Math.cos(a); P.s = Math.sin(a);
       const city = sf || away, dense = tags.includes('dense') || info.vibe === 'buzz', leafy = info.vibe === 'green' || tags.includes('parks'), hilly = info.vibe === 'hills';
       // the block (bw across its two rows of lots, bh along them), the street, the lots and what stands on them
-      if (away) Object.assign(P, { bw: 1.8, bh: 2.5, st: 0.4, dp: 0.6, lw0: 0.55, lw1: 1.15, h0: 0.1, h1: 0.26, roof: 0, keep: 0.84, gap: 0.1, green: 0.75, big: 0.22 });
+      if (away) Object.assign(P, { bw: 1.8, bh: 2.5, st: 0.4, dp: 0.6, lw0: 0.55, lw1: 1.15, h0: 0.1, h1: 0.26, roof: 0, keep: 0.84, gap: 0.1, green: 0.75, big: 0.22 }, window.M3D.lvFix ? { yard: 0.42, tr: 0.5 } : null);
       else if (city && dense) Object.assign(P, { bw: 1.3, bh: 2.3, st: 0.3, dp: 0.44, lw0: 0.34, lw1: 0.7, h0: 0.17, h1: 0.34, roof: 0, keep: 0.94, gap: 0.02, green: 0.12, big: 0.1 });
       else if (city) Object.assign(P, { bw: 1.22, bh: 2.3, st: 0.3, dp: 0.36, lw0: 0.3, lw1: 0.52, h0: 0.11, h1: 0.18, roof: 0.4, keep: 0.93, gap: 0.03, green: leafy ? 0.5 : hilly ? 0.35 : 0.22, big: 0.04 });
       else if (dense) Object.assign(P, { bw: 1.9, bh: 3.0, st: 0.42, dp: 0.56, lw0: 0.5, lw1: 1.0, h0: 0.14, h1: 0.3, roof: 0, keep: 0.8, gap: 0.08, green: 0.3, big: 0.12 });
@@ -499,7 +499,7 @@
             // the yards down the middle of the block: a few trees (the painted look's G: a few more, js/map3d/paint.js GT)
             if (!tall) for (let b = -ih / 2 + 0.2; b < ih / 2 - 0.2; b += 0.42) { const r1 = R(), r2 = R(), r3 = R(); if (r1 > (GT ? Math.min(0.85, P.green * GT.yard + GT.add) : P.green)) continue; const lu = rows ? b : (r2 - 0.5) * 0.08, lv = rows ? (r2 - 0.5) * 0.08 : b; tree(P, P.ox + (uc + lu) * c + (vc + lv) * s, P.oz - (uc + lu) * s + (vc + lv) * c, (0.1 + r3 * 0.07) * (P.yard || 1), r3, true); }
             if (GT && !tall && GT.street > 0) for (const side of [-1, 1]) for (let b = -ih / 2 + 0.15; b < ih / 2 - 0.1; b += 0.36) { const r1 = R(), r2 = R(), r3 = R(); if (r1 > GT.street * (0.4 + P.green)) continue;   // (G: street trees just off the block's long edges, in the street)
-              const a2 = side * (iw / 2 + P.st * 0.32), lu = rows ? b + (r2 - 0.5) * 0.1 : a2, lv = rows ? a2 : b + (r2 - 0.5) * 0.1; tree(P, P.ox + (uc + lu) * c + (vc + lv) * s, P.oz - (uc + lu) * s + (vc + lv) * c, 0.07 + r3 * 0.05, r3, true); }
+              const a2 = side * (iw / 2 + P.st * 0.32), lu = rows ? b + (r2 - 0.5) * 0.1 : a2, lv = rows ? a2 : b + (r2 - 0.5) * 0.1; tree(P, P.ox + (uc + lu) * c + (vc + lv) * s, P.oz - (uc + lu) * s + (vc + lv) * c, (0.07 + r3 * 0.05) * (P.tr || 1), r3, true); }
           }
           if (env.lanes && P.bay && hs) env.lanes.mark(P,gi,gj,(B.length-firstHouse)/NB);
         }

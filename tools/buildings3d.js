@@ -19,14 +19,16 @@
 //            outline's place in the list keeps its place. A lower one with no height and no floors in the data gets a stand-in
 //            (LOW); canopies, footbridges, ships and what is underground are left out
 //   vegas    the Las Vegas Strip: every building, in two goes as Oakland: first those of 15 m or taller and any footprint over 10,000 m2 (resort podiums, arenas; 15 m if no height), then the lower ones;
-//            left out besides: carports, the covered ways between resorts, building sites, and a low one wholly inside another as tall
+//            left out besides: carports, the covered ways between resorts, building sites, a low one wholly inside another as tall, and a low one off the ground the map draws there (its middle on none of
+//            the places' blocks, js/map3d/blocks.js: most of the box is the open desert round the Strip, where no building is drawn)
+// Run again after tools/blocks3d.js has made other blocks for Las Vegas.
 // Height: `height` when it is a number (an optional "m" is allowed), else building:levels x 3.2 m; base from min_height, else
 // building:min_level x 3.2 m. Bridge towers and piers (bridge:support, tower:type=bridge, and pieces standing inside them) are left
 // out: the map draws its own bridges. building:part pieces replace their outline when they cover at least half of it (so towers keep their setbacks), and a
 // building's parts are kept or dropped together. Outlines are simplified (Douglas-Peucker, 1.5 m), holes are dropped, shapes
 // under 60 m2 are dropped. No packages.
 'use strict';
-const fs = require('fs'), path = require('path'), zlib = require('zlib'), https = require('https'), vm = require('vm');
+const fs = require('fs'), path = require('path'), zlib = require('zlib'), https = require('https'), vm = require('vm'), crypto = require('crypto');
 const root = path.join(__dirname, '..');
 
 const args = process.argv.slice(2), arg = (k, d) => { const i = args.indexOf(k); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
@@ -152,11 +154,13 @@ const ROOF = { flat: 0, pyramidal: 1, dome: 2, gabled: 3, hipped: 4, skillion: 5
 const roofCode = s => typeof s === 'string' ? (s in ROOF ? ROOF[s] : 8) : 0; // 8: some other roof shape
 
 // The areas that keep every building of their box, in two goes (buildArea): first those the area's own rule keeps, in the order they always had, then the lower ones (LOW, by area):
-//   first    how many come first: what was made by hand for them goes by their places in the list (packArea sees to it that they are the same)
+//   first    how many come first: what was made by hand for them goes by their places in the list
+//   same     and their packed bytes, as a hash: packArea stops where the first ones are not those very shapes, heights and places in the list
 //   not      the kinds that are no building with walls: canopies, footbridges, ships; in Las Vegas also the covered ways between resorts and the building sites
 //   standIn  the height, in metres, of one with neither a height nor a floor count in the data: the middle one the laser scan (tools/scan) found for its kind there, or for its size, and one more
 //            or less by its number, or a street of them would be one flat table
 //   seen     whether one that nobody could see is left out: a lower one that stands wholly inside another that is as tall
+//   ground   whether a lower one is left out where the map draws no ground of a place under its middle (onGround)
 // Las Vegas has no scan of its own yet: its heights by kind are rounded from the middle ones of its lower outlines on the first 3 of its 12 tiles. Once it has its scan (js/map3d/scan.js), that has the say, as it has in Oakland
 const jog = p => +p.id.replace(/\D/g, '') % 3 - 1;
 const KIND_M = { apartments: 10, residential: 10, terrace: 9, church: 11, retail: 5, garage: 4, garages: 4, shed: 4, service: 4, toilets: 4 };
@@ -167,10 +171,20 @@ const LV_FLOORS = { relation6138876: 17, relation6138879: 15, way313762432: 17, 
 const lvKind = ({ kind: k, area, tags: t }) => t.railway === 'station' || t.public_transport === 'station' ? 'station' : t.amenity === 'parking' || k === 'garage' || k === 'garages' ? 'parking' : t.tourism === 'motel' ? 'motel' : t.tourism === 'hotel' || k === 'hotel;yes' ? 'hotel'
   : k === 'retail' || k === 'commercial' || k === 'kiosk' || t.shop || /^(restaurant|fast_food|bar|cafe|bank|pharmacy|casino|nightclub|stripclub)$/.test(t.amenity) ? 'shop' : k;
 const LOW = {
-  oakland: { first: 417, not: new Set(['roof', 'bridge', 'ship']), standIn: p => (KIND_M[p.kind] || (p.area < 120 ? 6 : p.area < 400 ? 7 : 8)) + jog(p) },
-  vegas: { first: 432, not: new Set(['roof', 'bridge', 'ship', 'carport', 'corridor', 'construction']), seen: true,
+  oakland: { first: 417, same: '095c08df372e16d2', not: new Set(['roof', 'bridge', 'ship']), standIn: p => (KIND_M[p.kind] || (p.area < 120 ? 6 : p.area < 400 ? 7 : 8)) + jog(p) },
+  vegas: { first: 432, same: '42eb066bc02772e4', not: new Set(['roof', 'bridge', 'ship', 'carport', 'corridor', 'construction']), seen: true, ground: true,
     standIn: p => { const k = lvKind(p), n = p.isPart ? 0 : p.area > 400 ? LV_FLOORS[p.id] : 0; return n ? n * 3.2 : (k === 'hotel' ? (p.area < 1500 ? 7 : 11) : LV_M[k] || (p.area < 120 ? 4 : p.area < 400 ? 6 : 7)) + (k === 'shop' && p.area >= 400 ? 1 : 0) + jog(p); } },
 };
+
+// ---------- the ground the map draws ----------
+// onGround(lon, lat): whether a point is on a place's block, as the map cuts it (js/map3d/blocks.js, or made by js/map3d/land.js where that file is of other boundaries). A block's flat top, where a building's
+// middle must be to be drawn (js/map3d/real.js settle), ends 12 m (its rounded edge) inside that line: so that much margin is left all round, and nothing the map would draw is left out here
+let blockRings = null;
+function onGround(lon, lat) {
+  if (!blockRings) { const window = {}, c = vm.createContext({ window, console, performance, location: { search: '' } }); for (const f of ['data/geo.js', 'data/info.js', 'js/geom.js', 'js/map3d/blocks.js', 'js/map3d/land.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), c, { filename: f });
+    blockRings = { proj: window.Geom.proj, list: window.M3D.land.blocks().blocks.flat() }; if (!blockRings.list.length) throw new Error('js/map3d/blocks.js: no block could be read'); }
+  const [x, y] = blockRings.proj([lon, lat]); return blockRings.list.some(rings => pip(rings[0], x, y) && !rings.slice(1).some(r => pip(r, x, y)));
+}
 
 // ---------- one area: elements -> buildings ----------
 function shapes(elements) {
@@ -246,12 +260,16 @@ function buildArea(area, elements) {
     }
   }
   // the lower buildings of an area that keeps them all (LOW), after all of the others: what goes by an outline's place in the list (tools/scan, tools/scan3d.js, js/map3d/icons-lv2.js) keeps its place
-  const first = kept.length, low = LOW[area.name]; let guessed = 0, unseen = 0;
+  const first = kept.length, low = LOW[area.name]; let guessed = 0, unseen = 0, off = 0;
   if (low) for (const [p, name, { outline: o, pieces }, top] of rest) {
     if (low.not.has(p.kind) || p.under) continue;
     const g = p.height == null, n = kept.length; if (g) { p.height = low.standIn(p); p.minH = 0; }
     if (p !== o && o.kept && o.height >= p.height) continue;   // (a part no higher than the whole it stands in, where that is drawn: never seen)
     if (p.height > p.minH) keepPiece(p, name, o.id, top); if (g && kept.length > n) { kept[n].guess = true; guessed++; }
+  }
+  if (low && low.ground) { // (the middle: of its corners, as the map asks of it)
+    const stays = kept.filter((b, i) => i < first || onGround(lon0 + b.ring.reduce((s, q) => s + q[0], 0) / b.ring.length / kx, lat0 + b.ring.reduce((s, q) => s + q[1], 0) / b.ring.length / KY));
+    off = kept.length - stays.length; kept.splice(0, Infinity, ...stays); guessed = kept.filter(b => b.guess).length;
   }
   if (low && low.seen) {
     const box = b => { const X = b.ring.map(q => q[0]), Y = b.ring.map(q => q[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }, B = kept.map(box), gone = new Set();
@@ -260,7 +278,7 @@ function buildArea(area, elements) {
     for (let i = first; i < kept.length; i++) for (let k = 0; k < kept.length; k++) { const b = kept[i], o = kept[k]; if (k === i || gone.has(k) || o.minH > 0 || o.h < b.h || (o.h === b.h && k > i) || B[i][0] < B[k][0] - 1 || B[i][1] < B[k][1] - 1 || B[i][2] > B[k][2] + 1 || B[i][3] > B[k][3] + 1 || !holds(o, b)) continue; gone.add(i); if (b.guess) guessed--; unseen++; break; }
     for (let i = kept.length - 1; i >= first; i--) if (gone.has(i)) kept.splice(i, 1);
   }
-  return { lon0, lat0, kx, kept, first, low, guessed, unseen, replaced, shapes: all.length };
+  return { lon0, lat0, kx, kept, first, low, guessed, unseen, off, replaced, shapes: all.length };
 }
 
 // ---------- packing ----------
@@ -270,8 +288,9 @@ function buildArea(area, elements) {
 const FORMAT = 'base64 bytes of varints (7 bits a byte, low first, high bit = more); per building: height m, base m, roof (0 flat 1 pyramidal 2 dome 3 gabled 4 hipped 5 skillion 6 onion 7 round 8 other), n, then n points as zigzag (dx, dy) in whole metres east and north, the first from the previous building\'s first point (origin for the first), the rest from the point before; lon = origin[0] + x / (111320 cos(origin[1] deg)), lat = origin[1] + y / 111320; rings are counter-clockwise, not closed';
 function packArea(a, name) {
   const bytes = [], uv = v => { do { let b = v & 127; v = Math.floor(v / 128); if (v) b |= 128; bytes.push(b); } while (v); }, sv = v => uv(v < 0 ? -2 * v - 1 : 2 * v);
-  let px = 0, py = 0;
-  for (const b of a.kept) {
+  let px = 0, py = 0, n1 = 0;
+  for (const [i, b] of a.kept.entries()) {
+    if (i === a.first) n1 = bytes.length;
     const pts = []; b.ring.forEach(([x, y]) => { const q = [Math.round(x), Math.round(y)], l = pts[pts.length - 1]; if (!l || l[0] !== q[0] || l[1] !== q[1]) pts.push(q); });
     if (pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop();
     if (pts.length < 3) { b.drop = true; continue; }
@@ -281,6 +300,8 @@ function packArea(a, name) {
   }
   const few = a.kept.slice(0, a.first).filter(b => b.drop).length;
   if (a.low && (a.first !== a.low.first || few)) throw new Error(`${name}: the outlines its own rule keeps are not the ${a.low.first} that the lists made by hand go by (${a.first} found, ${few} of them too small to pack): find each building of those lists again (tools/scan, js/map3d/icons-lv2.js), then set first in LOW`);
+  const same = crypto.createHash('sha256').update(Buffer.from(bytes.slice(0, n1 || bytes.length))).digest('hex').slice(0, 16);
+  if (a.low && same !== a.low.same) throw new Error(`${name}: ${a.first} outlines come first, as many as before, but they are not the same ones (hash ${same}, not ${a.low.same}): a shape, a height or their order has changed in the data. Find each building of the lists made by hand again (tools/scan, js/map3d/icons-lv2.js), then set same in LOW`);
   a.kept = a.kept.filter(b => !b.drop);
   return Buffer.from(bytes).toString('base64');
 }
@@ -339,7 +360,7 @@ function picture(file, bs, mpp) {
   const areas = results.map(({ area, a, data }) => ({ name: area.name, origin: [a.lon0, a.lat0], count: a.kept.length, ...(a.low ? { first: a.first, whole: area.box } : {}), data }));
   const head = '// Generated by tools/buildings3d.js (do not edit by hand): building shapes and heights for the 3D map, from OpenStreetMap\n'
     + '// (Overpass API). Areas: sf-core (the dense core of San Francisco, ' + (CORE_MIN > 0 ? CORE_MIN + ' m or taller' : 'every building with a height') + '), sf (the rest of the city, 35 m or taller),\n'
-    + '// oakland (downtown: every building, those of 15 m or taller first: `first` of them; nothing is left out in its box, `whole`: west, south, east, north), vegas (the Strip: every building, those of 15 m or taller and the footprints over 10,000 m2 first, in the same way). Per area, data is\n'
+    + '// oakland (downtown: every building, those of 15 m or taller first: `first` of them; nothing is left out in its box, `whole`: west, south, east, north), vegas (the Strip: every building on the ground the map draws there, those of 15 m or taller and the footprints over 10,000 m2 first, in the same way; off that ground only some of those first). Per area, data is\n'
     + '// base64 of varints; see `format`. Unpack one area into [{ h, base, roof, pts: [[x, y], ...] }] (x, y metres east, north of origin):\n'
     + '//\n'
     + '//   function unpack(area) {\n'
@@ -360,7 +381,7 @@ function picture(file, bs, mpp) {
   fs.writeFileSync(path.join(root, 'js/map3d/buildings.js'), out);
   const gz = zlib.gzipSync(Buffer.from(out), { level: 9 }).length;
   console.log(`requests sent now: ${stats.queries}, answered: ${stats.answers} (${stats.bytesFetched} bytes); pieces read from disk: ${stats.fromDisk} (${stats.bytesDisk} bytes)`);
-  for (const { area, a, data } of results) console.log(`${area.name}: ${a.shapes} shapes read, ${a.replaced} outlines replaced by their parts, ${a.kept.length} kept${a.low ? ` (the first ${a.first} by the area's own rule, the others lower ones; ${a.guessed} with a stand-in height${a.low.seen ? `, ${a.unseen} left out that nobody could see` : ''})` : ''}, ${data.length} bytes packed`);
+  for (const { area, a, data } of results) console.log(`${area.name}: ${a.shapes} shapes read, ${a.replaced} outlines replaced by their parts, ${a.kept.length} kept${a.low ? ` (the first ${a.first} by the area's own rule, the others lower ones; ${a.guessed} with a stand-in height${a.low.ground ? `, ${a.off} left out off the map's ground` : ''}${a.low.seen ? `, ${a.unseen} that nobody could see` : ''})` : ''}, ${data.length} bytes packed`);
   console.log(`js/map3d/buildings.js: ${out.length} bytes raw (${(out.length / 1024).toFixed(0)} KB), ${gz} bytes gzipped (${(gz / 1024).toFixed(0)} KB)`);
   if (!PICS) return;
 

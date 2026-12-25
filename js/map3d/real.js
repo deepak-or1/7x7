@@ -30,6 +30,7 @@
   const TALL = 60;                                // a building this tall (metres) or taller stands from the city-wide view inwards (tall below), the rest arrive by chunk as the camera comes near
   const CELL = 1.5;                               // the grid that answers "is this point built on"
   const RM = 0.034;                               // a little under the margin js/map3d/roads.js keeps round a roadway (near: its half width and 0.035, about 5 m): a corner that far inside the roads' band is on the roadway (settle)
+  const STOREY = 4 / land.UNIT_M * V, LIP = land.BEV ? land.BEV * Math.sqrt(1 - Math.max(0, 1 - STOREY / land.BEV) ** 2) : 0;   // a storey of a shop or a hotel's ground floor, 4 m, as the map draws heights; how far out over the rounded edge of a top (a quarter of a circle) the ground is a storey lower: 9.8 m
   const EDGE = land.BEV || 0;                     // a corner on the rounded edge of its place's top (within this of the flat top) counts as on it (settle below)
   const RT = 1.5 * K;                              // pieces of one building this close (1.5 m) touch (kin below)
   const FAR = 300;                                // an outline further than this from its area's origin, in map units (about 43 km), is not a building of that area
@@ -38,7 +39,9 @@
   const EON = !/[?&]m3d-era=0(?:&|$)/.test(location.search) && !!(M3D.eraData && Array.isArray(M3D.eraData.areas));   // ?m3d-era=0, or js/map3d/era.js missing: every building's look is picked by its number alone, as it was
   const RON = !/[?&]m3d-roof=0(?:&|$)/.test(location.search) && !!(M3D.roofData && Array.isArray(M3D.roofData.areas));   // ?m3d-roof=0, or js/map3d/roof.js missing: every roof its neighbourhood's colour, as it was
   const SON = /[?&]m3d-scan=off(?:&|$)/.test(location.search) || !(M3D.scanData && Array.isArray(M3D.scanData.areas)) ? 0 : /[?&]m3d-scan=heights(?:&|$)/.test(location.search) ? 1 : 2;   // ?m3d-scan=off, or js/map3d/scan.js missing: every height and roof as they were; ?m3d-scan=heights: the scan's heights, the roofs as they were
-  const FIRSTS = { oakland: /[?&]m3d-oakland=old(?:&|$)/.test(location.search), vegas: /[?&]m3d-vegaslow=old(?:&|$)/.test(location.search) };   // ?m3d-oakland=old, ?m3d-vegaslow=old: of that area only the outlines its list says come first (js/map3d/buildings.js first: those of 15 m or taller, on the Strip the very wide ones too), as before it had its lower ones
+  const FIRSTS = { oakland: /[?&]m3d-oakland=old(?:&|$)/.test(location.search), vegas: /[?&]m3d-vegas(?:low)?=old(?:&|$)/.test(location.search) };   // ?m3d-oakland=old, ?m3d-vegaslow=old (and ?m3d-vegas=old, the older Strip, whose lower buildings were not there either): of that area only the outlines its list says come first (js/map3d/buildings.js first: those of 15 m or taller, on the Strip the very wide ones too), as before it had its lower ones
+  // the made-up trees of the Strip (planted, below) that would stand on a street, the Grand Prix track or a hotel's or a lot's driveway: by hand, each looked for in the aerial photo of May 2024 (tools/roof3d), as neither the map nor its data has those
+  const PAVED = [[-115.1676, 36.09883], [-115.16186, 36.10937], [-115.16324, 36.11022], [-115.1774, 36.12495], [-115.17271, 36.13208], [-115.17111, 36.13139], [-115.16979, 36.13155], [-115.15516, 36.1302], [-115.15516, 36.13115], [-115.15516, 36.13862], [-115.15068, 36.14068], [-115.15064, 36.14013], [-115.16233, 36.1478], [-115.15065, 36.13685], [-115.15516, 36.13682]].map(q => Geom.proj(q));
   // San Francisco's piers (?m3d-piers=old, or no painted look: any outline there a building like the others; the plain look, should the painted one fail (js/map3d.js lookGiveUp), stands plain boxes on the same low decks): the fronts along the Embarcadero, by hand: the pier's number and a point (lon, lat) on its
   // front, in the middle of its arch. An outline that stands on a pier's deck, or holds one of these points, is drawn by wharf below
   // SHEDS: the sheds on Fort Mason's three piers, which the outlines leave out, by hand from the piers' own plans (drawn only on a low deck)
@@ -262,7 +265,7 @@
   // named(x, z): is the point on land; given, a named building (js/map3d/heroes.js) stands in a landmark's plan and at its block's edge (settle; optional) }
   function make(data, env) {
     M3D.real.whole = {}; if (!data || !Array.isArray(data.areas) || !data.areas.length) throw new Error('the building data is not there');
-    const chunks = new Map(), grid = new Map(), dens = new Map(), groups = [], talls = [], wholes = [], ck = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let total = 0, scans = false, named = false, late = 0;   // (late: the outlines after an area's first, the lower ones of Oakland and the Strip, are numbered apart, area after area whether drawn or not, so every other building keeps its number and with it its look; scans: whether the laser scan's list is one of these outlines, and used, in any area; named: in San Francisco's core, where the named buildings are)
+    const chunks = new Map(), grid = new Map(), dens = new Map(), groups = [], talls = [], wholes = [], full = {}, ck = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let total = 0, scans = false, named = false, late = 0, lows = 0;   // (late: the outlines after an area's first, the lower ones of Oakland and the Strip, are numbered apart, each area's from a number of its own (32768 for the first such area, 65536 for the next: lows, mine), so every other building keeps its number and with it its look; scans: whether the laser scan's list is one of these outlines, and used, in any area; named: in San Francisco's core, where the named buildings are)
     // an area that cannot be read is left out, the others stand; an outline that is not a building's (its box wider than a chunk, or
     // not near its area at all: a corrupt step) is left out, the rest of its area stands
     let areas = 0;
@@ -272,8 +275,8 @@
       try { list = outlines(a);
         if (!a.origin || !isFinite(a.origin[0]) || !isFinite(a.origin[1])) throw new Error('the area has no origin'); O = Geom.proj(a.origin); }
       catch (e) { console.warn('3D map, the real buildings of ' + (a && a.name) + ' left out: ' + (e && e.message || e)); continue; }
-      areas++; if (Array.isArray(a.whole) && !list.all) { M3D.real.whole[a.name] = true; const p = Geom.proj([a.whole[0], a.whole[1]]), q = Geom.proj([a.whole[2], a.whole[3]]); wholes.push([Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])]); }
-      const o = a.origin, kx = 1 / (111320 * Math.cos(o[1] * Math.PI / 180)), core = a.name === 'sf-core', er = EON && M3D.eraData.areas.find(q => q && q.name === a.name), all = list.all || list.length, ed = er && er.count === all && er.len === a.data.length && typeof er.data === 'string' && er.data.length === all * 2 ? er.data : null, rr = RON && M3D.roofData.areas.find(q => q && q.name === a.name), rd = rr && rr.count === all && rr.len === a.data.length && typeof rr.data === 'string' && rr.data.length === all ? rr.data : null, sd = roofed(a, list), gone = GONE.filter(q => q[0] === a.name).map(q => [...Geom.proj([q[1], q[2]]), q[3], q[4]]); let li = -1; if (sd) { scans = true; if (core) named = true; }   // (ed: the City's records of the area's outlines, two characters each; made for other outlines than these: not used. rd: the tones of their roofs, one character each, in the same way)
+      areas++; if (Array.isArray(a.whole) && !list.all) { full[a.name] = true; const p = Geom.proj([a.whole[0], a.whole[1]]), q = Geom.proj([a.whole[2], a.whole[3]]); wholes.push([Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1]), a.name === 'vegas']); }
+      const o = a.origin, kx = 1 / (111320 * Math.cos(o[1] * Math.PI / 180)), core = a.name === 'sf-core', er = EON && M3D.eraData.areas.find(q => q && q.name === a.name), all = list.all || list.length, ed = er && er.count === all && er.len === a.data.length && typeof er.data === 'string' && er.data.length === all * 2 ? er.data : null, rr = RON && M3D.roofData.areas.find(q => q && q.name === a.name), rd = rr && rr.count === all && rr.len === a.data.length && typeof rr.data === 'string' && rr.data.length === all ? rr.data : null, sd = roofed(a, list), gone = GONE.filter(q => q[0] === a.name).map(q => [...Geom.proj([q[1], q[2]]), q[3], q[4]]); let li = -1, mine = a.first > 0 ? 32768 * ++lows : 0; if (sd) { scans = true; if (core) named = true; }   // (ed: the City's records of the area's outlines, two characters each; made for other outlines than these: not used. rd: the tones of their roofs, one character each, in the same way)
       for (const b of list) { li++;
         let ring = []; for (let k = 0; k < b.pts.length; k += 2) ring.push([o[0] + b.pts[k] * kx, o[1] + b.pts[k + 1] / 111320]); if (a.name === 'vegas' && a.first && li >= a.first && M3D.lvBack) ring = M3D.lvBack(ring);   // (the Strip's lower ones: clear of its sidewalks)
         const n = ring.length, p = new Float32Array(n * 2); let ar = 0, cx = 0, cz = 0, x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -282,7 +285,7 @@
         for (let k = 0, j = n - 1; k < n; j = k++) ar += p[j * 2] * p[k * 2 + 1] - p[k * 2] * p[j * 2 + 1];
         if (ar < 0) { for (let k = 0; k < n >> 1; k++) { const j = n - 1 - k, tx = p[k * 2], tz = p[k * 2 + 1]; p[k * 2] = p[j * 2]; p[k * 2 + 1] = p[j * 2 + 1]; p[j * 2] = tx; p[j * 2 + 1] = tz; } ar = -ar; }   // the solid on the left, as land.js winds its rings
         if (!(ar > 1e-5) || !(b.h > 0)) continue;
-        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: (((a.first && li >= a.first ? 32768 + late + li - a.first : total++) * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, tint0: 0, own: null, age: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0, strip: a.name === 'vegas', h0: b.h, body: 0, plain: 0, drawn: 0, real: null, scan: sd && sd[li] || null, kin: tallOf, late: a.first > 0 && li >= a.first }; if (rec.scan) { const S = rec.scan; for (const m of S.m) { const P = m[2]; for (let k = 0; k < P.length; k += 2) { const q = Geom.proj([o[0] + P[k] * kx, o[1] + P[k + 1] / 111320]); P[k] = q[0]; P[k + 1] = q[1]; } if (areaOf(P) < 0) { const q = []; for (let k = P.length - 2; k >= 0; k -= 2) q.push(P[k], P[k + 1]); m[2] = q; }
+        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: (((a.first && li >= a.first ? (late++, mine++) : total++) * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, tint0: 0, own: null, age: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0, strip: a.name === 'vegas', h0: b.h, body: 0, plain: 0, drawn: 0, real: null, scan: sd && sd[li] || null, kin: tallOf, late: a.first > 0 && li >= a.first }; if (rec.scan) { const S = rec.scan; for (const m of S.m) { const P = m[2]; for (let k = 0; k < P.length; k += 2) { const q = Geom.proj([o[0] + P[k] * kx, o[1] + P[k + 1] / 111320]); P[k] = q[0]; P[k + 1] = q[1]; } if (areaOf(P) < 0) { const q = []; for (let k = P.length - 2; k >= 0; k -= 2) q.push(P[k], P[k + 1]); m[2] = q; }
           if (m[5]) { laid(m[2], p, n, null, true); continue; } m.at = flush(m[2], p, n); if (m[4]) { const o = S.m[m[4] - 1][2]; flush(m[2], o, o.length / 2, m.at); } if (m[2].length !== 8) m[3] = false; }
           if (S.w) S.w = S.w.map(w => { const q = Geom.proj([o[0] + w.x * kx, o[1] + w.y / 111320]); return winged(w, S.a, q[0], q[1], Array.from(p)); }); } rec.tint0 = rec.tint;   // ('AA': no record)
         if (gone.some(q => q[2] === b.h && q[3] === n && Math.hypot(q[0] - rec.cx, q[1] - rec.cz) < 0.02)) rec.gone = true;   // (within 3 m)
@@ -290,7 +293,6 @@
         for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const g = i * 8192 + j; let q = grid.get(g); if (!q) grid.set(g, q = []); q.push(rec); }
         if (core) { const g = ck(rec.cx, rec.cz); dens.set(g, (dens.get(g) || 0) + 1); }
       }
-      if (a.first > 0) late += (list.all || list.length) - a.first;
       // the area's tall buildings, by chunk, in groups of about fifty (each group one shape: tall below)
       talls.push(tallOf);
     }
@@ -308,17 +310,20 @@
     if (scans) for (const l of new Set(grid.values())) for (const b of l) { if (b.gone || b.real || b.drawn) continue; if (b.hero !== undefined) { if (named) { b.plain = M3D.heroes.high(b, true); b.drawn = M3D.heroes.high(b); } continue; } if (!b.scan) continue; take(b);
       if ((b.h >= TALL) !== (b.h0 >= TALL)) { const key = Math.floor(b.cx / CS) * 65536 + Math.floor(b.cz / CS), t = b.kin, c = chunks.get(key); if (b.h >= TALL) { c.splice(c.indexOf(b), 1); b.key = key; t.push(b); } else { t.splice(t.indexOf(b), 1); if (c) c.push(b); else chunks.set(key, [b]); } } }
     for (const l of talls) { l.sort((u, v) => u.key - v.key); for (let k = 0; k < l.length; k += 50) groups.push(l.slice(k, k + 50)); }
-    // is the circle r round a point built on (by any outline, kept or not: nothing made up stands there either; drawn: not by one that is not drawn, those of GONE and those that stand nowhere, settle below, as the outlines of the Powell and Civic Center stations under Market Street)
-    function solid(x, z, r, drawn) {
+    // is the circle r round a point built on (by any outline, kept or not: nothing made up stands there either; drawn: not by one that is not drawn, those of GONE and those that stand nowhere, settle below, as the outlines of the Powell and Civic Center stations under Market Street; first: only by one of an area's first outlines)
+    function solid(x, z, r, drawn, first) {
       for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
         const l = grid.get(i * 8192 + j); if (!l) continue;
-        for (const b of l) { if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue; if (drawn) { if (b.place === undefined && !b.gone) settle(b); if (b.gone || b.place < 0) continue; } if (inRing(b.p, b.n, x, z)) return true;
+        for (const b of l) { if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1 || (first && b.late)) continue; if (drawn) { if (b.place === undefined && !b.gone) settle(b); if (b.gone || b.place < 0) continue; } if (inRing(b.p, b.n, x, z)) return true;
           for (let k = 0, q = b.n - 1; k < b.n; q = k++) { const ax = b.p[q * 2], az = b.p[q * 2 + 1], dx = b.p[k * 2] - ax, dz = b.p[k * 2 + 1] - az, l2 = dx * dx + dz * dz; let t = l2 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax + dx * t - x, ez = az + dz * t - z; if (ex * ex + ez * ez < r * r) return true; } }
       }
       return false;
     }
     // the part of town where every building is real (the core of San Francisco; the boxes of downtown Oakland and of the Strip, to their very edges, where the made-up houses begin): nothing is made up there, built or not
     const dense = (x, z) => (dens.get(ck(x, z)) || 0) >= 2 || wholes.some(q => x > q[0] && x < q[2] && z > q[1] && z < q[3]);
+    // and where, though every building is real, the made-up town's trees stay (js/map3d/fabric.js): the Strip's box, whose blocks are too bare without them
+    // paved: is a point where one of those trees would stand on a street, a race track or a driveway that the map does not draw (PAVED)
+    const planted = (x, z) => wholes.some(q => q[4] && x > q[0] && x < q[2] && z > q[1] && z < q[3]), paved = (x, z) => PAVED.some(q => Math.hypot(q[0] - x, q[1] - z) < 0.07);
     // where a building stands: not under a landmark's plan, not on a road, and on the top of one place
     // (a road: its middle is in the roads' band, a corner or the middle of a wall is on the roadway itself (the band less its margin, RM), or a fifth of
     // its plan is in the band: a corner or a wall in the band's margin beside a raised road or a freeway is a building beside it, as in life (One Rincon
@@ -335,15 +340,15 @@
           for (const q of env.boxes || []) { const mx = (q[0] + q[2]) / 2, mz = (q[1] + q[3]) / 2; if ((b.cx > q[0] && b.cx < q[2] && b.cz > q[1] && b.cz < q[3]) || (mx > b.x0 && mx < b.x1 && mz > b.z0 && mz < b.z1 && inRing(b.p, b.n, mx, mz))) return; }   // (none through a landmark's model, as below)
           b.wharf = { low: on > 0, nos }; b.place = env.pierPlace; return; } }
       if (b.made) return;
-      // one of the Strip's lower outlines by the model itself, not by its box: what a resort's model has nothing on (a garage behind it, a wing it leaves out) stands, what touches any part of it (a wall, a pool, a lake, a garden) does not
-      if (b.late && b.strip && env.clear) { if (!env.clear(b)) return; }
+      // one of the Strip's lower outlines by the model itself, not by its box: what a resort's model has nothing on (a garage behind it, a wing it leaves out) stands, what touches any part of it (a wall, a pool, a lake, a garden) does not (b.open: asked once, as neither moves; settle comes again after resettle)
+      if (b.late && b.strip && env.clear) { if (b.open === undefined) b.open = env.clear(b); if (!b.open) return; }
       else for (const q of env.boxes || []) { if (!own && b.cx > q[0] && b.cx < q[2] && b.cz > q[1] && b.cz < q[3]) return; const mx = (q[0] + q[2]) / 2, mz = (q[1] + q[3]) / 2; if (mx > b.x0 && mx < b.x1 && mz > b.z0 && mz < b.z1 && inRing(b.p, b.n, mx, mz)) return; }
       if (env.road) { if (env.road(b.cx, b.cz, 0.04)) return; let hit = false;
         for (let k = 0, j = b.n - 1; k < b.n; j = k++) { const x = b.p[k * 2], z = b.p[k * 2 + 1], mx = (x + b.p[j * 2]) / 2, mz = (z + b.p[j * 2 + 1]) / 2; if (env.road(x, z, -RM) || env.road(mx, mz, -RM)) return; if (!hit) hit = env.road(x, z, 0) || env.road(mx, mz, 0); }
         if (hit && onRoad(b) >= 0.2) return; }
       const i = env.inTop(b.cx, b.cz); if (i < 0) return; let on = 0, edge = 0; for (let k = 0; k < b.n; k++) { const x = b.p[k * 2], z = b.p[k * 2 + 1]; if (env.inTopOf(i, x, z)) on++; else if (EDGE > 0 && env.nearTop && env.nearTop(i, x, z, EDGE)) { on++; edge = 1; } }
-      // (one of the Strip's lower ones has no corner that hangs in the air: each on a top, over the first two thirds of its rounded edge, or between it and the next place's)
-      if (b.late && b.strip && EDGE > 0 && env.nearTop) for (let k = 0; k < b.n; k++) { const x = b.p[k * 2], z = b.p[k * 2 + 1], w = EDGE * 2; if (env.inTop(x, z) < 0 && !env.nearTop(i, x, z, EDGE * 0.67) && ![-w, 0, w].some(u => [-w, 0, w].some(v => { const j = env.inTop(x + u, z + v); return j >= 0 && j !== i; }))) return; }
+      // (one of the Strip's lower ones hangs over nothing: each corner on a top no more than a storey off its own ground, or over the rounded edge of its own no more than a storey down (LIP); past that is the wall of the block, and the trench between two blocks is far deeper than a building's foot)
+      if (b.late && b.strip && EDGE > 0 && env.nearTop) for (let k = 0; k < b.n; k++) { const x = b.p[k * 2], z = b.p[k * 2 + 1], j = env.inTop(x, z); if (j < 0 ? !env.nearTop(i, x, z, LIP) : j !== i && Math.abs(env.hAt(j, x, z) - env.hAt(i, x, z)) > STOREY) return; }
       if (on >= b.n * 0.7) { b.place = i; b.edge = edge; }
       else if (own) { for (let k = 0; k < b.n; k++) if (!env.named(b.p[k * 2], b.p[k * 2 + 1])) return; b.place = i; b.edge = 1; }
     }
@@ -665,7 +670,7 @@
     const resettle = () => { for (const l of chunks.values()) for (const b of l) b.place = undefined; for (const l of groups) for (const b of l) b.place = undefined; };
     // the height in metres of the tallest outline with its middle within r of a point, not counting one the point is inside (js/map3d.js: is a landmark among towers)
     function top(x, z, r) { let m = 0; for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) { const l = grid.get(i * 8192 + j); if (l) for (const b of l) { const h = b.drawn || b.h; if (h > m && Math.hypot(b.cx - x, b.cz - z) < r && !inRing(b.p, b.n, x, z)) m = h; } } return m; }
-    return { chunk, has, solid, dense, total: total + late, CS, tall, tallCount: groups.length, TALL, resettle, top };
+    M3D.real.whole = full; return { chunk, has, solid, dense, planted, paved, total: total + late, CS, tall, tallCount: groups.length, TALL, resettle, top };
   }
 
   // ---- drawing ----

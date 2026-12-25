@@ -11,7 +11,7 @@ python3 -I tools/roof3d/roof3d.py pack --data /tmp/roofs
 ```
 
 - `sample` needs the network and the four packages. For each area (`--area sf-core`, `sf`, `oakland` or `vegas`; all four without it) it downloads the blocks that hold an outline, one request at a time, and leaves `<area>-roof.json` (the colour, its spread and its pixels) and `<area>-roof-palette.json` (the tone and the warnings) in the data folder. Photos already there are not asked for again; it stops at photos that were fetched for other outlines and do not show all of these.
-- `pack` needs only those two files an area, no network and no packages. The same files give the same `roof.js`, byte for byte.
+- `pack` needs only those two files an area, no network and no packages. The same files give the same `roof.js`, byte for byte. It stops, and leaves `roof.js` as it was, where one of an area's first outlines (`first` in `js/map3d/buildings.js`: the tall ones of Oakland and Las Vegas) would change its tone from the one in `roof.js`; to let it, take `roof.js` away first.
 
 A photo is taken from one side, so a roof stands off its outline by up to about half its height. `sample` finds that lean from how the moved outlines land on the picture's own edges, works out which building is seen at each pixel, takes the middle colour of the roof's own pixels (only the lit ones where a neighbour shades it) and the nearest tone.
 
@@ -22,7 +22,7 @@ An outline keeps its neighbourhood's roof colour when it is over 60 m tall, was 
 | `sf-core` | 10,522 | 8,479 | 89 | 277 | 1,677 |
 | `sf` | 75 | 30 | 9 | 8 | 28 |
 | `oakland` | 3,386 | 2,772 | 24 | 60 | 530 |
-| `vegas` | 3,309 | 2,435 | 13 | 139 | 722 |
+| `vegas` | 1,396 | 975 | 12 | 139 | 270 |
 
 The files behind the shipped `roof.js` were sampled on December 23, 2026, Oakland's and Las Vegas's on December 25: their first 417 and 432 outlines, the tall ones, are sampled among themselves (`first` in `js/map3d/buildings.js`), so theirs are as they were. A second `sample` of San Francisco's two areas from the same photos gave the same files exactly. The core's were made by an earlier version of the steps: sampled again with these, 98.6% of the roofs without a warning in either have the same tone, so a new `sample` of it changes some characters.
 

@@ -463,7 +463,7 @@
         const rim = n => { const e = (k, r, y) => { const v = k / n * Math.PI * 2; return [(-0.823 + Math.cos(v) * 0.384 * r) * U, y, (-2.293 + Math.sin(v) * 0.29 * r) * U]; }; let H = Array.from({ length: n }, (_, k) => Math.max(...[1.03, 1.07, 1.11].map(r => { const q = e(k, r, 0); return G(q[0], q[2]); })) + 1.7); for (let q = 0; q < n / 4; q++) H = H.map((h, k) => Math.max(h, (H[(k + n - 1) % n] + H[(k + 1) % n]) / 2));
           for (let k = 0; k < n; k++) { const a = H[k], c = H[(k + 1) % n]; face('tpRim', [e(k, 1.03, a), e(k + 1, 1.03, c), e(k + 1, 1.11, c), e(k, 1.11, a)], UP); if (n > 20) for (const [r, f] of [[1.03, 1.0], [1.11, 1.15]]) { const g = (j, y) => { const q = e(j, f, 0); q[1] = Math.min(y - 0.5, G(q[0], q[2]) - 0.3); return q; }; quad('tpRimD', [e(k, r, a), e(k + 1, r, c), g(k + 1, c), g(k, a)], 0, [Math.cos(k / n * 6.283) * (f - r) * 900, 30, Math.sin(k / n * 6.283) * (f - r) * 900]); } } };
         rim(20);
-        window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { twinpeaks: [b.pos.length / 3, 26, 1] });
+        window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { twinpeaks: [b.pos.length / 3, 0, b.pos.length / 3, 26] });
         // ---- close in ----
         const west = lay(WEST, 5, HW, [[-HW, -HW + 0.5, 'tpRoad'], [-HW + 0.5, -HW + 0.5 + line, 'tpEdge'], [-HW + 0.5 + line, -0.24, 'tpRoad'], [-0.24, 0.24, 'tpGold', 'tpRoad'], [0.24, HW - 0.5 - line, 'tpRoad'], [HW - 0.5 - line, HW - 0.5, 'tpEdge'], [HW - 0.5, HW, 'tpRoad']], 9.6);
         const east = lay(EAST, 5, EW, [[-EW, -0.2, 'tpWalk'], [-0.2, 0.2, 'tpEdge', 'tpWalk'], [0.2, EW, 'tpWalk']], 8.4, 0.75); rim(48);

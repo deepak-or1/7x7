@@ -31,7 +31,7 @@
   const M3D = window.M3D, land = M3D && M3D.land; if (!land) return;
   const K = 1 / land.UNIT_M, proj = land.proj, floorAt = land.lowAt, now = () => performance.now();
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sstep = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, fall = t => 1 - sstep(t);
-  const WX = 1.24, VEX = M3D.hx(), SV = VEX / 2.5, CS = 16, SEG = 0.5, SEGR = 1.2, FTOL = 0.12;          // widths and heights as drawn; a chunk's side; the most between two stations of a line (and of a raised one away from its ends, where it runs level); how far a ribbon may leave its line in plan
+  const WX = 1.24, VEX = M3D.hx(), SV = VEX / 2.5, CS = 16, SEG = 0.5, SEGR = 1.2, FTOL = 0.12, FTOLR = 0.015;          // widths and heights as drawn; a chunk's side; the most between two stations of a line (and of a raised one away from its ends, where it runs level); how far a ribbon may leave its line in plan (FTOLR: a line whose corners are rounded, plan 1)
   const LIFT = 0.022, DT = 0.05 * SV, PH = 0.03 * SV, PT = 0.014, CLW = 0.007, ELW = 0.011, SKIRT = 0.07; // the roadway above the ground; a deck's thickness, its wall's height and thickness (SV: drawn for VEX 2.5); half the centre line, the edge line; how far a bed's side goes down
   const SPAN = 0.5, TUN = 0.6, COVER = 0.11 * SV, WIDE = 0.062, BANK = 0.4;  // between piers; the shortest tunnel that gets portals (shorter: drawn as road); headroom at a portal; the half width from which a deck stands on bents; the length of the bank behind a portal that has no hill right behind it
   const LEVEL = l => (8 + 6.5 * (Math.max(1, l) - 1)) * VEX * K;   // the roadway of a raised stretch above the ground, by its layer, at the buildings' scale: 8 m over a road below, 6.5 m more a level
@@ -132,7 +132,7 @@
       }
       const n = X.length; if (n < 2) return;
       const lanes = clamp(src.lanes || LANES[src.cls], 1, 7), tunnel = src.st === 2, ln = { cls: src.cls, st: src.prim || flat ? (tunnel ? 2 : 0) : src.st, lanes, layer: src.layer, ref: src.ref, area: src.area, prim: !!src.prim, hw: hwOf(src), n, src, k0, k1,
-        X: f32(n), Z: f32(n), S: f32(n), NX: f32(n), NZ: f32(n), TX: f32(n), TZ: f32(n), C: f32(n), FL: u8(n), G: null, HD: null, Y: null, len: 0, own: NaN, yo: 0, pin0, pin1, d0: null, d1: null, np: 0, i: L.length, lev: src.lev ? 1 : 0, bur: false };
+        X: f32(n), Z: f32(n), S: f32(n), NX: f32(n), NZ: f32(n), TX: f32(n), TZ: f32(n), C: f32(n), FL: u8(n), G: null, HD: null, Y: null, len: 0, own: NaN, yo: 0, pin0, pin1, d0: null, d1: null, np: 0, i: L.length, lev: src.lev ? 1 : 0, bur: false, rd: !!src.rd };
       ln.X.set(X); ln.Z.set(Z); ln.FL.set(FL);
       for (let k = 1; k < n; k++) ln.S[k] = ln.S[k - 1] + Math.hypot(X[k] - X[k - 1], Z[k] - Z[k - 1]); ln.len = ln.S[n - 1]; if (!(ln.len > 1e-4)) return;
       for (let k = 0; k < n; k++) { // the heading at each station, and the way to its left (longer at a bend, so the ribbon keeps its width)
@@ -215,17 +215,34 @@
       if (env.streets && data.primary) { for (const l of yield* unpackG(data.primary, data.names, 'p', SL)) { l.area = 0; l.prim = true; raw.push(l); } yield; }
       const refs = F.map(() => new Set()); for (const l of raw) if (l.bridge && F[l.bridge - 1]) refs[l.bridge - 1].add(l.ref);
       // (where each deck is seen: from each end inwards, the first point clear of the ground (by a few metres: a deck that comes down to meet the land is under it at its very end). A model's end can lie in a hill, its deck run on into it
-      // (js/map3d/models.js): a road meets the deck where it comes out, as the real road does, and lies on the ground up to there, not down in the hill)
-      const VIS = F.map(f => { const v = [0, f.L]; for (const e of [0, 1]) for (let d = 0; d < f.L / 2; d += 10) { const x = e ? f.L - d : d, p = f.P(x, 0, 0), h = env.hood(p[0], p[2]); if (h < 0 || env.hAt(h, p[0], p[2]) <= f.deck(x) - 0.02) { v[e] = x; break; } } return v; }), PINNED = F.map(() => [0, 0]);
+      // (js/map3d/models.js): a road meets the deck where it comes out, as the real road does, and lies on the ground up to there, not down in the hill. A deck with two ways down, f.meet, is made clear of the land to its very ends)
+      const VIS = F.map(f => { const v = [0, f.L]; if (!f.meet) for (const e of [0, 1]) for (let d = 0; d < f.L / 2; d += 10) { const x = e ? f.L - d : d, p = f.P(x, 0, 0), h = env.hood(p[0], p[2]); if (h < 0 || env.hAt(h, p[0], p[2]) <= f.deck(x) - 0.02) { v[e] = x; break; } } return v; }), PINNED = F.map(() => [0, 0]);
       // The mapped carriageways bend west of the straight Golden Gate deck
       // near its north anchorage. Count the bend as part of the crossing.
       const onDeck = (l, x, z) => { for (let q = 0; q < F.length; q++) { const f = F[q], own = l.bridge === q + 1; if (!own && (l.prim || l.area !== 0 || l.st === 2 || !refs[q].has(l.ref))) continue; const dx = x - f.A[0], dz = z - f.A[1], xa = dx * f.u[0] + dz * f.u[1], la = Math.abs(dx * f.n[0] + dz * f.n[1]); if (xa > VIS[q][0] * K && xa < VIS[q][1] * K && la < (own ? 14 : q === 0 && xa > 1950 * K && xa < 2360 * K ? 105 * K : q === 2 ? 0.45 : 0.26)) return q + 1; } return 0; };
+      // (the road off each end of a deck that sets its own two ways down, the Richmond bridge's (f.meet): kept to 10 m in the data, its bends were sharp corners over the
+      // flat land at San Quentin. Each corner of it within 2.6 km of the deck's end is rounded, a point every fifth of the turn; the line's two ends stay where they are.
+      // rd: such a line, whose ribbon from afar keeps to it closer (far, FTOLR), or the ribbon would have the corners again)
+      for (let q = 0; q < F.length; q++) { const f = F[q]; if (!f.meet) continue; const by = (x, z) => Math.min(Math.hypot(x - f.A[0], z - f.A[1]), Math.hypot(x - f.B[0], z - f.B[1])) <= 18, near = [];
+        for (const l of raw) { const m = l.x.length; if (l.bridge || l.area !== 0 || l.prim || !refs[q].has(l.ref)) continue; if (late()) yield* pause(); if (!l.x.some((x, i) => by(x, l.z[i]))) continue; near.push(l); if (m < 3) continue; const xs = [l.x[0]], zs = [l.z[0]];
+          for (let i = 1; i < m - 1; i++) { const x = l.x[i], z = l.z[i], ax = l.x[i - 1] - x, az = l.z[i - 1] - z, bx = l.x[i + 1] - x, bz = l.z[i + 1] - z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz), r = Math.min(la * 0.48, lb * 0.48, 1.1); if (!(r > 0.05) || !by(x, z)) { xs.push(x); zs.push(z); continue; }
+            l.rd = true; for (let k = 0; k <= 5; k++) { const t = k / 5, u = (1 - t) * (1 - t) * r / la, v = t * t * r / lb; xs.push(x + ax * u + bx * v); zs.push(z + az * u + bz * v); } }
+          if (l.rd) { xs.push(l.x[m - 1]); zs.push(l.z[m - 1]); l.x = xs; l.z = zs; } }
+        // (its two carriageways are 11 m apart in the data in places, less than they are wide as drawn: where they would lie one on the other each gives way
+        // by half of what is missing, a few metres at most, asked at points no further apart than a roadway's own stations. mv: how far, by a line's end, so that two lines that meet there go together)
+        for (const l of near) { const xs = [l.x[0]], zs = [l.z[0]]; for (let i = 1; i < l.x.length; i++) { const x0 = l.x[i - 1], z0 = l.z[i - 1], n = by(x0, z0) || by(l.x[i], l.z[i]) ? Math.ceil(Math.hypot(l.x[i] - x0, l.z[i] - z0) / SEG) : 1; for (let k = 1; k <= n; k++) { xs.push(lerp(x0, l.x[i], k / n)); zs.push(lerp(z0, l.z[i], k / n)); } } l.x = xs; l.z = zs; }
+        const mv = new Map(), sh = []; for (const l of near) { if (late()) yield* pause(); const m = l.x.length, s = l.x.map((x, i) => { if (!by(x, l.z[i])) return [0, 0]; const z = l.z[i], j = Math.max(1, i), tx = l.x[j] - l.x[j - 1], tz = l.z[j] - l.z[j - 1]; let g = 0, dx = 0, dz = 0;
+            for (const o of near) for (let k = 1; k < o.x.length; k++) { const ux = o.x[k] - o.x[k - 1], uz = o.z[k] - o.z[k - 1]; if (ux * tx + uz * tz >= 0) continue; const t = clamp(((x - o.x[k - 1]) * ux + (z - o.z[k - 1]) * uz) / (ux * ux + uz * uz || 1e-9), 0, 1), ex = x - o.x[k - 1] - ux * t, ez = z - o.z[k - 1] - uz * t, d = Math.hypot(ex, ez), w = hwOf(l) + hwOf(o) + 0.004 - d; if (w > g && d > 0.01) { g = w; dx = ex / d; dz = ez / d; } }
+            return [dx * g / 2, dz * g / 2]; });
+          sh.push(s); for (const [key, i] of [[l.k0, 0], [l.k1, m - 1]]) { const v = mv.get(key); if (!v || Math.hypot(...s[i]) > Math.hypot(...v)) mv.set(key, s[i]); } }
+        near.forEach((l, n) => { const s = sh[n], m = l.x.length; s[0] = mv.get(l.k0); s[m - 1] = mv.get(l.k1); if (s.some(v => v[0] || v[1])) { l.x = l.x.map((x, i) => x + s[i][0]); l.z = l.z.map((z, i) => z + s[i][1]); } }); }
       const clips = env.clips || [], out = (c, x, z) => x < c[0] || z < c[1] || x > c[2] || z > c[3];   // (an area's lines stop at its box: beyond it the map has nothing but the bare land)
       // (a line's end on a deck: the deck's height at the point of it the end is at, and that point across the deck as near the end as the deck's width
       // lets the roadway lie (px, pz: the line is eased there, ease); PINNED: the deck's ends that hold a road, which get no portal unless the land is a wall above the deck there, below)
       const pinOf = (q, x, z, l) => { const f = F[q - 1], v = VIS[q - 1], xa = ((x - f.A[0]) * f.u[0] + (z - f.A[1]) * f.u[1]) / K, e = clamp(xa, v[0], v[1]), la = (x - f.A[0]) * f.n[0] + (z - f.A[1]) * f.n[1], room = Math.max(0, (f.hw || 0) * f.wex * K - hwOf(l)), lt = clamp(la, -room, room);
         PINNED[q - 1][e - v[0] < v[1] - e ? 0 : 1] = 1; const low = land.WATER && f.lowY != null && l.layer <= 1 && e < f.L / 2;   // (a double deck clear of the ground at its shore end, the Bay Bridge's at Rincon Hill: the lower carriageway meets the lower deck)
-        return { y: f.deck(e) + (low ? f.lowY + 0.1 : 1.4) * f.vex * K + 0.003, f, e, px: f.A[0] + f.u[0] * e * K + f.n[0] * lt, pz: f.A[1] + f.u[1] * e * K + f.n[1] * lt }; };
+        const m = l.x.length - 1, own = f.meet ? f.meet(e, (l.x[m] - l.x[0]) * f.u[0] + (l.z[m] - l.z[0]) * f.u[1] > 0) : null, at = own ? own.lat * f.wex * K : lt;   // (a deck with a place of its own for each way, the Richmond bridge's: the line, drawn the way it is driven, meets that one)
+        return { y: f.deck(e) + (own ? own.dm + 1.4 : low ? f.lowY + 0.1 : 1.4) * f.vex * K + 0.003, f, e, px: f.A[0] + f.u[0] * e * K + f.n[0] * at, pz: f.A[1] + f.u[1] * e * K + f.n[1] * at }; };
       // (a line that meets, at one of its ends, a stretch that is on a deck all along, as US 101 meets the Golden Gate's at its north end, beside the model:
       // that end meets the deck too. touch: those ends, by their key, and the deck)
       const touch = new Map(); for (const l of raw) { if (late()) yield* pause(); if (clips[l.area] || !F.length || l.area !== 0 || l.prim) continue; const m = l.x.length, a = onDeck(l, l.x[0], l.z[0]), b = onDeck(l, l.x[m - 1], l.z[m - 1]); if (a) touch.set(l.k0, a); if (b) touch.set(l.k1, b); }
@@ -506,7 +523,7 @@
         // its stations for the ribbon: its ends and its crossings of the chunks' edges, and of its own points those that keep it within FTOL of its line in plan
         const pts = []; for (let k = 0; k < ln.n; k++) if (ln.FL[k] & 1) pts.push(k); const keep = new Uint8Array(pts.length), stack = []; let a0 = 0; keep[0] = keep[pts.length - 1] = 1;
         for (let q = 1; q < pts.length; q++) if (ln.FL[pts[q]] & 16 || q === pts.length - 1) { keep[q] = 1; if (q - a0 > 1) stack.push(a0, q); a0 = q; }
-        while (stack.length) { const b = stack.pop(), a = stack.pop(), ax = ln.X[pts[a]], az = ln.Z[pts[a]], dx = ln.X[pts[b]] - ax, dz = ln.Z[pts[b]] - az, l = Math.hypot(dx, dz) || 1e-9; let m = -1, md = FTOL; for (let q = a + 1; q < b; q++) { const d = Math.abs((ln.X[pts[q]] - ax) * dz - (ln.Z[pts[q]] - az) * dx) / l; if (d > md) { md = d; m = q; } } if (m > 0) { keep[m] = 1; if (m - a > 1) stack.push(a, m); if (b - m > 1) stack.push(m, b); } }
+        while (stack.length) { const b = stack.pop(), a = stack.pop(), ax = ln.X[pts[a]], az = ln.Z[pts[a]], dx = ln.X[pts[b]] - ax, dz = ln.Z[pts[b]] - az, l = Math.hypot(dx, dz) || 1e-9; let m = -1, md = ln.rd ? FTOLR : FTOL; for (let q = a + 1; q < b; q++) { const d = Math.abs((ln.X[pts[q]] - ax) * dz - (ln.Z[pts[q]] - az) * dx) / l; if (d > md) { md = d; m = q; } } if (m > 0) { keep[m] = 1; if (m - a > 1) stack.push(a, m); if (b - m > 1) stack.push(m, b); } }
         const st = []; for (let q = 0; q < pts.length; q++) if (keep[q]) { const k = pts[q]; st.push(k); if (!(ln.Y && ln.Y[k] === ln.Y[k])) { yAt(ln, k); if (late()) yield* pause(); } }
         // (where the roadway between two of its stations leaves the straight line, a station more: by a tenth of a unit on the ground, by a
         // thirtieth where it is raised, so the structure that takes its place stands at its height)

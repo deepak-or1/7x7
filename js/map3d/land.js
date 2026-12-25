@@ -338,7 +338,7 @@
     const yards = YARDS.map(l => l.map(proj)), lake = LAKE.map(proj);
     const out = (p, x, z) => { if (pip(p, x, z)) return 0; let d = Infinity; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const ax = p[j][0], az = p[j][1], dx = p[i][0] - ax, dz = p[i][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1); d = Math.min(d, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return d; };
     const low = (x, z, m) => { if (m < 1.2 || x < 474 || x > 540 || z < 812 || z > 840) return m; if (x < 514) { let d = Infinity; for (const p of yards) if (d > 0) d = Math.min(d, out(p, x, z)); return Math.min(m, 1.2 + 9 * d); } return x < 523 ? m : Math.min(m, 2 + 6 * Math.max(0, out(lake, x, z) - 0.8)); };
-    return { yards, lake, park, low };
+    return { yards, lake, park, low, on: { x: 0, y: 0, z: 0, w: 0 } };   // (on.x: 1 while what js/map3d/eastbay.js makes stands, else 0 and the lake's water is the bay's: a uniform of js/map3d/paint.js and post.js, set by js/map3d.js ebShow)
   })();
 
   window.M3D = window.M3D || {};

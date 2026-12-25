@@ -24,8 +24,8 @@
     awCream: ['#f0e3c2', '#7d735c'], awRoofRed: ['#ad6653', '#5c372e'], awArena: ['#bba283', '#6b5a47'], awTrunk: ['#a3907a', '#51473c'], awSeat: ['#7f9e86', '#3a5444'],
     awDomeGlass: ['#86b0cc', '#5c9fd2'], awField: ['#a2c77f', '#40683a'], awSeatG: ['#6c8c7a', '#2e4a3d'], awSky: ['#bcd8ea', '#7cc0ee'],
   };
-  const EB = window.M3D && window.M3D.land && window.M3D.land.EB;   // (null with ?m3d-eastbay=old: the Tribune Tower and the port's cranes as they were)
-  if (EB) Object.assign(MATS, { awTribBrick: ['#7c5442', '#553629'], awTribStone: ['#efe3c8', '#9a8a72'], awTribCopper: ['#5fa98c', '#3f7c68'], awTribGlass: ['#33424f', '#1b2230'], awTribGlassLit: ['#46586a', '#ffc27a'], awTribLed: ['#fbf3df', '#ff5a3c'], awTribGlassClock: ['#26323a', '#ffe9b8'], awTribClockHand: ['#f4ead2', '#3a2c22'] });
+  const EB = window.M3D && window.M3D.land && window.M3D.land.EB, EBQ = EB && !/[?&]m3d-coast=off(?:&|$)/.test(location.search);   // (null with ?m3d-eastbay=old: the Tribune Tower and the port's cranes as they were. EBQ: null without the real coast too, where the cranes keep their old heading and the boxes at their feet)
+  if (EB) Object.assign(MATS, { awTribBrick: ['#7c5442', '#553629'], awTribStone: ['#efe3c8', '#9a8a72'], awTribCopper: ['#648588', '#42625f'], awTribGlass: ['#33424f', '#1b2230'], awTribGlassLit: ['#46586a', '#ffc27a'], awTribLed: ['#fbf3df', '#ff5a3c'], awTribGlassClock: ['#26323a', '#ffe9b8'], awTribClockHand: ['#f4ead2', '#3a2c22'] });
   // add(entry, build): the entry's build gets the builder and the entry (for at() below)
   function add(e, build) { e.mats = MATS; e.build = b => build(b, e); X.push(e); }
   // the local metres (x east, z south) of a real position, from an entry's own origin: a part placed there stands where it really is
@@ -112,7 +112,7 @@
   });
 
   // the Port of Oakland cranes, 85 m: white container cranes on four legs, their booms raised over the water like giraffes, boxes stacked behind
-  add({ id: 'portcranes', lon: -122.3199, lat: 37.8116, ex: 2.5, ry: EB ? 50 : 45, label: 'Port of Oakland cranes' }, b => {
+  add({ id: 'portcranes', lon: -122.3199, lat: 37.8116, ex: 2.5, ry: EBQ ? 50 : 45, label: 'Port of Oakland cranes' }, b => {
     for (const cx of [-48, 0, 48]) {
       for (const [lx, lz] of [[-9, -15], [9, -15], [-9, 15], [9, 15]]) b.beam('white', [cx + lx, -10, lz], [cx + lx, 47, lz], 2.4);
       for (const lx of [-9, 9]) b.beam('white', [cx + lx, 45, -15], [cx + lx, 45, 15], 2.4, 3.2);
@@ -122,7 +122,7 @@
       for (const lx of [-4, 4]) { b.beam('metal', [cx + lx, 86, 2], [cx + lx, 51.5, -80], 0.7); b.beam('metal', [cx + lx, 86, 2], [cx + lx, 51.5, 30], 0.7); }
       b.box('white', cx, 51.6, 24, 11, 14, 7); b.box('dark', cx, 38, -20, 5, 6, 6); b.light([cx, 88, 2], 'red', 1.1);
     }
-    if (!EB) [['p0', -60], ['red', -36], ['p3', -12], ['p6', 12], ['p2', 36], ['p5', 60]].forEach(([m, x], i) => b.box(m, x, -10, 50 + (i % 2) * 14, 16, 12, 10 + (i % 3) * 3));
+    if (!EBQ) [['p0', -60], ['red', -36], ['p3', -12], ['p6', 12], ['p2', 36], ['p5', 60]].forEach(([m, x], i) => b.box(m, x, -10, 50 + (i % 2) * 14, 16, 12, 10 + (i % 3) * 3));
   });
 
   // the Oakland California Temple, 52 m: white granite on a terrace, a tall central spire and four corner spires

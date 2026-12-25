@@ -137,7 +137,7 @@ ${P ? `    if (uSun.w > 0.0) { float fade = 1.0 - smoothstep(9.0, 46.0, z0 / uIn
   // (the pop, P: uRim: the edge light's colour, how strong; uHz: the haze's, how much; uW: how strong the lights stand in the water, the height under which a point is water; uV: from the camera's frame to the world)
   const FS_OUT = P => `
 uniform sampler2D tC, tH, tQ, tG, tE, tK; uniform vec2 uPx; uniform vec4 uK, uT; uniform vec3 uF;${P ? `
-uniform vec4 uRim, uHz; uniform vec2 uW; uniform mat4 uV;
+uniform vec4 uRim, uHz; uniform vec2 uW; uniform mat4 uV;${M3D.land && M3D.land.EB ? ' uniform vec4 uEb;' : ''}
 float wh(vec2 p) { vec2 i = floor(p), f = p - i; i = mod(i, 289.0); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + vec2(1.0, 1.0), vec2(12.9898, 78.233)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }` : ''}
 varying vec2 vUv;${DEPTH}
 void main() {
@@ -162,7 +162,7 @@ ${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.
       float far = max(length(P.xz - uV[3].xz), 0.01), px = z0 * uCam.w * uPx.y * 2.0 * uT.z * far / max(abs(uV[3].y), 0.01), fine = 1.0 - smoothstep(0.012, 0.045, px);   // (px: how much of the water a pixel covers, away from us, a light frame's pixel in a sharp one too, so the ripples are the same at rest as moving; they even out before one is under a pixel)
       vec2 q = vec2(dot(P.xz, vec2(0.64, 0.77)), dot(P.xz, vec2(0.77, -0.64)));   // (the waves run along the city's front on the bay, fixed to the water: long that way, short across)
       float r = mix(0.5, 0.45 * wh(q / vec2(0.62, 0.075)) + 0.55 * wh(q / vec2(0.27, 0.036) + 7.0), fine); vec3 w = vec3(0.0); float k = 1.0;
-      for (int i = 0; i < 6; i++) { float h = (float(i) + 0.35 + 0.7 * (r - 0.5)) / 6.0; vec2 u = vec2(vUv.x, vUv.y + 0.03 + 0.5 * h * h + 0.12 * h); if (u.y < 1.0) w += k * (1.0 - smoothstep(0.60, 0.85, texture2D(tG, u).a)) * max(0.5 * (texture2D(tQ, u - vec2(0.006, 0.0)).rgb + texture2D(tQ, u + vec2(0.006, 0.0)).rgb) - vec3(0.23, 0.23, 0.32), 0.0); k *= 0.78; }${M3D.land && M3D.land.EB ? '\n      if (P.x > 527. && P.x < 536. && P.z > 823. && P.z < 833.) w = mix(w, dot(w, vec3(.45)) * vec3(1., .62, .26), .8) * .4;   // (Lake Merritt: the lamps round its shore, gold and quiet)' : ''}
+      for (int i = 0; i < 6; i++) { float h = (float(i) + 0.35 + 0.7 * (r - 0.5)) / 6.0; vec2 u = vec2(vUv.x, vUv.y + 0.03 + 0.5 * h * h + 0.12 * h); if (u.y < 1.0) w += k * (1.0 - smoothstep(0.60, 0.85, texture2D(tG, u).a)) * max(0.5 * (texture2D(tQ, u - vec2(0.006, 0.0)).rgb + texture2D(tQ, u + vec2(0.006, 0.0)).rgb) - vec3(0.23, 0.23, 0.32), 0.0); k *= 0.78; }${M3D.land && M3D.land.EB ? '\n      if (uEb.x > .5 && P.x > 527. && P.x < 536. && P.z > 823. && P.z < 833.) w = mix(w, dot(w, vec3(.45)) * vec3(1., .62, .26), .8) * .4;   // (Lake Merritt: the lamps round its shore, gold and quiet)' : ''}
       c += (1.0 - exp(-w * uW.x)) * 0.85 * wet * uF.z * clear * mix(0.5, 0.12 + 0.88 * smoothstep(0.42, 0.60, r), fine) * (1.0 - c); } }
 ` : ''}  c = clamp(c, 0.0, 1.0);
   if (uT.x > 0.0) {
@@ -198,7 +198,7 @@ ${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.
     const inkM = mat(FS_INK(P), { uPx: { value: V2(1, 1) }, uInk: { value: V2(2, 1) } });
     const bright = mat(FS_BRIGHT(P), { tC: { value: null }, uMid: { value: 0 }, uPx: { value: V2(1, 1) } });
     const out = mat(FS_OUT(P), { tC: { value: null }, tH: { value: null }, tQ: { value: null }, tG: { value: null }, tE: { value: null }, tK: { value: null }, uPx: { value: V2(1, 1) }, uK: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector3(1e9, 2e9, 1) } });
-    if (P) { const V4 = () => ({ value: new THREE.Vector4() }); bright.uniforms.uFd = { value: 1 }; inkM.uniforms.uSun = V4(); Object.assign(out.uniforms, { uRim: V4(), uHz: V4(), uW: { value: V2(0, 0.02) }, uV: { value: new THREE.Matrix4() } }); }
+    if (P) { const V4 = () => ({ value: new THREE.Vector4() }); bright.uniforms.uFd = { value: 1 }; inkM.uniforms.uSun = V4(); Object.assign(out.uniforms, { uRim: V4(), uHz: V4(), uW: { value: V2(0, 0.02) }, uV: { value: new THREE.Matrix4() } }); if (M3D.land && M3D.land.EB) out.uniforms.uEb = { value: M3D.land.EB.on }; }
     const copy = mat('uniform sampler2D tC; varying vec2 vUv;\nvoid main() { gl_FragColor = vec4(texture2D(tC, vUv).rgb, 1.0); }', { tC: { value: null } });   // a finished picture onto the canvas (a light frame: enlarged)
     const sv = new THREE.Vector3(), mats = [half, blur, blur5, bright, inkM, out, copy];
     const target = (w, h, main, n = 4) => { const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: !!main, stencilBuffer: false, generateMipmaps: false, samples: main && aa ? n : 0 });

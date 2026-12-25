@@ -5,7 +5,7 @@
 
 Reads detail.json, grids/ and cells/ of the folder measure.py filled (which area they are of, detail.json says by the sum of its outlines), and writes shapes.json there: outline -> { h: the main roof, metres above the ground at the
 building's middle; ok: whether it is to be trusted, why: if not, why not; and, for a trusted one,
-  body: where its walls stop, when that is not h; a: the bearing of its longest wall, degrees north of east, 0 to 89; top: its highest real level
+  body: where its walls stop, when that is not h; a: the bearing of its longest wall on the map, degrees north of east, a whole number near 0 to 89; top: its highest real level
   m: what stands on that, each on the body (parent 0) or on an earlier one (1, 2, ...): [parent, top, 'r', x, y, half length, half width] an oblong along a, or [parent, top, 'p', x, y, ...]
      or [0, eave, 'w', x, y, half length, half width, kind, rise, way, open, end, end] a wing (Wings), a stretch of the walls with a roof of its own: 6 two slopes, 7 a vault, 8 one slope; way: the quarter
      turns from a to its ridge, or to where its one slope goes up; open: which of its sides are the outline's own; end: how far in from each end the ridge starts, 0 for a gable
@@ -87,7 +87,7 @@ def ground_mid(p, G, X, Y, far=20):
 
 
 def frame(p):
-    "the bearing of the outline's longest wall, 0 to 89 degrees north of east"
+    "the bearing of the outline's longest wall in the scan's grid, 0 to 89 degrees from its east"
     q = np.array(p.exterior.coords); d = np.diff(q, axis=0); k = np.hypot(d[:, 0], d[:, 1]).argmax(); return int(round(math.degrees(math.atan2(d[k, 1], d[k, 0])))) % 90
 
 
@@ -492,6 +492,7 @@ def main(data):
     # from the scan's metres back to the map's: a scale each way and the small turn between the two (left out, it put a roof's parts up to 2 m off their walls at the far corners of the area)
     same = [(np.array(p.exterior.coords[:-1]), o['p']) for o, p in zip(C, P) if len(p.exterior.coords) == len(o['p']) + 1]; ends = np.concatenate([q for q, _ in same]); mid = ends.mean(0)
     M = np.linalg.lstsq(np.c_[ends - mid, np.ones(len(ends))], np.concatenate([q for _, q in same]), rcond=None)[0]
+    turn = round(math.degrees(math.atan2(M[0][1], M[0][0])))   # (the same turn for a bearing: nothing in San Francisco, a degree in Oakland, so far west of the middle of its projection)
     home = lambda xs, k=2: [round(float(v) * k) / k for x, y in zip(xs[::2], xs[1::2]) for v in np.array([x - mid[0], y - mid[1], 1]) @ M]
     tree = shapely.STRtree(P)
     def outline(i):
@@ -508,7 +509,7 @@ def main(data):
         if not clear: return r
         e0 = R.error(o['h']); r['e'] = [e0, R.error(r['h'])]
         if why and why not in ('unclear', 'low confidence'): r['e'][1] = e0; return r   # (these two are worked out all the same, for a look at them: tools/scan3d.js TAKE)
-        r['a'] = frame(p)
+        r['a'] = (frame(p) + turn) % 360   # (Roof works in the scan's grid, js/map3d/real.js in the map's)
         if i in HANDS and isinstance(HANDS[i], list): r['g'] = [2] + HANDS[i]; r['e'].append(R.error(0, g=r['g'])); r['top'] = r['h']; r['ok'] = 3; r.pop('why', None); return r
         if i in HANDS:
             body, L, e = R.hand(HANDS[i]); r['e'].append(e); r['body'] = body; r['m'] = [q[:3] + [w for j in range(3, len(q) if q[2] == 'p' else 5, 2) for w in home(R.turn(shapely.Point(*q[j:j + 2]), 1).coords[0])] + ([] if q[2] == 'p' else q[5:]) for q, _ in L]; r['h'] = max([body] + [q[1] for q, ar in L if ar > .25 * p.area]); r['top'] = max([r['h']] + [q[1] for q, ar in L if ar > .4 * p.area or q is L[0][0]]); r['ok'] = 3; r.pop('why', None); return r

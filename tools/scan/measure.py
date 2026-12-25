@@ -6,7 +6,7 @@
     node tools/scan3d.js            --data <dir>      both to js/map3d/scan.js (no network, no packages)
 
 The scans: USGS 3DEP lidar, no use restrictions (SCANS below). San Francisco: project CA_SanFrancisco_B23, flown over the city in April 2023, about 100 points a square metre in tiles
-of 500 m. Oakland: project CA_AlamedaCounty_2021_B21, in feet, tiles of 3000: its work unit 2, flown in 2019 (downtown and north), and 3, of 2021 (the south edge), about 40 a square metre.
+of 500 m. Oakland: project CA_AlamedaCounty_2021_B21, in feet, tiles of 3000: its work unit 2, flown in 2019 (downtown and north), and 3, of 2021 (the south edge), about 40 a square metre in both.
 --data: a folder outside the repository, one for each area. What it keeps there:
   cells/TILE.npz   a tile as half-metre cells (San Francisco's 1000 x 1000, Oakland's 1829 x 1829, row 0 = south): the middle first-return height, the middle ground height, the count of
                    points. A tile whose cells are there is not asked for again; the tile itself (about 120 MB; 9.3 GB in all, Oakland 2.1 GB) is deleted once it is in cells
@@ -14,7 +14,7 @@ of 500 m. Oakland: project CA_AlamedaCounty_2021_B21, in feet, tiles of 3000: it
   detail.json      outline -> every measurement
 One request at a time; the run stops at the first refusal, and the next one goes on from there. js/map3d/buildings.js must be made first; run all three again
 after it changes (real.js leaves measurements of other outlines unused)."""
-import argparse, base64, json, math, os, subprocess, sys
+import argparse, base64, json, math, os, re, subprocess, sys
 for k in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'): os.environ.setdefault(k, '1')
 import numpy as np, shapely, shapely.affinity, rasterio.warp
 from scipy import ndimage as nd
@@ -31,15 +31,15 @@ K = 914.5 / 3000      # Oakland's metres a foot: its tiles of 3000 feet (914.4 m
 # The scans, by the area of js/map3d/buildings.js. tm: the scan's own projection, as its metadata names it, in metres (San Francisco: NAD83(2011) / San Francisco CS13; Oakland: California zone 3, in US survey
 # feet, counted here from the corner of w6045n2115). shift: how far the map's outlines move to sit on the scan, metres east and north: the move that puts the biggest step in height on their edges. side: a
 # tile's, metres. url: a tile's. tiles: those that may cover a square of that side (its place counted in sides). at: a tile's corner in the scan's own units, then k: metres of tm in one of them, z: metres in one of
-# its heights. far: how far out ground is looked for, one after the other; past RING only for an outline shut in by others (a tower inside its podium's outline)
+# its heights. name: how its tiles are named; unit: which work unit one is of. far: how far out ground is looked for, one after the other; past RING only for an outline shut in by others (a tower inside its podium's outline)
 SCANS = {
     'sf-core': dict(tm='+proj=tmerc +lat_0=37.75 +lon_0=-122.45 +k=1.000007 +x_0=48000 +y_0=24000 +ellps=GRS80 +units=m +no_defs', shift=(1.0, -.25), side=500, far=(8, RING), k=1, z=1,
                     url=lambda t: BASE + 'CA_SanFrancisco_B23/CA_SanFrancisco_1_B23/LAZ/USGS_LPC_CA_SanFrancisco_B23_' + t + '.laz',
-                    tiles=lambda i, j: [f'{i * 5:04d}{j * 5:04d}'], at=lambda t: (int(t[:4]) * 100, int(t[4:]) * 100), zero=(0, 0)),
+                    tiles=lambda i, j: [f'{i * 5:04d}{j * 5:04d}'], at=lambda t: (int(t[:4]) * 100, int(t[4:]) * 100), zero=(0, 0), name=r'\d{8}', unit=lambda t: '1'),
     # (two work units with one set of names: where both have a cell, 3, the later, is used)
     'oakland': dict(tm=f'+proj=lcc +lat_1=38.43333333333333 +lat_2=37.06666666666667 +lat_0=36.5 +lon_0=-120.5 +x_0={(6561666.667 - 6045000) * FT:.6f} +y_0={(1640416.667 - 2115000) * FT:.6f} +ellps=GRS80 +to_meter={FT / K:.12f} +no_defs',
                     shift=(1.0, -.5), side=914.5, far=(8, RING, 60, 200), k=K, z=FT, url=lambda t: BASE + f'CA_AlamedaCounty_2021_B21/CA_AlamedaCo_{t[0]}_2021/LAZ/USGS_LPC_CA_AlamedaCounty_2021_B21_{t[2:]}.laz',
-                    tiles=lambda i, j: [f'{u}_w{6045 + i * 3}n{2115 + j * 3}' for u in '23'], at=lambda t: (int(t[3:7]) * 1000, int(t[8:]) * 1000), zero=(6045000, 2115000)),
+                    tiles=lambda i, j: [f'{u}_w{6045 + i * 3}n{2115 + j * 3}' for u in '23'], at=lambda t: (int(t[3:7]) * 1000, int(t[8:]) * 1000), zero=(6045000, 2115000), name=r'[23]_w\d{4}n\d{4}', unit=lambda t: t[0]),
 }
 
 
@@ -272,8 +272,25 @@ def one(a):
     return (i, d) + picture(p, dsm, rect, ref) + (ref,)
 
 
+def ours(data, name, A):
+    "stops at a folder that holds another area's tiles or measurements"
+    was = None
+    if os.path.exists(f'{data}/detail.json'): s = json.load(open(f'{data}/detail.json')).get('sum'); was = next((n for n, a in A.items() if n != name and sum_of(a['data']) == s), None)
+    for d in ('cells', 'grids'):
+        for f in sorted(os.listdir(f'{data}/{d}')) if os.path.isdir(f'{data}/{d}') else (): was = was or next((n for n, S in SCANS.items() if n != name and re.fullmatch(S['name'] + r'(\.tmp)?\.npz', f)), None)
+    if was: raise SystemExit(f'--data {data}: that folder is of {was}, not of {name}: --area {was}, or another folder')
+
+
+def lost(S, need, none):
+    "stops where the tiles that are not there (404) cannot be mere gaps in the scan: none of a whole work unit, or none for an outline: then the scan's address is wrong, or it has moved"
+    T = set().union(*need.values()); why = [f'none of the {sum(S["unit"](t) == u for t in T)} tiles of work unit {u} is there' for u in sorted(set(map(S['unit'], T))) if all(t in none for t in T if S['unit'](t) == u)]; bare = [i for i in need if need[i] <= none]
+    if bare: why.append(f'{len(bare)} outlines have no tile (the first: {", ".join(map(str, bare[:5]))})')
+    if why: raise SystemExit('; '.join(why) + ': see that the address in SCANS is right, take none.json out of the folder if it is there, and run it again. Nothing was measured')
+
+
 def main(data, name):
     from concurrent.futures import ProcessPoolExecutor
+    ours(data, name, areas())
     for f in ('cells', 'grids', 'tiles'): os.makedirs(f'{data}/{f}', exist_ok=True)
     A = areas()[name]; S = SCANS[name]; SIDE = S['side']; made = sum_of(A['data']); C, P, T = world(A); need = {i: set() for i in range(len(P))}; near = {}; far = reach(S, P, T)
     for i, p in enumerate(P):   # (the tiles its box and the ring round it touch)
@@ -281,13 +298,15 @@ def main(data, name):
         for x in range(math.floor((a - r) / SIDE), math.floor((c + r) / SIDE) + 1):
             for y in range(math.floor((b - r) / SIDE), math.floor((d + r) / SIDE) + 1):
                 if p.distance(box(x * SIDE, y * SIDE, (x + 1) * SIDE, (y + 1) * SIDE)) <= r: need[i].update(S['tiles'](x, y))
-    tiles = sorted(set().union(*need.values())); none = set(json.load(open(f'{data}/none.json'))) if os.path.exists(f'{data}/none.json') else set()   # (none: squares of the bay the scan has no tile of)
+    tiles = sorted(set().union(*need.values())); none = set(json.load(open(f'{data}/none.json'))) if os.path.exists(f'{data}/none.json') else set()   # (none: squares of the bay the scan has no tile of, and those only the other work unit has)
+    lost(S, need, none)
     for t in tiles:
         if t in none or os.path.exists(f'{data}/cells/{t}.npz'): continue
         dst = f'{data}/tiles/{t}.laz'; r = subprocess.run(['curl', '-q', '-sS', '-f', '--proto', '=https', '-A', 'map-data-fetch/1.0', '-C', '-', '-w', '%{http_code}', '-o', dst, S['url'](t)], capture_output=True, text=True)
-        if r.stdout.strip() == '404': none.add(t); json.dump(sorted(none), open(f'{data}/none.json', 'w')); continue
+        if r.stdout.strip() == '404': none.add(t); print(f'{t}: no such tile (404)', flush=True); lost(S, need, none); continue
         if r.returncode: raise SystemExit(f'{t}: refused or cut short (curl {r.returncode}, HTTP {r.stdout.strip()}) {r.stderr.strip()}\nrun it again to go on from here')
         dsm, gnd, cnt, total, _ = cells(dst, t, S); np.savez_compressed(f'{data}/cells/{t}.tmp.npz', dsm=dsm, gnd=gnd, cnt=cnt); os.replace(f'{data}/cells/{t}.tmp.npz', f'{data}/cells/{t}.npz'); os.remove(dst); print(f'{t}: {total} points', flush=True)
+    if none: json.dump(sorted(none), open(f'{data}/none.json', 'w'))   # (only now that they are gaps and no wrong address: a run cut short asks for them again)
 
     def job(i):   # (an outline that crosses a tile's edge gets the cells of all its tiles)
         x0, y0, x1, y1 = r = window(P[i], far[i]); H, W = int((y1 - y0) / RES), int((x1 - x0) / RES); A = [np.full((H, W), NONE, np.uint16), np.full((H, W), NONE, np.uint16), np.zeros((H, W), np.uint16)]

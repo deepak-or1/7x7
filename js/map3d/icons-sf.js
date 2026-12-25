@@ -38,7 +38,7 @@
     dwShingle: ['#a8693f', '#6b4a35'], dwCap: ['#3f7a5c', '#2b5042'], cfGlass: ['#a4d6cd', '#7fa39a'], cfPurple: ['#a67fd0', '#6d5590'], cfPink: ['#f28fa6', '#96566a'],
     sfStucco: ['#e3cfb2', '#5e564b'], sfRock: ['#8e7c6b', '#3d3732'], chRock: ['#8f8a80', '#3b3a3b'], chFoot: ['#55514d', '#26272b'], chScrub: ['#93a06d', '#3b4a38'],
     ttLawn: ['#b3c692', '#40574a'], ttMeadow: ['#cbc893', '#4f5946'], ttPath: ['#f0e6d0', '#7a7362'], ttTile: ['#c9705a', '#7c4a40'],
-    sfTile: ['#7e5749', '#523a33'], cfGlassW: ['#dfe7e6', '#93a19d'], sfBrown: ['#716b6a', '#3b3535'], sfBrownD: ['#4a4445', '#242122'],   // (dull red roof tiles; whitewashed glass; 555 California's dark grey-brown granite)
+    sfTile: ['#7e5749', '#523a33'], cfGlassW: ['#dfe7e6', '#93a19d'], sfBrown: ['#74483f', '#3b2828'], sfBrownD: ['#4c302c', '#241a1c'],   // (dull red roof tiles; whitewashed glass; 555 California's dark red-brown granite (polished red carnelian))
     sfR1: ['#d9614f', '#b4473b'], sfR2: ['#e8964f', '#c27639'], sfR3: ['#ecd06a', '#c6ac4e'], sfR4: ['#79b071', '#548c55'], sfR5: ['#5f8fc4', '#40699c'], sfR6: ['#8c6fb3', '#674f8c'],
   };
   const mats = (...names) => Object.fromEntries(names.map(n => [n, M[n]]));

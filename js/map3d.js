@@ -59,7 +59,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-24 scan roofs 2';   // the 
   const FOG_ON = true;                            // the fog bank over the foggy places: false takes it out
   const FK0 = 5.5, FK1 = 10, FAB_MAX = 420;       // the city fabric rises between these scales (pixels to a map unit at the middle of the view); the most chunks of it kept
   const MARK_MAX = 16;                            // a flag or a bookmark holds its size on screen until it would stand this tall on the map
-  const FOCUS_Y = 0.30, VEX_FAR = 1.55, VEX_HILLS = 2.3, LIFT = 0.85, CAM_OVER = 1.1; // the height the camera looks at; how far heights stretch at the far zoom; how far the selected place rises
+  const FOCUS_H = 0.30, VEX_FAR = 1.55, VEX_HILLS = 2.3, LIFT = 0.85, LIFT_LOW = 0.25, CAM_OVER = 1.1; // the height the camera looks at; how far heights stretch at the far zoom; how far the selected place rises (LIFT_LOW: over the waterfront at its real height, js/map3d/land.js WATER, a raised tile, no cliff)
   const hex2rgb = h => { h = h.replace('#', ''); if (h.length === 3) h = h.split('').map(c => c + c).join(''); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
   const cssColor = cs => { cs = String(cs).trim(); if (cs.startsWith('var(')) return getComputedStyle(document.documentElement).getPropertyValue(cs.slice(4, -1).trim()).trim(); return cs; };
   const LIN = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c < 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); } // sRGB to the renderer's linear colours
@@ -172,9 +172,11 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-24 scan roofs 2';   // the 
     // The land's real shape (js/map3d/relief.js, from js/map3d/terrain.js): the ground of a place at a point. Without it (the
     // files missing or cut short, ?m3d-land=flat, or its meshes failing as they are made: flatLand below) every place is the
     // plateau it was, one height all over. HT: the top of each block (with the relief: its highest ground); AY: the ground at its anchor
-    let RL = null; const tRelief = now(); if (!/[?&]m3d-land=flat(?:&|$)/.test(location.search) && M3D.relief) { try { RL = M3D.relief.make(M3D.terrainData, BB); land.heightAt = RL.heightAt; } catch (e) { RL = null; console.warn('3D map, the land stays flat: ' + (e && e.message || e)); } }
+    let RL = null; const tRelief = now(); if (!/[?&]m3d-land=flat(?:&|$)/.test(location.search) && M3D.relief) { try { RL = M3D.relief.make(M3D.terrainData, BB); land.heightAt = RL.heightAt; } catch (e) { RL = null; Object.assign(land, land.flat); console.warn('3D map, the land stays flat: ' + (e && e.message || e)); } }
     const HT = HOODS.map(() => 0), AY = HOODS.map(() => 0); let HMAX = 0;
     const hAt = (i, x, z) => RL && RL.has(i) ? RL.h(i, x, z) : HT[i];      // the ground of place i at a point (as it lies, not lifted)
+    const focusY = (a = area) => a.id === 'bay' ? FOCUS_H - (land.SHIFT || 0) : FOCUS_H;   // (as high over the low ground as before: the waterfront lowered, js/map3d/land.js WATER, the camera and what it looks at come down with the hills; a: another area than the one shown, for a fit to it)
+    const liftOf = i => land.WATER && HOODS[i].cx <= land.VEGAS_X ? LIFT_LOW : LIFT;   // (how far a place rises when selected)
     const heights = () => { HOODS.forEach((h, i) => { HT[i] = RL && RL.has(i) ? RL.max[i] : land.topOf(i); }); HOODS.forEach((h, i) => { AY[i] = hAt(i, h.cx, h.cy); }); HMAX = Math.max.apply(null, HT) + LIFT; };
     heights();
     const STAR = HOODS.map(h => (SUBD[h.name] || []).some(s => s && s.star));
@@ -364,27 +366,27 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-24 scan roofs 2';   // the 
     // (close in, a low camera also keeps clear of the tall landmarks round it, Salesforce Tower: within CAM_LM of a tower's plan it stands CAM_LM
     // above its top, easing back to its own tilt by three times that, so the view never stands inside one; camTall: the landmarks tall enough to matter)
     let camTall = []; const CAM_LM = 0.3;
-    function camOf(s) {
+    function camOf(s, a = area) {
       const d = dOf(s.w), st = Math.sin(s.th), ct = Math.cos(s.th); let ph = phOf(s.w, s.off, s.hk, s.hp);
-      for (let q = 0; q < 2 && camTall.length && d < 60; q++) { const r = d * Math.sin(ph), x = s.cx + r * st, z = s.cz + r * ct, y = FOCUS_Y + d * Math.cos(ph); let need = -Infinity;
+      for (let q = 0; q < 2 && camTall.length && d < 60; q++) { const r = d * Math.sin(ph), x = s.cx + r * st, z = s.cz + r * ct, y = focusY(a) + d * Math.cos(ph); let need = -Infinity;
         for (const ic of camTall) { const top = ic.y + ic.h * (ic.sv || ic.tv) + CAM_LM, e = Math.hypot(x - ic.x, z - ic.z) - ic.r * (ic.sh || ic.tk); if (top > y && e < CAM_LM * 3) need = Math.max(need, ic.y + (top - ic.y) * (1 - smooth(e, CAM_LM, CAM_LM * 3))); }
-        if (!(need > y)) break; ph = Math.max(PH_MIN, Math.acos(clamp((need - FOCUS_Y) / d, -1, 1))); }
-      if (RL && area.id === 'bay' && ph > 0.8 && FOCUS_Y + d * Math.cos(ph) < HMAX * VEX_HILLS + CAM_OVER) { const vx = vexOf(d); for (let q = 0; q < 3; q++) { const r = d * Math.sin(ph), x = s.cx + r * st, z = s.cz + r * ct, g = Math.max(RL.heightAt(x, z), RL.heightAt(x + 1.2, z), RL.heightAt(x - 1.2, z), RL.heightAt(x, z + 1.2), RL.heightAt(x, z - 1.2)) * vx + CAM_OVER; if (FOCUS_Y + d * Math.cos(ph) >= g) break; ph = Math.max(PH_MIN, Math.acos(clamp((g - FOCUS_Y) / d, -1, 1))); } }
+        if (!(need > y)) break; ph = Math.max(PH_MIN, Math.acos(clamp((need - focusY(a)) / d, -1, 1))); }
+      if (RL && area.id === 'bay' && ph > 0.8 && focusY(a) + d * Math.cos(ph) < HMAX * VEX_HILLS + CAM_OVER) { const vx = vexOf(d); for (let q = 0; q < 3; q++) { const r = d * Math.sin(ph), x = s.cx + r * st, z = s.cz + r * ct, g = Math.max(RL.heightAt(x, z), RL.heightAt(x + 1.2, z), RL.heightAt(x - 1.2, z), RL.heightAt(x, z + 1.2), RL.heightAt(x, z - 1.2)) * vx + CAM_OVER; if (focusY(a) + d * Math.cos(ph) >= g) break; ph = Math.max(PH_MIN, Math.acos(clamp((g - focusY(a)) / d, -1, 1))); } }
       const sp = Math.sin(ph), cp = Math.cos(ph);
       const fx = -sp * st, fy = -cp, fz = -sp * ct, rl = Math.hypot(fz, fx) || 1, rx = -fz / rl, rz = fx / rl;
-      return { d, ph, vex: vexOf(d), px: s.cx + d * sp * st, py: FOCUS_Y + d * cp, pz: s.cz + d * sp * ct, fx, fy, fz, rx, rz, ux: -rz * fy, uy: rz * fx - rx * fz, uz: rx * fy, g: F * H / 2 };
+      return { d, ph, vex: vexOf(d), px: s.cx + d * sp * st, py: focusY(a) + d * cp, pz: s.cz + d * sp * ct, fx, fy, fz, rx, rz, ux: -rz * fy, uy: rz * fx - rx * fz, uz: rx * fy, g: F * H / 2 };
     }
     // a world point on screen: [x, y, depth along the view]
     function project(c, X, Y, Z) { const vx = X - c.px, vy = Y - c.py, vz = Z - c.pz, zc = vx * c.fx + vy * c.fy + vz * c.fz, s = c.g / (zc > 1e-6 ? zc : 1e-6); return [W / 2 + (vx * c.rx + vz * c.rz) * s, H / 2 - (vx * c.ux + vy * c.uy + vz * c.uz) * s, zc]; }
     function rayOf(c, sx, sy) { const a = (sx - W / 2) / c.g, b = -(sy - H / 2) / c.g; return [c.fx + c.rx * a + c.ux * b, c.fy + c.uy * b, c.fz + c.rz * a + c.uz * b]; }
     // the point of the plane y under a screen point (a view that looks past the horizon there gets a point far off, not none)
     function planeAt(c, sx, sy, y) { const r = rayOf(c, sx, sy), far = c.d * 12, dy = r[1] < -1e-4 ? r[1] : -1e-4; let t = (y - c.py) / dy; const hl = Math.hypot(r[0], r[2]); if (t * hl > far) t = far / hl; return [c.px + r[0] * t, c.pz + r[2] * t]; }
-    const groundAt = (s, sx, sy) => planeAt(camOf(s), sx, sy, FOCUS_Y);
+    const groundAt = (s, sx, sy, a = area) => planeAt(camOf(s, a), sx, sy, focusY(a));
     const camNow = () => { const c = camOf(cur); if (ready) c.vex = vex; return c; }; // the view on screen, with the height stretch the scene was last drawn with
     const stateOf = v => ({ cx: v.x + v.w / 2, cz: v.y + v.w * H / W / 2, w: v.w, th: v.th != null ? v.th : goal.th, off: v.off != null ? v.off : goal.off, hk: v.hk != null ? v.hk : goal.hk, hs: v.hs != null ? v.hs : goal.hs, hp: v.hp !== undefined ? v.hp : v.off != null ? null : goal.hp }); // (a view that names its own tilt and no angle by hand has none)
     const viewOf = s => ({ x: s.cx - s.w / 2, y: s.cz - s.w * H / W / 2, w: s.w, th: s.th, off: s.off, hk: s.hk, hs: s.hs, hp: s.hp });
     let lastV = null, lastC = null, lastK = -1;
-    const camFor = v => { if (!v) return camNow(); if (v !== lastV || lastK !== camV) { lastV = v; lastK = camV; lastC = camOf(stateOf(v)); } return lastC; }; // a view's camera, kept while the same view is asked about
+    const camFor = v => { if (!v) return camNow(); if (v !== lastV || lastK !== camV) { lastV = v; lastK = camV; const s = stateOf(v); lastC = camOf(s, areaObj(s.cx, s.cz)); } return lastC; }; // a view's camera, kept while the same view is asked about
     const maxW = (a = area) => Math.max(a.r[2] - a.r[0], (a.r[3] - a.r[1]) * W / H) * 2.2;
     const minW = () => Math.max(U * 0.012 / ZOOM, D_MIN * 2 * W / (F * H));
     function limit(s, a = area) { s.w = clamp(s.w, minW(), maxW(a)); const h = s.w * H / W; s.cx = clamp(s.cx, a.r[0] - s.w * .05, a.r[2] + s.w * .05); s.cz = clamp(s.cz, a.r[1] - h * .05, a.r[3] + h * .05); return s; }
@@ -459,14 +461,14 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-24 scan roofs 2';   // the 
     function fitView(x0, y0, x1, y1, pad, minWv) {
       const I = insets(), vw = Math.max(80, W - I.left - I.right), vh = Math.max(80, H - I.top - I.bottom), mx = (x0 + x1) / 2, my = (y0 + y1) / 2, hx = (x1 - x0) / 2 * pad, hy = (y1 - y0) / 2 * pad;
       const ta = areaObj(mx, my), cut = ta !== area;
-      let top = 0; for (let i = 0; i < HOODS.length; i++) { const b = BB[i]; if (b[2] >= x0 && b[0] <= x1 && b[3] >= y0 && b[1] <= y1) top = Math.max(top, HT[i] + (i === sel ? LIFT : 0)); }
+      let top = 0; for (let i = 0; i < HOODS.length; i++) { const b = BB[i]; if (b[2] >= x0 && b[0] <= x1 && b[3] >= y0 && b[1] <= y1) top = Math.max(top, HT[i] + (i === sel ? liftOf(i) : 0)); }
       const gd = dOf(goal.w), keep = !cut && goal.hs && goal.hk > 0, offG = cut ? 0 : goal.off + (keep ? phAuto(gd, goal.hk) - phBase(gd) : 0);   // (the hand's tilt, reckoned from the angle a fit frames from: with it, what is left of a lean the hand took from)
       const s = { cx: mx, cz: my, w: Math.max(hx * 2, 1), th: cut ? 0 : goal.th, off: offG, hk: 1, hs: keep }; // another area is a cut, and a cut faces north; a fit holds the lean off
       const capOff = () => { if (!cut) s.off = Math.min(offG, PH_FIT - phBase(dOf(s.w))); }; // a fit keeps the tilt by hand, and comes back up only where the angle at its own distance would pass PH_FIT
-      const ext = () => { capOff(); const c = camOf(s), e = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, bad: false };
+      const ext = () => { capOff(); const c = camOf(s, ta), e = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, bad: false };
         for (const X of [mx - hx, mx + hx]) for (const Z of [my - hy, my + hy]) for (const Y of [0, top]) { const p = project(c, X, Y * c.vex, Z); if (p[2] <= 1e-6) e.bad = true; e.x0 = Math.min(e.x0, p[0]); e.x1 = Math.max(e.x1, p[0]); e.y0 = Math.min(e.y0, p[1]); e.y1 = Math.max(e.y1, p[1]); }
         return e; };
-      const centre = () => { const e = ext(), a = groundAt(s, (e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2), b = groundAt(s, I.left + vw / 2, I.top + vh / 2); s.cx += a[0] - b[0]; s.cz += a[1] - b[1]; };
+      const centre = () => { const e = ext(), a = groundAt(s, (e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2, ta), b = groundAt(s, I.left + vw / 2, I.top + vh / 2, ta); s.cx += a[0] - b[0]; s.cz += a[1] - b[1]; };
       for (let it = 0; it < 5; it++) {
         let lo = 0.5, hi = 60000; for (let k = 0; k < 30; k++) { s.w = Math.sqrt(lo * hi); const e = ext(); if (e.bad || e.x1 - e.x0 > vw || e.y1 - e.y0 > vh) lo = s.w; else hi = s.w; }
         s.w = Math.max(hi, (minWv || 0) * W / vw); centre();
@@ -475,7 +477,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-24 scan roofs 2';   // the 
       for (let n = 0; n < 20 && s.w < maxW(ta); n++) { const e = ext(); if (!e.bad && e.x0 >= I.left - .5 && e.x1 <= I.left + vw + .5 && e.y0 >= I.top - .5 && e.y1 <= I.top + vh + .5) break; s.w *= 1.02; centre(); limit(s, ta); }
       capOff(); return viewOf(s);   // (framed from the angle it always was: a fit gives an angle set by hand back to the zoom, as the compass does)
     }
-    const topIn = b => { let top = 0; for (let i = 0; i < HOODS.length; i++) { const q = BB[i]; if (q[2] >= b[0] && q[0] <= b[2] && q[3] >= b[1] && q[1] <= b[3]) top = Math.max(top, HT[i] + (i === sel ? LIFT : 0)); } return top; }; // fitView's height for a box
+    const topIn = b => { let top = 0; for (let i = 0; i < HOODS.length; i++) { const q = BB[i]; if (q[2] >= b[0] && q[0] <= b[2] && q[3] >= b[1] && q[1] <= b[3]) top = Math.max(top, HT[i] + (i === sel ? liftOf(i) : 0)); } return top; }; // fitView's height for a box
     // a finger stops a flight, or the zoom that took one over, that was giving the angle set by hand back to the zoom: the rest of the way is an added tilt, not a new angle of the hand's (far out, past what may be added, it stays one)
     function flyCut() { if (cur.hp == null || !(fly ? fly.to.hp == null : mode === 'smooth' && goal.hp == null)) return; const a = phAuto(dOf(cur.w), cur.hk); if (cur.hp - a <= PH_ADD) { cur.off = cur.hp - a; cur.hp = null; } }
     function startFly(v, dur) {
@@ -511,7 +513,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-24 scan roofs 2';   // the 
     const holdRow = (c, sy, g) => !NAV ? underSky(c, sy) : g.raw ? sy : reach(c, sy, g.h * c.vex);
     function grabAt(s, sx, sy) {
       const c = camOf(s); if (!NAV) { const p = pick(c, sx, underSky(c, sy)); return { x: p.x, z: p.y, h: p.h }; }
-      const p = pick(c, sx, sy), top = c.py - (c.py - FOCUS_Y) * 0.3, far = ((p.x - c.px) * c.fx + (p.y - c.pz) * c.fz) / Math.sin(c.ph);
+      const p = pick(c, sx, sy), top = c.py - (c.py - focusY()) * 0.3, far = ((p.x - c.px) * c.fx + (p.y - c.pz) * c.fz) / Math.sin(c.ph);
       if (p.h * c.vex <= top && far <= HOLD_FAR * c.d) return { x: p.x, z: p.y, h: p.h };
       const h = Math.min(p.h * c.vex, top), q = planeAt(c, sx, reach(c, sy, h), h); return { x: q[0], z: q[1], h: h / c.vex };   // (far off, or a top near the camera's own height, which hardly moves on screen as the map does: the ground at a height it can be held by)
     }
@@ -533,7 +535,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-24 scan roofs 2';   // the 
     // tipping takes it (held there it would push the camera back from what is being zoomed into). Towards the horizon it eases to a zoom about the centre
     function zoomHold(b, sx, sy, w) {
       const c = camOf(b), g = grabAt(b, sx, sy), nb = { ...b }; leanBack(nb, w); nb.w = w;
-      const p0 = phOf(b.w, b.off, b.hk, b.hp), p1 = phOf(w, nb.off, nb.hk, nb.hp), k = smooth(sy, H / 2 - c.g / Math.tan(c.ph), rowAt(c, HOLD_FAR, FOCUS_Y)), at = e => project(e, g.x, g.h * e.vex, g.z);
+      const p0 = phOf(b.w, b.off, b.hk, b.hp), p1 = phOf(w, nb.off, nb.hk, nb.hp), k = smooth(sy, H / 2 - c.g / Math.tan(c.ph), rowAt(c, HOLD_FAR, focusY())), at = e => project(e, g.x, g.h * e.vex, g.z);
       let q = at(c); if (Math.abs(p1 - p0) > 1e-6) { const e = at(camOf({ ...b, hp: p1 })), m = smooth(Math.max(p0, p1), 0.9, 1.25) * (1 - smooth(sy, H * 0.3, H * 0.42)); q = [lerp(q[0], e[0], m), lerp(q[1], e[1], m)]; }
       const x = b.cx, z = b.cz; b.hk = nb.hk; b.w = w; hold(b, { x: g.x, z: g.z, h: g.h, raw: true }, q[0], q[1]);
       if (k < 1) { b.cx = lerp(x, b.cx, k); b.cz = lerp(z, b.cz, k); } limit(b);
@@ -598,7 +600,8 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-24 scan roofs 2';   // the 
     const lanes = PARKS && ROADS && FB && renderer.capabilities.isWebGL2 &&
       renderer.capabilities.maxTextureSize >= 4000 && FB.streets(THREE, ROWS);
     const HAIR = `#include <project_vertex>
-if (aBlock.x > .5 && uHair.x > 0.) { vec3 hN = normalize(transformedNormal); float hC = max(abs(dot(hN, mvPosition.xyz)), -.02 * mvPosition.z); vec2 hM = abs(projectionMatrix[3][2]) * abs(hN.xy) / (vec2(projectionMatrix[0][0], projectionMatrix[1][1]) * hC * uHair); gl_Position.z += (4. * max(hM.x, hM.y) + 2.4e-7) * gl_Position.w; }`;   // (hairU)
+if (${land.WATER ? '(aBlock.x > .5 || (position.y < ' + (land.TOP0 - 0.0005).toFixed(4) + ' && normal.y > .9))' : 'aBlock.x > .5'} && uHair.x > 0.) { vec3 hN = normalize(transformedNormal); float hC = max(abs(dot(hN, mvPosition.xyz)), -.02 * mvPosition.z); vec2 hM = abs(projectionMatrix[3][2]) * abs(hN.xy) / (vec2(projectionMatrix[0][0], projectionMatrix[1][1]) * hC * uHair); gl_Position.z += (4. * max(hM.x, hM.y) + 2.4e-7) * gl_Position.w; }`;   // (hairU; at the waterfront's real height the low land too, flat and under every block's top: a hair is more than the 3 m between them from far off)
+    const HAIRY = SANDY || (COAST && land.WATER);
     if (lanes) tileMat.defaultAttributeValues = csMat.defaultAttributeValues = {aBlock:[0,0,0,0]};
     function streetReady() { if (!dead) { needs=true; kick(); } }
     const pkBlank = new THREE.DataTexture(new Uint8Array(4), 1, 1); pkBlank.needsUpdate = true;
@@ -629,11 +632,11 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
   // One continuous hillside wash anchored to relief.
   vec3 hill = (uPkCam * vec4(-vViewPosition, 1.0)).xyz;
   float dayK = closeMap*(1.-m3dS.x)*(1.-.68*m3dS.w);
-  float crest = smoothstep(.32,1.37,hill.y/uPkVex);
+  float crest = smoothstep(.32,1.37,hill.y/uPkVex${land.WATER ? ` + (hill.x > ${land.VEGAS_X}. ? 0. : ${land.SHIFT.toFixed(4)})` : ''});
   float slope = clamp(.57 + hillN.z*.74 - hillN.x*.84,0.,1.);
   vec3 light = mix(vec3(.48,.76,1.03),vec3(1.34,1.13,.73),slope);
   diffuseColor.rgb *= mix(vec3(1.),light,dayK*top*crest*.82);
-  vec3 ledge=mix(vec3(.084,.152,.183),vec3(.357,.297,.24),smoothstep(.0,.44,hill.y));
+  vec3 ledge=mix(vec3(.084,.152,.183),vec3(.357,.297,.24),${land.WATER ? `hill.x > ${land.VEGAS_X}. ? smoothstep(.0,.44,hill.y) : smoothstep(-.012,.44 - ${land.SHIFT.toFixed(4)},hill.y)` : 'smoothstep(.0,.44,hill.y)'});
   diffuseColor.rgb=mix(diffuseColor.rgb,ledge,dayK*(1.-top)*.76);
   float air = smoothstep(18.,49.,length(vViewPosition))*dayK*top;
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.32,.57,.63),.22*air*${(.4 + .6 * WASH).toFixed(3)});
@@ -642,7 +645,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
         if (m === tileMat && lanes) {
           Object.assign(s.uniforms,lanes.U);
           s.vertexShader = 'attribute vec4 aBlock; varying vec4 vBlock;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlock=aBlock;');
-          if (SANDY) { s.uniforms.uHair = { value: new THREE.Vector2() }; s.vertexShader = 'uniform vec2 uHair;\n' + s.vertexShader.replace('#include <project_vertex>', HAIR); }
+          if (HAIRY) { s.uniforms.uHair = { value: new THREE.Vector2() }; s.vertexShader = 'uniform vec2 uHair;\n' + s.vertexShader.replace('#include <project_vertex>', HAIR); }
           f += lanes.head + 'uniform sampler2D uAvenues; uniform sampler2D uCorners; uniform sampler2D uPaving; uniform float uCoreK; uniform float uLaneK; varying vec4 vBlock;\n';
           g += lanes.shader.replace('if(uLaneK>.001 &&', 'if((uLaneK>.001 || m3dG.z>.0) &&').replace('float coverage=pavement;', PT.NSTREET + '      float coverage=pavement;');   // (by night the streets' lamps are laid on the ground from further out than the streets themselves)
         }
@@ -651,7 +654,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     // the coast is drawn a hair nearer than it is (csMat's polygonOffset), over what it lies on; the ground laid again beside a beach lies on nothing and
     // carries roads: there (aBlock.x 1, js/map3d/coast.js blocks) the offset is taken back, worked out as the graphics chip does (twice the steepest change of depth to the next pixel; uHair: the picture's size in pixels, 0: the blocks' own)
     const hairU = { value: new THREE.Vector2() };
-    if (PARKS) { csMat.defines.PAINT_TERRAIN = 1; csMat.customProgramCacheKey = tileMat.customProgramCacheKey; csMat.onBeforeCompile = SANDY ? s => { tileMat.onBeforeCompile(s); s.uniforms.uSand = { value: 1 }; if (s.uniforms.uHair) s.uniforms.uHair = hairU; } : tileMat.onBeforeCompile; }   // (uSand: the coast's own, its beaches painted, js/map3d/paint.js SAND)
+    if (PARKS) { csMat.defines.PAINT_TERRAIN = 1; csMat.customProgramCacheKey = tileMat.customProgramCacheKey; csMat.onBeforeCompile = HAIRY ? s => { tileMat.onBeforeCompile(s); if (SANDY) s.uniforms.uSand = { value: 1 }; if (s.uniforms.uHair) s.uniforms.uHair = hairU; } : tileMat.onBeforeCompile; } if (land.WATER && !lanes) csMat.polygonOffsetFactor = 0;   // (uSand: the coast's own, its beaches painted, js/map3d/paint.js SAND)
     // One small texture the fabric's shaders read: row 0, a texel per place, its top's colour as painted (paintTile) and how far it
     // is lifted (setLift); row 1, a texel per chunk of fabric, how far it has grown
     let TW = 512; while (TW < HOODS.length + 1) TW *= 2;   // (a texel more: the real buildings the coast stands beyond every block, js/map3d/coast.js)
@@ -775,7 +778,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       g.setAttribute('position', new THREE.BufferAttribute(Pp, 3)); g.setAttribute('size', new THREE.BufferAttribute(S, 1)); g.setAttribute('tint', new THREE.BufferAttribute(Tt, 3)); g.computeBoundingSphere();
       const pts = new THREE.Points(g, lightMat); pts.visible = !!(LK && LK.lights); pts.renderOrder = 5; (parent || landG).add(pts); lightSets.push(pts); return pts;
     }
-    const ground = (x, z) => { const i = hoodAt(x, z); return i >= 0 ? hAt(i, x, z) : land.LAND_TOP; };
+    const ground = (x, z) => { const i = hoodAt(x, z); return i >= 0 ? hAt(i, x, z) : land.lowAt(x); };
     // How large a landmark is drawn (?m3d-scale). A model is built at its real size times its own enlargement (ex: js/map3d/models.js,
     // icons-*.js), so that it reads from afar. From the city-wide view (the camera LM_D[1] off or further) it is drawn so, and grows a little
     // more with the zoom as before (lmScale); coming in, it eases to its true size by LM_D[0]: tk takes the model as built to its real plan
@@ -819,10 +822,11 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
           const t0 = now(); landS = land.buildLand(); landMesh = meshOf(landS, landMat); landMesh.receiveShadow = true; landG.add(landMesh);
           const ex = land.extent(landS), [x0, z0, x1, z1] = ex.farLand;
           { // far land: the Central Valley east of the counties and the desert around the Strip, one flat sheet; and (the tilted view sees past the flat map's canvas) the land north, north-east and south of the counties, roughed in
-            const g = new THREE.BufferGeometry(), y = land.LAND_TOP - 0.03, Pp = [], N = [], I = [];
+            const g = new THREE.BufferGeometry(), yb = land.LAND_TOP - land.FAR_DROP, yv = land.LAND_V - 0.03, xa = 2000, xb = 2400, Pp = [], N = [], I = [];   // (the desert round the Strip keeps its height; between it and the bay the sheet slopes)
             const sheets = farPolys = [[[x0, z0], [x0, z1], [x1 + 3000, z1], [x1 + 3000, z0]], [[-262, -4000], [-262, 75], [x0 + 5, 75], [x0 + 5, -4000]], [[780, 75], [780, 440], [x0 + 5, 440], [x0 + 5, 75]],
               [[486, 1373], [560, 1426], [640, 1470], [690, 1482], [750, 1481], [800, 1540], [815, 1600], [790, 1680], [760, 1720], [800, 1800], [900, 2100], [x0 + 5, 2500], [x0 + 5, 1373]]];
-            for (const poly of sheets) { const k = Pp.length / 3, f = land.tri2(poly, []); for (const p of poly) { Pp.push(p[0], y, p[1]); N.push(0, 1, 0); }
+            const drawn = !land.WATER ? sheets : [[x0, xa], [xa, xb], [xb, x1 + 3000]].map(([a, b]) => [[a, z0], [a, z1], [b, z1], [b, z0]]).concat(sheets.slice(1));
+            for (const poly of drawn) { const k = Pp.length / 3, f = land.tri2(poly, []); for (const p of poly) { Pp.push(p[0], p[0] > xb - 1 ? yv : yb, p[1]); N.push(0, 1, 0); }
               for (const t of f) { const a = poly[t[0]], b2 = poly[t[1]], c = poly[t[2]], cr = (b2[0] - a[0]) * (c[1] - a[1]) - (b2[1] - a[1]) * (c[0] - a[0]); if (cr > 0) I.push(k + t[0], k + t[2], k + t[1]); else I.push(k + t[0], k + t[1], k + t[2]); } }
             g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(Pp), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N), 3)); g.setIndex(I);
             const m = new THREE.Mesh(g, farMat); m.receiveShadow = true; landG.add(m); }
@@ -922,8 +926,10 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       try { location.reload(); } catch (err) {}
     }
     // the relief cannot be made here: say so once, and every place is the plateau it was
-    function flatLand(e) { console.warn('3D map, the land stays flat: ' + (e && e.stack || e)); RL = null; land.heightAt = null; heights(); }
+    function flatLand(e) { console.warn('3D map, the land stays flat: ' + (e && e.stack || e)); RL = null; land.heightAt = null; Object.assign(land, land.flat); heights(); }
     // the rim of a block as it lies, as segments for a ribbon and the height at each end
+    // (what of it runs over the real water, where the coast has cut a slip or a cove out of the block, left out)
+    function dryRim(segs, hs) { if (!cs || !cs.shown) return; const C = cs.C; let n = 0; for (let q = 0; q < hs.length; q += 2) { const a = q * 2, x = (segs[a] + segs[a + 2]) / 2, z = (segs[a + 1] + segs[a + 3]) / 2; let w = false; try { w = C.sunk(x, z) || C.wet(x, z, 0); } catch (e) {} if (w) continue; for (let e = 0; e < 4; e++) segs[n * 2 + e] = segs[a + e]; hs[n] = hs[q]; hs[n + 1] = hs[q + 1]; n += 2; } segs.length = n * 2; hs.length = n; }
     function rimSegs(rings, segs, hs) { for (const r of rings) for (let a = 0, b = r.length - 1; a < r.length; b = a++) { segs.push(r[b][0], r[b][2], r[a][0], r[a][2]); hs.push(r[b][1], r[a][1]); } }
     // close in, the places the fine grid covers are drawn by their full meshes; from far off by the far ones (the end of the blocks' mesh)
     function setFine(on) {
@@ -993,7 +999,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     // further off than ROW_D's second distance (eased out from the first)
     const ROW_R = 3.5, ROW_D = [9, 16]; let rowId = 0;
     function rowsNear(c, fx, fz, on) {
-      const b = H / 2 - 100, dx = c.fx * c.g - c.ux * b, dy = c.fy * c.g - c.uy * b, dz = c.fz * c.g - c.uz * b, hill = RL ? Math.max(RL.heightAt(fx, fz), RL.heightAt((fx + c.px) / 2, (fz + c.pz) / 2)) * c.vex : FOCUS_Y, t = dy < -1e-3 ? Math.max(0.5, c.py - Math.max(FOCUS_Y, hill)) / -dy : 1, bx = c.px + dx * t, bz = c.pz + dz * t, near = t * Math.hypot(dx, dy, dz);   // (where the bottom of the view meets the ground, and how far off that is)
+      const b = H / 2 - 100, dx = c.fx * c.g - c.ux * b, dy = c.fy * c.g - c.uy * b, dz = c.fz * c.g - c.uz * b, hill = RL ? Math.max(RL.heightAt(fx, fz), RL.heightAt((fx + c.px) / 2, (fz + c.pz) / 2)) * c.vex : focusY(), t = dy < -1e-3 ? Math.max(0.5, c.py - Math.max(focusY(), hill)) / -dy : 1, bx = c.px + dx * t, bz = c.pz + dz * t, near = t * Math.hypot(dx, dy, dz);   // (where the bottom of the view meets the ground, and how far off that is)
       const l = Math.hypot(c.fx, c.fz) || 1, hx = c.fx / l, hz = c.fz / l, go = Math.min(ROW_R * 0.76, Math.max(0, (fx + c.fx * 0.9 - bx) * hx + (fz + c.fz * 0.9 - bz) * hz));
       return fab.gl.rows.near(fab.chunks, bx + hx * go, bz + hz * go, on && Q.near ? ROW_R * (1 - smooth(near, ROW_D[0], ROW_D[1])) : 0, Q.fab, landG, Q.fabShadow);
     }
@@ -1164,7 +1170,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       for (let q = 0; q < 4; q++) pkU['uPk' + q].value = pkBlank; shadowDirty = true; needs = true; kick();
     }
     // the park ground of a shader that cannot be made here (onShaderError): the land's three materials back to their plain shader, and no parks
-    function pkGroundOff() { if (pkGOff) return; pkGOff = true; if (lanes && lanes.marksOff) lanes.marksOff(); for (const m of [tileMat, landMat, farMat, csMat]) { delete m.customProgramCacheKey; m.onBeforeCompile = THREE.Material.prototype.onBeforeCompile; m.needsUpdate = true; } parksGiveUp(new Error('the park ground could not be made')); }
+    function pkGroundOff() { if (pkGOff) return; pkGOff = true; if (lanes && lanes.marksOff) lanes.marksOff(); for (const m of [tileMat, landMat, farMat, csMat]) { delete m.customProgramCacheKey; m.onBeforeCompile = THREE.Material.prototype.onBeforeCompile; m.needsUpdate = true; } if (land.WATER) csMat.polygonOffsetFactor = 0; parksGiveUp(new Error('the park ground could not be made')); }
     function parksMake() {
       const MP = window.M3D.parks; if (dead || pk || pkOff || !MP || !tiles) return; const t0 = now();
       pk = { P: null, gl: null, U: null, chunks: new Map(), queue: [], want: [], r: PK_R, key: '', timer: 0, n: 0, made: 0, worst: 0, ready: false, tex: [], t0, bornLast: -1e9, dirty: false, slices: 0, slowest: 0, cj: null, job: null, lean: false };
@@ -1177,7 +1183,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
           if (!pk.P) { if (!first) return 'turn';
             const OTHER = (G.other || []).map(p => { const r = p[0].map(proj), b = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of r) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } return { r, b }; }), FARX = proj([-121.3, 42.5])[0];
             const landAt = (x, z) => x > FARX || OTHER.some(o => x >= o.b[0] && x <= o.b[2] && z >= o.b[1] && z <= o.b[3] && Geom.pip(o.r, x, z));   // the quiet land between the places, or the far land beyond the counties (the Strip's desert)
-            pk.P = MP.make(window.M3D.parkData, { HOODS, hoodAt, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z) || csUp(x, z) === i, hAt, landAt: (x, z) => landAt(x, z) || csUp(x, z) >= 0, landY: (x, z) => { const u = csUp(x, z); return u >= 0 ? hAt(u, x, z) : x > FARX ? land.LAND_TOP - 0.03 : land.LAND_TOP; }, solid: (x, z, r) => csWet(x, z, r, true) || (!!rb.gen && rb.gen.solid(x, z, r)) || (!!fab.gen && fab.rowsOn && !!fab.gen.stands(x, z, r)), road: rdNearL, over: rdOver, lean: coarse, get noLake() { return !!(cs && cs.on); }, avoid: pk.av = icons.map(ic => [ic.x, ic.z, ic.flat ? ic.r * 0.95 : ic.r * lmClear(ic, 1.12) + 0.03]) });   // (lean: on a touch screen the largest texture smaller; avoid: a landmark's plan as the real buildings keep clear of it)
+            pk.P = MP.make(window.M3D.parkData, { HOODS, hoodAt, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z) || csUp(x, z) === i, hAt, landAt: (x, z) => landAt(x, z) || csUp(x, z) >= 0, landY: (x, z) => { const u = csUp(x, z); return u >= 0 ? hAt(u, x, z) : x > land.VEGAS_X ? land.LAND_V - 0.03 : x > FARX ? land.LAND_TOP - land.FAR_DROP : land.LAND_TOP; }, solid: (x, z, r) => csWet(x, z, r, true) || (!!rb.gen && rb.gen.solid(x, z, r)) || (!!fab.gen && fab.rowsOn && !!fab.gen.stands(x, z, r)), road: rdNearL, over: rdOver, lean: coarse, get noLake() { return !!(cs && cs.on); }, avoid: pk.av = icons.map(ic => [ic.x, ic.z, ic.flat ? ic.r * 0.95 : ic.r * lmClear(ic, 1.12) + 0.03]) });   // (lean: on a touch screen the largest texture smaller; avoid: a landmark's plan as the real buildings keep clear of it)
             return again(), 'turn'; }
           if (!bs) { if (!first) return 'turn'; if (pk.P.prep(ms0)) { bs = pk.P.boxes(); has = new Uint8Array(HOODS.length); pk.asked = true; fab.fresh = {}; stat.build.parks = Math.round(now() - t0); if (fab.gen && fab.chunks.size) { for (const [k, ch] of [...fab.chunks]) fabDrop(k, ch); fab.queue.length = 0; fab.key = ''; fab.fresh = {}; } } return again(), 'turn'; }   // (a read, and the sorting after it, in a turn of its own; asked: from here on the houses keep clear of the parks (fabric env.park), and those made before are made again, clear of them: here, as soon as they can be asked, not when their textures are done, so that houses just made are not made twice)
           if (!farF) { // which places hold a park (its points, and points along its edges, on them; or their middle in it), and which textures hold one on the far land
@@ -1344,7 +1350,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     const csSand = (x, z) => { if (!cs || !cs.shown || !cs.C.sand) return null; try { return cs.C.sand(x, z); } catch (e) { csGiveUp(e); return null; } };   // a beach's surface at a point, in place of the block's ground (null: none there)
     const csLand = (x, z, j) => j >= 0 ? !inPolys(tiles[j].tops, x, z) && csUp(x, z) !== -1 : csDry(x, z);   // (a real building off every top: inside a place's outline, in its rounded edge or a gap between two blocks, only on what the coast built there; beyond, on any real land)
     M3D.dbg3d = () => ({ fab, rb, pk, CS, RCS, cs, scene, camera });   // (for the tests: what stands where, with the coast and without)
-    const csY = (x, z) => { if (!cs || !cs.shown) return land.LAND_TOP + 0.04; try { return cs.C.y(x, z); } catch (e) { csGiveUp(e); return land.LAND_TOP + 0.04; } };   // the ground of the real land or a pier beyond every block
+    const csY = (x, z) => { if (!cs || !cs.shown) return land.LAND_TOP + land.DRY; try { return cs.C.y(x, z); } catch (e) { csGiveUp(e); return land.LAND_TOP + land.DRY; } };   // the ground of the real land or a pier beyond every block
     const csPier = (x, z) => { if (!cs || !cs.shown) return undefined; try { return cs.C.pier(x, z); } catch (e) { csGiveUp(e); return undefined; } };   // the deck of a San Francisco pier at a point, for the sheds on it (js/map3d/real.js wharf); null: none there; undefined: no such decks (no coast yet, or ?m3d-coast=off)
     const csWet = (x, z, r, bare) => { if (!cs || !cs.shown) return false; try { return cs.C.wet(x, z, r, bare); } catch (e) { csGiveUp(e); return false; } };   // (all four answer as with no coast until its ground is drawn, csOn 1: nothing stands on ground not yet on screen)
     function csLoad() {
@@ -1364,14 +1370,14 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (csOff) return; console.warn('3D map, the coast left out: ' + (e && e.stack || e)); csOff = true; clearTimeout(csT); csT = 0; const c = cs; cs = null; if (c && c.on && pk && pk.repaint) pk.repaint();   // (the lake the parks draw without the coast: painted again, if it was taken away)
       if (!c) return; if (c.back) for (const f of c.back.reverse()) try { f(); } catch (err) {}   // (each put back on its own)
       try { if (c.gl) { for (const m of c.gl.meshes) m.removeFromParent(); c.gl.free(); } } catch (err) {}
-      if (c.shown) setTimeout(() => { if (!dead) csAgain(c.C); }, 0); shadowDirty = true; needs = true; kick();   // (in a turn of its own: the give-up may come from inside a chunk being made, which csAgain would settle again under it)
+      if (c.shown) { if (land.WATER) for (const e of edgeMeshes.values()) e.key = '~'; setTimeout(() => { if (!dead) csAgain(c.C); }, 0); } shadowDirty = true; needs = true; kick();   // (in a turn of its own: the give-up may come from inside a chunk being made, which csAgain would settle again under it)
     }
     // a bridge's deck over a point (its height; Infinity: none): the strip each deck of bridges.list runs in, a little wider than its girders and past its ends (the coast gives way to it: no pier of the data in it); pad: metres more all round (what is near a deck end)
     const csDeck = (x, z, pad = 0) => { let y = Infinity; for (const f of (bridges && bridges.list) || []) { if (!f || !f.u || !f.deck) continue; const dx = x - f.A[0], dz = z - f.A[1], t = (dx * f.u[0] + dz * f.u[1]) * land.UNIT_M, l = (dx * f.n[0] + dz * f.n[1]) * land.UNIT_M; if (t > -120 - pad && t < f.L + 120 + pad && Math.abs(l) < 24 * (f.wex || 1) + pad) y = Math.min(y, f.deck(clamp(t, 0, f.L))); } return y; };
     function csMake() {
       const MC = window.M3D.coast; if (dead || cs || csOff || !tiles || !landS) return; if (!MC || !window.M3D.coastData) return void csGiveUp('the coast did not load');
       try { let xe = -Infinity; for (let k = 0; k < landS.pos.length; k += 3) if (landS.pos[k] > xe) xe = landS.pos[k];
-        const C = MC.make(window.M3D.coastData, { n: HOODS.length, BB, hoodAt, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z), tops: i => tiles[i].tops, hAt, xe, farY: land.LAND_TOP - 0.03, piers: CS_PIERS, sand: CS_SAND, cliff: CS_CLIFF, sink: CS_SINK, shore: CS_SHORE, look: LOOK.v, rings: blockRings, deck: csDeck, ends: [].concat(...((bridges && bridges.list) || []).filter(f => f && f.A).map(f => [f.A, f.B])), fineBusy: () => fineBusy || (!!RL && RL.fineList.length > 0 && !fineMesh),
+        const C = MC.make(window.M3D.coastData, { n: HOODS.length, BB, hoodAt, inTop: (i, x, z) => inPolys(tiles[i].tops, x, z), tops: i => tiles[i].tops, hAt, xe, farY: land.LAND_V - 0.03, piers: CS_PIERS, sand: CS_SAND, cliff: CS_CLIFF, sink: CS_SINK, shore: CS_SHORE, look: LOOK.v, rings: blockRings, deck: csDeck, ends: [].concat(...((bridges && bridges.list) || []).filter(f => f && f.A).map(f => [f.A, f.B])), fineBusy: () => fineBusy || (!!RL && RL.fineList.length > 0 && !fineMesh),
           mesh: name => name === 'tile' ? tileMesh && { idx: tileMesh.geometry.index.array, pos: tileS.pos, nor: tileS.nor, kind: tileS.kind, shade: tileS.shade, range: i => [tiles[i].i0, tiles[i].i1] } : name === 'fine' ? fineMesh && fineS && { idx: fineMesh.geometry.index.array, pos: fineS.pos, nor: fineS.nor, kind: fineS.kind, shade: fineS.shade, range: i => tiles[i].fine ? [tiles[i].fine.i0, tiles[i].fine.i1] : null } : null });   // (mesh: the blocks' triangles the water a block covers is cut out of, csStep)
         cs = { C, job: C.job(), gl: null, back: null, on: false, k: 0, wake: 0, t0: now(), ms: 0, worst: 0, worstAt: '', slices: 0, told: false, joined: false, seen: 0 };
       } catch (e) { return void csGiveUp(e); }
@@ -1397,7 +1403,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     }
     // the city's streets, painted on its ground, on the ground laid again beside a beach too: a place's numbers as its own ground has them (fabric.js bind)
     function csBlocks() { const a = lanes && cs && cs.gl && fineMesh && fineMesh.geometry.getAttribute('aBlock'); if (!a) return; try { cs.gl.blocks(i => { const f = i >= 0 && tiles[i].fine, o = f ? f.v0 * 4 : 0; return f && a.array[o + 2] ? [a.array[o + 2], a.array[o + 3]] : null; }); } catch (e) { csGiveUp(e); } }
-    function csJoin() { const c = cs; c.joinWait = false; csBlocks(); if (cs !== c) return; if (SANDY) for (const p of c.gl.parts) for (const m of p.m) m.onBeforeRender = r => { const t = r.getRenderTarget(); if (t) hairU.value.set(t.width, t.height); else r.getDrawingBufferSize(hairU.value); }; let nj = 0; for (const p of c.gl.parts) addLater(p.m, () => { if (cs !== c) return false; c.joined = ++nj === c.gl.parts.length; return true; }, p.bytes, true); needs = true; kick(); }
+    function csJoin() { const c = cs; c.joinWait = false; csBlocks(); if (cs !== c) return; if (HAIRY) for (const p of c.gl.parts) for (const m of p.m) m.onBeforeRender = r => { const t = r.getRenderTarget(); if (t) hairU.value.set(t.width, t.height); else r.getDrawingBufferSize(hairU.value); }; let nj = 0; for (const p of c.gl.parts) addLater(p.m, () => { if (cs !== c) return false; c.joined = ++nj === c.gl.parts.length; return true; }, p.bytes, true); needs = true; kick(); }
     // with the governor stepped down (the ambient motion given up: a device at its limit) the coast's turn-on, its uploads and steps and what it makes
     // again, waits until the map has rested CS_QUIET, so it draws no frame soon after a gesture (a timer, no frame, wakes it then); else as at any rest
     const CS_QUIET = 2000, csQuiet = () => !document.hidden && (Q.life || !!(cs && cs.quiet) || (now() - stat.busyAt > CS_QUIET && (!cs || (cs.quiet = true))));   // (a hidden page: never; what is left waits for it to be shown. Once rested that long it stays so until the next gesture, csStep: the frames its own steps draw are not a gesture, else each step waited the whole time again and it never came on)
@@ -1411,7 +1417,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     // own Lake Merritt; 8 the sea's texture painted again. What a hidden mesh must send goes to the engine's upload at rest (upQ)
     function csOn() { const t0 = now(), MC = window.M3D.coast, M = cs.C._made, back = cs.back || (cs.back = []), k = cs.k++, hid = m => { if (m && !SW.warmOff && !upQ.includes(m)) upQ.push(m); };
       const bx = cs.C.reach(), inR = (x, z) => bx && x > bx[0] && x < bx[2] && z > bx[1] && z < bx[3];
-      if (k === 1 || k === 2) { const m = k === 1 ? landMesh : inlandMesh; if (bx && m) back.push(MC.carve(THREE, m.geometry, bx)); if (k === 1) { cs.gl.show(); csCranes(back); csShip(back); cs.shown = true; stat.build.coastShown = Math.round(now() - cs.t0); } }   // (1: its ground drawn in the frame the old one gives way; from now on its questions are answered, and at 7 what stands on a square that holds shore is made again)
+      if (k === 1 || k === 2) { const m = k === 1 ? landMesh : inlandMesh; if (bx && m) back.push(MC.carve(THREE, m.geometry, bx)); if (k === 1) { cs.gl.show(); csCranes(back); csShip(back); cs.shown = true; if (land.WATER) for (const e of edgeMeshes.values()) e.key = '~'; stat.build.coastShown = Math.round(now() - cs.t0); } }   // (1: its ground drawn in the frame the old one gives way; from now on its questions are answered, and at 7 what stands on a square that holds shore is made again)
       else if (k === 3) { if (tileMesh && M.rem.tile.length) back.push(MC.cutOut(tileMesh.geometry, M.rem.tile)); if (fineMesh && M.rem.fine.length) { back.push(MC.cutOut(fineMesh.geometry, M.rem.fine)); hid(fineMesh); } if (tileMesh && cs.gl.far) back.push(cs.gl.far(tileMesh.geometry, fineMesh && fineMesh.geometry)); }   // (and far off, by square near the view: glJob far)
       else if (k === 4) { for (const [m, list] of [[rim, tiles], [rimF, tiles.map(t => t.fine)]]) { if (!m) continue; const a = m.geometry.attributes.position, o = m.geometry.attributes.aOff, A = a.array, F = o.array, saved = [];
           back.push(() => { if (!saved.length) return; for (let q = 0; q < saved.length; q += 3) { const k = saved[q], S = saved[q + 1]; for (let v = 0; v < 4; v++) { A[(k + v) * 3] = S[v * 3]; A[(k + v) * 3 + 2] = S[v * 3 + 2]; } F.set(saved[q + 2], k * 3); } a.needsUpdate = o.needsUpdate = true; });   // (put back, pushed before the edits so a throw midway is undone too: x and z only, the height as the place's lift has it now)
@@ -1450,6 +1456,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       g.computeBoundingSphere(); sc.geometry = g; cs.lampsIn = { sc, n0 }; cs.back.push(() => { if (sc.geometry === g) { sc.geometry = g0; g.dispose(); for (let i = 0; i < HOODS.length; i++) liftLights(i); } }); for (let i = 0; i < HOODS.length; i++) if (liftV[i]) { csLift(i, liftV[i]); liftLights(i); } needs = true; }
     function csStep(c) { if (!cs) return; if (moving || ptrs.size) cs.quiet = false; if (!cs.joined) return; try {   // (each frame: one number compared, view; the index filled again when the view's middle has moved to other squares. At rest, a step a frame: the parts' normals and colours, then their indices, stage; then csOn's)
       if (!moving || !cs.viewed || (SANDY && cs.fineWas !== fineOn)) { cs.fineWas = fineOn; if (cs.gl.view(cur.cx, cur.cz, clamp(c.d * 0.6, 14, 90), c.d < CS_D, area === AREAS[0], clamp(c.d * 0.5, 10, 60), !fineOn)) { shadowDirty = true; cs.viewed = true; } }   // (moving: only as the hills' full relief comes or goes, what the beaches cut out of the simple one with it)
+      cs.gl.fit(camera, moving || ptrs.size > 0, landG.scale.y);
       if (cs.k < 9 && !ptrs.size) { if (csQuiet()) needs = true; else csWait(); } if (cs.k < 9 && !moving && !ptrs.size && !liftAnim.size && csQuiet() && cs.seen++ >= 1) { if (cs.k) csOn(); else if (cs.gl.stage()) { cs.k = 1; for (let i = 0; i < HOODS.length; i++) if (liftV[i]) csLift(i, liftV[i]); shadowDirty = true; } } } catch (e) { csGiveUp(e); } }
     // a look's shaders cannot be made here (a compile error, renderer.debug.onShaderError below): once, the plain buildings instead. What was
     // made with the look is taken away and made again plain (the two generators read LOOK.v), with the plain shaders
@@ -1683,7 +1690,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     function paintTile(i) {
       const t = tiles[i]; if (t.v1 === t.v0) return;
       const c0 = placeCol(colNow[i]), a = alphaNow[i], L = LK, f = flagNow[i], fill = [lerp(L.land[0], LIN[c0[0] | 0], a), lerp(L.land[1], LIN[c0[1] | 0], a), lerp(L.land[2], LIN[c0[2] | 0], a)];
-      let top = mix3(fill, L.liftC, clamp((t.H - land.TOP0) / 4, 0, 1) * L.liftK * 2.2 + (f & 1 ? 0.1 : 0)), bev = mix3(top, L.liftC, L.bevelK), wall = mix3(fill, L.sideC, L.sideK);
+      let top = mix3(fill, L.liftC, clamp((t.H - land.baseAt(HOODS[i].cx)) / 4, 0, 1) * L.liftK * 2.2 + (f & 1 ? 0.1 : 0)), bev = mix3(top, L.liftC, L.bevelK), wall = mix3(fill, L.sideC, L.sideK);
       if (!f && t.relief) { bev = top; wall = mix3(top, wall, .21); }
       if (f & 1) { bev = mix3(L.accent, L.liftC, 0.15); wall = mix3(L.accent, L.sideC, 0.25); }
       else if (f & 24) { bev = f & 8 ? L.okInk : L.noInk; wall = mix3(bev, L.sideC, 0.2); }
@@ -1749,7 +1756,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       csLift(i, h);                                // and the water and the sand that lie on it
     }
     function stepLifts(t) { // the selected place rises with a small overshoot; the one it replaces settles back
-      for (let i = 0; i < HOODS.length; i++) { const to = i === sel ? LIFT : 0, a = liftAnim.get(i); if (Math.abs((a ? a.to : liftV[i]) - to) > 1e-4) liftAnim.set(i, { from: liftV[i], to, t0: t }); } // (liftV keeps single floats: LIFT comes back from it a hair off)
+      for (let i = 0; i < HOODS.length; i++) { const to = i === sel ? liftOf(i) : 0, a = liftAnim.get(i); if (Math.abs((a ? a.to : liftV[i]) - to) > 1e-4) liftAnim.set(i, { from: liftV[i], to, t0: t }); } // (liftV keeps single floats: LIFT comes back from it a hair off)
       let anim = false;
       for (const [i, a] of liftAnim) { const p = RM.matches ? 1 : clamp((t - a.t0) / (a.to ? 520 : 260), 0, 1); if (p >= 1) { setLift(i, a.to); liftAnim.delete(i); } else { setLift(i, a.to ? a.from + (a.to - a.from) * backOut(p) : a.from * Math.pow(1 - p, 3)); anim = true; } }
       return anim;
@@ -1833,7 +1840,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       // stale, '~': setFine, applyLook) stays drawn until its new one is made; free: the selected place's, made at once
       const edge = (i, free) => { const f = flagNow[i], o2 = edgeMeshes.get(i), want = !f ? '' : f & 1 ? P.accent + '|' + (sp && ph ? 1.4 : 2.2) : f & 8 ? P.okInk + '|2.6' : f & 16 ? P.noInk + '|2.6' : f & 4 ? P.ink + '|2.6' : P.ink + '|1.4';
         if (o2 && o2.key !== want && (!want || free || can())) { drop(o2.mesh); edgeMeshes.delete(i); } else if (o2 && o2.key !== want) ribMore = true;
-        if (want && !edgeMeshes.has(i) && !free && !can()) ribMore = true; else if (want && !edgeMeshes.has(i)) { ribN++; const [hex, px] = want.split('|'), sg = [], hs = []; rimSegs(fineOn && tiles[i].fine ? tiles[i].fine.rim : tiles[i].rim, sg, hs); const m = new THREE.Mesh(ribbon(sg, 0.018, +px, hs), lineMat(hex, 1)); m.renderOrder = 5; secG.add(m); edgeMeshes.set(i, { mesh: m, key: want }); if (EVa) EVa.ribbons = (EVa.ribbons || 0) + 1; } // (the rim of the mesh that is drawn)
+        if (want && !edgeMeshes.has(i) && !free && !can()) ribMore = true; else if (want && !edgeMeshes.has(i)) { ribN++; const [hex, px] = want.split('|'), sg = [], hs = []; rimSegs(fineOn && tiles[i].fine ? tiles[i].fine.rim : tiles[i].rim, sg, hs); if (land.WATER) dryRim(sg, hs); const m = new THREE.Mesh(ribbon(sg, 0.018, +px, hs), lineMat(hex, 1)); m.renderOrder = 5; secG.add(m); edgeMeshes.set(i, { mesh: m, key: want }); if (EVa) EVa.ribbons = (EVa.ribbons || 0) + 1; } // (the rim of the mesh that is drawn)
         if (want && edgeMeshes.has(i)) edgeMeshes.get(i).mesh.position.y = liftV[i]; };
       if (sel >= 0) edge(sel, true);
       if (MOTION) { const e = sel >= 0 ? edgeMeshes.get(sel) : null, m = e && e.key.startsWith(P.accent) ? e.mesh : null; if (m !== olEdge) { const f = m && olEdgeI === sel && olEdge ? olF.find(x => x.m === olEdge) : null; if (m && olEdgeI !== sel) olFade(m); else if (f && !RM.matches) { olF.push({ m, o: m.material.opacity, t0: f.t0 }); m.material.opacity = 0; } olEdge = m; olEdgeI = m ? sel : -1; } }   // (motion: the selected place's edge eases in as it first appears, olFade; made again for the same place it shows at once, or, still easing in, carries on from where the one before was: olStep sets it this frame)
@@ -1862,7 +1869,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (!ROWS || !fab.chunks.size) return; camera.updateMatrixWorld(); eyeF.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const all = renderer.shadowMap.needsUpdate;
       for (const ch of fab.chunks.values()) for (const m of [ch.r, ch.t, ch.o]) { const b = m && m.userData.box; if (b) m.layers.mask = all || !m.frustumCulled || (eyeB.min.set(b[0], b[1], b[2]), eyeB.max.set(b[3], b[4], b[5]), eyeF.intersectsBox(eyeB.applyMatrix4(landG.matrixWorld))) ? 1 : 0; }
     }
-    const draw3 = () => { inView(); if (!POST) return void renderer.render(scene, camera); let f = 1; if (C) { const p = planeAt(C, W / 2, H * 0.56, FOCUS_Y); f = Math.hypot(p[0] - C.px, FOCUS_Y - C.py, p[1] - C.pz); }
+    const draw3 = () => { inView(); if (!POST) return void renderer.render(scene, camera); let f = 1; if (C) { const p = planeAt(C, W / 2, H * 0.56, focusY()); f = Math.hypot(p[0] - C.px, focusY() - C.py, p[1] - C.pz); }
       // (the fog bank, to the stage: how much it hides where it lies thickest, all its layers together; the stage's shade and ink go by that much)
       let bank = 0; for (const F of [fogBank, fogWide]) if (F && F.group.visible) { let open = 1; F.group.children.forEach((m, k) => { open *= 1 - Math.min(1, F.U.uK.value * (1 - k * 0.14)); }); bank = Math.max(bank, 1 - open); }
       POST.draw(scene, camera, Q.post !== false && !Q.postOff, f, bank, bigC() ? [Math.floor(W * 2), Math.floor(H * 2)] : null, SP.on); };   // (what the stage keeps sharp: the ground a little below the middle of the screen, where the eye rests)
@@ -1879,7 +1886,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       return on; }
     function updateScene(t, vx, dt) {
       const c = C, L = LK;
-      camera.position.set(c.px, c.py, c.pz); camera.up.set(0, 1, 0); camera.lookAt(cur.cx, FOCUS_Y, cur.cz);
+      camera.position.set(c.px, c.py, c.pz); camera.up.set(0, 1, 0); camera.lookAt(cur.cx, focusY(), cur.cz);
       camera.near = Math.max(0.2, c.d * 0.05); camera.far = c.d * 14 + 600; camera.aspect = W / H; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
       { const low = smooth(c.ph, 1.05, 1.45); scene.fog.near = c.d * lerp(L.fog[0], L.fog[2] || 0.75, low); scene.fog.far = c.d * lerp(L.fog[1], L.fog[3] || 3.4, low); } // a low view looks a long way: the haze comes nearer, and the far land fades into it
       // the air: the sky behind a tilted view, the water's ripples (gentler from far off), the wash, the fog, what moves
@@ -1937,7 +1944,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         }
         const reach = c.d * 2.4, hTop = Math.max(7, HMAX) * vex, pts = [];
         for (const [sx, sy] of [[0, 0], [W / 2, 0], [W, 0], [0, H / 2], [W, H / 2], [0, H], [W / 2, H], [W, H]]) {
-          let g = planeAt(c, sx, sy, FOCUS_Y); const dx = g[0] - cur.cx, dz = g[1] - cur.cz, l = Math.hypot(dx, dz); if (l > reach) g = [cur.cx + dx / l * reach, cur.cz + dz / l * reach];
+          let g = planeAt(c, sx, sy, focusY()); const dx = g[0] - cur.cx, dz = g[1] - cur.cz, l = Math.hypot(dx, dz); if (l > reach) g = [cur.cx + dx / l * reach, cur.cz + dz / l * reach];
           pts.push(g);
         }
         let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -2308,7 +2315,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       }
       if (i < 0) { const u = csUp(x, z); if (u >= 0) i = u; } q.i = i; if (i >= 0) { q.h = hAt(i, x, z); return q; }
       if (!lrOther) lrOther = (G.other || []).map(p => { const r = p[0].map(proj), b = [Infinity, Infinity, -Infinity, -Infinity]; for (const t of r) { if (t[0] < b[0]) b[0] = t[0]; if (t[1] < b[1]) b[1] = t[1]; if (t[0] > b[2]) b[2] = t[0]; if (t[1] > b[3]) b[3] = t[1]; } return { r, b }; });
-      if (lrOther.some(l => x >= l.b[0] && x <= l.b[2] && z >= l.b[1] && z <= l.b[3] && Geom.pip(l.r, x, z))) { q.h = land.LAND_TOP; return q; }
+      if (lrOther.some(l => x >= l.b[0] && x <= l.b[2] && z >= l.b[1] && z <= l.b[3] && Geom.pip(l.r, x, z))) { q.h = land.lowAt(x); return q; }
       if (csDry(x, z)) { q.h = csY(x, z); return q; }
       const d = rdOver(x, z, 0.02); q.h = d < Infinity ? d + 0.03 * M3D.hx() : 0; q.w = 1; return q;   // (over gives a deck's underside: its top is a deck's thickness higher, js/map3d/roads.js DT)
     }

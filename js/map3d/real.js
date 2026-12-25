@@ -794,7 +794,7 @@ ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2
       vec3 lamp=vec3(.171,.061,.014);
       totalEmissiveRadiance+=lamp*base*(.19+.81*block)*(.72+.28*side);
 ${PO ? `// (the pop: no top is lit by chance, only those lit in life, below; the street's lamps climb the foot of every wall)
-      totalEmissiveRadiance+=vec3(1.,.44,.13)*(${(0.20 * PO.n).toFixed(3)}*exp(-y/.13)*(.55+.45*block))*step(.13,hh)*moon;` : `float peak=step(.71,block)*tower;
+      totalEmissiveRadiance+=vec3(1.,.44,.13)*(${(0.20 * PO.n).toFixed(3)}*exp(-${land.WATER ? 'max(y,0.)' : 'y'}/.13)*(.55+.45*block))*step(.13,hh)*moon;` : `float peak=step(.71,block)*tower;
       float halo=smoothstep(.79,1.04,yf);
       totalEmissiveRadiance+=peak*mix(vec3(.43,.199,.064),vec3(.133,.296,.35),glaze)*(.245*halo+rail*clear*1.47)*(.43+.57*side);`}
     }

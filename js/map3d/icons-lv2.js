@@ -241,7 +241,7 @@
   // units) and its cars, standing in the lanes (closer still); only the palms cast shadows. It lies on each place's top and goes down on a bank of earth where the next one is lower, and at both ends down to the desert and
   // on. Heights are the map's own (land: they stretch with the ground). A sidewalk is narrower where a building of the table O stands into it
   function road(Builder, placeAt, ground, foot) {
-    const UM = Geom.UNIT_M, at = p => Geom.proj([REF[0] + p[0] / KX, REF[1] - p[1] / KY]), low = (M3.land ? M3.land.LAND_TOP : 0.09) - 0.02, parts = {}, m = v => v / UM, R = rnd(77);
+    const UM = Geom.UNIT_M, at = p => Geom.proj([REF[0] + p[0] / KX, REF[1] - p[1] / KY]), low = (M3.land ? M3.land.LAND_V : 0.09) - 0.02, parts = {}, m = v => v / UM, R = rnd(77);
     const part = (pl, kind = 'road', near = 0, k = 0) => { const id = pl + '|' + kind + k; return parts[id] || (parts[id] = Object.assign(new Builder(), { lanes: [], pl, near, road: kind === 'road', far: !pl && !near && k === 1 })); };
     // the middle line, its corners rounded, evenly spaced (a third number: how much wider its middle is)
     const mix2 = (a, b, t) => a.map((v, i) => v + ((b[i] || 0) - v) * t), chaikin = p => { const o = [p[0]]; for (let i = 0; i < p.length - 1; i++) o.push(mix2(p[i], p[i + 1], 0.25), mix2(p[i], p[i + 1], 0.75)); o.push(p[p.length - 1]); return o; };
@@ -332,7 +332,7 @@
   // The floor is flat, from beside the Strip out to the mountains. The mountains stand where the real ones do, by bearing, by distance and by height (heights drawn V times, as everything built is): Frenchman and
   // Sunrise Mountain 16 km east, Red Rock's cliffs 25 km west, the McCullough Range 27 km south, and behind them Mount Charleston in the Spring Mountains 55 km west-north-west and the Sheep Range 45 km north
   if (!OLD) M3.lvSetting = () => {
-    const P = [], A = [], I = [], CX = 4894, CZ = 2128, low = M3.land.LAND_TOP - 0.02, NB = 280, hs = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+    const P = [], A = [], I = [], CX = 4894, CZ = 2128, low = M3.land.LAND_V - 0.02, NB = 280, hs = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
     const n1 = (t, per, k) => { const x = t * per, i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hs(i % per, k) * (1 - u) + hs((i + 1) % per, k) * u; };   // (a value round the ring that runs into itself)
     const at = (th, r) => [CX + Math.sin(th) * r, CZ - Math.cos(th) * (r + 22)];   // (th: the bearing, 0 north, clockwise)
     const add = (p, y, a, hill, up) => { P.push(p[0], y, p[1]); A.push(a, hill, up); return P.length / 3 - 1; };

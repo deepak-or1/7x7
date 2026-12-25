@@ -818,9 +818,12 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     bellagio: ['#ffd69a', 0.36, 0.45], caesars: ['#fff0dc', 0.5, 0.6], venetian: ['#ffd9a0', 0.5, 0.5], paris: ['#ffd08a', 0.45, 0.5], nyny: [FW, 0.4, 0.6, { lvNyGreen: [FW, 0.4, 0.6], lvRoofGreen: [FW, 0.5, 0.6] }], excalibur: ['#ffe0f0', 0.42, 0.7],
   }, FLOOD_LV = ['#ffcf98', 0.3, 0.3], FLOOD_OUT = /lawn|turf|meadow|field|green|hedge|tree|trunk|rock|path|glass|sheen|sky$|^dark$|roof|terra|mansard|tar|lamp|clock|lagoon|neon|led$|sph\d|road|boulevard|podium|pool|water|lake/i,
     LVO = /[?&]m3d-vegas=old(?:&|$)/.test(location.search), FLOOD_OUTLV = /^lv(PalmA|PalmB|Leaf|LeafB|Bush|Spray|Soil|Walk|Kerb|Dark|BoardRed)$/;   // (the newer Strip's planting, paving, spray and dark steel, by their whole names: js/map3d/icons-lv2.js; ?m3d-vegas=old as before)
+  const LVF = !LVO && !/[?&]m3d-lvfix=old(?:&|$)/.test(location.search);   // (the small corrections of the Strip: js/map3d/icons-lv2.js FIX)
+  if (LVF) { Object.assign(FLOODS.eiffel[3], { lvEiffel: ['#ffc27a', 0.6, 3], lvEiffelDk: ['#ffb868', 0.5, 3] }); FLOODS.nyny[3].lvStatue = ['#d2ffe8', 1.3, 0.3, 0.06]; FLOODS.bellagio[3] = { lvCupola: ['#fff0d2', 0.22, 0.5, 0.9] }; }
   if (!LVO) Object.assign(FLOODS, { planethw: ['#ffc060', 0.5, 0.6], linq: ['#ffd070', 0.42, 0.7], flamingo: ['#ff8ac8', 0.42, 0.9], horseshoe: ['#7a9cff', 0.4, 1], circus: ['#ffc8a0', 0.4, 0.6], parkmgm: ['#ffe6c0', 0.42, 0.7], sahara: ['#ffe0c0', 0.4, 0.7], fashionshow: ['#c8b8ff', 0.4, 1], mirage: ['#ffe2b8', 0.26, 0.3], tmobile: ['#ffd0a0', 0.4, 0.8], strathotel: ['#ffcf88', 0.42, 0.8] });
-  if (window.M3D.land && window.M3D.land.EB) FLOODS.portcranes = ['#ffd08c', 0.62, 0.9];   // (the port's cranes stand in the yard's own warm light)
-  // the light of landmark id, for its geometry g (names, mat: its materials; day: their day colours, linear; lin: hex to linear): four numbers a corner, or null where it has none
+  if (LVF) FLOODS.mgm = FLOOD_LV.concat([{ lvLion: ['#ffd692', 1.2, 0.3, 0.1], lvLionDk: ['#ffc878', 1, 0.3, 0.1], lvLionStone: ['#ffe2b0', 0.6, 0.3] }]);
+if (window.M3D.land && window.M3D.land.EB) FLOODS.portcranes = ['#ffd08c', 0.62, 0.9];   // (the port's cranes stand in the yard's own warm light)
+// the light of landmark id, for its geometry g (names, mat: its materials; day: their day colours, linear; lin: hex to linear): four numbers a corner, or null where it has none
   function light(id, g, names, mat, day, lin, away) {
     const F = FLOODS[id] === undefined ? (away ? FLOOD_LV : ANY) : FLOODS[id]; if (!FLOOD || !F) return null;
     const P = g.attributes.position.array, N = g.attributes.normal.array, G = g.attributes.glow.array, n = mat.length, A = new Int16Array(n * 4), h = Math.max(1e-6, g.boundingBox.max.y), W = 32767 / 32, more = F[3] || {};
@@ -1179,7 +1182,7 @@ void lvFace(float k, vec2 c, vec3 N, vec3 V, vec3 L, float wy, float gl, inout v
   else if (k > 16.5) {   // the Sphere's skin: its own colours on a lattice of triangles, in rows of round lamps (they melt together with the distance)
     float t1 = lvB(fract((c.x + c.y) * 0.5), 0.0, 0.07, (w.x + w.y) * 0.5), t2 = lvB(fract((c.x - c.y) * 0.5), 0.0, 0.07, (w.x + w.y) * 0.5), rw = lvB(f.y, 0.0, 0.10, w.y), lat = clamp(max(max(t1, t2), 0.7 * rw), 0.0, 1.0);
     vec2 d2 = abs(fract(c * vec2(5.0, 5.0)) - 0.5); float dt = mix(1.0 - smoothstep(0.20, 0.42, length(d2)), 0.55, smoothstep(0.12, 0.45, max(w.x, w.y) * 5.0)); vec3 p = base;
-    col = mix(p * 0.62, vec3(0.16, 0.18, 0.22), 0.45 * lat + 0.10); em += p * (0.62 + 0.70 * dt) * (1.0 - 0.45 * lat) * (0.42 * day + 1.15 * night); }
+    col = mix(p * 0.62, vec3(0.16, 0.18, 0.22), 0.45 * lat + 0.10); em += p * (0.62 + 0.70 * dt) * (1.0 - 0.45 * lat) * (0.42 * day + 1.15 * night);${LVF ? ' em += day * col * (0.34 + 0.62 * clamp(0.5 + 0.6 * dot(N, normalize(L)), 0.0, 1.0)); col *= 0.04;' : ''} }   // (a lit screen shows no shadow that falls on it: its light is its own, with a soft form; ?m3d-lvfix=old as before)
   else if (k > 15.5) {   // glass under level lines: pale ones on bronze and on silver, green ones on the green (which glow by night)
     float ln = lvB(f.y, 0.0, 0.17, w.y), mu = lvB(f.x, 0.0, 0.08, w.x), gr = step(max(base.r, base.b) * 1.2, base.g), wm = smoothstep(0.015, 0.09, base.r - base.b); vec4 g = m3dGlass(N, V, L, vec2(c.x * 0.045, y), 2.0, 0.55, w.y * 0.035, base);
     col = base * mix(0.55, 1.12, yf) * (1.0 + 0.16 * (m3dH(id) - 0.5) * n); col = mix(col, g.rgb, g.a * 0.46 * (0.35 + 0.65 * day)); col *= 1.0 - 0.22 * mu;

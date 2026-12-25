@@ -287,12 +287,12 @@ function joinOakland(B, got, origin) {
   const s = shareYears(B, 0); return `${got['cec-benchmarking'].length} buildings with a year (${off} on no outline), ${same} outlines with a footprint of their own shape\n  not believed: ${badYear} years, ${badFloors} floor counts; years from a piece of the same building: ${s.given}`;
 }
 // Las Vegas: the year and the use most of an outline's parcels have; a hotel where a hotel's point stands on it or on its parcel; the floors of such a point, the ones that fit its height best (a
-// low piece takes only those of a point on itself: not a podium its tower's). A parcel's year can be of what stood there before: nothing over TALL_LV metres is older than SINCE_LV
+// low piece takes only those of a point on itself: not a podium its tower's, nor a lower outline, late, that of a point beside it where one of the first is as near). A parcel's year can be of what stood there before: nothing over TALL_LV metres is older than SINCE_LV
 const TALL_LV = 135, SINCE_LV = 1990;
 function joinVegas(B, got, origin) {
-  const parcels = lay(got['vegas-parcels'], origin), xy = flat(origin), points = got['clark-hotels'].map(p => ({ q: xy([p.lon, p.lat]), floors: p.floors, hotel: p.use === 4 })), key = (p, y) => y + JSON.stringify(p.rings), old = new Set(); let badYear = 0, badFloors = 0; start(B);
+  const parcels = lay(got['vegas-parcels'], origin), xy = flat(origin), points = got['clark-hotels'].map(p => ({ q: xy([p.lon, p.lat]), floors: p.floors, hotel: p.use === 4 })), key = (p, y) => y + JSON.stringify(p.rings), old = new Set(), tops = B.filter(b => b.late === false); let badYear = 0, badFloors = 0; start(B);
   for (const b of B) { const uses = new Map(), years = new Map(); b.on = under(b, parcels, 0.08); b.dropped = false; for (const o of b.on) { add(uses, o.p.use, o.m); if (o.p.year >= 1900 && o.p.year <= THIS_YEAR) add(years, o.p.year, o.m); } b.use = most(uses); b.year = most(years);
-    const on = points.filter(p => within(b, p.q, NEAR)), beside = points.filter(p => b.on.some(o => o.m > 0.5 * b.size && holds(o.p.s, p.q[0], p.q[1]))), of = [on, b.h >= 25 ? beside : []]; if ((!b.use || b.use === 2) && on.concat(beside).some(p => p.hotel)) b.use = 4;
+    const on = points.filter(p => within(b, p.q, NEAR) && !(b.late && !pip(b.p, p.q[0], p.q[1]) && tops.some(t => within(t, p.q, NEAR)))), beside = points.filter(p => b.on.some(o => o.m > 0.5 * b.size && holds(o.p.s, p.q[0], p.q[1]))), of = [on, b.h >= 25 ? beside : []]; if ((!b.use || b.use === 2) && on.concat(beside).some(p => p.hotel)) b.use = 4;
     const l = of.map(l => l.map(p => p.floors).filter(v => fits(b, v, 70))).find(l => l.length); b.floors = l ? l.reduce((p, v) => Math.abs(b.h / v - 3.4) < Math.abs(b.h / p - 3.4) ? v : p) : 0; if (!l && of.some(l => l.length)) badFloors++;
     if (b.year && b.h > TALL_LV && b.year < SINCE_LV) { b.year = 0; b.dropped = true; badYear++; for (const o of b.on) if (o.m > 0.3 * b.size) old.add(key(o.p, o.p.year)); } if (b.year && impossible(b, b.year)) { b.year = 0; badYear++; } }
   for (const b of B) if (b.year && b.on.some(o => o.m > 0.3 * b.size && old.has(key(o.p, b.year)))) { b.year = 0; b.dropped = true; badYear++; }   // (what stands on that same parcel with that same year)
@@ -310,9 +310,9 @@ const count = (l, f, names) => { const m = {}; l.forEach(b => { const k = names[
     const fa = win.M3D.buildingData.areas.find(x => x.name === a.name); if (!fa) throw new Error('no outlines for ' + a.name);
     const B = outlines(fa), o = fa.origin, kx = 111320 * Math.cos(o[1] * Math.PI / 180), spans = B.map(b => { const X = b.p.map(q => q[0]), Y = b.p.map(q => q[1]); return [o[0] + Math.min(...X) / kx, o[1] + Math.min(...Y) / 111320, o[0] + Math.max(...X) / kx, o[1] + Math.max(...Y) / 111320]; }), got = {}, notes = [];
     for (const n of a.sources) { const src = SOURCES[n], g = await src.get(a, spans); got[n] = g.list; notes.push(`${n} ${g.read} read${g.of ? ', ' + g.of : ''}`); credits.set(src.credit, (credits.get(src.credit) || []).concat(a.name + (/^roll year/.test(g.of) ? ', ' + g.of : ''))); }
-    if (fa.first) B.forEach((b, i) => { b.late = i >= fa.first; });   // (late: those that come after an area's first, Oakland's under 15 m)
+    if (fa.first) B.forEach((b, i) => { b.late = i >= fa.first; });   // (late: those that come after an area's first, the lower ones of Oakland and Las Vegas)
     const said = a.join(B, got, o);
-    // where the area says so (Oakland's outlines of 15 m or taller), those first in its list are joined among themselves, as before the rest were added after them, and keep what was found then
+    // where the area says so (the taller outlines of Oakland and Las Vegas), those first in its list are joined among themselves, as before the rest were added after them, and keep what was found then
     if (fa.first) { const H = outlines(fa).slice(0, fa.first); a.join(H, got, o); H.forEach((h, i) => Object.assign(B[i], { year: h.year, use: h.use, floors: h.floors })); }
     for (const b of B) b.era = eraOf(b.year);
     areas.push({ name: a.name, count: B.length, len: fa.data.length, data: pack(B) });

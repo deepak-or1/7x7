@@ -100,7 +100,8 @@
 
   // boxes: the landmarks' plans at their true size [x0, z0, x1, z1]: the rows of the records come up to them, where the rest keeps out of the avoid circles
   // env: { HOODS, BB, HT, hAt(i, x, z): the ground of place i at a point (without it: HT[i], a flat top), INFO, SUBD, REGS, proj, inTop(i, x, z), avoid: [[x, z, r], ...], strip: [[x, z], ...],
-//   solid(x, z, r), dense(x, z): where the real buildings stand, and the part of town where every building is real (js/map3d/real.js; both or neither) }
+//   solid(x, z, r, first), dense(x, z): where the real buildings stand (first: only those an area's list has first), and the part of town where every building is real (js/map3d/real.js; both or neither);
+//   planted(x, z): the part of that which keeps the trees of the made-up blocks, clear of the real buildings by their whole width, though not their houses (the Las Vegas Strip); paved(x, z): where such a tree would stand on a street the map does not draw }
   // Street data is built offline. Index by the block centre so each face is emitted once.
   const avenues = HSTEPS && window.Worker && window.M3D.garden && window.M3D.avenues;
   const city = avenues && window.M3D.garden;
@@ -262,7 +263,7 @@
       const x0 = ix * CS, z0 = iz * CS, x1 = x0 + CS, z1 = z0 + CS, B = [], T = [], W = [], styled = env.look === 'b' || env.look === 'c', hs = HOUSE && env.look === 'a' ? HSTEPS : ''; let bays = 0;
       const own = (x, z) => x >= x0 && x < x1 && z >= z0 && z < z1;
       const GT = window.M3D.paint && window.M3D.paint.live && window.M3D.paint.GT || null;   // the painted look's G: more yard and street trees; null: as it is
-      const real = rowsIn(), ST = [], tree = (P, x, z, r, tint, yard, wide = r + 0.12, into = T) => { if (!yard && RW && stands(x, z, r * 0.7)) return; const quick = yard && RW && real && calm(x, z), on = quick && RW.where(x + r, z + r * 0.5) === P.i && RW.where(x - r, z - r * 0.5) === P.i; if (env.solid && ((yard && env.dense(x, z)) || (!quick && env.solid(x, z, r * 0.7)))) return; if ((!on && (!env.inTop(P.i, x, z) || !env.inTop(P.i, x + r, z + r * 0.5) || !env.inTop(P.i, x - r, z - r * 0.5))) || blocked(x, z, r * 0.6) || (!(quick && wide < 0.2) && env.road && env.road(x, z, wide)) || (env.park && env.park(x, z, 0, P.i))) return; into.push(x, hAt(P.i, x, z), z, r, P.i, tint, 0); };
+      const real = rowsIn(), ST = [], tree = (P, x, z, r, tint, yard, wide = r + 0.12, into = T) => { if (!yard && RW && stands(x, z, r * 0.7)) return; const quick = yard && RW && real && calm(x, z), on = quick && RW.where(x + r, z + r * 0.5) === P.i && RW.where(x - r, z - r * 0.5) === P.i; const kept = !!yard && !!env.solid && !!env.planted && env.planted(x, z); if (env.solid && ((yard && !kept && env.dense(x, z)) || (kept && env.paved(x, z)) || (!quick && env.solid(x, z, kept ? r : r * 0.7)))) return; if ((!on && (!env.inTop(P.i, x, z) || !env.inTop(P.i, x + r, z + r * 0.5) || !env.inTop(P.i, x - r, z - r * 0.5))) || blocked(x, z, r * 0.6) || (!(quick && wide < 0.2) && env.road && env.road(x, z, wide)) || (env.park && env.park(x, z, 0, P.i))) return; into.push(x, hAt(P.i, x, z), z, r, P.i, tint, 0); };
       let around = null; const RW = env.rows && hs ? rower(W, (P, x, z, r, rr) => real ? (r < 0.25 && calm(x, z)) || !((marks || (marks = (env.boxes || []).filter(b => b[2] > x0 - 1 && b[0] < x1 + 1 && b[3] > z0 - 1 && b[1] < z1 + 1))).some(b => x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) || (!env.boxes && blocked(x, z, r)) || (env.solid && env.solid(x, z, Math.max(0.01, r - 0.012))) || (env.road && env.road(x, z, rr))) : !(blocked(x, z, r) || inParkOf(P, x, z) || (env.solid && (env.dense(x, z) || env.solid(x, z, r + 0.008))) || (env.road && env.road(x, z, rr))), tree, places, beside, everywhere, x0 - 1, z0 - 1, (x, z) => calm(x, z)) : null, reach = i => BB[i][2] > x0 - 1 && BB[i][0] < x1 + 1 && BB[i][3] > z0 - 1 && BB[i][1] < z1 + 1; let next = null, all = null, marks = null; const still = new Int8Array(real ? 14 * 14 : 0).fill(-1);
       // whether nothing at all stands, runs or lies within a quarter of a unit of a unit square: asked once for all the houses on it
       const calm = (x, z) => { const i = Math.floor(x) - x0 + 1, j = Math.floor(z) - z0 + 1; if (i < 0 || j < 0 || i > 13 || j > 13) return false; const k = i * 14 + j; let v = still[k]; if (v < 0) { const X = i + x0 - 0.5, Z = j + z0 - 0.5, R = 0.96; v = !!env.boxes && !(env.road && env.road(X, Z, R)) && !(env.solid && env.solid(X, Z, R)) && !env.boxes.some(b => X > b[0] - R && X < b[2] + R && Z > b[1] - R && Z < b[3] + R) ? 1 : 0; still[k] = v; } return v > 0; };   // (a building of the records stands where the records have it, in a park or not: only a landmark, a building of the map's own data, a road or the water keeps it out)
@@ -437,7 +438,8 @@
             const lu = rows ? b : a, lv = rows ? a : b, x = P.ox + (uc + lu) * c + (vc + lv) * s, z = P.oz - (uc + lu) * s + (vc + lv) * c;
             const sx = rows ? w : dp, sz = rows ? dp : w, hx = sx / 2, hz = sz / 2;   // sx along the grid's u, sz along its v
             if (inPark(x, z) || blocked(x, z, Math.max(hx, hz)) || !env.inTop(P.i, x, z) || (env.road && env.road(x, z, Math.max(hx, hz)))) return;   // (a road runs here: js/map3d/roads.js)
-            if (env.solid && (env.dense(x, z) || env.solid(x, z, Math.max(hx, hz) + 0.04))) return;   // real buildings stand here (js/map3d/real.js), or this is the part of town where every building is real
+            const bare = !!env.solid && !!env.planted && env.planted(x, z);   // (no house, but what is drawn by lot below goes on as if there were one, so the block's trees are those it had)
+            if (env.solid && ((!bare && env.dense(x, z)) || env.solid(x, z, Math.max(hx, hz) + 0.04, bare))) return;   // real buildings stand here (js/map3d/real.js), or this is the part of town where every building is real
             // clear of the block's edge by a narrow street (CLEAR), and of the lines between the place's sections: the two nearest seeds, the distance to their bisector
             for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) if (!env.inTop(P.i, x + (p * (hx + CLEAR) * c + q * (hz + CLEAR) * s), z + (-p * (hx + CLEAR) * s + q * (hz + CLEAR) * c))) return;
             if (P.seeds) { let a = -1, b = -1, da = Infinity, db = Infinity; for (let k = 0; k < P.seeds.length; k++) { const d = (x - P.seeds[k][0]) ** 2 + (z - P.seeds[k][1]) ** 2; if (d < da) { b = a; db = da; a = k; da = d; } else if (d < db) { b = k; db = d; } }
@@ -445,7 +447,7 @@
             // the ridge of a pitched roof runs along the row: the box's long side is turned to lie along local x
             // on a slope it stands on the lowest ground under its corners, and is as tall above the ground at its middle as on the flat
             const gy = hAt(P.i, x, z); let y = gy; for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const g = hAt(P.i, x + (p * hx * c + q * hz * s), z + (-p * hx * s + q * hz * c)); if (g < y) y = g; } hh += gy - y;
-            const tint = R(), t2 = (tint * 7919.3) % 1;
+            const tint = R(), t2 = (tint * 7919.3) % 1; if (bare) return;
             // Skip generated houses that would expose a foundation taller than the house.
             const base = gy - y;
             if (base > Math.max(.095, hh - base)) {

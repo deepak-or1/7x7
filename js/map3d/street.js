@@ -40,7 +40,7 @@
   // with every building of downtown there, not only those of 15 m or taller, three of those lines prove to be no street all along (City Center, the convention center) and one (-1.16) none at all, and the
   // three north of 14th Street narrower and up to 7 m off: read again off the gaps. Used where all of those buildings stand (js/map3d/real.js whole, known before anything asks for a street here), else the
   // lines above: with ?m3d-oakland=old or ?m3d-real=off, and where js/map3d/buildings.js is missing or cannot be used
-  const OAKALL = { av: OAK.av.slice(), nu: OAK.nu.slice() }, grid = () => M3D.real && M3D.real.whole ? OAKALL : OAK; OAKALL.av[5] = [-0.82, 2.47, 3.9, 0.056, 0];
+  const OAKALL = { av: OAK.av.slice(), nu: OAK.nu.slice() }, grid = () => M3D.real && M3D.real.whole.oakland ? OAKALL : OAK; OAKALL.av[5] = [-0.82, 2.47, 3.9, 0.056, 0];
   OAKALL.nu.splice(1, 1, [0.70, 0.06, 3.42, 0.056, 0]); OAKALL.nu.splice(4, 1, [2.47, -2.6, 0.06, 0.056, 0], [2.47, 1.69, 3.42, 0.056, 0]); OAKALL.nu.splice(-4, 4, [-0.73, 0.06, 2.6, 0.04, 0], [-1.16, 3.28, 3.32, 0.04, 0], [-1.90, 0.06, 2.6, 0.04, 0], [-2.88, 0.06, 2.6, 0.04, 0]);   // (-1.16: only where 3.30 ends)
   // San Francisco's road tunnels under a hill, mouth to mouth [lon, lat]: Broadway's and Stockton Street's. The centrelines hold each as a long line without a corner
   // (beside the streets on the hill, which are lines of their own): nothing stands on it between its mouths

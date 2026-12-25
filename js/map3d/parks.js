@@ -113,7 +113,7 @@
         let x0, z0, x1, z1;
         if (w == null) { x0 = Infinity; z0 = Infinity; x1 = -Infinity; z1 = -Infinity; for (const p of parks) if (p.area === 'bay') { x0 = Math.min(x0, p.x0); z0 = Math.min(z0, p.z0); x1 = Math.max(x1, p.x1); z1 = Math.max(z1, p.z1); } if (!(x1 > x0)) continue; }
         else { const a = Geom.proj([w, n]), b = Geom.proj([e, s]); x0 = a[0]; z0 = a[1]; x1 = b[0]; z1 = b[1]; }
-        out.push({ name, box: [x0, z0, x1, z1], w: env.lean ? Math.min(pw, 1024) : pw, h: env.lean ? Math.min(ph, 1024) : ph });   // (lean: a touch screen's, San Francisco's 1024 square, not 1536)
+        const f = env.lean ? Math.min(1, 1024 / Math.max(pw, ph)) : 1; out.push({ name, box: [x0, z0, x1, z1], w: Math.round(pw * f), h: Math.round(ph * f), soft: LVF && name === 'vegas' });   // (lean: a touch screen's, San Francisco's 1024 square, not 1536; both sides by one factor, so a pixel stays square, as the woods are laid; soft: paint)
       }
       return out;
     }
@@ -124,8 +124,8 @@
       canvas.width = b.w; canvas.height = b.h; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#000'; c.fillRect(0, 0, b.w, b.h); c.setTransform(sx, 0, 0, sz, -x0 * sx, -z0 * sz);
       const px = 1 / sx;   // a pixel in map units
       // the woods: in a park or a garden of the city (from 3 hectares), where the trees stand thick (grove, as the trees use it), the ground
-      // is the deeper green: worked out in plain numbers on a grid of half the texture's resolution, then laid over the parks in one draw
-      const ww = b.w >> 1, wh = b.h >> 1, wk = ww / (x1 - x0), wd = px < 0.2 ? new Uint8ClampedArray(ww * wh * 4) : null;
+      // is the deeper green: worked out in plain numbers on a grid of half the texture's resolution, then laid over the parks in one draw (wz: the Strip's rows by its own height, for its pixels are a hundredth less tall than wide; the others as they were)
+      const ww = b.w >> 1, wh = b.h >> 1, wk = ww / (x1 - x0), wz = b.soft ? wh / (z1 - z0) : wk, wd = px < 0.2 ? new Uint8ClampedArray(ww * wh * 4) : null;
       const job = (function* () { // (a park a step; a park's woods a row of them a step)
         for (const p of parks) {
           if (p.x1 < x0 || p.x0 > x1 || p.z1 < z0 || p.z0 > z1 || (p.x1 - p.x0) < px * 0.6 && (p.z1 - p.z0) < px * 0.6) continue;
@@ -133,13 +133,15 @@
           const k = p.deep ? [0.5, 0.5, 0] : COL[p.kind] || COL[0]; c.fillStyle = `rgb(${k[0] * 255 | 0},${k[1] * 255 | 0},${k[2] * 255 | 0})`; c.beginPath();
           for (let q = 0; q < p.n; q++) { if (q) c.lineTo(p.p[q * 2], p.p[q * 2 + 1]); else c.moveTo(p.p[0], p.p[1]); } c.closePath(); c.fill();
           if (p.lake) { c.save(); c.clip(); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = c.fillStyle = `rgb(${k[0] * 255 | 0},${k[1] * 255 | 0},${k[2] * 255 | 0})`; c.lineWidth = p.lake * 2; c.lineJoin = 'round'; c.stroke(); c.restore(); }   // the lake: the shape in water, its rim in park
-          else if (wd && (p.kind === 0 || p.kind === 2) && p.ha >= 3) { const cut = woodCut(p), i0 = Math.max(0, Math.floor((p.x0 - x0) * wk)), i1 = Math.min(ww - 1, Math.ceil((p.x1 - x0) * wk)), j0 = Math.max(0, Math.floor((p.z0 - z0) * wk)), j1 = Math.min(wh - 1, Math.ceil((p.z1 - z0) * wk));
-            for (let j = j0; j <= j1; j++) { const z = z0 + (j + 0.5) / wk; for (let i = i0; i <= i1; i++) { const x = x0 + (i + 0.5) / wk, g = grove(x, z, p.seed); if (g < cut || !inP(p, x, z) || at(x, z, true) !== p) continue; const q = (j * ww + i) * 4; wd[q + 1] = Math.max(wd[q + 1], clamp((g - cut) / 0.12, 0, 1) * 140); wd[q + 3] = 255; } yield; } }
+          else if (wd && (p.kind === 0 || p.kind === 2) && p.ha >= 3) { const cut = woodCut(p), i0 = Math.max(0, Math.floor((p.x0 - x0) * wk)), i1 = Math.min(ww - 1, Math.ceil((p.x1 - x0) * wk)), j0 = Math.max(0, Math.floor((p.z0 - z0) * wz)), j1 = Math.min(wh - 1, Math.ceil((p.z1 - z0) * wz));
+            for (let j = j0; j <= j1; j++) { const z = z0 + (j + 0.5) / wz; for (let i = i0; i <= i1; i++) { const x = x0 + (i + 0.5) / wk, g = grove(x, z, p.seed); if (g < cut || !inP(p, x, z) || at(x, z, true) !== p) continue; const q = (j * ww + i) * 4; wd[q + 1] = Math.max(wd[q + 1], clamp((g - cut) / 0.12, 0, 1) * 140); wd[q + 3] = 255; } yield; } }
           yield;
         }
         if (wd) { const wc = document.createElement('canvas'); wc.width = ww; wc.height = wh; wc.getContext('2d').putImageData(new ImageData(wd, ww, wh), 0, 0); yield;
           const ky = b.h / wh; for (let y0 = 0; y0 < wh; y0 += 64) { const y1 = Math.min(wh, y0 + 64), s0 = Math.max(0, y0 - 1), s1 = Math.min(wh, y1 + 1);   // (a band of rows a step, drawn from a row more each side, clipped to the band: the same soft edges as one draw)
             c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.beginPath(); c.rect(0, y0 * ky, b.w, (y1 - y0) * ky); c.clip(); c.globalCompositeOperation = 'lighter'; c.imageSmoothingEnabled = true; c.drawImage(wc, 0, s0, ww, s1 - s0, 0, s0 * ky, b.w, (s1 - s0) * ky); c.restore(); yield; } }
+        if (b.soft) { const tc = document.createElement('canvas'); tc.width = b.w; tc.height = b.h; const t = tc.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0);   // (the Strip's: every edge spread evenly over the pixels beside it, 1 2 1 along and across, so that the ground's shader can find a clean line in it at any distance, js/map3d.js)
+          for (const [to, from, dx, dy] of [[t, canvas, 1, 0], [c, tc, 0, 1]]) { to.globalCompositeOperation = 'copy'; to.globalAlpha = 0.5; to.drawImage(from, 0, 0); to.globalCompositeOperation = 'lighter'; to.globalAlpha = 0.25; to.drawImage(from, dx, dy); to.drawImage(from, -dx, -dy); yield; } }
       })();
       return ms => { const t0 = performance.now(); while (performance.now() - t0 < ms) if (job.next().done) return true; return false; };
     }

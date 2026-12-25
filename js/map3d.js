@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-25 las vegas parking lots';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-25 richmond bridge';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -981,6 +981,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       const R = (() => { let s = 99; return () => (s = (s * 16807) % 2147483647) / 2147483647; })(), cars = [], list = [];
       // (the bridges, and the roads, js/map3d/roads.js: the same cars, on their frames)
       for (const [f, hw] of [[bridges.frames.gg, 6.5], [bridges.frames.bayWest, 4.8], [bridges.frames.bayEast, 17]].concat(roads ? roads.frames.map(f => [f, f.lat]) : [])) for (const dir of [-1, 1]) { const n = Math.max(3, Math.round(f.L / 260)); for (let i = 0; i < n; i++) { cars.push({ f, lat: dir * hw, dir, x0: (i + R() * 0.7) / n * f.L, v: 30 + R() * 8 }); list.push({ x: 0, y: 0, z: 0, kind: dir > 0 ? '#fff0d0' : '#ff5846', size: 0.5 }); } }
+      { const f = bridges.frames.rich; if (f) for (const dir of [-1, 1]) for (let i = 0, n = Math.round(f.L / 200); i < n; i++) { cars.push({ f, dir, i, x0: (i + R() * 0.7) / n * f.L, v: 30 + R() * 8 }); list.push({ x: 0, y: 0, z: 0, kind: dir > 0 ? '#fff0d0' : '#ff5846', size: 0.5 }); } }   // (the Richmond bridge's, after all the others: a roadway for each way, one over the other, f.lane)
       traffic = { cars, pts: pointsOf(list) }; if (traffic.pts) traffic.pts.frustumCulled = false;
       if (PT.boats) { boats = PT.boats(THREE, proj); if (boats) scene.add(boats); }   // (the painted look's G: a few sailboats and two ships lying still on the bay, one mesh, js/map3d/paint.js)
       if (nightBuilt) lifeNight(); stepLife();
@@ -990,7 +991,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     function stepLife() {
       const show = Q.life && !quiz && area === AREAS[0], s = clamp(lmScale * 1.9, 1.9, 4.5); if (boats) boats.visible = !quiz && area === AREAS[0];
       for (const f of ferries) { const p = f.path.at(f.off + ambT * f.speed); f.mesh.visible = show; f.mesh.position.set(p[0], 0.004, p[1]); f.mesh.rotation.y = p[2]; f.mesh.scale.setScalar(s); }
-      if (traffic && traffic.pts) { traffic.pts.visible = Q.life && !quiz && !!LK.lights && (!!roads || area === AREAS[0]); if (traffic.pts.visible) { const a = traffic.pts.geometry.attributes.position; traffic.cars.forEach((c, i) => { const x = (((c.x0 + c.dir * ambT * c.v) % c.f.L) + c.f.L) % c.f.L, q = c.f.D(x, c.lat, 2.2); a.array[i * 3] = q[0]; a.array[i * 3 + 1] = q[1]; a.array[i * 3 + 2] = q[2]; }); a.needsUpdate = true; } }
+      if (traffic && traffic.pts) { traffic.pts.visible = Q.life && !quiz && !!LK.lights && (!!roads || area === AREAS[0]); if (traffic.pts.visible) { const a = traffic.pts.geometry.attributes.position; traffic.cars.forEach((c, i) => { const x = (((c.x0 + c.dir * ambT * c.v) % c.f.L) + c.f.L) % c.f.L, q = c.f.lane ? c.f.lane(x, c.dir, c.i) : c.f.D(x, c.lat, 2.2); a.array[i * 3] = q[0]; a.array[i * 3 + 1] = q[1]; a.array[i * 3 + 2] = q[2]; }); a.needsUpdate = true; } }
     }
     // the look of the air's own pieces (made after the first look was applied)
     function applyAir() { const L = LK; if (wash) wash.U.uCol.value.set(L.wash); if (fogBank) fogBank.U.uCol.value.set(L.fogC); if (L.fogWide && fogWide === null && fogBank) { try { fogWide = buildFog(true); } catch (e) { fogWide = false; console.warn('3D map, the wide fog bank left out: ' + (e && e.message || e)); } } if (fogWide) fogWide.U.uCol.value.set(L.fogC); for (const f of ferries) f.wake.material.uniforms.uCol.value.set(L.wash); }
@@ -1562,7 +1563,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       old.mesh.removeFromParent(); old.mesh.geometry.dispose(); const i = built.findIndex(b => b.mesh === old.mesh); if (i >= 0) built.splice(i, 1);
       if (old.pts) { old.pts.removeFromParent(); old.pts.geometry.dispose(); const j = lightSets.indexOf(old.pts); if (j >= 0) lightSets.splice(j, 1); }
       bridges = nb; nb.mesh = addBuilt(nb); if (nightBuilt) nb.pts = pointsOf(nb.lights); paintBuilt();
-      if (traffic) { const to = new Map([[old.frames.gg, nb.frames.gg], [old.frames.bayWest, nb.frames.bayWest], [old.frames.bayEast, nb.frames.bayEast]]); traffic.cars = traffic.cars.filter(c => to.has(c.f)); for (const c of traffic.cars) c.f = to.get(c.f);
+      if (traffic) { const to = new Map([[old.frames.gg, nb.frames.gg], [old.frames.bayWest, nb.frames.bayWest], [old.frames.bayEast, nb.frames.bayEast], [old.frames.rich, nb.frames.rich]]); traffic.cars = traffic.cars.filter(c => to.has(c.f)); for (const c of traffic.cars) c.f = to.get(c.f);
         if (traffic.pts) { traffic.pts.removeFromParent(); traffic.pts.geometry.dispose(); const j = lightSets.indexOf(traffic.pts); if (j >= 0) lightSets.splice(j, 1); }
         traffic.pts = pointsOf(traffic.cars.map(c => ({ x: 0, y: 0, z: 0, kind: c.dir > 0 ? '#fff0d0' : '#ff5846', size: 0.5 }))); if (traffic.pts) traffic.pts.frustumCulled = false; stepLife(); }
       if (wcv && LK) paintWater(); shadowDirty = true; needs = true; kick();   // (the decks' shadows painted on the water)

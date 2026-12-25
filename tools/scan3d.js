@@ -21,8 +21,8 @@ const KEEP = {
   5788: 'the Cathedral of Saint Mary: shells that no shape here comes near, and a model of its own (js/map3d/icons-sf.js)',
   7596: 'a tree over a third of a low house', 8926: 'a tree over a third of a low house', 9058: 'a tree over a third of a low house',
 };
-// Outlines inside a larger one that hid them and that the scan puts lower: just under its roof where they stand (metres), or they would come out of it. (2651, a quarter outside: what the scan has there)
-const UNDER = { 1: 24.1, 42: 31.3, 59: 33.6, 2651: 7.7, 2672: 27.7, 2673: 27.7, 2674: 19.9, 3531: 16.7, 5641: 41.7, 6476: 6.9, 6903: 5.3 };
+// Outlines inside a larger one that hid them and that the scan puts lower: just under its roof where they stand (metres), or they would come out of it. (2651, a quarter outside: what the scan has there; 247 and 5795, large enough to be given a parapet and things on it: low enough that none of that shows either)
+const UNDER = { 1: 24.1, 42: 31.3, 59: 33.6, 246: 41.6, 247: 45, 2651: 7.7, 2672: 27.7, 2673: 27.7, 2674: 19.9, 3531: 16.7, 5641: 41.7, 5795: 2, 6476: 6.9, 6903: 5.3 };
 // Oracle Park's own parts, where the scan sees lattice: its light towers (2782, 2784, 2785: the top of their steel; 57 m with the lamps, as in the park's model), clock tower (2780, 2786) and scoreboard (2787, 2788),
 // each to the top the scan finds. The park's model (js/map3d/icons-sf.js) stands in their place, so they show only without it
 const PARK = { 2780: 34.9, 2782: 54.7, 2784: 53.1, 2785: 53.4, 2786: 35.1, 2787: 43, 2788: 19.9 };

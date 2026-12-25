@@ -449,7 +449,7 @@ def wings_of(R, r, o, home, was):
         a, b, c, d = w['b']; m.append([0, round(max(w['eave'], body), 1), 'w'] + back([((a + c) / 2, (b + d) / 2)], 10) + [round((c - a) / 2, 1), round((d - b) / 2, 1), w['kind'], round(w['rise'], 1), w['way'], sum(1 << j for j in range(4) if w['open'][j]), round(w['e'][0], 1), round(w['e'][1], 1)])
         if (c - a) * (d - b) >= least: big.append(w['eave'])
     for k in ('g', 'body', 'ar'): r.pop(k, None)
-    r['m'] = m; r['body'] = round(body, 1); r['top'] = round(max(big), 1); r['w'] = len(wings); r['e0'] = [round(was, 2), 0]; r['e'][2] = e
+    r['m'] = m; r['body'] = round(body, 1); r['top'] = round(max(big), 1); r['w'] = len(wings); r['e0'] = [round(was, 2), 0]; r['e'] = [R.error(o['h']), R.error(r['h']), e]   # (all three over the same cells: winged may have left out the edge of the building next door, and second and third compare the first with the last)
 
 
 def second(p, o, r):

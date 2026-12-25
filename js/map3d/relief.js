@@ -61,27 +61,31 @@
     const a = m[k] + (m[k + 1] - m[k]) * fx, b = m[k + g.w] + (m[k + g.w + 1] - m[k + g.w]) * fx; return a + (b - a) * fy;
   }
 
-  // Twin Peaks. The fine grid (56 m a sample, smoothed) has the two tops, 230 m apart, as one long ridge with a dip of a few metres: here, and on this hill only, each top is
-  // a steep cone of its own over that ridge, with the saddle where the road's two loops meet set down between them, and a level shelf at the viewpoint north of them. Taller than life (each stands
-  // about 0.45 units over the saddle, where its true height would be nearer 0.3), so the pair is told from across the city. o: the middle, which the rest is measured from. c: the two tops [x, z, height over the ridge, length north
-  // to south against width]; shelf: the viewpoint's [x, z, half its size each way, height]; w(x, z): how far in the shaped ground a point is, 0 to 1 (its light is read from closer steps there,
-  // nL); top(x, z, y): the ground there, y without it: outside the open tops it is not touched. seam(x, z): beside Market Street and Portola Drive, which run along the edge of this place's block:
-  // the lip of a block follows the slope there (addPiece), so that no wall shows along the road, and the road is the ground's own paint across it (js/map3d.js rdGives). ?m3d-twin=old: all as it was
-  const TWIN = M3D.twin = /[?&]m3d-twin=old(?:&|$)/.test(location.search) || !G.regions.sf ? null : (() => {
-    const o = Geom.proj([-122.4472, 37.7533]), C = [[-0.03, -0.02, 0.52, 1.02], [-0.29, 1.40, 0.56, 1.1]].map(q => [o[0] + q[0], o[1] + q[1], q[2], q[3]]), sm = t => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
-    const SAD = [o[0] - 0.2, o[1] + 0.66], CREST = 3.0, STEEP = 1.1, ROUND = 0.24, SHELF = [o[0] + 0.2, o[1] - 1.0, 0.40, 0.40, 3.03], box = [o[0] - 1.3, o[1] - 1.8, o[0] + 1.1, o[1] + 2.6];
-    const far = (c, x, z) => { const dx = x - c[0], dz = (z - c[1]) / c[3]; return Math.sqrt(dx * dx + dz * dz); }, flat = (x, z) => 1 - sm((Math.hypot((x - SHELF[0]) / SHELF[2], (z - SHELF[1]) / SHELF[3]) - 0.85) / 0.5);
-    const S = [0.56, 1.55, 0.6, 1.42, 0.59, 1.27, 0.56, 1.19, 0.37, 0.78, 0.36, 0.67, 0.38, 0.59, 0.44, 0.51, 0.57, 0.41, 0.66, 0.31], HO = [0.46, 1.42, 0.36, 1.75, 0.2, 2.2];   // (the street on the slope just east of the tops, js/map3d/garden-worker.js, and the row of houses over it: they keep the ground they had)
+  // Twin Peaks. The fine grid (56 m a sample, smoothed) has the two tops, 200 m apart, as one long ridge with a dip of a few metres: here, and on this hill only, each top is
+  // a round rise of its own on that ridge, up to its own height: Eureka Peak in the north a hair the higher, Noe Peak in the south a little broader, the saddle where the road's two loops meet at the
+  // height the grid has. In life they are 277 and 276 m with the saddle some 20 m below, 0.17 units here; drawn TALL over the saddle, so the pair is told from across the city. The viewpoint north
+  // of them stands on a shelf, level across and falling to the north with the road beside it. o: the middle, which the rest is measured from. c: the two tops [x, z, height, the ridge's own there, reach,
+  // length north to south against width], each on a point of the lattice, so that it is drawn as high as it is; shelf: [the two ends of its middle line, the height at each, half its depth]; w(x, z): how far in the shaped ground a point is, 0 to 1 (its light is read from
+  // closer steps there, nL); top(x, z, y): the ground there, y without it: outside the open tops it is not touched. in(x, z): whether a point is in the part the finer lattice is for. seam(x, z): beside
+  // Market Street and Portola Drive, and Clarendon Avenue to the west, which run along the edge of this place's block: the lip of a block follows the slope there (addPiece), so that no wall shows along the road, and the road is the
+  // ground's own paint across it (js/map3d.js rdGives). ?m3d-twin=old: all as it was; ?m3d-land=flat: none of it, as there is no ground to shape
+  const TWIN = M3D.twin = /[?&](?:m3d-twin=old|m3d-land=flat)(?:&|$)/.test(location.search) || !G.regions.sf ? null : (() => {
+    const o = Geom.proj([-122.4472, 37.7533]), sm = t => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+    const SADDLE = 2.99, TALL = 0.30, C = [[-0.094, -0.058, SADDLE + TALL, 3.058, 0.62, 1.04], [-0.294, 1.342, SADDLE + TALL - 0.01, 3.122, 0.74, 1.08]].map(q => [o[0] + q[0], o[1] + q[1], q[2], q[3], q[4], q[5]]);
+    const SHELF = [-0.21, -1.36, -0.03, -0.72, 2.955, 3.0, 0.11], box = [o[0] - 1.26, o[1] - 1.76, o[0] + 0.94, o[1] + 2.44];
+    const up = (c, x, z) => { const dx = x - c[0], dz = (z - c[1]) / c[5], u = 1 - Math.sqrt(dx * dx + dz * dz) / c[4]; return u > 0 ? u : 0; };
+    const HO = [0.46, 1.42, 0.36, 1.75, 0.2, 2.2];   // (the row of houses on the slope just east of the tops: under them and round them the ground is the one they had)
     const near = (R, x, z) => { let m = Infinity; for (let k = 0; k + 3 < R.length; k += 2) { const ax = R[k], az = R[k + 1], dx = R[k + 2] - ax, dz = R[k + 3] - az; let t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz); t = t < 0 ? 0 : t > 1 ? 1 : t; m = Math.min(m, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return m; };
-    const cone = (x, z) => { const k = Math.max(1 - sm((far(C[0], x, z) - 0.62) / 0.24), 1 - sm((far(C[1], x, z) - 0.62) / 0.24)); return k > 0 ? k * sm((Math.min(near(S, x - o[0], z - o[1]), near(HO, x - o[0], z - o[1])) - 0.07) / 0.17) : 0; }, inBox = (x, z) => x > box[0] && x < box[2] && z > box[1] && z < box[3], w = (x, z) => inBox(x, z) ? Math.max(cone(x, z), flat(x, z)) : 0;
-    const R = [-2.9, 6.15, -1.9, 5.72, -1.25, 5.6, 0.27, 5.13, 1.5, 4.9, 1.72, 4.74, 1.87, 4.5, 1.84, 3.9, 2.24, 3.08, 2.37, 2.44, 2.58, 1.33, 2.91, -0.28, 3.28, -0.94, 3.43, -1.39, 3.74, -1.93, 3.77, -2.2, 3.65, -2.42, 3.2, -2.58, 2.98, -2.69, 2.6, -3.3, 2.1, -3.82];   // (the middle of Portola Drive and Market Street, js/map3d/roaddata.js)
-    return { o, c: C, shelf: SHELF, w, top(x, z, y) {
-      if (!inBox(x, z)) return y; const k = cone(x, z), s = flat(x, z); if (!(k > 0 || s > 0)) return y; let h = y;
-      if (k > 0) { const dx = (x - SAD[0]) / 0.62, dz = (z - SAD[1]) / 0.36; let t = y - 0.3 * Math.exp(-dx * dx - dz * dz);
-        for (const c of C) { const d = far(c, x, z), v = CREST + c[2] - STEEP * (Math.sqrt(d * d + ROUND * ROUND) - ROUND), e = v - t, q = 0.07; t = e > q ? v : e < -q ? t : t + (e + q) * (e + q) / (4 * q); }   // (the higher of the two, rounded where they meet)
-        h = y + (t - y) * k; }
-      return h + (SHELF[4] - h) * s;
-    }, seam(x, z, r = 0.3) { x -= o[0]; z -= o[1]; if (x < -3.4 || x > 4.3 || z < -4.4 || z > 6.6) return false; return near(R, x, z) < r; } };
+    const hold = (x, z) => sm((near(HO, x - o[0], z - o[1]) - 0.13) / 0.42), flat = (x, z) => 1 - sm((near(SHELF.slice(0, 4), x - o[0], z - o[1]) - SHELF[6]) / 0.2);
+    const inBox = (x, z) => x > box[0] && x < box[2] && z > box[1] && z < box[3], w = (x, z) => inBox(x, z) ? Math.max(sm(Math.max(up(C[0], x, z), up(C[1], x, z)) * 4) * hold(x, z), flat(x, z)) : 0;
+    const R = [-2.9, 6.15, -1.9, 5.72, -1.25, 5.6, 0.27, 5.13, 1.5, 4.9, 1.72, 4.74, 1.87, 4.5, 1.84, 3.9, 2.24, 3.08, 2.37, 2.44, 2.58, 1.33, 2.91, -0.28, 3.28, -0.94, 3.43, -1.39, 3.74, -1.93, 3.77, -2.2, 3.65, -2.42, 3.2, -2.58, 2.98, -2.69, 2.6, -3.3, 2.1, -3.82],   // (the middle of Portola Drive and Market Street, js/map3d/roaddata.js)
+      R2 = [-2.3, -4.23, -2.62, -4.12, -3.4, -3.78, -4.05, -3.22, -4.22, -2.98, -4.25, -2.56, -4.72, -1.7, -4.87, -1.35, -4.92, -0.8, -5.08, -0.45, -5.4, 0.2, -5.46, 0.95, -5.55, 1.25, -5.93, 1.46];   // (and of Clarendon Avenue and Laguna Honda Boulevard, along the block's western edge, js/map3d/garden-worker.js)
+    return { o, c: C, shelf: SHELF, w, in: inBox, top(x, z, y) {
+      if (!inBox(x, z)) return y; const s = flat(x, z); let h = y;
+      for (const c of C) { const u = up(c, x, z); if (u > 0) h += (c[2] - c[3]) * sm(u) * hold(x, z); }
+      if (s > 0) { const [ax, az, bx, bz, ya, yb] = SHELF, dx = bx - ax, dz = bz - az; let t = ((x - o[0] - ax) * dx + (z - o[1] - az) * dz) / (dx * dx + dz * dz); t = t < 0 ? 0 : t > 1 ? 1 : t; h += (ya + (yb - ya) * t - h) * s; }
+      return h;
+    }, seam(x, z, r = 0.3) { x -= o[0]; z -= o[1]; return (x > -3.4 && x < 4.3 && z > -4.4 && z < 6.6 && near(R, x, z) < r) || (x > -6.3 && x < -1.9 && z > -4.6 && z < 1.9 && near(R2, x, z) < r); } };
   })();
 
   // the triangles of a lattice at a point
@@ -105,9 +109,11 @@
   // solid ground there, and those are cut into triangles. Returns P (x, z of every vertex), T (triangles: counter-clockwise as
   // land.js counts area, which is clockwise seen from above), R (per ring: the ids of its points in order, and where each came
   // from: the ring's point before it and how far along the edge to the next), LV (the lattice points used: P's id by lattice index)
-  function tess(L, rings) {
+  // fine(i, j): a whole cell drawn on the lattice of half its step (Twin Peaks), two triangles to each of its quarters; beside one that is not, a fan about its middle with no point on that side
+  function tess(L, rings, fine) {
     const S = L.S, x0 = L.x0, z0 = L.z0, nx = L.nx, nz = L.nz, cx = nx - 1, cz = nz - 1, P = [], T = [], R = [], LV = new Int32Array(nx * nz).fill(-1);
     const lat = (i, j) => { const k = j * nx + i; let v = LV[k]; if (v < 0) { v = LV[k] = P.length / 2; P.push(x0 + i * S, z0 + j * S); } return v; };
+    const HV = new Map(), half = (i, j) => { const k = j * 2 * nx + i; let v = HV.get(k); if (v === undefined) { v = P.length / 2; HV.set(k, v); P.push(x0 + i * S / 2, z0 + j * S / 2); } return v; };   // (a point of the lattice of half the step)
     const cellOf = (x, z) => clamp(Math.floor((z - z0) / S), 0, cz - 1) * cx + clamp(Math.floor((x - x0) / S), 0, cx - 1);
     const cells = new Map(), whole = [], ts = [];
     for (const r of rings) {
@@ -198,7 +204,10 @@
       const xs = rows[j]; if (xs.length < 2) continue; xs.sort((u, v) => u - v);
       for (let m = 0; m + 1 < xs.length; m += 2) for (let i = Math.max(0, Math.ceil((xs[m] - x0) / S - 0.5)); i < cx && x0 + (i + 0.5) * S < xs[m + 1]; i++) {
         const c = j * cx + i; if (cells.has(c) || special.has(c)) continue;
-        const a = lat(i, j), b = lat(i + 1, j), d = lat(i + 1, j + 1), e = lat(i, j + 1); T.push(a, b, e, b, d, e);
+        const a = lat(i, j), b = lat(i + 1, j), d = lat(i + 1, j + 1), e = lat(i, j + 1); if (!fine || !fine(i, j)) { T.push(a, b, e, b, d, e); continue; }
+        const m = half(2 * i + 1, 2 * j + 1), n = fine(i, j - 1) ? half(2 * i + 1, 2 * j) : -1, r = fine(i + 1, j) ? half(2 * i + 2, 2 * j + 1) : -1, s = fine(i, j + 1) ? half(2 * i + 1, 2 * j + 2) : -1, l = fine(i - 1, j) ? half(2 * i, 2 * j + 1) : -1;
+        if (n >= 0 && r >= 0 && s >= 0 && l >= 0) T.push(a, n, l, n, m, l, n, b, m, b, r, m, l, m, e, m, s, e, m, r, s, r, d, s);
+        else { const o = [a, n, b, r, d, s, e, l].filter(v => v >= 0); for (let k = 0; k < o.length; k++) T.push(m, o[k], o[(k + 1) % o.length]); }
       }
     }
     return { P, T, R, LV };
@@ -223,7 +232,7 @@
     const tops = frames.map(f => { const r = f.r, n = r.length, t = r.map((p, i) => { const q = BEV * f.mi[i]; return [p[0] - f.nm[i][0] * q, p[1] - f.nm[i][1] * q]; });
       for (let i = 0; i < n; i++) { const j = (i + 1) % n; if ((t[j][0] - t[i][0]) * (r[j][0] - r[i][0]) + (t[j][1] - t[i][1]) * (r[j][1] - r[i][1]) <= 0) { const mx = (t[i][0] + t[j][0]) / 2, mz = (t[i][1] + t[j][1]) / 2; t[i] = [mx, mz]; t[j] = [mx, mz]; } }
       return t; });
-    const t = tess(L, tops), P = t.P, base = S.n, nP = P.length / 2;
+    const c = L.whole, t = c ? tess(c, tops, (i, j) => { const x = c.x0 + i * c.S, z = c.z0 + j * c.S; return TWIN.in(x, z) && TWIN.in(x + c.S, z + c.S); }) : tess(L, tops), P = t.P, base = S.n, nP = P.length / 2;
     for (let v = 0; v < nP; v++) { const x = P[v * 2], z = P[v * 2 + 1]; nL(L, x, z, N3); S.v(x, hL(L, x, z), z, N3[0], N3[1], N3[2], tid, 1, KIND.top); }
     for (let k = 0; k < t.T.length; k += 3) S.idx.push(base + t.T[k], base + t.T[k + 2], base + t.T[k + 1]);       // facing up
     const edge = [];
@@ -277,11 +286,11 @@
       return { S, x0, z0, nx, nz, H };
     }
     // the place of Twin Peaks on a lattice twice as fine, for its two tops: over the rest of it exactly the ground of the plain one (a half step along a triangle's edge lies on that edge), and
-    // lit as that is (tw: its step, nL)
+    // lit as that is (tw: its step, nL; whole: the plain one, which its mesh is made on but for the tops themselves: tess fine)
     function twin(L) {
       const S = L.S / 2, nx = (L.nx - 1) * 2 + 1, nz = (L.nz - 1) * 2 + 1, H = new Float32Array(nx * nz);
       for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) { const x = L.x0 + i * S, z = L.z0 + j * S; H[k] = TWIN.top(x, z, hL(L, x, z)); }
-      return { S, x0: L.x0, z0: L.z0, nx, nz, H, tw: L.S };
+      return { S, x0: L.x0, z0: L.z0, nx, nz, H, tw: L.S, whole: L };
     }
     HOODS.forEach((hd, i) => {
       const b = BB[i]; if (!b || (REG[hd.region] && REG[hd.region].away)) return;                          // no grid there: a plateau, as before

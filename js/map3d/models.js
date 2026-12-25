@@ -502,9 +502,9 @@
   }
   // the piece of a cable between two places along the bridge
   const cableRun = (run, a, c, n) => { const [p, q, sag, , x0, x1] = run, t0 = clamp((a - x0) / (x1 - x0), 0, 1), t1 = clamp((c - x0) / (x1 - x0), 0, 1); if (t1 - t0 < 1e-6) return null; const m = Math.max(2, Math.ceil(n * (t1 - t0))); return Array.from({ length: m + 1 }, (_, i) => { const t = lerp(t0, t1, i / m); return [lerp(p[0], q[0], t), cableY(p, q, sag, t), lerp(p[2], q[2], t)]; }); };
-  // a bridge cut into n stretches at its stations: what each shows from afar and close in, made later (nearParts)
-  function stretches(late, f, xs, n, far, near) {
-    for (let i = 0; i < n; i++) { const a = Math.round(i * (xs.length - 1) / n), c = Math.round((i + 1) * (xs.length - 1) / n), s = xs.slice(a, c + 1), y = .6; late.push({ p: f.P(s[0], 0, y), q: f.P(s[s.length - 1], 0, y), far: far && (b => far(b, s, i)), near: b => near(b, s, i) }); }
+  // a bridge cut into n stretches at its stations: what each shows from afar and close in, made later (nearParts); both: what it shows either way
+  function stretches(late, f, xs, n, far, near, both) {
+    for (let i = 0; i < n; i++) { const a = Math.round(i * (xs.length - 1) / n), c = Math.round((i + 1) * (xs.length - 1) / n), s = xs.slice(a, c + 1), y = .6; late.push({ p: f.P(s[0], 0, y), q: f.P(s[s.length - 1], 0, y), far: far && (b => far(b, s, i)), near: b => near(b, s, i), both: both && (b => both(b, s, i)) }); }
   }
 
   function goldenGateNew(b, ground, late) {
@@ -647,12 +647,99 @@
     return f;
   }
 
+  // ---------- the Richmond-San Rafael Bridge (?m3d-richmond=old, or ?m3d-bridge=old: the plain crossing it was, plainBridge below) ----------
+  // Two roadways one over the other on closely spaced concrete bents, rising to a deep steel cantilever over each of the two ship channels, with truss spans
+  // on tall piers up to them and in the dip between them. Real sizes: the main spans 326 m, their arms 163 m, 56 m clear under the western one and 41 m under
+  // the eastern. Towards each shore the lower roadway comes out from under the upper one and up beside it, as the real one does, and the two meet the
+  // land's two carriageways side by side (f.meet, js/map3d/roads.js pinOf). Made and drawn as the two great bridges above: stretches, near and far; but all
+  // of it is in its stretches (their both, nearParts), so a view that has none of it in the picture carries none of it
+  const RSR_OLD = BR_OLD || /[?&]m3d-richmond=old(?:&|$)/.test(location.search);
+  if (!RSR_OLD) window.M3D.extra.push({ mats: { rsSteel: ['#7d93a8', '#536c86'], rsSteelLt: ['#95abbe', '#7793ae'], rsSteelDk: ['#465a70', '#26354a'] } });   // (its own grey steel, darker than the Bay Bridge's silver; SILVER below gives it the same light by day)
+  function richmondNew(b, ground, off, late) {
+    const f = bridgeFrame([-122.4778, 37.9426], [-122.4053, 37.9324], 2.03, spanScale, ground), L = f.L, U = f.vex * K, up = [0, 1, 0], down = [0, -1, 0];   // (with no roads too: the plain crossing's old ends, for that case, lay in the water off San Quentin and in the hill behind the Richmond shore)
+    // where each cantilever's middle stands (the west one, then the east one), half its length, half its main span; the truss spans' two ends
+    const XW = .555 * L, XE = .775 * L, HL = 326, MS = 163, T0 = XW - HL - 16 * 85, T1 = XE + HL + 2 * 85, d0 = [60, 520];   // (d0: from each end, how far in the two roadways still lie side by side: at Richmond all the way over the land)
+    const ramp = t => { t = clamp(t, 0, 1); const a = .22, v = 1 / (1 - a); return t < a ? v * t * t / (2 * a) : t > 1 - a ? 1 - v * (1 - t) * (1 - t) / (2 * a) : v * (t - a / 2); };
+    // (its ends: the roadway as high over the ground as the roads on the land lie, js/map3d/roads.js LIFT, and at Richmond clear of all the land it crosses up to there: 14 m, or more where the shore is drawn as high as it was, ?m3d-water=old)
+    const gAt = (x, l) => { const p = f.P(x, l, 0); return ground(p[0], p[2]); }, gTop = (x0, x1) => Math.max(...range(x0, x1, 20).map(x => Math.max(gAt(x, -5.6), gAt(x, 2), gAt(x, 11.1)))), LIE = .022 - 1.35 * U, zA = (gTop(0, 0) + LIE) / U, zB = (gTop(L, L) + LIE) / U, zS = Math.max(14, (gTop(L - 480, L) + .012) / U);
+    const prof = [[0, 12], [1150, 17], [XW, 68], [(XW + XE) / 2, 41], [XE, 54], [L - 540, zS], [L, zS]];
+    f.setDeck(x => { let i = 1; while (i < prof.length - 1 && x > prof[i][0]) i++; const [p, q] = [prof[i - 1], prof[i]]; return lerp(p[1], q[1], ramp((x - p[0]) / (q[0] - p[0]))) + (zA - 12) * (1 - sstep(x / 240)) + (zB - zS) * sstep((x - L + 460) / 460); }, 0, 0); f.deck = f.deckRaw; f.visibleStart = 0; f.visibleEnd = L;   // (never in the land: setDeck's own rule for a deck that runs into a hill is not for this one)
+    const e0 = d0[0] + 400, e1 = L - d0[1] - 400, xs = range(0, e0, 46).concat(range(e0, e1, 118).slice(1), range(e1, L - d0[1], 40).slice(1), range(L - d0[1], L, 86).slice(1)); f.hw = 11.2; roadTop(f, xs, 1.35);
+    // the two roadways' own frames: the bridge's, moved sideways (c), narrowed (k) and lowered (h) as each station says, straight between them; within one of them everything is laid as on a deck of its own
+    const at = x => { const west = x < L / 2, t = west ? x - d0[0] : L - x - d0[1]; return [1 - sstep((t - 110) / 280), 1 - sstep(t / 240)]; };   // (how far the two are apart sideways, and how far the lower one is up: 1 beside each other, 0 one over the other)
+    const lane = (cE, kE, low) => { const tab = xs.map(x => { const [s, r] = at(x); return [cE * s, lerp(1, kE, s), low ? -7.95 * (1 - r) : 0]; }), v = (x, q) => { let a = 0, c = xs.length - 1; if (x <= xs[0]) return tab[0][q]; if (x >= xs[c]) return tab[c][q]; while (c - a > 1) { const m = (a + c) >> 1; if (xs[m] <= x) a = m; else c = m; } return lerp(tab[a][q], tab[c][q], (x - xs[a]) / (xs[c] - xs[a])); };
+      const g = Object.create(f); g.c = x => v(x, 0); g.k = x => v(x, 1); g.h = x => v(x, 2); g.P = (x, l, y) => f.P(x, g.c(x) + l * g.k(x), y); g.top = x => f.top(x) + g.h(x) * U; g.D = (x, l, dm) => f.P(x, g.c(x) + l * g.k(x), f.deck(x) + (dm + g.h(x)) * U); return g; };
+    const hi = lane(-2.2, .48, false), lo = lane(6.6, .645, true), HW = 6.9, TL = 7.6; f.meet = (x, east) => { const g = east ? lo : hi; return { lat: g.c(x), dm: g.h(x) }; };   // (upper roadway: to San Rafael; lower: to Richmond)
+    f.lane = (x, dir, i) => dir > 0 ? lo.D(x, i % 2 ? -3.8 : 0, 2.2) : hi.D(x, i % 2 ? -.6 : 3.6, 2.2);
+    const flushA = d0[0] + 1, flushB = L - d0[1] - 1, seam = (x, l, dm) => l ? lo.D(x, -6.5, dm) : hi.D(x, 6.5, dm), gy = p => ground(p[0], p[2]);
+    const strips = (b, xs, look) => { for (const g of [hi, lo]) { const S = (name, a, c, hint, sh) => deckStrip(b, f, xs, name, a, c, hint, sh, g.D), low = g === lo;
+      if (look === 'far') { for (const s of [-1, 1]) S('brSteelLt', [s * 6.2, 1.35], [s * HW, 2.4], up); continue; }   // (the barriers' inner faces and tops: from afar one slope)
+      if (look) { for (const s of [-1, 1]) { S('brSteelLt', [s * 6.2, 1.35], [s * 6.2, 2.4], [-s * f.n[0], 0, -s * f.n[1]], .84); S('brSteelLt', [s * 6.2, 2.4], [s * HW, 2.4], up); } continue; }
+      if (low) S('spanRoad', [-6.2, 1.35], [6.2, 1.35], up, .9); else { S('brWalk', [-6.2, 1.35], [-3.3, 1.35], up); S('spanRoad', [-3.3, 1.35], [6.2, 1.35], up); }   // (the upper one with the path for walking and cycling along its north side)
+      S('brUnder', [-HW, -1.1], [HW, -1.1], down); for (const s of [-1, 1]) S(low ? 'brSteel' : 'brSteelLt', [s * HW, 2.4], [s * HW, -1.1], [s * f.n[0], 0, s * f.n[1]]); } };
+    // where the two lie side by side: the strip between them, and walls down to the land under the outer edges
+    const sides = (b, xs) => { for (const e of [xs.filter(x => x <= flushA), xs.filter(x => x >= flushB)]) { if (e.length < 2) continue; deckStrip(b, f, e, 'brStone', [0, 1.9], [1, 1.9], up, 1, seam);
+      for (const [g, s] of [[hi, -1], [lo, 1]]) deckStrip(b, f, e, 'brStone', [s * HW, 0], [s * HW, 1], [s * f.n[0], 0, s * f.n[1]], .9, (x, l, t) => { const p = g.D(x, l, -1.1); if (!t) p[1] = Math.min(p[1], gy(p) - .03); return p; }); } };
+    // each end of the deck closed: a wall from the ground up to the roadways, and the barriers' own ends; with no roads (off) a short slope from it down to the ground, which the road is otherwise
+    const endWall = (b, x, s) => { const N = [s * f.u[0], 0, s * f.u[1]], z = [0, 0], face = (name, p, q, r, t, n) => { const m = b.id(name), back = dot(cross(sub(q, p), sub(r, p)), n) < 0; for (const [i, j, k] of [[p, q, r], [p, r, t]]) b.tri(m, i, back ? k : j, back ? j : k, n, n, n, z, z, z, 0, .9, .9, .9); };
+      const foot = p => [p[0], Math.min(p[1], gy(p) - .03), p[2]], wall = (p, q) => face('brStone', foot(p), foot(q), q, p, N); wall(hi.D(x, -HW, 1.35), hi.D(x, HW, 1.35)); wall(lo.D(x, -HW, 1.35), lo.D(x, HW, 1.35)); wall(seam(x, 0, 1.9), seam(x, 1, 1.9));
+      for (const g of [hi, lo]) for (const e of [-1, 1]) face('brSteelLt', g.D(x, e * 6.2, 1.35), g.D(x, e * HW, 1.35), g.D(x, e * HW, 2.4), g.D(x, e * 6.2, 2.4), N);
+      if (off) { const o = x + s * 40, dn = p => [p[0], gy(p) - .004, p[2]], [p, q, r, t] = [hi.D(x, -HW, 1.35), lo.D(x, HW, 1.35), dn(f.P(o, lo.c(x) + HW * lo.k(x), 0)), dn(f.P(o, hi.c(x) - HW * hi.k(x), 0))]; face('spanRoad', p, q, r, t, up); for (const [a, c, e] of [[p, t, -1], [q, r, 1]]) face('brStone', a, c, [c[0], c[1] - .03, c[2]], foot(a), [e * f.n[0], 0, e * f.n[1]]); } };
+    const shoreWall = b => { const x = L - d0[1], p = hi.D(x, -HW, 0), q = lo.D(x, HW, 0), y = Math.min(gy(p), gy(q), T.LAND_TOP) - .05, ring = d => [[x - d, hi, -HW], [x + d, hi, -HW], [x + d, lo, HW], [x - d, lo, HW]].map(([u, g, l]) => g.D(u, l, -.4)); const t = ring(3); b.loft('brStone', [t.map(c => [c[0], y, c[2]]), t], { flat: true, ao: [.8, 1] }); };   // (and across, at the Richmond shore)
+    const hOf = x => f.top(x) / U - 1.35, col = (b, mat, x, l0, l1, w0, w1, t0, t1, y0, y1) => b.loft(mat, [[l0, w0, t0, y0], [l1, w1, t1, y1]].map(([l, w, t, y]) => [[-w, -t], [w, -t], [w, t], [-w, t]].map(([i, j]) => f.H(x + i, l + j, y))), { flat: true, cap: false, ao: [.8, 1.02] });
+    // the concrete bents of the low approaches, one every 38 m: a column outside each edge; close in a beam under each roadway
+    const bents = range(100, T0 - 12, 38).concat(range(T1 + 26, L - d0[1] - 24, 38));
+    const bent = (b, x, near) => { const dk = hOf(x), [s] = at(x), a = hi.c(x) - 7.3 * hi.k(x), c = lo.c(x) + 7.3 * lo.k(x), yl = dk + lo.h(x), tall = s < .5; if (dk < 4) return;
+      if (near) { hBox(b, f, 'brStoneDk', x - 1.5, x + 1.5, a, tall ? c : 1.6, dk - 3, dk - 1.1, { cap: false, cap0: false }); hBox(b, f, 'brStoneDk', x - 1.5, x + 1.5, tall ? a : 1.2, c, yl - 3, yl - 1.1, { cap: false, cap0: false }); return; }
+      col(b, 'brStone', x, a, a, 2, 1.7, .85, .75, -3, dk + .4); col(b, 'brStone', x, c, c, 2, 1.7, .85, .75, -3, (tall ? dk : yl) + .4); if (s > .85) col(b, 'brStone', x, 1.4, 1.4, 1.7, 1.5, .7, .6, -3, dk - 1); };
+    // the truss spans' piers: a concrete foot in the water, two tall legs on it, a cap under the steel
+    const DP = -11, spans = [[T0, XW - HL], [XW + HL, XE - HL], [XE + HL, T1]], tall = [].concat(...spans.map(([a, c]) => range(a, c, 85)));
+    const pier = (b, x) => { const y = hOf(x) + DP - 2; hBox(b, f, 'spanFoot', x - 6, x + 6, -8.6, 8.6, -4, 4.2, { ao: [.8, 1] }); for (const s of [-1, 1]) col(b, 'brStone', x, s * 6.4, s * 6.4, 3.2, 2.2, 1.5, 1.15, 4, y); hBox(b, f, 'brStoneDk', x - 2.8, x + 2.8, -7.9, 7.9, y - 2.4, y + .9); if (y > 26) hBox(b, f, 'brStoneDk', x - 1.7, x + 1.7, -6, 6, y * .5, y * .5 + 2.2, { cap0: true }); };
+    // the four main piers: a wide stepped foot, four steel legs drawing in up to the truss, crossed on every side
+    const arch = (u, end, top, pw) => lerp(end, top, Math.pow(1 - clamp(u / MS, 0, 1), pw)), topAt = d => { const u = Math.abs(Math.abs(d) - MS); return Math.abs(d) > MS ? arch(u, 2.2, 23, 1.25) : arch(u, 7.4, 23, 1.5); }, botAt = d => arch(Math.abs(Math.abs(d) - MS), DP, -25, 1.45);   // (d: metres from a cantilever's middle; its upper and its lower chord, over and under the deck)
+    const mains = [XW - MS, XW + MS, XE - MS, XE + MS], main = (b, x) => {
+      const dk = hOf(x), y1 = dk - 25, ym = (10 + y1) / 2, leg = (i, y) => lerp(8.4, 5, (y - 9) / Math.max(1, y1 - 9)) * i; towerLeg(b, f, x, 0, [[-4, 17, 14], [4.5, 17, 14], [5.5, 13, 11.5], [9.5, 12, 11]], 'spanFoot');
+      for (const i of [-1, 1]) for (const s of [-1, 1]) b.beam('rsSteel', f.H(x + leg(i, 9), s * 8.4, 9), f.H(x + leg(i, y1), s * TL, y1), .032, .032, { cap: false, cap0: false });
+      for (const [a, c] of y1 > 34 ? [[10, ym], [ym, y1]] : [[10, y1]]) { for (const s of [-1, 1]) { b.beam('rsSteel', f.H(x + leg(-1, a), s * 8, a), f.H(x + leg(1, c), s * 8, c), .016, .016, { cap: false, cap0: false }); b.beam('rsSteel', f.H(x + leg(1, a), s * 8, a), f.H(x + leg(-1, c), s * 8, c), .016, .016, { cap: false, cap0: false }); b.beam('rsSteel', f.H(x, -s * 7.8, a), f.H(x, s * 7.8, c), .02, .02, { cap: false, cap0: false }); } }
+      hBox(b, f, 'rsSteel', x - 6.6, x + 6.6, -8.4, 8.4, y1 - 2.2, y1 + 1); hBox(b, f, 'rsSteel', x - 1.6, x + 1.6, -TL, TL, dk + 20.4, dk + 23);
+    };
+    // by night: lamps along both roadways, and a red beacon on each of the four peaks; the steel itself has no lights, as the real one has none
+    for (const x of mains) b.light(f.H(x, 0, hOf(x) + 26), 'red', 1.4);
+    for (const s of [-1, 1]) { for (const x of range(0, L, 100)) b.light(hi.D(x, s * 6.6, 3), 'warm', .55); for (const x of range(50, L - 50, 100)) b.light(lo.D(x, s * 6.6, 3), 'warm', .45); }
+    const P = onDeck(f), NP = 36;
+    // a cantilever's sides between two stations: chords, uprights and leaning members, every n-th panel; r: the members' thicknesses (upper and lower chord, upright, leaning)
+    const cant = (b, s, n, r, sides) => { const x0 = s[0], x1 = s[s.length - 1]; for (const X of [XW, XE]) { if (X + HL < x0 || X - HL > x1) continue; const dx = 2 * HL / NP * n, m = NP / n;
+      for (const e of [-1, 1]) { const HI = i => P(X - HL + i * dx, e * TL, topAt(-HL + i * dx)), LO = i => P(X - HL + i * dx, e * TL, botAt(-HL + i * dx)); for (let i = 0; i <= m; i++) { const x = X - HL + i * dx; if (x < x0 || (x >= x1 && x1 < L)) continue; stick(b, 'rsSteel', LO(i), HI(i), i * n % 9 === 0 && i * n % 18 ? r[2] * 1.9 : r[2], sides); if (i === m) continue;
+        stick(b, 'rsSteelLt', HI(i), HI(i + 1), r[0], 4); stick(b, 'rsSteelLt', LO(i), LO(i + 1), r[1], 4); stick(b, 'rsSteelLt', i % 2 ? HI(i) : LO(i), i % 2 ? LO(i + 1) : HI(i + 1), r[3], sides); } } } };
+    stretches(late, f, xs, 7, (b, s) => {
+      strips(b, s, 'far'); cant(b, s, 3, [.0165, .0165, .010, .012], 3);
+      for (const [a, c] of spans) { const o = within(s, a, c); if (!o) continue; for (const e of [-1, 1]) { const N = [e * f.n[0], 0, e * f.n[1]]; deckStrip(b, f, o, 'rsSteelDk', [e * 7.1, -1], [e * 7.1, -5.6], N, .9, P); deckStrip(b, f, o, 'rsSteel', [e * TL, DP + 1], [e * TL, DP - 1], N, 1, P); flatTruss(b, f, o[0], o[o.length - 1], e * TL, 1, DP, 28, 'rsSteelLt', 1.6); } }
+      const o = inOpen(f, s); laneMarks(b, hi, o, [1.5], [], 1.35, .2, 44);
+    }, (b, s, i) => {
+      const x0 = s[0], x1 = s[s.length - 1], o = inOpen(f, s); strips(b, s, 'near'); for (const x of bents) if (x >= x0 && x < x1) bent(b, x, true); cant(b, s, 1, [.0125, .0125, .0062, .0074], 4);
+      // (over the upper roadway, where the truss stands high enough: struts from side to side, and a cross at each peak)
+      for (const X of [XW, XE]) for (let q = 1; q < NP; q++) { const d = -HL + q * 2 * HL / NP, x = X + d; if (x < x0 || x >= x1 || topAt(d) < 7.2) continue; stick(b, 'rsSteel', P(x, -TL, topAt(d)), P(x, TL, topAt(d)), .0058, 4); if (q % 2 === 0) { const y = topAt(d) - 3; if (y > 7) stick(b, 'rsSteel', P(x, -TL, y), P(x, TL, y), .0045); } if (q % 18 === 9) for (const w of [-1, 1]) stick(b, 'rsSteel', P(x, -w * TL, 8.4), P(x, w * TL, topAt(d) - 3), .0055); }
+      for (const [a, c] of spans) { const t = within(s, a, c); if (!t) continue; for (const e of [-1, 1]) { openTruss(b, f, t[0], t[t.length - 1], e * TL, .6, DP + .5, 14.2, 'rsSteel', 'rsSteelLt', .0044, .0058); deckBar(b, f, t, 'rsSteelLt', e * TL, DP - .3, DP + .9, 1); } }
+      { const t = within(s, T0, T1); if (t) for (let k = Math.ceil(t[0] / 42); k * 42 < t[t.length - 1]; k++) stick(b, 'brUnder', P(k * 42, -TL, DP + .4), P(k * 42, TL, DP + .4), .0055, 4); }
+      deckBar(b, hi, o, 'brStone', -3.1, 1.35, 2.35, .4); for (const e of [-1, 1]) deckBar(b, hi, o, 'brSteelLt', e * 6.55, 3.1, 3.4, .3);
+      for (let k = Math.ceil(x0 / 60); k * 60 < x1; k++) if (Math.min(...[XW - MS, XW + MS, XE - MS, XE + MS].map(w => Math.abs(k * 60 - w))) > 10) deckLamp(b, hi, k * 60, (k % 2 ? 1 : -1) * 6.5, 2.3, 7.4, 2.2, 'brSteel');
+      laneMarks(b, hi, o, [1.5], [-2.6, 5.7], 1.35, .16, 17); laneMarks(b, lo, o, [-1.95, 1.95], [-5.7, 5.7], 1.35, .16, 30);
+      stillCars(b, hi, Math.max(x0, 30), x1, [-.7, 3.6], 130, 1.35, 1.9, 141 + i); stillCars(b, lo, Math.max(x0, 30), x1, [-3.8, 0, 3.8], 190, 1.35, 1.9, 161 + i);
+    }, (b, s) => {   // (near and far alike)
+      const x0 = s[0], x1 = s[s.length - 1], mine = x => x >= x0 && x < x1; strips(b, s); sides(b, s); if (x0 === 0) endWall(b, 0, -1); if (x1 === L) endWall(b, L, 1); if (mine(L - d0[1])) shoreWall(b);
+      for (const x of bents) if (mine(x)) bent(b, x, false); for (const x of tall) if (mine(x)) pier(b, x); for (const x of mains) if (mine(x)) main(b, x);
+    });
+    return f;
+  }
+
   // The stretches kept for later, made into the end of the same mesh; out.mesh, set by the map (js/map3d.js), hangs a small mesh on it for each
   // of a stretch's two looks, and each asks the camera's distance as it is about to be drawn (or to throw its shadow): one of the two draws, the other nothing.
   // The Bay Bridge's steel keeps a little light of its own by day (the silver of js/map3d.js TWR_FN, kind 5), so its shaded sides stay pale against the water.
-  const SILVER = ['brSteel', 'brSteelLt', 'brWire'];
+  const SILVER = ['brSteel', 'brSteelLt', 'brWire', 'rsSteel', 'rsSteelLt'];
   function nearParts(b, out, late) {
-    const base = b.mat.length, parts = []; for (const s of late) for (const near of [false, true]) { const v0 = b.mat.length, make = near ? s.near : s.far; if (make) make(b); if (b.mat.length > v0) parts.push({ s, near, v0, n: b.mat.length - v0 }); }
+    const base = b.mat.length, parts = [];
+    // (a stretch with a both: that lies in the buffers between its far look and its near one, and each of the two is drawn together with it, in one call)
+    for (const s of late) if (s.both) { const v0 = b.mat.length; s.far(b); const v1 = b.mat.length; s.both(b); const v2 = b.mat.length; s.near(b); parts.push({ s, near: false, v0, n: v2 - v0 }, { s, near: true, v0: v1, n: b.mat.length - v1 }); } else for (const near of [false, true]) { const v0 = b.mat.length, make = near ? s.near : s.far; if (make) make(b); if (b.mat.length > v0) parts.push({ s, near, v0, n: b.mat.length - v0 }); }
     const pale = SILVER.map(n => b.names.indexOf(n)); for (let i = 0; i < b.mat.length; i++) if (b.glow[i] === 0 && pale.includes(b.mat[i])) b.glow[i] = 50;
     Object.assign(out, b.finish()); const G = out.geometry; G.setDrawRange(0, base); let mesh = null; const all = [];
     // (is the camera within BR_NEAR of a stretch: asked for every part in every frame, so the stretch's direction, and the square of its length, are worked out once here)
@@ -695,17 +782,17 @@
     if (off == null) off = RD_OFF; const b = new Builder();
     const out = { frames: {} }, late = [];
     if (BR_OLD) { out.frames.gg = goldenGate(b, ground); out.frames.bayWest = bayWest(b, ground, off); out.frames.bayEast = bayEast(b, ground, off); }
-    else { out.frames.gg = goldenGateNew(b, ground, late); out.frames.bayWest = bayWestNew(b, ground, off, late); out.frames.bayEast = bayEastNew(b, ground, off, late); }
+    else { out.frames.gg = goldenGateNew(b, ground, late); out.frames.bayWest = bayWestNew(b, ground, off, late); out.frames.bayEast = bayEastNew(b, ground, off, late); if (!RSR_OLD) out.frames.rich = richmondNew(b, ground, off, late); }
     out.list = [out.frames.gg, out.frames.bayWest, out.frames.bayEast]; // every deck, for the soft shadows painted on the water
     if (off) { // where they stood before the roads (the real network's ends, below, came with js/map3d/roads.js)
-    out.list.push(plainBridge(b, ground, [-122.4800, 37.9405], [-122.3960, 37.9345], { humps: [[0.3, 0.09, 56], [0.62, 0.09, 56]] }));  // Richmond-San Rafael
+    out.list.push(out.frames.rich || plainBridge(b, ground, [-122.4800, 37.9405], [-122.3960, 37.9345], { humps: [[0.3, 0.09, 56], [0.62, 0.09, 56]] }));  // Richmond-San Rafael
     out.list.push(plainBridge(b, ground, [-122.2560, 37.5660], [-122.1200, 37.6080], { humps: [[0.12, 0.08, 41]], pier: 420 }));         // San Mateo
     out.list.push(plainBridge(b, ground, [-122.1290, 37.4980], [-122.1100, 37.5118], { humps: [[0.5, 0.3, 26]], pier: 260 }));           // Dumbarton
     out.list.push(plainBridge(b, ground, [-122.2262, 38.0562], [-122.2285, 38.0662], { humps: [[0.5, 0.42, 46]], towers: true, pier: 500 })); // Carquinez
     out.list.push(plainBridge(b, ground, [-122.1230, 38.0335], [-122.1265, 38.0470], { humps: [[0.5, 0.3, 42]], pier: 240 }));           // Benicia-Martinez
     out.list.push(plainBridge(b, ground, [-121.7518, 38.0122], [-121.7495, 38.0345], { humps: [[0.45, 0.3, 41]], pier: 300 }));          // Antioch
     return nearParts(b, out, late); }
-    out.list.push(plainBridge(b, ground, [-122.4778, 37.9426], [-122.4053, 37.9324], { humps: [[0.3, 0.09, 56], [0.62, 0.09, 56]] }));  // Richmond-San Rafael
+    out.list.push(out.frames.rich || plainBridge(b, ground, [-122.4778, 37.9426], [-122.4053, 37.9324], { humps: [[0.3, 0.09, 56], [0.62, 0.09, 56]] }));  // Richmond-San Rafael
     out.list.push(plainBridge(b, ground, [-122.2632, 37.5729], [-122.1557, 37.6168], { humps: [[0.12, 0.08, 41]], pier: 420 }));         // San Mateo
     out.list.push(plainBridge(b, ground, [-122.1301, 37.4980], [-122.1084, 37.5141], { humps: [[0.5, 0.3, 26]], pier: 260 }));           // Dumbarton
     out.list.push(plainBridge(b, ground, [-122.2282, 38.0523], [-122.2267, 38.0659], { humps: [[0.5, 0.42, 46]], towers: true, pier: 500 })); // Carquinez

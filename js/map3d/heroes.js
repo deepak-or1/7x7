@@ -18,6 +18,7 @@
 (function () {
   'use strict';
   const M3D = window.M3D = window.M3D || {}, Geom = window.Geom; if (!Geom || !Geom.UNIT_M) return;
+  const LM4_OLD = /[?&]m3d-lm4=old(?:&|$)/.test(location.search);   // ?m3d-lm4=old: the Marriott Marquis as it was (with the three landmarks made again beside it, js/map3d/icons-sf.js)
   const ON = !/[?&]m3d-heroes=off(?:&|$)/.test(location.search), K = 1 / Geom.UNIT_M, UP = [0, 1, 0];
   // the materials: [red, green, blue as shares of the look's pale (1: as pale as the palest tower; the hour's light and the night
   // colour them as they do the others), the kind of wall the look draws: 0 punched windows, 1 vertical ribs, 2 bands, 3 a glass face, 4 a waffle (a deep
@@ -67,6 +68,8 @@
     // of: One Front's long walls; fo: 500 Folsom; mw: 655 Montgomery's corner bays; be: 388 Beale. A kind is taken for its frame and its mirror: 'gold' above is a flush mirror that keeps most of its own colour, here grey or near-black)
     fm: [0.66, 0.86, 1.04, 3, 'fin', [0.09, 0.49, 0.52]], ml: [0.4, 0.62, 0.92, 3, 'fin', [0.03, 0.1, 0.19]], av: [0.66, 0.86, 1.04, 3, 'pale'], ob: [0.44, 0.78, 0.86, 3, 'teal'], fd: [0.22, 0.16, 0.12, 3, 'black'],
     of: [0.13, 0.24, 0.42, 3, 'deep', [0.008, 0.035, 0.1]], fo: [0.3, 0.7, 0.6, 3, 'fin', [0.2, 0.36, 0.28]], mw: [0.52, 0.53, 0.53, 2, 'band', [0.015, 0.03, 0.055]], be: [0.8, 0.86, 0.92, 2, 'pale', [0.36, 0.46, 0.52]],
+    // (the Marriott Marquis: its pale stone, the mirror glass of its caps and of the strips down its walls. Last, so that no other material's number moves)
+    mp: [1.0, 0.92, 0.8, 0], mj: [0.36, 0.62, 0.82, 3, 'pale', [0.2, 0.42, 0.58]],
   };
   const GTY = M3D.paint && M3D.paint.GTY, MI = {}, PAL = []; Object.keys(MAT).forEach((k, i) => { MI[k] = i; const m = MAT[k], t = GTY && m[4] ? GTY.findIndex(g => g.name === m[4]) + 1 : 0, c = t ? m[5] || GTY[t - 1].c : m; PAL.push(c[0], c[1], c[2], t ? 3 + 8 * t : m[3]); });   // (the kind of glass above the kind of wall, in eights)
   if (!GTY) Object.assign(MI, { fm: MI.gs, ml: MI.gb, av: MI.gs, ob: MI.gl, fd: MI.gz, of: MI.gd, fo: MI.tq, mw: MI.gt, be: MI.sv });   // (as it was, to the pixel: a material's number shares a float with the building's own, so another number moves the clouds in its glass)
@@ -238,8 +241,36 @@
     spire(B, r, H, o) { B.wall(r, H * 0.7, H, 'pk', { kind: 2 }); B.wall(r, H, o && o.tip > H ? o.tip : H + 36, 'wh', { s: 0.05, kind: 2 }); },
     // the Hyatt Regency's tallest part and the drum of the restaurant that turned on its roof
     hyatt(B, r, H) { B.skin({ m: 'cb' }); B.ext(B.ngon(cen(r), 12, 20), H, H + 6.5, 'cb'); },
-    // the Marriott Marquis: the stepped middle and the fan windows of its top (the "jukebox")
-    marriott(B, r, H) { const f = B.fr(r, cen(r)); B.ext(r, B.bot, H * 0.6, 'mm');
+    // the Marriott Marquis, the "jukebox": a slab along Fourth Street's block with a wing to Fourth Street, stepping down at both ends, every step and every face of its tall middle ending in a half-round window of
+    // mirror glass, a fan of panes under a stone arch, with a strip of the same glass hanging from it; the shoulders and the top in mirror glass over pale stone. Its plan and the height of each step are the laser
+    // scan's (2023: 125.5 m, shoulders at 101, 94 and 88, steps at 57, 51, 45 and 39, the wing 58); the fans by photographs. a: metres south-east along the slab from the middle of its tall part, c: south-west across it.
+    // ?m3d-lm4=old: as it was, below
+    marriott(B, r, H, o) { if (LM4_OLD) return F.marriottOld(B, r, H, o); const f = { m: Geom.proj([-122.404294, 37.785386]), u: [0.6945, 0.7195], w: [-0.7195, 0.6945], l: 0 }, q = H / 126;
+      const ex = (a0, a1, c0, c1, m0, m1, mat) => B.ext(B.box(f, (a0 + a1) / 2, (c0 + c1) / 2, (a1 - a0) / 2, (c1 - c0) / 2), m0 === null ? B.bot : m0 * q, m1 * q, mat);
+      // a fan at (a, c) on a wall that faces along the slab (ax 0) or across it (ax 1), sg its way; R: its radius, m: the middle of its half circle; back: how far its round vault runs in behind; drop, w: the strip under it
+      const fan = (a, c, ax, sg, R, m, back, drop, w) => { const n = ax ? f.w : f.u, t = ax ? f.u : f.w, N = [n[0] * sg, 0, n[1] * sg], p0 = B.at(f, a, c), yk = m * q, P = (s, y, d) => [p0[0] + (t[0] * s + N[0] * d) * K, B.Y(yk + y), p0[1] + (t[1] * s + N[2] * d) * K], S = R > 6 ? 12 : 8, hh = B.Y(H) - B.Y(0), g = i => { const e = i / S * Math.PI; return [Math.cos(e), Math.sin(e)]; }, rim = R + Math.max(0.55, R * 0.1), rd = (x, y) => [t[0] * x, y, t[1] * x];
+        const at = (k, rr, d) => P(k[0] * rr, k[1] * rr, d), U = k => 0.4 + k[0] * R * K;
+        for (let i = 0; i < S; i++) { const k = g(i), e = g(i + 1), mid = [(k[0] + e[0]) / 2, (k[1] + e[1]) / 2];
+          B.face([at(k, R * 0.56, 0.55), at(e, R * 0.56, 0.55), at(e, R, 0.55), at(k, R, 0.55)], N, 'mg', 1, hh, [U(k), U(e), U(e), U(k)]);                                    // the outer panes
+          B.face([P(0, 0, 0.6), at(k, R * 0.56, 0.6 + R * 0.2), at(e, R * 0.56, 0.6 + R * 0.2)], N, i & 1 ? 'mg' : 'mj', 2, hh);                                                   // the shell inside them, each pane turned its own way
+          B.face([at(k, R * 0.56, 0.55), at(e, R * 0.56, 0.55), at(e, R * 0.56, 0.6 + R * 0.2), at(k, R * 0.56, 0.6 + R * 0.2)], rd(mid[0], mid[1]), 'wh', 2, hh);
+          B.face([at(k, R, 0.95), at(e, R, 0.95), at(e, rim, 0.95), at(k, rim, 0.95)], N, 'wh', 2, hh);                                                                             // the arch
+          B.face([at(k, rim, 0.95), at(e, rim, 0.95), at(e, rim, -back), at(k, rim, -back)], rd(mid[0], mid[1]), 'wh', 2, hh); }                                                   // the vault behind it
+        B.face([...Array(S + 1).keys()].map(i => at(g(i), rim, -back)), [-N[0], 0, -N[2]], 'mp', 2, hh);
+        for (let i = 1; i < 6; i++) { const e = i / 6 * Math.PI, k = [Math.cos(e), Math.sin(e)]; B.beam(at(k, R * 0.56, 0.2), at(k, R, 0.2), R * 0.05 + 0.08, N, 'wh'); }
+        if (drop) { const d = 0.9, box = ax ? [a, c + sg * d / 2, w / 2, d / 2] : [a + sg * d / 2, c, d / 2, w / 2]; B.ext(B.box(f, ...box), yk - drop * q, yk, 'mj'); } };
+      // the wing to Fourth Street
+      ex(-2.7, 11, 9, 37, null, 57, 'mp'); ex(-15.4, 10.9, 36.6, 53.9, null, 58, 'mp'); ex(-19, 13.4, 38.5, 52, 22, 52, 'mp'); for (const [a, c, sg] of [[13.4, 45, 1], [-19, 45, -1]]) fan(a, c, 0, sg, 3.6, 49.4, 3, 20, 3); fan(-2.3, 53.9, 1, 1, 5.4, 53, 5, 24, 4); for (const a of [-11.8, 7.3]) ex(a - 3.4, a + 3.4, 53, 54.2, 44, 58.6, 'mj');
+      // the slab: its shoulders, each lower towards the ends, their corners in mirror glass; then the steps, each with a stone bay that ends in a fan
+      for (const s of [{ c0: 1.4, c1: 17.7, g: 1, in: 0, a: 33.5, b: 39.2, e: 42.6, st: [[46.2, 57, 62], [50.2, 51, 56], [53.7, 45, 50], [58.9, 39, 43.6]] }, { c0: -20.9, c1: -0.7, g: -1, in: 0.4, a: 30, b: 36.4, e: 39.6, st: [[43, 51, 56.4], [46, 45, 50.4], [49.4, 39, 44.6], [52.2, 33, 38.4]] }]) {
+        const A = (a0, a1, ...l) => s.g > 0 ? ex(a0, a1, ...l) : ex(-a1, -a0, ...l), cm = (s.c0 + s.c1) / 2, w = 3.5; A(-s.in, s.a, s.c0, s.c1, null, 92, 'mp'); A(-s.in, s.a, s.c0 + 0.3, s.c1 - 0.3, 92, 101, 'mj'); A(s.a, s.b, s.c0, s.c1, null, 85, 'mp'); A(s.a, s.b, s.c0 + 0.3, s.c1 - 0.3, 85, 94, 'mj'); A(s.b, s.e, s.c0, s.c1, null, 79, 'mp'); A(s.b, s.e, s.c0 + 0.3, s.c1 - 0.3, 79, 88, 'mj');
+        A(s.a - 3, s.e + 0.9, cm - 4.4, cm + 4.4, null, 95, 'mp'); fan(s.g * (s.e + 0.9), cm, 0, s.g, 4.2, 95, 9, 34, 3.4); let p = s.e; for (const [a, m, t] of s.st) { A(p, a, s.c0, s.c1, null, m, 'mp'); A(p - 0.5, a + 0.5, cm - w, cm + w, null, t - 3.4, 'mp'); fan(s.g * (a + 0.5), cm, 0, s.g, 3, t - 3.4, a - p + 1, 0); p = a; }
+        // strips of mirror glass down its long walls
+        const cw = s.g > 0 ? s.c1 : s.c0; for (const a of [12, 24]) A(a - 1.1, a + 1.1, cw - (s.g < 0 ? 0.5 : 0), cw + (s.g > 0 ? 0.5 : 0), 27, 94, 'mj'); }
+      // the tall middle: stone to 104, mirror glass over it, notched at its corners and stepping in to the roof; a great fan on each long face, one on each end
+      ex(-17, 18.4, -10, 10, null, 104, 'mp'); ex(-17, 18.4, -9.7, 9.7, 104, 112, 'mj'); ex(-14.3, 15.7, -9.7, 9.7, 112, 120, 'mj'); ex(-16.7, 18.1, -7, 7, 112, 119.6, 'mj'); ex(-11.5, 13, -8, 8, 119.6, 126, 'mj');
+      for (const sg of [1, -1]) { fan(0.7, sg * 10, 1, sg, 9.4, 110, 4, 34, 7); fan(sg > 0 ? 18.4 : -17, 0, 0, sg, 6, 114, 4, 13, 4.4); for (const a of [-12.6, 14]) ex(a - 1.2, a + 1.2, sg > 0 ? 10 : -10.5, sg > 0 ? 10.5 : -10, 30, 104.6, 'mj'); } },
+    marriottOld(B, r, H) { const f = B.fr(r, cen(r)); B.ext(r, B.bot, H * 0.6, 'mm');
       const tier = (hu, hw, m0, m1, R) => { B.ext(B.box(f, 0, 0, hu, hw), m0, m1, 'mm'); for (const sg of [1, -1]) B.fan(f, 0, sg * (hw + 0.4), m1 - R - 2, R, sg, 'mg'); };
       tier(27, 15, H * 0.6, H * 0.84, 11); tier(17, 11, H * 0.84, H, 9); },
     // 140 New Montgomery: the L of its floors, and over the middle of its long front the tower stepping in three times
@@ -528,7 +559,7 @@
     ['LUMINA', [[-122.392200, 37.788697, 120, 9, 1209], [-122.391495, 37.788702, 110, 12, 1164]], { m: 'gl', st: [[0.96, 2.5]] }],
     ['The Infinity', [[-122.390648, 37.789421, 132, 13, 1042], [-122.391393, 37.789380, 117, 13, 1032]], { m: 'gg', st: [[0.96, 3]] }],
     ['Four Seasons (757 Market)', [-122.404358, 37.786438, 121, 9, 1852], { m: 'st', st: [[0.93, 3]] }],
-    ['Marriott Marquis', [-122.404256, 37.785329, 137, 16, 3144], ['marriott']],
+    ['Marriott Marquis', [-122.404256, 37.785329, 137, 16, 3144], ['marriott'], LM4_OLD ? [] : [[[[-122.404711, 37.785414, 19, 8, 1969], [-122.404353, 37.784974, 19, 8, 1694], [-122.403756, 37.785140, 19, 6, 788]], { m: 'mp' }]]],   // (and the lower blocks round its foot, in its stone)
     ['140 New Montgomery', [-122.399796, 37.786613, 83, 12, 1361], ['pacbell', { H: 133 }]],   // (the data: 83 m; in life 435 ft)
     ['Russ Building', [-122.402728, 37.791433, 127, 12, 552], { m: 'tc', st: [[0.9, 1.5], [0.955, 3.5]] }, [[[[-122.402898, 37.791401, 77, 4, 237], [-122.402779, 37.791716, 51, 6, 765], [-122.402648, 37.791123, 51, 6, 591], [-122.402756, 37.791244, 70, 4, 75], [-122.402762, 37.791581, 70, 4, 98]], { m: 'tc' }]]],
     ['Shell Building', [-122.399910, 37.791509, 115, 4, 692], { m: 'sp', st: [[0.74, 2], [0.84, 4.5], [0.93, 7.5]] }],
@@ -731,7 +762,7 @@
   const LIT = !(M3D.paint && M3D.paint.PO) ? [] : [
     { name: 'One Rincon Hill', of: [-122.392171, 37.785773, 195, 10, 607], from: 172, to: 178, scan: { from: 157.5, to: 163.5 }, mat: 'wh', wash: 0.16, c: [1.0, 0.56, 0.18], k: 0.9 },   // (sure: the band round the crown of the south tower, amber as it stands on a night with no change of weather)
     { name: '345 California Center', of: [[-122.400574, 37.792592, 154, 4, 73], [-122.400381, 37.792614, 154, 4, 79]], from: 146, to: 158, mat: 'wh', wash: 0.5, up: 52, scan: { from: 180, to: 190, up: 22 }, c: [1.0, 0.72, 0.40], k: 0.52 },   // (fairly sure: the twin spires)
-    { name: 'Marriott Marquis', from: 0, to: 1, mat: 'mg', wash: 0, rows: 3.6, c: [1.0, 0.68, 0.34], k: 0.55 },   // (fairly sure: the fan windows of its top, lit from inside)
+    { name: 'Marriott Marquis', from: 0, to: 1, mat: 'mg', wash: 0, rows: 3.6, c: [1.0, 0.68, 0.34], k: LM4_OLD ? 0.55 : 0.9 },   // (fairly sure: the fan windows of its top, lit from inside)
     { name: '181 Fremont', from: 203, to: 216, mat: 'wh', wash: 0.45, up: 40, c: [0.86, 0.93, 1.0], k: 0.52 },   // (moderately sure: the folded top and the spire, softly)
   ];
   if (SC) for (const l of LIT) if (l.scan) { l.data = { from: l.from, to: l.to, up: l.up }; Object.assign(l, l.scan); }   // (scan: where the light is on the scan's heights)

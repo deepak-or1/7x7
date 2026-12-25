@@ -66,6 +66,26 @@
   // an upright rectangle centred on (x, y, z), w wide along (ax, az) and h tall
   const vrect = (x, y, z, ax, az, w, h) => [[x - ax * w / 2, y - h / 2, z - az * w / 2], [x + ax * w / 2, y - h / 2, z + az * w / 2], [x + ax * w / 2, y + h / 2, z + az * w / 2], [x - ax * w / 2, y + h / 2, z - az * w / 2]];
 
+  // ---------- four landmarks made again: the Sentinel Building, the de Young and the Academy of Sciences here, the Marriott Marquis in js/map3d/heroes.js ----------
+  // ?m3d-lm4=old: all four as they were. What the three here share, and their colours [paper, night]; a name that ends in W is lit by night
+  const LM4_OLD = /[?&]m3d-lm4=old(?:&|$)/.test(location.search), clampF = (v, a, c) => Math.min(c, Math.max(a, v)), clampI = clampF;
+  const UV4 = [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]], L4 = {
+    // a flat face of four corners, turned towards out; lit: how strongly it glows by night
+    quad: (b, m, p, out, lit) => b.sheet(m, p, UV4, out, 0, lit ? -lit : 0),
+    // the way out of the wall from p to q ([x, z]) of a plan listed clockwise as seen on the map (x east, z south): (1, 0) for a wall that runs south
+    out: (p, q) => { const x = q[0] - p[0], z = q[1] - p[1], l = Math.hypot(x, z) || 1; return [z / l, -x / l]; },
+    // a level floor or roof over a plan of any shape, with holes in it
+    floor(b, m, plan, holes, y) { const V = l => l.map(p => new THREE.Vector2(p[0], p[1])), P = plan.concat(...holes), i = b.id(m), u = [0, 0], N = [0, 1, 0], W = P.map(p => b.X([p[0], y, p[1]])); for (const t of THREE.ShapeUtils.triangulateShape(V(plan), holes.map(V))) { let [a, c, d] = t; const A = P[a], C = P[c], D = P[d]; if ((C[1] - A[1]) * (D[0] - A[0]) - (C[0] - A[0]) * (D[1] - A[1]) < 0) [c, d] = [d, c]; b.tri(i, W[a], W[c], W[d], N, N, N, u, u, u, 0); } },
+    // the ground round a model that stands at at, turned ry degrees: metres over its own, at (x, z) of its plan, as the model's heights are drawn
+    ground(at, ry) { const land = window.M3D.land, hA = window.M3D.groundAt, o = land.proj(at), y0 = hA(o[0], o[1]), c = Math.cos(ry * D2R), s = Math.sin(ry * D2R), U = land.UNIT_M; return (x, z) => (hA(o[0] + (x * c + z * s) / U, o[1] + (z * c - x * s) / U) - y0) * U / HX; },
+    // a tall palm: its trunk, a crown of eight bent fronds
+    palm(b, x, y, z, h) { b.rod('dyTrunk', [x, y - 1.5, z], [x, y + h, z], 0.5, 0.36, 5, { cap: false, cap0: false }); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + x, c = Math.cos(a), s = Math.sin(a), at = (r, u, w) => [x + c * r - s * w, y + h + u, z + s * r + c * w], m = i & 1 ? 'dyPalm' : 'dyPalmD'; b.loft(m, [[at(0, 0.2, -0.3), at(0, 0.6, 0), at(0, 0.2, 0.3)], [at(2.1, 1.0, -0.75), at(2.1, 1.35, 0), at(2.1, 1.0, 0.75)], [at(4.1, -0.7, -0.12), at(4.1, -0.5, 0), at(4.1, -0.7, 0.12)]], { flat: true, cap: false }); } },
+    sentinel: { sfGold: M.sfGold, seCopper: ['#648f82', '#2f5a51'], seTrim: ['#8db5a5', '#55877a'], seDeep: ['#42655b', '#1f3933'], seDome: ['#9cc4b4', '#6aa08e'], seWall: ['#efe7d6', '#8b8676'], seGlass: ['#33434c', '#151f2b'], seLamp: ['#47545a', '#ffc27c'], seRoof: ['#a49d90', '#3b3c42'], seIron: ['#27302f', '#141a1c'] },
+    deyoung: { ttPath: M.ttPath, dyDark: ['#65574e', '#352a25'], dyBrown: ['#776960', '#443630'], dyRust: ['#857368', '#4e3e35'], dyGreen: ['#6d7a6e', '#3a453f'], dyEdge: ['#a08a78', '#5a493d'], dyRoof: ['#81756b', '#3d3630'], dyRoofG: ['#7d7a6c', '#393b35'], dyRoofB: ['#897a6d', '#433a32'], dyDot: ['#b59a86', '#5c4a3e'], dyPin: ['#3a2a22', '#e0904a'], dyGlass: ['#35454b', '#ffc684'], dySky: ['#c8d6d4', '#cfae7c'], dyVoid: ['#2a211d', '#1b1614'],
+      dyFern: ['#6f9455', '#2c4634'], dyTree: ['#4f8450', '#22402f'], dyTrunk: ['#8b7259', '#40362d'], dyPalm: ['#5f9a4c', '#28483a'], dyPalmD: ['#3f7a45', '#1f3c30'] },
+    calacademy: { ttPath: M.ttPath, caLawn: ['#8fa869', '#36503a'], caMeadow: ['#aab27a', '#46583a'], caMoss: ['#749067', '#2b4635'], caLine: ['#8d8a72', '#3b423a'], caFrame: ['#f1efe6', '#8f97a0'], caSolar: ['#2f4a6b', '#182740'], caGlass: ['#7fb0bd', '#4d6a78'], caGlassW: ['#94bcc2', '#ffcf90'], caPort: ['#6d9fb6', '#7d9fb0'], caPortW: ['#86b4c6', '#ffdfa8'], caInside: ['#5d8290', '#33434e'], caStone: ['#d9cdb4', '#68624f'], caStoneL: ['#ece3cf', '#7f7866'] },
+  };
+
   // ---------- Golden Gate Park and the ocean edge ----------
   X.push({ id: 'windmill', lon: -122.5085, lat: 37.7707, ex: 5.5, ry: 45, label: 'Dutch Windmill', mats: mats('sfLawn', 'sfHedge', 'sfR1', 'sfR3', 'dwShingle', 'dwCap', 'cfPink', 'ttPath'),
     // the Dutch Windmill, 23 m tower and 31 m sails: a tapering eight-sided tower in brown shingles on a pale base, a white balcony round it, a green cap,
@@ -757,7 +777,7 @@
       b.light([0, 7, 2], 'warm', 1);
     } });
 
-  X.push({ id: 'sentinel', lon: -122.4049, lat: 37.7963, ex: 4.4, ry: 9, label: 'Columbus Tower', mats: mats('sfPatina'),
+  if (LM4_OLD) X.push({ id: 'sentinel', lon: -122.4049, lat: 37.7963, ex: 4.4, ry: 9, label: 'Columbus Tower', mats: mats('sfPatina'),
     // Columbus Tower (the Sentinel Building), 1907, 8 floors: a green copper-clad flatiron at the fork of Columbus Avenue and Kearny Street, its round prow capped by a cupola
     build(b) {
       const ring = (y, g) => [[7 + g, y, -18 - g], [7 + g, y, 10], [6.4 + g, y, 12.8 + g * 0.6], [4.6 + g * 0.7, y, 14.6 + g], [2 + g * 0.3, y, 15.2 + g], [-0.4 - g * 0.5, y, 14.2 + g * 0.8], [-1.8 - g, y, 12], [-11 - g, y, -18 - g]];
@@ -767,6 +787,44 @@
       b.cyl('sfPatina', 2.4, 28.4, 11.4, 3.4, 3.4, 4.2, 10, { win: [10, 1], glow: 0.9 });
       b.lathe('sfPatina', 2.4, 11.4, [[3.8, 32.6], [3.2, 34.4], [1.8, 35.8], [0, 36.6]], 10, { cap: false });
       b.rod('sfPatina', [2.4, 36.4, 11.4], [2.4, 38.6, 11.4], 0.3, 0.12, 4);
+    } });
+  else X.push({ id: 'sentinel', lon: -122.40505, lat: 37.79655, ex: 4.4, ry: 0, label: 'Columbus Tower', mats: L4.sentinel,
+    // Columbus Tower (the Sentinel Building), 1907, on its own outline (OpenStreetMap: x east, z south, metres), its round prow to the north where Kearny Street meets Columbus Avenue: seven floors of dark sea-green
+    // copper bays between walls of white tile, a deep cornice at 27 m, and on the prow a drum, a ribbed dome, a lantern, a gold ball and a spire (the roof 29 m, the dome 34: the laser scan of 2023)
+    build(b) {
+      const R = [[-4.1, 7.9], [-6.2, -5.6], [-2.6, -7.2], [11.3, 4.8], [10.7, 5.5]], TX = -4.75, TZ = -6.9, F0 = 4.9, FH = 3.6, Q = L4.quad;
+      const ring = (y, g) => R.map((p, i) => { const a = R[(i + 4) % 5], c = R[(i + 1) % 5], u = L4.out(a, p), v = L4.out(p, c), k = g / Math.max(0.45, 1 + u[0] * v[0] + u[1] * v[1]); return [p[0] + (u[0] + v[0]) * k, y, p[1] + (u[1] + v[1]) * k]; }), body = (m, y0, y1, g, o) => b.loft(m, [ring(y0, g), ring(y1, g)], Object.assign({ flat: true }, o));
+      window.M3D.lmPlan = Object.assign(window.M3D.lmPlan || {}, { sentinel: /[?&]m3d-scale=big(?:&|$)/.test(location.search) ? [[-6, -7, 8, 7], [-34, 15, -26, 23], [-49, -29, -41, -19]] : [[-6, -7, 8, 7]] });   // (it stands for its own outline alone, not for the buildings round it: held at its least size on screen (js/map3d.js LM_MIN) it grows to 3.5 times its own and still touches none of them; with ?m3d-scale=big, 4.4 times and more, it would run into the two over Kearny Street, which are left out there)
+      // the street floor, dark, its shop windows lit; the walls of white tile over it
+      body('seDeep', -20, F0 - 0.5, 0.05); body('seTrim', F0 - 0.5, F0, 0.35, { cap0: true }); body('seWall', F0, 26.8, 0, { cap: false });
+      let k = 3; const lamp = () => (k = (k * 7 + 5) % 13) < 6, late = [];
+      // a sash window in the wall at (x, z) facing n: its frame, its pane, and close in the bar across it
+      const sash = (x, y, z, n, w, h, f, frame) => { const T = [-n[1], n[0]], P = (u, v, d) => [x + T[0] * u + n[0] * d, y + v, z + T[1] * u + n[1] * d], r = (g, d) => [P(-w / 2 - g, -g, d), P(w / 2 + g, -g, d), P(w / 2 + g, h + g, d), P(-w / 2 - g, h + g, d)], on = lamp(); Q(b, frame, r(f, 0.05), [n[0], 0, n[1]]); Q(b, on ? 'seLamp' : 'seGlass', r(0, 0.1), [n[0], 0, n[1]], on ? 0.4 : 0);
+        late.push(() => Q(b, frame, [P(-w / 2, h * 0.5 - 0.06, 0.14), P(w / 2, h * 0.5 - 0.06, 0.14), P(w / 2, h * 0.5 + 0.06, 0.14), P(-w / 2, h * 0.5 + 0.06, 0.14)], [n[0], 0, n[1]])); };
+      // the two street fronts: bays of three sides up every floor, plain windows in the white wall between them
+      for (const [p, q, bays, plain] of [[[-4.1, 7.9], [-6.05, -4.6], [0.2, 0.64], [0.42]], [R[2], R[3], [0.32, 0.76], [0.13, 0.54, 0.95]]]) {
+        const n = L4.out(p, q), L = Math.hypot(q[0] - p[0], q[1] - p[1]), t = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], at = (u, d) => [p[0] + t[0] * u + n[0] * d, p[1] + t[1] * u + n[1] * d];
+        for (const c of bays) { const u0 = c * L, W = 1.85, D = 1.15, plan = (y, g) => [[-W - g, -0.1], [-W * 0.55 - g * 0.6, D + g], [W * 0.55 + g * 0.6, D + g], [W + g, -0.1]].map(([u, d]) => { const s = at(u0 + u, d); return [s[0], y, s[1]]; });
+          b.loft('seCopper', [plan(F0 - 0.3, 0), plan(26.8, 0)], { flat: true, cap0: true, cap: false }); const sl = Math.hypot(W * 0.45, D + 0.1), sn = s => [(n[0] * W * 0.45 + s * t[0] * (D + 0.1)) / sl, (n[1] * W * 0.45 + s * t[1] * (D + 0.1)) / sl];
+          for (let f = 0; f < 6; f++) { const y = F0 + f * FH; b.loft('seTrim', [plan(y - 0.05, 0.16), plan(y + 0.62, 0.16)], { flat: true, cap0: true }); const m = at(u0, D); sash(m[0], y + 1.15, m[1], n, 1.25, 1.95, 0.16, 'seTrim'); for (const s of [-1, 1]) { const e = at(u0 + s * W * 0.775, D / 2 - 0.05); sash(e[0], y + 1.15, e[1], sn(s), 0.7, 1.95, 0.12, 'seTrim'); } } }
+        for (const c of plain) for (let f = 0; f < 6; f++) { const s = at(c * L, 0); sash(s[0], F0 + f * FH + 1.1, s[1], n, 0.95, 2.05, 0.2, 'seCopper'); }
+        for (let i = 0; i < 4; i++) { const s = at((i + 0.5) * L / 4, 0.14); Q(b, 'seLamp', [[-1, 0.7], [1, 0.7], [1, 3.5], [-1, 3.5]].map(([u, y]) => [s[0] + t[0] * u * L / 9.5, y, s[1] + t[1] * u * L / 9.5]), [n[0], 0, n[1]], 0.5); }
+      }
+      // the prow: a round tower of windows up every floor, a light band at each
+      b.cyl('seDeep', TX, -20, TZ, 2.5, 2.5, 24.4, 14, { cap: false }); b.cyl('seCopper', TX, F0 - 0.5, TZ, 2.55, 2.55, 22.5, 14, { cap: false }); b.lathe('seTrim', TX, TZ, [[2.6, F0 - 0.6], [2.95, F0 - 0.4], [2.95, F0]], 14);
+      for (let f = 0; f < 6; f++) { const y = F0 + f * FH; if (f) b.lathe('seTrim', TX, TZ, [[2.55, y - 0.15], [2.8, y], [2.8, y + 0.5], [2.6, y + 0.7]], 14, { cap: false });
+        for (let i = 0; i < 14; i++) { const a = (i + 0.5) / 14 * Math.PI * 2, n = [Math.cos(a), Math.sin(a)]; if (n[0] * 0.55 + n[1] * 0.83 > 0.3 || (i & 1)) continue; sash(TX + n[0] * 2.5, y + 1.15, TZ + n[1] * 2.5, n, 0.78, 1.95, 0.14, 'seTrim'); } }
+      // the cornice right round, wider over the prow; the roof behind its parapet, the stair's little house
+      body('seCopper', 26.5, 27.2, 0.45, { cap0: true }); body('seTrim', 27.2, 27.9, 1.0, { cap0: true }); body('seCopper', 27.9, 28.7, 0.3); body('seRoof', 28.7, 28.75, -0.25); b.box('seWall', 2, 28.4, 4.1, 2.6, 2.8, 3.2);
+      b.lathe('seCopper', TX, TZ, [[2.55, 26], [2.9, 26.6], [3.6, 27.1]], 16, { cap: false }); b.lathe('seTrim', TX, TZ, [[3.6, 27.1], [3.75, 27.6], [3.5, 28.3], [2.8, 28.6]], 16);
+      b.cyl('seCopper', TX, 28.5, TZ, 2.75, 2.7, 1.5, 14, { cap: false }); b.lathe('seTrim', TX, TZ, [[2.7, 29.9], [3.05, 30.1], [3, 30.5], [2.6, 30.6]], 16);
+      b.lathe('seDome', TX, TZ, [[2.6, 30.5], [2.55, 31.3], [2.2, 32.4], [1.6, 33.2], [0.95, 33.7]], 16); b.lathe('seCopper', TX, TZ, [[1.25, 33.6], [1.35, 33.9], [0.85, 34.1], [0.85, 34.9], [1.2, 35.1], [0.95, 35.4], [0.5, 35.7]], 10, { cap: false });
+      b.lathe('sfGold', TX, TZ, [[0.5, 35.6], [0.78, 36.1], [0.6, 36.6], [0.12, 36.9]], 8, { cap: false }); b.rod('sfGold', [TX, 36.7, TZ], [TX, 39.6, TZ], 0.13, 0.05, 4);
+      // close in: the windows' bars, the drum's small panes, the dome's ribs, brackets under the cornice, the iron stair down the Kearny Street side
+      window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { sentinel: [b.pos.length / 3, 70] }); late.forEach(f => f());
+      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); Q(b, 'seGlass', [[-0.4, 28.9], [0.4, 28.9], [0.4, 29.7], [-0.4, 29.7]].map(([u, y]) => [TX + c * 2.78 - s * u, y, TZ + s * 2.78 + c * u]), [c, 0, s]); b.tube('seTrim', [[2.62, 30.5], [2.57, 31.3], [2.22, 32.4], [1.62, 33.2], [1.0, 33.7]].map(([r, y]) => [TX + c * r, y, TZ + s * r]), 0.09, 3); }
+      for (const [p, q, m] of [[R[0], R[1], 9], [R[2], R[3], 13]]) { const n = L4.out(p, q); for (let i = 0; i < m; i++) { const t = (i + 0.5) / m; b.box('seTrim', lerp(p[0], q[0], t) + n[0] * 0.55, 26.35, lerp(p[1], q[1], t) + n[1] * 0.55, 0.42, 0.42, 0.75); } }
+      { const n = L4.out(R[0], R[1]), g = (u, d, y) => [lerp(-4.1, -6.05, u) + n[0] * d, y, lerp(7.9, -4.6, u) + n[1] * d]; for (let f = 0; f < 6; f++) { const y = F0 + f * FH + 0.9; Q(b, 'seIron', [g(0.8, 0.05, y), g(0.95, 0.05, y), g(0.95, 0.95, y), g(0.8, 0.95, y)], [0, 1, 0]); b.beam('seIron', g(0.8, 0.95, y + 0.9), g(0.95, 0.95, y + 0.9), 0.09, 0.09, { cap: false, cap0: false }); if (f < 5) b.beam('seIron', g(0.81, 0.6, y), g(0.94, 0.6, y + FH), 0.3, 0.08, { cap: false, cap0: false }); } }
     } });
 
   X.push({ id: 'ca555', lon: -122.4036, lat: 37.7920, ex: 1.5, ry: 9, label: '555 California Street', mats: mats('sfGranite', 'sfGraniteD'),
@@ -1231,7 +1289,7 @@
     } });
 
   // ---------- Golden Gate Park: the Music Concourse ----------
-  X.push({ id: 'deyoung', lon: -122.4686, lat: 37.7715, ex: 1.9, ry: 0, label: 'de Young Museum', mats: mats('sfCopper'),
+  if (LM4_OLD) X.push({ id: 'deyoung', lon: -122.4686, lat: 37.7715, ex: 1.9, ry: 0, label: 'de Young Museum', mats: mats('sfCopper'),
     // the de Young, tower 44 m: a long, low perforated-copper body of three parallel gallery bars round planted courts, each under a flat roof with deep overhangs and a great canopy over the entrance, and the copper tower that twists (exaggerated here to 65 degrees) as it rises to its glass lookout
     build(b) {
       for (const [x, z, w, d] of [[-8, -33, 124, 17], [4, -3, 136, 19], [-6, 27, 118, 16]]) {
@@ -1246,8 +1304,48 @@
       b.loft('glass', [50, 54].map(y => b.rect(46, y, -30, 30, 13, twist(y))), { flat: true, win: [8, 1], glow: 1.2 });
       b.box('sfCopper', 46, 54, -30, 31.5, 14.5, 0.8, { ry: twist(54) });
     } });
+  else X.push({ id: 'deyoung', lon: -122.46865, lat: 37.771486, ex: 1.9, ry: 41.9, label: 'de Young Museum', mats: L4.deyoung,
+    // the de Young, turned as it stands, its long front to the Music Concourse (x north-east along it, z out to the concourse): one low block of dimpled copper going from brown to green, 134 by 80 m, with an entrance
+    // court and planted courts cut into it like slits, its roof carried far out over the café terrace at the south-west end; at the north-east corner the tower, 44 m, whose floors slew round as they
+    // rise (each floor's plan is OpenStreetMap's) to a glass lookout. The block's outline and courts are from memory of the building, set by the tower's foot, the concourse and the tea garden's fence
+    build(b) {
+      // (what it stands on, for the buildings of the City's records round it (js/map3d.js lmRows): its block, its café's roof and its front walk, cut into strips; the small buildings beside and behind it are not it and stand)
+      { const c = Math.cos(41.9 * D2R), s = Math.sin(41.9 * D2R), P = [[-67, -40], [67, -40], [67, 47], [-67, 47], [-87, 35], [-80, 1], [-67, -10]].map(([x, z]) => [x * c + z * s, z * c - x * s]), x0 = Math.min(...P.map(p => p[0])), x1 = Math.max(...P.map(p => p[0])), n = 14;
+        window.M3D.lmRows = Object.assign(window.M3D.lmRows || {}, { deyoung: Array.from({ length: n }, (_, i) => { const a = lerp(x0, x1, i / n), b = lerp(x0, x1, (i + 1) / n), Z = []; P.forEach((p, k) => { const q = P[(k + 1) % P.length]; if (p[0] >= a && p[0] <= b) Z.push(p[1]); for (const x of [a, b]) if ((p[0] - x) * (q[0] - x) < 0) Z.push(lerp(p[1], q[1], (x - p[0]) / (q[0] - p[0]))); }); return [a, Math.min(...Z), b, Math.max(...Z)]; }) }); }
+      const H = 11.2, Q = L4.quad, noise = (u, v) => Math.sin(u * 0.13 + v * 0.31) + Math.sin(u * 0.047 - v * 0.6 + 1.7) + 0.8 * Math.sin(u * 0.29 + 4.1), skin = ['dyDark', 'dyBrown', 'dyBrown', 'dyRust', 'dyGreen'], G = L4.ground([-122.46865, 37.771486], 41.9), late = [];
+      const OUT = [[-67, 40], [67, 40], [67, 4], [27, 5], [25, 0.5], [67, -5], [67, -40], [-67, -40], [-67, -29], [-16, -31], [-17, -26.5], [-67, -20.5]], FERN = [[-47, -8], [30, -20], [31, -15], [-46, 0]], COURT = [[-6, 11], [12, 9], [15, 27], [-3, 29]];
+      // a wall of copper plates from p to q, three courses of them, each plate its own tone; dots: its dimples, larger and smaller as a picture printed in dots, close in
+      const out = (p, q) => L4.out(q, p), copper = (p, q, y0, y1, seed, dots) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = out(p, q), N = [n[0], 0, n[1]], m = Math.max(1, Math.round(L / 5.2)), at = (u, y, d) => [lerp(p[0], q[0], u) + n[0] * d, y, lerp(p[1], q[1], u) + n[1] * d];
+        Q(b, 'dyDark', [at(0, -20, 0), at(1, -20, 0), at(1, y0, 0), at(0, y0, 0)], N);
+        for (let r = 0; r < 3; r++) { const a = lerp(y0, y1, r / 3), c = lerp(y0, y1, (r + 1) / 3), cut = [0]; for (let i = r % 2 ? 0.5 : 1; i < m - 0.01; i++) cut.push(i / m); cut.push(1); for (let i = 0; i + 1 < cut.length; i++) { const v = noise(cut[i] * L + seed, r * 3) + r * 0.25; Q(b, skin[clampI(Math.floor((v + 3) / 1.05), 0, 4)], [at(cut[i], a, 0), at(cut[i + 1], a, 0), at(cut[i + 1], c, 0), at(cut[i], c, 0)], N); } }
+        if (dots) late.push(() => { const k = Math.floor(L / 1.7); for (let i = 0; i < k; i++) for (let r = 0; r < 6; r++) { const u = (i + 0.5 + (r % 2) * 0.5) * 1.7, v = noise(u * 1.9 + seed * 3, r * 1.4), s = 0.16 + 0.16 * v; if (s < 0.12 || u > L - 0.6) continue; const y = y0 + 1 + r * (y1 - y0 - 1.8) / 5.4, e = u / L, w = Math.min(0.5, s) / L; Q(b, r > 2 ? 'dyDot' : 'dyDark', [at(e - w, y, 0.06), at(e, y - w * L, 0.06), at(e + w, y, 0.06), at(e, y + w * L, 0.06)], N); } }); };
+      const closed = (P, f) => P.forEach((p, i) => f(p, P[(i + 1) % P.length], i));
+      closed(OUT, (p, q, i) => copper(p, q, 0.6, H, i * 37, i < 2 || i > 4 && i < 8 || i > 10)); for (const P of [FERN, COURT]) closed(P, (p, q, i) => copper(p, q, 0.6, H, i * 23 + 9));
+      // the roof, one sheet of duller copper with a lighter edge round it and round every court; seams, lights over the galleries
+      L4.floor(b, 'dyRoof', OUT, [FERN, COURT], H); for (const P of [OUT, FERN, COURT]) closed(P, (p, q) => { const n = out(p, q), e = 0.55; Q(b, 'dyEdge', [[p[0], H, p[1]], [q[0], H, q[1]], [q[0], H + e, q[1]], [p[0], H + e, p[1]]], [n[0], 0, n[1]]); Q(b, 'dyEdge', [[p[0], H + e, p[1]], [q[0], H + e, q[1]], [q[0] - n[0] * 1.1, H + e, q[1] - n[1] * 1.1], [p[0] - n[0] * 1.1, H + e, p[1] - n[1] * 1.1]], [0, 1, 0]); Q(b, 'dyDark', [[p[0] - n[0] * 1.1, H, p[1] - n[1] * 1.1], [q[0] - n[0] * 1.1, H, q[1] - n[1] * 1.1], [q[0] - n[0] * 1.1, H + e, q[1] - n[1] * 1.1], [p[0] - n[0] * 1.1, H + e, p[1] - n[1] * 1.1]], [-n[0], 0, -n[1]]); });
+      const flat = (m, x0, x1, z0, z1, y, lit) => Q(b, m, [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], [0, 1, 0], lit); for (const [x0, x1, z0, z1, m] of [[-62, -40, 4, 21, 'dyRoofG'], [24, 46, 9, 36, 'dyRoofG'], [-34, -12, 31, 38, 'dyRoofB'], [-12, 22, -38, -27, 'dyRoofB'], [-64, -54, 24, 38, 'dyRoofB'], [36, 56, -20, -10, 'dyRoofG']]) flat(m, x0, x1, z0, z1, H + 0.2);
+      for (const [x, z, k] of [[-56, 33.5, 3], [22, 33, 3], [-58, 9, 3], [-2, 3, 1], [40, -26, 1], [2, -35, 3]]) for (let i = 0; i < k; i++) { b.box('dyEdge', x + i * 14.5, H, z, 11, 2.4, 0.7); flat('dySky', x + i * 14.5 - 5, x + i * 14.5 + 5, z - 0.8, z + 0.8, H + 0.85, 0.3); }
+      // the great roof out over the café terrace, dark under it, and the glass front of the café below
+      { const E = (y, g) => [[-66.5, y, 40 - g], [-87, y, 35], [-80, y, 1], [-66.5, y, -10]]; b.loft('dyEdge', [E(H - 0.9, 0), E(H + 0.3, 0)], { flat: true, cap0: true }); L4.floor(b, 'dyRoof', E(0, 0.6).map(p => [p[0], p[2]]), [], H + 0.45); }
+      const glass = (p, q, y0, y1, lit) => { const n = out(p, q), at = (t, y) => [lerp(p[0], q[0], t) + n[0] * 0.12, y, lerp(p[1], q[1], t) + n[1] * 0.12], m = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 4)); for (let i = 0; i < m; i++) Q(b, 'dyGlass', [at((i + 0.06) / m, y0), at((i + 0.94) / m, y0), at((i + 0.94) / m, y1), at((i + 0.06) / m, y1)], [n[0], 0, n[1]], lit); };
+      glass([-67, -14], [-67, 38], 0.8, 5, 0.45); glass([-64, 40], [-36, 40], 0.8, 4.2, 0.45); glass([28, 40], [60, 40], 5.2, 6.6, 0.4); glass([40, -40], [-46, -40], 4.6, 6, 0.35);
+      // the way in: an opening through the front to the court, its crack-lined paving; the courts' planting
+      Q(b, 'dyVoid', [[0, 0.3, 40.14], [13, 0.3, 40.14], [13, 6.4, 40.14], [0, 6.4, 40.14]], [0, 0, 1]); Q(b, 'dyGlass', [[1, 0.3, 40.22], [12, 0.3, 40.22], [12, 5.6, 40.22], [1, 5.6, 40.22]], [0, 0, 1], 0.4); for (const x of [0, 4.3, 8.7, 13]) b.box('dyEdge', x, 0, 40.3, 0.5, 0.5, 6.6);
+      L4.floor(b, 'ttPath', COURT, [], 1.2); L4.floor(b, 'dyFern', FERN, [], 1.4); L4.floor(b, 'dyFern', [[27, 5], [25, 0.5], [70, -5.4], [70, 4]], [], 1.2); L4.floor(b, 'dyFern', [[-70, -29], [-16, -31], [-17, -26.5], [-70, -20.2]], [], 1.2);
+      for (const [x, z, r, h] of [[-38, -5.4, 2.8, 11], [-24, -7.6, 2.4, 9], [-8, -10, 2.8, 12.5], [10, -13.4, 2.4, 10], [23, -16.4, 2, 9], [37, 2, 2, 10], [49, 1, 2.8, 13], [61, 0, 2.6, 10.5], [-28, -28.2, 2, 9.5], [-44, -26.6, 2.6, 12], [-59, -25.4, 2.8, 11]]) tree(b, x, z, r, h, 0.8, 'dyTree');
+      // the tower: its floors' long sides slew round while its ends stay square to the block; plates of copper, the lookout's glass, a thin roof
+      const S = y => clampF((y - 13) / 29, 0, 1), PL = y => { const t = S(y), f = 62.2 - 4.7 * t, r = 62.2 + 11.7 * t; return [[f - 4.6, -12.7], [f + 4.6, -12.7], [r + 4.6, -40.4], [r - 4.6, -40.4]]; }, side = (i, u, y) => { const P = PL(y), p = P[i], q = P[(i + 1) % 4]; return [lerp(p[0], q[0], u), y, lerp(p[1], q[1], u)]; }, NR = [[0, 0, 1], [1, 0, 0.2], [0, 0, -1], [-1, 0, -0.2]];
+      const TY = [H - 0.6, 15.2, 19.2, 23.2, 27.2, 31.2, 35.2, 39]; for (let i = 0; i < 4; i++) { const m = i % 2 ? 6 : 2; for (let r = 0; r + 1 < TY.length; r++) for (let j = 0; j < m; j++) { const v = noise(j * 4.6 + i * 31 + 5, r * 2.2) + 0.12 * r; Q(b, skin[clampI(Math.floor((v + 2.6) / 1.05), 0, 4)], [side(i, j / m, TY[r]), side(i, (j + 1) / m, TY[r]), side(i, (j + 1) / m, TY[r + 1]), side(i, j / m, TY[r + 1])], NR[i]); }
+        for (let j = 0; j < m; j++) Q(b, 'dyGlass', [side(i, (j + 0.03) / m, 39), side(i, (j + 0.97) / m, 39), side(i, (j + 0.97) / m, 42.7), side(i, (j + 0.03) / m, 42.7)], NR[i], 0.6);
+        late.push(() => { const k = i % 2 ? 17 : 6; for (let j = 0; j < k; j++) for (let r = 0; r < 14; r++) { const v = noise(j * 2.9 + i * 17, r * 1.1 + 2), s = 0.14 + 0.15 * v; if (s < 0.13) continue; const u = (j + 0.5 + (r % 2) * 0.35) / k, y = 12.6 + r * 1.88, w = Math.min(0.46, s), e = w / (i % 2 ? 28 : 9.2), d = NR[i], P = (a, c) => { const q = side(i, a, c); return [q[0] + d[0] * 0.1, q[1], q[2] + d[2] * 0.1]; }; Q(b, 'dyPin', [P(u - e, y), P(u, y - w), P(u + e, y), P(u, y + w)], d, 0.35); } }); }
+      { const grow = (y, g) => PL(y).map(([x, z], i) => [x + (i === 1 || i === 2 ? g : -g), y, z + (i < 2 ? g : -g)]); b.loft('dyEdge', [grow(42.7, 0.5), grow(44, 0.5)], { flat: true, cap0: true }); b.loft('dyDark', [grow(38.9, -0.6), grow(42.8, -0.6)], { flat: true, cap: false }); }
+      // the forecourt, following the ground: a broad walk in, one along the front, and the old palms before the wall
+      const walk = (x0, x1, z0, z1, n) => { for (let i = 0; i < n; i++) { const c = (x, z) => [x, G(x, z) + 0.32, z], a = lerp(x0, x1, i / n), d = lerp(x0, x1, (i + 1) / n); Q(b, 'ttPath', [c(a, z0), c(d, z0), c(d, z1), c(a, z1)], [0, 1, 0]); } }; walk(-66, 66, 41.5, 46.5, 9); for (const z of [46.5, 53, 59.5]) walk(1, 12, z, z + 6.5, 1);
+      for (const [x, z, h] of [[-52, 53, 10], [-38, 51, 11.5], [-24, 53, 9.5], [-9, 51, 11], [22, 51, 11], [37, 53, 9.5], [52, 51, 11.5]]) L4.palm(b, x, G(x, z), z, h);
+      window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { deyoung: [b.pos.length / 3, 60] }); late.forEach(f => f());
+    } });
 
-  X.push({ id: 'calacademy', lon: -122.4661, lat: 37.7699, ex: 1.8, ry: 0, label: 'California Academy of Sciences', mats: mats('sfLawn'),
+  if (LM4_OLD) X.push({ id: 'calacademy', lon: -122.4661, lat: 37.7699, ex: 1.8, ry: 0, label: 'California Academy of Sciences', mats: mats('sfLawn'),
     // the California Academy of Sciences: one flat glass-walled block, 11 m, under a wide canopy whose green living roof swells into seven domes, the planetarium and the rainforest the largest
     build(b) {
       b.box('glass', 0, -20, 0, 136, 100, 30, { win: [26, 2], glow: 1 });
@@ -1257,6 +1355,48 @@
       const dome = (x, z, R, h, n) => b.lathe('sfLawn', x, z, [[R, 11.2], [R * 0.9, 11.2 + h * 0.45], [R * 0.66, 11.2 + h * 0.8], [R * 0.34, 11.2 + h * 0.97], [0, 11.2 + h]], n, { cap: false });
       dome(-32, -4, 26, 15, 12); dome(32, -4, 26, 15, 12);
       for (const [x, z, R, h] of [[-50, 34, 11, 6], [-18, 34, 12, 6.5], [16, 36, 10, 5.5], [50, 32, 11, 6], [0, -38, 10, 5]]) dome(x, z, R, h, 8);
+    } });
+  else X.push({ id: 'calacademy', lon: -122.466084, lat: 37.769818, ex: 1.8, ry: 221.9, label: 'California Academy of Sciences', mats: L4.calacademy,
+    // the California Academy of Sciences, turned as it stands (z out to the Music Concourse, x to the south-west): glass walls two storeys high under a living roof 140 by 84 m that rolls over seven hills, the
+    // two great ones over the planetarium and the rainforest, 21 m, set with round glass portholes; the glass square in its middle, the terrace on the roof, and all round it a wide canopy of solar
+    // panels on slim columns. The planted roof's outline, its square and its terrace are OpenStreetMap's; the hills and the walls under them are from memory
+    build(b) {
+      const Q = L4.quad, Y = 11.2, HILLS = [[-35, -2, 22.5, 11], [35, -2, 22.5, 11], [-53, 28, 13, 4.8], [-26, 30, 10.5, 3.8], [0, -26, 13.5, 5.2], [56, 29, 12, 4.4], [57, -28.5, 12, 4.2]];
+      const hill = (x, z) => { let y = 0; for (const [a, c, R, h] of HILLS) { const s = ((x - a) ** 2 + (z - c) ** 2) / (R * R); if (s < 1) y += h * (1 - s) * (1 - s) * (1 + 1.1 * s); } return y; }, nor = (x, z) => { const e = 0.4, a = (hill(x - e, z) - hill(x + e, z)) / (2 * e), c = (hill(x, z - e) - hill(x, z + e)) / (2 * e), l = Math.hypot(a, 1, c); return [a / l, 1 / l, c / l]; };
+      // the walls: glass, white bars, the floor between the storeys; the old African Hall's stone at the concourse's north-east corner
+      b.box('caInside', 0, -20, 0, 130, 77, 30.4); b.box('caStone', 0, -20, 0, 131.4, 78.4, 21.1);
+      const wall = (p, q, n, m) => { const at = (t, y, d) => [lerp(p[0], q[0], t) + n[0] * d, y, lerp(p[1], q[1], t) + n[1] * d], N = [n[0], 0, n[1]], L = Math.hypot(q[0] - p[0], q[1] - p[1]), w = 0.22 / L; for (let i = 0; i < m; i++) { const on = (i * 7 + m) % 5 < 3; Q(b, on ? 'caGlassW' : 'caGlass', [at(i / m, 1.1, 0.25), at((i + 1) / m, 1.1, 0.25), at((i + 1) / m, 10.4, 0.25), at(i / m, 10.4, 0.25)], N, on ? 0.4 : 0.12); }
+        for (let i = 0; i <= m; i++) Q(b, 'caFrame', [at(i / m - w, 1, 0.45), at(i / m + w, 1, 0.45), at(i / m + w, 10.4, 0.45), at(i / m - w, 10.4, 0.45)], N); for (const y of [5.4, 9.6]) Q(b, 'caFrame', [at(0, y, 0.42), at(1, y, 0.42), at(1, y + 0.5, 0.42), at(0, y + 0.5, 0.42)], N); };
+      wall([-34, 38.5], [65, 38.5], [0, 1], 20); wall([65, -38.5], [-65, -38.5], [0, -1], 24); wall([65, 38.5], [65, -38.5], [1, 0], 14); wall([-65, -38.5], [-65, 12], [-1, 0], 9);
+      b.box('caStone', -50, -20, 26, 32.5, 27, 30.4); for (let i = 0; i < 6; i++) { b.box('caStoneL', -63.5 + i * 5.4, 0, 39.6, 1.3, 0.8, 9.4); if (i < 5) Q(b, 'caGlass', [[-62 + i * 5.4, 2.2, 39.62], [-59.6 + i * 5.4, 2.2, 39.62], [-59.6 + i * 5.4, 8.4, 39.62], [-62 + i * 5.4, 8.4, 39.62]], [0, 0, 1], 0.12); }
+      // the way in under the roof, its doors lit, and the steps
+      Q(b, 'caGlassW', [[-12, 1, 39.2], [12, 1, 39.2], [12, 10.2, 39.2], [-12, 10.2, 39.2]], [0, 0, 1], 0.7); for (const x of [-12, -6, 0, 6, 12]) b.box('caFrame', x, 0, 39.4, 0.5, 0.7, 10.4); b.box('caStoneL', 0, -20, 41.5, 30, 6, 21); b.box('caStoneL', 0, -20, 44.6, 34, 5, 20.5);
+      // the canopy: a white-edged plate on slim columns, dark blue panels laid along it
+      const EX = 77, EZ = 49, IX = 69.8, IZ = 41.8, plate = (y0, y1, g) => b.loft('caFrame', [b.rect(0, y0, 0, 2 * (EX + g), 2 * (EZ + g)), b.rect(0, y1, 0, 2 * (EX + g), 2 * (EZ + g))], { flat: true, cap0: true }); plate(10.4, 11.05, 0);
+      const cell = (x, z, w, d) => Q(b, 'caSolar', [[x - w / 2, 11.2, z - d / 2], [x + w / 2, 11.2, z - d / 2], [x + w / 2, 11.2, z + d / 2], [x - w / 2, 11.2, z + d / 2]], [0, 1, 0]);
+      for (let i = 0; i < 26; i++) for (const s of [-1, 1]) { const x = -EX + 1 + (i + 0.5) * (2 * EX - 2) / 26; cell(x, s * 45.5, 5.1, 5.2); if (s > 0 && Math.abs(x) < 13) cell(x, 39, 5.1, 5); } for (let i = 0; i < 14; i++) for (const s of [-1, 1]) { const z = -IZ + (i + 0.5) * 2 * IZ / 14, in5 = z > -16 && z < 22.6 ? 65.4 : IX + 0.4; cell(s * (EX - 0.6 + in5) / 2, z, EX - 0.6 - in5, 5.2); }
+      const post = (x, z) => b.cyl('caFrame', x, -8, z, 0.34, 0.34, 18.6, 5, { cap: false }); for (let i = 0; i < 15; i++) for (const s of [-1, 1]) post(-74.5 + i * 149 / 14, s * 47); for (let i = 1; i < 9; i++) for (const s of [-1, 1]) post(s * 74.5, -47 + i * 94 / 9);
+      // the living roof: one sheet of meadow over the hills, in patches of three greens, a low kerb round it
+      const cuts = (l, step) => { const o = []; for (let i = 0; i + 1 < l.length; i++) { const n = Math.max(1, Math.round((l[i + 1] - l[i]) / step)); for (let k = 0; k < n; k++) o.push(lerp(l[i], l[i + 1], k / n)); } o.push(l[l.length - 1]); return o; }, XS = cuts([-69.8, -65, -40, -13.2, -11, 11, 13.2, 18.1, 39.8, 65, 69.8], 4.3), ZS = cuts([-41.7, -15.9, -9.7, 19.6, 22.7, 23.7, 36, 41.8], 4.3);
+      const open = (x, z) => (Math.abs(x) < 11 && z > -9.7 && z < 19.6) || (x > 18.1 && x < 39.8 && z > 23.7 && z < 36) || (Math.abs(x) < 13.2 && z > 36) || (Math.abs(x) > 65 && z > -15.9 && z < 22.7), UP = b.X([0, 0, 0]), dir = n => { const p = b.X(n), d = [p[0] - UP[0], p[1] - UP[1], p[2] - UP[2]], l = Math.hypot(...d); return d.map(v => v / l); }, uv = [0, 0];
+      const P = XS.map(x => ZS.map(z => [b.X([x, Y + hill(x, z), z]), dir(nor(x, z))])), G3 = ['caMoss', 'caLawn', 'caMeadow'].map(n => b.id(n)), tone = XS.map(x => ZS.map(z => { const v = Math.sin(x * 0.11 + z * 0.07) + Math.sin(z * 0.17 - x * 0.05 + 2) + 0.5 * Math.sin(x * 0.4 + z * 0.3), s = Math.max(0, 1 - nor(x, z)[1]); return [G3[v > 0.7 ? 2 : v < -0.6 ? 0 : 1], 1 - 0.75 * s - 0.1 * (hill(x, z) < 0.3)]; }));   // (each corner of the sheet its own green, so the patches run into each other; the steep sides a little darker)
+      for (let i = 0; i + 1 < XS.length; i++) for (let j = 0; j + 1 < ZS.length; j++) { const x = (XS[i] + XS[i + 1]) / 2, z = (ZS[j] + ZS[j + 1]) / 2; if (open(x, z)) continue; const T = (...l) => { const [p, q, r] = l.map(([a, c]) => P[i + a][j + c]), t = l.map(([a, c]) => tone[i + a][j + c]); b.tri(t[0][0], p[0], q[0], r[0], p[1], q[1], r[1], uv, uv, uv, 0, t[0][1], t[1][1], t[2][1]); b.mat.splice(-2, 2, t[1][0], t[2][0]); };
+        if ((i + j) & 1) { T([0, 0], [0, 1], [1, 1]); T([0, 0], [1, 1], [1, 0]); } else { T([0, 0], [0, 1], [1, 0]); T([0, 1], [1, 1], [1, 0]); } }
+      const RIM = [[69.8, 41.8], [13.2, 41.8], [13.2, 36], [-13.2, 36], [-13.2, 41.8], [-69.8, 41.8], [-69.8, 22.7], [-65, 22.7], [-65, -15.9], [-69.8, -15.9], [-69.8, -41.7], [69.8, -41.7], [69.8, -15.9], [65, -15.9], [65, 22.7], [69.8, 22.7]]; RIM.forEach((p, i) => { const q = RIM[(i + 1) % RIM.length]; b.beam('caFrame', [p[0], 11.2, p[1]], [q[0], 11.2, q[1]], 0.7, 0.8, { cap: false, cap0: false }); });
+      // the square: a net of glass sagging a little over the court (its middle still 25 cm clear of the canopy's white plate, which runs on under it), white bars; the terrace on the roof with its rail
+      const dip = (x, z) => Y + 1.1 - 1.0 * (1 - (x / 11) ** 2) * (1 - ((z - 5) / 14.7) ** 2); for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const c = (u, v) => { const x = -11 + u * 5.5, z = -9.7 + v * 5.86; return [x, dip(x, z), z]; }; Q(b, 'caGlassW', [c(i, j), c(i + 1, j), c(i + 1, j + 1), c(i, j + 1)], [0, 1, 0], 0.3 + 0.1 * ((i * 2 + j) % 3)); }
+      for (let i = 0; i <= 4; i++) b.tube('caFrame', [0, 1, 2, 3, 4, 5].map(j => { const x = -11 + i * 5.5, z = -9.7 + j * 5.86; return [x, dip(x, z) + 0.15, z]; }), i % 4 ? 0.2 : 0.42, 3); for (let j = 0; j <= 5; j++) b.tube('caFrame', [0, 1, 2, 3, 4].map(i => { const x = -11 + i * 5.5, z = -9.7 + j * 5.86; return [x, dip(x, z) + 0.15, z]; }), j % 5 ? 0.2 : 0.42, 3);
+      Q(b, 'ttPath', [[18.1, Y + 0.1, 23.7], [39.8, Y + 0.1, 23.7], [39.8, Y + 0.1, 36], [18.1, Y + 0.1, 36]], [0, 1, 0]); for (const [p, q] of [[[18.1, 23.7], [39.8, 23.7]], [[39.8, 23.7], [39.8, 36]], [[39.8, 36], [18.1, 36]], [[18.1, 36], [18.1, 23.7]]]) b.beam('caFrame', [p[0], Y + 1.1, p[1]], [q[0], Y + 1.1, q[1]], 0.18, 0.18, { cap: false, cap0: false });
+      // the forecourt, following the ground: the drive's pavement along the front and the way in to the steps
+      { const G = L4.ground([-122.466084, 37.769818], 221.9), lay = (x0, x1, z0, z1, n, m) => { for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const c = (u, v) => { const x = lerp(x0, x1, u / n), z = lerp(z0, z1, v / m); return [x, G(x, z) + 0.32, z]; }; Q(b, 'ttPath', [c(i, j), c(i + 1, j), c(i + 1, j + 1), c(i, j + 1)], [0, 1, 0]); } }; lay(-76, 76, 51, 56.5, 12, 1); lay(-13, 13, 46.5, 51, 3, 1); lay(-7, 7, 56.5, 74, 1, 3); }
+      // a porthole on the roof at (x, z): a white curb standing out of the grass, a dark ring, its round of glass
+      const port = (x, z, r, lit) => { const n = nor(x, z), y = Y + hill(x, z), s = [n[1], -n[0], 0], l = Math.hypot(s[0], s[1]), u = [s[0] / l, s[1] / l, 0], w = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]], ring = (R, d) => Array.from({ length: 8 }, (_, i) => { const a = i / 8 * Math.PI * 2, c = Math.cos(a) * R, q = Math.sin(a) * R; return [x + u[0] * c + w[0] * q + n[0] * d, y + u[1] * c + w[1] * q + n[1] * d, z + u[2] * c + w[2] * q + n[2] * d]; });
+        b.loft('caFrame', [ring(r * 1.16, -0.4), ring(r * 1.16, 0.62)], { flat: true }); panel(b, lit ? 'caPortW' : 'caPort', ring(r * 0.93, 0.7), n, { lit: lit ? 0.6 : 0.2 }); };
+      for (const [cx, cz, R] of HILLS.slice(0, 2)) for (const [f, n, o] of [[0.13, 3, 0.4], [0.33, 7, 0], [0.51, 11, 0.3], [0.67, 13, 0.1]]) for (let i = 0; i < n; i++) { const a = o + i / n * Math.PI * 2; port(cx + Math.cos(a) * f * R, cz + Math.sin(a) * f * R, 1.6 - 0.15 * (f > 0.6), (i * 5 + n) % 3 > 0); }
+      // close in: the small hills' own portholes, and the lines of stone laid through the planting
+      window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { calacademy: [b.pos.length / 3, 26] });
+      for (const [cx, cz, R] of HILLS.slice(2)) for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + cx; port(cx + Math.cos(a) * 0.4 * R, cz + Math.sin(a) * 0.4 * R, 1.0, i & 1); }
+      for (const [x0, z0, x1, z1] of [[-15.5, -41, -15.5, 41], [15.5, -41, 15.5, 41], [-64, -21, 64, -21], [-64, 21.5, -12, 21.5], [12, 21.5, 64, 21.5]]) { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / 4), h = [(z1 - z0) / L * 0.3, (x1 - x0) / L * 0.3], at = (t, s) => { const x = lerp(x0, x1, t) + h[0] * s, z = lerp(z0, z1, t) + h[1] * s; return [x, Y + hill(x, z) + 0.22, z]; }; for (let i = 0; i < n; i++) Q(b, 'caLine', [at(i / n, -1), at(i / n, 1), at((i + 1) / n, 1), at((i + 1) / n, -1)], [0, 1, 0]); }
     } });
 
   X.push({ id: 'teagarden', lon: -122.4703, lat: 37.7701, ex: 4.6, ry: 0, label: 'Japanese Tea Garden', mats: mats('sfLawn', 'sfTree', 'sfHedge'),

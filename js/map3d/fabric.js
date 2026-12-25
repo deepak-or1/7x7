@@ -1343,7 +1343,7 @@ ${city ? `    { vec2 uvS=(m3dWorld(-vViewPosition).xz-vec2(${city.left}.,${city.
     const paved = name => !!(MARKS && city && (city.lots[name] || (avenues && avenues.names.includes(name))) && !(city.open||[]).includes(name));   // (a place whose ground paints its own streets)
     // big(x,z): the road paint has a big street there (null until the worker has answered: whenMarks calls back then); marksOff: the ground's
     // own shader was given up (js/map3d.js pkGroundOff), so nothing paints a street and no ribbon may give way to one
-    const big = (x,z) => bigAt ? bigAt(x,z) : null, whenMarks = f => { if (bigAt) f(); else marksHeard.push(f); }, marksOff = () => { marksDead=true; U.uMarksOn.value=0; marksHeard.length=0; };
+    const big = (x,z) => bigAt ? bigAt(x,z) || !!(window.M3D.tunnels && window.M3D.tunnels.way(x,z)) : null, whenMarks = f => { if (bigAt) f(); else marksHeard.push(f); }, marksOff = () => { marksDead=true; U.uMarksOn.value=0; marksHeard.length=0; };
     const head = MARKS ? 'uniform sampler2D uMarks; uniform sampler2D uKind; uniform float uMarksOn; ' : '';
     return { U, update, ask:(x,z,redraw)=>loadCity(x,z,redraw,true), prepare, bind, mark, shader, near, head, paved, big, whenMarks, marksOff, marks: MARKS };
   }

@@ -25,11 +25,12 @@ const lean=i=>!!(A64.indexOf(thin[i/6|0]||'A')>>i%6&1);
 // and, after a point, the streets of Treasure Island and Yerba Buena (js/map3d/rowdata.js isles), as those above
 if(isles)bytes+=atob(isles.replace(/-/g,'+').replace(/_/g,'/'));
 // and, after a second point, the pieces that run in a tunnel (js/map3d/tunnels.js LINES): not painted on the hill over it
-// (i alone: left out; i-a-b: only the part between those thousandths of the way along it)
+// (i alone: left out; i-a-b: only the part between those thousandths of the way along it; i-x-z-x-z-c: laid anew between those two points, of that class)
 const gone=new Set();
 for(const e of (cut||'').split(',')){
   const [i,a,b]=e.split('-').map(Number),o=i*9,g=q=>bytes.charCodeAt(q)|(bytes.charCodeAt(q+1)<<8);
   if(!e)continue;
+  const v=e.split('-').map(Number);if(v.length>3){bytes=bytes.slice(0,o)+v.slice(1,5).map(n=>String.fromCharCode(n&255,n>>8)).join('')+String.fromCharCode(v[5])+bytes.slice(o+9);continue;}
   if(b===undefined){gone.add(i);continue;}
   const p=[g(o),g(o+2)],r=[g(o+4),g(o+6)],w=u=>p.map((v,q)=>Math.round(v+(r[q]-v)*u/1000)),n=[...w(a),...w(b)];
   bytes=bytes.slice(0,o)+n.map(v=>String.fromCharCode(v&255,v>>8)).join('')+bytes.slice(o+8);

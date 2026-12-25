@@ -342,7 +342,7 @@
                 const d1 = d0 + ln.len, nd = nodes[e1 ? ln.n0 : ln.n1]; if (!bind || d1 > CMAX || nd.pin) continue;
                 for (let j = 0; j < nd.ends.length; j += 2) { const o = L[nd.ends[j]]; if (o !== ln && !o.dead && !o.prim && o.cls !== 1 && o.st !== 2 && o.ref === l0.ref) q.push([o, nd.ends[j + 1], d1]); } } } }
           for (const [o, H] of hi) { if (o.dead || o.st === 2) continue; if (late()) yield* pause();
-            const m = TN ? k => H[k] - gOf(o, k) + 0.1 : k => H[k] - gOf(o, k) - LIFT - LOW0 + COVER, f = new Uint8Array(o.n); let any = 0; for (let k = 0; k < o.n; k++) if (m(k) < 0) f[k] = any = 1; if (!any) continue;
+            const m = TN ? k => H[k] - gOf(o, k) + 0.1 : k => H[k] - gOf(o, k) - LIFT - LOW0 + COVER, f = new Uint8Array(o.n); let any = 0; for (let k = 0; k < o.n; k++) if (m(k) < 0) f[k] = any = 1; if (!any) continue; if (TN && TN.bench({ gOf, cutLine }, o, H)) { net.buried[0]++; continue; }   // (bench: where the real road has no tunnel, open to the sky in a cutting: js/map3d/tunnels.js)
             for (let a = 0, k = 1; k <= o.n; k++) if (k === o.n || f[k] !== f[a]) { if (f[a] && o.S[k - 1] - o.S[a] < 0.25 && ((a > 0 && k < o.n) || (!a && o.pin0) || (k === o.n && o.pin1))) f.fill(0, a, k); a = k; }   // (a crest it would pass just under, or a hair of the land at the deck's end: over it, on the ground)
             const cs = []; for (let k = 0; k < o.n - 1; k++) if (f[k] !== f[k + 1]) { const s0 = m(k); cs.push([k, clamp(s0 / (s0 - m(k + 1)), 0.02, 0.98)]); }
             if (!cs.length) { if (f[0]) { o.st = 2; o.bur = true; net.buried[0]++; } continue; }

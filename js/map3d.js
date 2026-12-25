@@ -1627,9 +1627,9 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     // the road tunnels' mouths (js/map3d/tunnels.js): each a mesh of its own, near the middle of the view; one that can not be made: none of them, the ground whole again
     let tn = null, tnMat = null;
     function tnStep(show) { if (!TN || !TN.all.length || tn === false) return; try {
-      if (!tn) { if (!show) return; tnMat = TN.material(builtMat); tn = TN.manager({ mouths: TN.all, near: rdNear, lift: i => liftV[i], turf: i => [placeData[i * 4], placeData[i * 4 + 1], placeData[i * 4 + 2]], changed: () => { shadowDirty = true; needs = true; kick(); }, drop: o => { for (const m of [o.mesh, o.pts]) if (m) { m.removeFromParent(); m.geometry.dispose(); } const i = built.findIndex(b => b.mesh === o.mesh), j = lightSets.indexOf(o.pts); if (i >= 0) built.splice(i, 1); if (j >= 0) lightSets.splice(j, 1); },
+      if (!tn) { if (!show) return; tnMat = TN.material(fwMat || builtMat); tn = TN.manager({ mouths: TN.all, near: rdNear, lift: i => liftV[i], turf: i => [placeData[i * 4], placeData[i * 4 + 1], placeData[i * 4 + 2]], changed: () => { shadowDirty = true; needs = true; kick(); }, drop: o => { for (const m of [o.mesh, o.pts]) if (m) { m.removeFromParent(); m.geometry.dispose(); } const i = built.findIndex(b => b.mesh === o.mesh), j = lightSets.indexOf(o.pts); if (i >= 0) built.splice(i, 1); if (j >= 0) lightSets.splice(j, 1); },
         add: v => { const mesh = addBuilt(v), pts = pointsOf(v.lights); mesh.material = tnMat; mesh.matrixAutoUpdate = false; paintOne(built[built.length - 1]); return { mesh, pts, tris: v.tris }; } }); }
-      tnMat.roughness = builtMat.roughness; tnMat.emissiveIntensity = builtMat.emissiveIntensity; tn.step(show, cur.cx, cur.cz);
+      tnMat.roughness = (fwMat || builtMat).roughness; tnMat.emissiveIntensity = builtMat.emissiveIntensity; tn.step(show, cur.cx, cur.cz);
     } catch (e) { console.warn('3D map, the tunnels left out: ' + (e && e.stack || e)); if (tn) try { tn.clear(); } catch (e2) {} tn = false; } }
     // each frame: the ribbons' scale; which chunks of structure the view asks for (from the scale at which a deck's height shows: the
     // RD_MAX nearest to a point a little towards the camera from the middle of the view), looked at again only when that point has

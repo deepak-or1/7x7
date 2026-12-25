@@ -3,9 +3,9 @@
 
     python -I tools/scan/shapes.py --data <dir>
 
-Reads detail.json, grids/ and cells/ of the folder measure.py filled, and writes shapes.json there: outline -> { h: the main roof, metres above the ground at the
+Reads detail.json, grids/ and cells/ of the folder measure.py filled (which area they are of, detail.json says by the sum of its outlines), and writes shapes.json there: outline -> { h: the main roof, metres above the ground at the
 building's middle; ok: whether it is to be trusted, why: if not, why not; and, for a trusted one,
-  body: where its walls stop, when that is not h; a: the bearing of its longest wall, degrees north of east, 0 to 89; top: its highest real level
+  body: where its walls stop, when that is not h; a: the bearing of its longest wall on the map, degrees north of east, a whole number near 0 to 89; top: its highest real level
   m: what stands on that, each on the body (parent 0) or on an earlier one (1, 2, ...): [parent, top, 'r', x, y, half length, half width] an oblong along a, or [parent, top, 'p', x, y, ...]
      or [0, eave, 'w', x, y, half length, half width, kind, rise, way, open, end, end] a wing (Wings), a stretch of the walls with a roof of its own: 6 two slopes, 7 a vault, 8 one slope; way: the quarter
      turns from a to its ridge, or to where its one slope goes up; open: which of its sides are the outline's own; end: how far in from each end the ridge starts, 0 for a gable
@@ -16,7 +16,7 @@ import numpy as np, shapely, shapely.affinity, rasterio.features
 from rasterio.transform import Affine
 from scipy import ndimage as nd
 from shapely.geometry import Polygon, box, shape
-from measure import NONE, ROOT, area_core, grids, sum_of, world
+from measure import NONE, ROOT, SCANS, areas, corner, grids, sum_of, world
 CONF = .6                 # the least confidence a height is taken at (gables: PITCH)
 PITCH = .7
 RISES = 1, 2, 3, 4, 6, 7  # the roofs of the data that rise to the middle: js/map3d/real.js draws those as they are
@@ -26,13 +26,14 @@ MOST = 6                  # and the most of them on one building
 NEAR = 1.                 # the third rule: the drawn roof is this near the scan's, metres, cell by cell
 GAIN, SHARE = 1., .6      # the second rule: the drawn roof is this much nearer the scan than the height the map had, in metres and as a share of what that is off
 COURT = 60                # the smallest court in the middle of a building that is left open, square metres (and at least 5 m deep)
-SUM = 3439256213          # the sum (measure.py sum_of) of the outlines HAND was written for: its numbers are places in that list
+SUM = {'sf-core': 3439256213, 'oakland': 825383737}   # the sums (measure.py sum_of) of each area's outlines HAND was written for: its numbers are places in those lists
 
 # Roofs of a few clear shapes the rules cannot find (domes, crossed gables, spires), read by hand off the scan's own cells: outline -> (where the walls stop, its parts, each [what it stands on (0 the
 # walls), its eave, its middle along and across the longest wall in metres from the outline's own, half its size each way (a round's: its radius, twice), the kind of its top, how far that rises]).
 # Kinds: 0 flat, 1 a gable along that wall, 2 across it, 3 to a point, 4 a dome, 5 an eight-sided cone. A flat part of any other shape: [what it stands on, its height, its corners (None: the outline;
-# what is outside that is left off), a court in it: its corners, or a round's middle and radius, or how far in from the edge it starts]
-HAND = {
+# what is outside that is left off), a court in it: its corners, or a round's middle and radius, or how far in from the edge it starts]. No parts: a plain flat roof. A list in place of the two: a roof that
+# slopes up from every side (Roof.hip): [its eave, how far it rises, how far in it does]
+HAND = {'sf-core': {
     14: (22.6, [[0, 23.6, 0, -4.6, 31, 31, 5, 9.4], [1, 34.4, 0, -4.6, 5.5, 5.5, 5, 2.2]]),    # Bill Graham Civic Auditorium
     195: (10, [[0, 16, 0, .5, 6.5, 24, 2, 3.6], [0, 16.5, 0, -5.7, 18, 7, 1, 3.3], [0, 25, -9.3, 21.3, 3.7, 3.7, 0, 0], [3, 26.4, -9.3, 21.3, 3.3, 3.3, 4, 8.2], [0, 25, 8.7, 21.3, 3.7, 3.7, 0, 0], [5, 26.4, 8.7, 21.3, 3.3, 3.3, 4, 8.2]]),    # St. Joseph's, Howard Street
     2820: (18, [[0, 21, 0, 0, 12, 12, 4, 9.6]]),    # the bank at 1 Grant Avenue
@@ -50,16 +51,26 @@ HAND = {
         [4, 54, [-10, 10, 1, 10, 5, 17, 12, 23, 12, 33, 3, 33, 1, 29, -6, 22, -10, 20]], [5, 54, [-9, -17, 1, -17, 5, -22, 7, -29, 13, -30, 13, -39, 4, -39, 1, -34, -4, -28, -9, -27]], [6, 57, .5, 22, 5.5, 5, 0, 0], [7, 57.4, 2, -28, 5.5, 5.5, 0, 0]]),    # 388 Beale Street: two towers, each stepping in to a stack of squares
     7102: (6.8, [[0, 10.7, -9.3, -3, 9.7, 22, 2, 3], [0, 10.7, 3, 9.2, 17, 9.5, 1, 3], [0, 11, [-20, -40, -7, -40, 0, -25, -20, -25]]]),    # two wings under a roof with its ridge round the corner
     3091: (14.5, [[0, 21.4, .5, -.8, 22.5, 6.8, 1, 3.5], [0, 22, -3, 9.5, 6.2, 7, 2, 3], [2, 36, -1.7, 12.5, 2.9, 2.9, 3, 6.5]]),    # St. Boniface
-}
+}, 'oakland': {
+    411: (16, [[0, 23.5, [-11.5, 25.2, -11.5, 9, -8, 9, -8, -21.5, 9, -21.5, 9, 9, 13, 9, 13, 25.2]], [0, 64.3, 2.6, -2.5, 18.4, 11.5, 0, 0], [2, 72.1, 2, -2.7, 11, 6.4, 0, 0], [3, 79.5, 2, -2.6, 7, 5.2, 0, 0], [4, 91, 1.8, -2.5, 5.2, 4.1, 0, 0], [5, 95, 1.8, -2.5, 3.4, 3.4, 4, 3.2]]),    # City Hall: three floors, the office tower, the clock tower stepping in on it
+    34: [14, 20.5, 3.5],    # the Cathedral of Christ the Light: glass walls that lean in all round to a roof nearly flat
+    74: [24.2, 4, 8.5],    # the pavilion between the towers of the Federal Building
+    206: (21.9, [[0, 26.3, [-12, -15.5, -12, 2, 11.5, 2.5, 11.5, -15.5, 23.5, -16, 24, 15.5, -23.5, 15.5, -24, -15.5]], [1, 30.7, [-24, 2.5, -17, 2, -17, 13.5, -23.5, 13.5]]]),    # its own roofs, less a strip of the taller building next door: so the three after it
+    207: (9.7, [[0, 12.9, [20, 15, 26, 14.5, 25, 27.5, 6, 27.5, 5.5, -3.5, 20.5, -3.5]]]), 300: (34.3, [[0, 38.7, [1.5, 12.5, 1.5, -7.5, 5, -7.5, 5, -13, 17, -12.5, 16.5, 13]], [0, 37.1, -4.5, 3, 4, 2.5, 0, 0]]), 62: (18.6, []),
+    177: (14.6, [[0, 25.2, [-12, -3.7, 12, -3.7, 12, 7, -12, 7]], [1, 27.2, 2, 4.6, 5, 1.8, 0, 0]]),    # the lower building behind it, part of its outline, and its own two levels
+    313: (72.9, [[0, 78.6, [-1.5, 2, -5, 2, -5, -6, 2, -6, 2, -18, 14.5, -17.5, 14, 22.5, -.5, 22.5, -.5, 20, -1.5, 20]], [1, 81.7, 2, -2.5, 6, 3.5, 0, 0]]),    # its own roofs, less the crane that built it
+    7: (12.3, []), 128: (15.5, []), 145: (7.2, []), 203: (4.8, []), 204: (4.8, []),    # a roof garden (Kaiser Center), a garden and three courts: what stood on them were trees, and the edges of the walls round them
+}}
 
 
-def ground_grid(data):
+def ground_grid(data, S):
     "the scan's own ground points as one 2 m grid of the whole area: (heights, x of its columns, y of its rows)"
-    F = sorted(f[:8] for f in os.listdir(data + '/cells') if f.endswith('.npz')); X = [int(f[:4]) * 100 for f in F]; Y = [int(f[4:]) * 100 for f in F]; x0, y0 = min(X), min(Y)
-    G = np.full(((max(Y) - y0 + 500) // 2, (max(X) - x0 + 500) // 2), np.nan)
-    for f, x, y in zip(F, X, Y):
-        with np.load(f'{data}/cells/{f}.npz', allow_pickle=False) as z: g = z['gnd'].astype(float)
-        g[g == NONE] = np.nan; g = g.reshape(250, 4, 250, 4).transpose(0, 2, 1, 3).reshape(250, 250, 16); j, i = (y - y0) // 2, (x - x0) // 2; G[j:j + 250, i:i + 250] = np.nanmedian(g, -1) / 100 - 50
+    F = sorted((f[:-4] for f in os.listdir(data + '/cells') if f.endswith('.npz')), reverse=True); P = [corner(S, f) for f in F]; x0, y0 = (min(p[k] for p in P) for k in (0, 1)); n = round(S['side'] * 2)
+    H, W = (-int(-(max(p[k] for p in P) - o + S['side']) // 2) for k, o in ((1, y0), (0, x0))); M = np.full((H * 4, W * 4), NONE, np.uint16); G = np.full((H, W), np.nan)
+    for f, (x, y) in zip(F, P):   # (where two work units have a cell: the later one's, as in measure.py)
+        with np.load(f'{data}/cells/{f}.npz', allow_pickle=False) as z: g = z['gnd']
+        j, i = round((y - y0) * 2), round((x - x0) * 2); q = M[j:j + n, i:i + n]; q[:] = np.where(q == NONE, g, q)
+    for j in range(0, H, 250): g = M[j * 4:(j + 250) * 4].astype(float); g[g == NONE] = np.nan; G[j:j + 250] = np.nanmedian(g.reshape(-1, 4, W, 4).transpose(0, 2, 1, 3).reshape(-1, W, 16), -1) / 100 - 50
     return G, x0 + (np.arange(G.shape[1]) + .5) * 2, y0 + (np.arange(G.shape[0]) + .5) * 2
 
 
@@ -76,7 +87,7 @@ def ground_mid(p, G, X, Y, far=20):
 
 
 def frame(p):
-    "the bearing of the outline's longest wall, 0 to 89 degrees north of east"
+    "the bearing of the outline's longest wall in the scan's grid, 0 to 89 degrees from its east"
     q = np.array(p.exterior.coords); d = np.diff(q, axis=0); k = np.hypot(d[:, 0], d[:, 1]).argmax(); return int(round(math.degrees(math.atan2(d[k, 1], d[k, 0])))) % 90
 
 
@@ -273,9 +284,9 @@ class Roof:
             if q[1] >= 1. and q[0] > 2 and q[1] / w < 3 and (best is None or e < best[0]): best = (e, [2, float(q[0]), float(q[1]), float(w)])
         return best[1] if best and best[0] < .7 * flat else None
 
-    def hand(s, i):
+    def hand(s, was):
         "a roof of HAND: its parts as r['m'] has them, in the turned frame, and the heights it stands at, cell by cell"
-        body, L = HAND[i]; z = np.full(s.Z.shape, float(body)); c = s.P.centroid
+        body, L = was; z = np.full(s.Z.shape, float(body)); c = s.P.centroid
         out = []; ring = lambda q: Polygon([(c.x + a, c.y + b) for a, b in zip(q[::2], q[1::2])])
         for on, eave, *q in L:
             if len(q) < 6:
@@ -473,32 +484,35 @@ def work(i):
 
 
 def main(data):
-    warnings.simplefilter('ignore'); J = json.load(open(data + '/detail.json')); D = J['outlines']; a = area_core(); C, P, _ = world(a)
-    if J.get('sum') != sum_of(a['data']): raise SystemExit('detail.json was measured for other outlines than js/map3d/buildings.js has now: run measure.py again')
-    if J['sum'] != SUM: raise SystemExit(f'HAND was written for other outlines (their sum {SUM}, now {J["sum"]}): find each of its buildings again in js/map3d/buildings.js, then set SUM')
-    Q = grids(data); G, X, Y = ground_grid(data)
+    warnings.simplefilter('ignore'); J = json.load(open(data + '/detail.json')); D = J['outlines']; a = next((a for a in areas().values() if sum_of(a['data']) == J.get('sum')), None)
+    if a is None: raise SystemExit('detail.json was measured for other outlines than js/map3d/buildings.js has now: run measure.py again')
+    name = a['name']; HANDS = HAND[name]; C, P, _ = world(a)
+    if J['sum'] != SUM[name]: raise SystemExit(f'HAND was written for other outlines of {name} (their sum {SUM[name]}, now {J["sum"]}): find each of its buildings again in js/map3d/buildings.js, then set SUM')
+    Q = grids(data); G, X, Y = ground_grid(data, SCANS[name])
     # from the scan's metres back to the map's: a scale each way and the small turn between the two (left out, it put a roof's parts up to 2 m off their walls at the far corners of the area)
     same = [(np.array(p.exterior.coords[:-1]), o['p']) for o, p in zip(C, P) if len(p.exterior.coords) == len(o['p']) + 1]; ends = np.concatenate([q for q, _ in same]); mid = ends.mean(0)
     M = np.linalg.lstsq(np.c_[ends - mid, np.ones(len(ends))], np.concatenate([q for _, q in same]), rcond=None)[0]
+    turn = round(math.degrees(math.atan2(M[0][1], M[0][0])))   # (the same turn for a bearing: nothing in San Francisco, a degree in Oakland, so far west of the middle of its projection)
     home = lambda xs, k=2: [round(float(v) * k) / k for x, y in zip(xs[::2], xs[1::2]) for v in np.array([x - mid[0], y - mid[1], 1]) @ M]
     tree = shapely.STRtree(P)
     def outline(i):
         o, p = C[i], P[i]; d = D[str(i)]; r = dict(cls=d['cls'], conf=d.get('conf', 0)); cls = d['cls']
         if d.get('h') is None or cls == 'unclear' and not d.get('levels') and d.get('why'):
-            if i in HAND: raise SystemExit(f'HAND {i}: left out, the scan gives it no height')
+            if i in HANDS: raise SystemExit(f'HAND {i}: left out, the scan gives it no height')
             r.update(ok=0, why=d.get('why', 'unclear')); return r
         g = ground_mid(p, G, X, Y); up = d['ground'] - g if g is not None and abs(d['ground'] - g) < 12 else 0.; r['h'] = round(d['h'] + up, 1); r['up'] = round(up, 2)
         why = 'unclear' if cls == 'unclear' else 'low confidence' if d['conf'] < (PITCH if cls == 'pitched' else CONF) else 'mostly under another outline' if d['covered'] > .5 else 'not above where it starts' if r['h'] < o['base'] + 2.5 else None
         r['ok'] = int(not why)
         if why: r['why'] = why
         R = Roof(p, Q[i], up, frame(p)) if i in Q else None; clear = R and R.ok and d['covered'] <= .05
-        if i in HAND and (not clear or why and why not in ('unclear', 'low confidence')): raise SystemExit(f'HAND {i}: left out, ' + (why or ('covered by another outline' if d['covered'] > .05 else 'the scan has too little of it')))
+        if i in HANDS and (not clear or why and why not in ('unclear', 'low confidence')): raise SystemExit(f'HAND {i}: left out, ' + (why or ('covered by another outline' if d['covered'] > .05 else 'the scan has too little of it')))
         if not clear: return r
         e0 = R.error(o['h']); r['e'] = [e0, R.error(r['h'])]
         if why and why not in ('unclear', 'low confidence'): r['e'][1] = e0; return r   # (these two are worked out all the same, for a look at them: tools/scan3d.js TAKE)
-        r['a'] = frame(p)
-        if i in HAND:
-            body, L, e = R.hand(i); r['e'].append(e); r['body'] = body; r['m'] = [q[:3] + [w for j in range(3, len(q) if q[2] == 'p' else 5, 2) for w in home(R.turn(shapely.Point(*q[j:j + 2]), 1).coords[0])] + ([] if q[2] == 'p' else q[5:]) for q, _ in L]; r['h'] = max([body] + [q[1] for q, ar in L if ar > .25 * p.area]); r['top'] = max([r['h']] + [q[1] for q, ar in L if ar > .4 * p.area or q is L[0][0]]); r['ok'] = 3; r.pop('why', None); return r
+        r['a'] = (frame(p) + turn) % 360   # (Roof works in the scan's grid, js/map3d/real.js in the map's)
+        if i in HANDS and isinstance(HANDS[i], list): r['g'] = [2] + HANDS[i]; r['e'].append(R.error(0, g=r['g'])); r['top'] = r['h']; r['ok'] = 3; r.pop('why', None); return r
+        if i in HANDS:
+            body, L, e = R.hand(HANDS[i]); r['e'].append(e); r['body'] = body; r['m'] = [q[:3] + [w for j in range(3, len(q) if q[2] == 'p' else 5, 2) for w in home(R.turn(shapely.Point(*q[j:j + 2]), 1).coords[0])] + ([] if q[2] == 'p' else q[5:]) for q, _ in L]; r['h'] = max([body] + [q[1] for q, ar in L if ar > .25 * p.area]); r['top'] = max([r['h']] + [q[1] for q, ar in L if ar > .4 * p.area or q is L[0][0]]); r['ok'] = 3; r.pop('why', None); return r
         sh = []; body = r['h']; g = None
         if cls == 'pitched':
             g = min((v for v in (R.gable(), R.hip(p)) if v), key=lambda v: R.error(0, g=v)[0], default=None)
@@ -532,7 +546,7 @@ def main(data):
     for r in out.values():
         if isinstance(r, SystemExit): raise r
     json.dump(dict(sum=J['sum'], outlines=out), open(data + '/shapes.json', 'w'), separators=(',', ':')); T = [r for r in out.values() if r['ok']]
-    print(f'{len(out)} outlines: {len(T)} heights to be trusted ({sum(r["ok"] == 2 for r in T)} by the second rule, {sum(r["ok"] == 4 for r in T)} by the third), {sum("m" in r for r in T)} with something on the roof ({sum(len(r["m"]) for r in T if "m" in r)} masses), {sum("g" in r for r in T)} gables')
+    print(f'{name}: {len(out)} outlines: {len(T)} heights to be trusted ({sum(r["ok"] == 2 for r in T)} by the second rule, {sum(r["ok"] == 4 for r in T)} by the third), {sum("m" in r for r in T)} with something on the roof ({sum(len(r["m"]) for r in T if "m" in r)} masses), {sum("g" in r for r in T)} gables')
 
 
 if __name__ == '__main__':

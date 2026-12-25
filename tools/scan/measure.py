@@ -1,39 +1,57 @@
 #!/usr/bin/env python3
-"""Measures the roofs of San Francisco's core in the federal laser scan, for the 3D map: how high each one stands and what shape it is.
+"""Measures the roofs of San Francisco's core, or of downtown Oakland, in the federal laser scan, for the 3D map: how high each one stands and what shape it is.
 
-    python -I tools/scan/measure.py --data <dir>      the scan to one measurement a roof (network, packages: README.md)
+    python -I tools/scan/measure.py --data <dir> [--area oakland]      the scan to one measurement a roof (network, packages: README.md)
     python -I tools/scan/shapes.py  --data <dir>      those measurements to the masses the map draws (no network, the same packages)
     node tools/scan3d.js            --data <dir>      both to js/map3d/scan.js (no network, no packages)
 
-The scan: USGS 3DEP lidar, project CA_SanFrancisco_B23, flown over the city in April 2023, no use restrictions; about 100 points a square metre in tiles of 500 m.
---data: a folder outside the repository. What it keeps there:
-  cells/TILE.npz   a tile as half-metre cells (1000 x 1000, row 0 = south): the middle first-return height, the middle ground height, the count of points. A tile
-                   whose cells are there is not asked for again; the tile itself (about 120 MB, 9.3 GB in all) is deleted once it is in cells
+The scans: USGS 3DEP lidar, no use restrictions (SCANS below). San Francisco: project CA_SanFrancisco_B23, flown over the city in April 2023, about 100 points a square metre in tiles
+of 500 m. Oakland: project CA_AlamedaCounty_2021_B21, in feet, tiles of 3000: its work unit 2, flown in 2019 (downtown and north), and 3, of 2021 (the south edge), about 40 a square metre in both.
+--data: a folder outside the repository, one for each area. What it keeps there:
+  cells/TILE.npz   a tile as half-metre cells (San Francisco's 1000 x 1000, Oakland's 1829 x 1829, row 0 = south): the middle first-return height, the middle ground height, the count of
+                   points. A tile whose cells are there is not asked for again; the tile itself (about 120 MB; 9.3 GB in all, Oakland 2.1 GB) is deleted once it is in cells
   grids/TILE.npz   the roof picture of every outline finished with that tile (grids() below reads them)
   detail.json      outline -> every measurement
 One request at a time; the run stops at the first refusal, and the next one goes on from there. js/map3d/buildings.js must be made first; run all three again
 after it changes (real.js leaves measurements of other outlines unused)."""
-import argparse, base64, json, math, os, subprocess, sys
+import argparse, base64, json, math, os, re, subprocess, sys
 for k in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'): os.environ.setdefault(k, '1')
 import numpy as np, shapely, shapely.affinity, rasterio.warp
 from scipy import ndimage as nd
 from shapely.geometry import Polygon, box
 from shapely.strtree import STRtree
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BASE = 'https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/CA_SanFrancisco_B23/CA_SanFrancisco_1_B23/LAZ/USGS_LPC_CA_SanFrancisco_B23_'
-# the scan's own projection, as its metadata names it: NAD83(2011) / San Francisco CS13, metres
-TM = '+proj=tmerc +lat_0=37.75 +lon_0=-122.45 +k=1.000007 +x_0=48000 +y_0=24000 +ellps=GRS80 +units=m +no_defs'
+BASE = 'https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/'
 LL = '+proj=longlat +ellps=GRS80 +no_defs'
-SHIFT = (1.0, -.25)   # how far the map's outlines move to sit on the scan, metres east and north: the move that puts the biggest step in height on their edges
 RES = .5              # a cell, metres
 RING = 25             # ground is looked for this far outside an outline
-SIDE, N, NONE, WORKERS = 500, 1000, 65535, 8
-xy = lambda t: (int(t[:4]) * 100, int(t[4:]) * 100)
+NONE, WORKERS = 65535, 8
+FT = 1200 / 3937      # the US survey foot, metres
+K = 914.5 / 3000      # Oakland's metres a foot: its tiles of 3000 feet (914.4 m) taken as 1829 cells, so their edges fall on cells' edges (1 cm in 100 m)
+# The scans, by the area of js/map3d/buildings.js. tm: the scan's own projection, as its metadata names it, in metres (San Francisco: NAD83(2011) / San Francisco CS13; Oakland: California zone 3, in US survey
+# feet, counted here from the corner of w6045n2115). shift: how far the map's outlines move to sit on the scan, metres east and north: the move that puts the biggest step in height on their edges. side: a
+# tile's, metres. url: a tile's. tiles: those that may cover a square of that side (its place counted in sides). at: a tile's corner in the scan's own units, then k: metres of tm in one of them, z: metres in one of
+# its heights. name: how its tiles are named; unit: which work unit one is of. far: how far out ground is looked for, one after the other; past RING only for an outline shut in by others (a tower inside its podium's outline)
+SCANS = {
+    'sf-core': dict(tm='+proj=tmerc +lat_0=37.75 +lon_0=-122.45 +k=1.000007 +x_0=48000 +y_0=24000 +ellps=GRS80 +units=m +no_defs', shift=(1.0, -.25), side=500, far=(8, RING), k=1, z=1,
+                    url=lambda t: BASE + 'CA_SanFrancisco_B23/CA_SanFrancisco_1_B23/LAZ/USGS_LPC_CA_SanFrancisco_B23_' + t + '.laz',
+                    tiles=lambda i, j: [f'{i * 5:04d}{j * 5:04d}'], at=lambda t: (int(t[:4]) * 100, int(t[4:]) * 100), zero=(0, 0), name=r'\d{8}', unit=lambda t: '1'),
+    # (two work units with one set of names: where both have a cell, 3, the later, is used)
+    'oakland': dict(tm=f'+proj=lcc +lat_1=38.43333333333333 +lat_2=37.06666666666667 +lat_0=36.5 +lon_0=-120.5 +x_0={(6561666.667 - 6045000) * FT:.6f} +y_0={(1640416.667 - 2115000) * FT:.6f} +ellps=GRS80 +to_meter={FT / K:.12f} +no_defs',
+                    shift=(1.0, -.5), side=914.5, far=(8, RING, 60, 200), k=K, z=FT, url=lambda t: BASE + f'CA_AlamedaCounty_2021_B21/CA_AlamedaCo_{t[0]}_2021/LAZ/USGS_LPC_CA_AlamedaCounty_2021_B21_{t[2:]}.laz',
+                    tiles=lambda i, j: [f'{u}_w{6045 + i * 3}n{2115 + j * 3}' for u in '23'], at=lambda t: (int(t[3:7]) * 1000, int(t[8:]) * 1000), zero=(6045000, 2115000), name=r'[23]_w\d{4}n\d{4}', unit=lambda t: t[0]),
+}
 
 
-def area_core():
+def corner(S, t):
+    "a tile's south-west corner, in the scan's metres"
+    return tuple(round((v - o) * S['k'], 1) for v, o in zip(S['at'](t), S['zero']))
+
+
+def areas():
+    "the areas of js/map3d/buildings.js that there is a scan of, by name"
     s = open(os.path.join(ROOT, 'js/map3d/buildings.js'), encoding='utf8').read(); k = 'window.M3D.buildingData = '
-    return next(a for a in json.JSONDecoder().raw_decode(s[s.index(k) + len(k):])[0]['areas'] if a['name'] == 'sf-core')
+    return {a['name']: a for a in json.JSONDecoder().raw_decode(s[s.index(k) + len(k):])[0]['areas'] if a['name'] in SCANS}
 
 
 def sum_of(s):
@@ -64,34 +82,34 @@ def outlines(a):
     return out
 
 
-def world(a=None):
-    "the outlines, their shapes in the scan's metres (moved by SHIFT) and a tree of them"
-    a = a or area_core(); C = outlines(a); lon, lat = a['origin']; kx = 111320 * math.cos(math.radians(lat)); P = []
+def world(a):
+    "an area's outlines, their shapes in the scan's metres (moved by its shift) and a tree of them"
+    S = SCANS[a['name']]; C = outlines(a); lon, lat = a['origin']; kx = 111320 * math.cos(math.radians(lat)); P = []
     for o in C:
-        x, y = rasterio.warp.transform(LL, TM, [round(lon + q[0] / kx, 7) for q in o['p']], [round(lat + q[1] / 111320, 7) for q in o['p']]); p = Polygon(zip(x, y))
+        x, y = rasterio.warp.transform(LL, S['tm'], [round(lon + q[0] / kx, 7) for q in o['p']], [round(lat + q[1] / 111320, 7) for q in o['p']]); p = Polygon(zip(x, y))
         if not p.is_valid: p = p.buffer(0)
         if p.geom_type == 'MultiPolygon': p = max(p.geoms, key=lambda g: g.area)
-        P.append(shapely.affinity.translate(p, *SHIFT))
+        P.append(shapely.affinity.translate(p, *S['shift']))
     return C, P, STRtree(P)
 
 
 # ---- a tile to cells ----
-def cells(path,tile):
+def cells(path,tile,S):
     "decode in pieces (lazrs, several threads) and take per half-metre cell the same medians as roofs.grid; heights kept in centimetres above -50 m"
     import laspy
-    X0,Y0=xy(tile);first=[];grd=[];cnt=np.zeros(N*N,np.int64);out=0;total=0
+    X0,Y0=S['at'](tile);k0,SIDE=S['k'],S['side'];N=round(SIDE/RES);first=[];grd=[];cnt=np.zeros(N*N,np.int64);out=0;total=0
     with laspy.open(path,laz_backend=laspy.LazBackend.LazrsParallel) as r:
         h=r.header;sx,sy,sz=h.scales;ox,oy,oz=h.offsets
-        if abs(h.mins[0]-X0)>SIDE or abs(h.mins[1]-Y0)>SIDE: raise SystemExit(f'the points are not where the tile name says: {h.mins}')
+        if abs(h.mins[0]-X0)*k0>SIDE or abs(h.mins[1]-Y0)*k0>SIDE: raise SystemExit(f'the points are not where the tile name says: {h.mins}')
         for p in r.chunk_iterator(4_000_000):
             c=np.asarray(p['classification']);ok=(c!=7)&(c!=18)&(np.asarray(p['withheld'])==0);total+=len(c)
-            ix=np.floor((p['X'][ok]*sx+ox-X0)/RES).astype(np.int64);iy=np.floor((p['Y'][ok]*sy+oy-Y0)/RES).astype(np.int64);z=p['Z'][ok].astype(np.int64)
+            ix=np.floor((p['X'][ok]*sx+ox-X0)*k0/RES).astype(np.int64);iy=np.floor((p['Y'][ok]*sy+oy-Y0)*k0/RES).astype(np.int64);z=p['Z'][ok].astype(np.int64)
             c=c[ok];rn=np.asarray(p['return_number'])[ok];ins=(ix>=0)&(ix<N)&(iy>=0)&(iy<N);out+=int((~ins).sum())
             k=iy[ins]*N+ix[ins];cnt+=np.bincount(k,minlength=N*N);key=k<<32|(z[ins]+(1<<31));first.append(key[rn[ins]==1]);grd.append(key[c[ins]==2])
         if total!=h.point_count: raise SystemExit(f'{total} points read, header says {h.point_count}')
     def med(L):
         q=np.concatenate(L);L.clear();q.sort();k=q>>32;s=np.flatnonzero(np.r_[True,k[1:]!=k[:-1]]) if len(q) else np.zeros(0,int);n=np.diff(np.r_[s,len(q)])
-        v=(((q[s+(n-1)//2]&0xffffffff)+(q[s+n//2]&0xffffffff))/2-(1<<31))*sz+oz;a=np.full(N*N,NONE,np.uint16)
+        v=(((q[s+(n-1)//2]&0xffffffff)+(q[s+n//2]&0xffffffff))/2-(1<<31))*sz+oz;v*=S['z'];a=np.full(N*N,NONE,np.uint16)
         a[k[s]]=np.clip(np.round((v+50)*100),0,NONE-1).astype(np.uint16);return a.reshape(N,N)
     return med(first),med(grd),np.minimum(cnt,65535).astype(np.uint16).reshape(N,N),total,out
 
@@ -112,16 +130,16 @@ def planes(Z,M):
     A=np.stack([np.stack([S,Sx,Sy],-1),np.stack([Sx,Sxx,Sxy],-1),np.stack([Sy,Sxy,Syy],-1)],-2);B=np.stack([Sz,Sxz,Syz],-1)
     good=(w>0)&(S>=12);A[~good]=np.eye(3);s=np.linalg.solve(A+np.eye(3)*1e-9,B[...,None])[...,0]
     r=np.sqrt(np.maximum(0,Szz-(s*B).sum(-1))/np.maximum(S,1));return s[...,1],s[...,2],r,good
-def ground(poly,polys,tree,gnd,rect):
-    "scanner's own ground points 1 to 8 m outside (then to 25 m), not inside any other building: median height and spread, or None"
-    for far in (8,25):
+def ground(poly,polys,tree,gnd,rect,fars):
+    "scanner's own ground points 1 to 8 m outside (then to 25 m, or as far as fars and the cells at hand go), not inside any other building: median height and spread, or None"
+    for far in fars:
         ring=poly.buffer(far).difference(poly.buffer(1));near=[polys[j] for j in tree.query(ring)]
         ring=ring.difference(shapely.union_all(near).buffer(.5));m=mask(ring,rect,gnd.shape) if not ring.is_empty else None
         if m:
             v=gnd[m[0]][m[1]];v=v[np.isfinite(v)]
             if len(v)>=20: return float(np.median(v)),float(np.percentile(v,95)-np.percentile(v,5))
     return None,None
-def measure(poly,i,C,polys,tree,dsm,gnd,cnt,rect):
+def measure(poly,i,C,polys,tree,dsm,gnd,cnt,rect,fars):
     o=C[i]
     # another outline drawn on top of this one (a tower piece over its podium) owns the roof there
     over=[polys[j] for j in tree.query(poly) if j!=i and (C[j]['h'],-j)>(o['h'],-i) and polys[j].intersection(poly).area>.15*min(polys[j].area,poly.area)]
@@ -129,7 +147,7 @@ def measure(poly,i,C,polys,tree,dsm,gnd,cnt,rect):
     if free.is_empty or free.area<.1*poly.area: return dict(cls='unclear',why='covered by a taller outline',n=0)
     ins=free.buffer(-1.0)
     if ins.is_empty or ins.area<.25*free.area: ins=free.buffer(-.5)
-    g,gspread=ground(poly,polys,tree,gnd,rect)
+    g,gspread=ground(poly,polys,tree,gnd,rect,fars)
     m=mask(ins,rect,dsm.shape) if not ins.is_empty else None
     if not m: return dict(cls='unclear',why='too narrow',n=0)
     s,M,X,Y=m;Z=dsm[s];n=int(cnt[s][M].sum());K=M&np.isfinite(Z);N=int(K.sum())
@@ -202,9 +220,15 @@ def measure(poly,i,C,polys,tree,dsm,gnd,cnt,rect):
     d['cls']=c;d['conf']=round(max(0,conf),2);return d
 
 
-def window(p):
+def reach(S,P,T):
+    "how far out ground is looked for round each outline: RING, and as far as the scan's far goes for one whose ring is nine tenths or more under others (there is no ground to see there)"
+    if S['far'][-1]==RING: return [RING]*len(P)
+    out=[]
+    for i,p in enumerate(P): r=p.buffer(RING).difference(p.buffer(1));o=[P[j] for j in T.query(r) if j!=i];out.append(S['far'][-1] if o and r.difference(shapely.union_all(o).buffer(.5)).area<.1*r.area else RING)
+    return out
+def window(p,ring):
     "the cells an outline needs: its box and the ground ring, on whole 2 m steps"
-    a,b,c,d=p.bounds;m=RING+2;return math.floor((a-m)/2)*2,math.floor((b-m)/2)*2,math.ceil((c+m)/2)*2,math.ceil((d+m)/2)*2
+    a,b,c,d=p.bounds;m=ring+2;return math.floor((a-m)/2)*2,math.floor((b-m)/2)*2,math.ceil((c+m)/2)*2,math.ceil((d+m)/2)*2
 def picture(p,dsm,rect,ref):
     "heights above ref in decimetres, 1 m cells (2 m above 4,000 m2), row 0 = south. A cell holds a height that was measured (the upper middle of its half-metre cells inside the outline), never a mix of roof and street"
     c=2 if p.area>4000 else 1;f=int(c/RES);a,b,x1,y1=p.bounds;gx,gy=math.floor(a/c)*c,math.floor(b/c)*c;w,h=math.ceil((x1-gx)/c),math.ceil((y1-gy)/c)
@@ -233,52 +257,71 @@ G = {}
 
 def start(a):
     "each worker's own outlines: made from the ones the run began with, not read again (js/map3d/buildings.js can change while this runs)"
-    G['w'] = world(a)
+    G['w'] = world(a); G['far'] = SCANS[a['name']]['far']
 
 
 def one(a):
     "one outline: its measurements and its roof picture"
     i, rect, dsm, gnd, cnt = a
     C, P, T = G['w']; p = P[i]; dec = lambda q: np.where(q == NONE, np.nan, q / 100 - 50); dsm, gnd = dec(dsm), dec(gnd)
-    try: d = measure(p, i, C, P, T, dsm, gnd, cnt, rect)
+    try: d = measure(p, i, C, P, T, dsm, gnd, cnt, rect, G['far'])
     except Exception as e: d = dict(cls='unclear', why=f'error: {type(e).__name__} {e}', n=0)   # (one odd outline does not stop the run)
-    g, _ = ground(p, P, T, gnd, rect); d['ground'] = None if g is None else round(g, 2)
+    g, _ = ground(p, P, T, gnd, rect, G['far']); d['ground'] = None if g is None else round(g, 2)
     X, Y = np.meshgrid(rect[0] + (np.arange(dsm.shape[1]) + .5) * RES, rect[1] + (np.arange(dsm.shape[0]) + .5) * RES); low = dsm[shapely.contains_xy(p, X, Y) & np.isfinite(dsm)]
     ref = d['ground'] if g is not None else round(float(np.percentile(low, 2)), 2) if len(low) else 0.
     return (i, d) + picture(p, dsm, rect, ref) + (ref,)
 
 
-def main(data):
+def ours(data, name, A):
+    "stops at a folder that holds another area's tiles or measurements"
+    was = None
+    if os.path.exists(f'{data}/detail.json'): s = json.load(open(f'{data}/detail.json')).get('sum'); was = next((n for n, a in A.items() if n != name and sum_of(a['data']) == s), None)
+    for d in ('cells', 'grids'):
+        for f in sorted(os.listdir(f'{data}/{d}')) if os.path.isdir(f'{data}/{d}') else (): was = was or next((n for n, S in SCANS.items() if n != name and re.fullmatch(S['name'] + r'(\.tmp)?\.npz', f)), None)
+    if was: raise SystemExit(f'--data {data}: that folder is of {was}, not of {name}: --area {was}, or another folder')
+
+
+def lost(S, need, none):
+    "stops where the tiles that are not there (404) cannot be mere gaps in the scan: none of a whole work unit, or none for an outline: then the scan's address is wrong, or it has moved"
+    T = set().union(*need.values()); why = [f'none of the {sum(S["unit"](t) == u for t in T)} tiles of work unit {u} is there' for u in sorted(set(map(S['unit'], T))) if all(t in none for t in T if S['unit'](t) == u)]; bare = [i for i in need if need[i] <= none]
+    if bare: why.append(f'{len(bare)} outlines have no tile (the first: {", ".join(map(str, bare[:5]))})')
+    if why: raise SystemExit('; '.join(why) + ': see that the address in SCANS is right, take none.json out of the folder if it is there, and run it again. Nothing was measured')
+
+
+def main(data, name):
     from concurrent.futures import ProcessPoolExecutor
+    ours(data, name, areas())
     for f in ('cells', 'grids', 'tiles'): os.makedirs(f'{data}/{f}', exist_ok=True)
-    A = area_core(); made = sum_of(A['data']); C, P, T = world(A); need = {i: set() for i in range(len(P))}; near = {}
+    A = areas()[name]; S = SCANS[name]; SIDE = S['side']; made = sum_of(A['data']); C, P, T = world(A); need = {i: set() for i in range(len(P))}; near = {}; far = reach(S, P, T)
     for i, p in enumerate(P):   # (the tiles its box and the ring round it touch)
-        a, b, c, d = p.bounds
-        for x in range(int(a - RING) // SIDE * SIDE, int(c + RING) + 1, SIDE):
-            for y in range(int(b - RING) // SIDE * SIDE, int(d + RING) + 1, SIDE):
-                if p.distance(box(x, y, x + SIDE, y + SIDE)) <= RING: need[i].add(f'{x // 100:04d}{y // 100:04d}')
-    tiles = sorted(set().union(*need.values())); none = set(json.load(open(f'{data}/none.json'))) if os.path.exists(f'{data}/none.json') else set()   # (none: squares of the bay the scan has no tile of)
+        a, b, c, d = p.bounds; r = far[i]
+        for x in range(math.floor((a - r) / SIDE), math.floor((c + r) / SIDE) + 1):
+            for y in range(math.floor((b - r) / SIDE), math.floor((d + r) / SIDE) + 1):
+                if p.distance(box(x * SIDE, y * SIDE, (x + 1) * SIDE, (y + 1) * SIDE)) <= r: need[i].update(S['tiles'](x, y))
+    tiles = sorted(set().union(*need.values())); none = set(json.load(open(f'{data}/none.json'))) if os.path.exists(f'{data}/none.json') else set()   # (none: squares of the bay the scan has no tile of, and those only the other work unit has)
+    lost(S, need, none)
     for t in tiles:
         if t in none or os.path.exists(f'{data}/cells/{t}.npz'): continue
-        dst = f'{data}/tiles/{t}.laz'; r = subprocess.run(['curl', '-q', '-sS', '-f', '--proto', '=https', '-A', 'map-data-fetch/1.0', '-C', '-', '-w', '%{http_code}', '-o', dst, BASE + t + '.laz'], capture_output=True, text=True)
-        if r.stdout.strip() == '404': none.add(t); json.dump(sorted(none), open(f'{data}/none.json', 'w')); continue
+        dst = f'{data}/tiles/{t}.laz'; r = subprocess.run(['curl', '-q', '-sS', '-f', '--proto', '=https', '-A', 'map-data-fetch/1.0', '-C', '-', '-w', '%{http_code}', '-o', dst, S['url'](t)], capture_output=True, text=True)
+        if r.stdout.strip() == '404': none.add(t); print(f'{t}: no such tile (404)', flush=True); lost(S, need, none); continue
         if r.returncode: raise SystemExit(f'{t}: refused or cut short (curl {r.returncode}, HTTP {r.stdout.strip()}) {r.stderr.strip()}\nrun it again to go on from here')
-        dsm, gnd, cnt, total, _ = cells(dst, t); np.savez_compressed(f'{data}/cells/{t}.tmp.npz', dsm=dsm, gnd=gnd, cnt=cnt); os.replace(f'{data}/cells/{t}.tmp.npz', f'{data}/cells/{t}.npz'); os.remove(dst); print(f'{t}: {total} points', flush=True)
+        dsm, gnd, cnt, total, _ = cells(dst, t, S); np.savez_compressed(f'{data}/cells/{t}.tmp.npz', dsm=dsm, gnd=gnd, cnt=cnt); os.replace(f'{data}/cells/{t}.tmp.npz', f'{data}/cells/{t}.npz'); os.remove(dst); print(f'{t}: {total} points', flush=True)
+    if none: json.dump(sorted(none), open(f'{data}/none.json', 'w'))   # (only now that they are gaps and no wrong address: a run cut short asks for them again)
 
     def job(i):   # (an outline that crosses a tile's edge gets the cells of all its tiles)
-        x0, y0, x1, y1 = r = window(P[i]); H, W = int((y1 - y0) / RES), int((x1 - x0) / RES); A = [np.full((H, W), NONE, np.uint16), np.full((H, W), NONE, np.uint16), np.zeros((H, W), np.uint16)]
-        for t in need[i] - none:
+        x0, y0, x1, y1 = r = window(P[i], far[i]); H, W = int((y1 - y0) / RES), int((x1 - x0) / RES); A = [np.full((H, W), NONE, np.uint16), np.full((H, W), NONE, np.uint16), np.zeros((H, W), np.uint16)]
+        for t in sorted(need[i] - none, reverse=True):   # (a later work unit first: an earlier one fills only the cells that are still empty)
             if t not in near:
                 with np.load(f'{data}/cells/{t}.npz', allow_pickle=False) as z: near[t] = (z['dsm'], z['gnd'], z['cnt'])
-            X, Y = xy(t); a, b, c, d = max(x0, X), max(y0, Y), min(x1, X + SIDE), min(y1, Y + SIDE); k = lambda v, o: int((v - o) / RES)
+            X, Y = corner(S, t); a, b, c, d = max(x0, X), max(y0, Y), min(x1, X + SIDE), min(y1, Y + SIDE); k = lambda v, o: int((v - o) / RES)
             if a < c and b < d:
-                for q, z in zip(A, near[t]): q[k(b, y0):k(d, y0), k(a, x0):k(c, x0)] = z[k(b, Y):k(d, Y), k(a, X):k(c, X)]
+                for n, (q, z) in enumerate(zip(A, near[t])): q = q[k(b, y0):k(d, y0), k(a, x0):k(c, x0)]; z = z[k(b, Y):k(d, Y), k(a, X):k(c, X)]; q[:] = np.maximum(q, z) if n == 2 else np.where(q == NONE, z, q)
         return (i, r, *A)
     D = {}; home = {}
     for i in need: home.setdefault(min(need[i] - none, default=None), []).append(i)
     with ProcessPoolExecutor(WORKERS, initializer=start, initargs=(A,)) as pool:
         for t in sorted(k for k in home if k):
-            R = list(pool.map(one, map(job, home[t]), chunksize=4)); D.update({str(r[0]): r[1] for r in R}); cos = [rasterio.warp.transform(TM, LL, [r[3] - SHIFT[0]], [r[4] - SHIFT[1]]) for r in R]
+            R = list(pool.map(one, map(job, home[t]), chunksize=4)); D.update({str(r[0]): r[1] for r in R}); cos = [rasterio.warp.transform(S['tm'], LL, [r[3] - S['shift'][0]], [r[4] - S['shift'][1]]) for r in R]
             for k in [k for k in near if k < t]: del near[k]
             np.savez_compressed(f'{data}/grids/{t}.npz', id=np.array([r[0] for r in R], np.int32), shape=np.array([r[2].shape for r in R], np.int32), x=np.array([r[3] for r in R], np.int32), y=np.array([r[4] for r in R], np.int32), cell=np.array([r[5] for r in R], np.uint8),
                                 ref=np.array([r[6] for r in R], np.float32), lon=np.array([c[0][0] for c in cos]), lat=np.array([c[1][0] for c in cos]), data=np.concatenate([r[2].ravel() for r in R]))
@@ -287,6 +330,6 @@ def main(data):
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(description='The roofs of San Francisco\'s core in the federal laser scan (README.md beside this file).'); ap.add_argument('--data', required=True); data = os.path.abspath(ap.parse_args().data)
+    ap = argparse.ArgumentParser(description='The roofs of San Francisco\'s core, or of downtown Oakland, in the federal laser scan (README.md beside this file).'); ap.add_argument('--data', required=True); ap.add_argument('--area', choices=list(SCANS), default='sf-core'); opt = ap.parse_args(); data = os.path.abspath(opt.data)
     if (data + os.sep).startswith(ROOT + os.sep): raise SystemExit('--data: keep it outside the repository')
-    main(data)
+    main(data, opt.area)

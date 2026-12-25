@@ -18,8 +18,8 @@
 //   chunk(ix, iz)  the structure of one square of CS units, made only near the camera: on the ground a bed with its edge lines
 //                  and centre line (on a bank up to a raised run, its sides sloping); raised, a deck with thickness, an underside
 //                  and low side walls, on piers (a column with a hammerhead under a ramp, a bent of two columns under a wide deck),
-//                  a bank under it where it is too low for piers, an abutment where it meets a bank; a portal where a tunnel
-//                  enters the ground (tunnels themselves are not drawn). It stands where the far ribbon stood, at its height
+//                  a bank under it where it is too low for piers, an abutment where it meets a bank; where a tunnel
+//                  enters the ground, the mouth and its cutting are js/map3d/tunnels.js (with ?m3d-roads=old, a plain portal here). It stands where the far ribbon stood, at its height
 //   lamps(a), frames, near(x, z, r)   the night's lamps, the frames the night's traffic runs on, "is this circle on a road"
 //   runs, flattened   the runs drawn raised ({ refs, m: metres, x, z: the middle of the longest line, top: the highest layer, lines }) and how many raised stretches were laid on the ground
 // Widths are drawn WX times (each carriageway its own ribbon, as in the data), heights above the ground VEX times, as the real
@@ -282,7 +282,9 @@
         // mouth's roadway is where it goes in, as into a hillside or at the foot of a block's wall; the stretch before lies on its own ground, a road (plain:
         // not lifted onto a block's ledge beside it, so it stays at the wall's foot). Under no hill at all, as on flat ground in town or across a lawn: a road
         // all through, no portal. Not where a model covers its mouths)
-        if (!flat) { const CV = COVER + 0.07 * SV; net.tunnels = [0, 0, 0];
+        // (js/map3d/tunnels.js: where every mouth stands, the roads let down to it, the ends of each covered stretch; its roads are laid again there. Without it, ?m3d-roads=old, the plain rule)
+        const TN = !flat && M3D.tunnels || null; if (TN) yield* TN.cut({ L, nodes, net, addLine, cutLine, drop1, gOf, gp, hood: env.hood, lids, F, late, pause });
+        else if (!flat) { const CV = COVER + 0.07 * SV; net.tunnels = [0, 0, 0];
           for (const o of L.slice()) { if (o.dead || o.st !== 2 || !o.src) continue; if (late()) yield* pause(); net.tunnels[0]++;
             if (lids.some(q => Math.hypot(o.X[0] - q[0], o.Z[0] - q[1]) < q[2] + 0.3 || Math.hypot(o.X[o.n - 1] - q[0], o.Z[o.n - 1] - q[1]) < q[2] + 0.3)) continue;
             // (its ground every 0.05 along it; from each mouth in, the first point with ground a portal's height higher within 0.15 beyond it (a wall, a
@@ -311,11 +313,11 @@
                 const d1 = d0 + ln.len, nd = nodes[e1 ? ln.n0 : ln.n1]; if (!bind || d1 > CMAX || nd.pin) continue;
                 for (let j = 0; j < nd.ends.length; j += 2) { const o = L[nd.ends[j]]; if (o !== ln && !o.dead && !o.prim && o.cls !== 1 && o.st !== 2 && o.ref === l0.ref) q.push([o, nd.ends[j + 1], d1]); } } } }
           for (const [o, H] of hi) { if (o.dead || o.st === 2) continue; if (late()) yield* pause();
-            const m = k => H[k] - gOf(o, k) - LIFT - LOW0 + COVER, f = new Uint8Array(o.n); let any = 0; for (let k = 0; k < o.n; k++) if (m(k) < 0) f[k] = any = 1; if (!any) continue;
+            const m = TN ? k => H[k] - gOf(o, k) + 0.1 : k => H[k] - gOf(o, k) - LIFT - LOW0 + COVER, f = new Uint8Array(o.n); let any = 0; for (let k = 0; k < o.n; k++) if (m(k) < 0) f[k] = any = 1; if (!any) continue;
             for (let a = 0, k = 1; k <= o.n; k++) if (k === o.n || f[k] !== f[a]) { if (f[a] && o.S[k - 1] - o.S[a] < 0.25 && ((a > 0 && k < o.n) || (!a && o.pin0) || (k === o.n && o.pin1))) f.fill(0, a, k); a = k; }   // (a crest it would pass just under, or a hair of the land at the deck's end: over it, on the ground)
             const cs = []; for (let k = 0; k < o.n - 1; k++) if (f[k] !== f[k + 1]) { const s0 = m(k); cs.push([k, clamp(s0 / (s0 - m(k + 1)), 0.02, 0.98)]); }
             if (!cs.length) { if (f[0]) { o.st = 2; o.bur = true; net.buried[0]++; } continue; }
-            const ps = cutLine(o, cs); if (!ps) continue; let b = f[0]; for (const p of ps) { if (b) { p.st = 2; p.bur = true; net.buried[0]++; } b = !b; } }
+            const ps = cutLine(o, cs); if (!ps) continue; let b = f[0], s0 = 0; for (const p of ps) { if (b) { p.st = 2; p.bur = true; net.buried[0]++; } else if (TN) TN.level({ gOf }, p, o, H, s0); s0 += p.len; b = !b; } }   // (level: the road up to such a tunnel kept at the deck's height in a cutting)
           // (the ramps that meet such a tunnel, and every ramp joined only to them)
           const gone = new Set(), stack = []; for (const nd of nodes) { let bur = false; for (let j = 0; j < nd.ends.length; j += 2) if (L[nd.ends[j]].bur && !L[nd.ends[j]].dead) bur = true; if (bur) for (let j = 0; j < nd.ends.length; j += 2) { const o = L[nd.ends[j]]; if (o.cls === 1 && !o.dead && !o.prim) stack.push(o); } }
           while (stack.length) { const o = stack.pop(); if (gone.has(o)) continue; gone.add(o); for (const nd of [nodes[o.n0], nodes[o.n1]]) for (let j = 0; j < nd.ends.length; j += 2) { const r = L[nd.ends[j]]; if (r.cls === 1 && !r.dead && !r.prim && !gone.has(r)) stack.push(r); } }
@@ -424,6 +426,7 @@
         }
         if (!end || end.g < DK(f)(e ? f.L : 0) + 0.12 * f.vex / 2.2) continue; { const v = VIS[q][e], w = at(e ? Math.min(f.L, v + 30) : Math.max(0, v - 30)); if (PINNED[q][e] && !(w && w.g > DK(f)(v) + 0.12 * f.vex / 2.2)) continue; }   // (a road meets the deck where it comes out and the ground there is not a wall above it: no portal)
         for (let d = 10; d < 500; d += 10) { const x = e ? f.L - d : d, s = at(x); if (s && s.g >= DK(f)(x) + 0.03) continue; const p = f.P(x + (e ? 14 : -14), 0, 0); FP.push({ f, x: x + (e ? 14 : -14), dir: e ? 1 : -1, hw: (q < 3 ? [13.7, 10.2, 36][q] : 12) * f.wex * K, hood: end.h, p }); break; } } });
+      const TN = !flat && M3D.tunnels || null;   // (the mouths of js/map3d/tunnels.js: none of the plain portals below)
       const inFP = (x, z) => FP.some(p => Math.hypot(x - p.p[0], z - p.p[2]) < p.hw + (p.marin ? 0.38 : 0.12));
       // 4. where nothing else stands: the roadway on the ground (and a bank, and a deck that is nearly down), the spot of each pier, each
       // portal; and each line's runs by chunk, with the portals: where a tunnel long enough meets a road, outside the models that have their own.
@@ -443,8 +446,9 @@
           else if (ln.st === 1) { const r = ln.hw + 0.4; for (let i = Math.floor(Math.min(ln.X[k], ln.X[k + 1]) - r); i <= Math.floor(Math.max(ln.X[k], ln.X[k + 1]) + r); i++) for (let j = Math.floor(Math.min(ln.Z[k], ln.Z[k + 1]) - r); j <= Math.floor(Math.max(ln.Z[k], ln.Z[k + 1]) + r); j++) put(OV, ck(i, j), ln.i * 65536 + k); } }   // (OV: the raised stretches, for over)
         if (ln.prim) continue;                                                       // (a big street is a ribbon and nothing more)
         for (let q = 0; q < ln.np; q++) for (const sh of [0, 0.33, -0.33]) { const p = pierAt(ln, q, sh); if (p.c >= PMIN) disc(p.x, p.z, ln.hw >= WIDE ? ln.hw * 0.78 : 0.035); }   // (each of the three spots a pier may take: chunk)
-        if (!flat) for (const [nd, k] of [[nodes[ln.n0], 0], [nodes[ln.n1], ln.n - 1]]) if (nd.tun && portalOf(nd) === ln.i && !lids.some(q => Math.hypot(ln.X[k] - q[0], ln.Z[k] - q[1]) < q[2]) && !inFP(ln.X[k], ln.Z[k])) { put(extras, ck(cellOf(ln.X[k]), cellOf(ln.Z[k])), { ln, k }); disc(ln.X[k], ln.Z[k], ln.hw + 0.08); net.portals++; }
+        if (!flat && !TN) for (const [nd, k] of [[nodes[ln.n0], 0], [nodes[ln.n1], ln.n - 1]]) if (nd.tun && portalOf(nd) === ln.i && !lids.some(q => Math.hypot(ln.X[k] - q[0], ln.Z[k] - q[1]) < q[2]) && !inFP(ln.X[k], ln.Z[k])) { put(extras, ck(cellOf(ln.X[k]), cellOf(ln.Z[k])), { ln, k }); disc(ln.X[k], ln.Z[k], ln.hw + 0.08); net.portals++; }
       }
+      if (TN) yield* TN.site({ L, nodes, net, F, gOf, yAt, gp: (x, z) => { const i = env.hood(x, z); return i >= 0 ? env.hAt(i, x, z) : floorAt(x); }, hood: env.hood, hAt: env.hAt, disc, FP, K, late, pause });   // (each mouth's own place: nothing else stands in its cutting)
       // (where a bridge model's deck runs low over the land, as at a shore it meets at the land's own height: nothing else stands under it either)
       if (!flat) for (const f of F) { const hw = (f.hw || 0) * f.wex * K; if (!(hw > 0)) continue; for (let x = 0; x <= f.L; x += 25) { const p = f.P(x, 0, 0), h = env.hood(p[0], p[2]); if (h >= 0) { const dd = f.deck(x) - env.hAt(h, p[0], p[2]); if (dd < 0.5 && dd > -0.02) disc(p[0], p[2], hw + 0.02); } } yield* pause(); }
       for (let d = 0; d < D.length; d += 3) { box(D[d], D[d + 1], D[d], D[d + 1], D[d + 2], inc); if (late()) yield* pause(); }
@@ -457,7 +461,7 @@
       for (let d = 0; d < D.length; d += 3) { fi = -1 - d / 3; fk = 0; box(D[d], D[d + 1], D[d], D[d + 1], D[d + 2], fill); if (late()) yield* pause(); }
       for (const c of SQ.values()) c.cnt = null;   // (filled: the starts alone answer)
       // (with the big streets: a portal at each end of a street's tunnel too, the Broadway Tunnel)
-      if (!flat) for (const ln of L) if (ln.prim && ln.st === 2 && !ln.dead) for (const nd of [nodes[ln.n0], nodes[ln.n1]]) for (let q = 0; q < nd.ends.length; q += 2) { const o = L[nd.ends[q]], k = nd.ends[q + 1] ? o.n - 1 : 0; if (o.st !== 2 && !o.dead && o.prim && portalOf(nd) === o.i && !lids.some(p => Math.hypot(o.X[k] - p[0], o.Z[k] - p[1]) < p[2])) { put(extras, ck(cellOf(o.X[k]), cellOf(o.Z[k])), { ln: o, k }); net.portals++; } }   // (a road that is not a big street: the loop above)
+      if (!flat && !TN) for (const ln of L) if (ln.prim && ln.st === 2 && !ln.dead) for (const nd of [nodes[ln.n0], nodes[ln.n1]]) for (let q = 0; q < nd.ends.length; q += 2) { const o = L[nd.ends[q]], k = nd.ends[q + 1] ? o.n - 1 : 0; if (o.st !== 2 && !o.dead && o.prim && portalOf(nd) === o.i && !lids.some(p => Math.hypot(o.X[k] - p[0], o.Z[k] - p[1]) < p[2])) { put(extras, ck(cellOf(o.X[k]), cellOf(o.Z[k])), { ln: o, k }); net.portals++; } }   // (a road that is not a big street: the loop above)
       net.near = (x, z, r, noPrim) => { const i = Math.floor(x), j = Math.floor(z), c = SQ.get(ck(i >> 4, j >> 4)); if (!c) return false; const q0 = (i & 15) << 4 | (j & 15), a = c.s[q0], b = c.s[q0 + 1];
         for (let q = a; q < b; q += 2) { const i = buf[q], k = buf[q + 1]; let ax, az, dx = 0, dz = 0, rr; if (i < 0) { const d = (-1 - i) * 3; ax = D[d]; az = D[d + 1]; rr = D[d + 2] + r; } else { const ln = L[i]; if (noPrim && (ln.prim || (noPrim === 2 && ln.rib))) continue; ax = ln.X[k]; az = ln.Z[k]; dx = ln.X[k + 1] - ax; dz = ln.Z[k + 1] - az; rr = wide(ln, k) + r; }
           const l2 = dx * dx + dz * dz, t = l2 > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0, px = ax + dx * t - x, pz = az + dz * t - z; if (px * px + pz * pz < rr * rr) return true; } return false; };
@@ -473,7 +477,7 @@
       // motorways(): the carriageways on no street (the motorways, their ramps, a raised highway) and on none of the map's own bridges, which carry their own cars: the lines themselves; y: the roadway's height at a station, up: how far that is above the ground
       net.motorways = () => L.filter(l => !l.dead && !l.prim && l.st !== 2 && (l.cls !== 2 || l.st === 1 || l.area !== 0)).map(l => ({ X: l.X, Z: l.Z, S: l.S, HD: () => l.HD, n: l.n, len: l.len, hw: l.hw, lanes: l.lanes, ramp: l.cls === 1, y: k => yAt(l, k), up: k => l.C[k] }));
       net.lines = L.filter(l => !l.dead).length; net.ready = true; yield;
-      for (const p of FP) { put(extras, ck(cellOf(p.p[0]), cellOf(p.p[2])), p); net.portals++; }   // (the bridges' portals, FP)
+      if (!TN) for (const p of FP) { put(extras, ck(cellOf(p.p[0]), cellOf(p.p[2])), p); net.portals++; }   // (the bridges' portals, FP)
       yield;
       // 5. the frames the night's traffic runs on (as a bridge's: x metres along; lat > 0 this carriageway, lat < 0 the one beside it, the other way; dm metres above the roadway)
       for (const at of BUSY) {

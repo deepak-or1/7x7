@@ -1128,6 +1128,7 @@ float rwLit = 0.0, rwSl = 0.0;
   // does not matter and a replacement chunk can remove an old street.
   function streets(THREE, rowsOn) {   // (rowsOn: the narrow streets are painted narrow, as the rows along them stand: js/map3d/rowdata.js)
     const lean = rowsOn && rowsIn() ? [window.M3D.rowData.narrow || '', window.M3D.rowData.isles || ''].join('.').replace(/\.$/, '') : '';
+    const cut = window.M3D.tunnels ? window.M3D.tunnels.hash() : '', spec = cut ? (lean.includes('.') ? lean : lean + '.') + '.' + cut : lean;   // (the pieces of the centrelines that run in a tunnel, not painted on the hill over it: js/map3d/tunnels.js LINES)
     const names = city ? city.names : VICT.concat(ROWS), stride = 32, width = stride * 5;
     const pixels = new Uint8Array(width * stride * Math.ceil(names.length/5) * 4);
     const mask = new THREE.DataTexture(pixels, width, pixels.length / (4*width));
@@ -1156,7 +1157,7 @@ float rwLit = 0.0, rwSl = 0.0;
       loading=true;
       // A page may allow the map but block workers. Keep the map interactive in that case.
       let worker;
-      try { worker=new Worker('js/map3d/garden-worker.js'+(lean?'#'+lean:''),{name:MARKS}); }
+      try { worker=new Worker('js/map3d/garden-worker.js'+(spec?'#'+spec:''),{name:MARKS}); }
       catch (error) { console.warn('City streets unavailable', error); return; }
       worker.onmessage=({data})=>{
         if (data && data.marks && MARKS) {

@@ -261,7 +261,7 @@
   // nearTop(i, x, z, d): is the point within d of place i's top (optional);
   // named(x, z): is the point on land; given, a named building (js/map3d/heroes.js) stands in a landmark's plan and at its block's edge (settle; optional) }
   function make(data, env) {
-    if (!data || !Array.isArray(data.areas) || !data.areas.length) throw new Error('the building data is not there');
+    M3D.real.whole = false; if (!data || !Array.isArray(data.areas) || !data.areas.length) throw new Error('the building data is not there');
     const chunks = new Map(), grid = new Map(), dens = new Map(), groups = [], talls = [], wholes = [], ck = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let total = 0, scans = false, named = false, late = 0;   // (late: the outlines after an area's first, Oakland's lower ones, are numbered apart, so every other building keeps its number and with it its look; scans: whether the laser scan's list is one of these outlines, and used, in any area; named: in San Francisco's core, where the named buildings are)
     // an area that cannot be read is left out, the others stand; an outline that is not a building's (its box wider than a chunk, or
     // not near its area at all: a corrupt step) is left out, the rest of its area stands
@@ -281,7 +281,7 @@
         for (let k = 0, j = n - 1; k < n; j = k++) ar += p[j * 2] * p[k * 2 + 1] - p[k * 2] * p[j * 2 + 1];
         if (ar < 0) { for (let k = 0; k < n >> 1; k++) { const j = n - 1 - k, tx = p[k * 2], tz = p[k * 2 + 1]; p[k * 2] = p[j * 2]; p[k * 2 + 1] = p[j * 2 + 1]; p[j * 2] = tx; p[j * 2 + 1] = tz; } ar = -ar; }   // the solid on the left, as land.js winds its rings
         if (!(ar > 1e-5) || !(b.h > 0)) continue;
-        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: (((a.first && li >= a.first ? 32768 + late++ : total++) * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, tint0: 0, own: null, age: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0, strip: a.name === 'vegas', h0: b.h, body: 0, plain: 0, drawn: 0, real: null, scan: sd && sd[li] || null, kin: tallOf }; if (rec.scan) { const S = rec.scan; for (const m of S.m) { const P = m[2]; for (let k = 0; k < P.length; k += 2) { const q = Geom.proj([o[0] + P[k] * kx, o[1] + P[k + 1] / 111320]); P[k] = q[0]; P[k + 1] = q[1]; } if (areaOf(P) < 0) { const q = []; for (let k = P.length - 2; k >= 0; k -= 2) q.push(P[k], P[k + 1]); m[2] = q; }
+        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: (((a.first && li >= a.first ? 32768 + late++ : total++) * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, tint0: 0, own: null, age: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0, strip: a.name === 'vegas', h0: b.h, body: 0, plain: 0, drawn: 0, real: null, scan: sd && sd[li] || null, kin: tallOf, late: a.first > 0 && li >= a.first }; if (rec.scan) { const S = rec.scan; for (const m of S.m) { const P = m[2]; for (let k = 0; k < P.length; k += 2) { const q = Geom.proj([o[0] + P[k] * kx, o[1] + P[k + 1] / 111320]); P[k] = q[0]; P[k + 1] = q[1]; } if (areaOf(P) < 0) { const q = []; for (let k = P.length - 2; k >= 0; k -= 2) q.push(P[k], P[k + 1]); m[2] = q; }
           if (m[5]) { laid(m[2], p, n, null, true); continue; } m.at = flush(m[2], p, n); if (m[4]) { const o = S.m[m[4] - 1][2]; flush(m[2], o, o.length / 2, m.at); } if (m[2].length !== 8) m[3] = false; }
           if (S.w) S.w = S.w.map(w => { const q = Geom.proj([o[0] + w.x * kx, o[1] + w.y / 111320]); return winged(w, S.a, q[0], q[1], Array.from(p)); }); } rec.tint0 = rec.tint;   // ('AA': no record)
         if (gone.some(q => q[2] === b.h && q[3] === n && Math.hypot(q[0] - rec.cx, q[1] - rec.cz) < 0.02)) rec.gone = true;   // (within 3 m)
@@ -295,7 +295,7 @@
     if (PIERS) for (const l of SHEDS) { const p = new Float32Array(8); let cx = 0, cz = 0, x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; l.forEach((q, k) => { const [x, z] = Geom.proj(q); p[k * 2] = x; p[k * 2 + 1] = z; cx += x / 4; cz += z / 4; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); });
       const rec = { p, n: 4, h: 12, base: 0, roof: 0, cx, cz, x0, z0, x1, z1, area: areaOf(p), tint: 0.95, tint0: 0.95, place: undefined, edge: 0, own: null, age: 0, rec: null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: 11, rcode: 0, strip: false, made: true }, key = Math.floor(cx / CS) * 65536 + Math.floor(cz / CS); let c = chunks.get(key); if (!c) chunks.set(key, c = []); c.push(rec);
       for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const g = i * 8192 + j; let q = grid.get(g); if (!q) grid.set(g, q = []); q.push(rec); } }
-    if (!areas) throw new Error('no area of the building data could be read');
+    if (!areas) throw new Error('no area of the building data could be read'); M3D.real.whole = wholes.length > 0;
     if (M3D.heroes) try { M3D.heroes.match(grid, ck, named); } catch (e) { console.warn('3D map, the named buildings left out: ' + (e && e.message || e)); }   // the named buildings (js/map3d/heroes.js): each outline of its table is given its shape (b.hero)
     // the heights by the laser scan (a named building's: js/map3d/heroes.js, whose own shape it keeps); one that is tall now, or no longer, changes its list. real: what the scan has of a roof that is drawn from it
     // take(b): b drawn from the scan as any outline. A named building (b.hero) has only its height told here: the one height it has where it is drawn without its shape (b.plain) and the one it is drawn to (b.drawn, for top); should its shape fail, it takes the scan too (chunk)
@@ -348,14 +348,16 @@
     // the share of an outline's plan in the roads' band (points about a tenth of its width apart; asked only of an outline a road touches)
     function onRoad(b) { const st = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 10; let n = 0, on = 0; for (let x = b.x0 + st / 2; x < b.x1; x += st) for (let z = b.z0 + st / 2; z < b.z1; z += st) if (inRing(b.p, b.n, x, z)) { n++; if (env.road(x, z, 0)) on++; } return n ? on / n : 1; }
     // the number of the building an outline is a piece of: a tower's pieces (one holds the other's middle, or they touch and one of them starts above the ground or both are tall
-    // and of one height) take the least of theirs, and the latest of their ages, so all of it is one glass; a piece on its own keeps its own
+    // and of one height) take the least of theirs, and the latest of their ages, so all of it is one glass; a piece on its own keeps its own.
+    // An area's first outlines ask only one another (late: those after them), so what they are does not hang on the lower ones round them; a lower one that is a piece of theirs is as they are
     const GON = GTY && (env.look === 'a' || env.look === 'b');
     const touch = (a, c) => { for (const [p, q] of [[a, c], [c, a]]) for (let k = 0; k < p.n; k++) { const x = p.p[k * 2], z = p.p[k * 2 + 1]; if (x < q.x0 - RT || x > q.x1 + RT || z < q.z0 - RT || z > q.z1 + RT) continue; if (inRing(q.p, q.n, x, z)) return true;
       for (let i = 0, j = q.n - 1; i < q.n; j = i++) { const ax = q.p[j * 2], az = q.p[j * 2 + 1], dx = q.p[i * 2] - ax, dz = q.p[i * 2 + 1] - az, l2 = dx * dx + dz * dz; let t = l2 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; if (Math.hypot(ax + dx * t - x, az + dz * t - z) < RT) return true; } } return false; };
     function kin(b) { if (b.own != null) return b.own; const set = [b], seen = new Set(set); let m = b.tint0;
       for (let k = 0; k < set.length && set.length < 200; k++) { const a = set[k]; for (let i = Math.floor((a.x0 - RT) / CELL); i <= Math.floor((a.x1 + RT) / CELL); i++) for (let j = Math.floor((a.z0 - RT) / CELL); j <= Math.floor((a.z1 + RT) / CELL); j++) for (const o of grid.get(i * 8192 + j) || []) {
-        if (seen.has(o) || o.hero != null || o.x0 > a.x1 + RT || o.x1 < a.x0 - RT || o.z0 > a.z1 + RT || o.z1 < a.z0 - RT) continue;
+        if (seen.has(o) || o.hero != null || (o.late && !b.late) || o.x0 > a.x1 + RT || o.x1 < a.x0 - RT || o.z0 > a.z1 + RT || o.z1 < a.z0 - RT) continue;
         if (inRing(a.p, a.n, o.cx, o.cz) || inRing(o.p, o.n, a.cx, a.cz) || ((a.base > 0 || o.base > 0 || (a.h0 >= 25 && Math.abs(a.h0 - o.h0) < 1)) && touch(a, o))) { seen.add(o); set.push(o); if (o.tint0 < m) m = o.tint0; } } }
+      if (b.late) { let f = null; for (const o of set) if (!o.late) { kin(o); if (!f || o.own < f.own) f = o; } if (f) { for (const o of set) if (o.late) { o.own = f.own; o.age = f.age; } return f.own; } }
       let e = 0; if (EON) for (const o of set) if (o.rec) e = Math.max(e, A64.indexOf(o.rec[0]) >> 3); for (const o of set) { o.own = m; o.age = e; } return m; }
     const has = (ix, iz) => chunks.has(ix * 65536 + iz);
     // one chunk's buildings (the ones under TALL) as one shape, the tallest first (a lighter picture draws the first part of it):
@@ -890,5 +892,6 @@ if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(0.075, 0.058), wi
     return { mesh, mats: { mat, depth } };
   }
 
-  M3D.real = { make, gl, pack, capOf, onto, gaps, slopes, under, stops, scanFull, CS, V, SV, TALL_M: TALL, DETAIL: DT };
+  // whole: whether downtown Oakland stands with every building it has (make says; js/map3d/street.js: its streets were read off the gaps between them)
+  M3D.real = { whole: false, make, gl, pack, capOf, onto, gaps, slopes, under, stops, scanFull, CS, V, SV, TALL_M: TALL, DETAIL: DT };
 })();

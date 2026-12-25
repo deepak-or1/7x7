@@ -10,7 +10,7 @@ python3 -m venv /tmp/roof3d && /tmp/roof3d/bin/pip install numpy scipy rasterio 
 python3 -I tools/roof3d/roof3d.py pack --data /tmp/roofs
 ```
 
-- `sample` needs the network and the four packages. For each area (`--area sf-core`, `sf`, `oakland` or `vegas`; all four without it) it downloads the blocks that hold an outline, one request at a time, and leaves `<area>-roof.json` (the colour, its spread and its pixels) and `<area>-roof-palette.json` (the tone and the warnings) in the data folder. Photos already there are not asked for again.
+- `sample` needs the network and the four packages. For each area (`--area sf-core`, `sf`, `oakland` or `vegas`; all four without it) it downloads the blocks that hold an outline, one request at a time, and leaves `<area>-roof.json` (the colour, its spread and its pixels) and `<area>-roof-palette.json` (the tone and the warnings) in the data folder. Photos already there are not asked for again; it stops at photos that were fetched for other outlines and do not show all of these.
 - `pack` needs only those two files an area, no network and no packages. The same files give the same `roof.js`, byte for byte.
 
 A photo is taken from one side, so a roof stands off its outline by up to about half its height. `sample` finds that lean from how the moved outlines land on the picture's own edges, works out which building is seen at each pixel, takes the middle colour of the roof's own pixels (only the lit ones where a neighbour shades it) and the nearest tone.

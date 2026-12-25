@@ -274,12 +274,12 @@ function shareYears(B, since) {
     for (const [b, o] of give) { b.use = b.use || o.use; if (o.year) { b.year = o.year; given++; } } }
   return { given, lost };
 }
-// Oakland: the use most of an outline's parcels have; the year of the Energy Commission's largest building that stands in it (or within NEAR metres); the floors of the footprint of its own
+// Oakland: the use most of an outline's parcels have; the year of the Energy Commission's largest building that stands in it (or within NEAR metres: these are all large, so there one of the tall outlines goes before a lower one, late, that is nearer); the floors of the footprint of its own
 // shape (six tenths of the larger of the two), when it was there by the time of the pictures those were drawn from
 function joinOakland(B, got, origin) {
   const parcels = lay(got['alameda-parcels'], origin), xy = flat(origin), prints = got['oakland-footprints'].map(f => ({ floors: f.floors, s: f.polys.map(p => shape(p.map(r => r.map(xy)))).sort((p, q) => size(q) - size(p))[0] })); let off = 0, same = 0, badFloors = 0, badYear = 0; start(B);
   for (const b of B) { b.big = null; b.year = b.use = b.floors = 0; }
-  for (const c of got['cec-benchmarking']) { const q = xy([c.lon, c.lat]); let l = B.filter(b => pip(b.p, q[0], q[1])); if (!l.length) { let m = NEAR; for (const b of B) { const d = dist(b.p, q[0], q[1]); if (d < m) { m = d; l = [b]; } } } if (!l.length) off++; for (const b of l) if (!b.big || c.size > b.big.size) b.big = c; }
+  for (const c of got['cec-benchmarking']) { const q = xy([c.lon, c.lat]); let l = B.filter(b => pip(b.p, q[0], q[1])); if (!l.length) { const near = B.map(b => ({ b, d: dist(b.p, q[0], q[1]) })).filter(o => o.d < NEAR).sort((u, v) => !!u.b.late - !!v.b.late || u.d - v.d); l = near.slice(0, 1).map(o => o.b); } if (!l.length) off++; for (const b of l) if (!b.big || c.size > b.big.size) b.big = c; }
   for (const b of B) { const uses = new Map(); for (const o of under(b, parcels, 0.08)) add(uses, o.p.use, o.m); b.use = most(uses); if (b.big) { b.year = b.big.year; b.use = b.use || b.big.use; }
     let m = 0.6, f = null; for (const p of prints) { const k = shared(p.s, b.s) / Math.max(size(p.s), b.size); if (k > m) { m = k; f = p; } }
     if (f) { same++; if (fits(b, f.floors)) b.floors = b.year > 2004 ? 0 : Math.round(f.floors); else if (f.floors) badFloors++; }
@@ -310,6 +310,7 @@ const count = (l, f, names) => { const m = {}; l.forEach(b => { const k = names[
     const fa = win.M3D.buildingData.areas.find(x => x.name === a.name); if (!fa) throw new Error('no outlines for ' + a.name);
     const B = outlines(fa), o = fa.origin, kx = 111320 * Math.cos(o[1] * Math.PI / 180), spans = B.map(b => { const X = b.p.map(q => q[0]), Y = b.p.map(q => q[1]); return [o[0] + Math.min(...X) / kx, o[1] + Math.min(...Y) / 111320, o[0] + Math.max(...X) / kx, o[1] + Math.max(...Y) / 111320]; }), got = {}, notes = [];
     for (const n of a.sources) { const src = SOURCES[n], g = await src.get(a, spans); got[n] = g.list; notes.push(`${n} ${g.read} read${g.of ? ', ' + g.of : ''}`); credits.set(src.credit, (credits.get(src.credit) || []).concat(a.name + (/^roll year/.test(g.of) ? ', ' + g.of : ''))); }
+    if (fa.first) B.forEach((b, i) => { b.late = i >= fa.first; });   // (late: those that come after an area's first, Oakland's under 15 m)
     const said = a.join(B, got, o);
     // where the area says so (Oakland's outlines of 15 m or taller), those first in its list are joined among themselves, as before the rest were added after them, and keep what was found then
     if (fa.first) { const H = outlines(fa).slice(0, fa.first); a.join(H, got, o); H.forEach((h, i) => Object.assign(B[i], { year: h.year, use: h.use, floors: h.floors })); }

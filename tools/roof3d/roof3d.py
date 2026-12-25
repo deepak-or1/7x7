@@ -91,7 +91,7 @@ STAC, TOKEN, BLOB = 'https://planetarycomputer.microsoft.com/api/stac/v1/search?
 
 def photos(raw, O):
     """The 512-pixel blocks round the outlines, one file a photo in raw. What is there already is not asked for."""
-    if os.path.exists(raw + 'done') and glob.glob(raw + '*_060_*.tif'): return   # (done: written below once every photo is here, so a download cut short goes on where it stopped)
+    if os.path.exists(raw + 'done') and glob.glob(raw + '*_060_*.tif'): return covered(raw, O)   # (done: written below once every photo is here, so a download cut short goes on where it stopped)
     import urllib.parse, urllib.request
     os.environ.update(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_HTTP_USERAGENT=AGENT, CPL_VSIL_CURL_ALLOWED_EXTENSIONS='.tif', GDAL_HTTP_MULTIRANGE='SERIAL', GDAL_NUM_THREADS='1',
                       CPL_VSIL_CURL_CHUNK_SIZE='524288', GDAL_CACHEMAX='300', GDAL_HTTP_MAX_RETRY='0', CPL_VSIL_CURL_CACHE_SIZE='67108864')
@@ -118,6 +118,22 @@ def photos(raw, O):
                     bw = Window(c * B, r * B, B, B).intersection(w); t.write(d.read(window=bw), window=Window(bw.col_off - w.col_off, bw.row_off - w.row_off, bw.width, bw.height)); total += int(d.get_tag_item(f'BLOCK_SIZE_{c}_{r}', 'TIFF', bidx=1) or 0)
             os.replace(raw + name + '.part', raw + name + '.tif'); print(f'  {name}: {len(need)} blocks', flush=True)
     open(raw + 'done', 'w').close(); print(f'  {total / 1e6:.1f} MB read')
+
+
+def covered(raw, O):
+    """stops at photos that were fetched for other outlines (js/map3d/buildings.js has changed since) and do not show each of these: a photo here has only the blocks round the outlines it was fetched for, the
+    rest of it is empty, and a roof there would be left without a colour and nothing said. Shown: its middle and its corners, and as far to every side as its roof can lean"""
+    import numpy as np, rasterio
+    from rasterio.warp import transform as wt
+    left = {o['i']: np.ones(5 * len(o['ll']) + 1, bool) for o in O}
+    for f in sorted(glob.glob(raw + '*_060_*.tif')):
+        with rasterio.open(f) as d:
+            I = d.read().max(0); H, W = I.shape; seen = I[:H // 8 * 8, :W // 8 * 8].reshape(H // 8, 8, W // 8, 8).max((1, 3)) > 0   # (squares of 8 pixels, about 5 m: one with any light in it was fetched)
+            for o in O:
+                X, Y = map(np.array, wt('EPSG:4326', d.crs, *zip(*o['ll']))); e = .35 * o['h'] + 5; X, Y = np.r_[X, X - e, X + e, X, X, X.mean()], np.r_[Y, Y, Y, Y - e, Y + e, Y.mean()]
+                c, r = (np.floor(v).astype(int) // 8 for v in ~d.transform * (X, Y)); k = (r >= 0) & (c >= 0) & (r < seen.shape[0]) & (c < seen.shape[1]); k[k] = seen[r[k], c[k]]; left[o['i']] &= ~k
+    bad = [i for i in left if left[i].any()]
+    if bad: raise SystemExit(f'{raw}: its photos do not show {len(bad)} of the {len(O)} outlines (the first: {", ".join(map(str, bad[:8]))}): they were fetched for others. Take the photos and the file done out of it, or give another --data, and sample fetches them again')
 
 
 def sample(name, data):

@@ -155,6 +155,8 @@ const roofCode = s => typeof s === 'string' ? (s in ROOF ? ROOF[s] : 8) : 0; // 
 const NOT_ONE = new Set(['roof', 'bridge', 'ship']);
 const KIND_M = { apartments: 10, residential: 10, terrace: 9, church: 11, retail: 5, garage: 4, garages: 4, shed: 4, service: 4, toilets: 4 };
 const standIn = p => (KIND_M[p.kind] || (p.area < 120 ? 6 : p.area < 400 ? 7 : 8)) + (+p.id.replace(/\D/g, '') % 3 - 1);
+// how many of Oakland's outlines, those of 15 m or taller, come first: what was made by hand for them goes by their places (packArea sees to it)
+const FIRST = 417;
 
 // ---------- one area: elements -> buildings ----------
 function shapes(elements) {
@@ -206,7 +208,7 @@ function buildArea(area, elements) {
     let r = simplifyRing(p.m, 1.5);
     if (r.length < 3 || Math.abs(sArea(r)) < 60) return;
     if (sArea(r) < 0) r = r.slice().reverse(); // counter-clockwise (x east, y north)
-    kept.push({ ring: r, h: Math.round(p.height), minH: Math.round(p.minH), roof: p.roof, name, group, top });
+    p.kept = true; kept.push({ ring: r, h: Math.round(p.height), minH: Math.round(p.minH), roof: p.roof, name, group, top });
   };
   for (const g of groups) {
     const o = g.outline;
@@ -234,7 +236,7 @@ function buildArea(area, elements) {
   if (area.name === 'oakland') for (const [p, name, { outline: o, pieces }, top] of rest) {
     if (NOT_ONE.has(p.kind) || p.under) continue;
     const g = p.height == null, n = kept.length; if (g) { p.height = standIn(p); p.minH = 0; }
-    if (p !== o && pieces.includes(o) && o.height >= p.height) continue;   // (a part no higher than the whole it stands in: never seen)
+    if (p !== o && o.kept && o.height >= p.height) continue;   // (a part no higher than the whole it stands in, where that is drawn: never seen)
     if (p.height > p.minH) keepPiece(p, name, o.id, top); if (g && kept.length > n) { kept[n].guess = true; guessed++; }
   }
   return { lon0, lat0, kx, kept, first, guessed, replaced, shapes: all.length };
@@ -256,6 +258,7 @@ function packArea(a) {
     sv(pts[0][0] - px); sv(pts[0][1] - py); px = pts[0][0]; py = pts[0][1];
     for (let i = 1; i < pts.length; i++) { sv(pts[i][0] - pts[i - 1][0]); sv(pts[i][1] - pts[i - 1][1]); }
   }
+  if (a.first < a.kept.length && (a.first !== FIRST || a.kept.slice(0, a.first).some(b => b.drop))) throw new Error(`Oakland's outlines of 15 m or taller are not the ${FIRST} the lists of tools/scan go by (${a.first} found, ${a.kept.slice(0, a.first).filter(b => b.drop).length} of them too small to pack): find each building of those lists again, then set FIRST`);
   a.kept = a.kept.filter(b => !b.drop);
   return Buffer.from(bytes).toString('base64');
 }

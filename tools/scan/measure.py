@@ -31,15 +31,16 @@ K = 914.5 / 3000      # Oakland's metres a foot: its tiles of 3000 feet (914.4 m
 # The scans, by the area of js/map3d/buildings.js. tm: the scan's own projection, as its metadata names it, in metres (San Francisco: NAD83(2011) / San Francisco CS13; Oakland: California zone 3, in US survey
 # feet, counted here from the corner of w6045n2115). shift: how far the map's outlines move to sit on the scan, metres east and north: the move that puts the biggest step in height on their edges. side: a
 # tile's, metres. url: a tile's. tiles: those that may cover a square of that side (its place counted in sides). at: a tile's corner in the scan's own units, then k: metres of tm in one of them, z: metres in one of
-# its heights. name: how its tiles are named; unit: which work unit one is of. far: how far out ground is looked for, one after the other; past RING only for an outline shut in by others (a tower inside its podium's outline)
+# its heights. name: how its tiles are named; unit: which work unit one is of. skip: tiles that are not asked for, on purpose. far: how far out ground is looked for, one after the other; past RING only for an outline shut in by others (a tower inside its podium's outline)
 SCANS = {
     'sf-core': dict(tm='+proj=tmerc +lat_0=37.75 +lon_0=-122.45 +k=1.000007 +x_0=48000 +y_0=24000 +ellps=GRS80 +units=m +no_defs', shift=(1.0, -.25), side=500, far=(8, RING), k=1, z=1,
                     url=lambda t: BASE + 'CA_SanFrancisco_B23/CA_SanFrancisco_1_B23/LAZ/USGS_LPC_CA_SanFrancisco_B23_' + t + '.laz',
                     tiles=lambda i, j: [f'{i * 5:04d}{j * 5:04d}'], at=lambda t: (int(t[:4]) * 100, int(t[4:]) * 100), zero=(0, 0), name=r'\d{8}', unit=lambda t: '1'),
-    # (two work units with one set of names: where both have a cell, 3, the later, is used)
+    # (two work units with one set of names: where both have a cell, 3, the later, is used. skip: the north-west corner, which only lower outlines reach: js/map3d/scan.js was made without its two tiles,
+    # which were never asked for; taken off this list they are, and the outlines there are measured with what they hold)
     'oakland': dict(tm=f'+proj=lcc +lat_1=38.43333333333333 +lat_2=37.06666666666667 +lat_0=36.5 +lon_0=-120.5 +x_0={(6561666.667 - 6045000) * FT:.6f} +y_0={(1640416.667 - 2115000) * FT:.6f} +ellps=GRS80 +to_meter={FT / K:.12f} +no_defs',
                     shift=(1.0, -.5), side=914.5, far=(8, RING, 60, 200), k=K, z=FT, url=lambda t: BASE + f'CA_AlamedaCounty_2021_B21/CA_AlamedaCo_{t[0]}_2021/LAZ/USGS_LPC_CA_AlamedaCounty_2021_B21_{t[2:]}.laz',
-                    tiles=lambda i, j: [f'{u}_w{6045 + i * 3}n{2115 + j * 3}' for u in '23'], at=lambda t: (int(t[3:7]) * 1000, int(t[8:]) * 1000), zero=(6045000, 2115000), name=r'[23]_w\d{4}n\d{4}', unit=lambda t: t[0]),
+                    tiles=lambda i, j: [f'{u}_w{6045 + i * 3}n{2115 + j * 3}' for u in '23'], at=lambda t: (int(t[3:7]) * 1000, int(t[8:]) * 1000), zero=(6045000, 2115000), name=r'[23]_w\d{4}n\d{4}', unit=lambda t: t[0], skip=('2_w6045n2124', '3_w6045n2124')),
 }
 
 
@@ -306,18 +307,20 @@ def main(data, name):
             for y in range(math.floor((b - r) / SIDE), math.floor((d + r) / SIDE) + 1):
                 if p.distance(box(x * SIDE, y * SIDE, (x + 1) * SIDE, (y + 1) * SIDE)) <= r: need[i].update(S['tiles'](x, y))
     tiles = sorted(set().union(*need.values())); none = set(json.load(open(f'{data}/none.json'))) if os.path.exists(f'{data}/none.json') else set()   # (none: squares of the bay the scan has no tile of, and those only the other work unit has)
-    lost(S, need, none)
+    skip = set(S.get('skip', ())) & set(tiles); none -= skip; gone = none | skip   # (gone: what is measured without, whichever the reason)
+    for t in sorted(skip): print(f'{t}: skipped on purpose, not asked for (skip in SCANS)', flush=True)
+    lost(S, need, gone)
     for t in tiles:
-        if t in none or os.path.exists(f'{data}/cells/{t}.npz'): continue
+        if t in gone or os.path.exists(f'{data}/cells/{t}.npz'): continue
         dst = f'{data}/tiles/{t}.laz'; r = subprocess.run(['curl', '-q', '-sS', '-f', '--proto', '=https', '-A', 'map-data-fetch/1.0', '-C', '-', '-w', '%{http_code}', '-o', dst, S['url'](t)], capture_output=True, text=True)
-        if r.stdout.strip() == '404': none.add(t); print(f'{t}: no such tile (404)', flush=True); lost(S, need, none); continue
+        if r.stdout.strip() == '404': none.add(t); gone.add(t); print(f'{t}: no such tile (404)', flush=True); lost(S, need, gone); continue
         if r.returncode: raise SystemExit(f'{t}: refused or cut short (curl {r.returncode}, HTTP {r.stdout.strip()}) {r.stderr.strip()}\nrun it again to go on from here')
         dsm, gnd, cnt, total, _ = cells(dst, t, S); np.savez_compressed(f'{data}/cells/{t}.tmp.npz', dsm=dsm, gnd=gnd, cnt=cnt); os.replace(f'{data}/cells/{t}.tmp.npz', f'{data}/cells/{t}.npz'); os.remove(dst); print(f'{t}: {total} points', flush=True)
     if none: json.dump(sorted(none), open(f'{data}/none.json', 'w'))   # (only now that they are gaps and no wrong address: a run cut short asks for them again)
 
     def job(i):   # (an outline that crosses a tile's edge gets the cells of all its tiles)
         x0, y0, x1, y1 = r = window(P[i], far[i]); H, W = int((y1 - y0) / RES), int((x1 - x0) / RES); A = [np.full((H, W), NONE, np.uint16), np.full((H, W), NONE, np.uint16), np.zeros((H, W), np.uint16)]
-        for t in sorted(need[i] - none, reverse=True):   # (a later work unit first: an earlier one fills only the cells that are still empty)
+        for t in sorted(need[i] - gone, reverse=True):   # (a later work unit first: an earlier one fills only the cells that are still empty)
             if t not in near:
                 with np.load(f'{data}/cells/{t}.npz', allow_pickle=False) as z: near[t] = (z['dsm'], z['gnd'], z['cnt'])
             X, Y = corner(S, t); a, b, c, d = max(x0, X), max(y0, Y), min(x1, X + SIDE), min(y1, Y + SIDE); k = lambda v, o: int((v - o) / RES)
@@ -325,7 +328,7 @@ def main(data, name):
                 for n, (q, z) in enumerate(zip(A, near[t])): q = q[k(b, y0):k(d, y0), k(a, x0):k(c, x0)]; z = z[k(b, Y):k(d, Y), k(a, X):k(c, X)]; q[:] = np.maximum(q, z) if n == 2 else np.where(q == NONE, z, q)
         return (i, r, *A)
     D = {}; home = {}
-    for i in need: home.setdefault(min(need[i] - none, default=None), []).append(i)
+    for i in need: home.setdefault(min(need[i] - gone, default=None), []).append(i)
     with ProcessPoolExecutor(WORKERS, initializer=start, initargs=(A,)) as pool:
         for t in sorted(k for k in home if k):
             R = list(pool.map(one, map(job, home[t]), chunksize=4)); D.update({str(r[0]): r[1] for r in R}); cos = [rasterio.warp.transform(S['tm'], LL, [r[3] - S['shift'][0]], [r[4] - S['shift'][1]]) for r in R]

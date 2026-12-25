@@ -26,7 +26,10 @@
   const FAR_DROP = WATER ? 0.005 : 0.03;                    // the far land's sheet lies so far under it
   const FLOOR = -0.06;     // wall feet: just under the water and the land, so a lifted block shows no seam
   const V0 = 0.235, TOP0 = WATER ? 0.022 : V0, SHIFT = V0 - TOP0;   // the top of a block at sea level (3 m over the water)
-  const lowAt = x => x > VEGAS_X ? LAND_V : LAND_TOP;
+  // Las Vegas in its valley: the Strip's places lie level with the valley floor, a city painted on it (js/map3d/icons-lv2.js lvFloor, js/map3d/paint.js LVCITY). ?m3d-valley=old: the Strip on
+  // its raised plate over striped fields, as it was (so too with ?m3d-vegas=old and ?m3d-look=0, which have no such floor). LOW_V: the floor's height there, V_TOP: the places', 40 cm over it
+  const VALLEY = !/[?&]m3d-(?:valley=old|vegas=old|look=0|parks=off)(?:&|$)/.test(location.search), LOW_V = VALLEY ? LAND_V - 0.02 : LAND_V, V_TOP = LOW_V + 0.003;
+  const lowAt = x => x > VEGAS_X ? LOW_V : LAND_TOP;
   const KH = 0.085, KP = 0.6; // block height above TOP0 = KH * metres^KP: 10 m 0.34, 100 m 1.34, Twin Peaks (281 m) 2.5, Mount Tam 4.9
   const GAP = 0.1;         // the hairline between two blocks (each block gives half)
   const BEV = 0.085;       // the radius of the rounded top edge
@@ -38,7 +41,8 @@
   // against the towers round them, js/map3d/icons-away.js, and the bridges keep their new ends and their joins to the roads)
   const HX = (() => { const m = /[?&]m3d-tall=([0-9.]+)(?:&|$)/.exec(location.search), v = m ? +m[1] : NaN; return v >= 0.5 && v <= 5 ? v : 1.25; })();
   // the top of place i: from its high point above its region's floor (sea level; an away region's own)
-  const topOf = i => { const hd = HOODS[i], low = REG[hd.region] && REG[hd.region].low ? REG[hd.region].low.m : 0; return (hd.cx > VEGAS_X ? V0 : TOP0) + KH * Math.pow(Math.max(0, hd.max - low), KP); };
+  const plateOf = i => { const hd = HOODS[i], low = REG[hd.region] && REG[hd.region].low ? REG[hd.region].low.m : 0; return (hd.cx > VEGAS_X ? V0 : TOP0) + KH * Math.pow(Math.max(0, hd.max - low), KP); };
+  const topOf = i => VALLEY && HOODS[i].cx > VEGAS_X ? V_TOP : plateOf(i);
 
   // ---- ring helpers (map units) ----
   const sArea = r => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return a / 2; };
@@ -240,7 +244,8 @@
   const tri2 = (outer, holes) => THREE.ShapeUtils.triangulateShape(outer.map(p => new THREE.Vector2(p[0], p[1])), holes.map(h => h.map(p => new THREE.Vector2(p[0], p[1]))));
   function addBlock(S, rings, H, tid) {
     const tops = [];
-    const BV = WATER ? Math.min(BEV, H * 0.4) : BEV, yC = Math.min(H - BV - 0.02, lowAt(rings[0][0][0]) + 0.16);   // (BV: the rounded edge no deeper than a low block's own height allows)
+    const LV = VALLEY && rings[0][0][0] > VEGAS_X, BV = LV ? 0 : WATER ? Math.min(BEV, H * 0.4) : BEV, yC = LV ? H - 0.001 : Math.min(H - BV - 0.02, lowAt(rings[0][0][0]) + 0.16);   // (LV: level with the ground round it, no rounded edge)
+      // (BV: the rounded edge no deeper than a low block's own height allows)
     for (const r of rings) {
       const n = r.length, nm = new Array(n), mi = new Array(n);
       for (let i = 0; i < n; i++) {
@@ -252,8 +257,8 @@
       }
       // rows from the top of the rounded edge down to the foot of the wall: [inset, y, normal-out share, normal-up share, kind, shade]
       const rows = [];
-      for (let k = NB; k >= 0; k--) { const th = k / NB * Math.PI / 2; rows.push([BEV * (1 - Math.cos(th)), H - BV + BV * Math.sin(th), Math.cos(th), Math.sin(th), k ? KIND.bevel : KIND.wallTop, 1]); }
-      rows.push([0, yC, 1, 0, KIND.contact, 0.86], [0, FLOOR, 1, 0, KIND.foot, 0.6]);
+      for (let k = NB; k >= 0; k--) { const th = k / NB * Math.PI / 2; rows.push([BEV * (1 - Math.cos(th)), H - BV + BV * Math.sin(th), LV ? 0 : Math.cos(th), LV ? 1 : Math.sin(th), k ? KIND.bevel : KIND.wallTop, 1]); }
+      rows.push([0, yC, LV ? 0 : 1, LV ? 1 : 0, KIND.contact, LV ? 1 : 0.86], [0, FLOOR, LV ? 0 : 1, LV ? 1 : 0, KIND.foot, LV ? 1 : 0.6]);
       const ids = rows.map(([d, y, co, up, kind, sh]) => { const row = []; for (let i = 0; i < n; i++) { const p = r[i], m = nm[i], q = d * mi[i]; row.push(S.v(p[0] - m[0] * q, y, p[1] - m[1] * q, m[0] * co, up, m[1] * co, tid, sh, kind)); } return row; });
       // winding: the quad (upper i, lower i, upper j) faces out when its normal agrees with the outward normal
       let flip = false;
@@ -326,5 +331,5 @@
   // without the relief (js/map3d/relief.js not there, ?m3d-land=flat): land.at(r), the height of the ground r over a block's at sea level; land.lower(x, z), how high the top of the block
   // at a point stands over the sea against how high it stood (1: as before). The relief sets its own (relief.js make)
   const flat = { at: r => TOP0 + r, lower: (x, z) => { if (!WATER || x > VEGAS_X) return 1; const i = POLYS.findIndex(P => P && P.some(R => pip(R[0].map(proj), x, z))), y = i < 0 ? LAND_TOP : topOf(i); return i < 0 ? y / LAND_V : y / (y + SHIFT); } };
-  window.M3D.land = { flat, at: flat.at, lower: flat.lower, topOf, signature, covered, outlines, pack, unpack, blocks, buildTiles, buildLand, buildInland, extent, tri2, proj, sink, addBlock, KIND, WATER, VEGAS_X, LAND_TOP, LAND_V, FAR_DROP, SHIFT, DRY: WATER ? 0.006 : 0.04, lowAt, baseAt: x => x > VEGAS_X ? V0 : TOP0, TOP0, FLOOR, GAP, BEV, UNIT_M: Geom.UNIT_M, HX };
+  window.M3D.land = { flat, at: flat.at, lower: flat.lower, topOf, plateOf, signature, covered, outlines, pack, unpack, blocks, buildTiles, buildLand, buildInland, extent, tri2, proj, sink, addBlock, KIND, WATER, VALLEY, VEGAS_X, LOW_V, LAND_TOP, LAND_V, FAR_DROP, SHIFT, DRY: WATER ? 0.006 : 0.04, lowAt, baseAt: x => x > VEGAS_X ? V0 : TOP0, TOP0, FLOOR, GAP, BEV, UNIT_M: Geom.UNIT_M, HX };
 })();

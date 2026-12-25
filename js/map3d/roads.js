@@ -132,7 +132,7 @@
       }
       const n = X.length; if (n < 2) return;
       const lanes = clamp(src.lanes || LANES[src.cls], 1, 7), tunnel = src.st === 2, ln = { cls: src.cls, st: src.prim || flat ? (tunnel ? 2 : 0) : src.st, lanes, layer: src.layer, ref: src.ref, area: src.area, prim: !!src.prim, hw: hwOf(src), n, src, k0, k1,
-        X: f32(n), Z: f32(n), S: f32(n), NX: f32(n), NZ: f32(n), TX: f32(n), TZ: f32(n), C: f32(n), FL: u8(n), G: null, HD: null, Y: null, len: 0, own: NaN, yo: 0, pin0, pin1, d0: null, d1: null, np: 0, i: L.length, lev: src.lev ? 1 : 0, bur: false };
+        X: f32(n), Z: f32(n), S: f32(n), NX: f32(n), NZ: f32(n), TX: f32(n), TZ: f32(n), C: f32(n), FL: u8(n), G: null, HD: null, Y: null, len: 0, own: NaN, yo: 0, pin0, pin1, d0: null, d1: null, np: 0, i: L.length, lev: src.lev ? 1 : 0, out: !!src.out, bur: false };
       ln.X.set(X); ln.Z.set(Z); ln.FL.set(FL);
       for (let k = 1; k < n; k++) ln.S[k] = ln.S[k - 1] + Math.hypot(X[k] - X[k - 1], Z[k] - Z[k - 1]); ln.len = ln.S[n - 1]; if (!(ln.len > 1e-4)) return;
       for (let k = 0; k < n; k++) { // the heading at each station, and the way to its left (longer at a bend, so the ribbon keeps its width)
@@ -208,6 +208,27 @@
         fn(o, j, Math.hypot(px, pz), px * tz - pz * tx, t); }
     }
 
+    // the freeways of the Las Vegas valley beyond the Strip's own box b [x0, z0, x1, z1] (?m3d-valley=old: they stop at it): all of the list's, on the ground out there and as ribbons alone (out: no structure of their own close in), and from where the
+    // list ends plain roads on, roughly where the real ones go, to the foot of the mountains: I-15 both ways, US 95 to the north-west, the 215 round the west and the north, I-11 to the south-east;
+    // and the Airport Connector up to Tropicana Avenue. Each way of a divided road is a line of its own, joined to the list's nearest loose end
+    function valley(raw, b, vi) {
+      const far = l => l.x.every((x, i) => x < b[0] || x > b[2] || l.z[i] < b[1] || l.z[i] > b[3]), cnt = new Map(), ends = [];
+      for (const l of raw) if (l.area === vi && !l.prim) { if (far(l)) { l.out = true; if (l.st === 1) l.st = 0; } for (const k of [l.k0, l.k1]) cnt.set(k, (cnt.get(k) || 0) + 1); }
+      for (const l of raw) if (l.area === vi && !l.prim) for (const e of [0, 1]) { const k = e ? l.k1 : l.k0, i = e ? l.x.length - 1 : 0; if (cnt.get(k) === 1) ends.push({ x: l.x[i], z: l.z[i], k, l }); }
+      const on = (P, cls) => { for (const sd of [-1, 1]) { let q = null, d = 0.9; for (const e of ends) if (!e.used && e.l.cls === (cls === 2 ? 0 : cls)) { const v = Math.hypot(e.x - P[0][0], e.z - P[0][1]) + 0.02 * sd * (e.x - e.z); if (v < d) { d = v; q = e; } }
+        if (!q) continue; q.used = true; const xs = [q.x], zs = [q.z]; for (let i = 1; i < P.length; i++) { const a = P[i - 1], c = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, nx = (c[1] - a[1]) / l, nz = -(c[0] - a[0]) / l, s = Math.sign((q.x - P[0][0]) * nx + (q.z - P[0][1]) * nz) || sd; xs.push(P[i][0] + nx * s * 0.13); zs.push(P[i][1] + nz * s * 0.13); }
+        let X = xs, Z = zs; for (let it = 0; it < 3; it++) { const x2 = [X[0]], z2 = [Z[0]]; for (let i = 0; i + 1 < X.length; i++) for (const t of i ? [0.25, 0.75] : [0.5, 0.75]) { x2.push(lerp(X[i], X[i + 1], t)); z2.push(lerp(Z[i], Z[i + 1], t)); } x2.push(X[X.length - 1]); z2.push(Z[Z.length - 1]); X = x2; Z = z2; }   // (its corners rounded)
+        raw.push({ out: true, cls, st: 0, bridge: 0, lanes: q.l.lanes || 3, layer: 0, ref: q.l.ref, x: X, z: Z, k0: q.k, k1: 'lvx' + (cuts++), area: q.l.area }); } };
+      on([[4885.8, 2202.4], [4884.5, 2216], [4880, 2236], [4871, 2260], [4858, 2290], [4848, 2312]], 0); on([[4918.1, 2055.1], [4926, 2044], [4938, 2030], [4955, 2008], [4975, 1985], [5000, 1955]], 0);
+      on([[4848.7, 2084.1], [4844, 2080], [4842, 2068], [4840, 2045], [4832, 2018], [4815, 1995], [4790, 1965], [4765, 1935]], 0); on([[4846.8, 2166.2], [4836, 2166], [4822, 2160], [4812, 2147], [4810, 2125], [4811, 2100], [4808, 2070], [4812, 2035], [4826, 2011], [4850, 2004], [4900, 2003], [4940, 2000], [4957, 2004]], 0);
+      on([[4945.8, 2125], [4951, 2140], [4959, 2160], [4965, 2184], [4975, 2205], [4991, 2222]], 0); on([[4946.3, 2197.8], [4956, 2194], [4965, 2186]], 0);
+      on([[4908.4, 2153.8], [4908.7, 2150], [4908.6, 2140.3]], 2);
+      // the short pieces out there that still lead to nothing (a ramp down to a street the map does not have) are left out, and what then hangs loose after them
+      for (let it = 0; it < 8; it++) { cnt.clear(); for (const l of raw) if (l.area === vi && !l.prim) for (const k of [l.k0, l.k1]) cnt.set(k, (cnt.get(k) || 0) + 1);
+        const bad = l => { if (!l.out || l.area !== vi || l.prim || String(l.k0).startsWith('lvx') || String(l.k1).startsWith('lvx') || (cnt.get(l.k0) > 1 && cnt.get(l.k1) > 1)) return false; let d = 0; for (let i = 1; i < l.x.length; i++) d += Math.hypot(l.x[i] - l.x[i - 1], l.z[i] - l.z[i - 1]); return l.cls === 1 || d < 5; };
+        let n = 0; for (let i = 0; i < raw.length; i++) if (!bad(raw[i])) raw[n++] = raw[i]; if (n === raw.length) break; raw.length = n; }
+    }
+
     // ---- the plan: everything that needs no ground, a slice at a time (the caller runs the generator until its time is up) ----
     function* plan() {
       // 1. the lines, cut where a bridge model carries the road: the stretches marked as on it, and the same route's unmarked ends inside its deck
@@ -220,6 +241,7 @@
       // The mapped carriageways bend west of the straight Golden Gate deck
       // near its north anchorage. Count the bend as part of the crossing.
       const onDeck = (l, x, z) => { for (let q = 0; q < F.length; q++) { const f = F[q], own = l.bridge === q + 1; if (!own && (l.prim || l.area !== 0 || l.st === 2 || !refs[q].has(l.ref))) continue; const dx = x - f.A[0], dz = z - f.A[1], xa = dx * f.u[0] + dz * f.u[1], la = Math.abs(dx * f.n[0] + dz * f.n[1]); if (xa > VIS[q][0] * K && xa < VIS[q][1] * K && la < (own ? 14 : q === 0 && xa > 1950 * K && xa < 2360 * K ? 105 * K : q === 2 ? 0.45 : 0.26)) return q + 1; } return 0; };
+      if (env.valley) valley(raw, env.valley, data.areas.findIndex(a => a.name === 'vegas'));
       const clips = env.clips || [], out = (c, x, z) => x < c[0] || z < c[1] || x > c[2] || z > c[3];   // (an area's lines stop at its box: beyond it the map has nothing but the bare land)
       // (a line's end on a deck: the deck's height at the point of it the end is at, and that point across the deck as near the end as the deck's width
       // lets the roadway lie (px, pz: the line is eased there, ease); PINNED: the deck's ends that hold a road, which get no portal unless the land is a wall above the deck there, below)
@@ -349,7 +371,7 @@
       // the crossings of a short one: the steps of the runs in its chunks whose boxes meet its own, and where two steps cross away from both lines' ends)
       for (const ln of L) { if (ln.dead || ln.st === 2 || ln.prim) continue; if (late()) yield* pause();   // (a big street is a ribbon only: no structure, so no runs)
         const cellK = k => ck(cellOf((ln.X[k] + ln.X[k + 1]) / 2), cellOf((ln.Z[k] + ln.Z[k + 1]) / 2)); let k0 = 0, c0 = cellK(0);
-        for (let k = 1; k < ln.n; k++) { const c = k < ln.n - 1 ? cellK(k) : -1; if (c !== c0) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let q = k0; q <= k; q++) { x0 = Math.min(x0, ln.X[q]); z0 = Math.min(z0, ln.Z[q]); x1 = Math.max(x1, ln.X[q]); z1 = Math.max(z1, ln.Z[q]); } put(cells, c0, { ln, k0, k1: k, adj: false, b: [x0, z0, x1, z1] }); k0 = k; c0 = c; } } }
+        for (let k = 1; k < ln.n; k++) { const c = k < ln.n - 1 ? cellK(k) : -1; if (c !== c0) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let q = k0; q <= k; q++) { x0 = Math.min(x0, ln.X[q]); z0 = Math.min(z0, ln.Z[q]); x1 = Math.max(x1, ln.X[q]); z1 = Math.max(z1, ln.Z[q]); } if (!ln.out) put(cells, c0, { ln, k0, k1: k, adj: false, b: [x0, z0, x1, z1] }); k0 = k; c0 = c; } } }
       const cand = L.filter(ln => !ln.dead && ln.st === 1 && runLen[find(ln.i)] < RUN);
       for (const ln of L) if (!ln.dead && ln.st === 1 && runLen[find(ln.i)] >= RUN) real[find(ln.i)] = 1;
       yield* pause();
@@ -513,7 +535,7 @@
         const tol = ln.st === 1 ? 0.03 : 0.09;
         for (let q = 0; q + 1 < st.length; q++) { const a = st[q], b = st[q + 1]; if (b - a < 2) continue; const m = (a + b) >> 1, y = yAt(ln, m); if (Math.abs(y - lerp(ln.Y[a], ln.Y[b], (ln.S[m] - ln.S[a]) / (ln.S[b] - ln.S[a]))) > tol) { st.splice(q + 1, 0, m); q--; } if (late()) yield* pause(); }
         if (ln.prim || (ln.cls === 2 && ln.st === 0)) ln.rib = st;   // (streets, below)
-        for (let q = 0; q + 1 < st.length; q++) { const a = st[q], b = st[q + 1]; add(ln.prim ? -1 : ck(cellOf((ln.X[a] + ln.X[a + 1]) / 2), cellOf((ln.Z[a] + ln.Z[a + 1]) / 2)), ln, a, b); }
+        for (let q = 0; q + 1 < st.length; q++) { const a = st[q], b = st[q + 1]; add(ln.prim || ln.out ? -1 : ck(cellOf((ln.X[a] + ln.X[a + 1]) / 2), cellOf((ln.Z[a] + ln.Z[a + 1]) / 2)), ln, a, b); }
         if (ln.st === 1) for (let q = 1; q < ln.np; q += 3) { const p = pierAt(ln, q, 0); if (p.c < PMIN || lowAt(p.x, p.z, ln.hw >= WIDE ? 0.03 : 0.018, ln)) continue; yAt(ln, p.k); yAt(ln, p.k + 1); add(ck(cellOf((ln.X[p.k] + ln.X[p.k + 1]) / 2), cellOf((ln.Z[p.k] + ln.Z[p.k + 1]) / 2)), ln, q, -1); }
       }
       yield* fresh();   // (the big arrays at the start of a turn: should making them set the collector going, the turn still ends in time)

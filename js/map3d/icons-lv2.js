@@ -332,6 +332,21 @@
   if (!OLD) M3.lvWays = () => ways().map(w => w.map(p => [...Geom.proj([REF[0] + p[0] / KX, REF[1] - p[1] / KY]), p[2] / Geom.UNIT_M]));
   if (!OLD) M3.lvRoad = road;
 
+  // lvFloor(tops): the valley floor round the Strip as a flat mesh of its own, the city on it painted by its shader (js/map3d/paint.js LVCITY). tops: the outlines of the Strip's places, holes in it a little inside
+  // their edges, so nothing of it lies under the lakes (?m3d-valley=old: the floor of lvSetting below, and the plate over it, as they were)
+  if (!OLD) M3.lvFloor = tops => {
+    const land = M3.land, y = land.LOW_V, P = [], N = [], I = [], NJ = 64, RS = [26, 46, 80, 130, 200, 300],   // (its edge: under the far range)
+      ring = r => Array.from({ length: NJ }, (_, j) => { const t = j / NJ * Math.PI * 2; return [4896 + Math.sin(t) * r, 2128 - Math.cos(t) * (r + 22)]; });
+    const put = p => { P.push(p[0], y, p[1]); N.push(0, 1, 0); return P.length / 3 - 1; }, IN = 0.004;
+    const holes = tops.map(r => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; const s = a > 0 ? -1 : 1, n = r.length;
+      return r.map((p, i) => { const u = r[(i + n - 1) % n], v = r[(i + 1) % n], l = Math.hypot(p[0] - u[0], p[1] - u[1]) || 1, m = Math.hypot(v[0] - p[0], v[1] - p[1]) || 1, ex = (p[1] - u[1]) / l, ez = -(p[0] - u[0]) / l, x = ex + (v[1] - p[1]) / m, z = ez - (v[0] - p[0]) / m, q = Math.hypot(x, z) || 1, k = s * IN / Math.max(0.55, (x * ex + z * ez) / q); return [p[0] + x / q * k, p[1] + z / q * k]; }); });
+    const in0 = ring(RS[0]), all = in0.concat(...holes), ids = all.map(put); for (const f of land.tri2(in0, holes)) { const [a, b, c] = f.map(q => all[q]), up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) > 0; I.push(ids[f[0]], ids[f[up ? 1 : 2]], ids[f[up ? 2 : 1]]); }
+    let last = ids.slice(0, NJ); for (const r of RS.slice(1)) { const next = ring(r).map(put); for (let j = 0; j < NJ; j++) { const a = last[j], b = last[(j + 1) % NJ], c = next[j], d = next[(j + 1) % NJ]; I.push(a, b, c, b, d, c); } last = next; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N), 3)); g.setIndex(I); g.computeBoundingSphere();
+    // (how far west and east the places reach, at 32 steps from their north end to their south one, for the shader: the city thins out into bare ground beside them)
+    let z0 = 1e9, z1 = -1e9; for (const r of tops) for (const p of r) { z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); } const E = []; for (let i = 0; i < 32; i++) { const z = z0 + 0.05 + (z1 - z0 - 0.1) * i / 31; let a = 1e9, b = -1e9; for (const r of tops) for (let k = 0, j = r.length - 1; k < r.length; j = k++) { const p = r[j], q = r[k]; if (p[1] > z === q[1] > z) continue; const x = p[0] + (q[0] - p[0]) * (z - p[1]) / (q[1] - p[1]); a = Math.min(a, x); b = Math.max(b, x); } E.push(a, b); }
+    g.userData = { edge: new Float32Array(E), z: [z0, z1] }; return g;
+  };
   // ---- the desert and the mountains round the Strip (one mesh; its material: js/map3d/paint.js lvSetting) ----
   // The floor is flat, from beside the Strip out to the mountains. The mountains stand where the real ones do, by bearing, by distance and by height (heights drawn V times, as everything built is): Frenchman and
   // Sunrise Mountain 16 km east, Red Rock's cliffs 25 km west, the McCullough Range 27 km south, and behind them Mount Charleston in the Spring Mountains 55 km west-north-west and the Sheep Range 45 km north
@@ -340,7 +355,7 @@
     const n1 = (t, per, k) => { const x = t * per, i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hs(i % per, k) * (1 - u) + hs((i + 1) % per, k) * u; };   // (a value round the ring that runs into itself)
     const at = (th, r) => [CX + Math.sin(th) * r, CZ - Math.cos(th) * (r + 22)];   // (th: the bearing, 0 north, clockwise)
     const add = (p, y, a, hill, up) => { P.push(p[0], y, p[1]); A.push(a, hill, up); return P.length / 3 - 1; };
-    const fr = [[5.5, 0], [9, 0.55], [15, 0.9], [40, 0.96], [90, 1], [150, 1], [260, 1], [700, 1]], N0 = 72; fr.forEach(([r, a]) => { for (let j = 0; j < N0; j++) add(at(j / N0 * Math.PI * 2, r), low, a, 0, 0); }); for (let i = 0; i < fr.length - 1; i++) for (let j = 0; j < N0; j++) { const a = i * N0 + j, b = i * N0 + (j + 1) % N0, c = a + N0, d = b + N0; I.push(a, b, c, b, d, c); }
+    const fr = [[5.5, 0], [9, 0.55], [15, 0.9], [40, 0.96], [90, 1], [150, 1], [260, 1], [700, 1]], N0 = 72; if (!M3.land.VALLEY) fr.forEach(([r, a]) => { for (let j = 0; j < N0; j++) add(at(j / N0 * Math.PI * 2, r), low, a, 0, 0); }); if (!M3.land.VALLEY) for (let i = 0; i < fr.length - 1; i++) for (let j = 0; j < N0; j++) { const a = i * N0 + j, b = i * N0 + (j + 1) % N0, c = a + N0, d = b + N0; I.push(a, b, c, b, d, c); }
     const bump = (deg, c, w) => { const d = Math.abs(((deg - c) % 360 + 540) % 360 - 180) / w; return d < 1 ? Math.pow(1 - d * d, 1.5) : 0; };
     // a value given at some bearings, eased between them; [distance of the ridge, how wide its foot is, its height by bearing (map units, 143 m)]: the far one first, so the near one is drawn over it
     const by = K => d => { for (let i = 0; i < K.length; i++) { const a = K[i], b = K[(i + 1) % K.length], s = (b[0] - a[0] + 360) % 360, u = ((d - a[0] + 360) % 360) / s; if (u <= 1) return a[1] + (b[1] - a[1]) * u * u * (3 - 2 * u); } return K[0][1]; };

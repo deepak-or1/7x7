@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-24 scan roofs 2';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-24 shore leftovers';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -600,7 +600,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-24 scan roofs 2';   // the 
     const lanes = PARKS && ROADS && FB && renderer.capabilities.isWebGL2 &&
       renderer.capabilities.maxTextureSize >= 4000 && FB.streets(THREE, ROWS);
     const HAIR = `#include <project_vertex>
-if (${land.WATER ? '(aBlock.x > .5 || (position.y < ' + (land.TOP0 - 0.0005).toFixed(4) + ' && normal.y > .9))' : 'aBlock.x > .5'} && uHair.x > 0.) { vec3 hN = normalize(transformedNormal); float hC = max(abs(dot(hN, mvPosition.xyz)), -.02 * mvPosition.z); vec2 hM = abs(projectionMatrix[3][2]) * abs(hN.xy) / (vec2(projectionMatrix[0][0], projectionMatrix[1][1]) * hC * uHair); gl_Position.z += (4. * max(hM.x, hM.y) + 2.4e-7) * gl_Position.w; }`;   // (hairU; at the waterfront's real height the low land too, flat and under every block's top: a hair is more than the 3 m between them from far off)
+if (${land.WATER ? '(aBlock.x > .5 || (position.y < ' + (land.TOP0 - 0.0005).toFixed(4) + ' && normal.y > .9) || (position.x > ' + land.VEGAS_X + '. && normal.y < .9))' : 'aBlock.x > .5'} && uHair.x > 0.) { vec3 hN = normalize(transformedNormal);${land.WATER ? ` float hF = .02; if (position.x > ${land.VEGAS_X}. && normal.y < .9) { hN = normalize(normalMatrix * vec3(normal.x, 0., normal.z)); hF = .004; }` : ''} float hC = max(abs(dot(hN, mvPosition.xyz)), -${land.WATER ? 'hF' : '.02'} * mvPosition.z); vec2 hM = abs(projectionMatrix[3][2]) * abs(hN.xy) / (vec2(projectionMatrix[0][0], projectionMatrix[1][1]) * hC * uHair); gl_Position.z += (4. * max(hM.x, hM.y) + 2.4e-7) * gl_Position.w; }`;   // (hairU; at the waterfront's real height the low land too, flat and under every block's top: a hair is more than the 3 m between them from far off; and the upright edges of the Strip's lakes: one seen on edge has the steepest of hairs, and showed through the ground at its end as a dark tick)
     const HAIRY = SANDY || (COAST && land.WATER);
     if (lanes) tileMat.defaultAttributeValues = csMat.defaultAttributeValues = {aBlock:[0,0,0,0]};
     function streetReady() { if (!dead) { needs=true; kick(); } }
@@ -929,7 +929,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     function flatLand(e) { console.warn('3D map, the land stays flat: ' + (e && e.stack || e)); RL = null; land.heightAt = null; Object.assign(land, land.flat); heights(); }
     // the rim of a block as it lies, as segments for a ribbon and the height at each end
     // (what of it runs over the real water, where the coast has cut a slip or a cove out of the block, left out)
-    function dryRim(segs, hs) { if (!cs || !cs.shown) return; const C = cs.C; let n = 0; for (let q = 0; q < hs.length; q += 2) { const a = q * 2, x = (segs[a] + segs[a + 2]) / 2, z = (segs[a + 1] + segs[a + 3]) / 2; let w = false; try { w = C.sunk(x, z) || C.wet(x, z, 0); } catch (e) {} if (w) continue; for (let e = 0; e < 4; e++) segs[n * 2 + e] = segs[a + e]; hs[n] = hs[q]; hs[n + 1] = hs[q + 1]; n += 2; } segs.length = n * 2; hs.length = n; }
+    function dryRim(segs, hs) { if (!cs || !cs.shown) return; const C = cs.C; if (C.cutRim) { try { return C.cutRim(segs, hs); } catch (e) {} } let n = 0; for (let q = 0; q < hs.length; q += 2) { const a = q * 2, x = (segs[a] + segs[a + 2]) / 2, z = (segs[a + 1] + segs[a + 3]) / 2; let w = false; try { w = C.sunk(x, z) || C.wet(x, z, 0); } catch (e) {} if (w) continue; for (let e = 0; e < 4; e++) segs[n * 2 + e] = segs[a + e]; hs[n] = hs[q]; hs[n + 1] = hs[q + 1]; n += 2; } segs.length = n * 2; hs.length = n; }
     function rimSegs(rings, segs, hs) { for (const r of rings) for (let a = 0, b = r.length - 1; a < r.length; b = a++) { segs.push(r[b][0], r[b][2], r[a][0], r[a][2]); hs.push(r[b][1], r[a][1]); } }
     // close in, the places the fine grid covers are drawn by their full meshes; from far off by the far ones (the end of the blocks' mesh)
     function setFine(on) {
@@ -1942,7 +1942,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
           key.target.position.set(ax, 0, az2); key.position.set(ax + lightDir.x * 4000, lightDir.y * 4000, az2 + lightDir.z * 4000); key.target.updateMatrixWorld(); key.updateMatrixWorld();
           lightCam.position.copy(key.position); lightCam.up.set(0, 1, 0); lightCam.lookAt(key.target.position); lightCam.updateMatrixWorld(); lightBasis = { az, el, A, inv: lightCam.matrixWorldInverse.clone() }; shadowDirty = true;
         }
-        const reach = c.d * 2.4, hTop = Math.max(7, HMAX) * vex, pts = [];
+        const reach = c.d * 2.4, hTop = Math.max(7, HMAX + (area.id === 'bay' ? 0 : land.SHIFT || 0)) * vex, pts = [];
         for (const [sx, sy] of [[0, 0], [W / 2, 0], [W, 0], [0, H / 2], [W, H / 2], [0, H], [W / 2, H], [W, H]]) {
           let g = planeAt(c, sx, sy, focusY()); const dx = g[0] - cur.cx, dz = g[1] - cur.cz, l = Math.hypot(dx, dz); if (l > reach) g = [cur.cx + dx / l * reach, cur.cz + dz / l * reach];
           pts.push(g);

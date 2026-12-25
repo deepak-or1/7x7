@@ -413,7 +413,7 @@
   // What always shows (towers, roadway, piers) goes into the mesh first. What shows from afar only (a truss drawn flat, a few strong hangers) and what
   // shows close in only (the open truss, the hangers in their pairs, rails, lamps, lane marks, still cars) is kept in `late`, a stretch of a bridge at a
   // time, and comes after it in the same buffers; each stretch is then a mesh of its own over its part of them (nearParts), so nothing is sent or painted twice.
-  const SFFIX = !/[?&]m3d-sffix=old(?:&|$)/.test(location.search);   // ?m3d-sffix=old: the Palace of Fine Arts on its dish of water and in orange, the Salesforce Tower sky blue, as they were
+  const SFFIX = !/[?&]m3d-sffix=old(?:&|$)/.test(location.search);   // ?m3d-sffix=old: the Palace of Fine Arts on its dish of water and in the old brighter orange, the Salesforce Tower sky blue, as they were
   const BR_OLD = /[?&]m3d-bridge=old(?:&|$)/.test(location.search);   // ?m3d-bridge=old: the Golden Gate and the Bay Bridge as they were, to compare
   const BR_NEAR = 15;                                                 // the camera's distance to a stretch, in map units (about 2.1 km), inside which it is drawn close
   if (!BR_OLD) (window.M3D.extra = window.M3D.extra || []).push({ mats: {   // (their own colours: [paper, night], taken up with the landmarks', js/map3d.js adoptMats)
@@ -1098,7 +1098,7 @@
     },
     // the Palace of Fine Arts: the open rotunda under its dome, the colonnade curving behind it, the lagoon in front
     palace(b) {
-      const [OC, OS, SD, DM] = SFFIX ? ['pfOchre', 'pfShade', 'pfSand', 'pfDome'] : ['ochre', 'ochreShade', 'sand', 'dome'];   // (its own colours: walls and columns a warm ochre-rose, the dome a pale buff)
+      const [OC, OS, SD, DM] = SFFIX ? ['pfOchre', 'pfShade', 'pfSand', 'pfOrange'] : ['ochre', 'ochreShade', 'sand', 'dome'];   // (its own colours: walls and columns a warm ochre-rose, the dome a weathered burnt orange, as it has been painted since 2007: duller than the map's old orange)
       const TAU = Math.PI * 2, deg = t => 90 - t * 180 / Math.PI, oct = (r, y) => b.circ(0, y, 0, r, 8, Math.PI / 8), ring8 = (mat, r0, y0, r1, y1, o) => b.loft(mat, [oct(r0, y0), oct(r1, y1)], Object.assign({ flat: true }, o));
       // (a dish of water at the foot of the open side: the map draws the real lagoon now, with the coast (js/map3d/coast.js FORMAL), and the dish floated over it. Without the coast, ?m3d-coast=off, there is no lagoon, and the dish is its water as before)
       if (!SFFIX || /[?&]m3d-coast=off(?:&|$)/.test(location.search)) { b.loft(OS, [b.circ(11, -4, 0, 16.4, 28, 0, 50), b.circ(11, 1.1, 0, 16.4, 28, 0, 50)]); b.loft('lagoon', [b.circ(11, 1.1, 0, 15.2, 28, 0, 48.4), b.circ(11, 1.5, 0, 15.2, 28, 0, 48.4)]); }

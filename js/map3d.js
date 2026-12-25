@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-25 freeways';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-25 freeways and tunnels';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -666,6 +666,7 @@ if (c > 0.002) { vec3 k = w / max(s, 1e-4), p = uPkLawn * k.r + uPkDeep * k.g + 
     const rb = { gen: null, gl: null, chunks: new Map(), queue: [], slots: fab.slots.splice(0, 72 + OAKMORE), timer: 0, live: 0, key: '', n: 0, tris: 0, tall: [], tallNext: 0, tallTimer: 0, tallGl: null, tallU: null }; // the real buildings (js/map3d/real.js): their chunks, as the fabric's, with slots of their own in the same texture; and the tall ones, in a few shapes of their own made once (tallPump)
     const sky = AIR ? PT.sky(THREE) : null; if (sky) scene.add(sky.mesh);
     const waterU = AIR ? AIR.water(THREE, waterMat) : null; let noise = null, wash = null, fogBank = null, fogWide = null, ferries = [], traffic = null;
+    const TN = ROADS && M3D.tunnels || null; if (TN) for (const m of [tileMat, landMat, farMat, csMat, waterMat, inlandMat]) TN.hole(m);   // (the open cuttings that lead to the road tunnels, left out of the ground: js/map3d/tunnels.js)
     function meshOf(S, mat, ca) { // ca: the colour with an alpha, in 16-bit steps (the blocks, with the parks: paintTile)
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(S.pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(S.nor), 3));
@@ -870,7 +871,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         () => { // the skylines and the Strip's resorts (by place, so each rises with its block), then the night's lights
           const t0 = now(), strip = {}; HOODS.forEach(h => { if (REGS[h.region] && REGS[h.region].away && SUBD[h.name]) strip[h.name] = SUBD[h.name]; });
           const made = MD.city((x, z) => { const i = hoodAt(x, z); return i >= 0 ? HOODS[i].name : null; }, ground, strip, icons, !!rb.gen); cityFoot = made.foot || []; cityStrip = made.strip || []; cityWalks = (made.walks || []).map(w => [HOODS.findIndex(h => h.name === w[0]), ...w.slice(1)]);
-          if (M3D.lvSetting && LOOK.v !== '0' && PT.lvSetting && !setting) try { const g = M3D.lvSetting(); setting = new THREE.Mesh(g, PT.lvSetting(THREE)); setting.renderOrder = -2; setting.frustumCulled = false; landG.add(setting); } catch (e) { setting = null; console.warn('3D map, the desert round the Strip left out: ' + (e && e.message || e)); }   // (the desert and the mountains round the Strip: js/map3d/icons-lv2.js)
+          if (M3D.lvSetting && LOOK.v !== '0' && PT.lvSetting && !setting) try { const g = M3D.lvSetting(); setting = new THREE.Mesh(g, PT.lvSetting(THREE)); setting.renderOrder = -2; setting.frustumCulled = false; if (TN) TN.hole(setting.material, 'vP'); landG.add(setting); } catch (e) { setting = null; console.warn('3D map, the desert round the Strip left out: ' + (e && e.message || e)); }   // (the desert and the mountains round the Strip: js/map3d/icons-lv2.js)
           cityParts = made.map(part => { part.mesh = addBuilt(part, !part.noShadow); if (part.geometry.attributes.aLane) part.mesh.material = part.geometry.attributes.aEnd ? lvTail[0] : lvDeck || deckMat; else if (lvMat && part.land) part.mesh.material = part.geometry.attributes.aEnd ? lvTail[1] : lvWalk; part.hood = IDX[part.place] != null ? IDX[part.place] : -1; part.pts = dark ? pointsOf(part.lights, part.mesh) : null; return part; });
           paintBuilt(); if (dark) buildNight(); stat.build.city = now() - t0; shadowDirty = true; needs = true; kick();
         },
@@ -1290,7 +1291,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         st.net = M3D.street.make({ bytes, wires, lines: stLines, marks: stMarks, city: { left: 371, top: 804, unit: 600 }, hood, hAt, ground, strip: cityStrip, walks: cityWalks, get lots() { return lt && lt.up ? ltStreet : null; }, streets: () => roads && rd.net && rd.net.streets ? rd.net.streets() : [], motorways: () => roads && rd.net && rd.net.motorways ? rd.net.motorways() : [], gives: (x, z, ox, oz) => { if (!lanes || !lanes.marks) return false; const h = hoodAt(x, z); return h >= 0 && lanes.paved(HOODS[h].name) && hoodAt(x + ox, z + oz) === h && hoodAt(x - ox, z - oz) === h && lanes.big(x, z) === true; },
           solid: (x, z, r) => (!!rb.gen && rb.gen.solid(x, z, r, true)) || house(x, z, r), house: ROWS ? house : null, kerbs: ROWS ? kerbs : null, thin: ROWS && FB ? FB.rowThin : null, model: lm, blocked: (x, z, r, trunk) => csWet(x, z, r, true) || (trunk !== 1 && trunk !== true && !!roads && roads.near(x, z, r, trunk || true)) || rdOver(x, z, r) < ground(x, z) + 0.06 || lm(x, z, r) || (!trunk && !!pk && !!pk.asked && pk.P.inPark(x, z, 0, false)) }); st.t.t0 = now(); pumpsGo(); needs = true; kick(); } catch (e) { stGiveUp(e); } };
       const wires = new Promise(ok => { const s = document.createElement('script'); s.src = 'js/map3d/wiredata.js'; s.onload = () => ok(M3D.wireData || null); s.onerror = () => { console.warn('3D map: the wires and tracks were not read'); ok(null); }; document.head.appendChild(s); });
-      Promise.all([fetch('js/map3d/garden-worker.js').then(r => r.text()).then(t => { const s = atob(/atob\("([^"]+)"\)/.exec(t)[1]), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); return b; }).catch(e => { console.warn('3D map: the streets were not read: ' + e); return null; }), wires]).then(([b, wd]) => go(b, wd)); }
+      Promise.all([fetch('js/map3d/garden-worker.js').then(r => r.text()).then(t => { const s = atob(/atob\("([^"]+)"\)/.exec(t)[1]), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); return M3D.tunnels ? M3D.tunnels.streets(b) : b; }).catch(e => { console.warn('3D map: the streets were not read: ' + e); return null; }), wires]).then(([b, wd]) => go(b, wd)); }
     const stLines = () => ROADS && (!M3D.roads || rd.dead || rd.far.some(f => f.a === 0)), stMarks = () => !!(st && st.marks && stLines()), stStage = n => (n.ready ? 1 : 0) + (n.out ? 1 : 0) + (n.full ? 1 : 0), stPlan = () => !st.net.ready || (stLines() && (!st.net.out || (!st.net.full && stMarks())));   // San Francisco's streets can be planned: its street paint made, and the ribbons of the big ones (or they failed, and its streets are all in the paint; with ?m3d-roads=off the ground paints none, so nothing stands there)
     const stClear = () => { st.chunks.clear(); st.stale.clear(); st.redo = null; st.kerbs.clear(); st.queue.length = 0; st.cj = null; st.see = -1; };
     // the rows' street trees may have changed where T.touches says (as csAgain's; lrAgain), and what stands on the streets keeps clear of them: the trees of the rows' squares touched are worked out again (stRedo, by the
@@ -1623,6 +1624,13 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (made) { needs = true; kick(); if (EVa) EVa.roads = (EVa.roads || 0) + 1; } if (EVa && !end) EVa.pumpTimers = (EVa.pumpTimers || 0) + now() - stop + 2;
       if (rdWork() && !rd.timer && !byFrame()) rd.timer = pumpT(rdPump);
     }
+    // the road tunnels' mouths (js/map3d/tunnels.js): each a mesh of its own, near the middle of the view; one that can not be made: none of them, the ground whole again
+    let tn = null, tnMat = null;
+    function tnStep(show) { if (!TN || !TN.all.length || tn === false) return; try {
+      if (!tn) { if (!show) return; tnMat = TN.material(builtMat); tn = TN.manager({ mouths: TN.all, near: rdNear, lift: i => liftV[i], turf: i => [placeData[i * 4], placeData[i * 4 + 1], placeData[i * 4 + 2]], changed: () => { shadowDirty = true; needs = true; kick(); }, drop: o => { for (const m of [o.mesh, o.pts]) if (m) { m.removeFromParent(); m.geometry.dispose(); } const i = built.findIndex(b => b.mesh === o.mesh), j = lightSets.indexOf(o.pts); if (i >= 0) built.splice(i, 1); if (j >= 0) lightSets.splice(j, 1); },
+        add: v => { const mesh = addBuilt(v), pts = pointsOf(v.lights); mesh.material = tnMat; mesh.matrixAutoUpdate = false; paintOne(built[built.length - 1]); return { mesh, pts, tris: v.tris }; } }); }
+      tnMat.roughness = builtMat.roughness; tnMat.emissiveIntensity = builtMat.emissiveIntensity; tn.step(show, cur.cx, cur.cz);
+    } catch (e) { console.warn('3D map, the tunnels left out: ' + (e && e.stack || e)); if (tn) try { tn.clear(); } catch (e2) {} tn = false; } }
     // each frame: the ribbons' scale; which chunks of structure the view asks for (from the scale at which a deck's height shows: the
     // RD_MAX nearest to a point a little towards the camera from the middle of the view), looked at again only when that point has
     // moved half a chunk; the others are dropped, but for one (so a view that hovers between two does not make and drop them in turn)
@@ -1630,7 +1638,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       const N = rd.net; if (!N || !roads) return; rdU.uInvG.value = 2 / (F * H); if (rd.shade && !moving) { rd.shade = false; shadowDirty = true; }
       if (rd.quiz !== !!quiz) { rd.quiz = !!quiz; for (const f of rd.far) f.mesh.visible = !quiz; for (const l of rd.lamps) if (l) l.pts.visible = !quiz && !!LK.lights; }   // (the quiz hides the roads, as it hides the landmarks: they are hints)
       if (RFLAT || rd.off) return;
-      const on = !quiz && kNow() > (rd.on ? 6 : 7);
+      const on = !quiz && kNow() > (rd.on ? 6 : 7); tnStep(on);
       if (!on) { if (rd.on) { rd.on = false; rd.key = ''; rd.queue.length = 0; for (const k of [...rd.chunks.keys()]) rdDrop(k); } return; }
       rd.on = true; const S = N.CS, sx = (c.px - cur.cx) * 0.35, sz = (c.pz - cur.cz) * 0.35, sl = Math.hypot(sx, sz), sk = sl > 8 ? 8 / sl : 1, fx = cur.cx + sx * sk, fz = cur.cz + sz * sk, key = Math.floor(fx * 2 / S) + ',' + Math.floor(fz * 2 / S);
       if (key !== rd.key) { rd.key = key; const all = [], i0 = Math.floor(fx / S), j0 = Math.floor(fz / S);

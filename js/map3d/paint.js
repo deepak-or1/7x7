@@ -818,6 +818,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
   }, FLOOD_LV = ['#ffcf98', 0.3, 0.3], FLOOD_OUT = /lawn|turf|meadow|field|green|hedge|tree|trunk|rock|path|glass|sheen|sky$|^dark$|roof|terra|mansard|tar|lamp|clock|lagoon|neon|led$|sph\d|road|boulevard|podium|pool|water|lake/i,
     LVO = /[?&]m3d-vegas=old(?:&|$)/.test(location.search), FLOOD_OUTLV = /^lv(PalmA|PalmB|Leaf|LeafB|Bush|Spray|Soil|Walk|Kerb|Dark|BoardRed)$/;   // (the newer Strip's planting, paving, spray and dark steel, by their whole names: js/map3d/icons-lv2.js; ?m3d-vegas=old as before)
   if (!LVO) Object.assign(FLOODS, { planethw: ['#ffc060', 0.5, 0.6], linq: ['#ffd070', 0.42, 0.7], flamingo: ['#ff8ac8', 0.42, 0.9], horseshoe: ['#7a9cff', 0.4, 1], circus: ['#ffc8a0', 0.4, 0.6], parkmgm: ['#ffe6c0', 0.42, 0.7], sahara: ['#ffe0c0', 0.4, 0.7], fashionshow: ['#c8b8ff', 0.4, 1], mirage: ['#ffe2b8', 0.26, 0.3], tmobile: ['#ffd0a0', 0.4, 0.8], strathotel: ['#ffcf88', 0.42, 0.8] });
+  if (window.M3D.land && window.M3D.land.EB) FLOODS.portcranes = ['#ffd08c', 0.62, 0.9];   // (the port's cranes stand in the yard's own warm light)
   // the light of landmark id, for its geometry g (names, mat: its materials; day: their day colours, linear; lin: hex to linear): four numbers a corner, or null where it has none
   function light(id, g, names, mat, day, lin, away) {
     const F = FLOODS[id] === undefined ? (away ? FLOOD_LV : ANY) : FLOODS[id]; if (!FLOOD || !F) return null;
@@ -919,7 +920,7 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
   float chart = smoothstep(26.,152.,cameraPosition.y) * (1.-m3dS.x) * (1.-.78*m3dS.w) * (1.-.5*m3dS.y) * (1.-.55*m3d_k3.y);
   vec3 bayBlue = mix(vec3(.022,.093,.319),vec3(.035,.196,.46),ga);
   bayBlue = mix(bayBlue,vec3(.079,.428,.56),sn);
-  wc = mix(wc,bayBlue*sh,chart * (1.-.48*sn) * .83);
+  wc = mix(wc,bayBlue*sh,chart * (1.-.48*sn) * .83);${window.M3D.land && window.M3D.land.EB ? '\n  if (vWp.x > 527. && vWp.x < 536. && vWp.z > 823. && vWp.z < 833.) wc = mix(wc, mix(vec3(.022, .150, .092), vec3(.006, .032, .040), m3dS.x) * mix(1., .8, m3dS.w), .86 - .3 * m3dS.x);   // (Lake Merritt: a darker green than the bay)' : ''}
   vec2 gp = vWp.xz, gq = vec2(gp.x * 0.8 + gp.y * 0.6, gp.y * 0.8 - gp.x * 0.6); float px = length(fwidth(gp)) + 1e-6, calm = 1.0 - 0.55 * sn, gt = m3dG.x, fk = 0.0;
   vec2 sl = vec2(0.0), fs = vec2(0.0);
   if (m3dG.y > 0.5) {

@@ -56,7 +56,7 @@
     ['sf-core', -122.39005, 37.77772, 70, 4], ['sf-core', -122.38819, 37.77846, 65, 4], ['sf-core', -122.38846, 37.77903, 60, 5],   // Oracle Park: three slim parts of the ballpark (building:part, 60 to 70 m), by their place and shape its light towers and scoreboard
     ['sf-core', -122.40128, 37.78940, 12, 5], ['sf-core', -122.40144, 37.78935, 12, 28], ['sf-core', -122.39681, 37.79292, 12, 13],   // Market Street: Montgomery (its first row is two outlines, one on the other) and Embarcadero stations, underground
     ['sf', -122.46830, 37.77205, 38, 4], ['sf', -122.46830, 37.77206, 43, 4], ['sf', -122.46830, 37.77206, 46, 4], ['sf', -122.46830, 37.77206, 51, 4],   // the de Young's tower, which its model has
-  ];
+  ].concat(M3D.land && M3D.land.EB ? [['oakland', -122.27237, 37.80697, 5, 5], ['oakland', -122.27225, 37.80655, 6, 4]] : []);   // Oakland: two loose wedges on the plaza by City Hall (kiosks; ?m3d-eastbay=old: drawn)
   const BAY = 0.05;                               // a bay of a wall, in map units (about 7 m): every wall is given a whole number of them, so windows and shopfronts end at its corners
   const NV = 3, NB = 4, NW = 4;                   // numbers per vertex as made: position; aB [the ground it grows from, place, tint, the chunk's slot]; aW [along the wall, above the ground, 1 wall / 0 roof, the building's height]
   // as sent to the GPU (pack: 44 bytes a vertex, not 56): position (3 floats); normal (4 signed bytes, the last unused); aG [ground, tint] and aV [along, above,
@@ -731,6 +731,9 @@ if (!top && gT > 0.5) { vec3 gc = ${GTY.map((g, i) => (i < GTY.length - 1 ? `gT 
 if (top && eR > 0.5) { vec3 rc = ${ROOFC.slice(0, -1).map((h, i) => `eR < ${i + 1}.5 ? vec3(${lin(h)}) : `).join('')}vec3(${lin(ROOFC[ROOFC.length - 1])});
   ${PT ? 'rc = mix(rc, rc * vec3(0.34, 0.32, 0.42), m3dS.x); ' : ''}fc = mix(rc, fpl.rgb, max(0.05 + 0.5 * smoothstep(45.0, 110.0, distance(cameraPosition, vec3(m3dMid.x, 0.0, m3dMid.y))), ${PT ? '0.5 * m3dS.x' : '0.0'})) * (0.93 + 0.14 * fract(ft * 17.3)); }`;
     const LIT = PO && M3D.heroes && M3D.heroes.lit && M3D.heroes.lit(V / SV) || '';   // (the tops lit in life, as a line of shader: js/map3d/heroes.js)
+    // Oakland City Hall by night: floodlit from the ground and brightest on its clock tower, as San Francisco's is (js/map3d/paint.js FLOODS); found by its place, a box turned as the building stands
+    const OHM = m => fl(m * K * V / SV), OHALL = land.EB ? `\nif (uWin.r + uWin.g + uWin.b > 0.0) { vec3 oP = cameraPosition - vViewPosition * mat3(viewMatrix); vec2 oD = oP.xz - vec2(521.46, 827.42), oQ = vec2(dot(oD, vec2(.894, .447)), dot(oD, vec2(-.447, .894)));
+  if (oQ.x > -.165 && oQ.x < .19 && abs(oQ.y) < .21) { float oY = vWin.y; totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .80, .28) * (.72 + 1.0 * exp(-oY / ${OHM(16)}) + 1.5 * smoothstep(${OHM(56)}, ${OHM(76)}, oY)) * (m3dKd < .5 ? .3 : 1.) * (.72 + .28 * clamp(.5 + .9 * normalize(vNormal).x, 0., 1.)); } }` : '';
     const styled = s => { if (EON || GON) s.uniforms.uEraL = U.uHeroL;   // (a lens, the quiz or a selection recolouring the places takes most of the tone back; under a name of its own, as heroes.js declares uHeroL here only while it is on)
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nuniform vec3 uPale; uniform float uRoofK; uniform float uWallK; uniform vec3 uGlass;' + (EON || GON ? ' uniform float uEraL;' : '') + '\nvarying vec4 vFab; varying vec4 vWin;')
         .replace('#include <begin_vertex>', POS + `
@@ -871,7 +874,7 @@ if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = $
   if (${DT ? 'm3dOwn < 0.5 || st < 3.5' : 'false'}) { float sx = vWin.x / 0.05, si = floor(sx), hb = hh > .9 ? .13 + .05 * m3dOwn : hh > .3 ? .105 : .088, sh = fract(sin(si * 12.7 + floor(m3dFt * 97.) * 3.1) * 4375.85);   // (the shopfronts js/map3d/paint.js draws by day, some lit)
     totalEmissiveRadiance += mix(vec3(1., .52, .17), vec3(1., .72, .42), sh) * .62 * step(.13, hh) * step(.3, sh) * m3dBox(sx - si, .14, .86, fwidth(sx)) * m3dBox(y / hb, .13, .66, fwidth(y / hb)); }
   else { float sb = vWin.x / 0.22, sf = fract(sb); totalEmissiveRadiance += uWin * .38 * step(0.2, hh) * step(0.012, y) * step(y, 0.05) * step(0.12, sf) * step(sf, 0.88) * step(0.45, fract(sin(floor(sb) * 91.7 + m3dFt * 40.0) * 4375.85)) * (1.0 - clamp(fwidth(sb) * 3.0 - 0.3, 0.0, 1.0)); } }
-if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 2.5 && floor(vWin.x / 2. + .05) == 10.) totalEmissiveRadiance += vec3(1., .66, .3) * .5;${LIT ? '\n' + LIT : ''}`);
+if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 2.5 && floor(vWin.x / 2. + .05) == 10.) totalEmissiveRadiance += vec3(1., .66, .3) * .5;${LIT ? '\n' + LIT : ''}${OHALL}`);
     };
     if (NEW && M3D.heroes) try { const t = { vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {} }; styled(t); M3D.heroes.shade(t); } catch (e) { M3D.heroes.shade(null); }   // (the named buildings told now, on a copy, whether the look's text can read their table: before any is made)
     mat.onBeforeCompile = s => { uni(s);

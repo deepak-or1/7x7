@@ -241,7 +241,7 @@
   // TD: js/map3d/terrain.js's data. BB: each place's box in map units (the flat map's). Throws when the grids are not whole.
   function make(TD, BB) {
     const bay = grid(TD && TD.bay, true), sf = grid(TD && TD.sf, false), sb = sf.box;
-    const metres = (x, y) => { const lon = lonOf(x), la = latOf(y), d = Math.min(x - sb[0], sb[2] - x, y - sb[1], sb[3] - y); if (d <= 0) return read(bay, lon, la); const m = read(sf, lon, la); if (d >= MARGIN) return m; const w = d / MARGIN, s = w * w * (3 - 2 * w), b = read(bay, lon, la); return b + (m - b) * s; };
+    const metres0 = (x, y) => { const lon = lonOf(x), la = latOf(y), d = Math.min(x - sb[0], sb[2] - x, y - sb[1], sb[3] - y); if (d <= 0) return read(bay, lon, la); const m = read(sf, lon, la); if (d >= MARGIN) return m; const w = d / MARGIN, s = w * w * (3 - 2 * w), b = read(bay, lon, la); return b + (m - b) * s; }, EB = land.EB, metres = EB ? (x, y) => EB.low(x, y, metres0(x, y)) : metres0;   // (EB: the port's and the lake's low ground, js/map3d/land.js)
     const heightAt = (x, z) => curve(metres(x, z)); land.at = at; land.lower = (x, z) => { const m = metres(x, z); return land.WATER ? curve(m) / (TOP0 + land.SHIFT + rise(m)) : 1; };
     const SFC = Geom.proj([-122.44, 37.76]), n = HOODS.length, LAT = new Array(n).fill(null), FAR = new Array(n).fill(null), max = new Float32Array(n), min = new Float32Array(n), fine = new Uint8Array(n), near = new Uint8Array(n);   // near: in or beside the city (its edge is rounded in two steps, further out in one)
     function lattice(b, S) {
@@ -249,7 +249,7 @@
       if (S === SF) { nx += (4 - (nx - 1) % 4) % 4; nz += (4 - (nz - 1) % 4) % 4; }                      // so that every fourth point makes a whole lattice
       const H = new Float32Array(nx * nz), lons = new Float64Array(nx); for (let i = 0; i < nx; i++) lons[i] = lonOf(x0 + i * S);
       const inSf = x0 > sb[0] + MARGIN && x0 + (nx - 1) * S < sb[2] - MARGIN && z0 > sb[1] + MARGIN && z0 + (nz - 1) * S < sb[3] - MARGIN, out = x0 + (nx - 1) * S < sb[0] || x0 > sb[2] || z0 + (nz - 1) * S < sb[1] || z0 > sb[3];
-      for (let j = 0, k = 0; j < nz; j++) { const z = z0 + j * S, la = latOf(z); for (let i = 0; i < nx; i++, k++) H[k] = curveT(inSf ? read(sf, lons[i], la) : out ? read(bay, lons[i], la) : metres(x0 + i * S, z)); }
+      for (let j = 0, k = 0; j < nz; j++) { const z = z0 + j * S, la = latOf(z); for (let i = 0; i < nx; i++, k++) H[k] = curveT(inSf ? read(sf, lons[i], la) : out ? (EB ? EB.low(x0 + i * S, z, read(bay, lons[i], la)) : read(bay, lons[i], la)) : metres(x0 + i * S, z)); }
       return { S, x0, z0, nx, nz, H };
     }
     HOODS.forEach((hd, i) => {

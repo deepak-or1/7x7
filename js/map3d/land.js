@@ -27,8 +27,8 @@
   const FLOOR = -0.06;     // wall feet: just under the water and the land, so a lifted block shows no seam
   const V0 = 0.235, TOP0 = WATER ? 0.022 : V0, SHIFT = V0 - TOP0;   // the top of a block at sea level (3 m over the water)
   // Las Vegas in its valley: the Strip's places lie level with the valley floor, a city painted on it (js/map3d/icons-lv2.js lvFloor, js/map3d/paint.js LVCITY). ?m3d-valley=old: the Strip on
-  // its raised plate over striped fields, as it was (so too with ?m3d-vegas=old and ?m3d-look=0, which have no such floor). LOW_V: the floor's height there, V_TOP: the places', 40 cm over it
-  const VALLEY = !/[?&]m3d-(?:valley=old|vegas=old|look=0|parks=off)(?:&|$)/.test(location.search), LOW_V = VALLEY ? LAND_V - 0.02 : LAND_V, V_TOP = LOW_V + 0.003;
+  // its raised plate over striped fields, as it was (so too with ?m3d-vegas=old, ?m3d-look=0 and ?m3d-parks=off, which have no such floor, and with ?m3d-ground=old: the places' own colours at full strength, on the ground they stood on). LOW_V: the floor's height there, V_TOP: the places', 40 cm over it
+  const VALLEY = !/[?&]m3d-(?:valley=old|vegas=old|look=0|parks=off|ground=old)(?:&|$)/.test(location.search), LOW_V = VALLEY ? LAND_V - 0.02 : LAND_V, V_TOP = LOW_V + 0.003;
   const lowAt = x => x > VEGAS_X ? LOW_V : LAND_TOP;
   const KH = 0.085, KP = 0.6; // block height above TOP0 = KH * metres^KP: 10 m 0.34, 100 m 1.34, Twin Peaks (281 m) 2.5, Mount Tam 4.9
   const GAP = 0.1;         // the hairline between two blocks (each block gives half)

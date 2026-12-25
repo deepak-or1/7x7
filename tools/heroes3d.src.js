@@ -68,6 +68,9 @@
     fm: [0.66, 0.86, 1.04, 3, 'fin', [0.09, 0.49, 0.52]], ml: [0.4, 0.62, 0.92, 3, 'fin', [0.03, 0.1, 0.19]], av: [0.66, 0.86, 1.04, 3, 'pale'], ob: [0.44, 0.78, 0.86, 3, 'teal'], fd: [0.22, 0.16, 0.12, 3, 'black'],
     of: [0.13, 0.24, 0.42, 3, 'deep', [0.008, 0.035, 0.1]], fo: [0.3, 0.7, 0.6, 3, 'fin', [0.2, 0.36, 0.28]], mw: [0.52, 0.53, 0.53, 2, 'band', [0.015, 0.03, 0.055]], be: [0.8, 0.86, 0.92, 2, 'pale', [0.36, 0.46, 0.52]],
   };
+  // ?m3d-sffix=old: Embarcadero Center in its close pale ribs and the Maritime Museum at Aquatic Park as the brick outline it was. ec: pale concrete with rows of dark square windows; mu: the museum's white, its windows in ribbons
+  // (at the list's end: a material's number is its place in it)
+  const FIX = !/[?&]m3d-sffix=old(?:&|$)/.test(location.search); if (FIX) Object.assign(MAT, { ec: [0.88, 0.87, 0.84, 0], mu: [1.14, 1.14, 1.12, 2] });
   const GTY = M3D.paint && M3D.paint.GTY, MI = {}, PAL = []; Object.keys(MAT).forEach((k, i) => { MI[k] = i; const m = MAT[k], t = GTY && m[4] ? GTY.findIndex(g => g.name === m[4]) + 1 : 0, c = t ? m[5] || GTY[t - 1].c : m; PAL.push(c[0], c[1], c[2], t ? 3 + 8 * t : m[3]); });   // (the kind of glass above the kind of wall, in eights)
   if (!GTY) Object.assign(MI, { fm: MI.gs, ml: MI.gb, av: MI.gs, ob: MI.gl, fd: MI.gz, of: MI.gd, fo: MI.tq, mw: MI.gt, be: MI.sv });   // (as it was, to the pixel: a material's number shares a float with the building's own, so another number moves the clouds in its glass)
   const NM = PAL.length / 4, U = { value: new Float32Array(PAL) };
@@ -510,12 +513,13 @@
   const T101 = [-122.39798, 37.79289], T201 = [-122.392046, 37.791294];
   const TABLE = [
     ['181 Fremont', K(6788), ['f181']],
+    ...(FIX ? [['the Maritime Museum, Aquatic Park', K(7038), { m: 'mu' }]] : []),
     ['Millennium Tower', K(5948), ['mill', { m: 'ml' }], [[K(5949), { m: 'ml' }]]],
     ['One Rincon Hill', KS(6646, 6647), ['slant', { m: 'gd', d: 0.09 }]],
-    ['One Embarcadero Center', KS(5855-5859), { m: 'cc' }],
-    ['Two Embarcadero Center', KS(5849-5851), { m: 'cc' }],
-    ['Three Embarcadero Center', KS(5852-5854), { m: 'cc' }],
-    ['Four Embarcadero Center', KS(6842-6846), { m: 'cc', H: 174 }],   // (the data: 144 m; in life 571 ft)
+    ['One Embarcadero Center', KS(5855-5859), { m: FIX ? 'ec' : 'cc' }],
+    ['Two Embarcadero Center', KS(5849-5851), { m: FIX ? 'ec' : 'cc' }],
+    ['Three Embarcadero Center', KS(5852-5854), { m: FIX ? 'ec' : 'cc' }],
+    ['Four Embarcadero Center', KS(6842-6846), { m: FIX ? 'ec' : 'cc', H: 174 }],   // (the data: 144 m; in life 571 ft)
     ['Hyatt Regency', KS(5819-5823, 5825-5837), { m: 'cb' }, [[K(5824), ['hyatt']]]],
     ['101 California', K(6933), ['drum', { m: 'gv' }], [[K(6931), { m: 'gv' }], [K(6932), ['lean', { m: 'gs', to: T101, h0: 6, h1: 22 }]]]],
     ['345 California Center', KS(6822, 6825-6827), { m: 'pk' }, [[KS(6821, 6823), ['spire', { tip: 212 }]]]],   // (the spires' points: 212 m, 695 ft, in life)

@@ -17,6 +17,25 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), zlib = require('zlib'), https = require('https');
 const root = path.join(__dirname, '..');
 
+// Which boxes the map leaves out: { chunk: [their places in fabric.js rowRuns] }. The City's footprints hold everything with a roof, so they also hold what is no house: a park's sheds, greenhouses and clubhouses, and the
+// landmarks themselves (the Palace of Fine Arts' own columns and hall, the Peace Pagoda, the shells of Saint Mary's, the Painted Ladies), which the map has models of; as rows they came out as flats on a lawn or in front of
+// a landmark. Left out: a box with CLEAR of its plan or more in a park of js/map3d/parkdata.js (less is a house of the street beside it, over the park's drawn edge), and one whose middle is on a landmark's own ground (GROUND).
+// Kept in a park: the army's old posts and the homes in the Mount Sutro reserve (KEEP), real buildings of the kind the rows draw, where they stand
+const CLEAR = 0.4, KEEP = /Presidio|Fort Mason|Fort Point|National Cemetery|Mount Sutro/;
+const GROUND = [[-122.44836, 37.80292, 0, -130, 50, -115, 115], [-122.4256, 37.7845, 9, -55, 90, -50, 45], [-122.43, 37.7852, 9, -30, 30, -30, 30], [-122.43298, 37.776127, 9, 18.5, 74, -32, 41.5]];   // (a point, degrees its frame is turned, and from there metres east from and to, south from and to: the Palace, the cathedral, the pagoda, the Painted Ladies' block, whose model draws all its houses)
+function cleared(win, proj, bounds) {
+  const PD = win.M3D.parkData, A = PD.areas[0], o = A.origin, kx = 1 / (111320 * Math.cos(o[1] * Math.PI / 180)), s = Buffer.from(A.data, 'base64'), parks = []; let i = 0, px = 0, py = 0;
+  const uv = () => { let v = 0, m = 1, b; do { b = s[i++]; v += (b & 127) * m; m *= 128; } while (b & 128); return v; }, sv = () => { const u = uv(); return u & 1 ? -(u + 1) / 2 : u / 2; };
+  while (i < s.length) { uv(); const name = PD.names[uv()] || ''; uv(); const n = uv(), p = []; let x = px, y = py; for (let k = 0; k < n; k++) { x += sv(); y += sv(); if (!k) { px = x; py = y; } p.push(proj([o[0] + x * kx, o[1] + y / 111320])); } parks.push({ p, bb: bounds(p), keep: KEEP.test(name) }); }
+  const ground = GROUND.map(([lon, lat, a, ...q]) => ({ at: proj([lon, lat]), c: Math.cos(a * Math.PI / 180), s: Math.sin(a * Math.PI / 180), q })), out = {}, count = { park: 0, ground: 0, kept: 0 };
+  for (const k of Object.keys(win.M3D.rowData.at)) win.M3D.fabric.rowRuns(Math.floor(k / 65536), k % 65536).forEach((r, at) => {
+    const c = Math.cos(r.turn), t = Math.sin(r.turn), X = r.x - c * r.dp / 2, Z = r.z + t * r.dp / 2, R = Math.hypot(r.w, r.dp) / 2, near = parks.filter(p => p.bb[0] < X + R && p.bb[2] > X - R && p.bb[1] < Z + R && p.bb[3] > Z - R);
+    const share = l => { let n = 0; for (let a = 0; l.length && a < 64; a++) { const u = ((a % 8 + 0.5) / 8 - 0.5) * r.dp, v = ((Math.floor(a / 8) + 0.5) / 8 - 0.5) * r.w; if (l.some(p => inside(p.p, X + u * c + v * t, Z - u * t + v * c))) n++; } return n / 64; };
+    const on = ground.some(g => { const x = (X - g.at[0]) * U, z = (Z - g.at[1]) * U, e = x * g.c - z * g.s, d = x * g.s + z * g.c; return e > g.q[0] && e < g.q[1] && d > g.q[2] && d < g.q[3]; }), kept = !on && share(near.filter(p => p.keep)) >= CLEAR, park = !on && !kept && share(near) >= CLEAR;
+    if (kept) count.kept++; if (on || park) { count[on ? 'ground' : 'park']++; (out[k] = out[k] || []).push(at); } });
+  return { out, ...count };
+}
+
 const args = process.argv.slice(2), arg = (k, d) => { const i = args.indexOf(k); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
 const RAW = arg('--raw') || arg('--fetch'), ASK = !args.includes('--raw');   // (ASK: a missing page may be asked for)
 if (!RAW) { console.error('usage: node tools/rows3d.js --raw <dir> (no network) | --fetch <dir> (asks for the pages it does not have)'); process.exit(2); }
@@ -359,6 +378,7 @@ function proof(win, S, src) {
     for (const [a, b, v] of seen.deep) { const r = mine(a.w * a.dp < b.w * b.dp ? a : b); if (r) { const k = pass > 1 ? 0 : 1 - Math.min(0.5, v / Math.max(0.05, Math.min(r.len, r.dp))); r.len *= k; r.dp *= k; } } for (const q of seen.street) { const r = mine(q); if (r) { r.len *= 0.85; r.dp *= 0.85; } } rows = rows.filter(r => r.len > 0.01); }
   if (seen.deep.length || seen.street.length || seen.bad.length || seen.moved.length) { console.error(JSON.stringify(seen.bad.slice(0, 5)), JSON.stringify(seen.moved.slice(0, 5))); throw new Error('the packed rows do not pass their own check; nothing is written'); }
   const isle = islands(win, isles, seen.all); text = text.replace('"narrow":', () => `"isles":"${isle.text}","narrow":`).replace(' six to a letter.\n', ' six to a letter. isles: the streets of Treasure\n// Island and Yerba Buena, which that list leaves out: tools/rows3d.js islands.\n');
+  run('js/map3d/parkdata.js'); const none = cleared(win, proj, bounds); text += '// clear: the boxes the map leaves out, by chunk, as they come out of rowRuns (tools/rows3d.js cleared): a park\'s sheds and a landmark\'s own walls, which are no houses.\nwindow.M3D.rowData.clear = ' + JSON.stringify(none.out) + ';\n';
   // (an answer that came back empty, or in another shape than before, makes no city)
   if (first.length < 100000 || seen.all.length < 50000 || lots.size < ids.length * 0.6) throw new Error(`only ${first.length} outlines, ${seen.all.length} boxes, ${lots.size} lots of ${ids.length}: the records are not whole; nothing is written`);
   const out = path.join(root, 'js/map3d/rowdata.js'); fs.writeFileSync(out + '.part', text); fs.renameSync(out + '.part', out);
@@ -368,6 +388,7 @@ function proof(win, S, src) {
   console.log(`${S.length} pieces of street, ${lanes} streets narrower than painted; ${off} buildings on no street, ${back} outside the core, ${through} of them across a street that now runs there; ${houses} houses in ${kinds[0].length} boxes, ${kinds[1].length} wider buildings, ${kinds[2].length} small ones behind, ${kinds[3].length} industrial, ${kinds[4].length} large, ${kinds[5].length} in grounds; ${cuts} cuts, ${gone} left out for want of room; ${seen.all.length} entries on ${packed.count} lines in ${Object.keys(packed.out.at).length} chunks`);
   console.log(`${isle.n} pieces of street on Treasure Island and Yerba Buena, ${isle.left} left out where a building stands`);
   console.log(`cut out of the boxes: ${[1, 2, 3].map(k => seen.all.filter(r => r.cut === k).length).join(', ')} (a light well, a wing behind, both); ${seen.all.filter(r => r.corner).length} on a corner`);
+  console.log(`left out of the map: ${none.park} boxes in parks, ${none.ground} on a landmark's own ground; ${none.kept} kept on the old army posts and in the Mount Sutro reserve`);
   console.log(`requests sent now: ${stats.asked} (${stats.bytes} bytes); pages read from disk: ${stats.fromDisk}`);
   console.log(`js/map3d/rowdata.js: ${text.length} bytes raw, ${zlib.gzipSync(Buffer.from(text), { level: 9 }).length} gzipped`);
   if (process.env.ROWS_DEBUG) fs.writeFileSync(process.env.ROWS_DEBUG, JSON.stringify({ B: B.map(b => [b.x, b.z, b.w, b.d, b.a, b.area, b.h, b.year || 0, b.core ? 1 : 0, b.on ? 1 : 0, b.part ? 1 : 0, b.ind ? 1 : 0]), seen: seen.all.map(r => [r.x, r.z, r.turn, r.w, r.dp, r.h, r.n, r.kind, r.age, r.cut, r.corner]) }));   // (for looking into it: what went in, and what came out)

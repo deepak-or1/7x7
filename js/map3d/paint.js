@@ -797,7 +797,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     coit: [FM, 0.5, 0.2, { white: [FM, 0.9, 0.55, 0.18] }],                                 // white, from the roof of its base up the whole shaft
     pyramid: ['#fff0dc', 0.2, 0.75, { twAlu: [FW, 1.3, 9], whiteShade: [FW, 0.5, 1] }],               // its lights are in the spire: the cap bright, the faces below it only faintly
     ferry: [FA, 0.75, 0.5, { white: ['#ffd29a', 0.85, 0.7], glassRoof: ['#ffcf8a', 0.3, 9] }], // the arcade and the clock tower, warm
-    palace: ['#ffc676', 0.92, 0.55, { dome: [FA, 1.1, 3], ochreShade: [FG, 0.45, 1.5] }],        // amber: the rotunda and the walk behind it
+    palace: ['#ffc676', 0.92, 0.55, { dome: [FA, 1.1, 3], ochreShade: [FG, 0.45, 1.5], pfDome: ['#ffdcae', 0.8, 3], pfShade: [FG, 0.45, 1.5] }],        // amber: the rotunda and the walk behind it
     cityhall: ['#ffdfb2', 0.62, 0.3],                                                      // its walls, under the dome's own light and never over it
     eiffel: [FG, 1, 9, { bronze: ['#ffcc66', 2.1, 2], bronzeShade: ['#ffd98a', 2.6, 9] }],   // the whole tower gold
     gracecathedral: [FW, 0.62, 0.6], legion: ['#ffe0b4', 0.62, 0.9], stmarys: [FM, 0.6, 0.7], conservatory: [FW, 0.3, 0.9, { cfPink: 0, cfPurple: 0 }],

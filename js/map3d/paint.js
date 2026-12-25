@@ -29,6 +29,7 @@
   // have their green: a white wall in shade is a cool grey-blue, about as bright as before. The night keeps its own
   const TN = !/[?&]m3d-tint=old(?:&|$)/.test(location.search);
   const DT = !/[?&]m3d-detail=0(?:&|$)/.test(location.search);   // ?m3d-detail=0: the roofs' colours and the street's band as they were, without shopfronts (js/map3d/real.js has the rest)
+  const EBL = window.M3D.land && window.M3D.land.EB || null;   // (Lake Merritt's own water; ?m3d-eastbay=old: null, and nothing below changes)
   // The shared uniform (m3dG, in every standard material: x the ambient motion's seconds, y 1 at the governor's best level, 0 below it, where
   // G's new detail is left out first). A plain object, not a THREE.Vector4: THREE.UniformsUtils.clone copies it by reference, so one write reaches all
   // (z and w: the night's middle distances, see NM below)
@@ -268,9 +269,9 @@ vec3 m3dWash(vec3 c, vec3 vp) {
 #endif
 `;
     {   // the shared uniform (SH above), a slope read from the water's noise texture faded out before it would shimmer, the clouds' heaps
-      for (const id of ['standard', 'physical']) THREE.ShaderLib[id].uniforms.m3dG = { value: SH };
+      for (const id of ['standard', 'physical']) { THREE.ShaderLib[id].uniforms.m3dG = { value: SH }; if (EBL) THREE.ShaderLib[id].uniforms.m3dE = { value: EBL.on }; }
       for (const id in THREE.ShaderLib) { const u = THREE.ShaderLib[id].uniforms; if (u) { u.m3dS = { value: SS }; u.m3dP = { value: PC }; } }   // (a Float32Array and a plain object: cloned by reference, so after() reaches every material)
-      C.common += `${GK.cloud ? '' : '\nuniform vec4 m3dG;'}
+      C.common += `${GK.cloud ? '' : '\nuniform vec4 m3dG;'}${EBL ? '\nuniform vec4 m3dE;   // (x: Lake Merritt has its own water, js/map3d/land.js EB.on)' : ''}
 vec2 m3dWv(sampler2D t, vec2 p, float s, vec2 v, float px) { return (texture2D(t, p / s + v).rg - 0.5) * (1.0 - smoothstep(0.012, 0.045, px / s)); }   // (gone before its smallest waves, a sixth of a tile, are under 8 pixels)
 ${CLOUDG('m3dG')}${!SK.heaps ? '\n' + CLOUDB('m3dB') : ''}`;
     }
@@ -804,7 +805,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     gracecathedral: [FW, 0.62, 0.6], legion: ['#ffe0b4', 0.62, 0.9], stmarys: [FM, 0.6, 0.7], conservatory: [FW, 0.3, 0.9, { cfPink: 0, cfPurple: 0 }],
     // San Francisco, the others: softer
     alcatraz: [FA, 0.34, 0.5], ladies: [FW, 0.26, 0.6], missiondolores: [FW, 0.5, 0.6], castrotheatre: ['#ffc9a0', 0.5, 0.7], sentinel: ['#ffe2b0', 0.42, 0.7],
-    oraclepark: [FM, 0.34, 0.8, { opPile: 0, opUnder: 0 }], chasecenter: [FC, 0.42, 0.9], deyoung: [FA, 0.45, 0.6], calacademy: [FW, 0.35, 0.8, { glass: ['#ffc070', 0.38, 1.2] }], sfmoma: [FW, 0.36, 0.6],
+    oraclepark: [FM, 0.34, 0.8, { opPile: 0, opUnder: 0 }], chasecenter: [FC, 0.42, 0.9], deyoung: [FA, 0.45, 0.6, { dyFern: 0, dyPalm: 0, dyPalmD: 0 }], calacademy: [FW, 0.35, 0.8, { glass: ['#ffc070', 0.38, 1.2], caMeadow: 0, caMoss: 0, caLine: 0, caSolar: 0 }], sfmoma: [FW, 0.36, 0.6],
     peacepagoda: [FW, 0.6, 0.7], dragongate: ['#ffcf8a', 0.6, 1], ghirardelli: [FA, 0.45, 0.6], pier39: [FA, 0.4, 0.7, { p3Pile: 0, p3Under: 0, p3Edge: 0 }], cliffhouse: [FW, 0.42, 0.8],
     fortpoint: [FA, 0.45, 0.8], windmill: [FA, 0.5, 0.8, { cfPink: 0, sfR1: 0, sfR3: 0 }], balclutha: [FW, 0.34, 0.5], wharfsign: [FW, 0.4, 1], cupidsspan: ['#ffd9c0', 0.6, 1], cablecar: [FW, 0.3, 1],
     teagarden: [FA, 0.34, 0.8], lombard: [FA, 0.2, 1], haightashbury: [FA, 0.3, 0.7], rainbowflag: [FW, 0.5, 2], gantry: [FC, 0.2, 0.8],
@@ -824,8 +825,12 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     bellagio: ['#ffd69a', 0.36, 0.45], caesars: ['#fff0dc', 0.5, 0.6], venetian: ['#ffd9a0', 0.5, 0.5], paris: ['#ffd08a', 0.45, 0.5], nyny: [FW, 0.4, 0.6, { lvNyGreen: [FW, 0.4, 0.6], lvRoofGreen: [FW, 0.5, 0.6] }], excalibur: ['#ffe0f0', 0.42, 0.7],
   }, FLOOD_LV = ['#ffcf98', 0.3, 0.3], FLOOD_OUT = /lawn|turf|meadow|field|green|hedge|tree|trunk|rock|path|glass|sheen|sky$|^dark$|roof|terra|mansard|tar|lamp|clock|lagoon|neon|led$|sph\d|road|boulevard|podium|pool|water|lake/i,
     LVO = /[?&]m3d-vegas=old(?:&|$)/.test(location.search), FLOOD_OUTLV = /^lv(PalmA|PalmB|Leaf|LeafB|Bush|Spray|Soil|Walk|Kerb|Dark|BoardRed)$/;   // (the newer Strip's planting, paving, spray and dark steel, by their whole names: js/map3d/icons-lv2.js; ?m3d-vegas=old as before)
+  const LVF = !LVO && !/[?&]m3d-lvfix=old(?:&|$)/.test(location.search);   // (the small corrections of the Strip: js/map3d/icons-lv2.js FIX)
+  if (LVF) { Object.assign(FLOODS.eiffel[3], { lvEiffel: ['#ffc27a', 0.6, 3], lvEiffelDk: ['#ffb868', 0.5, 3] }); FLOODS.nyny[3].lvStatue = ['#d2ffe8', 1.3, 0.3, 0.06]; FLOODS.bellagio[3] = { lvCupola: ['#fff0d2', 0.22, 0.5, 0.9] }; }
   if (!LVO) Object.assign(FLOODS, { planethw: ['#ffc060', 0.5, 0.6], linq: ['#ffd070', 0.42, 0.7], flamingo: ['#ff8ac8', 0.42, 0.9], horseshoe: ['#7a9cff', 0.4, 1], circus: ['#ffc8a0', 0.4, 0.6], parkmgm: ['#ffe6c0', 0.42, 0.7], sahara: ['#ffe0c0', 0.4, 0.7], fashionshow: ['#c8b8ff', 0.4, 1], mirage: ['#ffe2b8', 0.26, 0.3], tmobile: ['#ffd0a0', 0.4, 0.8], strathotel: ['#ffcf88', 0.42, 0.8] });
-  // the light of landmark id, for its geometry g (names, mat: its materials; day: their day colours, linear; lin: hex to linear): four numbers a corner, or null where it has none
+  if (LVF) FLOODS.mgm = FLOOD_LV.concat([{ lvLion: ['#ffd692', 1.2, 0.3, 0.1], lvLionDk: ['#ffc878', 1, 0.3, 0.1], lvLionStone: ['#ffe2b0', 0.6, 0.3] }]);
+if (window.M3D.land && window.M3D.land.EB) FLOODS.portcranes = ['#ffd08c', 0.62, 0.9];   // (the port's cranes stand in the yard's own warm light)
+// the light of landmark id, for its geometry g (names, mat: its materials; day: their day colours, linear; lin: hex to linear): four numbers a corner, or null where it has none
   function light(id, g, names, mat, day, lin, away) {
     const F = FLOODS[id] === undefined ? (away ? FLOOD_LV : ANY) : FLOODS[id]; if (!FLOOD || !F) return null;
     const P = g.attributes.position.array, N = g.attributes.normal.array, G = g.attributes.glow.array, n = mat.length, A = new Int16Array(n * 4), h = Math.max(1e-6, g.boundingBox.max.y), W = 32767 / 32, more = F[3] || {};
@@ -926,7 +931,7 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
   float chart = smoothstep(26.,152.,cameraPosition.y) * (1.-m3dS.x) * (1.-.78*m3dS.w) * (1.-.5*m3dS.y) * (1.-.55*m3d_k3.y);
   vec3 bayBlue = mix(vec3(.022,.093,.319),vec3(.035,.196,.46),ga);
   bayBlue = mix(bayBlue,vec3(.079,.428,.56),sn);
-  wc = mix(wc,bayBlue*sh,chart * (1.-.48*sn) * .83);
+  wc = mix(wc,bayBlue*sh,chart * (1.-.48*sn) * .83);${EBL ? '\n  float lkM = vWp.x > 527. && vWp.x < 536. && vWp.z > 823. && vWp.z < 833. ? m3dE.x : 0.; wc = mix(wc, mix(vec3(.022, .150, .092), vec3(.003, .016, .012), m3dS.x) * mix(1., .8, m3dS.w), lkM * (.86 + .1 * m3dS.x));   // (Lake Merritt: a darker green than the bay, by night nearly black)' : ''}
   vec2 gp = vWp.xz, gq = vec2(gp.x * 0.8 + gp.y * 0.6, gp.y * 0.8 - gp.x * 0.6); float px = length(fwidth(gp)) + 1e-6, calm = 1.0 - 0.55 * sn, gt = m3dG.x, fk = 0.0;
   vec2 sl = vec2(0.0), fs = vec2(0.0);
   if (m3dG.y > 0.5) {
@@ -944,7 +949,7 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
   if (ge < 0.22) { vec2 rh = normalize(gR.xz + 1e-5); float sb = max(dot(rh, m3d_bd.xy), 0.0), hb = smoothstep(0.0, 0.045, ge) * exp(-max(ge - 0.045, 0.0) * 13.0); sk = mix(sk, m3d_bc, clamp(pow(sb, 1.2) * hb * m3d_bd.z, 0.0, 1.0));   // (the twilight band, low on the sun's side, as the sky shows it)
     if (ge < 0.16) { float A = mod(atan(gR.x, -gR.z) * 57.29578 + 180.0 + gt * 0.015, 360.0), el = asin(ge) * 57.29578, top = ${SK.heaps ? 'm3dGtop(A, 1.0)' : 'm3dBbank(A)'};
     sk = mix(sk, m3d_cr, 0.35 * (1.0 - smoothstep(top * 0.2, top * 1.1 + 0.01, el)) * step(0.01, top)); } }
-  diffuseColor.rgb = mix(wc, c0, sand) * (1.0 - F);
+${EBL ? '  sk = mix(sk, dot(sk, vec3(.3, .59, .11)) * vec3(.30, .92, .66), .9 * lkM * m3dS.x);\n' : ''}  diffuseColor.rgb = mix(wc, c0, sand) * (1.0 - F);
   totalEmissiveRadiance += mix(sk, vec3(1.0,0.46,0.20), 0.62*m3d_k3.y*(1.0-m3dS.x)*(1.0-smoothstep(0.08,0.38,ge))) * F * 0.85;
   if (m3dG.y > 0.5 && cameraPosition.y < 65.0 && px < 0.25) {
     vec2 eye = normalize(gV.xz + vec2(0.00001)), across = vec2(-eye.y,eye.x);
@@ -962,7 +967,7 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
       float reflection=smoothstep(.36,.74,pools.r);
       float flecks=smoothstep(.50,.79,brush.y+.49*ripple)*smoothstep(.38,.82,brush.x);
       float glimmer=(.09+.91*shoal)*(.055+.945*reflection)*coast*m3d_k2.y;
-      vec3 tint=mix(vec3(.055,.167,.31),m3d_gc,smoothstep(.22,.59,sn));
+      vec3 tint=mix(vec3(.055,.167,.31),m3d_gc,smoothstep(.22,.59,sn));${EBL ? ' tint = mix(tint, vec3(.50, .27, .07), .85 * lkM);' : ''}
       totalEmissiveRadiance+=tint*glimmer*(.068*sheen+.39*flecks)*(.53+.47*pools.b);
     }
     totalEmissiveRadiance += vec3(.12,.33,.39)*sheen*coast*.29*m3d_k1.z*(1.-m3dS.x);
@@ -1184,7 +1189,7 @@ void lvFace(float k, vec2 c, vec3 N, vec3 V, vec3 L, float wy, float gl, inout v
   else if (k > 16.5) {   // the Sphere's skin: its own colours on a lattice of triangles, in rows of round lamps (they melt together with the distance)
     float t1 = lvB(fract((c.x + c.y) * 0.5), 0.0, 0.07, (w.x + w.y) * 0.5), t2 = lvB(fract((c.x - c.y) * 0.5), 0.0, 0.07, (w.x + w.y) * 0.5), rw = lvB(f.y, 0.0, 0.10, w.y), lat = clamp(max(max(t1, t2), 0.7 * rw), 0.0, 1.0);
     vec2 d2 = abs(fract(c * vec2(5.0, 5.0)) - 0.5); float dt = mix(1.0 - smoothstep(0.20, 0.42, length(d2)), 0.55, smoothstep(0.12, 0.45, max(w.x, w.y) * 5.0)); vec3 p = base;
-    col = mix(p * 0.62, vec3(0.16, 0.18, 0.22), 0.45 * lat + 0.10); em += p * (0.62 + 0.70 * dt) * (1.0 - 0.45 * lat) * (0.42 * day + 1.15 * night); }
+    col = mix(p * 0.62, vec3(0.16, 0.18, 0.22), 0.45 * lat + 0.10); em += p * (0.62 + 0.70 * dt) * (1.0 - 0.45 * lat) * (0.42 * day + 1.15 * night);${LVF ? ' em += day * col * (0.34 + 0.62 * clamp(0.5 + 0.6 * dot(N, normalize(L)), 0.0, 1.0)); col *= 0.04;' : ''} }   // (a lit screen shows no shadow that falls on it: its light is its own, with a soft form; ?m3d-lvfix=old as before)
   else if (k > 15.5) {   // glass under level lines: pale ones on bronze and on silver, green ones on the green (which glow by night)
     float ln = lvB(f.y, 0.0, 0.17, w.y), mu = lvB(f.x, 0.0, 0.08, w.x), gr = step(max(base.r, base.b) * 1.2, base.g), wm = smoothstep(0.015, 0.09, base.r - base.b); vec4 g = m3dGlass(N, V, L, vec2(c.x * 0.045, y), 2.0, 0.55, w.y * 0.035, base);
     col = base * mix(0.55, 1.12, yf) * (1.0 + 0.16 * (m3dH(id) - 0.5) * n); col = mix(col, g.rgb, g.a * 0.46 * (0.35 + 0.65 * day)); col *= 1.0 - 0.22 * mu;

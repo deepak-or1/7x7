@@ -121,6 +121,19 @@ def photos(raw, O):
 
 
 def sample(name, data):
+    raw = os.path.join(data, 'raw', name) + '/'; os.makedirs(raw, exist_ok=True); a = areas_data()[name]; O = outlines(a); print(name, len(O), 'outlines'); photos(raw, O)
+    roof, snap, flags = colours(name, raw, O); first = a.get('first', 0)
+    if first:   # (Oakland's outlines of 15 m or taller, the first of its list, are looked at among themselves, as before the lower ones were added after them, and keep the colours found then)
+        for new, old in zip((roof, snap, flags), colours(name, raw, O[:first])):
+            for i in [i for i in new if i < first]: del new[i]
+            new.update(old)
+        roof, snap, flags = (dict(sorted(d.items())) for d in (roof, snap, flags))
+    for f, j in ((name + '-roof.json', roof), (name + '-roof-palette.json', {'match': dict(TONES), 'snap': snap, 'flags': flags})): json.dump(j, open(os.path.join(data, f), 'w'), separators=(',', ':'))
+    print(f'  {len(roof)} roofs with a colour, {len(flags)} of them with a warning')
+
+
+def colours(name, raw, O):
+    "every outline's colour, its tone and its warnings, from the photos in raw"
     import numpy as np, rasterio
     from rasterio.features import rasterize
     from rasterio.transform import Affine
@@ -128,7 +141,6 @@ def sample(name, data):
     from scipy import ndimage as nd
     from shapely.affinity import translate
     from shapely.geometry import Polygon
-    raw = os.path.join(data, 'raw', name) + '/'; os.makedirs(raw, exist_ok=True); O = outlines(areas_data()[name]); print(name, len(O), 'outlines'); photos(raw, O)
     files = sorted(glob.glob(raw + '*_060_*.tif')); few = len(O) < 200   # (few: an area whose buildings stand far apart, so each is judged more by itself)
     if not files: raise SystemExit(name + ': no photo')
     # which photo an outline is read from: the one it lies deepest in
@@ -245,8 +257,7 @@ def sample(name, data):
         r = rec[i]; roof[i] = [int(round(float(v))) for v in r['rgb']] + [round(r['sp'], 1), r['n']]; snap[i] = int((((lab(r['rgb']) - PL) * [.5, 1.8, 1.8]) ** 2).sum(1).argmin())   # (a hue counts for more than a shade)
         l = [k for k, v in (('few', r['n'] < 30), ('shadowed', r['sh'] > .5 and np.mean(r['rgb']) < 100), ('green', r['veg'] > .3), ('mixed', r['sp'] > 30), ('hidden', r['seen'] < .5), ('lean', i in unsure)) if v]
         if l: flags[i] = l
-    for f, j in ((name + '-roof.json', roof), (name + '-roof-palette.json', {'match': dict(TONES), 'snap': snap, 'flags': flags})): json.dump(j, open(os.path.join(data, f), 'w'), separators=(',', ':'))
-    print(f'  {len(roof)} roofs with a colour, {len(flags)} of them with a warning')
+    return roof, snap, flags
 
 
 if __name__ == '__main__':

@@ -93,6 +93,13 @@ def world(a):
     return C, P, STRtree(P)
 
 
+def heads(a, w):
+    """for each outline of an area's world (world above), the world it is measured in. Where the area says how many of its outlines come first (Oakland's 417 of 15 m or taller, from before it had its lower
+    buildings), those are measured among themselves, as if the rest were not there, so that what was found of them, and the lists made by hand from it, stay as they were; every other outline among all"""
+    C, P, _ = w; n = a.get('first', 0); h = (C[:n], P[:n], STRtree(P[:n])) if n else w
+    return lambda i: h if i < n else w
+
+
 # ---- a tile to cells ----
 def cells(path,tile,S):
     "decode in pieces (lazrs, several threads) and take per half-metre cell the same medians as roofs.grid; heights kept in centimetres above -50 m"
@@ -220,11 +227,11 @@ def measure(poly,i,C,polys,tree,dsm,gnd,cnt,rect,fars):
     d['cls']=c;d['conf']=round(max(0,conf),2);return d
 
 
-def reach(S,P,T):
+def reach(S,P,W):
     "how far out ground is looked for round each outline: RING, and as far as the scan's far goes for one whose ring is nine tenths or more under others (there is no ground to see there)"
     if S['far'][-1]==RING: return [RING]*len(P)
     out=[]
-    for i,p in enumerate(P): r=p.buffer(RING).difference(p.buffer(1));o=[P[j] for j in T.query(r) if j!=i];out.append(S['far'][-1] if o and r.difference(shapely.union_all(o).buffer(.5)).area<.1*r.area else RING)
+    for i,p in enumerate(P): _,P,T=W(i);r=p.buffer(RING).difference(p.buffer(1));o=[P[j] for j in T.query(r) if j!=i];out.append(S['far'][-1] if o and r.difference(shapely.union_all(o).buffer(.5)).area<.1*r.area else RING)
     return out
 def window(p,ring):
     "the cells an outline needs: its box and the ground ring, on whole 2 m steps"
@@ -257,13 +264,13 @@ G = {}
 
 def start(a):
     "each worker's own outlines: made from the ones the run began with, not read again (js/map3d/buildings.js can change while this runs)"
-    G['w'] = world(a); G['far'] = SCANS[a['name']]['far']
+    G['w'] = heads(a, world(a)); G['far'] = SCANS[a['name']]['far']
 
 
 def one(a):
     "one outline: its measurements and its roof picture"
     i, rect, dsm, gnd, cnt = a
-    C, P, T = G['w']; p = P[i]; dec = lambda q: np.where(q == NONE, np.nan, q / 100 - 50); dsm, gnd = dec(dsm), dec(gnd)
+    C, P, T = G['w'](i); p = P[i]; dec = lambda q: np.where(q == NONE, np.nan, q / 100 - 50); dsm, gnd = dec(dsm), dec(gnd)
     try: d = measure(p, i, C, P, T, dsm, gnd, cnt, rect, G['far'])
     except Exception as e: d = dict(cls='unclear', why=f'error: {type(e).__name__} {e}', n=0)   # (one odd outline does not stop the run)
     g, _ = ground(p, P, T, gnd, rect, G['far']); d['ground'] = None if g is None else round(g, 2)
@@ -292,7 +299,7 @@ def main(data, name):
     from concurrent.futures import ProcessPoolExecutor
     ours(data, name, areas())
     for f in ('cells', 'grids', 'tiles'): os.makedirs(f'{data}/{f}', exist_ok=True)
-    A = areas()[name]; S = SCANS[name]; SIDE = S['side']; made = sum_of(A['data']); C, P, T = world(A); need = {i: set() for i in range(len(P))}; near = {}; far = reach(S, P, T)
+    A = areas()[name]; S = SCANS[name]; SIDE = S['side']; made = sum_of(A['data']); w = world(A); P = w[1]; need = {i: set() for i in range(len(P))}; near = {}; far = reach(S, P, heads(A, w))
     for i, p in enumerate(P):   # (the tiles its box and the ring round it touch)
         a, b, c, d = p.bounds; r = far[i]
         for x in range(math.floor((a - r) / SIDE), math.floor((c + r) / SIDE) + 1):

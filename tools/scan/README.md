@@ -25,7 +25,7 @@ The lists made by hand (`HAND` in `shapes.py`; `keep`, `under`, `park`, `take` a
 
 ## Which heights are trusted
 
-San Francisco, 10,522 outlines; Oakland's 417 by the same rules are below.
+San Francisco, 10,522 outlines; Oakland's 3,386 by the same rules are below.
 
 | Outlines | | |
 | --- | --- | --- |
@@ -44,9 +44,9 @@ What is drawn is simpler than the scan: a part under 12 m² or less than 2.2 m o
 
 ## Oakland
 
-The 417 outlines of downtown Oakland by the same rules: 352 take the scan's height, 65 keep theirs.
+The 3,386 outlines of downtown Oakland by the same rules: 3,050 take the scan's height, 336 keep theirs. The first 417, those of 15 m or taller, came first and are measured among themselves (`first` in `js/map3d/buildings.js`), so what the low ones round them are changes nothing of theirs: 352 take the scan's height, 65 keep theirs.
 
-| Outlines | |
+| Of the first 417 | |
 | --- | --- |
 | 283 | taken |
 | 36, 1 | taken by the second rule, by the third |
@@ -55,5 +55,14 @@ The 417 outlines of downtown Oakland by the same rules: 352 take the scan's heig
 | 8 | set to the roof round or under them (`under`): four parts of City Hall and two outlines drawn twice; the two towers of the Federal Building where their pointed roofs start |
 | 6 | of those, faced by hand (`walls`), as the records do not say and the look their number gave them was another: City Hall and its parts in pale stone, the Cathedral of Christ the Light in pale glass, its leaning sides too |
 | 65 | kept as they were: 19 at the ground (16 of them built after the plane passed; a terrace, an empty lot and a car park), 19 covered by another outline, 11 unclear or not sure enough, 9 without enough points, too narrow or no higher than where they start, 7 by hand (`keep`): six built since, and the roof that a storey over it stands on |
+
+| Of the other 2,969 | |
+| --- | --- |
+| 1,953 | taken |
+| 414, 193 | taken by the second rule, by the third |
+| 138 | taken by hand (`take`): small houses with too few points for the rules, whose drawn roof comes within 1.2 m of the scan on average and a metre or more nearer than the old height; each looked at beside its scan and the photo |
+| 271 | kept as they were: 221 unclear or not sure enough, 22 at the ground (gone, or built since), 16 without enough points (13 of them in the north-west corner, whose two tiles were not fetched), 9 no higher than where they start, 2 covered by another outline, 1 by hand (`keep`: a tree over it) |
+
+Most of these have no height in OpenStreetMap; `tools/buildings3d.js` gives them one by kind and size, the middle of what the scan found for such buildings, and that is what the ones kept as they were have. On 30 of them a tree beside the roof would have stood on it as a block: those parts are left out by hand (`TREES` in `shapes.py`).
 
 The plane passed over downtown in 2019, so what was built since keeps the height the outline has. Which those are was read from the USDA's air photo of May 2024 beside the scan. There is no second survey of Oakland's heights as there is of San Francisco's; the outlines' own heights are the only other source. Of the 95 measured roofs that are 40 m or more in either, 71 are within a fifth of each other; each of the other 24 was looked at beside the photo.

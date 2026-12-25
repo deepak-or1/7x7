@@ -310,7 +310,10 @@ const count = (l, f, names) => { const m = {}; l.forEach(b => { const k = names[
     const fa = win.M3D.buildingData.areas.find(x => x.name === a.name); if (!fa) throw new Error('no outlines for ' + a.name);
     const B = outlines(fa), o = fa.origin, kx = 111320 * Math.cos(o[1] * Math.PI / 180), spans = B.map(b => { const X = b.p.map(q => q[0]), Y = b.p.map(q => q[1]); return [o[0] + Math.min(...X) / kx, o[1] + Math.min(...Y) / 111320, o[0] + Math.max(...X) / kx, o[1] + Math.max(...Y) / 111320]; }), got = {}, notes = [];
     for (const n of a.sources) { const src = SOURCES[n], g = await src.get(a, spans); got[n] = g.list; notes.push(`${n} ${g.read} read${g.of ? ', ' + g.of : ''}`); credits.set(src.credit, (credits.get(src.credit) || []).concat(a.name + (/^roll year/.test(g.of) ? ', ' + g.of : ''))); }
-    const said = a.join(B, got, o); for (const b of B) b.era = eraOf(b.year);
+    const said = a.join(B, got, o);
+    // where the area says so (Oakland's outlines of 15 m or taller), those first in its list are joined among themselves, as before the rest were added after them, and keep what was found then
+    if (fa.first) { const H = outlines(fa).slice(0, fa.first); a.join(H, got, o); H.forEach((h, i) => Object.assign(B[i], { year: h.year, use: h.use, floors: h.floors })); }
+    for (const b of B) b.era = eraOf(b.year);
     areas.push({ name: a.name, count: B.length, len: fa.data.length, data: pack(B) });
     const cover = l => `${l.length} outlines: ${l.filter(b => b.year || b.use || b.floors || (b.rows && b.rows.length)).length} with a record, ${l.filter(b => b.era).length} with an age, ${l.filter(b => b.floors).length} with a floor count`;
     console.log(`${a.name}: ${notes.join('; ')}\n  ${said}`); console.log(`  all        ${cover(B)}`); for (const h of [40, 100]) console.log(`  ${h} m up   ${cover(B.filter(b => b.h >= h))}`);

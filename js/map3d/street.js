@@ -37,6 +37,10 @@
   const OAK = { at: [522.34, 828.07], deg: 26.3,
     av: [[0.06, -3.5, 4.1, 0.074, 1], [0.88, -2.9, 3.9, 0.056, 0], [1.69, -2.9, 3.9, 0.056, 0], [2.49, -2.9, 3.9, 0.056, 0], [3.30, -1.2, 3.9, 0.056, 0], [-0.82, 1.28, 3.9, 0.056, 0], [-1.65, -1.92, 3.9, 0.056, 0], [-2.44, -1.92, 3.9, 0.056, 0]],
     nu: [[0.10, -2.6, 3.42, 0.066, 1], [0.70, -2.6, 3.42, 0.056, 0], [1.28, -2.6, 3.42, 0.056, 0], [1.88, -2.6, 3.42, 0.056, 0], [2.47, -2.6, 3.42, 0.056, 0], [3.08, -2.6, 3.42, 0.056, 0], [3.67, -2.6, 3.42, 0.056, 0], [-0.68, 0.06, 3.42, 0.056, 0], [-1.16, 0.06, 3.42, 0.056, 0], [-1.92, 0.06, 2.6, 0.056, 0], [-2.90, 0.06, 2.6, 0.056, 0]] };
+  // with every building of downtown there, not only those of 15 m or taller, three of those lines prove to be no street all along (City Center, the convention center) and one (-1.16) none at all, and the
+  // three north of 14th Street narrower and up to 7 m off: read again off the gaps. ?m3d-oakland=old, or no real buildings: as above
+  if (!/[?&]m3d-(?:oakland=old|real=off)(?:&|$)/.test(location.search)) { OAK.av[5] = [-0.82, 2.47, 3.9, 0.056, 0];
+    OAK.nu.splice(1, 1, [0.70, 0.06, 3.42, 0.056, 0]); OAK.nu.splice(4, 1, [2.47, -2.6, 0.06, 0.056, 0], [2.47, 1.69, 3.42, 0.056, 0]); OAK.nu.splice(-4, 4, [-0.73, 0.06, 2.6, 0.04, 0], [-1.16, 3.28, 3.32, 0.04, 0], [-1.90, 0.06, 2.6, 0.04, 0], [-2.88, 0.06, 2.6, 0.04, 0]); }   // (-1.16: only where 3.30 ends)
   // San Francisco's road tunnels under a hill, mouth to mouth [lon, lat]: Broadway's and Stockton Street's. The centrelines hold each as a long line without a corner
   // (beside the streets on the hill, which are lines of their own): nothing stands on it between its mouths
   const TUNNELS = [[[-122.4109, 37.7973], [-122.4188, 37.7963]], [[-122.4071, 37.7904], [-122.4077, 37.7931]]], LONG = 2.6;   // LONG: a street longer than this is laid in pieces, each filed in its own square

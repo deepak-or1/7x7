@@ -29,6 +29,7 @@
   // have their green: a white wall in shade is a cool grey-blue, about as bright as before. The night keeps its own
   const TN = !/[?&]m3d-tint=old(?:&|$)/.test(location.search);
   const DT = !/[?&]m3d-detail=0(?:&|$)/.test(location.search);   // ?m3d-detail=0: the roofs' colours and the street's band as they were, without shopfronts (js/map3d/real.js has the rest)
+  const EBL = window.M3D.land && window.M3D.land.EB || null;   // (Lake Merritt's own water; ?m3d-eastbay=old: null, and nothing below changes)
   // The shared uniform (m3dG, in every standard material: x the ambient motion's seconds, y 1 at the governor's best level, 0 below it, where
   // G's new detail is left out first). A plain object, not a THREE.Vector4: THREE.UniformsUtils.clone copies it by reference, so one write reaches all
   // (z and w: the night's middle distances, see NM below)
@@ -268,9 +269,9 @@ vec3 m3dWash(vec3 c, vec3 vp) {
 #endif
 `;
     {   // the shared uniform (SH above), a slope read from the water's noise texture faded out before it would shimmer, the clouds' heaps
-      for (const id of ['standard', 'physical']) THREE.ShaderLib[id].uniforms.m3dG = { value: SH };
+      for (const id of ['standard', 'physical']) { THREE.ShaderLib[id].uniforms.m3dG = { value: SH }; if (EBL) THREE.ShaderLib[id].uniforms.m3dE = { value: EBL.on }; }
       for (const id in THREE.ShaderLib) { const u = THREE.ShaderLib[id].uniforms; if (u) { u.m3dS = { value: SS }; u.m3dP = { value: PC }; } }   // (a Float32Array and a plain object: cloned by reference, so after() reaches every material)
-      C.common += `${GK.cloud ? '' : '\nuniform vec4 m3dG;'}
+      C.common += `${GK.cloud ? '' : '\nuniform vec4 m3dG;'}${EBL ? '\nuniform vec4 m3dE;   // (x: Lake Merritt has its own water, js/map3d/land.js EB.on)' : ''}
 vec2 m3dWv(sampler2D t, vec2 p, float s, vec2 v, float px) { return (texture2D(t, p / s + v).rg - 0.5) * (1.0 - smoothstep(0.012, 0.045, px / s)); }   // (gone before its smallest waves, a sixth of a tile, are under 8 pixels)
 ${CLOUDG('m3dG')}${!SK.heaps ? '\n' + CLOUDB('m3dB') : ''}`;
     }
@@ -818,6 +819,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
   }, FLOOD_LV = ['#ffcf98', 0.3, 0.3], FLOOD_OUT = /lawn|turf|meadow|field|green|hedge|tree|trunk|rock|path|glass|sheen|sky$|^dark$|roof|terra|mansard|tar|lamp|clock|lagoon|neon|led$|sph\d|road|boulevard|podium|pool|water|lake/i,
     LVO = /[?&]m3d-vegas=old(?:&|$)/.test(location.search), FLOOD_OUTLV = /^lv(PalmA|PalmB|Leaf|LeafB|Bush|Spray|Soil|Walk|Kerb|Dark|BoardRed)$/;   // (the newer Strip's planting, paving, spray and dark steel, by their whole names: js/map3d/icons-lv2.js; ?m3d-vegas=old as before)
   if (!LVO) Object.assign(FLOODS, { planethw: ['#ffc060', 0.5, 0.6], linq: ['#ffd070', 0.42, 0.7], flamingo: ['#ff8ac8', 0.42, 0.9], horseshoe: ['#7a9cff', 0.4, 1], circus: ['#ffc8a0', 0.4, 0.6], parkmgm: ['#ffe6c0', 0.42, 0.7], sahara: ['#ffe0c0', 0.4, 0.7], fashionshow: ['#c8b8ff', 0.4, 1], mirage: ['#ffe2b8', 0.26, 0.3], tmobile: ['#ffd0a0', 0.4, 0.8], strathotel: ['#ffcf88', 0.42, 0.8] });
+  if (window.M3D.land && window.M3D.land.EB) FLOODS.portcranes = ['#ffd08c', 0.62, 0.9];   // (the port's cranes stand in the yard's own warm light)
   // the light of landmark id, for its geometry g (names, mat: its materials; day: their day colours, linear; lin: hex to linear): four numbers a corner, or null where it has none
   function light(id, g, names, mat, day, lin, away) {
     const F = FLOODS[id] === undefined ? (away ? FLOOD_LV : ANY) : FLOODS[id]; if (!FLOOD || !F) return null;
@@ -919,7 +921,7 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
   float chart = smoothstep(26.,152.,cameraPosition.y) * (1.-m3dS.x) * (1.-.78*m3dS.w) * (1.-.5*m3dS.y) * (1.-.55*m3d_k3.y);
   vec3 bayBlue = mix(vec3(.022,.093,.319),vec3(.035,.196,.46),ga);
   bayBlue = mix(bayBlue,vec3(.079,.428,.56),sn);
-  wc = mix(wc,bayBlue*sh,chart * (1.-.48*sn) * .83);
+  wc = mix(wc,bayBlue*sh,chart * (1.-.48*sn) * .83);${EBL ? '\n  float lkM = vWp.x > 527. && vWp.x < 536. && vWp.z > 823. && vWp.z < 833. ? m3dE.x : 0.; wc = mix(wc, mix(vec3(.022, .150, .092), vec3(.003, .016, .012), m3dS.x) * mix(1., .8, m3dS.w), lkM * (.86 + .1 * m3dS.x));   // (Lake Merritt: a darker green than the bay, by night nearly black)' : ''}
   vec2 gp = vWp.xz, gq = vec2(gp.x * 0.8 + gp.y * 0.6, gp.y * 0.8 - gp.x * 0.6); float px = length(fwidth(gp)) + 1e-6, calm = 1.0 - 0.55 * sn, gt = m3dG.x, fk = 0.0;
   vec2 sl = vec2(0.0), fs = vec2(0.0);
   if (m3dG.y > 0.5) {
@@ -937,7 +939,7 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
   if (ge < 0.22) { vec2 rh = normalize(gR.xz + 1e-5); float sb = max(dot(rh, m3d_bd.xy), 0.0), hb = smoothstep(0.0, 0.045, ge) * exp(-max(ge - 0.045, 0.0) * 13.0); sk = mix(sk, m3d_bc, clamp(pow(sb, 1.2) * hb * m3d_bd.z, 0.0, 1.0));   // (the twilight band, low on the sun's side, as the sky shows it)
     if (ge < 0.16) { float A = mod(atan(gR.x, -gR.z) * 57.29578 + 180.0 + gt * 0.015, 360.0), el = asin(ge) * 57.29578, top = ${SK.heaps ? 'm3dGtop(A, 1.0)' : 'm3dBbank(A)'};
     sk = mix(sk, m3d_cr, 0.35 * (1.0 - smoothstep(top * 0.2, top * 1.1 + 0.01, el)) * step(0.01, top)); } }
-  diffuseColor.rgb = mix(wc, c0, sand) * (1.0 - F);
+${EBL ? '  sk = mix(sk, dot(sk, vec3(.3, .59, .11)) * vec3(.30, .92, .66), .9 * lkM * m3dS.x);\n' : ''}  diffuseColor.rgb = mix(wc, c0, sand) * (1.0 - F);
   totalEmissiveRadiance += mix(sk, vec3(1.0,0.46,0.20), 0.62*m3d_k3.y*(1.0-m3dS.x)*(1.0-smoothstep(0.08,0.38,ge))) * F * 0.85;
   if (m3dG.y > 0.5 && cameraPosition.y < 65.0 && px < 0.25) {
     vec2 eye = normalize(gV.xz + vec2(0.00001)), across = vec2(-eye.y,eye.x);
@@ -955,7 +957,7 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
       float reflection=smoothstep(.36,.74,pools.r);
       float flecks=smoothstep(.50,.79,brush.y+.49*ripple)*smoothstep(.38,.82,brush.x);
       float glimmer=(.09+.91*shoal)*(.055+.945*reflection)*coast*m3d_k2.y;
-      vec3 tint=mix(vec3(.055,.167,.31),m3d_gc,smoothstep(.22,.59,sn));
+      vec3 tint=mix(vec3(.055,.167,.31),m3d_gc,smoothstep(.22,.59,sn));${EBL ? ' tint = mix(tint, vec3(.50, .27, .07), .85 * lkM);' : ''}
       totalEmissiveRadiance+=tint*glimmer*(.068*sheen+.39*flecks)*(.53+.47*pools.b);
     }
     totalEmissiveRadiance += vec3(.12,.33,.39)*sheen*coast*.29*m3d_k1.z*(1.-m3dS.x);

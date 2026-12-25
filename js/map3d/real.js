@@ -222,13 +222,14 @@
   //   since     over GLASSM metres glass that shows the sky; lower, windows in a wall
   // Which glass a glass wall is: glassOf below.
   const frac = v => v - Math.floor(v), A64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', GLASSM = 25;
+  const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);
   // Before any record: the few faced by hand (faced, of js/map3d/scan.js). Stone: of before 1930, punched windows, a pale grey stone, all pieces of a building one number; pale glass: glassOf
   const faced = b => b.hero == null && b.scan && b.scan.wall || '';
   function dated(b, own) { b.era = 0; const c = b.rec, by = faced(b); if (by === 'pale glass') { b.era = 5; b.tone = 4; b.kind = 4; return; }
     if (by === 'stone') { b.era = 1; b.tone = 2; b.kind = 1; for (let k = 0, t = own(b); k < 6000; k++, t = frac(t + 0.6180339887498949)) { const sd = frac(t * 15.37), v = frac(sd * 7.3); if (sd < 0.45 || sd > 0.6 || v < 0.25 || v > 0.44 || frac(t * 43.1) > 0.78 || frac(t * 23.93) < 0.81 || frac(t * 29.3) < 0.67) continue; b.tint = t; return; } return; }   // (v to 0.44: a cream trim, paint.js m3dTrim; tone 2 over 0.80: ERAC's cool pale stone; 29.3, over 0.66: no shops at the street, a stone base, js/map3d/paint.js)
     if (!c || b.hero != null) return;   // (a named building keeps its own look)
     let fl = A64.indexOf(c[1]); if (b.real && fl > 1 && !(b.h / fl > 2.3 && b.h / fl < 7)) fl = 0; const eu = A64.indexOf(c[0]), e = GTY ? eu >> 3 : Math.min(4, eu >> 3), use = eu & 7, home = use === 3 || use === 4; if (fl > 1) b.rows = fl - 1;   // (the street's floor is the shopfronts'; floors that do not fit the height the scan gives are not its own)
-    if (!e) return; const h = b.h, q = frac((e > 3 && GTY && h >= GLASSM ? own(b) : b.tint) * 913.7);   // (own: the building's number, one for all its pieces: kin below)
+    if (!e) return; const h = GLI && use === 3 && b.h0 != null && b.h0 < GLASSM && b.cx > 366 && b.cx < 468 && b.cz > 796 && b.cz < 900 ? Math.min(b.h, GLASSM - 0.1) : b.h, q = frac((e > 3 && GTY && h >= GLASSM ? own(b) : b.tint) * 913.7);   // (own: the building's number, one for all its pieces: kin below. h: San Francisco's homes whose own height is under GLASSM stay windows in a wall, whatever the scan's top over it: a seven-storey block by Union Square stood in bright blue glass)
     let st = 0, s0 = 0, s1 = 0.6, v0 = 0, v1 = 1, pa = 1, c0 = 0, c1 = 1, tone = 1, blue = false;   // (st: the kind of wall, 0 windows, 1 ribs, 2 bands, 3 glass; s: the seed, 0 brick to 0.6 warm stone, above that a cool sheen; v: under 0.25 wide windows, over 0.55 pairs; pa: up to 0.78 the creams, 1 the pastels too; c: the crown; blue: the glass's own colour teal to navy)
     if (e === 1) { s0 = use === 5 ? 0 : h > 40 ? 0.26 : use === 3 ? 0.08 : 0.18; if (use === 5) { s1 = 0.3; v1 = 0.3; } else v0 = 0.25; if (use !== 3) pa = 0.78; if (h < 150) c1 = 0.62; }
     else if (e === 2) { tone = 2; s0 = 0.36; if (use !== 3) { pa = 0.78; if (q < 0.34) st = 2; } if (st === 0) v1 = 0.55; c1 = 0.62; }

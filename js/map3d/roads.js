@@ -38,6 +38,7 @@
   const RUN = 150 * K, GRADE = 0.065 * VEX, PMIN = DT + 0.07 * SV, EN = 0.06;   // the shortest run of raised stretches that stands raised without crossing a road; the steepest a roadway climbs (6.5 %), as drawn; the least height for a pier (lower: a bank); how near its ends a crossing does not count (a ramp that merges)
   const LANES = [3, 1, 2, 2], PX = [0.62, 0.3, 0.5, 0.55]; // by class (motorway, ramp, trunk, primary): lanes when the data has none; half the least width on screen, in pixels
   const NAMES = ['rdTop', 'rdLine', 'rdBed', 'rdPier', 'rdUnder', 'rdEdge', 'dark'], TOP = 0, LINE = 1, BED = 2, PIER = 3, UNDER = 4, EDGE = 5, DARK = 6;
+  const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);   // ?m3d-glitch=old: the Great Highway's ribbon left on its painted street by Ocean Beach, with a square end, as it was
   const ck = (ix, iz) => (ix + 2048) * 16384 + (iz + 2048), cellOf = v => Math.floor(v / CS);
   // where the night's traffic runs: the busiest stretches, by a point on them (the nearest carriageway and the one beside it, about 1.3 km of each)
   const BUSY = [[-122.3975, 37.7826], [-122.4135, 37.7697], [-122.4690, 37.8042], [-122.2935, 37.8268], [-122.2790, 37.7965], [-122.4040, 37.7340], [-122.3955, 37.7660], [-115.1810, 36.1100]];
@@ -350,8 +351,11 @@
       for (const ln of L) { if (ln.dead || ln.st === 2 || ln.prim) continue; if (late()) yield* pause();   // (a big street is a ribbon only: no structure, so no runs)
         const cellK = k => ck(cellOf((ln.X[k] + ln.X[k + 1]) / 2), cellOf((ln.Z[k] + ln.Z[k + 1]) / 2)); let k0 = 0, c0 = cellK(0);
         for (let k = 1; k < ln.n; k++) { const c = k < ln.n - 1 ? cellK(k) : -1; if (c !== c0) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let q = k0; q <= k; q++) { x0 = Math.min(x0, ln.X[q]); z0 = Math.min(z0, ln.Z[q]); x1 = Math.max(x1, ln.X[q]); z1 = Math.max(z1, ln.Z[q]); } put(cells, c0, { ln, k0, k1: k, adj: false, b: [x0, z0, x1, z1] }); k0 = k; c0 = c; } } }
-      const cand = L.filter(ln => !ln.dead && ln.st === 1 && runLen[find(ln.i)] < RUN);
-      for (const ln of L) if (!ln.dead && ln.st === 1 && runLen[find(ln.i)] >= RUN) real[find(ln.i)] = 1;
+      // (dip: Highway 1 over a hollow in the Presidio, just north of its tunnel: a bridge over no road, longer than RUN. Its deck stood so little over the ground that it was a bank at one station and a deck at the next,
+      // its sides torn dark plates: as any short bridge, on the ground unless it crosses a road)
+      const dip = new Uint8Array(L.length); if (GLI) for (const ln of L) if (!ln.dead && ln.st === 1 && ln.X[0] > 399 && ln.X[0] < 401.5 && ln.Z[0] > 832 && ln.Z[0] < 834) dip[find(ln.i)] = 1;
+      const short = ln => runLen[find(ln.i)] < RUN || (dip[find(ln.i)] === 1 && runLen[find(ln.i)] < 2), cand = L.filter(ln => !ln.dead && ln.st === 1 && short(ln));
+      for (const ln of L) if (!ln.dead && ln.st === 1 && !short(ln)) real[find(ln.i)] = 1;
       yield* pause();
       const crosses = (ln, k, o, j) => { const ax = ln.X[k], az = ln.Z[k], bx = ln.X[k + 1] - ax, bz = ln.Z[k + 1] - az, cx = o.X[j] - ax, cz = o.Z[j] - az, dx = o.X[j + 1] - o.X[j], dz = o.Z[j + 1] - o.Z[j], den = bx * dz - bz * dx; if (Math.abs(den) < 1e-12) return false;
         const t = (cx * dz - cz * dx) / den, u = (cx * bz - cz * bx) / den; if (t < 0 || t > 1 || u < 0 || u > 1) return false; const s1 = lerp(ln.S[k], ln.S[k + 1], t), s2 = lerp(o.S[j], o.S[j + 1], u); return s1 > EN && s1 < ln.len - EN && s2 > EN && s2 < o.len - EN; };
@@ -512,6 +516,9 @@
         // thirtieth where it is raised, so the structure that takes its place stands at its height)
         const tol = ln.st === 1 ? 0.03 : 0.09;
         for (let q = 0; q + 1 < st.length; q++) { const a = st[q], b = st[q + 1]; if (b - a < 2) continue; const m = (a + b) >> 1, y = yAt(ln, m); if (Math.abs(y - lerp(ln.Y[a], ln.Y[b], (ln.S[m] - ln.S[a]) / (ln.S[b] - ln.S[a]))) > tol) { st.splice(q + 1, 0, m); q--; } if (late()) yield* pause(); }
+        // (San Francisco's big streets: a station more on each side of where one goes from a place to the next. A ribbon gives way to the street painted on the ground by its stations' places, js/map3d.js rdGive:
+        // a straight piece from a place that paints its streets into Golden Gate Park, which does not, gave way at its one end only and began on the painted street in a square edge)
+        if (GLI && ln.prim && area === 0) for (let q = 0; q + 1 < st.length; q++) { const a = st[q], b = st[q + 1]; if (b - a < 2 || ln.X[a] < 366 || ln.X[a] > 468 || ln.Z[a] < 796 || ln.Z[a] > 900) continue; const h = env.hood(ln.X[a], ln.Z[a]); if (h === env.hood(ln.X[b], ln.Z[b])) continue; let k = a + 1; while (k < b && env.hood(ln.X[k], ln.Z[k]) === h) k++; const add2 = [k - 1, k].filter(e => e > a && e < b); for (const e of add2) yAt(ln, e); st.splice(q + 1, 0, ...add2); if (add2.length) q += add2.length - 1; if (late()) yield* pause(); }
         if (ln.prim || (ln.cls === 2 && ln.st === 0)) ln.rib = st;   // (streets, below)
         for (let q = 0; q + 1 < st.length; q++) { const a = st[q], b = st[q + 1]; add(ln.prim ? -1 : ck(cellOf((ln.X[a] + ln.X[a + 1]) / 2), cellOf((ln.Z[a] + ln.Z[a + 1]) / 2)), ln, a, b); }
         if (ln.st === 1) for (let q = 1; q < ln.np; q += 3) { const p = pierAt(ln, q, 0); if (p.c < PMIN || lowAt(p.x, p.z, ln.hw >= WIDE ? 0.03 : 0.018, ln)) continue; yAt(ln, p.k); yAt(ln, p.k + 1); add(ck(cellOf((ln.X[p.k] + ln.X[p.k + 1]) / 2), cellOf((ln.Z[p.k] + ln.Z[p.k + 1]) / 2)), ln, q, -1); }

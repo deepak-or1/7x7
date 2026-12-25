@@ -47,6 +47,7 @@
   const qsv = k => { const m = new RegExp('[?&]m3d-' + k + '=([^&]*)').exec(location.search); return m ? m[1] : null; };
   const qn = (k, d) => { const v = qsv(k); return v != null && v !== '' && isFinite(+v) ? Math.min(2, Math.max(0, +v)) : d; };
   const K = { on: qsv('post') !== 'off', ao: qn('ao', 1), ink: qn('ink', 1), focus: qn('focus', 1), glow: qn('glow', 1), tone: qn('tone', 1) };
+  const GLI = qsv('glitch') !== 'old';   // ?m3d-glitch=old: the lights in the water as they were, of the ballpark's grass too, in scribbles
   const VS = 'varying vec2 vUv;\nvoid main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
   // what every pass that reads the depths shares: uCam = the camera's near and far, and the tangents of half its view across and up
   const DEPTH = `
@@ -135,9 +136,28 @@ ${P ? `    if (uSun.w > 0.0) { float fade = 1.0 - smoothstep(9.0, 46.0, z0 / uIn
   // is given only as much as the haze leaves of the thing itself: what the haze has taken is neither outlined nor shaded, and under
   // the bank (drawn without depths: where it lies cannot be told here) both go by its strength
   // (the pop, P: uRim: the edge light's colour, how strong; uHz: the haze's, how much; uW: how strong the lights stand in the water, the height under which a point is water; uV: from the camera's frame to the world)
+  // The fog bank's sheets (js/map3d/air.js fog) are cut by whatever stands through them, and the cut was a hard level line: here, where the depths are known, what stands just over a
+  // sheet keeps as much of that sheet's fog as it has at the cut, less and less up to the next sheet, so the bank thins upwards. uFgH: the sheets' height; uFgY: how high each lies over
+  // it (its share of uK is 1 - 0.14 k); uFgP: seconds, strength, the haze's two ends; uFgV: how far heights are stretched, the camera
+  const FOGCUT = `
+uniform sampler2D uFgM, uFgN, uFgH; uniform vec4 uFgB, uFgQ, uFgY, uFgP, uFgV; uniform vec3 uFgC;
+vec4 fogCut(vec3 w, float ft) {   // (the fog to lay over the point, and how much of the point's own colour is left; ft: how much height the pixel spans, for where a sheet covers only a part of it)
+  vec4 c = vec4(0.0, 0.0, 0.0, 1.0);
+  vec2 p = w.xz, u = (p - uFgB.xy) * uFgB.zw; if (u.x <= 0.0 || u.y <= 0.0 || u.x >= 1.0 || u.y >= 1.0) return c;
+  float m = texture2D(uFgM, u).r; if (m < 0.01) return c;
+  vec2 g = (p - uFgQ.xy) * uFgQ.zw, f = fract(g); ivec2 i = ivec2(floor(g)); float hb = texelFetch(uFgH, i + ivec2(1, 0), 0).r, hc = texelFetch(uFgH, i + ivec2(0, 1), 0).r;   // (on the sheet's own triangles)
+  float h = w.y / uFgV.x - (f.x + f.y < 1.0 ? hb * f.x + hc * f.y + texelFetch(uFgH, i, 0).r * (1.0 - f.x - f.y) : hc * (1.0 - f.x) + hb * (1.0 - f.y) + texelFetch(uFgH, i + 1, 0).r * (f.x + f.y - 1.0));
+  for (int k = 0; k < 4; k++) { float y = uFgY[k], up = k < 3 && uFgY[k + 1] > y ? uFgY[k + 1] - y : 0.5, d = (h - y) / up, cv = clamp(0.5 + (h - y) / ft, 0.0, 1.0); if (y < 0.0 || cv <= 0.0 || d >= 1.0) continue;
+    vec2 o = vec2(float(k) * 0.37, float(k) * 0.61); float uA = 1.0 - float(k) * 0.14, uT = uFgP.x;
+    float n = texture2D(uFgN, p * 0.0125 + o - uT * vec2(0.0105, 0.003)).b * 0.62 + texture2D(uFgN, p * 0.034 + o.yx - uT * vec2(0.021, 0.011)).a * 0.38;
+    float a = smoothstep(0.46, 0.92, m * (0.14 + n * 1.36)) * uFgP.y * uA * (1.0 - smoothstep(uFgP.z, uFgP.w, distance(uFgV.yzw, w)));
+    vec3 fc = sRGBTransferOETF(vec4(uFgC * mix(m3d_fsh, vec3(1.0), smoothstep(0.3, 0.85, n) * (0.5 + 0.5 * uA)), 1.0)).rgb;
+    float t = clamp(a * 0.67, 0.0, 1.0) * (1.0 - max(d, 0.0)) * cv; c = vec4(mix(c.rgb, fc, t), c.a * (1.0 - t)); }
+  return c;
+}`;
   const FS_OUT = P => `
 uniform sampler2D tC, tH, tQ, tG, tE, tK; uniform vec2 uPx; uniform vec4 uK, uT; uniform vec3 uF;${P ? `
-uniform vec4 uRim, uHz; uniform vec2 uW; uniform mat4 uV;
+uniform vec4 uRim, uHz; uniform vec2 uW; uniform mat4 uV;${GLI ? '\n' + M3D.paint.FOGH + FOGCUT : ''}
 float wh(vec2 p) { vec2 i = floor(p), f = p - i; i = mod(i, 289.0); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + vec2(1.0, 1.0), vec2(12.9898, 78.233)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }` : ''}
 varying vec2 vUv;${DEPTH}
 void main() {
@@ -154,16 +174,17 @@ ${P ? `    float rm = min(0.92, 0.25 * (texture2D(tK, vUv + o).g + texture2D(tK,
     float lg = log2(z0 / uT.y), t = 2.0 * (lg > 0.0 ? 0.55 * smoothstep(0.7, 3.0, lg) : 0.65 * smoothstep(0.7, 2.6, -lg)) * scene * uK.z;
     c = t < 1.0 ? mix(c, h.rgb, t) : mix(h.rgb, texture2D(tQ, vUv).rgb, t - 1.0);
   }
-  c *= 1.0 - 0.7 * uK.x * h.a * scene * clear * (1.0 - vec3(0.40, 0.36, 0.60));
+${P && GLI ? '  if (uFgP.y > 0.0 && scene > 0.5) {   // (a pixel on an outline holds the colours of two things and the depth of one: how much of the other is in it is read from the colours on either side, and it takes the fog of both by their shares, or outlines came out dotted)\n    vec3 w = (uV * vec4(pAt(vUv, z0), 1.0)).xyz, wn = w; vec2 q = vec2(1e9), e = vec2(0.0); float far = 0.02 * z0;\n    for (int i = 0; i < 4; i++) { vec2 o = uPx * vec2(i == 0 ? 1.0 : i == 1 ? -1.0 : 0.0, i == 2 ? 1.0 : i == 3 ? -1.0 : 0.0); float z = zAt(vUv + o); vec3 n = (uV * vec4(pAt(vUv + o, z), 1.0)).xyz; if (i < 2) q.x = min(q.x, abs(n.y - w.y)); else q.y = min(q.y, abs(n.y - w.y)); if (abs(z - z0) > far) { far = abs(z - z0); e = o; wn = n; } }\n    float ft = clamp(q.x + q.y, 1e-4, z0 * uCam.w * uPx.y * 8.0) / uFgV.x; vec4 fg = fogCut(w, ft);\n    if (e != vec2(0.0)) { vec3 a = texture2D(tC, vUv - e).rgb, b = texture2D(tC, vUv + e).rgb - a; fg = mix(fg, fogCut(wn, ft), clamp(dot(texture2D(tC, vUv).rgb - a, b) / max(dot(b, b), 1e-4), 0.0, 1.0)); }\n    c = c * fg.a + fg.rgb; }\n' : ''}  c *= 1.0 - 0.7 * uK.x * h.a * scene * clear * (1.0 - vec3(0.40, 0.36, 0.60));
   if (uK.w > 0.0) c += uK.w * (0.12 * texture2D(tG, vUv).rgb + 0.10 * texture2D(tE, vUv).rgb);
 ${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.25 + 0.375, 0.0, 1.0), nb = 0.45 * texture2D(tG, vUv).a + 0.55 * texture2D(tE, vUv).a; c += clamp((uHz.rgb - c) * uHz.w * smoothstep(0.004, 0.085, lz - nb) * (1.0 - 0.85 * smoothstep(1.6, 2.8, z0 / uT.y)) * uF.z, -0.13, 0.13); }
   if (uW.x > 0.0) { vec3 P = (uV * vec4(pAt(vUv, z0), 1.0)).xyz; float wet = scene > 0.5 ? (1.0 - smoothstep(uW.y, uW.y * 1.6, abs(P.y))) * (1.0 - smoothstep(0.15, 0.4, fwidth(P.y) / max(z0 * uCam.w * uPx.y * 2.0, 1e-5))) : 0.0;   // (flat and at the water's height: not the foot of a pier)
     if (wet > 0.0) {   // (the lights in the water: the softened picture, less the night's own blue and nothing of the sky, read at six heights over the point, each band of ripples at a height a little of its own, so a window is drawn out and not repeated)
-      float far = max(length(P.xz - uV[3].xz), 0.01), px = z0 * uCam.w * uPx.y * 2.0 * uT.z * far / max(abs(uV[3].y), 0.01), fine = 1.0 - smoothstep(0.012, 0.045, px);   // (px: how much of the water a pixel covers, away from us, a light frame's pixel in a sharp one too, so the ripples are the same at rest as moving; they even out before one is under a pixel)
-      vec2 q = vec2(dot(P.xz, vec2(0.64, 0.77)), dot(P.xz, vec2(0.77, -0.64)));   // (the waves run along the city's front on the bay, fixed to the water: long that way, short across)
-      float r = mix(0.5, 0.45 * wh(q / vec2(0.62, 0.075)) + 0.55 * wh(q / vec2(0.27, 0.036) + 7.0), fine); vec3 w = vec3(0.0); float k = 1.0;
-      for (int i = 0; i < 6; i++) { float h = (float(i) + 0.35 + 0.7 * (r - 0.5)) / 6.0; vec2 u = vec2(vUv.x, vUv.y + 0.03 + 0.5 * h * h + 0.12 * h); if (u.y < 1.0) w += k * (1.0 - smoothstep(0.60, 0.85, texture2D(tG, u).a)) * max(0.5 * (texture2D(tQ, u - vec2(0.006, 0.0)).rgb + texture2D(tQ, u + vec2(0.006, 0.0)).rgb) - vec3(0.23, 0.23, 0.32), 0.0); k *= 0.78; }
-      c += (1.0 - exp(-w * uW.x)) * 0.85 * wet * uF.z * clear * mix(0.5, 0.12 + 0.88 * smoothstep(0.42, 0.60, r), fine) * (1.0 - c); } }
+      float far = max(length(P.xz - uV[3].xz), 0.01), px = z0 * uCam.w * uPx.y * 2.0 * uT.z * far / max(abs(uV[3].y), 0.01), fine = 1.0 - ${GLI ? 'smoothstep(0.022, 0.080, px)' : 'smoothstep(0.012, 0.045, px)'};   // (px: how much of the water a pixel covers, away from us, a light frame's pixel in a sharp one too, so the ripples are the same at rest as moving; they even out before one is under a pixel)
+${GLI ? `      vec2 lv = normalize(vec2(uV[3].z - P.z, P.x - uV[3].x) + 1e-5) * 1.3; wet *= 1.0 - 0.6 * smoothstep(0.30, 0.65, abs(uV[3].y) / length(P - uV[3].xyz));   // (lv: level across the view: small ripples fixed to the water, run together that way, so a column is broken by level bars from every side; the steeper the water is looked into, the less it mirrors)
+` : ''}      vec2 q = vec2(dot(P.xz, vec2(0.64, 0.77)), dot(P.xz, vec2(0.77, -0.64)));   // (the waves run along the city's front on the bay, fixed to the water: long that way, short across)
+      float r = mix(0.5, ${GLI ? '0.25 * (wh(P.xz / 0.055 - 1.8 * lv) + wh(P.xz / 0.055 - 0.6 * lv) + wh(P.xz / 0.055 + 0.6 * lv) + wh(P.xz / 0.055 + 1.8 * lv))' : '0.45 * wh(q / vec2(0.62, 0.075)) + 0.55 * wh(q / vec2(0.27, 0.036) + 7.0)'}, fine); vec3 w = vec3(0.0); float k = 1.0;
+      for (int i = 0; i < 6; i++) { float h = (float(i) + 0.35 + ${GLI ? '1.1' : '0.7'} * (r - 0.5)) / 6.0; vec2 u = vec2(vUv.x, vUv.y + 0.03 + 0.5 * h * h + 0.12 * h); if (u.y < 1.0) ${GLI ? `{ vec3 lt = 0.5 * (texture2D(tQ, u - vec2(0.006, 0.0)).rgb + texture2D(tQ, u + vec2(0.006, 0.0)).rgb); w += k * (1.0 - smoothstep(0.60, 0.85, texture2D(tG, u).a)) * (1.0 - smoothstep(0.02, 0.14, lt.g - max(lt.r, lt.b))) * max(lt - vec3(0.23, 0.23, 0.32), 0.0); } k *= 0.78; }` : `w += k * (1.0 - smoothstep(0.60, 0.85, texture2D(tG, u).a)) * max(0.5 * (texture2D(tQ, u - vec2(0.006, 0.0)).rgb + texture2D(tQ, u + vec2(0.006, 0.0)).rgb) - vec3(0.23, 0.23, 0.32), 0.0); k *= 0.78; }`}
+      c += (1.0 - exp(-w * uW.x)) * 0.85 * wet * uF.z * clear * mix(0.5, ${GLI ? '0.25 + 0.75 * smoothstep(0.38, 0.62, r)' : '0.12 + 0.88 * smoothstep(0.42, 0.60, r)'}, fine) * (1.0 - c); } }
 ` : ''}  c = clamp(c, 0.0, 1.0);
   if (uT.x > 0.0) {
     c += 0.22 * ${P ? 'mix(' + P.tone.toFixed(2) + ', 0.6, smoothstep(0.70, 0.95, dot(c, vec3(0.3, 0.59, 0.11)))) * ' : ''}uT.x * (c * c * (3.0 - 2.0 * c) - c); float y = dot(c, vec3(0.3, 0.59, 0.11)); c = y + (c - y) * (1.0 + 0.14 * uT.x);
@@ -198,7 +219,7 @@ ${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.
     const inkM = mat(FS_INK(P), { uPx: { value: V2(1, 1) }, uInk: { value: V2(2, 1) } });
     const bright = mat(FS_BRIGHT(P), { tC: { value: null }, uMid: { value: 0 }, uPx: { value: V2(1, 1) } });
     const out = mat(FS_OUT(P), { tC: { value: null }, tH: { value: null }, tQ: { value: null }, tG: { value: null }, tE: { value: null }, tK: { value: null }, uPx: { value: V2(1, 1) }, uK: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector3(1e9, 2e9, 1) } });
-    if (P) { const V4 = () => ({ value: new THREE.Vector4() }); bright.uniforms.uFd = { value: 1 }; inkM.uniforms.uSun = V4(); Object.assign(out.uniforms, { uRim: V4(), uHz: V4(), uW: { value: V2(0, 0.02) }, uV: { value: new THREE.Matrix4() } }); }
+    if (P) { const V4 = () => ({ value: new THREE.Vector4() }); bright.uniforms.uFd = { value: 1 }; inkM.uniforms.uSun = V4(); Object.assign(out.uniforms, { uRim: V4(), uHz: V4(), uW: { value: V2(0, 0.02) }, uV: { value: new THREE.Matrix4() } }); if (GLI) Object.assign(out.uniforms, M3D.paint.FOGU, { uFgM: { value: null }, uFgN: { value: null }, uFgH: { value: null }, uFgB: V4(), uFgQ: V4(), uFgY: V4(), uFgP: V4(), uFgV: V4(), uFgC: { value: new THREE.Color() } }); }
     const copy = mat('uniform sampler2D tC; varying vec2 vUv;\nvoid main() { gl_FragColor = vec4(texture2D(tC, vUv).rgb, 1.0); }', { tC: { value: null } });   // a finished picture onto the canvas (a light frame: enlarged)
     const sv = new THREE.Vector3(), mats = [half, blur, blur5, bright, inkM, out, copy];
     const target = (w, h, main, n = 4) => { const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: !!main, stencilBuffer: false, generateMipmaps: false, samples: main && aa ? n : 0 });
@@ -250,6 +271,8 @@ ${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.
         const O = out.uniforms, f = scene.fog && scene.fog.color, q = PT.PO.sun; let w = 0;
         if (f) { if (nt > 0.5) O.uHz.value.set(0.20, 0.21, 0.40, 0); else O.uHz.value.set(f.r, f.g, f.b, 0); O.uHz.value.w = glow > 0 ? 0.42 * Math.sqrt(P.k) * (1 - g) * (1 - 0.35 * nt) * (1 - 0.45 * deck) : 0; }
         if (q && ink > 0 && q.k > 0) { w = 1.15 * q.k * fair; const A = q.az * Math.PI / 180, E = q.el * Math.PI / 180; sv.set(Math.sin(A) * Math.cos(E), Math.sin(E), -Math.cos(A) * Math.cos(E)).transformDirection(camera.matrixWorldInverse); const m = Math.hypot(sv.x, sv.y) || 1; inkM.uniforms.uSun.value.set(sv.x / m, sv.y / m, Math.max(0, -sv.z), 1); } else inkM.uniforms.uSun.value.w = 0;
+        if (GLI) { const F = stage.fog, on = F && F.U.uK.value > 0 && (F.group.updateWorldMatrix(true, false), F.group.matrixWorld.elements[5] > 0); O.uFgP.value.y = on ? F.U.uK.value : 0;
+          if (on) { O.uFgM.value = F.U.uMask.value; O.uFgN.value = F.U.uNoise.value; O.uFgH.value = F.ht; O.uFgB.value.copy(F.U.uBox.value); O.uFgQ.value.copy(F.hb); O.uFgY.value.fromArray([0, 1, 2, 3].map(k => k < F.offsets.length ? F.offsets[k] : -1)); O.uFgP.value.x = F.U.uT.value; O.uFgP.value.z = F.U.uHaze.value.x; O.uFgP.value.w = F.U.uHaze.value.y; O.uFgV.value.set(F.group.matrixWorld.elements[5], camera.matrixWorld.elements[12], camera.matrixWorld.elements[13], camera.matrixWorld.elements[14]); O.uFgC.value.copy(F.U.uCol.value); } }
         O.uRim.value.set(q ? q.c[0] : 0, q ? q.c[1] : 0, q ? q.c[2] : 0, w); O.uV.value.copy(camera.matrixWorld);
         O.uW.value.set(glow > 0 && nt > 0 && foc > 0 ? 2.0 * nt * (1 - g) * fair * (1 - 0.4 * deck) * Math.sqrt(P.n) : 0, 0.012 + fd * 0.0006); }
       if (ink > 0) { inkM.uniforms.uPx.value.set(1 / T.w, 1 / T.h); inkM.uniforms.uInk.value.set(Math.max(1, Math.round(2 * k)), kl); pass(inkM, T.k); }   // (the ring a whole number of pixels: its readings fall on the middles of pixels)
@@ -266,7 +289,7 @@ ${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.
     }
     // (last, when nothing above can fail any more: a stage that could not be made leaves three.js as it was)
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace; THREE.ShaderChunk.colorspace_fragment = 'gl_FragColor = sRGBTransferOETF( gl_FragColor );';
-    const stage = { mid: 0, enc: c => c.convertLinearToSRGB(), draw, live, free, freeSharp, sharpOk: () => !sharpNo, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, light: TL ? [TL.w, TL.h] : null, sharp: TS ? [TS.w, TS.h] : null, plain: TP ? [TP.width, TP.height] : null, dials: K }),
+    const stage = { mid: 0, fog: null, enc: c => c.convertLinearToSRGB(), draw, live, free, freeSharp, sharpOk: () => !sharpNo, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, light: TL ? [TL.w, TL.h] : null, sharp: TS ? [TS.w, TS.h] : null, plain: TP ? [TP.width, TP.height] : null, dials: K }),
       dispose() { free(); freePlain(); for (const m of mats) m.dispose(); tri.geometry.dispose(); } };
     return stage;
   }

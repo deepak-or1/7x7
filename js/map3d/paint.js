@@ -28,6 +28,7 @@
   // violet, and the warm light thrown back from the street (the bounce, in chunks()) had too little green to balance the sky's blue, so the two made purple. Both now
   // have their green: a white wall in shade is a cool grey-blue, about as bright as before. The night keeps its own
   const TN = !/[?&]m3d-tint=old(?:&|$)/.test(location.search);
+  const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);   // ?m3d-glitch=old: the ground, the water, the fog and the shell of St. Mary's with their faults, as they were (js/map3d.js, coast.js, fabric.js, roads.js and models.js have the rest)
   const DT = !/[?&]m3d-detail=0(?:&|$)/.test(location.search);   // ?m3d-detail=0: the roofs' colours and the street's band as they were, without shopfronts (js/map3d/real.js has the rest)
   // The shared uniform (m3dG, in every standard material: x the ambient motion's seconds, y 1 at the governor's best level, 0 below it, where
   // G's new detail is left out first). A plain object, not a THREE.Vector4: THREE.UniformsUtils.clone copies it by reference, so one write reaches all
@@ -907,6 +908,10 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
   // again, m3d_w0..w3; the sky it shows, m3d_hz, sm, zn, the twilight band and the bank's tone), the swell rougher in rain (m3d_k2.x), the glitter by the
   // state (m3d_k1.z: none under a deck); from high up its colours eased most of the way to main's own (m3d_mD, mW, mS), so the places lead (m3d_k2.z); by night the city's
   // glow on the water near the shore, in soft broken streaks running towards the camera (m3d_k2.y, m3d_gc)
+  // FREE: a tiling texture without its rows: two readings at offsets of their own, which one leading picked by a slow noise, so no patch comes back at an even step
+  const FREE = GLI ? `vec4 m3dFree(sampler2D t, vec2 u, vec2 v, float ph) { float k = m3dBr(u * vec2(1.9, 1.3) + ph) * 7.0, i = floor(k); vec2 dx = dFdx(u), dy = dFdy(u); vec4 a = textureGrad(t, u + v + sin(vec2(3.0, 7.0) * i + ph), dx, dy), b = textureGrad(t, u + v + sin(vec2(3.0, 7.0) * (i + 1.0) + ph), dx, dy); return mix(a, b, smoothstep(0.3, 0.7, k - i)); }
+vec2 m3dWf(sampler2D t, vec2 p, float s, vec2 v, float px) { return (m3dFree(t, p / s, v, 5.0).rg - 0.5) * (1.0 - smoothstep(0.012, 0.045, px / s)); }
+` : '';
   const WATER_R = `#define M3D_WATER
 { vec3 gV = cameraPosition - vWp; float gD = length(gV); gV /= gD;
   vec3 c0 = diffuseColor.rgb, dW = m3d_inW - m3d_inD, sW = m3d_inS - m3d_inW;
@@ -923,7 +928,7 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
   vec2 gp = vWp.xz, gq = vec2(gp.x * 0.8 + gp.y * 0.6, gp.y * 0.8 - gp.x * 0.6); float px = length(fwidth(gp)) + 1e-6, calm = 1.0 - 0.55 * sn, gt = m3dG.x, fk = 0.0;
   vec2 sl = vec2(0.0), fs = vec2(0.0);
   if (m3dG.y > 0.5) {
-    vec2 w2 = m3dWv(uNoise, gq.yx * vec2(1.0, 1.8) + 3.1, 2.1, -gt * vec2(0.006, 0.0018), px * 1.8), w3 = m3dWv(uNoise, gp * 1.3 + 7.7, 0.45, gt * vec2(0.01, 0.024), px * 1.3);
+    vec2 w2 = ${GLI ? 'm3dWf' : 'm3dWv'}(uNoise, gq.yx * vec2(1.0, 1.8) + 3.1, 2.1, -gt * vec2(0.006, 0.0018), px * 1.8), w3 = m3dWv(uNoise, gp * 1.3 + 7.7, 0.45, gt * vec2(0.01, 0.024), px * 1.3);
     sl = m3dWv(uNoise, gq * vec2(1.0, 2.6) + 1.7, 34.0, gt * vec2(0.0003, 0.001), px * 2.6) * 0.6 + m3dWv(uNoise, gq * vec2(1.0, 2.2), 9.0, gt * vec2(0.0012, 0.004), px * 2.2) * 0.7 + w2 * 0.8 + w3 * 0.9;
     fs = sl * 1.6 + w2 * 2.4 + w3 * 3.2;
     fk = 1.0 - smoothstep(0.012, 0.045, px * 1.3 / 0.45);
@@ -943,12 +948,13 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
     vec2 eye = normalize(gV.xz + vec2(0.00001)), across = vec2(-eye.y,eye.x);
     float face = clamp(gV.y / max(length(gV.xz),0.1),0.025,2.0);
     // short brush marks, fixed to the water so the scene stays coherent as the camera turns
-    vec2 brush = texture2D(uNoise, vec2(dot(gp,vec2(0.75,-0.66))*0.62,dot(gp,vec2(0.66,0.75))*2.4) + sl*0.48 + gt * vec2(0.006,0.028)).ba;
+    ${GLI ? `vec2 brush = m3dFree(uNoise, vec2(dot(gp,vec2(0.75,-0.66))*0.62,dot(gp,vec2(0.66,0.75))*2.4) + sl*0.48, gt * vec2(0.006,0.028), 1.0).ba;` : `vec2 brush = texture2D(uNoise, vec2(dot(gp,vec2(0.75,-0.66))*0.62,dot(gp,vec2(0.66,0.75))*2.4) + sl*0.48 + gt * vec2(0.006,0.028)).ba;`}
     float ripple = dot(sl,eye) + (brush.x-0.5)*0.17;
     float coast = (1.0 - smoothstep(0.065,0.24,px)) * (1.0-sand) * (1.0-smoothstep(18.0,65.0,cameraPosition.y));
     // Spread reflected light into short strokes and leave broad patches of open water.
     float sheen = smoothstep(.021,.072,ripple)*smoothstep(.33,.63,brush.y);
-    // Reuse the water's own short brush strokes, so the reflections stay put during a pan.
+${GLI ? `    float gust = smoothstep(.30,.66,m3dBr(gp/vec2(5.3,3.9)+9.)*.55+m3dBr(gp/vec2(1.9,1.4)+29.)*.45); sheen *= .25+.9*gust;   // (gusts: broad uneven patches of broken water, calm ones between)
+` : ''}    // Reuse the water's own short brush strokes, so the reflections stay put during a pan.
     if (m3d_k2.y>.001) {
       float shoal=smoothstep(.035,.40,sn);
       vec3 pools=texture2D(uNoise,gp*.035+.21).rgb;
@@ -956,10 +962,10 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
       float flecks=smoothstep(.50,.79,brush.y+.49*ripple)*smoothstep(.38,.82,brush.x);
       float glimmer=(.09+.91*shoal)*(.055+.945*reflection)*coast*m3d_k2.y;
       vec3 tint=mix(vec3(.055,.167,.31),m3d_gc,smoothstep(.22,.59,sn));
-      totalEmissiveRadiance+=tint*glimmer*(.068*sheen+.39*flecks)*(.53+.47*pools.b);
+      totalEmissiveRadiance+=tint*glimmer*${GLI ? '(.030+.034*smoothstep(.15,.95,brush.y))' : '(.068*sheen+.39*flecks)'}*(.53+.47*pools.b);${GLI ? '   // (a soft even shimmer: the lamps\' own streaks are laid by js/map3d/post.js, each under its lamp)' : ''}
     }
     totalEmissiveRadiance += vec3(.12,.33,.39)*sheen*coast*.29*m3d_k1.z*(1.-m3dS.x);
-    float gl = smoothstep(0.058,0.098,ripple) * (0.2 + 0.8 * smoothstep(0.4,0.73,brush.y));
+    float gl = smoothstep(0.058,0.098,ripple) * (0.2 + 0.8 * smoothstep(0.4,0.73,brush.y))${GLI ? ' * (.2+.9*gust)' : ''};
     totalEmissiveRadiance += vec3(1.0,0.96,0.81) * gl * coast * 0.39 * m3d_k1.z * (1.0-m3dS.x);
     vec2 sunRay=vec2(-.641,-.768);
     float track=abs(dot(across,sunRay)+(brush.y-.5)*.018+sl.x*.20);
@@ -1037,12 +1043,14 @@ ${v === 'a' ? `    vec3 gc = mix(pave, sand, lv) * (0.72 + 0.56 * gw);
     float yd = gYd >= 0.0 ? gYd : 0.3 * (1.0 - town), mid = mix(gYd >= 0.0 ? 0.42 : 1.0, smoothstep(0.18, 0.262, gSt + 0.03 * (g3 - 0.5)${rows ? ' + 0.055 * smoothstep(2.9, 4.0, log(gd + 1.0)) * step(0.65, gYd)' : ''}), uGdS);
     float yard = mid * smoothstep(0.62 - yd, 0.86 - yd, 0.2 + 0.6 * gw), lot = mid, open = smoothstep(0.235, 0.28, gSt) * step(gSt, 1.0) * step(0.0, gYd) * uGdS * (1.0 - 1.1 * yd);   // (open: as far from a street as a block goes, where the streets are surveyed; mid: about the share of a block, until they are there)
     yard *= 1.0 - lv; lot *= (1.0 - yard) * max(0.85 * open, smoothstep(0.44, 0.60, g2 * 0.6 + g1 * 0.4)) * mix(1.0, 0.7, lv);
-    vec3 gc = mix(pave, mix(sand, vec3(0.475, 0.41, 0.33), smoothstep(0.35, 0.7, gw)), lv);
+${GLI ? `    float lw = clamp(fwidth(gSt), 0.002, 0.03), lk = gPv * smoothstep(0.163 - lw, 0.163 + lw, gSt);   // (a paved place's lot, gPv: js/map3d/fabric.js near: one even sheet of asphalt from the sidewalk's edge in, not a patch by chance)
+    yard *= 1.0 - gPv; lot = mix(lot, 1.15 * lk, gPv);
+` : ''}    vec3 gc = mix(pave, mix(sand, vec3(0.475, 0.41, 0.33), smoothstep(0.35, 0.7, gw)), lv);
     gc = mix(gc, vec3(0.17, 0.187, 0.205), 0.8 * lot);
 ${rows ? `    float sf = step(0.0, gYd), gn = g3 * 0.5 + g1 * 0.5;   // (sf: San Francisco's places, where the rows stand)
     gc = mix(gc, mix(mix(vec3(0.28, 0.245, 0.16), vec3(0.185, 0.215, 0.085), sf), mix(vec3(0.12, 0.25, 0.10), vec3(0.070, 0.205, 0.066), sf), smoothstep(0.30 - 0.10 * sf, 0.52 - 0.06 * sf, gn)), yard * (0.92 + 0.03 * sf));` : `    gc = mix(gc, mix(vec3(0.28, 0.245, 0.16), vec3(0.12, 0.25, 0.10), smoothstep(0.30, 0.52, g3 * 0.5 + g1 * 0.5)), yard * 0.92);`}
-    gc *= 0.90 + 0.22 * g2;
-    gc *= mix(vec3(1.0), hue, mix(mix(0.23, 0.12, max(lot, yard)), 0.15, lv) + 0.34 * ${rows ? '(1.0 - 0.85 * yard * sf) * ' : ''}smoothstep(2.95, 4.0, log(gd + 1.0)));   // (the tint first, a few streets off, then the colour itself)
+    gc *= ${GLI ? 'mix(0.90 + 0.22 * g2, 1.0, 0.8 * gPv)' : '0.90 + 0.22 * g2'};
+    gc *= mix(vec3(1.0), hue, ${GLI ? '(1.0 - 0.6 * gPv) * ' : ''}mix(mix(0.23, 0.12, max(lot, yard)), 0.15, lv) + 0.34 * ${rows ? '(1.0 - 0.85 * yard * sf) * ' : ''}smoothstep(2.95, 4.0, log(gd + 1.0)));   // (the tint first, a few streets off, then the colour itself)
     float gk = 0.94 * (1.0 - smoothstep(3.3, 5.3, log(gd + 1.0)));${rows ? `
     gk = max(gk, 0.94 * yard * sf * (1.0 - smoothstep(4.5, 6.2, log(gd + 1.0))));   // (the yards hold out to where the whole city is in view)` : ''}`}
     gc *= mix(oy / max(dot(gc, vec3(0.3, 0.59, 0.11)), 1e-4), 1.0, day);   // (by night only the hue is its own: as dark as the place's was)
@@ -1260,7 +1268,7 @@ void main(){ float night = m3dS.x, day = 1.0 - night, gold = smoothstep(0.0, 0.3
   window.M3D.paint = {
     live: false, PO, state: SS, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
     TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, SAND, SURF, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, PIER0: PON ? PIER0 : 0, LVFACE, lvSetting,
-    WATER: WATER_R, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
+    WATER: WATER_R, FREE, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,
     frame(t, quality, land, mid) { SH.x = t; SH.y = quality > 0 ? 0 : 1; SH.z = land || 0; SH.w = mid || 0; }
   };

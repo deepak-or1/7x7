@@ -744,6 +744,9 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
         float belt2 = step(.6,hh)*(1.-glass)*m3dBox(y, hb+rh*floor(rows*.8)-.008, hb+rh*floor(rows*.8)+.008, fyy);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb*1.16,m3dTrim(v),(v<.45?.38:.62)*(1.-glass)*(1.-.75*m3dOwn)), seeC*max(corn,belt2)); diffuseColor.rgb *= 1.-.34*under*seeC;
       }
+      // (5: Embarcadero Center, tools/heroes3d.src.js ec: the waffle's square windows, their glass near black under the shade of its head, so that no sun washes it out)
+      if (st > 4.5) { vec2 ec = vec2(vWin.x, y/.04133), ea = fwidth(ec), ef = fract(ec); float en = 1.-smoothstep(.3,.9,max(ea.x,ea.y)), eg = m3dBox(ef.x,.16,.84,ea.x)*m3dBox(ef.y,.16,.84,ea.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.050,.075,.105),vec3(.018,.028,.045),smoothstep(.45,.8,ef.y)*en), day*wall*step(.01,y)*eg*mix(.55,.93,en)); }
       ${GD.form > 0 ? 'diffuseColor.rgb = mix(diffuseColor.rgb,m3dForm(diffuseColor.rgb,m3dNw,m3dSl,y,yf),max(wall,.6*m3dOwn));' : ''}
       float clean = 0.;   // (the soft groups of panes gone from every wall)
       diffuseColor.rgb *= 1. - clean * ((.275-.115*glass)*${(1 + 0.5 * HK.glass).toFixed(3)}*windows*vec3(1.,.83,.59)+(.14-.063*glass)*rib);
@@ -799,7 +802,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     coit: [FM, 0.5, 0.2, { white: [FM, 0.9, 0.55, 0.18] }],                                 // white, from the roof of its base up the whole shaft
     pyramid: ['#fff0dc', 0.2, 0.75, { twAlu: [FW, 1.3, 9], whiteShade: [FW, 0.5, 1] }],               // its lights are in the spire: the cap bright, the faces below it only faintly
     ferry: [FA, 0.75, 0.5, { white: ['#ffd29a', 0.85, 0.7], glassRoof: ['#ffcf8a', 0.3, 9] }], // the arcade and the clock tower, warm
-    palace: ['#ffc676', 0.92, 0.55, { dome: [FA, 1.1, 3], ochreShade: [FG, 0.45, 1.5] }],        // amber: the rotunda and the walk behind it
+    palace: ['#ffc676', 0.92, 0.55, { dome: [FA, 1.1, 3], ochreShade: [FG, 0.45, 1.5], pfDome: ['#ffdcae', 0.8, 3], pfShade: [FG, 0.45, 1.5] }],        // amber: the rotunda and the walk behind it
     cityhall: ['#ffdfb2', 0.62, 0.3],                                                      // its walls, under the dome's own light and never over it
     eiffel: [FG, 1, 9, { bronze: ['#ffcc66', 2.1, 2], bronzeShade: ['#ffd98a', 2.6, 9] }],   // the whole tower gold
     gracecathedral: [FW, 0.62, 0.6], legion: ['#ffe0b4', 0.62, 0.9], stmarys: [FM, 0.6, 0.7], conservatory: [FW, 0.3, 0.9, { cfPink: 0, cfPurple: 0 }],

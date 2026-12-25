@@ -139,7 +139,7 @@ def covered(raw, O):
 def sample(name, data):
     raw = os.path.join(data, 'raw', name) + '/'; os.makedirs(raw, exist_ok=True); a = areas_data()[name]; O = outlines(a); print(name, len(O), 'outlines'); photos(raw, O)
     roof, snap, flags = colours(name, raw, O); first = a.get('first', 0)
-    if first:   # (Oakland's outlines of 15 m or taller, the first of its list, are looked at among themselves, as before the lower ones were added after them, and keep the colours found then)
+    if first:   # (the taller outlines of Oakland and Las Vegas, the first of their lists, are looked at among themselves, as before the lower ones were added after them, and keep the colours found then)
         for new, old in zip((roof, snap, flags), colours(name, raw, O[:first])):
             for i in [i for i in new if i < first]: del new[i]
             new.update(old)

@@ -22,8 +22,8 @@ An outline keeps its neighbourhood's roof colour when it is over 60 m tall, was 
 | `sf-core` | 10,522 | 8,479 | 89 | 277 | 1,677 |
 | `sf` | 75 | 30 | 9 | 8 | 28 |
 | `oakland` | 3,386 | 2,772 | 24 | 60 | 530 |
-| `vegas` | 432 | 180 | 10 | 138 | 104 |
+| `vegas` | 3,309 | 2,435 | 13 | 139 | 722 |
 
-The files behind the shipped `roof.js` were sampled on December 23, 2026, Oakland's on December 25: its first 417 outlines, the tall ones, are sampled among themselves (`first` in `js/map3d/buildings.js`), so theirs are as they were. A second `sample` of the other three areas from the same photos gave the same files exactly. The core's were made by an earlier version of the steps: sampled again with these, 98.6% of the roofs without a warning in either have the same tone, so a new `sample` of it changes some characters.
+The files behind the shipped `roof.js` were sampled on December 23, 2026, Oakland's and Las Vegas's on December 25: their first 417 and 432 outlines, the tall ones, are sampled among themselves (`first` in `js/map3d/buildings.js`), so theirs are as they were. A second `sample` of San Francisco's two areas from the same photos gave the same files exactly. The core's were made by an earlier version of the steps: sampled again with these, 98.6% of the roofs without a warning in either have the same tone, so a new `sample` of it changes some characters.
 
 The colours the map draws are not the photo's: `ROOFC` in `js/map3d/real.js` has the painted version of each tone, in the same order. `?m3d-roof=0` draws the roofs as they were, to compare.

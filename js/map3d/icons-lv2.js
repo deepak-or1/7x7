@@ -326,6 +326,8 @@
       if (b.far) { const P = d.geometry.attributes.position.array, E = new Float32Array(n); for (let i = 0; i < n; i++) { const u = Math.min(1, Math.max(0, (Math.min(...EDGE.map(q => Math.hypot(P[i * 3] - q[0], P[i * 3 + 2] - q[1]))) * UM - END[0]) / (END[1] - END[0]))); E[i] = 1 - u; } d.geometry.setAttribute('aEnd', new THREE.BufferAttribute(E, 1)); }
       return Object.assign(d, { place: b.pl, g0: null, land: true, near: b.near, noShadow: b.near !== PALM }); }).filter(Boolean), { walks });
   }
+  // lvBack(ring): a real outline's ring (lon, lat) in the same way drawn back to the far edge of those sidewalks (plan above): the Strip's lower buildings, whose fronts stand up to a few metres into them (js/map3d/real.js); the ring itself where it is clear of them
+  if (!OLD) M3.lvBack = ring => { const a = ring.map(q => mx(q[0], q[1])), b = clear(a); return b === a ? ring : b.map(p => [REF[0] + p[0] / KX, REF[1] - p[1] / KY]); };
   if (!OLD) M3.lvRoad = road;
 
   // ---- the desert and the mountains round the Strip (one mesh; its material: js/map3d/paint.js lvSetting) ----

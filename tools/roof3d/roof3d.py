@@ -91,7 +91,7 @@ STAC, TOKEN, BLOB = 'https://planetarycomputer.microsoft.com/api/stac/v1/search?
 
 def photos(raw, O):
     """The 512-pixel blocks round the outlines, one file a photo in raw. What is there already is not asked for."""
-    if os.path.exists(raw + 'done') and glob.glob(raw + '*_060_*.tif'): return   # (done: written below once every photo is here, so a download cut short goes on where it stopped)
+    if os.path.exists(raw + 'done') and glob.glob(raw + '*_060_*.tif'): return covered(raw, O)   # (done: written below once every photo is here, so a download cut short goes on where it stopped)
     import urllib.parse, urllib.request
     os.environ.update(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_HTTP_USERAGENT=AGENT, CPL_VSIL_CURL_ALLOWED_EXTENSIONS='.tif', GDAL_HTTP_MULTIRANGE='SERIAL', GDAL_NUM_THREADS='1',
                       CPL_VSIL_CURL_CHUNK_SIZE='524288', GDAL_CACHEMAX='300', GDAL_HTTP_MAX_RETRY='0', CPL_VSIL_CURL_CACHE_SIZE='67108864')
@@ -120,7 +120,36 @@ def photos(raw, O):
     open(raw + 'done', 'w').close(); print(f'  {total / 1e6:.1f} MB read')
 
 
+def covered(raw, O):
+    """stops at photos that were fetched for other outlines (js/map3d/buildings.js has changed since) and do not show each of these: a photo here has only the blocks round the outlines it was fetched for, the
+    rest of it is empty, and a roof there would be left without a colour and nothing said. Shown: its middle and its corners, and as far to every side as its roof can lean"""
+    import numpy as np, rasterio
+    from rasterio.warp import transform as wt
+    left = {o['i']: np.ones(5 * len(o['ll']) + 1, bool) for o in O}
+    for f in sorted(glob.glob(raw + '*_060_*.tif')):
+        with rasterio.open(f) as d:
+            I = d.read().max(0); H, W = I.shape; seen = I[:H // 8 * 8, :W // 8 * 8].reshape(H // 8, 8, W // 8, 8).max((1, 3)) > 0   # (squares of 8 pixels, about 5 m: one with any light in it was fetched)
+            for o in O:
+                X, Y = map(np.array, wt('EPSG:4326', d.crs, *zip(*o['ll']))); e = .35 * o['h'] + 5; X, Y = np.r_[X, X - e, X + e, X, X, X.mean()], np.r_[Y, Y, Y, Y - e, Y + e, Y.mean()]
+                c, r = (np.floor(v).astype(int) // 8 for v in ~d.transform * (X, Y)); k = (r >= 0) & (c >= 0) & (r < seen.shape[0]) & (c < seen.shape[1]); k[k] = seen[r[k], c[k]]; left[o['i']] &= ~k
+    bad = [i for i in left if left[i].any()]
+    if bad: raise SystemExit(f'{raw}: its photos do not show {len(bad)} of the {len(O)} outlines (the first: {", ".join(map(str, bad[:8]))}): they were fetched for others. Take the photos and the file done out of it, or give another --data, and sample fetches them again')
+
+
 def sample(name, data):
+    raw = os.path.join(data, 'raw', name) + '/'; os.makedirs(raw, exist_ok=True); a = areas_data()[name]; O = outlines(a); print(name, len(O), 'outlines'); photos(raw, O)
+    roof, snap, flags = colours(name, raw, O); first = a.get('first', 0)
+    if first:   # (Oakland's outlines of 15 m or taller, the first of its list, are looked at among themselves, as before the lower ones were added after them, and keep the colours found then)
+        for new, old in zip((roof, snap, flags), colours(name, raw, O[:first])):
+            for i in [i for i in new if i < first]: del new[i]
+            new.update(old)
+        roof, snap, flags = (dict(sorted(d.items())) for d in (roof, snap, flags))
+    for f, j in ((name + '-roof.json', roof), (name + '-roof-palette.json', {'match': dict(TONES), 'snap': snap, 'flags': flags})): json.dump(j, open(os.path.join(data, f), 'w'), separators=(',', ':'))
+    print(f'  {len(roof)} roofs with a colour, {len(flags)} of them with a warning')
+
+
+def colours(name, raw, O):
+    "every outline's colour, its tone and its warnings, from the photos in raw"
     import numpy as np, rasterio
     from rasterio.features import rasterize
     from rasterio.transform import Affine
@@ -128,7 +157,6 @@ def sample(name, data):
     from scipy import ndimage as nd
     from shapely.affinity import translate
     from shapely.geometry import Polygon
-    raw = os.path.join(data, 'raw', name) + '/'; os.makedirs(raw, exist_ok=True); O = outlines(areas_data()[name]); print(name, len(O), 'outlines'); photos(raw, O)
     files = sorted(glob.glob(raw + '*_060_*.tif')); few = len(O) < 200   # (few: an area whose buildings stand far apart, so each is judged more by itself)
     if not files: raise SystemExit(name + ': no photo')
     # which photo an outline is read from: the one it lies deepest in
@@ -245,8 +273,7 @@ def sample(name, data):
         r = rec[i]; roof[i] = [int(round(float(v))) for v in r['rgb']] + [round(r['sp'], 1), r['n']]; snap[i] = int((((lab(r['rgb']) - PL) * [.5, 1.8, 1.8]) ** 2).sum(1).argmin())   # (a hue counts for more than a shade)
         l = [k for k, v in (('few', r['n'] < 30), ('shadowed', r['sh'] > .5 and np.mean(r['rgb']) < 100), ('green', r['veg'] > .3), ('mixed', r['sp'] > 30), ('hidden', r['seen'] < .5), ('lean', i in unsure)) if v]
         if l: flags[i] = l
-    for f, j in ((name + '-roof.json', roof), (name + '-roof-palette.json', {'match': dict(TONES), 'snap': snap, 'flags': flags})): json.dump(j, open(os.path.join(data, f), 'w'), separators=(',', ':'))
-    print(f'  {len(roof)} roofs with a colour, {len(flags)} of them with a warning')
+    return roof, snap, flags
 
 
 if __name__ == '__main__':

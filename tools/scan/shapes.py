@@ -16,7 +16,7 @@ import numpy as np, shapely, shapely.affinity, rasterio.features
 from rasterio.transform import Affine
 from scipy import ndimage as nd
 from shapely.geometry import Polygon, box, shape
-from measure import NONE, ROOT, SCANS, areas, corner, grids, sum_of, world
+from measure import NONE, ROOT, SCANS, areas, corner, grids, heads, sum_of, world
 CONF = .6                 # the least confidence a height is taken at (gables: PITCH)
 PITCH = .7
 RISES = 1, 2, 3, 4, 6, 7  # the roofs of the data that rise to the middle: js/map3d/real.js draws those as they are
@@ -26,7 +26,7 @@ MOST = 6                  # and the most of them on one building
 NEAR = 1.                 # the third rule: the drawn roof is this near the scan's, metres, cell by cell
 GAIN, SHARE = 1., .6      # the second rule: the drawn roof is this much nearer the scan than the height the map had, in metres and as a share of what that is off
 COURT = 60                # the smallest court in the middle of a building that is left open, square metres (and at least 5 m deep)
-SUM = {'sf-core': 3439256213, 'oakland': 825383737}   # the sums (measure.py sum_of) of each area's outlines HAND was written for: its numbers are places in those lists
+SUM = {'sf-core': 3439256213, 'oakland': 3665655916}   # the sums (measure.py sum_of) of each area's outlines HAND was written for: its numbers are places in those lists
 
 # Roofs of a few clear shapes the rules cannot find (domes, crossed gables, spires), read by hand off the scan's own cells: outline -> (where the walls stop, its parts, each [what it stands on (0 the
 # walls), its eave, its middle along and across the longest wall in metres from the outline's own, half its size each way (a round's: its radius, twice), the kind of its top, how far that rises]).
@@ -61,6 +61,23 @@ HAND = {'sf-core': {
     313: (72.9, [[0, 78.6, [-1.5, 2, -5, 2, -5, -6, 2, -6, 2, -18, 14.5, -17.5, 14, 22.5, -.5, 22.5, -.5, 20, -1.5, 20]], [1, 81.7, 2, -2.5, 6, 3.5, 0, 0]]),    # its own roofs, less the crane that built it
     7: (12.3, []), 128: (15.5, []), 145: (7.2, []), 203: (4.8, []), 204: (4.8, []),    # a roof garden (Kaiser Center), a garden and three courts: what stood on them were trees, and the edges of the walls round them
 }}
+
+# what the scan has over a low roof and an air photo shows to be a tree beside it: an outline's place, then the heights of the parts left out
+TREES = {'oakland': {
+    427: (19.8, 29), 433: (9.8, 13.1), 519: (9.1, 10.2, 12.5), 520: (6.9, 8.1, 13.2), 543: (10.1,), 569: (11.9,), 586: (15.8,), 598: (12.4,), 632: (10.7,), 671: (10.9,), 911: (10.7,), 926: (15.6,), 1057: (16.1,), 1108: (9,), 1140: (10.3, 11.4),
+    1159: (14.7,), 1166: (15.5, 17), 1285: (11.4,), 1286: (13,), 1294: (15.8,), 1296: (15.2,), 1312: (16.1,), 1418: (10.6,), 1461: (12,), 2490: (15.9,), 2861: (13.9, 14.1), 2864: (16.7,), 2952: (15.8,), 3009: (9.2, 16.6, 20.4), 3156: (8.5,),
+}}
+
+
+def prune(i, r, T):
+    "the same roof without its parts at the heights T, and what stands on those"
+    out = []; at = {0: 0}
+    for k, q in enumerate(r['m'], 1):
+        if q[1] not in T and q[0] in at: out.append([at[q[0]]] + q[1:]); at[k] = len(out)
+    if {q[1] for q in r['m']} & set(T) != set(T): raise SystemExit(f'TREES {i}: no part at one of the heights {T}: look at it again')
+    r['m'] = out; r.pop('ar', None)
+    if r['top'] in T: r['top'] = r['h']
+    if not out: del r['m']
 
 
 def ground_grid(data, S):
@@ -486,17 +503,19 @@ def work(i):
 def main(data):
     warnings.simplefilter('ignore'); J = json.load(open(data + '/detail.json')); D = J['outlines']; a = next((a for a in areas().values() if sum_of(a['data']) == J.get('sum')), None)
     if a is None: raise SystemExit('detail.json was measured for other outlines than js/map3d/buildings.js has now: run measure.py again')
-    name = a['name']; HANDS = HAND[name]; C, P, _ = world(a)
+    name = a['name']; HANDS = HAND[name]; every = world(a); C, P, _ = every; among = heads(a, every); n0 = a.get('first', len(P))
     if J['sum'] != SUM[name]: raise SystemExit(f'HAND was written for other outlines of {name} (their sum {SUM[name]}, now {J["sum"]}): find each of its buildings again in js/map3d/buildings.js, then set SUM')
     Q = grids(data); G, X, Y = ground_grid(data, SCANS[name])
     # from the scan's metres back to the map's: a scale each way and the small turn between the two (left out, it put a roof's parts up to 2 m off their walls at the far corners of the area)
-    same = [(np.array(p.exterior.coords[:-1]), o['p']) for o, p in zip(C, P) if len(p.exterior.coords) == len(o['p']) + 1]; ends = np.concatenate([q for q, _ in same]); mid = ends.mean(0)
+    same = [(np.array(p.exterior.coords[:-1]), o['p']) for o, p in zip(C[:n0], P) if len(p.exterior.coords) == len(o['p']) + 1]; ends = np.concatenate([q for q, _ in same]); mid = ends.mean(0)
     M = np.linalg.lstsq(np.c_[ends - mid, np.ones(len(ends))], np.concatenate([q for _, q in same]), rcond=None)[0]
     turn = round(math.degrees(math.atan2(M[0][1], M[0][0])))   # (the same turn for a bearing: nothing in San Francisco, a degree in Oakland, so far west of the middle of its projection)
     home = lambda xs, k=2: [round(float(v) * k) / k for x, y in zip(xs[::2], xs[1::2]) for v in np.array([x - mid[0], y - mid[1], 1]) @ M]
-    tree = shapely.STRtree(P)
+    def tidy(i, r):
+        if i in TREES.get(name, {}): prune(i, r, TREES[name][i])
+        return r
     def outline(i):
-        o, p = C[i], P[i]; d = D[str(i)]; r = dict(cls=d['cls'], conf=d.get('conf', 0)); cls = d['cls']
+        C, P, tree = among(i); o, p = C[i], P[i]; d = D[str(i)]; r = dict(cls=d['cls'], conf=d.get('conf', 0)); cls = d['cls']
         if d.get('h') is None or cls == 'unclear' and not d.get('levels') and d.get('why'):
             if i in HANDS: raise SystemExit(f'HAND {i}: left out, the scan gives it no height')
             r.update(ok=0, why=d.get('why', 'unclear')); return r
@@ -541,7 +560,7 @@ def main(data):
         if cls != 'flat' and o['roof'] not in RISES and r['e'][2][0] >= .3: winged(R, r, o, home, lambda g, top: any(j != i and max(C[j]['h'], D[str(j)].get('p95') or 0) >= top - 5 and P[j].distance(g) < 2.5 and P[j].intersection(p).area < .5 * P[j].area for j in tree.query(g.buffer(2.5))))   # (next_door: a neighbour as high stands against that part: its edge, that the outline runs over)
         if why and (second(p, o, r) or third(p, o, r)): r['ok'] = 2 if second(p, o, r) else 4; del r['why']
         return r
-    global WORK; WORK = outline
+    global WORK; WORK = lambda i: tidy(i, outline(i))
     with multiprocessing.get_context('fork').Pool() as pool: out = dict(enumerate(pool.imap(work, range(len(C)), 32)))
     for r in out.values():
         if isinstance(r, SystemExit): raise r

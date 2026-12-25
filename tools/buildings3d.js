@@ -15,7 +15,9 @@
 //   sf-core  the dense core of San Francisco (Financial District to Mission Bay, Civic Center, Nob Hill, North Beach, the
 //            northern waterfront): --core-min metres or taller; a footprint over 400 m2 with no height counts as 12 m
 //   sf       the rest of San Francisco: 35 m or taller (the server is asked only for those, plus all building:part pieces)
-//   oakland  downtown Oakland: 15 m or taller
+//   oakland  downtown Oakland: every building, in two goes: first those of 15 m or taller, then the lower ones, so that what goes by an
+//            outline's place in the list keeps its place . A lower one with no height and no floors in the data gets a stand-in
+//            (standIn); canopies, footbridges, ships and what is underground are left out
 //   vegas    the Las Vegas Strip: 15 m or taller, plus any footprint over 10,000 m2 (resort podiums, arenas; 15 m if no height)
 // Height: `height` when it is a number (an optional "m" is allowed), else building:levels x 3.2 m; base from min_height, else
 // building:min_level x 3.2 m. Bridge towers and piers (bridge:support, tower:type=bridge, and pieces standing inside them) are left
@@ -148,6 +150,14 @@ const num = s => { if (typeof s !== 'string') return NaN; const m = /^\s*(-?\d+(
 const ROOF = { flat: 0, pyramidal: 1, dome: 2, gabled: 3, hipped: 4, skillion: 5, onion: 6, round: 7, 'half-hipped': 4, mansard: 4, gambrel: 3, saltbox: 3, cone: 1 };
 const roofCode = s => typeof s === 'string' ? (s in ROOF ? ROOF[s] : 8) : 0; // 8: some other roof shape
 
+// Oakland's lower buildings (buildArea): the kinds that are no building with walls (canopies, footbridges, ships); and the height of one with neither a height nor a floor count in the data, metres:
+// the middle one the laser scan (tools/scan) found for its kind there, or for its size, and one more or less by its number, or a street of them would be one flat table
+const NOT_ONE = new Set(['roof', 'bridge', 'ship']);
+const KIND_M = { apartments: 10, residential: 10, terrace: 9, church: 11, retail: 5, garage: 4, garages: 4, shed: 4, service: 4, toilets: 4 };
+const standIn = p => (KIND_M[p.kind] || (p.area < 120 ? 6 : p.area < 400 ? 7 : 8)) + (+p.id.replace(/\D/g, '') % 3 - 1);
+// how many of Oakland's outlines, those of 15 m or taller, come first: what was made by hand for them goes by their places (packArea sees to it)
+const FIRST = 417;
+
 // ---------- one area: elements -> buildings ----------
 function shapes(elements) {
   const out = [], seen = new Set();
@@ -166,7 +176,7 @@ function shapes(elements) {
     const height = isNum(h) && h > 0 && h < 1000 ? h : isNum(lv) && lv > 0 && lv < 300 ? lv * 3.2 : null;
     const minH = isNum(mh) && mh >= 0 && mh < 1000 ? mh : isNum(ml) && ml > 0 && ml < 300 ? ml * 3.2 : 0;
     const name = typeof t.name === 'string' ? t.name.slice(0, 80) : typeof t['addr:housenumber'] === 'string' && typeof t['addr:street'] === 'string' ? `${t['addr:housenumber']} ${t['addr:street']}`.slice(0, 80) : '';
-    for (const r of rings) out.push({ id: key, ll: r.slice(0, -1), isPart, bridge, height, minH, roof: roofCode(t['roof:shape']), name });
+    for (const r of rings) out.push({ id: key, ll: r.slice(0, -1), isPart, bridge, height, minH, roof: roofCode(t['roof:shape']), name, kind: isBld ? t.building : t['building:part'], under: t.location === 'underground' || num(t.layer) < 0 });
   }
   return out;
 }
@@ -194,7 +204,12 @@ function buildArea(area, elements) {
   parts.filter(p => !p.owner).forEach(p => groups.push({ outline: p, pieces: [p] }));
   // heights and the area's rule
   const inCore = s => { const lon = lon0 + s.c[0] / kx, lat = lat0 + s.c[1] / KY; return lon >= CORE[0] && lon <= CORE[2] && lat >= CORE[1] && lat <= CORE[3]; };
-  const kept = [];
+  const kept = [], rest = [], keepPiece = (p, name, group, top) => {
+    let r = simplifyRing(p.m, 1.5);
+    if (r.length < 3 || Math.abs(sArea(r)) < 60) return;
+    if (sArea(r) < 0) r = r.slice().reverse(); // counter-clockwise (x east, y north)
+    p.kept = true; kept.push({ ring: r, h: Math.round(p.height), minH: Math.round(p.minH), roof: p.roof, name, group, top });
+  };
   for (const g of groups) {
     const o = g.outline;
     g.pieces.forEach(p => {
@@ -210,17 +225,21 @@ function buildArea(area, elements) {
     else if (area.name === 'sf') keep = top >= 35 && !inCore(o);
     else if (area.name === 'oakland') keep = top >= 15;
     else keep = top >= 15 || foot > 10000;
-    if (!keep) continue;
     const name = o.name || (g.pieces.find(p => p.name) || {}).name || '';
     for (const p of g.pieces) {
-      if (p.height == null || p.height <= p.minH) continue;
-      let r = simplifyRing(p.m, 1.5);
-      if (r.length < 3 || Math.abs(sArea(r)) < 60) continue;
-      if (sArea(r) < 0) r = r.slice().reverse(); // counter-clockwise (x east, y north)
-      kept.push({ ring: r, h: Math.round(p.height), minH: Math.round(p.minH), roof: p.roof, name, group: o.id, top });
+      if (!keep || p.height == null) { rest.push([p, name, g, top]); continue; }
+      if (p.height > p.minH) keepPiece(p, name, o.id, top);
     }
   }
-  return { lon0, lat0, kx, kept, replaced, shapes: all.length };
+  // Oakland's lower buildings, after all of its tall ones: what goes by an outline's place in the list (tools/scan, tools/scan3d.js) keeps its place
+  const first = kept.length; let guessed = 0;
+  if (area.name === 'oakland') for (const [p, name, { outline: o, pieces }, top] of rest) {
+    if (NOT_ONE.has(p.kind) || p.under) continue;
+    const g = p.height == null, n = kept.length; if (g) { p.height = standIn(p); p.minH = 0; }
+    if (p !== o && o.kept && o.height >= p.height) continue;   // (a part no higher than the whole it stands in, where that is drawn: never seen)
+    if (p.height > p.minH) keepPiece(p, name, o.id, top); if (g && kept.length > n) { kept[n].guess = true; guessed++; }
+  }
+  return { lon0, lat0, kx, kept, first, guessed, replaced, shapes: all.length };
 }
 
 // ---------- packing ----------
@@ -239,6 +258,7 @@ function packArea(a) {
     sv(pts[0][0] - px); sv(pts[0][1] - py); px = pts[0][0]; py = pts[0][1];
     for (let i = 1; i < pts.length; i++) { sv(pts[i][0] - pts[i - 1][0]); sv(pts[i][1] - pts[i - 1][1]); }
   }
+  if (a.first < a.kept.length && (a.first !== FIRST || a.kept.slice(0, a.first).some(b => b.drop))) throw new Error(`Oakland's outlines of 15 m or taller are not the ${FIRST} the lists of tools/scan go by (${a.first} found, ${a.kept.slice(0, a.first).filter(b => b.drop).length} of them too small to pack): find each building of those lists again, then set FIRST`);
   a.kept = a.kept.filter(b => !b.drop);
   return Buffer.from(bytes).toString('base64');
 }
@@ -294,10 +314,10 @@ function picture(file, bs, mpp) {
     const a = buildArea(area, els);
     results.push({ area, a, data: packArea(a) });
   }
-  const areas = results.map(({ area, a, data }) => ({ name: area.name, origin: [a.lon0, a.lat0], count: a.kept.length, data }));
+  const areas = results.map(({ area, a, data }) => ({ name: area.name, origin: [a.lon0, a.lat0], count: a.kept.length, ...(a.first < a.kept.length ? { first: a.first, whole: area.box } : {}), data }));
   const head = '// Generated by tools/buildings3d.js (do not edit by hand): building shapes and heights for the 3D map, from OpenStreetMap\n'
     + '// (Overpass API). Areas: sf-core (the dense core of San Francisco, ' + (CORE_MIN > 0 ? CORE_MIN + ' m or taller' : 'every building with a height') + '), sf (the rest of the city, 35 m or taller),\n'
-    + '// oakland (downtown, 15 m or taller), vegas (the Strip, 15 m or taller plus footprints over 10,000 m2). Per area, data is\n'
+    + '// oakland (downtown: every building, those of 15 m or taller first: `first` of them; nothing is left out in its box, `whole`: west, south, east, north), vegas (the Strip, 15 m or taller plus footprints over 10,000 m2). Per area, data is\n'
     + '// base64 of varints; see `format`. Unpack one area into [{ h, base, roof, pts: [[x, y], ...] }] (x, y metres east, north of origin):\n'
     + '//\n'
     + '//   function unpack(area) {\n'
@@ -318,7 +338,7 @@ function picture(file, bs, mpp) {
   fs.writeFileSync(path.join(root, 'js/map3d/buildings.js'), out);
   const gz = zlib.gzipSync(Buffer.from(out), { level: 9 }).length;
   console.log(`requests sent now: ${stats.queries}, answered: ${stats.answers} (${stats.bytesFetched} bytes); pieces read from disk: ${stats.fromDisk} (${stats.bytesDisk} bytes)`);
-  for (const { area, a, data } of results) console.log(`${area.name}: ${a.shapes} shapes read, ${a.replaced} outlines replaced by their parts, ${a.kept.length} kept, ${data.length} bytes packed`);
+  for (const { area, a, data } of results) console.log(`${area.name}: ${a.shapes} shapes read, ${a.replaced} outlines replaced by their parts, ${a.kept.length} kept${a.first < a.kept.length ? ` (the first ${a.first} of them 15 m or taller; ${a.guessed} with a stand-in height)` : ''}, ${data.length} bytes packed`);
   console.log(`js/map3d/buildings.js: ${out.length} bytes raw (${(out.length / 1024).toFixed(0)} KB), ${gz} bytes gzipped (${(gz / 1024).toFixed(0)} KB)`);
   if (!PICS) return;
 

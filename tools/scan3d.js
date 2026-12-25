@@ -31,7 +31,7 @@ const AREAS = { 'sf-core': { sum: 3439256213,
   // The park's model (js/map3d/icons-sf.js) stands in their place, so they show only without it
   park: { 2780: 34.9, 2782: 54.7, 2784: 53.1, 2785: 53.4, 2786: 35.1, 2787: 43, 2788: 19.9 },
   take: [340, 2808, 3740, 3743, 5981, 6345, 6352, 6689, 6690, 6695, 6820, 6996, 8913],
-}, oakland: { sum: 825383737,
+}, oakland: { sum: 3665655916,
   keep: {   // (the plane: 2019, but for the south edge: June and July 2021. The new buildings beside each: an air photo of May 2024)
     32: 'five floors, finished after the plane; the scan has the one floor that stood there',
     373: 'a tower of 120 m, on the roll from 2024; the scan has the low building before it',
@@ -39,10 +39,17 @@ const AREAS = { 'sf-core': { sum: 3439256213,
     383: '32 m, being built in 2024; the scan has trees there and a crane beside them',
     385: 'finished after the plane; the scan has a yard and sheds', 386: 'finished after the plane; the scan has a shed that fills less of it',
     231: 'holds up a storey that starts at its 85 m (229); the scan has it at 83.6 m',
+    2822: 'a tree over a third of a low house',
   },
   under: { 48: 85, 64: 85, 83: 28, 412: 15.5, 413: 41, 414: 15.5, 415: 15.5, 416: 15.5 },   // (48, 64: the towers of the Federal Building where their roofs, 47 and 63, start: flat there, or what a tall roof is given would come through those; 83: a second outline of the building 82; 412, 414 to 416: parts of City Hall, whose whole shape 411 has: tools/scan/shapes.py HAND; 413: 194's)
   park: {},
-  take: [41, 47, 55, 63, 91, 134, 135, 136, 161, 163],   // (47, 63, 55: the pointed roofs of the Federal Building; 134 to 136: the steps of one building)
+  take: [41, 47, 55, 63, 91, 134, 135, 136, 161, 163,
+    456, 730, 837, 995, 1086, 1168, 1179, 1350, 1509, 1534, 1539, 1561, 1577, 1617, 1622, 1629, 1653, 1654, 1669, 1672, 1673, 1701, 1760, 1768, 1797, 1814, 1820, 1834, 1964, 1967, 2013, 2027, 2029, 2030, 2042, 2057, 2130, 2152, 2153, 2155, 2160, 2166, 2170, 2172, 2176,
+    2185, 2186, 2189, 2190, 2196, 2199, 2201, 2202, 2208, 2209, 2220, 2223, 2229, 2246, 2252, 2276, 2279, 2282, 2284, 2297, 2301, 2307, 2312, 2313, 2324, 2328, 2344, 2345, 2355, 2358, 2360, 2368, 2371, 2372, 2375, 2388, 2416, 2430, 2460, 2509, 2526, 2566, 2568, 2571, 2580,
+    2583, 2599, 2600, 2603, 2604, 2607, 2611, 2614, 2617, 2619, 2691, 2735, 2740, 2757, 2759, 2767, 2776, 2787, 2811, 2818, 2820, 2821, 2857, 2880, 2897, 2899, 2916, 2926, 2934, 3005, 3025, 3026, 3036, 3051, 3065, 3077, 3081, 3083, 3170, 3175, 3179, 3197, 3199, 3208, 3241,
+    3322, 3323, 3328,
+  ],   // (from 417 on: small houses, too few points for the rules, whose drawn roof comes within 1.2 m of the scan and a metre or more nearer than a height by size.)
+  // (47, 63, 55: the pointed roofs of the Federal Building; 134 to 136: the steps of one building)
   walls: { 34: 'pale glass', 411: 'stone', 412: 'stone', 414: 'stone', 415: 'stone', 416: 'stone' },   // (34: the Cathedral of Christ the Light, a vessel of glass and timber; the others: City Hall, granite and terracotta, 1914)
 } };
 

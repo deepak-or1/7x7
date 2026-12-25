@@ -14,12 +14,26 @@ import numpy as np, shapely, shapely.affinity, rasterio.features
 from rasterio.transform import Affine
 from scipy import ndimage as nd
 from shapely.geometry import Polygon, box, shape
-from measure import NONE, ROOT, grids, world
+from measure import NONE, ROOT, area_core, grids, sum_of, world
 CONF = .6                 # the least confidence a height is taken at (gables: PITCH)
 PITCH = .7
 RISE = 2.2                # what stands less than this over the roof about it is part of that roof, metres
 ROOM = 12                 # the smallest thing on a roof that is drawn, square metres
 MOST = 6                  # and the most of them on one building
+GAIN, SHARE = 1., .6      # the second rule: the drawn roof is this much nearer the scan than the height the map had, in metres and as a share of what that is off
+COURT = 60                # the smallest court in the middle of a building that is left open, square metres (and at least 5 m deep)
+
+# Roofs of a few clear shapes the rules cannot find (domes, crossed gables, spires), read by hand off the scan's own cells: outline -> (where the walls stop, its parts, each [what it stands on (0 the
+# walls), its eave, its middle along and across the longest wall in metres from the outline's own, half its size each way (a round's: its radius, twice), the kind of its top, how far that rises]).
+# Kinds: 0 flat, 1 a gable along that wall, 2 across it, 3 to a point, 4 a dome, 5 an eight-sided cone
+HAND = {
+    14: (22.6, [[0, 23.6, 0, -4.6, 31, 31, 5, 9.4], [1, 34.4, 0, -4.6, 5.5, 5.5, 5, 2.2]]),    # Bill Graham Civic Auditorium
+    195: (10, [[0, 16, 0, .5, 6.5, 24, 2, 3.6], [0, 16.5, 0, -5.7, 18, 7, 1, 3.3], [0, 25, -9.3, 21.3, 3.7, 3.7, 0, 0], [3, 26.4, -9.3, 21.3, 3.3, 3.3, 4, 8.2], [0, 25, 8.7, 21.3, 3.7, 3.7, 0, 0], [5, 26.4, 8.7, 21.3, 3.3, 3.3, 4, 8.2]]),    # St. Joseph's, Howard Street
+    2820: (18, [[0, 21, 0, 0, 12, 12, 4, 9.6]]),    # the bank at 1 Grant Avenue
+    5639: (51, [[0, 68.5, -17, 5.5, 9.5, 9.5, 0, 0], [1, 69.5, -17, 5.5, 8.5, 8.5, 4, 9], [0, 57.6, 32.5, -.5, 5, 4.5, 0, 0]]),    # a domed corner tower by the Hilton
+    6442: (112, [[0, 116.5, 0, 3, 15.5, 15.5, 3, 11.5]]),    # 123 Mission Street
+    3091: (14.5, [[0, 21.4, .5, -.8, 22.5, 6.8, 1, 3.5], [0, 22, -3, 9.5, 6.2, 7, 2, 3], [2, 36, -1.7, 12.5, 2.9, 2.9, 3, 6.5]]),    # St. Boniface
+}
 
 
 def ground_grid(data):
@@ -58,6 +72,15 @@ def modes(v):
     return sorted(out)
 
 
+def inset(q, w):
+    "a ring with every side moved in by w, corner by corner as js/map3d/real.js does it, or None where a side would vanish or turn"
+    n = len(q); q = np.array(q); q = q[::-1] if Polygon(q).exterior.is_ccw is False else q; d = np.roll(q, -1, 0) - q; l = np.hypot(d[:, 0], d[:, 1])
+    if l.min() < .05: return None
+    N = np.c_[-d[:, 1], d[:, 0]] / l[:, None]; P = np.roll(N, 1, 0); k = 1 + (N * P).sum(1)
+    if k.min() < .3: return None
+    r = q + (N + P) / k[:, None] * w; e = np.roll(r, -1, 0) - r; g = Polygon(r); return g if (e * d).sum(1).min() > 0 and g.is_valid else None
+
+
 class Roof:
     "one outline's roof picture, turned to its longest wall and filled out past its edges (the scan's cells on the edge itself see walls)"
     def __init__(s, p, q, up, ang):
@@ -67,19 +90,24 @@ class Roof:
         s.in_ = shapely.contains_xy(s.P, U, V); s.core = shapely.contains_xy(s.P.buffer(-1.), U, V) & np.isfinite(z); s.ok = s.core.sum() * c * c >= 25
         if not s.ok: return
         s.wide = shapely.contains_xy(s.P.buffer(1.6 * c), U, V); s.band = s.wide & ~shapely.contains_xy(s.P.buffer(-1.7), U, V); s.Z = nd.median_filter(z[tuple(nd.distance_transform_edt(~s.core, return_distances=False, return_indices=True))], 3) + up; s.A = p.area
+        e = np.diff(np.array(s.P.exterior.coords), axis=0); l = np.hypot(e[:, 0], e[:, 1]); s.even = float(l[np.abs(e).min(1) < .2 * l].sum() > .6 * l.sum())   # (whether most of its walls are square to each other)
 
     def turn(s, g, way): return shapely.affinity.translate(shapely.affinity.rotate(g, math.degrees(-s.a), origin=s.o), -s.o[0], -s.o[1]) if way < 0 else shapely.affinity.rotate(shapely.affinity.translate(g, *s.o), math.degrees(s.a), origin=s.o)
 
     def low(s, main):
-        "the height of a wing or a yard well under the main roof and open to its edge, or None: the walls stop there and the main roof is a mass on it"
+        "the height of a wing or a yard well under the main roof and open to its edge, or of a court in its middle, or None: the walls stop there and the main roof is a mass on it"
         c = s.c; n = max(3, int(4.5 / c)); lo = nd.binary_opening(s.wide & (s.Z < main - 3), np.ones((n, n))); lab, k = nd.label(lo); best = None
         for j in range(1, k + 1):
             m = lab == j; ar = (m & s.in_).sum() * c * c
-            if ar < max(40, .07 * s.A) or not (m & ~s.in_).any(): continue
+            if ar < max(40, .07 * s.A) if (m & ~s.in_).any() else not s.court(m, main): continue
             v = s.Z[m & s.core]; L = [q[0] for q in modes(v) if q[1] >= .3]
             lev = L[0] if L else float(np.median(v)) if ar >= .1 * s.A and len(v) else None
             if lev is not None and (best is None or lev < best): best = lev
         return best and max(best, 3.)
+
+    def court(s, m, lev):
+        "whether a low place inside a roof at height lev is a court, open to the sky: large and deep enough to be seen, and not a slot"
+        c = s.c; n = max(2, int(5 / c)); return (m & s.in_).sum() * c * c >= max(COURT, .03 * s.A) and float(np.median(s.Z[m])) < lev - 5 and bool(nd.binary_opening(m, np.ones((n, n))).any())
 
     def spill(s, m, lev):
         "whether a tall thin piece is the edge of the building next door, that the outline runs a little over"
@@ -94,14 +122,19 @@ class Roof:
             nonlocal body
             hi = nd.binary_opening(mask & (s.Z > level + RISE), np.ones((3, 3))); lab, n = nd.label(hi)
             for k in range(1, n + 1):
-                m = nd.binary_fill_holes(lab == k); ar = (m & s.in_).sum() * c * c
+                raw = lab == k; m = nd.binary_fill_holes(raw); ar = (m & s.in_).sum() * c * c
                 if ar < max(ROOM, .012 * s.A): continue
+                n0 = max(2, round(3.4 / c)); fat = nd.binary_opening(np.pad(m, 5), np.ones((n0, n0)))[5:-5, 5:-5] & m
+                if fat.sum() < .5 * m.sum(): continue   # (a screen, a sign, a parapet, the edge of the building next door: a fin, not a mass)
                 core = nd.binary_erosion(m) & s.core; v = s.Z[core if core.sum() >= 6 else m & s.in_]
                 if len(v) < 5: continue
-                L = [q for q in modes(v) if q[1] >= .15 and q[0] > level + RISE * .8]; mid = float(np.median(v)); lev = L[0][0] if L else mid if (abs(v - mid) < 1.).mean() >= .55 or ar >= .15 * s.A and (abs(v - mid) < 2.5).mean() >= .5 else None   # (rough all over: a tree, a mast, pipes)
+                L = [q for q in modes(v) if q[1] >= .15 and q[0] > level + RISE * .8]; mid = float(np.median(v)); lev = max((q for q in L if q[0] < L[0][0] + RISE), key=lambda q: q[1])[0] if L else mid if (abs(v - mid) < 1.).mean() >= .55 or ar >= .15 * s.A and (abs(v - mid) < 2.5).mean() >= .5 else None   # (rough all over: a tree, a mast, pipes)
                 if lev is None or lev - level < RISE * .9: continue
                 if lev > 1.5 * level + 6 and s.spill(m, lev): continue
-                if not depth and ar >= .92 * s.A: body = lev; out.clear(); on(m, lev, 0, 1); return
+                hl, hn = nd.label(m & ~raw)
+                for j in range(1, hn + 1):
+                    if s.court(hl == j, lev): m = m & ~(hl == j)
+                if not depth and ar >= .92 * s.A and not (m != nd.binary_fill_holes(m)).any(): body = lev; out.clear(); on(m, lev, 0, 1); return
                 out.append([parent, lev, m, ar, (lev - level) * ar]); me = len(out)
                 if depth < 3: on(m, lev, me, depth + 1)
         on(low, body, 0, 0)
@@ -116,27 +149,85 @@ class Roof:
             if k in keep: num[k] = len(r) + 1; r.append([num[out[k - 1][0]]] + out[k - 1][1:4])
         return body, r
 
+    def square(s, r, tol, most):
+        "a ring of cells' edges with every jog shorter than tol taken out, then the shortest until no more than most corners are left; its sides stay along the outline's walls"
+        p = [tuple(q) for q in r]; k = 0
+        while k < len(p) and len(p) > 4:   # (points in the middle of a side)
+            a, b, d = p[k - 1], p[k], p[(k + 1) % len(p)]
+            if a[0] == b[0] == d[0] or a[1] == b[1] == d[1]: p.pop(k); k = max(0, k - 1)
+            else: k += 1
+        while len(p) > 4:
+            n = len(p); L = [abs(p[(k + 1) % n][0] - p[k][0]) + abs(p[(k + 1) % n][1] - p[k][1]) for k in range(n)]; k = min(range(n), key=L.__getitem__)
+            if L[k] >= tol and n <= most: break
+            i0, i1, i2, i3 = (k - 1) % n, k, (k + 1) % n, (k + 2) % n; ax = 0 if p[i0][0] == p[i1][0] else 1   # (the sides before and after it lie at one x, or at one y)
+            u, v = p[i0], p[i3]; same = (p[i1][1 - ax] - u[1 - ax]) * (v[1 - ax] - p[i2][1 - ax]) > 0; la, lb = L[i0], L[i2]
+            if same: w = (p[i1][ax] * la + p[i2][ax] * lb) / (la + lb)   # a jog: the two sides become one, between them
+            else: w = p[i1][ax] if la > lb else p[i2][ax]                # a spur or a notch: it goes back to the shorter of its sides
+            q = list(p)
+            if same: q[i0] = (w, u[1]) if ax == 0 else (u[0], w); q[i3] = (w, v[1]) if ax == 0 else (v[0], w); drop = {i1, i2}
+            elif la > lb: e = v[1 - ax]; q[i1] = (p[i1][0], e) if ax == 0 else (e, p[i1][1]); drop = {i2, i3}
+            else: e = u[1 - ax]; q[i2] = (p[i2][0], e) if ax == 0 else (e, p[i2][1]); drop = {i0, i1}
+            p = [x for j, x in enumerate(q) if j not in drop]
+            k = 0
+            while k < len(p) and len(p) > 4:
+                a, b, d = p[k - 1], p[k], p[(k + 1) % len(p)]
+                if abs(a[0] - b[0]) + abs(a[1] - b[1]) < 1e-9 or a[0] == b[0] == d[0] or a[1] == b[1] == d[1]: p.pop(k); k = max(0, k - 1)
+                else: k += 1
+        return p
+
     def ring(s, m, under):
-        "a mask as an oblong ('r', middle, half sizes) or a ring of a few points ('p', ...), inside the shape it stands on; in the turned frame"
+        """a mask as an oblong ('r', middle, half sizes) or a ring of a few points ('p', ...), inside the shape it stands on; in the turned frame. Its sides run along the outline's walls where that
+        fits the mask about as well as any other few points would; a court in it is joined to its edge by a cut of no width, so it stays one ring"""
         c = s.c
         if m.sum() * c * c > 100: m = m | nd.binary_dilation(m, np.ones((3, 3)), iterations=max(1, round(1.6 / c))) & s.band   # (a step within a pace of the outline is meant to stand on it)
+        full = nd.binary_fill_holes(m); lab, k = nd.label(full & ~m); holes = [lab == j for j in range(1, k + 1) if (lab == j).sum() * c * c >= COURT * .7]; m = full
         for size in (6.5, 4.5, 3) if m.sum() * c * c > 100 else ():   # (its nooks and spurs left out: its corners stay square)
             e = np.ones((max(3, round(size / c)),) * 2); w = nd.binary_opening(nd.binary_closing(np.pad(m, 9), e), e)[9:-9, 9:-9]
             if (w & m).sum() >= .9 * m.sum() and w.sum() <= 1.1 * m.sum(): m = w; break
-        g = max((shape(a) for a, v in rasterio.features.shapes(m.astype(np.uint8), mask=m, transform=Affine(c, 0, s.x0, 0, c, s.y0)) if v), key=lambda g: g.area); a, b, x1, y1 = g.bounds; B = (x1 - a) * (y1 - b); f = g.area / B
+        cells = lambda m: max((Polygon(shape(a).exterior) for a, v in rasterio.features.shapes(m.astype(np.uint8), mask=m, transform=Affine(c, 0, s.x0, 0, c, s.y0)) if v), key=lambda g: g.area)
+        g = cells(m); a, b, x1, y1 = g.bounds; B = (x1 - a) * (y1 - b); f = g.area / B
         side = (m & ~s.in_).sum() > 2   # (it reaches the outline's edge: there the outline itself is its edge, and nothing is trimmed)
         if f >= (.9 if side else .8):   # nearly an oblong: one of its area
-            k = 0 if side else ((x1 - a) + (y1 - b) - math.sqrt(((x1 - a) + (y1 - b)) ** 2 - 4 * (B - g.area))) / 4; g = box(a + k, b + k, x1 - k, y1 - k)
-            if not side and g.intersection(under).area >= .96 * g.area: a, b, x1, y1 = g.bounds; return ['r', (a + x1) / 2, (b + y1) / 2, (x1 - a) / 2, (y1 - b) / 2], g
-        for tol in (.8 * c, 1.2 * c, 1.8 * c, 2.6 * c, 4 * c):
-            r = Polygon(g.exterior).simplify(tol).buffer(0).intersection(under)
-            r = max(getattr(r, 'geoms', [r]), key=lambda g: g.area) if not r.is_empty else r
-            if r.geom_type != 'Polygon' or r.area < 8: return None
-            r = Polygon(r.exterior).simplify(.4)
-            if len(r.exterior.coords) <= 9 + (r.area > 600) * 4: break
-        for tol in (1, 2, 3, 4):
-            if len(r.exterior.coords) > 13: r = r.simplify(tol)
-        return (['p'] + [v for x in r.exterior.coords[:-1] for v in x], r) if r.is_valid and r.geom_type == 'Polygon' else None
+            k = 0 if side else ((x1 - a) + (y1 - b) - math.sqrt(((x1 - a) + (y1 - b)) ** 2 - 4 * (B - g.area))) / 4; r = box(a + k, b + k, x1 - k, y1 - k)
+            if not side and not holes and r.intersection(under).area >= .96 * r.area: a, b, x1, y1 = r.bounds; return ['r', (a + x1) / 2, (b + y1) / 2, (x1 - a) / 2, (y1 - b) / 2], r
+            g = r
+        if f < (.9 if side else .8):
+            most = 8 + (g.area > 400) * 4 + (g.area > 2500) * 4
+            fit = lambda r: (shapely.contains_xy(r, s.U, s.V) & m).sum() / max(1, (shapely.contains_xy(r, s.U, s.V) | m).sum())   # (the share of the two that is in both)
+            q = Polygon(s.square(list(g.exterior.coords)[:-1], min(6., max(2.5 * c, .12 * math.sqrt(g.area))), most))
+            for tol in (.8 * c, 1.2 * c, 1.8 * c, 2.6 * c, 4 * c):
+                r = Polygon(g.exterior).simplify(tol).buffer(0); r = max(getattr(r, 'geoms', [r]), key=lambda g: g.area)
+                if len(r.exterior.coords) <= 9 + (r.area > 600) * 4: break
+            g = q if q.is_valid and q.area > 8 and fit(q) >= fit(r) - (.07 if g.area < 500 else .04) * s.even else r
+        one = lambda r: max((p for p in getattr(r, 'geoms', [r]) if p.geom_type == 'Polygon'), key=lambda p: p.area, default=None)
+        r = one(g.buffer(0).intersection(under))
+        if r is None or r.area < 8: return None
+        # a ledge under 1.8 m wide between it and the edge of what it stands on is the scan's unsure edge, not a ledge
+        rest = under.difference(r); wide = rest.buffer(-.9).buffer(.95, join_style='mitre'); r = one(r.union(rest.difference(wide)).buffer(.06, join_style='mitre').buffer(-.06, join_style='mitre').intersection(under))
+        w = r and one(r.buffer(-1, join_style='mitre').buffer(1, join_style='mitre').intersection(under)); r = w if w is not None and w.area > .8 * r.area else r   # (and a strip of its own that thin is none either)
+        if r is None: return None
+        r = Polygon(r.exterior).simplify(.4)
+        for tol in (.7, 1, 2, 3, 4):
+            if len(r.exterior.coords) > 17: r = r.simplify(tol)
+        if not r.is_valid or r.geom_type != 'Polygon' or r.area < 8: return None
+        if r.area < 500 and not side and not holes:   # a room of slanting sides is a cell's stairs smoothed over, or a tree at its side: an oblong of its size, along the walls unless it clearly is not
+            e = np.diff(np.array(r.exterior.coords), axis=0); t = np.degrees(np.arctan2(e[:, 1], e[:, 0])) % 90; w = np.hypot(e[:, 0], e[:, 1])
+            if (w * (np.minimum(t, 90 - t) > 12)).sum() > .15 * w.sum():
+                b = r.minimum_rotated_rectangle; e = np.diff(np.array(b.exterior.coords), axis=0)[0]; t = math.degrees(math.atan2(e[1], e[0])) % 90; own = 15 < t < 75 and r.area > .7 * b.area
+                if not own: x0, y0, x1, y1 = r.bounds; b = box(x0, y0, x1, y1)
+                f = r.area / b.area
+                if f >= .5:
+                    b = shapely.affinity.scale(b, math.sqrt(f), math.sqrt(f)) if not own else shapely.affinity.scale(shapely.affinity.rotate(b, -t), math.sqrt(f), math.sqrt(f)); b = shapely.affinity.rotate(b, t) if own else b
+                    if b.intersection(under).area >= .96 * b.area:
+                        if not own: x0, y0, x1, y1 = b.bounds; return ['r', (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2], b
+                        r = b
+        pts = [tuple(q) for q in shapely.geometry.polygon.orient(r).exterior.coords[:-1]]
+        for h in holes:
+            w = cells(h); a, b, x1, y1 = w.bounds; w = box(a, b, x1, y1) if w.area >= .85 * (x1 - a) * (y1 - b) else Polygon(s.square(list(w.exterior.coords)[:-1], max(3., 2 * c), 8))
+            if not w.is_valid or not r.buffer(-1.5).contains(w): continue
+            q = [tuple(v) for v in shapely.geometry.polygon.orient(w, -1.).exterior.coords[:-1]]; i, j = min(((i, j) for i in range(len(pts)) for j in range(len(q))), key=lambda t: math.dist(pts[t[0]], q[t[1]]))
+            pts = pts[:i + 1] + q[j:] + q[:j + 1] + pts[i:]; r = r.difference(w)
+        return ['p'] + [v for x in pts for v in x], r
 
     def gable(s):
         "a roof of two slopes along the outline or across it, when that explains the heights far better than a flat one: [axis, eave, rise] or None"
@@ -150,16 +241,46 @@ class Roof:
             if q[1] >= 1. and q[0] > 2 and (best is None or e < best[0]): best = (e, [ax, float(q[0]), float(q[1])])
         return best[1] if best and best[0] < .7 * flat else None
 
+    def hip(s, p):
+        "a roof that slopes up from every side of the outline to a smaller one like it (a hipped roof, a pyramid with its tip off, a vault): [2, eave, rise, how far in the slope ends], when that explains the heights far better than a flat one"
+        n = len(p.exterior.coords) - 1; d = shapely.distance(shapely.points(s.U, s.V), s.P.exterior)[s.core]; z = s.Z[s.core]; flat = np.sqrt(np.mean(np.minimum(abs(z - np.median(z)), 3) ** 2)); best = None
+        if n > 12 or p.area < .9 * p.convex_hull.area: return None
+        for w in np.arange(1.5, d.max(), .5):
+            r = inset(list(p.exterior.coords)[:-1], w)
+            if r is None or r.area < 2: break
+            A = np.c_[np.ones(len(z)), np.minimum(1, d / w)]; q = np.linalg.lstsq(A, z, rcond=None)[0]; k = np.ones(len(z))
+            for _ in range(5): q = np.linalg.lstsq(A * k[:, None], z * k, rcond=None)[0]; k = 1 / np.maximum(1, abs(A @ q - z) / .5)
+            e = np.sqrt(np.mean(np.minimum(abs(A @ q - z), 3) ** 2))
+            if q[1] >= 1. and q[0] > 2 and q[1] / w < 3 and (best is None or e < best[0]): best = (e, [2, float(q[0]), float(q[1]), float(w)])
+        return best[1] if best and best[0] < .7 * flat else None
+
+    def hand(s, i):
+        "a roof of HAND: its parts as r['m'] has them, in the turned frame, and the heights it stands at, cell by cell"
+        body, L = HAND[i]; z = np.full(s.Z.shape, float(body)); c = s.P.centroid
+        for _, eave, u, v, hu, hv, kind, rise in L:
+            x, y = abs(s.U - c.x - u), abs(s.V - c.y - v); r = np.hypot(x, y) / hu; k = r < 1 if kind > 3 else (x < hu) & (y < hv); t = {0: 0 * r, 1: 1 - y / hv, 2: 1 - x / hu, 3: 1 - np.maximum(x / hu, y / hv), 4: np.interp(r, (0, .35, .7, 1), (1, .85, .5, 0)), 5: 1 - r}[kind]; z = np.where(k, np.maximum(z, eave + rise * t), z)
+        d = abs(z - s.Z)[s.core]; return body, [[q[0], q[1], 'r', c.x + q[2], c.y + q[3]] + q[4:] for q in L], (round(float(d.mean()), 2), round(float((d > 2).mean()), 3))
+
     def error(s, h, body=None, sh=(), g=None):
         "how far a drawn roof is from the scan's, the middle of the roof cell by cell, metres: (mean, share of the roof more than 2 m off)"
         z = np.full(s.Z.shape, float(h if body is None else body))
         for top, poly in sh: z[shapely.contains_xy(poly, s.U, s.V)] = top
-        if g: a, b, x1, y1 = s.P.bounds; t = abs(s.U - (a + x1) / 2) / ((x1 - a) / 2) if g[0] else abs(s.V - (b + y1) / 2) / ((y1 - b) / 2); z = g[1] + g[2] * (1 - np.minimum(1, t))
+        if g and g[0] == 2: z = g[1] + g[2] * np.minimum(1, shapely.distance(shapely.points(s.U, s.V), s.P.exterior) / g[3])
+        elif g: a, b, x1, y1 = s.P.bounds; t = abs(s.U - (a + x1) / 2) / ((x1 - a) / 2) if g[0] else abs(s.V - (b + y1) / 2) / ((y1 - b) / 2); z = g[1] + g[2] * (1 - np.minimum(1, t))
         d = abs(z - s.Z)[s.core]; return round(float(d.mean()), 2), round(float((d > 2).mean()), 3)
 
 
+def second(p, o, r):
+    """whether an outline the first rule leaves out (many levels, none of them most of the roof; or not sure enough) is taken all the same: the roof as it would be drawn is far nearer the scan,
+    cell by cell, than the height the map had, and near it; the building stands clear of the ground and of other outlines; and it is not a strip of a few metres, where the scan sees walls"""
+    old, new, share = r['e'][0][0], *r['e'][2]; top = r.get('top', r['h'])
+    return old - new >= GAIN and new <= SHARE * old and (new <= 2.5 and share <= .3 or new <= .15 * top and new <= .4 * old) and min(top, r.get('g', [0, top])[1]) >= o['base'] + 3 and p.area / (p.length / 2) >= 5
+
+
 def main(data):
-    warnings.simplefilter('ignore'); D = json.load(open(data + '/detail.json'))['outlines']; C, P, _ = world(); Q = grids(data); G, X, Y = ground_grid(data); out = {}
+    warnings.simplefilter('ignore'); J = json.load(open(data + '/detail.json')); D = J['outlines']; a = area_core(); C, P, _ = world()
+    if J.get('sum') != sum_of(a['data']): raise SystemExit('detail.json was measured for other outlines than js/map3d/buildings.js has now: run measure.py again')
+    Q = grids(data); G, X, Y = ground_grid(data); out = {}
     # from the scan's metres back to the map's (one scale each way, no turn worth counting over a building)
     M = [np.polyfit(np.concatenate([[p.bounds[0], p.bounds[2]] for p in P]), np.concatenate([[min(q[0] for q in o['p']), max(q[0] for q in o['p'])] for o in C]), 1), np.polyfit(np.concatenate([[p.bounds[1], p.bounds[3]] for p in P]), np.concatenate([[min(q[1] for q in o['p']), max(q[1] for q in o['p'])] for o in C]), 1)]
     home = lambda xs: [round(float(np.polyval(M[k % 2], v)) * 2) / 2 for k, v in enumerate(xs)]
@@ -174,9 +295,15 @@ def main(data):
         if not R or not R.ok or d['covered'] > .05: continue
         e0 = R.error(o['h']); r['e'] = [e0, R.error(r['h'])]
         if why and why not in ('unclear', 'low confidence'): r['e'][1] = e0; continue   # (these two are worked out all the same, for a look at them: tools/scan3d.js TAKE)
-        r['a'] = frame(p); sh = []; body = r['h']; g = None
-        if cls == 'pitched': g = R.gable()
-        elif cls in ('flat', 'stepped', 'unclear'):
+        r['a'] = frame(p)
+        if i in HAND:
+            body, L, e = R.hand(i); r['e'].append(e); r['body'] = body; r['m'] = [q[:3] + home(R.turn(shapely.Point(*q[3:5]), 1).coords[0]) + q[5:] for q in L]; r['h'] = max([body] + [q[1] for q in L if q[5] * q[6] > .08 * p.area]); r['top'] = max(q[1] for q in L if q[5] * q[6] > .1 * p.area or q is L[0]); r['ok'] = 3; r.pop('why', None); continue
+        sh = []; body = r['h']; g = None
+        if cls == 'pitched':
+            g = min((v for v in (R.gable(), R.hip(p)) if v), key=lambda v: R.error(0, g=v)[0], default=None)
+        elif cls == 'curved': g = R.hip(p)
+        if g and g[1] < o['base'] + 1: g = None
+        if cls in ('flat', 'stepped', 'unclear'):
             if cls != 'flat': body = min([l[0] for l in d['levels'] if l[1] >= .15 and l[1] * d['cells'] * d['up'] * .25 >= 15] or [d['h']]) + up
             low = R.low(body); body = body if low is None else min(body, low)
             body, L = R.masses(max(body, 2.5)); num = {0: 0}; polys = {0: R.P}; r['m'] = []; r['ar'] = []
@@ -188,11 +315,15 @@ def main(data):
                 r['m'].append([num[par], round(top, 1), v[0]] + pts); r['ar'].append(round(q[1].area))
             if not r['m']: del r['m'], r['ar']
         if abs(body - r['h']) > .05: r['body'] = round(body, 1)
-        if g: r['g'] = [g[0], round(g[1], 1), round(g[2], 1)]
-        big = [q[1] for q, a in zip(r.get('m', []), r.get('ar', [])) if a >= min(.12 * p.area, 150) and a >= 25]; r['top'] = round(max([body] + big), 1)
+        if g: r['g'] = [g[0]] + [round(v, 1) for v in g[1:]]
+        big = [q[1] for q, a in zip(r.get('m', []), r.get('ar', [])) if a >= min(.12 * p.area, 150) and a >= 25 or abs(q[1] - r['h']) < 1]; r['top'] = round(max([body] + big), 1)
+        if not g and r['top'] < r['h'] - 1 and max([body] + [t for t, _ in sh]) < r['h'] - 1:   # (the main roof itself was not one of the masses that could be drawn: flat, at its height)
+            for k in ('m', 'ar', 'body'): r.pop(k, None)
+            body = r['top'] = r['h']; sh = []
         r['e'].append(R.error(0, body, sh, g))
-    json.dump(out, open(data + '/shapes.json', 'w'), separators=(',', ':')); T = [r for r in out.values() if r['ok']]
-    print(f'{len(out)} outlines: {len(T)} heights to be trusted, {sum("m" in r for r in T)} with something on the roof ({sum(len(r["m"]) for r in T if "m" in r)} masses), {sum("g" in r for r in T)} gables')
+        if why and second(p, o, r): r['ok'] = 2; del r['why']
+    json.dump(dict(sum=J['sum'], outlines=out), open(data + '/shapes.json', 'w'), separators=(',', ':')); T = [r for r in out.values() if r['ok']]
+    print(f'{len(out)} outlines: {len(T)} heights to be trusted ({sum(r["ok"] == 2 for r in T)} by the second rule), {sum("m" in r for r in T)} with something on the roof ({sum(len(r["m"]) for r in T if "m" in r)} masses), {sum("g" in r for r in T)} gables')
 
 
 if __name__ == '__main__':

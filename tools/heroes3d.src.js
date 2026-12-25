@@ -178,9 +178,14 @@
     if (o.fl) { wall(scl(r, o.fl[0]), m0, o.fl[1], mat, { top: r, hh: H }); m0 = o.fl[1]; }
     for (let i = 0; i <= st.length; i++) { const m1 = i < st.length ? st[i][0] * H : H; if (i < st.length) ext(cur, m0, m1, mat, { r: o.r }); else { wall(cur, m0, m1, mat); crown(cur, m1, mat, o); } if (i < st.length) { cur = inset(r, st[i][1] * K); m0 = m1; mat = st[i][2] || o.m; } }
     return cur; }
-  // a skin with the roof the scan has of it (S: js/map3d/real.js scanned): the walls to where they stop, and each part that stands on them
-  function roofs(o, S, H) { const l = S.m.filter(q => ringOf(q[2]).ar >= 40), m0 = b.base > 0 && b.base < S.body ? b.base : bot; wall(ring, m0, S.body, o.m, { hh: H }); if (l.some(q => !q[3])) lid(ring, S.body, o.r || 'rf'); else crown(ring, S.body, o.m, { up: o.up, r: o.r, bare: 1 });
-    for (const [y0, y1, P] of l) { const q = ringOf(P), room = !(y1 - y0 >= 5 && q.ar >= 60); ext(q, y0, y1, o.m, { kind: room ? 2 : 1, hh: H, r: o.r, plain: room }); } }
+  // a skin with the roof the scan has of it (S: js/map3d/real.js scanned): the walls to where they stop, a parapet round them, and each part that stands on them: storeys of the tower (over one storey up, and no
+  // small share of its ground) in its own walls with a parapet of their own, the rest as the rooms on the tops above: painted, a large one louvred, with machines on it. A part on the outline's edge stands a hand's breadth out of the parapet it crosses
+  function roofs(o, S, H) { const l = S.m.filter(q => q[5] || ringOf(q[2]).ar >= 30), m0 = b.base > 0 && b.base < S.body ? b.base : bot, all = area(ring) / (K * K), open = q => new Set(q.map(p => p[0] + ' ' + p[1])).size === q.length; wall(ring, m0, S.body, o.m, { hh: H }); crown(ring, S.body, o.m, { up: o.up, r: o.r, bare: 1 });
+    for (const [y0, y1, P, , , cap] of l) { const q = ringOf(P), n = q.length, h = y1 - y0, up = q.ar >= 60 && (h >= 4.5 && (q.ar >= 0.08 * all || h >= 9) || q.ar >= 0.45 * all), big = q.ar >= 180;
+      if (cap) { wall(q, y0, y1, o.m, { hh: H }); for (const [c, w, end] of M3D.real.capOf(P, Y(y1), cap, sc)) face(c, w, end ? o.m : o.r || 'rf', end ? 2 : 0, y1 * sc, c.map(() => end ? 0 : 9)); continue; }
+      if (up) { const e = move(q, -0.15); wall(e, y0, y1, o.m, { hh: H }); if (open(q)) crown(e, y1, o.m, { up: o.up, r: o.r, bare: 1 }); else lid(e, y1, o.r || 'rf'); continue; }
+      skirt(q, y0, y1, big ? 3 : 2, o.m); const tri = [], pt = big && H > 60 ? 8.5 : 2.5, Q = k => [q[tri[k]][0], Y(y1), q[tri[k]][1]]; ears(q.flat(), n, tri); for (let k = 0; k + 2 < tri.length; k += 3) face([Q(k), Q(k + 1), Q(k + 2)], UP, o.m, 3, H3, [pt, pt, pt]);
+      if (n === 4) { const f = fr(q, cen(q)), w = q.ar / f.l; for (const t of f.l > 22 ? [-0.3, 0.02, 0.3] : f.l > 11 ? [-0.2, 0.2] : [0.12]) block(box(f, f.l * t, 0, Math.min(2.2, f.l * 0.16), Math.min(1.9, w * 0.2)), y1, y1 + 1.1, 5, 4, o.m); } } }
   const ringOf = P => { const r = []; for (let k = 0; k < P.length; k += 2) r.push([P[k], P[k + 1]]); r.ar = area(r) / (K * K); return r; };
   const B = { ring: null, H: 0, bot: 0, Y, face, wall, lid, ext, fr, at, box, ngon, beam, fan, skin, crown, skirt, block, pier, corners };
 
@@ -236,8 +241,8 @@
     // metres it runs on past its own outline's south-east end; the strip itself is not drawn), its last bays, over the strip, a storey lower, as in life (the
     // data: 54 m). A flat roof with a long grey plant room. Bays across the slab, a tooth on each long side, each of one height: its teeth, a wall where it
     // stands over its neighbour, the roofs of bays of one height together. o.terr: the low wing at the foot of the tower at o.to, its roof planted
-    spear(B, r, H, o) { const sc = B.Y(1) - B.Y(0), hh = H * sc, TW = BAY * Math.SQRT2;
-      const wq = (p0, p1, m0, m1, out, u0, u1) => B.face([[p0[0], B.Y(m0), p0[1]], [p1[0], B.Y(m0), p1[1]], [p1[0], B.Y(m1), p1[1]], [p0[0], B.Y(m1), p0[1]]], [out[0], 0, out[1]], 'rs', 1, hh, [u0, u1, u1, u0]);
+    spear(B, r, H, o) { const sc = B.Y(1) - B.Y(0), hh = H * sc, TW = BAY * Math.SQRT2, FL = 72.6 / 18, kd = SC ? 1 + 32 * Math.round(H / FL) : 1;   // (the scan: its 18 floors, 4.03 m each, sent with the wall as the records' floors are, js/map3d/real.js)
+      const wq = (p0, p1, m0, m1, out, u0, u1) => B.face([[p0[0], B.Y(m0), p0[1]], [p1[0], B.Y(m0), p1[1]], [p1[0], B.Y(m1), p1[1]], [p0[0], B.Y(m1), p0[1]]], [out[0], 0, out[1]], 'rs', kd, hh, [u0, u1, u1, u0]);
       const dist = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]) / K, away = (p0, p1, c) => [(p0[0] + p1[0]) / 2 - c[0], (p0[1] + p1[1]) / 2 - c[1]];
       // the points of a toothed edge from a towards c (c left out): a point, then a notch d metres in towards m, a tooth to each TW
       const zig = (a, c, m, d) => { const l = dist(a, c), n = Math.max(1, Math.round(l / TW)), dx = c[0] - a[0], dz = c[1] - a[1], ll = Math.hypot(dx, dz) || 1; let ix = -dz / ll, iz = dx / ll; const mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2;
@@ -251,7 +256,7 @@
       if (o.terr) { const p = Geom.proj(o.to), f = B.fr(r), C = cen(r), sd = f.w[0] * (C[0] - p[0]) + f.w[1] * (C[1] - p[1]) < 0 ? -1 : 1, u = [f.w[0] * sd, f.w[1] * sd];   // (u: across the wing, away from the tower)
         const tq = q => (q[0] - p[0]) * u[0] + (q[1] - p[1]) * u[1]; let t0 = Infinity, t1 = -Infinity; for (const q of r) { t0 = Math.min(t0, tq(q)); t1 = Math.max(t1, tq(q)); }
         // its points on the tower's side drawn in under the tower by half a tooth, so its roof fills the notches of the tower's wall
-        const by = q => tq(q) < t0 + (t1 - t0) * 0.45, q = r.map(v => { const d = tq(v) - t0 + TW / 2 * K; return by(v) ? [v[0] - u[0] * d, v[1] - u[1] * d] : v; }), h = Math.round(H / (ST / 2)) * ST / 2, ring = [];
+        const by = q => tq(q) < t0 + (t1 - t0) * 0.45, q = r.map(v => { const d = tq(v) - t0 + TW / 2 * K; return by(v) ? [v[0] - u[0] * d, v[1] - u[1] * d] : v; }), h = SC ? H : Math.round(H / (ST / 2)) * ST / 2, ring = [];
         for (let j = 0; j < q.length; j++) { const s0 = q[j], s1 = q[(j + 1) % q.length], l = dist(s0, s1); if (l < 0.3) continue; const ox = s1[1] - s0[1], oz = s0[0] - s1[0], out = [ox, oz];
           if (by(r[j]) && by(r[(j + 1) % r.length])) { ring.push(s0); continue; }   // (inside the tower: no wall)
           if (l < 2 * TW) { ring.push(s0); run(s0, s1, B.bot, h, out, l / BAY); continue; }
@@ -270,7 +275,7 @@
       // a point of the slab: s along it from the north-west end, t across from Spear Street (shares)
       const P = (s, t) => [(1 - s) * (1 - t) * D[0] + s * (1 - t) * A[0] + s * t * Bq[0] + (1 - s) * t * Cq[0], (1 - s) * (1 - t) * D[1] + s * (1 - t) * A[1] + s * t * Bq[1] + (1 - s) * t * Cq[1]];
       const dt = TW / 2 / W, tS = i => P(i / n, 0), vS = i => P((i + 0.5) / n, dt), tN = i => P(i / n, 1), vN = i => P((i + 0.5) / n, 1 - dt), mid = i => P((i + 0.5) / n, 0.5);
-      const ht = i => i < n - SE ? H : SC ? H - 4.7 : H - ST;   // (the scan: the last bays 67.9 m, the roof 72.6)
+      const ht = i => i < n - SE ? H : SC ? H - FL : H - ST;   // (the scan: the last bays 67.9 m, the roof 72.6)
       // the ends' teeth between the long sides' first notches: the corner's point and the two notches beside it (all but one place) left out, so
       // each corner is a notch of two whole faces, no sliver and no faces crossing
       const end = (a, c, m, va) => [va].concat(zig(a, c, m, TW / 2).slice(2, -1)), endNW = end(tN(0), tS(0), mid(0), vN(0)), endSE = end(tS(n), tN(n), mid(n - 1), vS(n - 1));
@@ -334,6 +339,10 @@
       const t = move(r, 1.2), f = B.fr(r), c = B.box(f, 0, 7, 6, 4); B.wall(q, E, E + 1.4, 'cu', { top: t, kind: 2 }); B.lid(t, E + 1.4, 'rf', { plain: 1 }); B.wall(c, E + 1.4, E + 6.4, o.m); B.wall(move(c, -0.8), E + 6.4, E + 8.4, 'tl', { s: 0.2, kind: 2 }); },
     // [A end]
     // [B shapes]
+    // 388 Market: over the teardrop of its walls a roof of its shape, drawn in from the edge and o.up metres high, with a round well (o.at: metres east and north of the outline's middle, and its radius) sunk in the round end
+    Bdrop(B, r, H, o) { B.wall(r, B.bot, H, o.m); B.crown(r, H, o.m, { up: 1.2, bare: 1 }); const c = cen(r), p = [c[0] + o.at[0] * K, c[1] - o.at[1] * K], q = inset(r, 3.4 * K), n = (s, up) => B.ngon(p, o.at[2] + s, 20).map(v => up == null ? v : [v[0], Y(up), v[1]]);
+      B.skirt(q, H, H + o.up, 3, o.m); B.face(q.map(v => [v[0], Y(H + o.up), v[1]]), UP, o.m, 3, 1, q.map(() => 8.5)); B.skirt(n(1.2), H + o.up, H + o.up + 1.1, 2, o.m); B.skirt(n(0).reverse(), H + o.up, H + o.up + 1.1, 2, o.m);
+      const a = n(1.2, H + o.up + 1.1), d = n(0, H + o.up + 1.1); a.forEach((v, k) => { const j = (k + 1) % a.length; B.face([v, a[j], d[j], d[k]], UP, o.m, 3, 1, [2.5, 2.5, 2.5, 2.5]); }); B.face(n(0, H + o.up + 0.05), UP, o.m, 3, 1, d.map(() => 10.5)); },
     // a skin (o as skin's; o.h: the share of H it stops at; o.rd: its corners rounded, metres back from each) with parts standing out of it: o.add: [[the part's corners, metres east and north of the outline's middle, or [e, n, radius] for a
     // round bay], from and to (shares of H; from 0: the ground), material, its roof's (left out: the same)], ...]; o.pins: [metres apart, width, from (share of H), metres above the skin, material]: piers round its top
     Badd(B, r, H, o) { const T = H * (o.h || 1), c = cen(r), at = q => [c[0] + q[0] * K, c[1] - q[1] * K], n = o.pins; if (o.rd) r = round(r, o.rd, 3); B.skin(o, r, T);
@@ -667,7 +676,9 @@
   // A building of the table that is only a skin takes its scan's height, steps and rooftop rooms by itself, where the scan is to be trusted (put, below: S). One with a shape of its own keeps the shape and is
   // drawn to the height here, metres above the ground at its middle: [outline, height, a shape in place of the table's (optional)]. Here are the ones the table had over 8% from the scan, its own height (H, or
   // the data's) after each: by the main roof where the shape ends flat, by the top twentieth of the roof where it ends in a crown. The rest of the table is within that
-  const SC = !/[?&]m3d-scan=off(?:&|$)/.test(location.search) && !!(M3D.scanData && Array.isArray(M3D.scanData.areas)), FULL = !/[?&]m3d-scan=heights(?:&|$)/.test(location.search);
+  // (SC: also not when real.js finds the scan's list was made for other outlines and leaves it: match, below)
+  let SC = !/[?&]m3d-scan=off(?:&|$)/.test(location.search) && !!(M3D.scanData && Array.isArray(M3D.scanData.areas));
+  const FULL = !/[?&]m3d-scan=heights(?:&|$)/.test(location.search);
   const SCAN = !SC ? [] : [
     [K(6646), 180], [K(6647), 156],   // One Rincon Hill (195 and 165)
     [K(6821), 187.8], [K(6823), 187.8],   // 345 California Center: where its spires start (154)
@@ -685,6 +696,7 @@
     [K(2808), 21.3, { m: 'sp' }], [K(2809), 83, ['Etier', { m: 'sp', t: [[0.7, 0], [0.915, 0, [[82, 3.6]]], [1, 0, [[82, 3.6], [352, 11], [172, 15.5]]]], g: [6, 5], cap: [2.5, 8, 'tl', 14] }]],   // Beacon Grand: 2809 is the hotel (62), its tower over the west wing, the point of its roof at 91; 2808 is the low building beside it (96)
     [K(5601), 38], [K(5692), 118],   // San Francisco Centre (62), 415 Natoma (132)
     [K(319), 67],   // 1188 Mission (87)
+    [K(6930), 108.9, ['Bdrop', { m: 'rg', up: 4, at: [-11.4, -4.3, 6.4] }]],   // 388 Market (118): the walls' top; its roof within them to 114
     [K(5737), 80], [K(8916), 88],   // Mark Hopkins Hotel (93), The Summit (96)
   ];
 
@@ -694,11 +706,12 @@
   // Not here: Salesforce Tower, whose crown has its own light (js/map3d/models.js); the landmarks' floodlights (theirs too); Embarcadero Center One to Four, edged in white lights from late November to early
   // January in life: the corners of a wall are not known to the wall's shader, so it would take piers of their own
   const LIT = !(M3D.paint && M3D.paint.PO) ? [] : [
-    { name: 'One Rincon Hill', of: K(6646), from: SC ? 157.5 : 172, to: SC ? 163.5 : 178, mat: 'wh', wash: 0.16, c: [1.0, 0.56, 0.18], k: 0.9 },   // (sure: the band round the crown of the south tower, amber as it stands on a night with no change of weather)
-    { name: '345 California Center', of: KS(6821, 6823), from: SC ? 180 : 146, to: SC ? 190 : 158, mat: 'wh', wash: 0.5, up: SC ? 22 : 52, c: [1.0, 0.72, 0.40], k: 0.52 },   // (fairly sure: the twin spires)
+    { name: 'One Rincon Hill', of: K(6646), from: 172, to: 178, scan: { from: 157.5, to: 163.5 }, mat: 'wh', wash: 0.16, c: [1.0, 0.56, 0.18], k: 0.9 },   // (sure: the band round the crown of the south tower, amber as it stands on a night with no change of weather)
+    { name: '345 California Center', of: KS(6821, 6823), from: 146, to: 158, mat: 'wh', wash: 0.5, up: 52, scan: { from: 180, to: 190, up: 22 }, c: [1.0, 0.72, 0.40], k: 0.52 },   // (fairly sure: the twin spires)
     { name: 'Marriott Marquis', from: 0, to: 1, mat: 'mg', wash: 0, rows: 3.6, c: [1.0, 0.68, 0.34], k: 0.55 },   // (fairly sure: the fan windows of its top, lit from inside)
     { name: '181 Fremont', from: 203, to: 216, mat: 'wh', wash: 0.45, up: 40, c: [0.86, 0.93, 1.0], k: 0.52 },   // (moderately sure: the folded top and the spire, softly)
   ];
+  if (SC) for (const l of LIT) if (l.scan) { l.data = { from: l.from, to: l.to, up: l.up }; Object.assign(l, l.scan); }   // (scan: where the light is on the scan's heights)
   // what a lit building's walls carry over their own number (M, above): twice its line's place in LIT, one less where the material is the lit one; and the same as a line of js/map3d/real.js's shader. hk: real.js's heights to a map unit's
   const litOf = (b, mat) => { const l = b.lit > 0 && LIT[b.lit - 1]; return !l ? 0 : !l.mat || l.mat === mat ? 2 * b.lit - 1 : l.wash > 0 ? 2 * b.lit : 0; };
   const lit = hk => !ON || !LIT.length ? '' : 'if (uWin.r + uWin.g + uWin.b > 0.0 && m3dLt > 0.5) { float lf = 0.62 + 0.38 * clamp(0.5 + 0.9 * normalize(vNormal).x, 0.0, 1.0); ' + LIT.map((l, i) => `${i < LIT.length - 1 ? `if (m3dLt < ${2 * i + 2}.5) ` : ''}totalEmissiveRadiance += vec3(${l.c.map(v => (v * l.k).toFixed(3)).join(', ')}) * (smoothstep(${(l.from * K * hk).toFixed(4)}, ${(l.to * K * hk).toFixed(4)}, vWin.y)${l.up ? ` * mix(1.0, 0.4, smoothstep(${(l.to * K * hk).toFixed(4)}, ${((l.to + l.up) * K * hk).toFixed(4)}, vWin.y))` : ''} * lf${l.rows ? ` * (1.0 - 0.55 * m3dBox(fract(vWin.y / ${(l.rows * K * hk).toFixed(4)}), 0.0, 0.14, fwidth(vWin.y) / ${(l.rows * K * hk).toFixed(4)}))` : ''} * (m3dLt < ${2 * i + 1}.5 ? 1.0 : ${(l.wash || 0).toFixed(2)}));`).join(' else ') + ' }';
@@ -709,12 +722,12 @@
   const own = e => { const sh = e[2], o = Array.isArray(sh) ? sh[1] : sh; if (!o || !(o.H > 0)) return sh; const ks = typeof e[1][0] === 'number' ? [e[1]] : e[1], k = o.H / Math.max(...ks.map(q => q[2]));
     return Array.isArray(sh) ? [sh[0], Object.assign({}, o, { k })] : Object.assign({}, o, { k }); };
   // match(grid, ck): once, as real.js has sorted the outlines; grid.get(ck(x, z)): the outlines about a point. Each outline of the table gets its shape (b.hero).
-  // Should it fail as a whole (not one entry: that entry alone is left out), no outline keeps a shape
-  function match(grid, ck) { found.length = 0; if (!ON) return; const find = (x, z) => grid.get(ck(x, z)); for (const l of grid.values()) for (const b of l) { b.hero = undefined; if (LIT.length) b.lit = 0; }   // (every record gets the member, so they all stay of one kind for the engine)
+  // scan: false when the scan's list is not used there: the table's own heights then. Should it fail as a whole (not one entry: that entry alone is left out), no outline keeps a shape
+  function match(grid, ck, scan) { found.length = 0; if (SC && scan === false) { SC = false; for (const l of LIT) if (l.data) Object.assign(l, l.data); } if (!ON) return; const find = (x, z) => grid.get(ck(x, z)); for (const l of grid.values()) for (const b of l) { b.hero = undefined; if (LIT.length) b.lit = 0; }   // (every record gets the member, so they all stay of one kind for the engine)
     const inRing = (p, n, x, z) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const xi = p[i * 2], zi = p[i * 2 + 1], xj = p[j * 2], zj = p[j * 2 + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
     const one = (k, shape, row) => { const p = Geom.proj(k), l = find(p[0], p[1]) || []; let best = null, bd = 0.12; row.want++;
       for (const b of l) { if (b.h !== k[2] || b.n !== k[3] || b.hero !== undefined || !inRing(b.p, b.n, p[0], p[1])) continue; const d = Math.abs(b.area / (K * K) / k[4] - 1); if (d < bd) { bd = d; best = b; } }
-      if (best) { const sc = SCAN.find(q => q[0][0] === k[0] && q[0][1] === k[1]); best.hero = sc && sc[2] || shape; if (SC) best.heroH = sc ? sc[1] : 0; row.got++; const i = LIT.findIndex(l => l.name === row.name && (!l.of || (typeof l.of[0] === 'number' ? [l.of] : l.of).some(q => q[0] === k[0] && q[1] === k[1]))); if (i >= 0) { best.lit = i + 1; row.lit = (row.lit || 0) + 1; } } };
+      if (best) { const sc = SC && SCAN.find(q => q[0][0] === k[0] && q[0][1] === k[1]); best.hero = sc && sc[2] || shape; if (SC) best.heroH = sc ? sc[1] : 0; row.got++; const i = LIT.findIndex(l => l.name === row.name && (!l.of || (typeof l.of[0] === 'number' ? [l.of] : l.of).some(q => q[0] === k[0] && q[1] === k[1]))); if (i >= 0) { best.lit = i + 1; row.lit = (row.lit || 0) + 1; } } };
     const all = (ks, shape, row) => { if (typeof ks[0] === 'number') one(ks, shape, row); else for (const k of ks) one(k, shape, row); };
     try { for (const e of TABLE) { const row = { name: e[0], want: 0, got: 0 }; try { all(e[1], own(e), row); for (const x of e[3] || []) all(x[0], own([0, x[0], x[1]]), row); } catch (err) { row.err = String(err && err.message || err); } found.push(row); } }
     catch (e) { ok = false; for (const l of grid.values()) for (const b of l) b.hero = undefined; console.warn('3D map, the named buildings left out: ' + (e && e.message || e)); }
@@ -723,7 +736,7 @@
   // makes it; a shape that fails throws, into real.js's own catch (b.hero null: real.js makes it as the look makes an outline).
   // vert, idx, ears: real.js's own; g: the ground it grows from; gc: the ground at its middle; s: map units of height per metre (real.js's K times its factor)
   function put(b, vert, idx, ears, g, gc, s) { const h = b.hero; if (!ON || ok !== true || h == null) return false; if (h === 0) return true;
-    const o = Array.isArray(h) ? h[1] || {} : h, S = SC && b.scan && !b.heroH && !Array.isArray(h) && Object.keys(h).every(k => k === 'm' || k === 'r' || k === 'H' || k === 'k' || k === 'up' || k === 'bare') ? b.scan : null;   // (S: the scan's roof of a building that is only a skin)
+    const o = Array.isArray(h) ? h[1] || {} : h, S = SC && b.scan && !b.heroH && !Array.isArray(h) && Object.keys(h).every(k => k === 'm' || k === 'r' || k === 'H' || k === 'k' || k === 'up' || k === 'bare') ? (b.base > 0 && b.scan.body <= b.base ? { h: b.scan.h, top: b.scan.h, body: b.scan.h, m: [], a: b.scan.a } : b.scan) : null;   // (S: the scan's roof of a building that is only a skin)
     const pod = S && !FULL && S.top > S.h * 1.6 && S.top > S.h + 12, H = b.heroH || (S && !pod ? (FULL ? S.top : S.h) : b.h * (o.k || 1));   // (pod: a tower on a wider podium, with heights alone the tower's, as real.js has it)
     try { begin(b, vert, idx, ears, g, gc, s, H); if (Array.isArray(h)) F[h[0]](B, B.ring, H, o); else if (S && FULL) roofs(h, S, H); else B.skin(h); return true; }
     catch (e) { b.hero = null; console.warn('3D map, a named building stands as its outline: ' + (e && e.message || e)); throw e; } }   // (real.js takes back what was made of it and makes it again as any outline)

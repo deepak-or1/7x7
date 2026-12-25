@@ -89,17 +89,31 @@
     out.read = read; return out;
   }
   // the roofs of an area's outlines by the laser scan (js/map3d/scan.js; its header gives the format): for each outline null, or { h: the main roof, top: the highest part of any size, body: where
-  // the walls stop, all metres above the ground at its middle; m: what stands on that, [[height it stands on, its top, [x, y, ...] metres as the outline's points], ...]; g: [axis, eave, rise] a gable; a: the bearing of the longest wall }.
+  // the walls stop, all metres above the ground at its middle; m: what stands on that, [[height it stands on, its top, [x, y, ...] metres as the outline's points, an oblong, which one it stands on (0: the walls' top), its own roof's kind and rise or null], ...]; g: [axis, eave, rise] a gable, or
+  // [2, eave, rise, metres in] a slope from every side to a smaller outline like it; a: the bearing of the longest wall }. A part with a court in it is one ring, its edge and the court's joined by a cut there and back (loops, below).
   // Made for other outlines than these (their count, length or sum): not used
   function scanned(area, list) {
     const s = M3D.scanData.areas.find(q => q && q.name === area.name), n = list.length; if (!s || s.count !== n || s.len !== area.data.length || typeof s.heights !== 'string' || s.heights.length !== n * 2) return null;
     let f = 0x811c9dc5; for (let i = 0; i < area.data.length; i++) f = Math.imul(f ^ area.data.charCodeAt(i), 0x01000193); if (f >>> 0 !== s.sum) return null;
     const out = []; for (let i = 0; i < n; i++) { const h = (A64.indexOf(s.heights[i * 2]) * 64 + A64.indexOf(s.heights[i * 2 + 1])) / 10; out.push(h > 0 ? { h, top: h, body: h, m: [], g: null, a: 0 } : null); }
     const D = atob(s.shapes); let i = 0; const uv = () => { let v = 0, m = 1, b; do { if (i >= D.length) throw new Error('the roofs are cut short'); b = D.charCodeAt(i++); v += (b & 127) * m; m *= 128; } while (b & 128); return v; }, sv = () => { const u = uv(); return u & 1 ? -(u + 1) / 2 : u / 2; };
-    for (let at = -1; i < D.length;) { at += uv() + 1; const o = out[at], q = uv(); if (!o) throw new Error('a roof with no height'); if (q & 2) o.body = uv() / 10; o.top = o.body + (q & 4 ? uv() / 10 : 0); o.a = uv() * Math.PI / 180; if (q & 1) o.g = [uv(), uv() / 10, uv() / 10];
+    for (let at = -1; i < D.length;) { at += uv() + 1; const o = out[at], q = uv(); if (!o) throw new Error('a roof with no height'); if (q & 2) o.body = uv() / 10; o.top = o.body + (q & 4 ? uv() / 10 : 0); o.a = uv() * Math.PI / 180; if (q & 1) { o.g = [uv(), uv() / 10, uv() / 10]; if (o.g[0] === 2) o.g.push(uv() / 10); }
       let x = list[at].pts[0] * 2, y = list[at].pts[1] * 2; const up = [o.body], pt = () => { x += sv(); y += sv(); return [x / 2, y / 2]; };
-      for (let k = q >> 3; k > 0; k--) { const w = uv(), np = w >> 3, y0 = up[w & 7], y1 = y0 + uv() / 10, P = pt(); up.push(y1); if (np) for (let j = 1; j < np; j++) P.push(...pt()); else { const [mx, my] = P.splice(0), c = Math.cos(o.a), d = Math.sin(o.a), hx = uv() / 2, hy = uv() / 2; for (const [e, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.push(mx + e * hx * c - v * hy * d, my + e * hx * d + v * hy * c); } o.m.push([y0, y1, P, !np]); } }
+      for (let k = q >> 3; k > 0; k--) { const w = uv(), np = w >> 3, y0 = up[w & 7], y1 = y0 + uv() / 10, P = pt(), cap = np === 1 ? [uv(), uv() / 10] : null; up.push(y1); if (np > 1) for (let j = 1; j < np; j++) P.push(...pt()); else { const [mx, my] = P.splice(0), c = Math.cos(o.a), d = Math.sin(o.a), hx = uv() / 2, hy = uv() / 2; for (const [e, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.push(mx + e * hx * c - v * hy * d, my + e * hx * d + v * hy * c); if (cap && cap[0] > 3) { P.length = 0; const m = cap[0] === 4 ? 14 : 8; for (let j = 0; j < m; j++) { const t = o.a + (j + 0.5) / m * 2 * Math.PI; P.push(mx + hx * Math.cos(t), my + hx * Math.sin(t)); } } } o.m.push([y0, y1, P, np < 2, w & 7, cap]); } }
     return out;
+  }
+  // a part's own roof over its ring P, from y up (kind: 1 a gable along its first side, 2 across it, 3 to a point, 4 a dome, 5 a cone; its rise in metres; s: a metre's height): [its corners, the way it looks, whether it is a gable's end], ...
+  function capOf(P, y, [kind, rise], s) {
+    const m = P.length / 2, out = [], X = P.reduce((a, v, k) => k & 1 ? a : a + v / m, 0), Z = P.reduce((a, v, k) => k & 1 ? a + v / m : a, 0), pt = (k, q, h) => [X + (P[k % m * 2] - X) * q, y + rise * s * h, Z + (P[k % m * 2 + 1] - Z) * q], mid = (a, c) => { const u = pt(a, 1, 1), v = pt(c, 1, 1); return [(u[0] + v[0]) / 2, u[1], (u[2] + v[2]) / 2]; };
+    const f = (q, wall) => { const [A, B, C] = q, nx = (C[1] - A[1]) * (B[2] - A[2]) - (C[2] - A[2]) * (B[1] - A[1]), ny = (C[2] - A[2]) * (B[0] - A[0]) - (C[0] - A[0]) * (B[2] - A[2]), nz = (C[0] - A[0]) * (B[1] - A[1]) - (C[1] - A[1]) * (B[0] - A[0]), l = Math.hypot(nx, ny, nz) || 1; out.push([q, [nx / l, ny / l, nz / l], !!wall]); };
+    if (kind < 3) { const o = kind - 1, R0 = mid(3 + o, o), R1 = mid(1 + o, 2 + o); f([pt(o, 1, 0), pt(1 + o, 1, 0), R1, R0]); f([pt(2 + o, 1, 0), pt(3 + o, 1, 0), R0, R1]); f([pt(1 + o, 1, 0), pt(2 + o, 1, 0), R1], true); f([pt(3 + o, 1, 0), pt(o, 1, 0), R0], true); return out; }
+    const S = kind === 4 ? [[1, 0], [0.7, 0.5], [0.35, 0.85], [0, 1]] : [[1, 0], [0, 1]]; for (let i = 0; i + 1 < S.length; i++) for (let k = 0; k < m; k++) { const [a, h0] = S[i], [c, h1] = S[i + 1]; f(c > 0 ? [pt(k, a, h0), pt(k + 1, a, h0), pt(k + 1, c, h1), pt(k, c, h1)] : [pt(k, a, h0), pt(k + 1, a, h0), pt(k, 0, 1)]); }
+    return out;
+  }
+  // the rings of a part of a roof (a list of numbers): its edge and the edge of each court in it, as lists of the places of their points in it
+  function loops(P) {
+    const same = (a, b) => P[a * 2] === P[b * 2] && P[a * 2 + 1] === P[b * 2 + 1], cut = l => { const n = l.length; for (let i = 0; i < n; i++) for (let j = i + 5; j < n; j++) if (same(l[i], l[j]) && same(l[i + 1], l[j - 1])) return cut(l.slice(0, i + 1).concat(l.slice(j + 1))).concat(cut(l.slice(i + 1, j - 1))); return [l]; };
+    return cut(Array.from({ length: P.length / 2 }, (_, k) => k));
   }
   const inRing = (p, n, x, z) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const xi = p[i * 2], zi = p[i * 2 + 1], xj = p[j * 2], zj = p[j * 2 + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
   // a simple polygon (x, z pairs, counter-clockwise as land.js counts area) cut into triangles by its ears: indices into it
@@ -185,7 +199,7 @@
   // named(x, z): is the point on land; given, a named building (js/map3d/heroes.js) stands in a landmark's plan and at its block's edge (settle; optional) }
   function make(data, env) {
     if (!data || !Array.isArray(data.areas) || !data.areas.length) throw new Error('the building data is not there');
-    const chunks = new Map(), grid = new Map(), dens = new Map(), groups = [], talls = [], ck = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let total = 0;
+    const chunks = new Map(), grid = new Map(), dens = new Map(), groups = [], talls = [], ck = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let total = 0, scans = false;   // (scans: whether the laser scan's list is one of these outlines, and used)
     // an area that cannot be read is left out, the others stand; an outline that is not a building's (its box wider than a chunk, or
     // not near its area at all: a corrupt step) is left out, the rest of its area stands
     let areas = 0;
@@ -196,7 +210,7 @@
         if (!a.origin || !isFinite(a.origin[0]) || !isFinite(a.origin[1])) throw new Error('the area has no origin'); O = Geom.proj(a.origin); }
       catch (e) { console.warn('3D map, the real buildings of ' + (a && a.name) + ' left out: ' + (e && e.message || e)); continue; }
       areas++;
-      const o = a.origin, kx = 1 / (111320 * Math.cos(o[1] * Math.PI / 180)), core = a.name === 'sf-core', er = EON && M3D.eraData.areas.find(q => q && q.name === a.name), ed = er && er.count === list.length && er.len === a.data.length && typeof er.data === 'string' && er.data.length === list.length * 2 ? er.data : null, rr = RON && M3D.roofData.areas.find(q => q && q.name === a.name), rd = rr && rr.count === list.length && rr.len === a.data.length && typeof rr.data === 'string' && rr.data.length === list.length ? rr.data : null, sd = (() => { if (!SON) return null; try { return scanned(a, list); } catch (e) { console.warn('3D map, the roofs by the laser scan left out: ' + (e && e.message || e)); return null; } })(), gone = GONE.filter(q => q[0] === a.name).map(q => [...Geom.proj([q[1], q[2]]), q[3], q[4]]); let li = -1;   // (ed: the City's records of the area's outlines, two characters each; made for other outlines than these: not used. rd: the tones of their roofs, one character each, in the same way)
+      const o = a.origin, kx = 1 / (111320 * Math.cos(o[1] * Math.PI / 180)), core = a.name === 'sf-core', er = EON && M3D.eraData.areas.find(q => q && q.name === a.name), ed = er && er.count === list.length && er.len === a.data.length && typeof er.data === 'string' && er.data.length === list.length * 2 ? er.data : null, rr = RON && M3D.roofData.areas.find(q => q && q.name === a.name), rd = rr && rr.count === list.length && rr.len === a.data.length && typeof rr.data === 'string' && rr.data.length === list.length ? rr.data : null, sd = (() => { if (!SON) return null; try { return scanned(a, list); } catch (e) { console.warn('3D map, the roofs by the laser scan left out: ' + (e && e.message || e)); return null; } })(), gone = GONE.filter(q => q[0] === a.name).map(q => [...Geom.proj([q[1], q[2]]), q[3], q[4]]); let li = -1; if (sd) scans = true;   // (ed: the City's records of the area's outlines, two characters each; made for other outlines than these: not used. rd: the tones of their roofs, one character each, in the same way)
       for (const b of list) { li++;
         const n = b.pts.length / 2, p = new Float32Array(n * 2); let ar = 0, cx = 0, cz = 0, x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
         for (let k = 0; k < n; k++) { const q = Geom.proj([o[0] + b.pts[k * 2] * kx, o[1] + b.pts[k * 2 + 1] / 111320]); p[k * 2] = q[0]; p[k * 2 + 1] = q[1]; cx += q[0]; cz += q[1]; if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < z0) z0 = q[1]; if (q[1] > z1) z1 = q[1]; }
@@ -204,7 +218,9 @@
         for (let k = 0, j = n - 1; k < n; j = k++) ar += p[j * 2] * p[k * 2 + 1] - p[k * 2] * p[j * 2 + 1];
         if (ar < 0) { for (let k = 0; k < n >> 1; k++) { const j = n - 1 - k, tx = p[k * 2], tz = p[k * 2 + 1]; p[k * 2] = p[j * 2]; p[k * 2 + 1] = p[j * 2 + 1]; p[j * 2] = tx; p[j * 2 + 1] = tz; } ar = -ar; }   // the solid on the left, as land.js winds its rings
         if (!(ar > 1e-5) || !(b.h > 0)) continue;
-        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: ((total * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, tint0: 0, own: null, age: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0, strip: a.name === 'vegas', h0: b.h, body: 0, real: null, scan: sd && sd[li] || null }; if (rec.scan) { const S = rec.scan; for (const m of S.m) { const P = m[2]; for (let k = 0; k < P.length; k += 2) { const q = Geom.proj([o[0] + P[k] * kx, o[1] + P[k + 1] / 111320]); P[k] = q[0]; P[k + 1] = q[1]; } if (areaOf(P) < 0) { const q = []; for (let k = P.length - 2; k >= 0; k -= 2) q.push(P[k], P[k + 1]); m[2] = q; } } } rec.tint0 = rec.tint; total++;   // ('AA': no record)
+        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: ((total * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, tint0: 0, own: null, age: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0, strip: a.name === 'vegas', h0: b.h, body: 0, plain: 0, real: null, scan: sd && sd[li] || null }; if (rec.scan) { const S = rec.scan; for (const m of S.m) { const P = m[2]; for (let k = 0; k < P.length; k += 2) { const q = Geom.proj([o[0] + P[k] * kx, o[1] + P[k + 1] / 111320]); P[k] = q[0]; P[k + 1] = q[1]; } if (areaOf(P) < 0) { const q = []; for (let k = P.length - 2; k >= 0; k -= 2) q.push(P[k], P[k + 1]); m[2] = q; }
+          for (let P = m[2], k = 0; k < P.length; k += 2) { let bd = 0.7 * K, bx = NaN, bz = 0; for (let i = 0; i < n; i++) { const d = Math.hypot(p[i * 2] - P[k], p[i * 2 + 1] - P[k + 1]); if (d < bd) { bd = d; bx = p[i * 2]; bz = p[i * 2 + 1]; } }   // (a point on the outline's edge, but for the scan's half metres, is put on it)
+            if (!(bx === bx)) for (let i = 0, j = n - 1; i < n; j = i++) { const ax = p[j * 2], az = p[j * 2 + 1], dx = p[i * 2] - ax, dz = p[i * 2 + 1] - az, t = ((P[k] - ax) * dx + (P[k + 1] - az) * dz) / (dx * dx + dz * dz || 1); if (!(t > 0 && t < 1)) continue; const d = Math.hypot(ax + dx * t - P[k], az + dz * t - P[k + 1]); if (d < bd) { bd = d; bx = ax + dx * t; bz = az + dz * t; } } if (bx === bx) { P[k] = bx; P[k + 1] = bz; } } } } rec.tint0 = rec.tint; total++;   // ('AA': no record)
         if (gone.some(q => q[2] === b.h && q[3] === n && Math.hypot(q[0] - rec.cx, q[1] - rec.cz) < 0.02)) rec.gone = true;   // (within 3 m)
         const key = Math.floor(rec.cx / CS) * 65536 + Math.floor(rec.cz / CS); if (b.h >= TALL) { rec.key = key; tallOf.push(rec); } else { let l = chunks.get(key); if (!l) chunks.set(key, l = []); l.push(rec); }
         for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const g = i * 8192 + j; let q = grid.get(g); if (!q) grid.set(g, q = []); q.push(rec); }
@@ -217,10 +233,12 @@
       const rec = { p, n: 4, h: 12, base: 0, roof: 0, cx, cz, x0, z0, x1, z1, area: areaOf(p), tint: 0.95, tint0: 0.95, place: undefined, edge: 0, own: null, age: 0, rec: null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: 11, rcode: 0, strip: false, made: true }, key = Math.floor(cx / CS) * 65536 + Math.floor(cz / CS); let c = chunks.get(key); if (!c) chunks.set(key, c = []); c.push(rec);
       for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const g = i * 8192 + j; let q = grid.get(g); if (!q) grid.set(g, q = []); q.push(rec); } }
     if (!areas) throw new Error('no area of the building data could be read');
-    if (M3D.heroes) try { M3D.heroes.match(grid, ck); } catch (e) { console.warn('3D map, the named buildings left out: ' + (e && e.message || e)); }   // the named buildings (js/map3d/heroes.js): each outline of its table is given its shape (b.hero)
+    if (M3D.heroes) try { M3D.heroes.match(grid, ck, scans); } catch (e) { console.warn('3D map, the named buildings left out: ' + (e && e.message || e)); }   // the named buildings (js/map3d/heroes.js): each outline of its table is given its shape (b.hero)
     // the heights by the laser scan (a named building's: js/map3d/heroes.js, whose own shape it keeps); one that is tall now, or no longer, changes its list. real: what the scan has of a roof that is drawn from it
     if (SON) for (const l of new Set(grid.values())) for (const b of l) { const s = b.scan; if (!s || b.real || b.gone || b.hero !== undefined) continue; const low = b.base > 0 && s.body <= b.base;
-      if (SON === 1) { b.real = s; if (!(s.top > s.h * 1.6 && s.top > s.h + 12)) b.h = s.h; }   // (a tower on a podium wider than itself: with heights alone it keeps the tower's)
+      const rises = b.roof === 1 || b.roof === 2 || b.roof === 3 || b.roof === 4 || b.roof === 6 || b.roof === 7;   // (the data has it under a roof that rises to the middle, which is drawn as it was: from the main roof up)
+      b.plain = s.top > s.h * 1.6 && s.top > s.h + 12 ? b.h : s.h;   // (one height for the whole of it: the plain look's and ?m3d-scan=heights'. A tower on a podium wider than itself keeps the one it had)
+      if (SON === 1) { b.real = s; b.h = b.plain; } else if (rises && !s.g) { b.real = { h: s.h, m: [], g: null, a: s.a }; b.h = b.body = s.h; }
       else { b.real = low ? { h: s.h, m: [], g: null, a: s.a } : s; b.h = low ? Math.max(s.h, s.top) : s.top; b.body = low ? s.h : s.body; }
       if ((b.h >= TALL) !== (b.h0 >= TALL)) { const key = Math.floor(b.cx / CS) * 65536 + Math.floor(b.cz / CS), t = talls.find(t => t.core), c = chunks.get(key); if (b.h >= TALL) { c.splice(c.indexOf(b), 1); b.key = key; t.push(b); } else { t.splice(t.indexOf(b), 1); if (c) c.push(b); else chunks.set(key, [b]); } } }
     for (const l of talls) { l.sort((u, v) => u.key - v.key); for (let k = 0; k < l.length; k += 50) groups.push(l.slice(k, k + 50)); }
@@ -294,7 +312,7 @@
         const p = b.p, n = b.n, i = b.place, gc = env.hAt(i, b.cx, b.cz); let g = gc; cm = mid(b.cx, b.cz); for (let k = 0; k < n; k++) { const q = env.hAt(i, p[k * 2], p[k * 2 + 1]); if (q < g) g = q; } if (b.edge) g -= EDGE;
         // on a slope it stands on the lowest ground under its outline and is as tall above the ground at its middle as on the flat; a part that starts above the ground (base) hangs from there
         const hh = b.h * K * V, top = gc + (b.body || b.h) * K * V, bot = b.base > 0 && b.base < b.h ? gc + b.base * K * V : g - 0.02, u0 = b.tint * 9;
-        const ring = (q, s, y, lift) => { // walls up from a ring (q scaled by s about the middle) from y to y + lift, and a flat lid on them
+        const ring = (q, s, y, lift, hh) => { // walls up from a ring (q scaled by s about the middle) from y to y + lift, and a flat lid on them
           let acc = u0; const at = k => [b.cx + (q[k * 2] - b.cx) * s, b.cz + (q[k * 2 + 1] - b.cz) * s];
           for (let k = 0; k < n; k++) { const a = at(k), c = at((k + 1) % n), dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz); if (l < 1e-6) continue; const nx = dz / l, nz = -dx / l;
             const v0 = vert(a[0], y, a[1], nx, 0, nz, g, b, acc, y - gc, 1, hh), v1 = vert(c[0], y, c[1], nx, 0, nz, g, b, acc + l, y - gc, 1, hh), v2 = vert(c[0], y + lift, c[1], nx, 0, nz, g, b, acc + l, y + lift - gc, 1, hh), v3 = vert(a[0], y + lift, a[1], nx, 0, nz, g, b, acc, y + lift - gc, 1, hh);
@@ -304,8 +322,8 @@
         };
         const lid = base => { tri.length = 0; ears(p, n, tri); for (let k = 0; k < tri.length; k += 3) idx.push(base + tri[k], base + tri[k + 2], base + tri[k + 1]); };
         const span = Math.sqrt(b.area);
-        const plain = () => {
-        const base = ring(p, 1, bot, top - bot); let convex = n <= 12; for (let k = 0; k < n && convex; k++) { const a = k, c = (k + 1) % n, d = (k + 2) % n; if ((p[c * 2] - p[a * 2]) * (p[d * 2 + 1] - p[c * 2 + 1]) - (p[c * 2 + 1] - p[a * 2 + 1]) * (p[d * 2] - p[c * 2]) < -1e-9) convex = false; }
+        const plain = () => { const hh = (b.plain || b.h) * K * V, top = gc + hh;   // (one height, its roof flat or as the data has it)
+        const base = ring(p, 1, bot, top - bot, hh); let convex = n <= 12; for (let k = 0; k < n && convex; k++) { const a = k, c = (k + 1) % n, d = (k + 2) % n; if ((p[c * 2] - p[a * 2]) * (p[d * 2 + 1] - p[c * 2 + 1]) - (p[c * 2 + 1] - p[a * 2 + 1]) * (p[d * 2] - p[c * 2]) < -1e-9) convex = false; }
         if (b.roof === 1 || b.roof === 2 || b.roof === 3 || b.roof === 4 || b.roof === 6 || b.roof === 7) {
           // a roof that rises to the middle: one tier for a pyramid, a gable or a hip (low), two for a dome
           const round = b.roof === 2 || b.roof === 6 || b.roof === 7, rh = Math.min(round ? 0.5 * span : 0.28 * span, 0.7), tiers = round ? [[0.66, 0.68], [0, 1]] : [[0, 1]]; let ps = 1, py = 0;
@@ -317,7 +335,7 @@
         } else {
           lid(base);
           // a tower with a plain flat top gets what stands on such roofs: a set-back storey, and on the tallest a plant room on that
-          if (convex && b.h >= 40 && span > 0.12) { const c1 = ring(p, 0.72, top, Math.min(0.09 * SV, hh * 0.05) + 0.02 * SV * b.tint); lid(c1); if (b.h >= 110) lid(ring(p, 0.4, top + Math.min(0.09 * SV, hh * 0.05) + 0.02 * SV * b.tint, (0.07 + 0.05 * b.tint) * SV)); }
+          if (convex && (b.plain || b.h) >= 40 && span > 0.12) { const c1 = ring(p, 0.72, top, Math.min(0.09 * SV, hh * 0.05) + 0.02 * SV * b.tint, hh); lid(c1); if ((b.plain || b.h) >= 110) lid(ring(p, 0.4, top + Math.min(0.09 * SV, hh * 0.05) + 0.02 * SV * b.tint, (0.07 + 0.05 * b.tint) * SV, hh)); }
         }
         };
         // a building on one of San Francisco's piers (settle): its street end, a band of it, a bulkhead: a cream front of arched windows with the pier's own arch and number standing out from it; the
@@ -391,9 +409,9 @@
           // the outline drawn in by s about C, into RX, RZ (kept for the calls that follow)
           const ring = s => { if (RX.length < n + 1) { RX = new Float64Array(n * 2 + 2); RZ = new Float64Array(n * 2 + 2); } for (let k = 0; k < n; k++) { RX[k] = Cx + (p[k * 2] - Cx) * s; RZ[k] = Cz + (p[k * 2 + 1] - Cz) * s; } RX[n] = RX[0]; RZ[n] = RZ[0]; };
           // walls up from that outline, from y to y + lift (kind 1: with windows; 2: bare)
-          const walls = (s, y, lift, kind) => { let acc = Math.floor(b.tint * 180) * BAY; ring(s);
+          const walls = (s, y, lift, kind) => { let acc = Math.floor(b.tint * 180) * BAY; ring(s); if (s === 1) ACC.length = 0;
             for (let k = 0; k < n; k++) { const ax = RX[k], az = RZ[k], cx = RX[k + 1], cz = RZ[k + 1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz); if (l < 1e-6) continue; const nx = dz / l, nz = -dx / l;
-              const lu = Math.round(l / BAY) * BAY; const v0 = vert(ax, y, az, nx, 0, nz, g, b, acc, y - gc, kind, hh), v1 = vert(cx, y, cz, nx, 0, nz, g, b, acc + lu, y - gc, kind, hh), v2 = vert(cx, y + lift, cz, nx, 0, nz, g, b, acc + lu, y + lift - gc, kind, hh), v3 = vert(ax, y + lift, az, nx, 0, nz, g, b, acc, y + lift - gc, kind, hh);
+              const lu = Math.round(l / BAY) * BAY; if (s === 1) ACC.push([ax, az, dx, dz, acc, lu]); const v0 = vert(ax, y, az, nx, 0, nz, g, b, acc, y - gc, kind, hh), v1 = vert(cx, y, cz, nx, 0, nz, g, b, acc + lu, y - gc, kind, hh), v2 = vert(cx, y + lift, cz, nx, 0, nz, g, b, acc + lu, y + lift - gc, kind, hh), v3 = vert(ax, y + lift, az, nx, 0, nz, g, b, acc, y + lift - gc, kind, hh);
               idx.push(v0, v2, v1, v0, v3, v2); acc += lu; } };
           // a flat roof on that outline at y: the fan (the outline's points, and for each edge a point at the middle that is as far from the edge as it is), else cut by its ears with no edge to draw
           const flat = (s, y, P = p) => { ring(s); if (P !== p) { for (let k = 0; k < n; k++) { RX[k] = P[k * 2]; RZ[k] = P[k * 2 + 1]; } RX[n] = RX[0]; RZ[n] = RZ[0]; } const base = nv;
@@ -425,38 +443,64 @@
             for (let k = 0, j = n - 1; k < n; j = k++) { const ax = p[j * 2], az = p[j * 2 + 1], bx = p[k * 2], bz = p[k * 2 + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz; if ((bz > Z) !== (az > Z) && X < (ax - bx) * (Z - bz) / (az - bz) + bx) c = !c;
               let t = l2 ? ((X - ax) * dx + (Z - az) * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax + dx * t - X, ez = az + dz * t - Z, d2 = ex * ex + ez * ez; if (d2 < m) m = d2; } return c ? Math.sqrt(m) * s : -1; };
           // the parapet: the walls carried up past the roof, a cap of the building's trim, an inner face. An outline that cannot be drawn in by its width keeps the flat edge
-          const parapet = (w, ph) => { const Q = []; for (let k = 0; k < n; k++) { const a = (k + n - 1) % n, c = (k + 1) % n, x = p[k * 2], z = p[k * 2 + 1]; let ux = x - p[a * 2], uz = z - p[a * 2 + 1], vx = p[c * 2] - x, vz = p[c * 2 + 1] - z; const lu = Math.hypot(ux, uz), lv = Math.hypot(vx, vz); if (lu < 1e-5 || lv < 1e-5) return false; ux /= lu; uz /= lu; vx /= lv; vz /= lv;
-              const d = 1 + ux * vx + uz * vz; if (d < 0.25) return false; Q.push(x + (-uz - vz) / d * w, z + (ux + vx) / d * w); }
-            for (let k = 0; k < n; k++) { const c = (k + 1) % n; if ((Q[c * 2] - Q[k * 2]) * (p[c * 2] - p[k * 2]) + (Q[c * 2 + 1] - Q[k * 2 + 1]) * (p[c * 2 + 1] - p[k * 2 + 1]) <= 0) return false; }
+          const rim = (p, n, top, w, ph) => { const Q = []; for (let k = 0; k < n; k++) { const a = (k + n - 1) % n, c = (k + 1) % n, x = p[k * 2], z = p[k * 2 + 1]; let ux = x - p[a * 2], uz = z - p[a * 2 + 1], vx = p[c * 2] - x, vz = p[c * 2 + 1] - z; const lu = Math.hypot(ux, uz), lv = Math.hypot(vx, vz); if (lu < 1e-5 || lv < 1e-5) return null; ux /= lu; uz /= lu; vx /= lv; vz /= lv;
+              const d = 1 + ux * vx + uz * vz; if (d < 0.25) return null; Q.push(x + (-uz - vz) / d * w, z + (ux + vx) / d * w); }
+            for (let k = 0; k < n; k++) { const c = (k + 1) % n; if ((Q[c * 2] - Q[k * 2]) * (p[c * 2] - p[k * 2]) + (Q[c * 2 + 1] - Q[k * 2 + 1]) * (p[c * 2 + 1] - p[k * 2 + 1]) <= 0) return null; }
             for (let k = 0; k < n; k++) { const c = (k + 1) % n, y = top + ph, ax = p[k * 2], az = p[k * 2 + 1], cx = p[c * 2], cz = p[c * 2 + 1], ix = Q[k * 2], iz = Q[k * 2 + 1], jx = Q[c * 2], jz = Q[c * 2 + 1];
               face([[ax, y, az], [cx, y, cz], [jx, y, jz], [ix, y, iz]], 0, 1, 0, 0); face([[ix, top, iz], [jx, top, jz], [jx, y, jz], [ix, y, iz]], -(cz - az), 0, cx - ax, 1); }
-            RP = p.map((v, k) => v * 0.45 + Q[k] * 0.55); return true; };   // (the roof itself ends inside the parapet: at the wall's own face its edge showed through in specks)
+            return Q; }, parapet = (w, ph) => { const Q = rim(p, n, top, w, ph); if (!Q) return false; RP = p.map((v, k) => v * 0.45 + Q[k] * 0.55); return true; };   // (the roof itself ends inside the parapet: at the wall's own face its edge showed through in specks)
           // a cornice, for a building from before 1930: a ledge of its trim standing out over the street at the top of its walls, none over a neighbour (a party wall has none in life)
           const cornice = (w, y0, y1) => { const Q = []; for (let k = 0; k < n; k++) { const a = (k + n - 1) % n, c = (k + 1) % n, x = p[k * 2], z = p[k * 2 + 1]; let ux = x - p[a * 2], uz = z - p[a * 2 + 1], vx = p[c * 2] - x, vz = p[c * 2 + 1] - z; const lu = Math.hypot(ux, uz), lv = Math.hypot(vx, vz); if (lu < 1e-5 || lv < 1e-5) return; ux /= lu; uz /= lu; vx /= lv; vz /= lv;
               const d = Math.max(0.6, 1 + ux * vx + uz * vz); Q.push(x + (uz + vz) / d * w, z - (ux + vx) / d * w); }
             for (let k = 0; k < n; k++) { const c = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], cx = p[c * 2], cz = p[c * 2 + 1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz); if (l < 0.03 || solid((ax + cx) / 2 + dz / l * 0.03, (az + cz) / 2 - dx / l * 0.03, 0)) continue; const ox = Q[k * 2], oz = Q[k * 2 + 1], qx = Q[c * 2], qz = Q[c * 2 + 1];
               face([[ox, y0, oz], [qx, y0, qz], [qx, y1, qz], [ox, y1, oz]], dz, 0, -dx, 0); face([[ax, y1, az], [cx, y1, cz], [qx, y1, qz], [ox, y1, oz]], 0, 1, 0, 0); } };
-          // what the scan has on a roof (b.real, over the walls' top): each part up from what it stands on, windowed where it is storeys of the building, bare where it is a room on the roof; from afar only the larger ones
-          const part = (P, y0, y1, kind) => { const m = P.length / 2, A = areaOf(P); let acc = Math.floor(b.tint * 180) * BAY, sx = 0, sz = 0;
-            for (let k = 0; k < m; k++) { const c = (k + 1) % m, ax = P[k * 2], az = P[k * 2 + 1], cx = P[c * 2], cz = P[c * 2 + 1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz), cr = ax * cz - cx * az; sx += (ax + cx) * cr; sz += (az + cz) * cr; if (l < 1e-6) continue; const nx = dz / l, nz = -dx / l, lu = kind === 1 ? Math.round(l / BAY) * BAY : l;
-              const v0 = vert(ax, y0, az, nx, 0, nz, g, b, acc, y0 - gc, kind, hh), v1 = vert(cx, y0, cz, nx, 0, nz, g, b, acc + lu, y0 - gc, kind, hh), v2 = vert(cx, y1, cz, nx, 0, nz, g, b, acc + lu, y1 - gc, kind, hh), v3 = vert(ax, y1, az, nx, 0, nz, g, b, acc, y1 - gc, kind, hh); idx.push(v0, v2, v1, v0, v3, v2); acc += lu; }
-            const X = sx / (6 * A), Z = sz / (6 * A), he = []; let fan = A > 0.006; for (let k = 0; k < m && fan; k++) { const c = (k + 1) % m, dx = P[c * 2] - P[k * 2], dz = P[c * 2 + 1] - P[k * 2 + 1], l = Math.hypot(dx, dz) || 1; he.push((dx * (Z - P[k * 2 + 1]) - dz * (X - P[k * 2])) / l); if (!(he[k] > 2e-3)) fan = false; }
-            const base = nv; for (let k = 0; k < m; k++) vert(P[k * 2], y1, P[k * 2 + 1], 0, 1, 0, g, b, fan ? 0 : 9, y1 - gc, 0, hh);
-            if (fan) for (let k = 0; k < m; k++) idx.push(base + k, vert(X, y1, Z, 0, 1, 0, g, b, he[k], y1 - gc, 0, hh), base + (k + 1) % m); else { tri.length = 0; ears(P, m, tri); for (let k = 0; k < tri.length; k += 3) idx.push(base + tri[k], base + tri[k + 2], base + tri[k + 1]); } };
-          const parts = l => { for (const [y0, y1, P] of l) { const A = areaOf(P) / (K * K), up = y1 - y0; if (!near && A < 40) continue; part(P, gc + y0 * K * V, gc + y1 * K * V, up >= 5 && A >= 60 ? 1 : 2); } };
-          const clear = (d, x, z, l) => { for (const [, , P] of l) { if (!(d > 0)) return d; const m = P.length / 2; if (inRing(P, m, x, z)) return -1; for (let k = 0, j = m - 1; k < m; j = k++) { const ax = P[j * 2], az = P[j * 2 + 1], dx = P[k * 2] - ax, dz = P[k * 2 + 1] - az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; d = Math.min(d, Math.hypot(ax + dx * t - x, az + dz * t - z)); } } return d; };
+          // what the scan has on a roof (b.real, over the walls' top), each part up from what it stands on. Storeys of the building (over one storey up, and no small share of its ground) and steps of its roof (a quarter of its ground or more): its own walls, windowed from a storey up, going
+          // on from the walls below where they stand on the outline, its own roof and a parapet of their own. The rest are rooms: painted as those made up for other roofs (dress), a large one louvred, with machines on it; from afar only the larger
+          const capped = (P, y, cap) => { for (const [q, n, wall] of capOf(P, y, cap, K * V)) { const v = q.map(c => vert(c[0], c[1], c[2], n[0], n[1], n[2], g, b, wall ? 0 : 9, c[1] - gc, wall ? 2 : 0, hh)); for (let k = 2; k < v.length; k++) idx.push(v[0], v[k], v[k - 1]); } };
+          const storeys = (up, A) => { const f = A / (b.area / (K * K)); return A >= 60 && (up >= 4.5 && (f >= 0.08 || up >= 9) || f >= 0.25); }, ACC = [];
+          const part = ([y0, y1, P, ob, on, cap], i, l) => { const A = areaOf(P) / (K * K), m = P.length / 2, up = storeys(y1 - y0, A), wk = y1 - y0 >= 3.4 ? 1 : 2, Y0 = gc + y0 * K * V, Y1 = gc + y1 * K * V; if (!near && A < (cap ? 5 : 40)) return;
+            if (cap) { rimmed[i + 1] = false; for (let k = 0; k < m; k++) { const a = k * 2, c = (k + 1) % m * 2, dx = P[c] - P[a], dz = P[c + 1] - P[a + 1], l = Math.hypot(dx, dz), wk = y1 - y0 > 4 && A > 40 ? 1 : 2, w = Math.max(1, Math.round(l / BAY)) * BAY, v = [[a, Y0, 0], [c, Y0, w], [c, Y1, w], [a, Y1, 0]].map(([q, y, u]) => vert(P[q], y, P[q + 1], dz / l, 0, -dx / l, g, b, u, y - gc, wk, hh)); idx.push(v[0], v[2], v[1], v[0], v[3], v[2]); } capped(P, Y1, cap); return; }
+            const L = ob ? [[0, 1, 2, 3]] : loops(P);
+            if (!up) { const big = A >= 180, own = A >= 60 || y1 - y0 >= 4.5, cs = big ? 3 : 2;   // (own: a large room or a lift's shaft: its top in the roof's colour, a shaft's sides in the walls')
+              for (const r of L) for (let k = 0; k < r.length; k++) { const a = r[k] * 2, c = r[(k + 1) % r.length] * 2, dx = P[c] - P[a], dz = P[c + 1] - P[a + 1], q = Math.hypot(dx, dz); if (!(q > 1e-6)) continue;
+                if (own && !big && y1 - y0 >= 4.5) { const v = [[a, Y0], [c, Y0], [c, Y1], [a, Y1]].map(([k, y]) => vert(P[k], y, P[k + 1], dz / q, 0, -dx / q, g, b, 0, y - gc, 2, hh)); idx.push(v[0], v[2], v[1], v[0], v[3], v[2]); } else face([[P[a], Y0, P[a + 1]], [P[c], Y0, P[c + 1]], [P[c], Y1, P[c + 1]], [P[a], Y1, P[a + 1]]], dz, 0, -dx, cs, ACR); }
+              const at = k => [P[tri[k] * 2], Y1, P[tri[k] * 2 + 1]], base = nv; tri.length = 0; ears(P, m, tri); if (own) { for (let k = 0; k < m; k++) vert(P[k * 2], Y1, P[k * 2 + 1], 0, 1, 0, g, b, 9, Y1 - gc, 0, hh); for (let k = 0; k < tri.length; k += 3) idx.push(base + tri[k], base + tri[k + 2], base + tri[k + 1]); } else for (let k = 0; k < tri.length; k += 3) face([at(k), at(k + 1), at(k + 2)], 0, 1, 0, 1);
+              if (near && ob && A >= 30 && !l.some(q => q[4] === i + 1)) { const hx = Math.hypot(P[2] - P[0], P[3] - P[1]) / 2, hz = Math.hypot(P[4] - P[2], P[5] - P[3]) / 2, x = (P[0] + P[4]) / 2, z = (P[1] + P[5]) / 2, al = Math.abs((P[2] - P[0]) * lx + (P[3] - P[1]) * lz) > hx, e = al ? hx : hz, f = al ? hz : hx;   // (a machine or a few on it)
+                for (const t of e > 0.09 ? [-0.5, 0.05, 0.55] : e > 0.05 ? [-0.4, 0.4] : [0.3]) pbox(x + lx * e * t, z + lz * e * t, Math.min(0.02, e * 0.3), Math.min(0.018, f * 0.4), Y1, 0.009, 5, 4); }
+              return; }
+            // a side on the outline goes on from the wall under it: from the top of that one's parapet, its windows in line with it
+            const onto = L.length === 1 && near && A > 90 ? [rim(P, m, Y1, PW, PH)] : L.map(r => near && A > 90 ? rim(r.flatMap(k => [P[k * 2], P[k * 2 + 1]]), r.length, Y1, PW, PH) : null), R = P.slice(), pp = rimmed[on] ? PH : 0; rimmed[i + 1] = !!onto[0]; let acc = Math.floor(b.tint * 180) * BAY;
+            L.forEach((r, j) => { const Q = onto[j], hi = Y1 + (Q ? PH : 0); if (Q) r.forEach((k, t) => { const x = P[k * 2], z = P[k * 2 + 1], u = x * 0.45 + Q[t * 2] * 0.55, w = z * 0.45 + Q[t * 2 + 1] * 0.55; for (let q = 0; q < m; q++) if (P[q * 2] === x && P[q * 2 + 1] === z) { R[q * 2] = u; R[q * 2 + 1] = w; } });
+              for (let k = 0; k < r.length; k++) { const a = r[k] * 2, c = r[(k + 1) % r.length] * 2, ax = P[a], az = P[a + 1], cx = P[c], cz = P[c + 1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz); if (l < 1e-6) continue; const nx = dz / l, nz = -dx / l; let u0 = acc, u1 = acc + Math.round(l / BAY) * BAY, lo = Y0; acc = u1;
+                for (const [x, z, ex, ez, u, lu] of ACC) { const e2 = ex * ex + ez * ez, t0 = ((ax - x) * ex + (az - z) * ez) / e2, t1 = ((cx - x) * ex + (cz - z) * ez) / e2, off = Math.max(Math.abs((ax - x) * ez - (az - z) * ex), Math.abs((cx - x) * ez - (cz - z) * ex)) / Math.sqrt(e2); if (off < 5e-4 && t0 > -0.01 && t1 < 1.01 && t1 > t0) { u0 = u + lu * t0; u1 = u + lu * t1; lo = Y0 + pp; break; } }
+                const v0 = vert(ax, lo, az, nx, 0, nz, g, b, u0, lo - gc, wk, hh), v1 = vert(cx, lo, cz, nx, 0, nz, g, b, u1, lo - gc, wk, hh), v2 = vert(cx, hi, cz, nx, 0, nz, g, b, u1, hi - gc, wk, hh), v3 = vert(ax, hi, az, nx, 0, nz, g, b, u0, hi - gc, wk, hh); idx.push(v0, v2, v1, v0, v3, v2); } });
+            let X = 0, Z = 0; for (let k = 0; k < m; k++) { const c = (k + 1) % m, cr = R[k * 2] * R[c * 2 + 1] - R[c * 2] * R[k * 2 + 1]; X += (R[k * 2] + R[c * 2]) * cr; Z += (R[k * 2 + 1] + R[c * 2 + 1]) * cr; } const A6 = 6 * areaOf(R); X /= A6; Z /= A6;
+            const he = []; let fan = L.length === 1 && A > 60; for (let k = 0; k < m && fan; k++) { const c = (k + 1) % m, dx = R[c * 2] - R[k * 2], dz = R[c * 2 + 1] - R[k * 2 + 1], l = Math.hypot(dx, dz) || 1; he.push((dx * (Z - R[k * 2 + 1]) - dz * (X - R[k * 2])) / l); if (!(he[k] > 2e-3)) fan = false; }
+            const base = nv; for (let k = 0; k < m; k++) vert(R[k * 2], Y1, R[k * 2 + 1], 0, 1, 0, g, b, fan ? 0 : 9, Y1 - gc, 0, hh);
+            if (fan) for (let k = 0; k < m; k++) idx.push(base + k, vert(X, Y1, Z, 0, 1, 0, g, b, he[k], Y1 - gc, 0, hh), base + (k + 1) % m); else { tri.length = 0; ears(R, m, tri); for (let k = 0; k < tri.length; k += 3) idx.push(base + tri[k], base + tri[k + 2], base + tri[k + 1]); } }, rimmed = [false];
+          const clear = (d, x, z, l, in0) => { for (const [, , P] of l) { if (!(d > 0)) return d; const m = P.length / 2; if (!in0 && inRing(P, m, x, z)) return -1; for (let k = 0, j = m - 1; k < m; j = k++) { const ax = P[j * 2], az = P[j * 2 + 1], dx = P[k * 2] - ax, dz = P[k * 2 + 1] - az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; d = Math.min(d, Math.hypot(ax + dx * t - x, az + dz * t - z)); } } return d; };
           // a roof of two slopes, its ridge along the scan's bearing: the walls up to it (a gable at each end), the slopes
+          // one that slopes up from every side to a smaller outline like it, w metres in; false: this outline cannot be drawn in so far
+          const hipped = ([, eave, rise, w]) => { const e = gc + eave * K * V, y = e + rise * K * V, Q = []; for (let k = 0; k < n; k++) { const a = (k + n - 1) % n, c = (k + 1) % n; let ux = p[k * 2] - p[a * 2], uz = p[k * 2 + 1] - p[a * 2 + 1], vx = p[c * 2] - p[k * 2], vz = p[c * 2 + 1] - p[k * 2 + 1]; const lu = Math.hypot(ux, uz) || 1, lv = Math.hypot(vx, vz) || 1; ux /= lu; uz /= lu; vx /= lv; vz /= lv; const d = Math.max(0.3, 1 + ux * vx + uz * vz); Q.push(p[k * 2] + (-uz - vz) / d * w * K, p[k * 2 + 1] + (ux + vx) / d * w * K); }
+            for (let k = 0; k < n; k++) { const c = (k + 1) % n; if ((Q[c * 2] - Q[k * 2]) * (p[c * 2] - p[k * 2]) + (Q[c * 2 + 1] - Q[k * 2 + 1]) * (p[c * 2 + 1] - p[k * 2 + 1]) <= 0) return false; }
+            walls(1, bot, e - bot, 1); const m = Math.hypot(w * K, y - e); for (let k = 0; k < n; k++) { const c = (k + 1) % n, dx = p[c * 2] - p[k * 2], dz = p[c * 2 + 1] - p[k * 2 + 1], l = Math.hypot(dx, dz); if (l < 1e-6) continue; const nx = dz / l * (y - e) / m, nz = -dx / l * (y - e) / m, ny = w * K / m, v = [[p[k * 2], e, p[k * 2 + 1]], [p[c * 2], e, p[c * 2 + 1]], [Q[c * 2], y, Q[c * 2 + 1]], [Q[k * 2], y, Q[k * 2 + 1]]].map(q => vert(q[0], q[1], q[2], nx, ny, nz, g, b, 9, q[1] - gc, 0, hh)); idx.push(v[0], v[2], v[1], v[0], v[3], v[2]); }
+            const base = nv; for (let k = 0; k < n; k++) vert(Q[k * 2], y, Q[k * 2 + 1], 0, 1, 0, g, b, 9, y - gc, 0, hh); tri.length = 0; ears(Q, n, tri); for (let k = 0; k < tri.length; k += 3) idx.push(base + tri[k], base + tri[k + 2], base + tri[k + 1]); return true; };
           const gabled = ([ax, eave, rise]) => { const a = b.real.a + (ax ? Math.PI / 2 : 0), nx = Math.sin(a), nz = Math.cos(a); let lo = Infinity, hi = -Infinity; for (let k = 0; k < n; k++) { const d = p[k * 2] * nx + p[k * 2 + 1] * nz; if (d < lo) lo = d; if (d > hi) hi = d; }   // (the way across the ridge: east and north turned to x and z)
             const c = (lo + hi) / 2, w = (hi - lo) / 2, e = gc + eave * K * V, r = rise * K * V, y = (x, z) => e + r * (1 - Math.min(1, Math.abs(x * nx + z * nz - c) / w)); let acc = Math.floor(b.tint * 180) * BAY;
             for (let k = 0; k < n; k++) { const j = (k + 1) % n, A = [p[k * 2], p[k * 2 + 1]], C = [p[j * 2], p[j * 2 + 1]], dx = C[0] - A[0], dz = C[1] - A[1], l = Math.hypot(dx, dz); if (l < 1e-6) continue; const da = A[0] * nx + A[1] * nz - c, dc = C[0] * nx + C[1] * nz - c, lu = Math.round(l / BAY) * BAY, q = [[A, 0]]; if (da * dc < 0) { const t = da / (da - dc); q.push([[A[0] + dx * t, A[1] + dz * t], t]); } q.push([C, 1]);
               for (let i = 0; i + 1 < q.length; i++) { const [[x0, z0], t0] = q[i], [[x1, z1], t1] = q[i + 1], y0 = y(x0, z0), y1 = y(x1, z1), v0 = vert(x0, bot, z0, dz / l, 0, -dx / l, g, b, acc + lu * t0, bot - gc, 1, hh), v1 = vert(x1, bot, z1, dz / l, 0, -dx / l, g, b, acc + lu * t1, bot - gc, 1, hh), v2 = vert(x1, y1, z1, dz / l, 0, -dx / l, g, b, acc + lu * t1, y1 - gc, 1, hh), v3 = vert(x0, y0, z0, dz / l, 0, -dx / l, g, b, acc + lu * t0, y0 - gc, 1, hh); idx.push(v0, v2, v1, v0, v3, v2); } acc += lu; }
             const H = halves(Array.from(p.subarray(0, n * 2)), nx * c, nz * c, nx, nz), m = Math.hypot(r, w) || 1; H.forEach((l, i) => { const s = i ? -1 : 1; for (const P of l) { const base = nv, m2 = P.length / 2; for (let k = 0; k < m2; k++) { const x = P[k * 2], z = P[k * 2 + 1]; vert(x, y(x, z), z, nx * s * r / m, w / m, nz * s * r / m, g, b, 9, y(x, z) - gc, 0, hh); } tri.length = 0; ears(P, m2, tri); for (let k = 0; k < tri.length; k += 3) idx.push(base + tri[k], base + tri[k + 2], base + tri[k + 1]); } }); };
           // what a roof carries: the clearest places of the roof, best first, each given one thing off the building's own list (from afar only the plant room, where it stands near too)
-          const dress = (s, y, most, off) => { if (!DT) return; const R = k => (b.tint * (k * 173.13 + 61.7)) % 1, got = [], G = 7, L = span * s * 0.75, hts = []; for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) { const e = ((i + 0.5) / G * 2 - 1) * L, f = ((j + 0.5) / G * 2 - 1) * L, x = Cx + e * lx - f * lz, z = Cz + e * lz + f * lx, d = off ? clear(inside(x, z, s), x, z, off) : inside(x, z, s); if (d > 0.024) hts.push([d * (0.8 + 0.4 * R(i * 7 + j + 3)), d, x, z]); }
+          // On a roof the scan has (off: what stands on it; P: a part's own roof, in place of the outline's): no room is made up, only a stair's head, too small for the scan's list; the rest stay where they were,
+          // or go to the next clear place where a real room stands
+          const dress = (s, y, most, off, P) => { if (!DT) return; let cx = Cx, cz = Cz, sp = span, ins = inside; if (P) { const m = P.length / 2, A = areaOf(P); let X = 0, Z = 0; for (let k = 0, j = m - 1; k < m; j = k++) { const cr = P[j * 2] * P[k * 2 + 1] - P[k * 2] * P[j * 2 + 1]; X += (P[j * 2] + P[k * 2]) * cr; Z += (P[j * 2 + 1] + P[k * 2 + 1]) * cr; } cx = X / 6 / A; cz = Z / 6 / A; sp = Math.sqrt(A);
+              ins = (x, z) => { const d = clear(9, x, z, [[0, 0, P]], true); return inRing(P, m, x, z) ? d : -1; }; }
+            if (off && !off.length) most++; const R = k => (b.tint * (k * 173.13 + 61.7)) % 1, got = [], G = 7, L = sp * s * 0.75, hts = []; for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) { const e = ((i + 0.5) / G * 2 - 1) * L, f = ((j + 0.5) / G * 2 - 1) * L, x = cx + e * lx - f * lz, z = cz + e * lz + f * lx, d = ins(x, z, s); if (d > 0.024) hts.push([d * (0.8 + 0.4 * R(i * 7 + j + 3)), d, x, z]); }
             hts.sort((u, v) => v[0] - u[0]); const old = !glassy && b.h < 75 && !(b.era > 2), menu = [];
-            if (!off && (b.area > 0.022 || R(6) < 0.45)) menu.push('head'); if (old && b.h > 14 && R(1) < 0.17) menu.unshift('tank'); if (b.h < 60 && R(2) < 0.2) menu.unshift('garden'); if (R(3) < 0.55) menu.push('vents'); if (R(4) < 0.5) menu.push('solar'); if (R(5) < 0.5) menu.push('sky'); if (b.area > 0.05) menu.push('vents', 'vents');
-            for (const [, d, x, z] of hts) { if (got.length >= most) break; const o = menu[got.length]; if (!o) break; const r = Math.min(d * 0.72, o === 'garden' ? 0.13 : 0.062); if (got.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + r + 0.008)) continue; const m = R(got.length + 9);
-              if (o === 'head') { const ph = Math.min(0.017 + 0.017 * m, r * 1.1); pbox(x, z, r * 0.8, r * 0.52, y, ph, 2, 1); if (!near) break; if (r > 0.028) pbox(x + lx * r * 0.2, z + lz * r * 0.2, r * 0.28, r * 0.26, y + ph, 0.008, 5, 4); }
+            if (!(off && off.length) && (b.area > 0.022 || R(6) < 0.45)) menu.push('head'); if (old && b.h > 14 && R(1) < 0.17) menu.unshift('tank'); if (b.h < 60 && R(2) < 0.2) menu.unshift('garden'); if (R(3) < 0.55) menu.push('vents'); if (R(4) < 0.5) menu.push('solar'); if (R(5) < 0.5) menu.push('sky'); if (b.area > 0.05) menu.push('vents', 'vents');
+            for (const [, d0, x, z] of hts) { if (got.length >= most) break; const o = menu[got.length]; if (!o) break; const d = off && off.length ? clear(d0, x, z, off) : d0; if (!(d > 0.016)) continue; const r = Math.min(d * 0.72, o === 'garden' ? 0.13 : o === 'head' && off ? 0.022 : 0.062); if (got.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + r + 0.008)) continue; const m = R(got.length + 9);
+              if (o === 'head' && off) { if (near) pbox(x, z, Math.min(0.017, r * 0.8), Math.min(0.012, r * 0.6), y, 0.024, 2, 1); }
+              else if (o === 'head') { const ph = Math.min(0.017 + 0.017 * m, r * 1.1); pbox(x, z, r * 0.8, r * 0.52, y, ph, 2, 1); if (!near) break; if (r > 0.028) pbox(x + lx * r * 0.2, z + lz * r * 0.2, r * 0.28, r * 0.26, y + ph, 0.008, 5, 4); }
               else if (!near) { /* (its place is kept, so the plant room does not move) */ }
               else if (o === 'tank') { const q = Math.max(0.014, Math.min(0.02, r * 0.5)); pbox(x, z, q * 0.7, q * 0.7, y, 0.013, 5, 5); drum(x, z, 8, q, q * 0.94, y + 0.013, q * 1.35, 6); drum(x, z, 8, q * 1.12, 0, y + 0.013 + q * 1.35, q * 0.62, 7); }
               else if (o === 'garden') { const u = r * 0.9, w = r * 0.62; pbox(x, z, u, w, y, 0.005, 6, 8); pbox(...at(x, z, u * 0.42, 0, 0).filter((_, k) => k !== 1), u * 0.4, w * 0.72, y + 0.005, 0.001, 6, 12);
@@ -482,7 +526,7 @@
           const PW = Math.min(0.0095, span * 0.05), PH = b.h < 9 ? 0.005 : 0.0065 + 0.005 * ((b.tint * 311.3) % 1);
           const r1 = (b.tint * 91.7) % 1, r2 = (b.tint * 517.3) % 1, r3 = (b.tint * 2731.1) % 1, RL = SON > 1 ? b.real : null, tower = !RL && star && b.h >= 40 && span > 0.12 && r0 > 0.05;
           const ledge = y => { if (near && b.era === 1 && b.h >= 9 && b.area > 0.005 && n <= 40) cornice(0.0055 + Math.min(0.0055, b.h * 0.00009), y - Math.min(0.017, 0.007 + b.h * 0.00016) * SV, y); };   // (y: the top of the parapet, its cap and the ledge one surface)
-          if (RL && RL.g) { gabled(RL.g); street(); }
+          if (RL && RL.g && (RL.g[0] === 2 ? hipped(RL.g) : (gabled(RL.g), true))) street();
           else if (b.roof === 1 || b.roof === 2 || b.roof === 3 || b.roof === 4 || b.roof === 6 || b.roof === 7) {
             // a roof that rises to the middle, as it was (no edge to draw on it)
             walls(1, bot, top - bot, 1); ledge(top);
@@ -508,11 +552,15 @@
             } else { // a set-back storey, and on the tallest a plant room on that (as the plain towers have)
               walls(0.72, top, st, 1); flat(0.72, top + st); if (b.h >= 110) { const pr = (0.07 + 0.05 * b.tint) * SV; walls(0.4, top + st, pr, 2); flat(0.4, top + st + pr); } else dress(0.72, top + st, 3); }
           } else {
-            const pp = near && b.area > 0.0095 && !(RL && RL.m.some(m => !m[3])) && parapet(PW, PH); walls(1, bot, top - bot + (pp ? PH : 0), 1); flat(1, top, RP); ledge(top + (pp ? PH : 0)); street();
-            if (RL) parts(RL.m);
-            if (b.area > 0.009 && b.h >= 6) dress(1, top, b.area > 0.12 ? 7 : b.area > 0.05 ? 5 : b.area > 0.025 ? 3 : b.area > 0.014 ? 2 : 1, RL && RL.m);
+            const pp = near && b.area > 0.0095 && parapet(PW, PH), few = a => a > 0.12 ? 7 : a > 0.05 ? 5 : a > 0.025 ? 3 : a > 0.014 ? 2 : 1; walls(1, bot, top - bot + (pp ? PH : 0), 1); flat(1, top, RP); ledge(top + (pp ? PH : 0)); street();
+            if (RL && RL.m.length) { rimmed[0] = pp; RL.m.forEach(part);
+              // the largest roofs of it, bare of what stands on them, carry what a roof does: the walls' own and the storeys'
+              const S = [[null, top, b.area, RL.m.filter(q => !q[4])]]; RL.m.forEach((q, i) => { const A = areaOf(q[2]); if (!q[5] && storeys(q[1] - q[0], A / (K * K))) S.push([q[2], gc + q[1] * K * V, A, RL.m.filter(o => o[4] === i + 1)]); });
+              for (const q of S) for (const o of q[3]) q[2] -= areaOf(o[2]); S.sort((u, v) => v[2] - u[2]);   // (six metres by the data: a roof the scan has a little lower keeps what it carried)
+              if ((b.h >= 6 || RL && b.h0 >= 6 && b.h > 3.5)) for (const [P, y, A, on] of S.slice(0, 3)) if (A > 0.009) dress(1, y, few(A), on, P); }
+            else if (b.area > 0.009 && (b.h >= 6 || RL && b.h0 >= 6 && b.h > 3.5)) dress(1, top, few(b.area), RL && RL.m);
             // (?m3d-detail=0) what stood on a large flat roof: one to three plant rooms about its middle
-            if (!DT && star && b.h >= 9 && r0 >= 0.06 && r1 > 0.2) { const nb = r0 > 0.17 ? 3 : r0 > 0.1 ? 2 : 1;
+            if (!DT && !RL && star && b.h >= 9 && r0 >= 0.06 && r1 > 0.2) { const nb = r0 > 0.17 ? 3 : r0 > 0.1 ? 2 : 1;
               for (let q = 0; q < nb; q++) { const a = (r2 + q / nb) * 6.2832, d = (nb > 1 ? 0.42 : 0.25 * r3) * r0, hs = Math.min(0.085, (0.2 + 0.1 * ((r3 * (q + 2) * 3.7) % 1)) * r0 * (nb > 1 ? 0.8 : 1.15));
                 box(Cx + Math.cos(a) * d, Cz + Math.sin(a) * d, hs, hs * (0.55 + 0.4 * ((r1 * (q + 3) * 5.3) % 1)), top, ((q === 0 ? 0.034 : 0.02) + 0.02 * ((r2 * (q + 1) * 7.9) % 1)) * SV); } }
           }
@@ -527,7 +575,7 @@
     // every outline placed again when next made (the roads' list came late: the outlines placed before did not keep clear of them)
     const resettle = () => { for (const l of chunks.values()) for (const b of l) b.place = undefined; for (const l of groups) for (const b of l) b.place = undefined; };
     // the height in metres of the tallest outline with its middle within r of a point, not counting one the point is inside (js/map3d.js: is a landmark among towers)
-    function top(x, z, r) { let m = 0; for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) { const l = grid.get(i * 8192 + j); if (l) for (const b of l) if (b.h > m && Math.hypot(b.cx - x, b.cz - z) < r && !inRing(b.p, b.n, x, z)) m = b.h; } return m; }
+    function top(x, z, r) { let m = 0; for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) { const l = grid.get(i * 8192 + j); if (l) for (const b of l) { const h = b.heroH || b.h; if (h > m && Math.hypot(b.cx - x, b.cz - z) < r && !inRing(b.p, b.n, x, z)) m = h; } } return m; }
     return { chunk, has, solid, dense, total, CS, tall, tallCount: groups.length, TALL, resettle, top };
   }
 
@@ -557,7 +605,8 @@ vec3 transformed = step(0.02, fg) * vec3(position.x, aB.x + (position.y - aB.x) 
     const PT = window.M3D.paint && window.M3D.paint.live ? window.M3D.paint : null; if (PT) mat.defines.PAINT_BUILDING = 1; const PO = PT && PT.PO || null; if (PT && LK.K) LK.K *= PT.winK;   // the painted look: the windows quieter; null: everything as it is. PO: the skyline's pop (js/map3d/paint.js), null: none
     // the waffle (kind 4, a named building's own: js/map3d/heroes.js, whose walls give along the wall in bays): WR rows of windows to a storey of 4.72 m
     // (heroes.js ST), a row's height in heights at 2.5 (WV); each window 0.7 of a bay of 2.95 m (heroes.js BAY) wide and as tall as that is wide as drawn (WG: its share of a row)
-    const WR = 2, WV = (2.5 * 4.72 / WR * K).toFixed(5), WG = Math.min(0.9, 0.7 * 2.95 * WR / (4.72 * V)), wg = d => (0.5 + WG * d).toFixed(3);
+    const WR = 2, WV = (2.5 * 4.72 / WR * K).toFixed(5), WG = Math.min(0.9, 0.7 * 2.95 * WR / (4.72 * V)), wg = d => (0.5 + WG * d).toFixed(3),
+      WS = EON || RON, WY = WS ? `(m3dRw > .5 ? hh / m3dRw : ${WV})` : WV, wh = d => WS ? `(m3dRw > .5 ? ${(0.5 + 0.52 * d).toFixed(3)} : ${wg(d)})` : wg(d);   // (a waffle sent with its floors, 201 Spear's: a row to each, its windows as tall as wide in life)
     // the records' share of the walls (EON, dated above): the tone of its time, and as many rows of windows as the building has floors.
     // The tones: each time a small family, multiplied into the wall's own colour (so its place's is still in it), one to a building by its number: [red, green, blue, up to this
     // share]. Rich by being unlike one another, none of them bright by itself. A low wall takes six tenths of it, a tower all: from above its walls are half in the blue shade
@@ -610,8 +659,8 @@ diffuseColor.rgb = vFab.rgb;
     float d = vWin.x, e = fwidth(d) + 0.00001, see = 1.0 - clamp(e / 0.011 - 0.5, 0.0, 1.0), cop = 1.0 - smoothstep(0.011 - e, 0.011 + e, d), ln = (1.0 - cop) * (1.0 - smoothstep(0.019 - e, 0.019 + e, d));
     diffuseColor.rgb *= 1.0 + see * (0.18 * cop - 0.32 * ln - 0.035 * (1.0 - cop) * (1.0 - ln));
   }${LK.K > 0 ? ` else if (m3dKd < 1.5 && st > 3.5) { // a waffle: in each bay of each storey a square of blue-grey glass set deep in a thick frame of stone, the frame's shadow over its top; no band, no cornice
-    vec2 wc = vec2(vWin.x, y / ${WV}), fw = vec2(fwidth(wc.x), fwidth(wc.y)), wf = fract(wc); float wv = step(0.01, y) * (1.0 - clamp(max(fw.x, fw.y) * 1.7 - 0.9, 0.0, 1.0));
-    if (wv > 0.0) { float gx = m3dBox(wf.x, 0.15, 0.85, fw.x), gw = gx * m3dBox(wf.y, ${wg(-0.5)}, ${wg(0.5)}, fw.y), sh = gx * m3dBox(wf.y, ${wg(0.2)}, ${wg(0.5)}, fw.y);
+    vec2 wc = vec2(vWin.x, y / ${WY}), fw = vec2(fwidth(wc.x), fwidth(wc.y)), wf = fract(wc); float wv = step(0.01, y) * (1.0 - clamp(max(fw.x, fw.y) * 1.7 - 0.9, 0.0, 1.0));
+    if (wv > 0.0) { float gx = m3dBox(wf.x, 0.15, 0.85, fw.x), gw = gx * m3dBox(wf.y, ${wh(-0.5)}, ${wh(0.5)}, fw.y), sh = gx * m3dBox(wf.y, ${wh(0.2)}, ${wh(0.5)}, fw.y);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.3, 0.44), 0.8 * gw * wv) * (1.0 - 0.3 * sh * wv); }
   }` : ''} else if (m3dKd < 1.5) { // a wall: the street's band, the cornice, and between them the windows of its kind
     float big = step(0.2, hh), base = big * (1.0 - smoothstep(0.062 - fy, 0.062 + fy, y)), belt = big * (1.0 - base) * (1.0 - smoothstep(0.072 - fy, 0.072 + fy, y)), crown = smoothstep(hh - 0.022 - fy, hh - 0.022 + fy, y), mid = (1.0 - base) * (1.0 - belt) * (1.0 - crown);
@@ -683,9 +732,9 @@ ${PO ? `// (the pop: no top is lit by chance, only those lit in life, below; the
   }${PT ? '\n  ' + PT.PROP : ''} }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = ${LK.K > 0 ? 'm3dSt' : '0.0'}, hh = m3dHh, y = vWin.y, cw = ${PT ? '0.05' : 'm3dOwn < 0.5 || (st > 0.5 && st < 1.5) ? 0.05 : 0.075'};${EON ? ' float m3dHb = hh > .9 ? .13 : hh > .3 ? .105 : .088;' : ''}
-  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WV}) : vec2(vWin.x / cw, ${EON ? 'm3dRw > .5 ? (y - m3dHb) / max(.008, (hh - .024 - m3dHb) / m3dRw) : y / 0.058' : 'y / 0.058'}), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi;
+  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WY}) : vec2(vWin.x / cw, ${EON ? 'm3dRw > .5 ? (y - m3dHb) / max(.008, (hh - .024 - m3dHb) / m3dRw) : y / 0.058' : 'y / 0.058'}), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi;
   // each kind lit in its own way: single windows; vertical ribs; runs of three bays along a floor; a glass face, a little more of it lit, cooler; the waffle's squares, one by one
-  if (st > 3.5) { lo = vec2(0.2, ${wg(-0.4)}); hi = vec2(0.8, ${wg(0.4)}); }
+  if (st > 3.5) { lo = vec2(0.2, ${wh(-0.4)}); hi = vec2(0.8, ${wh(0.4)}); }
   else if (st > 2.5) { lo = vec2(0.14, 0.28); hi = vec2(0.86, 0.74); hk = vec2(floor(wi.x / 2.0), wi.y); }
   else if (st > 1.5) { lo = vec2(0.1, 0.36); hi = vec2(0.9, 0.7); hk = vec2(floor(wi.x / 3.0), wi.y); }
   else if (st > 0.5) { lo = vec2(0.21, 0.23); hi = vec2(0.79, 0.74); hk = vec2(floor(wi.x/2.),wi.y); }
@@ -760,5 +809,5 @@ if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(0.075, 0.058), wi
     return { mesh, mats: { mat, depth } };
   }
 
-  M3D.real = { make, gl, pack, CS, V, SV, TALL_M: TALL, DETAIL: DT };
+  M3D.real = { make, gl, pack, capOf, CS, V, SV, TALL_M: TALL, DETAIL: DT };
 })();

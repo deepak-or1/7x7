@@ -36,6 +36,13 @@ def area_core():
     return next(a for a in json.JSONDecoder().raw_decode(s[s.index(k) + len(k):])[0]['areas'] if a['name'] == 'sf-core')
 
 
+def sum_of(s):
+    "the sum of an area's data that js/map3d/real.js, tools/scan3d.js and shapes.py know the outlines by (FNV-1a)"
+    h = 0x811c9dc5
+    for c in s.encode(): h = (h ^ c) * 0x01000193 & 0xffffffff
+    return h
+
+
 def outlines(a):
     "the outlines as the map reads them: [{ h, base, roof, p: [(metres east, north of the area's origin), ...] }]"
     b = base64.b64decode(a['data']); i = 0; px = py = 0; out = []
@@ -271,7 +278,7 @@ def main(data):
             for k in [k for k in near if k < t]: del near[k]
             np.savez_compressed(f'{data}/grids/{t}.npz', id=np.array([r[0] for r in R], np.int32), shape=np.array([r[2].shape for r in R], np.int32), x=np.array([r[3] for r in R], np.int32), y=np.array([r[4] for r in R], np.int32), cell=np.array([r[5] for r in R], np.uint8),
                                 ref=np.array([r[6] for r in R], np.float32), lon=np.array([c[0][0] for c in cos]), lat=np.array([c[1][0] for c in cos]), data=np.concatenate([r[2].ravel() for r in R]))
-    json.dump({'outlines': {k: D[k] for k in sorted(D, key=int)}}, open(f'{data}/detail.json', 'w'), separators=(',', ':'))
+    json.dump({'sum': sum_of(area_core()['data']), 'outlines': {k: D[k] for k in sorted(D, key=int)}}, open(f'{data}/detail.json', 'w'), separators=(',', ':'))
     print(f'{len(D)} outlines measured: ' + ', '.join(f'{sum(d["cls"] == c for d in D.values())} {c}' for c in ('flat', 'stepped', 'pitched', 'curved', 'unclear')))
 
 

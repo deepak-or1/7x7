@@ -1257,8 +1257,28 @@ void main(){ float night = m3dS.x, day = 1.0 - night, gold = smoothstep(0.0, 0.3
   }
 
 
+  // the open top of Twin Peaks (js/map3d/relief.js twin), in js/map3d.js's ground shader after its parks and hills: dry gold grass with green scrub in the hollows and on the shaded
+  // flanks, bare reddish rock and worn earth on the two tops, only where the ground is the park (parkZone). t: the tops and the viewpoint; plain numbers, no texture. TWINF: its noise
+  const TWINF = `float twH(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 9137.31); }
+float twN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(twH(i), twH(i + vec2(1., 0.)), f.x), mix(twH(i + vec2(0., 1.)), twH(i + vec2(1., 1.)), f.x), f.y); }
+`;
+  const TWIN = t => { const v = q => `vec2(${q[0].toFixed(3)}, ${q[1].toFixed(3)})`; return `  { vec2 tq = hill.xz - ${v(t.o)}; float tk = parkZone * (1. - smoothstep(1.9, 2.1, abs(tq.x))) * smoothstep(-3.0, -2.8, tq.y) * (1. - smoothstep(3.7, 3.9, tq.y));
+    if (tk > .001) { float px = length(fwidth(tq)), fine = 1. - smoothstep(.012, .05, px), day = 1. - m3dS.x;
+      float n1 = twN(tq * 2.3 + 7.), n2 = twN(tq * 6.7 + 3.), n3 = twN(tq * 21.), n4 = twN(tq * vec2(70., 52.));
+      float d1 = length(hill.xz - ${v(t.c[0])}), d2 = length(hill.xz - ${v(t.c[1])}), dt = min(d1, d2), sun = clamp(.55 + hillN.z * .72 - hillN.x * .62, 0., 1.);
+      vec3 g = mix(vec3(.335, .285, .108), vec3(.52, .44, .205), n1 * .6 + n3 * .4 * fine + .2 * (1. - fine));
+      float scrub = smoothstep(.50, .66, n2 * .62 + n1 * .30 + .20 * smoothstep(.3, 1.1, dt) - .30 * sun + .16 + (n3 - .5) * .24 * fine);
+      g = mix(g, mix(vec3(.105, .150, .045), vec3(.215, .235, .075), n3), scrub * .84);
+      g *= 1. + (n4 - .5) * .34 * fine + (twN(tq * vec2(300., 170.)) - .5) * .42 * (1. - smoothstep(.002, .008, px));
+      float rock = smoothstep(.36, .10, dt + (n2 - .5) * .22) * smoothstep(.40, .62, n3 * .6 + n2 * .4 + .12);
+      g = mix(g, mix(vec3(.33, .215, .135), vec3(.50, .37, .245), n4), rock * .6);
+      g *= mix(vec3(1.56, 1.64, 1.22), vec3(1.05, 1.01, .94), smoothstep(.0, .75, sun)) * mix(1., .93, m3dS.y);
+      vec3 ng = dot(g, vec3(.3, .55, .15)) * vec3(.17, .37, .23);
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(ng, g, day), tk); } }
+`; };
+
   window.M3D.paint = {
-    live: false, PO, state: SS, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
+    TWIN, TWINF, live: false, PO, state: SS, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
     TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, SAND, SURF, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, PIER0: PON ? PIER0 : 0, LVFACE, lvSetting,
     WATER: WATER_R, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,

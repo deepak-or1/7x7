@@ -380,6 +380,101 @@
       } });
   }
 
+  // ---------- Twin Peaks ----------
+  // What lies on the hill whose two tops js/map3d/relief.js shapes (M3D.twin): Twin Peaks Boulevard from Clarendon up its hairpins, past the viewpoint and down round both tops, in a figure of eight:
+  // the west side of it has the cars, two lanes with a yellow line; the east side has been the walkers' and riders' since 2016, a narrower path with a white one. Then the viewpoint at Christmas
+  // Tree Point with its curved wall, car park and telescopes, the steps up each top, the worn paths over them, and the rim of the reservoir below. The road's line is the City's (js/map3d/garden-worker.js; the
+  // ground leaves the streets in a park unpainted), the east side, the car park and the steps from knowledge of the place. True size, on the ground as drawn; the road, 9 m in life, 11. lmBare: what keeps
+  // clear of it: tops (houses and trees), way (trees), boxes (the rows of houses). ?m3d-twin=old: none of it
+  if (window.M3D.twin) {
+    const T = window.M3D.twin;
+    const WEST = [[0.05, -2.78], [0.15, -2.53], [0.26, -2.33], [0.53, -2.03], [0.66, -1.95], [0.78, -1.97], [1.07, -2.09], [1.19, -2.04], [1.22, -1.9], [1.14, -1.81], [0.87, -1.72], [0.64, -1.68], [0.39, -1.6], [0.24, -1.6], [0.12, -1.66], [-0.2, -1.96], [-0.3, -2], [-0.4, -1.96], [-0.47, -1.85], [-0.46, -1.74], [-0.33, -1.19], [-0.23, -0.86], [-0.18, -0.65],
+      [-0.24, -0.47], [-0.4, -0.36], [-0.54, -0.25], [-0.59, -0.1], [-0.54, 0.06], [-0.46, 0.18], [-0.35, 0.4], [-0.25, 0.6], [-0.29, 0.74], [-0.45, 0.88], [-0.67, 1.03], [-0.78, 1.25], [-0.82, 1.55], [-0.94, 1.87], [-1.22, 2.07], [-1.37, 2.25], [-1.53, 2.71], [-1.55, 2.93], [-1.5, 3.1], [-1.35, 3.25], [-1.2, 3.23], [-1.04, 3.08], [-0.65, 2.44], [-0.57, 2.37], [-0.47, 2.36], [0.09, 2.57], [0.17, 2.6], [0.86, 3.12], [0.95, 3.24], [0.96, 3.36], [0.93, 3.46], [0.8, 3.53], [0.65, 3.55], [0.42, 3.44], [0.03, 3.08], [-0.09, 2.99], [-0.22, 2.95], [-0.31, 2.97], [-0.37, 3.03], [-0.47, 3.25]];
+    const EAST = [[-0.17, -0.56], [0.08, -0.53], [0.3, -0.42], [0.43, -0.21], [0.44, 0.04], [0.33, 0.26], [0.15, 0.42], [-0.07, 0.54], [-0.21, 0.64], [-0.14, 0.77], [0, 0.93], [0.11, 1.14], [0.15, 1.4], [0.1, 1.68], [-0.04, 1.93], [-0.3, 2.08], [-0.6, 2.08], [-0.86, 1.95], [-0.95, 1.86]];
+    // a line through the points, rounded (Catmull-Rom), a point every step units
+    const curve = (P, step) => { const out = [P[0].slice()]; let left = step; for (let i = 0; i + 1 < P.length; i++) { const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)], n = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 0.01)); let px = b[0], pz = b[1];
+      for (let q = 1; q <= n; q++) { const t = q / n, f = k => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t), x = f(0), z = f(1), l = Math.hypot(x - px, z - pz); left -= l; if (left <= 0) { out.push([x, z]); left += step; } px = x; pz = z; } } return out; };
+    const at = (x, z, r) => [T.o[0] + x, T.o[1] + z, r];
+    // (what the streets put out, js/map3d/street.js: no lamp, tree or parked car of theirs on the car park or these roads)
+    const LINES = [WEST, EAST].map(P => curve(P, 0.05)); T.clear = (x, z, r = 0) => { x -= T.o[0]; z -= T.o[1]; if (x < -1.7 || x > 1.4 || z < -2.9 || z > 3.7) return false; if (Math.hypot((x - 0.2) / 0.46, (z + 1) / 0.45) < 1 + r) return true; const q = (0.06 + r) ** 2; return LINES.some(C => C.some(p => (p[0] - x) ** 2 + (p[1] - z) ** 2 < q)); };
+    window.M3D.lmOpen = Object.assign(window.M3D.lmOpen || {}, { twinpeaks: true });
+    window.M3D.lmBare = Object.assign(window.M3D.lmBare || {}, { twinpeaks: {
+      tops: [at(0.2, -1.0, 0.5)], boxes: [[-0.2, -1.36, 0.56, -0.56]].map(q => [T.o[0] + q[0], T.o[1] + q[1], T.o[0] + q[2], T.o[1] + q[3]]),
+      way: [at(-0.03, -0.05, 0.5), at(0.16, 0.05, 0.36), at(-0.28, 1.36, 0.5), at(-0.22, 1.65, 0.42), at(-0.5, 1.5, 0.36), at(-0.2, 0.66, 0.2), at(-0.35, -1.45, 0.42), at(0.6, -1.5, 0.35), at(-1.0, 2.6, 0.42)].concat(LINES.map(P => P.filter((p, i) => i % 3 === 0).map(p => at(p[0], p[1], 0.11))).flat()) } });
+    Object.assign(M, {
+      tpRoad: ['#6d7073', '#23293a'], tpEdge: ['#e9e4d6', '#5d6479'], tpGold: ['#e3ab3c', '#5f5648'], tpWalk: ['#9b958b', '#333a4c'], tpEarth: ['#868264', '#090d0c'], tpEarthD: ['#7a785c', '#080b0a'], ...Object.fromEntries(['#8f6e4c', '#745c49', '#5e4e46', '#4c4345', '#3e3b43', '#333542', '#2c3142'].map((c, k) => ['tpPool' + k, ['#7b7d7f', c]])), tpTrail: ['#d2b98a', '#454959'], tpWall: ['#d9cdb8', '#565c70'], tpWallD: ['#a3927a', '#3a3f51'],
+      tpLot: ['#7b7d7f', '#2a3042'], tpStep: ['#c2ab86', '#4b4b57'], tpRise: ['#6f5236', '#25262f'], tpRock: ['#83604f', '#39313a'], tpRockL: ['#a58872', '#4b414a'], tpRim: ['#d8d3c6', '#4f566a'], tpPost: ['#4b5557', '#1d222c'], tpLamp: ['#fff0cc', '#ffd08a'], tpSign: ['#2f6d4c', '#1e3a34'],
+      tpCarR: ['#c8402f', '#5c2a2c'], tpCarW: ['#f4f1ea', '#83869a'], tpCarB: ['#3d6ea6', '#2a4163'], tpCarK: ['#3b4046', '#1a1d26'], tpCarY: ['#e6b541', '#7a6338'], tpGlass: ['#33424e', '#151c26'], tpSkin: ['#e0ab83', '#5f5058'], tpCoat: ['#d4553d', '#5a2f35'], tpCoat2: ['#2f5f8f', '#22364f'], tpCoat3: ['#efe6d2', '#6b6e7e'],
+    });
+    X.push({ id: 'twinpeaks', lon: -122.4472, lat: 37.7533, ex: 1, ry: 0, label: '', flat: true, core: 86, lids: [], mats: mats(...Object.keys(M).filter(k => /^tp[A-Z]/.test(k))),
+      build(b) {
+        const U = window.M3D.land.UNIT_M, hA = window.M3D.groundAt, UP = [0, 1, 0], Z4 = [[0, 0], [0, 0], [0, 0], [0, 0]], g0 = hA(T.o[0], T.o[1]) * U;
+        const G = (x, z) => hA(T.o[0] + x / U, T.o[1] + z / U) * U - g0, m = q => [q[0] * U, q[1] * U];   // the ground as drawn at a point, in metres, over the ground at the middle; the lists above in metres
+        const quad = (mat, pts, lit = 0, out = UP) => b.sheet(mat, pts, Z4, out, 0, -lit), dirs = C => C.map((p, i) => { const q = C[Math.min(C.length - 1, i + 1)], r = C[Math.max(0, i - 1)], l = Math.hypot(q[0] - r[0], q[1] - r[1]) || 1; return [(q[0] - r[0]) / l, (q[1] - r[1]) / l]; });
+        let seed = 11; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+        b.box('tpEarthD', 0, -330, 0, 1, 1, 1);   // (a foot far below: the model stands at the height of its own middle, js/map3d/models.js icons)
+        // the lamps of the car park, and how much of their light falls on a point
+        const LAMPS = [[0.02, -1.24], [0.27, -1.19], [0.47, -1.05], [0.42, -0.82], [0.14, -0.9]].map(m), warm = (x, z, k) => { let v = 0; for (const [a, c] of LAMPS) v = Math.max(v, Math.exp(-((a - x) ** 2 + (c - z) ** 2) / 330)); return v < 0.04 ? 0 : v * k; };
+        // a road on the hillside: it leans with the slope across it by most of it, on a bank of earth on the low side; strips: [from, to (metres from the middle), colour, colour of every third piece (or none)]
+        const lay = (P, step, hw, strips, bank, lift = 0.9) => {
+          const C = curve(P, step / U).map(m), D = dirs(C), S = C.map((p, i) => { const [dx, dz] = D[i], q = l => [p[0] - dz * l, p[1] + dx * l], gs = [-1, -0.5, 0, 0.5, 1].map(f => [f * hw, G(...q(f * hw))]), t = 0.85 * (gs[4][1] - gs[0][1]) / (2 * hw), y = Math.max(...gs.map(([l, g]) => g - t * l)) + lift; return { q, t, y }; });
+          for (let k = 0; k < 2; k++) for (let i = 1; i + 1 < S.length; i++) S[i].ys = Math.max(S[i].y, (S[i - 1].y + S[i].y + S[i + 1].y) / 3); S.forEach(s => { s.y = s.ys || s.y; });
+          for (const s of [-1, 1]) { const L = S.map(v => { const top = v.y + v.t * s * hw; let l = 0.8; for (; l < bank; l += 0.3) { const p = v.q(s * (hw + l)); if (G(p[0], p[1]) >= top - l * 2.2) break; } return l; }); S.forEach((v, i) => { let n = 0, t = 0; for (let q = Math.max(0, i - 2); q <= Math.min(L.length - 1, i + 2); q++) { t += L[q]; n++; } v[s] = t / n; }); }   // (how far out the bank's foot is on each side: a slope of its own down to the hill)
+          const at = (s, l, h = 0) => { const p = s.q(l); return [p[0], s.y + s.t * l + h, p[1]]; };
+          for (let i = 0; i + 1 < S.length; i++) { const a = S[i], c = S[i + 1], w = warm(C[i][0], C[i][1], 0.22);
+            for (const [l0, l1, mat, dash] of strips) quad(dash && i % 3 === 2 ? dash : mat, [at(a, l0), at(c, l0), at(c, l1), at(a, l1)], w);
+            for (const s of [-1, 1]) { const foot = v => { const p = v.q(s * (hw + v[s])); return [p[0], Math.min(G(p[0], p[1]) - 0.4, v.y + v.t * s * hw - 0.2), p[1]]; }; quad(s < 0 ? 'tpEarth' : 'tpEarthD', [at(a, s * hw), at(c, s * hw), foot(c), foot(a)], w * 0.6, [-D[i][1] * s * 40, 60, D[i][0] * s * 40]); } }
+          return { C, D, S, at };
+        };
+        const HW = 5.4, line = 0.36, west = lay(WEST, 5, HW, [[-HW, -HW + 0.5, 'tpRoad'], [-HW + 0.5, -HW + 0.5 + line, 'tpEdge'], [-HW + 0.5 + line, -0.24, 'tpRoad'], [-0.24, 0.24, 'tpGold', 'tpRoad'], [0.24, HW - 0.5 - line, 'tpRoad'], [HW - 0.5 - line, HW - 0.5, 'tpEdge'], [HW - 0.5, HW, 'tpRoad']], 9.6);
+        const EW = 3.7, east = lay(EAST, 5, EW, [[-EW, -0.2, 'tpWalk'], [-0.2, 0.2, 'tpEdge', 'tpWalk'], [0.2, EW, 'tpWalk']], 8.4, 0.75);
+        // ---- the viewpoint: a level car park on the shelf, its outline the City's loop round it, bulging to the north-east over the city ----
+        const EDGE = curve([[-0.09, -0.7], [-0.14, -0.95], [-0.15, -1.2], [-0.05, -1.36], [0.16, -1.39], [0.38, -1.31], [0.54, -1.16], [0.59, -0.97], [0.5, -0.79], [0.3, -0.67], [0.1, -0.62], [-0.09, -0.7]], 0.03).map(m), cx = 0.2 * U, cz = -1.0 * U, Y = G(cx, cz) + 1.6;
+        EDGE.push(EDGE[0].slice());
+        { const n = EDGE.length, F = [0, 0.3, 0.62, 0.92, 1], RG = 4, wn = i => EDGE[i][1] < -0.72 * U && (EDGE[i][0] > 0.1 * U || EDGE[i][1] < -1.2 * U); for (let r = 0; r < RG; r++) for (let i = 0; i < n - 1; i++) { const q = (k, f) => [lerp(cx, EDGE[k][0], f), Y, lerp(cz, EDGE[k][1], f)], f0 = F[r], f1 = F[r + 1], walk = r === RG - 1 && wn(i), a = q(i, f0), c = q(i + 1, f0), d = q(i + 1, f1), e = q(i, f1); quad(walk ? 'tpWall' : 'tpLot', [d, e, a, c], warm((a[0] + d[0]) / 2, (a[2] + d[2]) / 2, walk ? 0.42 : 0.34)); }
+          // the bank under it, and the viewpoint's curved wall round its north and east, with a coping and piers
+          const DE = dirs(EDGE), wallAt = (i, l, h) => [EDGE[i][0] + DE[i][1] * l, Y + h, EDGE[i][1] - DE[i][0] * l], s = (EDGE[5][0] - cx) * DE[5][1] - (EDGE[5][1] - cz) * DE[5][0] > 0 ? 1 : -1;
+          for (let i = 0; i + 1 < n; i++) { const foot = k => { const p = wallAt(k, s * 7, 0); return [p[0], Math.min(G(p[0], p[2]) - 0.4, Y - 0.3), p[2]]; }, out = [DE[i][1] * s * 40, 40, -DE[i][0] * s * 40]; quad('tpEarth', [wallAt(i, 0, 0), wallAt(i + 1, 0, 0), foot(i + 1), foot(i)], 0, out);
+            if (!wn(i)) continue; const h = 1.35 * HX, w = warm(EDGE[i][0], EDGE[i][1], 0.5), side = [DE[i][1] * s * 400, 0, -DE[i][0] * s * 400]; quad('tpWallD', [wallAt(i, s * 0.4, -1.2), wallAt(i + 1, s * 0.4, -1.2), wallAt(i + 1, s * 0.4, h), wallAt(i, s * 0.4, h)], 0, side); quad('tpWall', [wallAt(i, -s * 0.4, 0), wallAt(i + 1, -s * 0.4, 0), wallAt(i + 1, -s * 0.4, h), wallAt(i, -s * 0.4, h)], w, side.map(v => -v)); quad('tpWall', [wallAt(i, -s * 0.6, h), wallAt(i + 1, -s * 0.6, h), wallAt(i + 1, s * 0.6, h), wallAt(i, s * 0.6, h)], w); } }
+        // the painted stalls: a row under the wall, two back to back down the middle; cars in most of them
+        const STALLS = []; { const row = (P, turn) => { const C = curve(P, 3.1 / U).map(m), D = dirs(C); C.forEach((p, i) => { const [dx, dz] = D[i], n = [-dz * turn, dx * turn]; quad('tpEdge', [[p[0] - dx * 0.16, Y + 0.3, p[1] - dz * 0.16], [p[0] + dx * 0.16, Y + 0.3, p[1] + dz * 0.16], [p[0] + dx * 0.16 + n[0] * 5.6, Y + 0.3, p[1] + dz * 0.16 + n[1] * 5.6], [p[0] - dx * 0.16 + n[0] * 5.6, Y + 0.3, p[1] - dz * 0.16 + n[1] * 5.6]], warm(p[0], p[1], 0.3)); if (i) STALLS.push([p[0] - dx * 1.55 + n[0] * 2.8, p[1] - dz * 1.55 + n[1] * 2.8, n]); }); };
+          row([[-0.1, -1.19], [0.02, -1.29], [0.17, -1.31], [0.34, -1.24], [0.47, -1.12], [0.52, -0.98]], 1); row([[0.02, -0.98], [0.17, -1.03], [0.32, -0.99]], 1); row([[0.02, -0.98], [0.17, -1.03], [0.32, -0.99]], -1); }
+        // the steps up the two tops: from the road at the viewpoint and from the saddle, timber treads on worn earth; and the paths that go on along the ridge
+        const trail = (P, w, mat = 'tpTrail', lift = 0.45) => { const C = curve(P, 6 / U).map(m), D = dirs(C), e = (i, l) => { const x = C[i][0] - D[i][1] * l, z = C[i][1] + D[i][0] * l; return [x, G(x, z) + lift, z]; }; for (let i = 0; i + 1 < C.length; i++) quad(mat, [e(i, -w), e(i + 1, -w), e(i + 1, w), e(i, w)]); };
+        const TOPS = T.c.map(q => [q[0] - T.o[0], q[1] - T.o[1]]), STEPS = [[[0.03, -0.47], [0.02, -0.3], [-0.03, -0.06]], [[-0.17, 0.58], [-0.12, 0.36], [-0.04, 0.05]], [[-0.24, 0.76], [-0.22, 1.02], [-0.28, 1.34]], [[-0.38, 2.06], [-0.34, 1.76], [-0.3, 1.48]]];
+        for (const P of STEPS) { const C = curve(P, 1.7 / U).map(m), D = dirs(C), w = 2.3; trail(P, w + 0.9, 'tpEarth', 0.35);
+          for (let i = 0; i + 1 < C.length; i++) { const e = (k, l) => [C[k][0] - D[i][1] * l, C[k][1] + D[i][0] * l], a = e(i, -w), c = e(i + 1, -w), d = e(i + 1, w), f = e(i, w), up = G(...C[i + 1]) > G(...C[i]), y = Math.max(G(...a), G(...c), G(...d), G(...f)) + 0.5, lo = up ? [a, f] : [c, d]; quad('tpStep', [a, c, d, f].map(p => [p[0], y, p[1]])); quad('tpRise', [[lo[0][0], y, lo[0][1]], [lo[1][0], y, lo[1][1]], [lo[1][0], y - 2.2, lo[1][1]], [lo[0][0], y - 2.2, lo[0][1]]], 0, [D[i][0] * (up ? -400 : 400), 0, D[i][1] * (up ? -400 : 400)]); } }
+        trail([[-0.12, -0.1], [-0.3, -0.16], [-0.53, -0.26]], 1.3); trail([[-0.4, 1.36], [-0.58, 1.3], [-0.78, 1.34]], 1.3);
+        // each top: a worn round with rocks of red chert about it
+        const rock = (x, z, r, h, mat) => { const y = G(x, z) - 0.6, a = R() * 6; b.loft(mat, [0, 0.55, 1].map((t, k) => Array.from({ length: 6 }, (_, j) => { const v = a + j / 6 * Math.PI * 2, q = r * [1, 0.84, 0.36][k] * (0.8 + 0.4 * Math.abs(Math.sin(v * 2.3 + a))); return [x + Math.cos(v) * q, y + h * t, z + Math.sin(v) * q]; })), { flat: true }); };
+        TOPS.forEach(([x0, z0], q) => { const x = x0 * U, z = z0 * U; for (let j = 0; j < 12; j++) { const p = k => { const v = k / 12 * Math.PI * 2, r = 7.5 + Math.sin(k * 2.1 + q) * 1.2, a = x + Math.cos(v) * r, c = z + Math.sin(v) * r; return [a, G(a, c) + 0.5, c]; }, c = [x, G(x, z) + 0.6, z]; quad('tpTrail', [c, c, p(j), p((j + 1) % 12)].slice(1).concat([c])); }
+          for (let j = 0; j < 7; j++) { const v = q * 0.7 + j / 7 * 6.28 + R() * 0.5, r = 11 + R() * 14; rock(x + Math.cos(v) * r, z + Math.sin(v) * r, 1.8 + R() * 2.6, 1.8 + R() * 2.4, j % 3 ? 'tpRock' : 'tpRockL'); } });
+        // the reservoir's pale concrete rim, below to the north-west (the water is the coast's, js/map3d/coast.js)
+        { const e = (k, r) => { const v = k / 40 * Math.PI * 2, x = (-0.823 + Math.cos(v) * 0.384 * r) * U, z = (-2.293 + Math.sin(v) * 0.29 * r) * U; return [x, G(x, z) + 0.8, z]; }; for (let k = 0; k < 40; k++) quad('tpRim', [e(k, 1.03), e(k + 1, 1.03), e(k + 1, 1.11), e(k, 1.11)]); }
+        // from here on what is a pixel or less from afar: drawn only close in (js/map3d.js, lmSmall: the vertices up to here are drawn always)
+        window.M3D.lmSmall = Object.assign(window.M3D.lmSmall || {}, { twinpeaks: [b.pos.length / 3, 26] });
+        // (the lamps' light on the ground: a round pool under each, fading in steps; by day the car park's own colour)
+        for (const [x, z] of LAMPS) for (let k = 0; k < 7; k++) for (let j = 0; j < 18; j++) { const p = (v, f) => [x + Math.cos(v / 18 * Math.PI * 2) * f * 2.1, Y + 0.07, z + Math.sin(v / 18 * Math.PI * 2) * f * 2.1]; quad('tpPool' + k, [p(j, k + 1), p(j + 1, k + 1), p(j + 1, k), p(j, k)], 0.34 * (1 - k / 7) ** 2.4); }
+        const car = (x, y, z, d, mat, tilt = 0, s = 1.12) => { const Q = (l, w, h) => [x + (d[0] * l - d[1] * w) * s, y + tilt * l * s + h * s, z + (d[1] * l + d[0] * w) * s], slab = (mt, l0, l1, w0, h0, k0, k1, w1, h1) => b.loft(mt, [[Q(l0, -w0, h0), Q(l1, -w0, h0), Q(l1, w0, h0), Q(l0, w0, h0)], [Q(k0, -w1, h1), Q(k1, -w1, h1), Q(k1, w1, h1), Q(k0, w1, h1)]], { flat: true });
+          slab(mat, -2.2, 2.2, 0.98, 0.25, -2.15, 2.05, 0.92, 1.05); slab('tpGlass', -1.75, 1.05, 0.86, 1.05, -1.35, 0.4, 0.72, 1.62); slab(mat, -1.4, 0.45, 0.74, 1.6, -1.35, 0.4, 0.7, 1.72); };
+        const PAINT = ['tpCarW', 'tpCarB', 'tpCarK', 'tpCarW', 'tpCarR', 'tpCarK', 'tpCarY', 'tpCarW'];
+        STALLS.forEach(([x, z, n], i) => { if (R() < 0.36) return; car(x, Y + 0.3, z, [-n[0], -n[1]], PAINT[Math.floor(R() * 8)]); });
+        // a few cars on the road, a tour bus at the viewpoint
+        for (const [f, s] of [[0.09, 1], [0.2, -1], [0.31, 1], [0.415, -1], [0.5, 1], [0.6, -1], [0.72, 1], [0.86, -1]]) { const i = Math.round(f * (west.C.length - 2)), d = west.D[i].map(v => v * s), p = west.at(west.S[i], s * 2.5, 0.05), t = (west.S[i + 1].y - west.S[i].y) / 5 * s; car(p[0], p[1], p[2], d, PAINT[(i * 5) % 8], t); }
+        { const x = 0.12 * U, z = -0.76 * U, a = -18; b.box('tpCarR', x, Y + 0.5, z, 11.5, 2.7, 1.5, { ry: a }); b.box('tpGlass', x, Y + 2, z, 11.1, 2.6, 0.95, { ry: a }); b.box('tpCarW', x, Y + 2.95, z, 11.5, 2.7, 0.75, { ry: a }); }
+        // people: along the wall, on the steps, on the two tops, on the east side of the loop
+        const who = (x, y, z, k) => { const c = ['tpCoat', 'tpCoat2', 'tpCoat3', 'tpCarK'][k % 4]; b.frustum('tpCarK', x, y, z, 0.42, 0.42, 0.5, 0.5, 0.85, { cap: false }); b.frustum(c, x, y + 0.85, z, 0.66, 0.5, 0.5, 0.4, 0.75); b.box('tpSkin', x, y + 1.62, z, 0.3, 0.3, 0.32); };
+        EDGE.forEach((p, i) => { if (p[1] > -0.8 * U || p[0] < 0 || R() < 0.45) return; const k = 0.955 - R() * 0.03; who(lerp(cx, p[0], k), Y, lerp(cz, p[1], k), i); if (R() < 0.4) who(lerp(cx, p[0], k) + 1, Y, lerp(cz, p[1], k) + 0.5, i + 1); });
+        STEPS.forEach((P, j) => curve(P, 0.075).forEach((p, i) => { if (i && (i + j) % 2) who(p[0] * U + 0.6, G(p[0] * U, p[1] * U) + 0.9, p[1] * U, i + j); })); TOPS.forEach(([x, z], q) => { for (let i = 0; i < 5; i++) { const v = i * 1.3 + q, r = 2.5 + R() * 3.5, a = x * U + Math.cos(v) * r, c = z * U + Math.sin(v) * r; who(a, G(a, c) + 0.5, c, i + q); } });
+        for (let i = 6; i < east.S.length - 3; i += 9) { const p = east.at(east.S[i], (i % 2 ? 1 : -1) * 1.7, 0.05); who(p[0], p[1], p[2], i); if (i % 4 === 2) who(p[0] + 1, p[1], p[2] + 0.7, i + 1); }
+        // the telescopes at the wall, the lamps, a green sign where the road comes to the car park, bollards where the east side is closed to cars
+        for (const f of [0.3, 0.38, 0.46]) { const p = EDGE[Math.round(f * EDGE.length)], x = lerp(cx, p[0], 0.965), z = lerp(cz, p[1], 0.965); b.cyl('tpPost', x, Y, z, 0.16, 0.12, 1.5, 5); b.box('tpCarB', x, Y + 1.5, z, 0.5, 0.8, 0.5); }
+        for (const [x, z] of LAMPS) { b.cyl('tpPost', x, Y, z, 0.17, 0.11, 6.4, 5, { cap: false }); b.lathe('tpLamp', x, z, [[0.2, Y + 6.3], [0.5, Y + 6.7], [0.4, Y + 7.1], [0, Y + 7.3]], 6, { cap: false, lit: 1.1 }); b.light([x, Y + 6.8, z], 'warm', 0.42); }
+        { const p = west.at(west.S[Math.round(west.S.length * 0.3)], 8, 0); b.box('tpPost', p[0], p[1] - 1.5, p[2], 0.3, 0.3, 3.6); b.box('tpSign', p[0], p[1] + 1.6, p[2], 4, 0.25, 1.5, { ry: 25 }); }
+        for (const i of [2, east.S.length - 4]) for (const l of [-2.6, -0.9, 0.9, 2.6]) { const p = east.at(east.S[i], l, 0); b.cyl('tpCarY', p[0], p[1] - 0.2, p[2], 0.2, 0.2, 1.4, 5); }
+      } });
+  }
+
   // ---------- Russian Hill, the waterfront ----------
   // The crooked block of Lombard Street, Hyde to Leavenworth, at its true size on the real ground (drawn 1:1, always: flat). Its frame runs down the
   // block: x east by north (9 degrees), z south. The road's eight turns stand where OpenStreetMap has them, swung a little wider so they fill

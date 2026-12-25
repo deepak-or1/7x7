@@ -19,7 +19,7 @@
   const PEOPLE = !/[?&]m3d-people=off(?:&|$)/.test(location.search), WIRES = !/[?&]m3d-wires=off(?:&|$)/.test(location.search);
   const DEN = FULL ? { park: 0.72, alley: 0.4, lane: 0.30, tree: 0.42 } : { park: 0.42, alley: 0.2, lane: 0.55, tree: 0.24 };   // the share of kerb places taken; the units between two cars in a lane; the share of small streets with trees
   const FADE = [8.5, 12], BED = [26, 40];         // the camera's distances over which a thing (and the asphalt of BED's streets) goes
-  const NEAR = .475, SOON = 1.9;                  // a parking lot's car (js/map3d/lots.js) has NEAR in place of its rank: it goes SOON sooner than the first of the streets', to its painted one
+  const NEAR = .475, SOON = 1.9;                  // a parking lot's car (js/map3d/lots.js) has NEAR in place of its rank: it goes at uStN, to its painted one, at the furthest SOON sooner than the first of the streets'
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const mix32 = (a, b, c) => { let h = (a ^ Math.imul(b | 0, 0x9E3779B1) ^ Math.imul(c | 0, 0x85EBCA77)) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D); h ^= h >>> 12; h = Math.imul(h, 0x297A2D39); h ^= h >>> 15; return h >>> 0; };
   function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -57,7 +57,7 @@
   const oak = (x, z, r) => { const dx = x - OAK.at[0], dz = z - OAK.at[1]; if (dx * dx + dz * dz > 40) return false; const T = grid(), u = dx * OC + dz * OS, v = dz * OC - dx * OS; for (const [f, a, b, h] of T.av) if (Math.abs(u - f) < h + WALK + r && v > a - r && v < b + r) return true; for (const [f, a, b, h] of T.nu) if (Math.abs(v - f) < h + WALK + r && u > a - r && u < b + r) return true; return false; };
 
   // env: { lines(): the ribbons are made, or there are none to come; marks(): San Francisco's street paint has been made too, so gives can be asked; hood(x, z): the place at a point or -1; hAt(i, x, z): its ground; solid(x, z, r): a real building there, or a house of San Francisco's rows; house(x, z, r): such a house alone, kerbs(box): a generator of those rows' own street trees in a box, [x, z, x, z, ...] (both null without the rows: all as it is without them); thin(n): is piece n of the centrelines a street painted narrower (without it: none); blocked(x, z, r, own): a landmark's model, a park, a highway (own 1: no highway or park; 2: no park, nor a highway that is a street),
-  // water; model(x, z, r): a landmark's model alone; streets(), motorways(): the ribbons of js/map3d/roads.js, and its other lines; wires: js/map3d/wiredata.js or null; gives(x, z, ox, oz): a ribbon's point, its edges at (ox, oz) to its two sides, gives way to the painted ground; strip: the boulevard's points; walks: the sidewalks of the Strip's own road, a piece each [place, x, z, half the room to walk in, height, the same at its other end] (js/map3d/icons-lv2.js); lots: the Strip's parking lots, or null (js/map3d/lots.js: their cars, lamps and palms stand in the same squares, in the same meshes); bytes: the
+  // water; model(x, z, r): a landmark's model alone; streets(), motorways(): the ribbons of js/map3d/roads.js, and its other lines; wires: js/map3d/wiredata.js or null; gives(x, z, ox, oz): a ribbon's point, its edges at (ox, oz) to its two sides, gives way to the painted ground; strip: the boulevard's points; walks: the sidewalks of the Strip's own road, a piece each [place, x, z, half the room to walk in, height, the same at its other end] (js/map3d/icons-lv2.js); lots: the Strip's parking lots, or null (js/map3d/lots.js: what a square has of their cars, lamps and palms is its lot, by itself, so that the streets' own come first where there is not room for all); bytes: the
   // centrelines (Uint8Array), city: their frame }
   function make(env) {
     const proj = land.proj, cells = new Map(), net = { ready: false, out: false, full: false, roads: 0, chunk, box: (ix, iz) => { const l = cells.get(ix * 65536 + iz), a = l && (l.length || l.mw) ? l.box : null, b = env.lots ? env.lots.box(ix, iz) : null; return a && b ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : a || b; }, beds: [], CS }, key = (x, z) => Math.floor(x / CS) * 65536 + Math.floor(z / CS);
@@ -239,10 +239,10 @@
     function* chunk(ix, iz) {
       const out = { car: [], tram: [], lamp: [], palm: [], people: [], road: [], mark: [], wire: [], tree: [], glow: [], pool: [] }, b = cells.has(ix * 65536 + iz) && cells.get(ix * 65536 + iz).box;
       out.kerbs = env.kerbs && b ? yield* env.kerbs([b[0] - .1, b[1] - .1, b[2] + .1, b[3] + .1]) : [];
-      tY = now(); for (const R of cells.get(ix * 65536 + iz) || []) { yield* fill(R, out); yield* rest(); } if ((cells.get(ix * 65536 + iz) || []).mw) yield* traffic(ix, iz, out); if (env.lots) env.lots.fill(ix, iz, out);
+      tY = now(); for (const R of cells.get(ix * 65536 + iz) || []) { yield* fill(R, out); yield* rest(); } if ((cells.get(ix * 65536 + iz) || []).mw) yield* traffic(ix, iz, out); const lot = env.lots ? env.lots.fill(ix, iz) : null;
       // (the cars that stay furthest first: those far from the camera are left out from the end)
-      const rows = []; for (let q = 0; q < out.car.length; q += NS) rows.push(out.car.slice(q, q + NS)); const rk = r => { const f = r[11] - Math.floor(r[11]); return f >= .5 ? f - .5 : f > .46 ? -SOON * .45 / (FADE[1] - FADE[0] * .72) : f; }; rows.sort((a, b) => rk(b) - rk(a));
-      const c = { ix, iz, rank: Float32Array.from(rows, r => rk(r) / .45), n: 0 }; c.car = new Float32Array(out.car.length); rows.forEach((r, i) => c.car.set(r, i * NS)); for (const k of ['tram', 'lamp', 'palm', 'people', 'road', 'mark', 'wire', 'tree', 'glow', 'pool']) c[k] = Float32Array.from(out[k]); c.n = rows.length; return c;
+      const rows = []; for (let q = 0; q < out.car.length; q += NS) rows.push(out.car.slice(q, q + NS)); const rk = r => { const f = r[11] - Math.floor(r[11]); return f >= .5 ? f - .5 : f; }; rows.sort((a, b) => rk(b) - rk(a));
+      const c = { ix, iz, lot, rank: Float32Array.from(rows, r => rk(r) / .45), n: 0 }; c.car = new Float32Array(out.car.length); rows.forEach((r, i) => c.car.set(r, i * NS)); for (const k of ['tram', 'lamp', 'palm', 'people', 'road', 'mark', 'wire', 'tree', 'glow', 'pool']) c[k] = Float32Array.from(out[k]); c.n = rows.length; return c;
     }
     const pick = (l, r) => l[Math.min(l.length - 1, Math.floor(r * l.length))];
     // one who stands or walks about at q (spot), turned to yaw; quiet: not there by night; near: gone nearer to the camera than others are, up to so much of the way (0 to 1)
@@ -355,16 +355,18 @@
     palm: (box, quad) => { box(9, -.34, .34, .34, 0, 8.2, { X0: -.2, X1: .2, Z: .2 }); for (let i = 0; i < 9; i++) { const a = i * 2.399, c = Math.cos(a), s = Math.sin(a), up = i % 3 === 0 ? .9 : i % 3 === 1 ? .35 : -.25, p = (d, y, w) => [d * c - w * s, y, d * s + w * c], y0 = 8.15; quad(10, p(.1, y0, -.2), p(1.9, y0 + .75 + up * .6, -.52), p(1.9, y0 + .75 + up * .6, .52), p(.1, y0, .2), [0, 1, 0]); quad(10, p(1.9, y0 + .75 + up * .6, -.52), p(3.5, y0 - .5 + up, -.12), p(3.5, y0 - .5 + up, .12), p(1.9, y0 + .75 + up * .6, .52), [0, 1, 0]); } },
   };
   SHAPES.people = (box, quad) => { quad(15, [-.74, .05, -.62], [.62, .05, -.62], [.62, .05, .62], [-.74, .05, .62], [0, 1, 0]); box(11, -.14, .14, .17, 0, .78, { X0: -.13, X1: .13, Z: .2 }); box(14, -.2, .2, .3, .66, 1.38, { X0: -.14, X1: .14, Z: .22, top: 14 }); box(12, -.17, .17, .16, 1.38, 1.74, { X0: -.14, X1: .15, Z: .14, top: 13 }); };
-  const CAPS = { car: 3200, tram: 90, lamp: 1000, palm: 700, people: 1800, mark: 7000, tree: 1100, glow: 900 };
-  // U: { uPlace, uTexW (the places' lift: js/map3d.js placeTex), uStK (how far all of it stands, 0 to 1), uStB (how far the asphalt of BED's streets is there), uStPx (the picture's size in dots, and the dots to a point) }
+  // a parking lot's car, half a street's car in triangles as there are so many: no lamps, no tyres; the dark under it is painted on the asphalt (js/map3d/lots.js)
+  const PARKED = box => { box(0, -2.25, 2.25, .9, .1, .92, { X0: -2.2, X1: 2.1, Z: .86, top: 0 }); box(1, -1.85, .95, .8, .92, 1.45, { X0: -1.35, X1: .2, Z: .66, top: 0 }); };
+  const CAPS = { car: 3200, parked: 800, tram: 90, lamp: 1000, palm: 700, people: 1800, mark: 7000, tree: 1100, glow: 900 };
+  // U: { uPlace, uTexW (the places' lift: js/map3d.js placeTex), uStK (how far all of it stands, 0 to 1), uStB (how far the asphalt of BED's streets is there), uStN (how far off a parking lot's cars stand, beyond it they are painted: js/map3d/lots.js), uStPx (the picture's size in dots, and the dots to a point) }
   function gl(THREE, U) {
     const f1 = v => v.toFixed(5), HEAD = `
-uniform sampler2D uPlace; uniform float uTexW; uniform float uStK; uniform float uStB; uniform vec3 uStPx;
+uniform sampler2D uPlace; uniform float uTexW; uniform float uStK; uniform float uStB; uniform float uStN; uniform vec3 uStPx;
 float stLift(float h) { return h < 0.0 ? 0.0 : texture2D(uPlace, vec2((floor(h) + 0.5) / uTexW, 0.25)).a; }
 `;
     const PLACE = `
   vec3 stO = aA.xyz; stO.y += stLift(aC.w); float stF = fract(aC.w), stOn = step(0.5, stF), stR = clamp((stF - 0.5 * stOn) / 0.449, 0.0, 1.0), stS = step(0.46, stF - 0.5 * stOn);
-  float stD = length((modelViewMatrix * vec4(stO, 1.0)).xyz), stE = mix(${f1(FADE[0] * .72)}, ${f1(FADE[1])}, stR * (1.0 - stS)) - ${f1(SOON)} * stS, stG = uStK * (1.0 - smoothstep(stE - 0.3, stE, stD));
+  float stD = length((modelViewMatrix * vec4(stO, 1.0)).xyz), stE = mix(mix(${f1(FADE[0] * .72)}, ${f1(FADE[1])}, stR), uStN, stS), stG = uStK * (1.0 - smoothstep(stE - 0.3, stE, stD));
   vec3 fw = vec3(cos(aA.w), 0.0, sin(aA.w)), rt = vec3(-fw.z, 0.0, fw.x); fw = normalize(fw + vec3(0.0, aB.x, 0.0)); rt = normalize(rt + vec3(0.0, aB.y, 0.0)); vec3 up = normalize(cross(rt, fw)); float stX = aPart > 6.5 && aPart < 8.5 && stOn < 0.5 ? min(position.x, 0.12) : position.x;
 `, POS = `vec3 transformed = stO + (fw * stX * abs(aB.z) + rt * position.z * abs(aB.z) + up * position.y * aB.w * ${f1(HV)}) * ${f1(K)} * stG;`;
     const mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: .62, side: THREE.DoubleSide }); mat.defines = Object.assign({}, mat.defines, { PAINT_BUILDING: 1 });
@@ -433,7 +435,8 @@ float stDash(float s, float p, float k, float w) { return (stSum((s + .5 * w) / 
     { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -1, 1, 0, -1, 1, 0, 1, 0, 0, 1], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 2, 1, 0, 3, 2]); K1.mark = inst('mark', g, flat, NM, null); K1.mark.mesh.renderOrder = 1; }
     // parts: [[a list of numbers, how many of its things]] in the order they are drawn; keep(list, at): is this one of them wanted (all, without it)
     function fill(k, parts, keep) { const o = K1[k], a = o.ib.array; let n = 0; for (const [d, m] of parts) { const c = Math.min(m, o.cap - n); if (c <= 0) break; if (keep) { for (let q = 0; q < m && n < o.cap; q++) if (keep(d, q * o.per)) { for (let e = 0, i = q * o.per, j = n * o.per; e < o.per; e++) a[j + e] = d[i + e]; n++; } continue; } a.set(c * o.per === d.length ? d : d.subarray(0, c * o.per), n * o.per); n += c; } o.n = n; o.mesh.geometry.instanceCount = n; if (o.ib.clearUpdateRanges) { o.ib.clearUpdateRanges(); o.ib.addUpdateRange(0, Math.max(1, n) * o.per); } o.ib.needsUpdate = true; return n; }
-    return { kinds: K1, fill, glow, mats: { mat, depth, flat } };
+    // (parked: the mesh of the parking lots' cars, made only when there are lots)
+    return { kinds: K1, fill, glow, parked: () => (K1.parked = inst('parked', shape(THREE, PARKED), mat, NS, null)).mesh, mats: { mat, depth, flat } };
   }
 
   M3D.street = { make, gl, oak, PAINT, NEAR, SOON, MODE, OLD2, WIRES, CS, NS, NM, NT, CAPS, FADE, BED };

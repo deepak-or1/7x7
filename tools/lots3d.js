@@ -3,10 +3,10 @@
 //
 //   node tools/lots3d.js --raw <dir>
 //
-// --raw: where the answer lives (<dir>/overpass/vegas-parking.json, beside those of tools/buildings3d.js). It is asked for, once, only when that file is missing; a refusal stops the run. The answer is
-// treated as untrusted data: size limit, JSON only, type checks on every field used, nothing in it is ever run. The file is written only when all of it has been made, and the same answer always gives the same file.
+// --raw: where the answer lives (<dir>/overpass/vegas-parking.json, beside those of tools/buildings3d.js). When that file is missing it is asked for, in one request to overpass-api.de, and saved there, so a second
+// run needs no network; a refusal stops the run. The answer is treated as untrusted data: size limit, JSON only, type checks on every field used, nothing in it is ever run. The file is written only when all of it has been made, and the same answer always gives the same file.
 // Kept: areas with amenity=parking that are parking=surface or say no kind, over LEAST square metres, a fifth of them or more on the ground the map draws (the places' blocks, js/map3d/blocks.js: most of the
-// box is the open desert round the Strip); a lot of several pieces piece by piece, its holes with it. Left out: garages (multi-storey, underground, rooftop, or anything that is a building or on another level),
+// box is the open desert round the Strip); a lot of several pieces piece by piece, its holes with it. Left out: garages (multi-storey, underground, rooftop, or anything that is a building, covered, indoors or on another level),
 // parking at the side of a street, a lot that lies in one already kept. No name, tag or number is kept.
 // The rows: a stall is STALL metres wide. Along both sides of every service way in a lot (the aisles as they are mapped, the straightest and longest direction first), each stall whole on the lot, clear of the
 // other ways and of the stalls laid before it; the aisle's width and the stall's depth are those of WAYS that give the lot the most stalls. A lot with no way mapped in it has rows along its long side instead.
@@ -49,7 +49,7 @@ function lots(elements, count) {
   const out = [];
   for (const e of elements) {
     if (!e || typeof e !== 'object' || !num(e.id)) continue; const t = e.tags && typeof e.tags === 'object' ? e.tags : {}; if (t.amenity !== 'parking') continue; count.all++;
-    const kind = str(t.parking); if ((kind && kind !== 'surface') || (t.building && t.building !== 'no') || (str(t.layer) && t.layer !== '0') || (str(t.level) && t.level !== '0') || t.covered === 'yes') { count.kind++; continue; }
+    const kind = str(t.parking); if ((kind && kind !== 'surface') || (t.building && t.building !== 'no') || (str(t.layer) && t.layer !== '0') || (str(t.level) && t.level !== '0') || t.covered === 'yes' || t.location === 'underground' || t.indoor === 'yes') { count.kind++; continue; }
     let P = []; if (e.type === 'way') { const g = line(e.geometry); if (g && closed(g)) P = [[g]]; } else if (e.type === 'relation' && Array.isArray(e.members)) { const h = rings(e.members, 'inner'); P = rings(e.members, 'outer').map(o => [o, ...h.filter(q => pip(o, q[0][0], q[0][1]))]); }
     if (!P.length) { count.broken++; continue; } let n = 0, off = 0, small = 0;
     for (const p of P) { const l = p.map(r => ring(r)).filter((r, i) => r.length > 2 && (!i || Math.abs(area(r)) > 30)), a = l.length ? Math.abs(area(l[0])) - l.slice(1).reduce((s, r) => s + Math.abs(area(r)), 0) : 0; if (a < LEAST) { small++; continue; }

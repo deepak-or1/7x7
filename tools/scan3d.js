@@ -11,6 +11,8 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), zlib = require('zlib');
 const root = path.join(__dirname, '..'), dir = process.argv[2] === '--data' && process.argv[3]; if (!dir) { console.error('usage: node tools/scan3d.js --data <dir>'); process.exit(2); }
 
+// The three lists below go by an outline's place in js/map3d/buildings.js, so they hold for one version of it: this is the sum of its data (sumOf). For another, find each building again, then set it
+const SUM = 3439256213;
 // What the scan cannot say, by its number in js/map3d/buildings.js, area sf-core: those keep the height that file gives. First, buildings the plane passed over (April 20, 2023) before they had their full height
 const KEEP = {
   2725: 'Verde, 1070 Bridgeview Way: 23 floors and 73 m, finished in 2024; the scan has it at 54 m',
@@ -18,14 +20,15 @@ const KEEP = {
   2000: 'on the roll from 2024: 29 m; the scan has it at 27 m, its top not finished',
   7596: 'a tree over a third of a low house', 8926: 'a tree over a third of a low house', 9058: 'a tree over a third of a low house',
 };
-// Outlines inside a larger one that the scan puts lower than they are drawn: just under that one's roof (metres)
-const UNDER = { 1: 24.1, 42: 31.3, 2674: 19.9, 6903: 8.3 };
+// Outlines inside a larger one that hid them and that the scan puts lower: just under its roof where they stand (metres), or they would come out of it. (2651, a quarter outside: what the scan has there)
+const UNDER = { 1: 24.1, 42: 31.3, 59: 33.6, 2651: 7.7, 2672: 27.7, 2673: 27.7, 2674: 19.9, 3531: 16.7, 5641: 41.7, 6476: 6.9, 6903: 5.3 };
 // Outlines both rules leave out, taken all the same: each looked at beside its scan, the roof drawn from it nearer than the height it had, and no other building in the way
 const TAKE = [340, 1833, 2808, 3740, 3743, 5981, 5988, 6345, 6352, 6530, 6689, 6690, 6695, 6820, 6996, 8913];
 
 const win = {}; vm.runInContext(fs.readFileSync(path.join(root, 'js/map3d/buildings.js'), 'utf8'), vm.createContext({ window: win }), { filename: 'buildings.js' });   // (the repository's own file)
 const area = win.M3D.buildingData.areas.find(a => a.name === 'sf-core'); if (!area) throw new Error('js/map3d/buildings.js has no area sf-core');
 const sumOf = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return h >>> 0; };   // (FNV-1a, as real.js's)
+if (sumOf(area.data) !== SUM) throw new Error('KEEP, UNDER and TAKE were written for other outlines (their sum ' + SUM + ', now ' + sumOf(area.data) + '): find each of their buildings again in js/map3d/buildings.js, then set SUM');
 const L = (() => { const s = Buffer.from(area.data, 'base64'); let i = 0, px = 0, py = 0; const out = []; const uv = () => { let v = 0, m = 1, b; do { b = s[i++]; v += (b & 127) * m; m *= 128; } while (b & 128); return v; }, sv = () => { const u = uv(); return u & 1 ? -(u + 1) / 2 : u / 2; };
   while (i < s.length) { const h = uv(), base = uv(), roof = uv(), n = uv(), x0 = px + sv(), y0 = py + sv(); px = x0; py = y0; for (let k = 1; k < n; k++) { sv(); sv(); } out.push({ h, base, roof, x: x0, y: y0 }); } return out; })();
 const F = JSON.parse(fs.readFileSync(path.join(dir, 'shapes.json'), 'utf8')), S = F.outlines, num = v => { if (typeof v !== 'number' || !isFinite(v)) throw new Error('shapes.json: not a number'); return v; };
@@ -39,7 +42,8 @@ for (const i of TAKE) { const r = S[i]; if (!r || r.ok || !(r.h > 2.5)) throw ne
 L.forEach((b, i) => { const r = UNDER[i] ? { ok: 1, h: UNDER[i] } : S[i], took = !r.ok && TAKE.includes(i), t = (r.ok || took) && !KEEP[i]; if (took) taken++; else if (t && r.ok === 2) second++; else if (t && r.ok === 3) hand++;
   if (!t) { const w = KEEP[i] ? 'by hand (KEEP)' : r.why; why[w] = (why[w] || 0) + 1; heights += 'AA'; return; }
   const h = dm(r.h); heights += A64[h >> 6] + A64[h & 63]; change.push([i, b.h, r.h, r.top || r.h]);
-  if (r.h <= b.base || r.g && r.g[1] <= b.base) throw new Error('outline ' + i + ': its roof under where it starts (' + b.base + ' m)'); if (!r.g && Math.max(r.top || 0, r.body || r.h, ...(r.m || []).map(q => q[1])) < r.h - 1) throw new Error('outline ' + i + ': its main roof is not among its parts');
+  if (r.h <= b.base || r.g && r.g[1] <= b.base) throw new Error('outline ' + i + ': its roof under where it starts (' + b.base + ' m)'); if (!r.g && (r.top || r.h) < r.h - 1) throw new Error('outline ' + i + ': its main roof is not among its parts');   // (top: the highest of its large parts, so a small room does not hide that)
+ 
   const m = r.m || [], body = r.body ? dm(r.body) : h, top = Math.max(body, r.top ? dm(r.top) : 0); if (!m.length && !r.g && body === h) return;
   uv(i - last - 1); last = i; shaped++; uv((r.g ? 1 : 0) + (body !== h ? 2 : 0) + (top !== body ? 4 : 0) + 8 * m.length); if (body !== h) uv(body); if (top !== body) uv(top - body); uv(num(r.a));
   if (r.g) { gables++; uv(r.g[0]); uv(dm(r.g[1])); uv(dm(r.g[2])); if (r.g[0] === 2) { hips++; uv(dm(r.g[3])); } }

@@ -64,9 +64,9 @@ def outlines(a):
     return out
 
 
-def world():
+def world(a=None):
     "the outlines, their shapes in the scan's metres (moved by SHIFT) and a tree of them"
-    a = area_core(); C = outlines(a); lon, lat = a['origin']; kx = 111320 * math.cos(math.radians(lat)); P = []
+    a = a or area_core(); C = outlines(a); lon, lat = a['origin']; kx = 111320 * math.cos(math.radians(lat)); P = []
     for o in C:
         x, y = rasterio.warp.transform(LL, TM, [round(lon + q[0] / kx, 7) for q in o['p']], [round(lat + q[1] / 111320, 7) for q in o['p']]); p = Polygon(zip(x, y))
         if not p.is_valid: p = p.buffer(0)
@@ -231,10 +231,14 @@ def grids(full):
 G = {}
 
 
+def start(a):
+    "each worker's own outlines: made from the ones the run began with, not read again (js/map3d/buildings.js can change while this runs)"
+    G['w'] = world(a)
+
+
 def one(a):
     "one outline: its measurements and its roof picture"
     i, rect, dsm, gnd, cnt = a
-    if not G: G['w'] = world()
     C, P, T = G['w']; p = P[i]; dec = lambda q: np.where(q == NONE, np.nan, q / 100 - 50); dsm, gnd = dec(dsm), dec(gnd)
     try: d = measure(p, i, C, P, T, dsm, gnd, cnt, rect)
     except Exception as e: d = dict(cls='unclear', why=f'error: {type(e).__name__} {e}', n=0)   # (one odd outline does not stop the run)
@@ -247,7 +251,7 @@ def one(a):
 def main(data):
     from concurrent.futures import ProcessPoolExecutor
     for f in ('cells', 'grids', 'tiles'): os.makedirs(f'{data}/{f}', exist_ok=True)
-    C, P, T = world(); need = {i: set() for i in range(len(P))}; near = {}
+    A = area_core(); made = sum_of(A['data']); C, P, T = world(A); need = {i: set() for i in range(len(P))}; near = {}
     for i, p in enumerate(P):   # (the tiles its box and the ring round it touch)
         a, b, c, d = p.bounds
         for x in range(int(a - RING) // SIDE * SIDE, int(c + RING) + 1, SIDE):
@@ -272,13 +276,13 @@ def main(data):
         return (i, r, *A)
     D = {}; home = {}
     for i in need: home.setdefault(min(need[i] - none, default=None), []).append(i)
-    with ProcessPoolExecutor(WORKERS) as pool:
+    with ProcessPoolExecutor(WORKERS, initializer=start, initargs=(A,)) as pool:
         for t in sorted(k for k in home if k):
             R = list(pool.map(one, map(job, home[t]), chunksize=4)); D.update({str(r[0]): r[1] for r in R}); cos = [rasterio.warp.transform(TM, LL, [r[3] - SHIFT[0]], [r[4] - SHIFT[1]]) for r in R]
             for k in [k for k in near if k < t]: del near[k]
             np.savez_compressed(f'{data}/grids/{t}.npz', id=np.array([r[0] for r in R], np.int32), shape=np.array([r[2].shape for r in R], np.int32), x=np.array([r[3] for r in R], np.int32), y=np.array([r[4] for r in R], np.int32), cell=np.array([r[5] for r in R], np.uint8),
                                 ref=np.array([r[6] for r in R], np.float32), lon=np.array([c[0][0] for c in cos]), lat=np.array([c[1][0] for c in cos]), data=np.concatenate([r[2].ravel() for r in R]))
-    json.dump({'sum': sum_of(area_core()['data']), 'outlines': {k: D[k] for k in sorted(D, key=int)}}, open(f'{data}/detail.json', 'w'), separators=(',', ':'))
+    json.dump({'sum': made, 'outlines': {k: D[k] for k in sorted(D, key=int)}}, open(f'{data}/detail.json', 'w'), separators=(',', ':'))
     print(f'{len(D)} outlines measured: ' + ', '.join(f'{sum(d["cls"] == c for d in D.values())} {c}' for c in ('flat', 'stepped', 'pitched', 'curved', 'unclear')))
 
 

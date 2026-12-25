@@ -22,6 +22,7 @@ ROOM = 12                 # the smallest thing on a roof that is drawn, square m
 MOST = 6                  # and the most of them on one building
 GAIN, SHARE = 1., .6      # the second rule: the drawn roof is this much nearer the scan than the height the map had, in metres and as a share of what that is off
 COURT = 60                # the smallest court in the middle of a building that is left open, square metres (and at least 5 m deep)
+SUM = 3439256213          # the sum (measure.py sum_of) of the outlines HAND was written for: its numbers are places in that list
 
 # Roofs of a few clear shapes the rules cannot find (domes, crossed gables, spires), read by hand off the scan's own cells: outline -> (where the walls stop, its parts, each [what it stands on (0 the
 # walls), its eave, its middle along and across the longest wall in metres from the outline's own, half its size each way (a round's: its radius, twice), the kind of its top, how far that rises]).
@@ -175,9 +176,9 @@ class Roof:
                 else: k += 1
         return p
 
-    def ring(s, m, under):
+    def ring(s, m, under, lev):
         """a mask as an oblong ('r', middle, half sizes) or a ring of a few points ('p', ...), inside the shape it stands on; in the turned frame. Its sides run along the outline's walls where that
-        fits the mask about as well as any other few points would; a court in it is joined to its edge by a cut of no width, so it stays one ring"""
+        fits the mask about as well as any other few points would; a court in it is joined to its edge by a cut of no width, so it stays one ring. lev: the height of its top"""
         c = s.c
         if m.sum() * c * c > 100: m = m | nd.binary_dilation(m, np.ones((3, 3)), iterations=max(1, round(1.6 / c))) & s.band   # (a step within a pace of the outline is meant to stand on it)
         full = nd.binary_fill_holes(m); lab, k = nd.label(full & ~m); holes = [lab == j for j in range(1, k + 1) if (lab == j).sum() * c * c >= COURT * .7]; m = full
@@ -225,6 +226,8 @@ class Roof:
         for h in holes:
             w = cells(h); a, b, x1, y1 = w.bounds; w = box(a, b, x1, y1) if w.area >= .85 * (x1 - a) * (y1 - b) else Polygon(s.square(list(w.exterior.coords)[:-1], max(3., 2 * c), 8))
             if not w.is_valid or not r.buffer(-1.5).contains(w): continue
+            inn = shapely.contains_xy(w, s.U, s.V)   # (what is left of it with its sides made straight: a court still, by the rule of court above, 1 m of its width left to the cells' edges)
+            if w.area < COURT or w.buffer(-1.95).is_empty or not inn.any() or float(np.median(s.Z[inn])) >= lev - 5: continue
             q = [tuple(v) for v in shapely.geometry.polygon.orient(w, -1.).exterior.coords[:-1]]; i, j = min(((i, j) for i in range(len(pts)) for j in range(len(q))), key=lambda t: math.dist(pts[t[0]], q[t[1]]))
             pts = pts[:i + 1] + q[j:] + q[:j + 1] + pts[i:]; r = r.difference(w)
         return ['p'] + [v for x in pts for v in x], r
@@ -278,21 +281,26 @@ def second(p, o, r):
 
 
 def main(data):
-    warnings.simplefilter('ignore'); J = json.load(open(data + '/detail.json')); D = J['outlines']; a = area_core(); C, P, _ = world()
+    warnings.simplefilter('ignore'); J = json.load(open(data + '/detail.json')); D = J['outlines']; a = area_core(); C, P, _ = world(a)
     if J.get('sum') != sum_of(a['data']): raise SystemExit('detail.json was measured for other outlines than js/map3d/buildings.js has now: run measure.py again')
+    if J['sum'] != SUM: raise SystemExit(f'HAND was written for other outlines (their sum {SUM}, now {J["sum"]}): find each of its buildings again in js/map3d/buildings.js, then set SUM')
     Q = grids(data); G, X, Y = ground_grid(data); out = {}
-    # from the scan's metres back to the map's (one scale each way, no turn worth counting over a building)
-    M = [np.polyfit(np.concatenate([[p.bounds[0], p.bounds[2]] for p in P]), np.concatenate([[min(q[0] for q in o['p']), max(q[0] for q in o['p'])] for o in C]), 1), np.polyfit(np.concatenate([[p.bounds[1], p.bounds[3]] for p in P]), np.concatenate([[min(q[1] for q in o['p']), max(q[1] for q in o['p'])] for o in C]), 1)]
-    home = lambda xs: [round(float(np.polyval(M[k % 2], v)) * 2) / 2 for k, v in enumerate(xs)]
+    # from the scan's metres back to the map's: a scale each way and the small turn between the two (left out, it put a roof's parts up to 2 m off their walls at the far corners of the area)
+    same = [(np.array(p.exterior.coords[:-1]), o['p']) for o, p in zip(C, P) if len(p.exterior.coords) == len(o['p']) + 1]; ends = np.concatenate([q for q, _ in same]); mid = ends.mean(0)
+    M = np.linalg.lstsq(np.c_[ends - mid, np.ones(len(ends))], np.concatenate([q for _, q in same]), rcond=None)[0]
+    home = lambda xs: [round(float(v) * 2) / 2 for x, y in zip(xs[::2], xs[1::2]) for v in np.array([x - mid[0], y - mid[1], 1]) @ M]
     for i, (o, p) in enumerate(zip(C, P)):
         d = D[str(i)]; r = out[i] = dict(cls=d['cls'], conf=d.get('conf', 0)); cls = d['cls']
-        if d.get('h') is None or cls == 'unclear' and not d.get('levels') and d.get('why'): r.update(ok=0, why=d.get('why', 'unclear')); continue
+        if d.get('h') is None or cls == 'unclear' and not d.get('levels') and d.get('why'):
+            if i in HAND: raise SystemExit(f'HAND {i}: left out, the scan gives it no height')
+            r.update(ok=0, why=d.get('why', 'unclear')); continue
         g = ground_mid(p, G, X, Y); up = d['ground'] - g if g is not None and abs(d['ground'] - g) < 12 else 0.; r['h'] = round(d['h'] + up, 1); r['up'] = round(up, 2)
         why = 'unclear' if cls == 'unclear' else 'low confidence' if d['conf'] < (PITCH if cls == 'pitched' else CONF) else 'mostly under another outline' if d['covered'] > .5 else 'not above where it starts' if r['h'] < o['base'] + 2.5 else None
         r['ok'] = int(not why)
         if why: r['why'] = why
-        R = Roof(p, Q[i], up, frame(p)) if i in Q else None
-        if not R or not R.ok or d['covered'] > .05: continue
+        R = Roof(p, Q[i], up, frame(p)) if i in Q else None; clear = R and R.ok and d['covered'] <= .05
+        if i in HAND and (not clear or why and why not in ('unclear', 'low confidence')): raise SystemExit(f'HAND {i}: left out, ' + (why or ('covered by another outline' if d['covered'] > .05 else 'the scan has too little of it')))
+        if not clear: continue
         e0 = R.error(o['h']); r['e'] = [e0, R.error(r['h'])]
         if why and why not in ('unclear', 'low confidence'): r['e'][1] = e0; continue   # (these two are worked out all the same, for a look at them: tools/scan3d.js TAKE)
         r['a'] = frame(p)
@@ -306,20 +314,22 @@ def main(data):
         if cls in ('flat', 'stepped', 'unclear'):
             if cls != 'flat': body = min([l[0] for l in d['levels'] if l[1] >= .15 and l[1] * d['cells'] * d['up'] * .25 >= 15] or [d['h']]) + up
             low = R.low(body); body = body if low is None else min(body, low)
-            body, L = R.masses(max(body, 2.5)); num = {0: 0}; polys = {0: R.P}; r['m'] = []; r['ar'] = []
-            for k, (par, top, m, ar) in enumerate(L, 1):
-                q = R.ring(m, polys[par]) if par in polys else None
-                if not q: continue
-                polys[k] = q[1]; num[k] = len(r['m']) + 1; sh.append((top, q[1])); v = q[0]; f = lambda x, y: R.turn(shapely.Point(x, y), 1).coords[0]
-                pts = home(f(*v[1:3])) + [max(1, round(v[3] * 2) / 2), max(1, round(v[4] * 2) / 2)] if v[0] == 'r' else [w for j in range(1, len(v), 2) for w in home(f(v[j], v[j + 1]))]
-                r['m'].append([num[par], round(top, 1), v[0]] + pts); r['ar'].append(round(q[1].area))
+            tries = []
+            for start in (max(body, 2.5), r['h']):   # (again from the main roof up, when that was not one of the masses that could be drawn: at its height there is nothing, or small parts only, and then the nearer of the two is taken)
+                sh = []; body, L = R.masses(start); num = {0: 0}; polys = {0: R.P}; r['m'] = []; r['ar'] = []
+                for k, (par, top, m, ar) in enumerate(L, 1):
+                    q = R.ring(m, polys[par], top) if par in polys else None
+                    if not q: continue
+                    polys[k] = q[1]; num[k] = len(r['m']) + 1; sh.append((top, q[1])); v = q[0]; f = lambda x, y: R.turn(shapely.Point(x, y), 1).coords[0]
+                    pts = home(f(*v[1:3])) + [max(1, round(v[3] * 2) / 2), max(1, round(v[4] * 2) / 2)] if v[0] == 'r' else [w for j in range(1, len(v), 2) for w in home(f(v[j], v[j + 1]))]
+                    r['m'].append([num[par], round(top, 1), v[0]] + pts); r['ar'].append(round(q[1].area))
+                tops = lambda least: max([body] + [q[1] for q, a in zip(r['m'], r['ar']) if a >= least]); tries.append((tops(0) < r['h'] - 1, R.error(0, body, sh)[0], len(tries), body, sh, r['m'], r['ar']))
+                if tops(max(25, min(.12 * p.area, 150))) >= r['h'] - 1: break
+            body, sh, r['m'], r['ar'] = min(tries, key=lambda t: t[:3])[3:]
             if not r['m']: del r['m'], r['ar']
         if abs(body - r['h']) > .05: r['body'] = round(body, 1)
         if g: r['g'] = [g[0]] + [round(v, 1) for v in g[1:]]
         big = [q[1] for q, a in zip(r.get('m', []), r.get('ar', [])) if a >= min(.12 * p.area, 150) and a >= 25 or abs(q[1] - r['h']) < 1]; r['top'] = round(max([body] + big), 1)
-        if not g and r['top'] < r['h'] - 1 and max([body] + [t for t, _ in sh]) < r['h'] - 1:   # (the main roof itself was not one of the masses that could be drawn: flat, at its height)
-            for k in ('m', 'ar', 'body'): r.pop(k, None)
-            body = r['top'] = r['h']; sh = []
         r['e'].append(R.error(0, body, sh, g))
         if why and second(p, o, r): r['ok'] = 2; del r['why']
     json.dump(dict(sum=J['sum'], outlines=out), open(data + '/shapes.json', 'w'), separators=(',', ':')); T = [r for r in out.values() if r['ok']]

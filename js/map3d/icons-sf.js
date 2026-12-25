@@ -772,8 +772,8 @@
     // 555 California Street, 237 m: a dark red granite tower whose walls fold into narrow bay windows on every side, with a stepped, notched top
     build(b) {
       const zig = (y, x0, rx, rz, nx, nz) => { const C = [[x0 - rx, -rz], [x0 + rx, -rz], [x0 + rx, rz], [x0 - rx, rz]], out = []; for (let k = 0; k < 4; k++) { const a = C[k], c = C[(k + 1) % 4], nb = k % 2 ? nz : nx, L = Math.hypot(c[0] - a[0], c[1] - a[1]), n = [(c[1] - a[1]) / L, -(c[0] - a[0]) / L]; for (let i = 0; i < nb; i++) { const t = i / nb, m = (i + 0.5) / nb; out.push([lerp(a[0], c[0], t), y, lerp(a[1], c[1], t)]); out.push([lerp(a[0], c[0], m) - n[0] * 1.8, y, lerp(a[1], c[1], m) - n[1] * 1.8]); } } return out; };
-      // (the laser scan of 2023, js/map3d/scan.js: the whole plan goes up to 225 m, a floor drawn in all round to 231, and two rooms on that to 237.5; ?m3d-scan=off: the notched top it had)
-      if (!/[?&]m3d-scan=(?:off|heights)(?:&|$)/.test(location.search)) {
+      // (the laser scan of 2023, js/map3d/scan.js: the whole plan goes up to 225 m, a floor drawn in all round to 231, and two rooms on that to 237.5. Where the scan is not used, the notched top it had: with ?m3d-scan=off, or its list missing or made for other outlines (js/map3d/real.js scanFull); with ?m3d-scan=heights too, which keeps every shape: its 237 m are the scan's)
+      if (M3D.real && M3D.real.scanFull && M3D.real.scanFull()) {
         b.loft('sfGranite', [zig(-20, 0, 26.85, 20.85, 8, 6), zig(225, 0, 26.85, 20.85, 8, 6)], { flat: true, win: [1, 60], glow: 0.7, face: 3, run: true });
         b.loft('sfGraniteD', [zig(218.5, 0, 27, 21, 8, 6), zig(221.1, 0, 27, 21, 8, 6)], { flat: true, cap: false });
         b.loft('sfGraniteD', [zig(225, 0, 21.5, 15.5, 6, 4), zig(231, 0, 21.5, 15.5, 6, 4)], { flat: true });

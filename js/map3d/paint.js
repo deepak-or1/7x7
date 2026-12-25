@@ -807,6 +807,8 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     peacepagoda: [FW, 0.6, 0.7], dragongate: ['#ffcf8a', 0.6, 1], ghirardelli: [FA, 0.45, 0.6], pier39: [FA, 0.4, 0.7, { p3Pile: 0, p3Under: 0, p3Edge: 0 }], cliffhouse: [FW, 0.42, 0.8],
     fortpoint: [FA, 0.45, 0.8], windmill: [FA, 0.5, 0.8, { cfPink: 0, sfR1: 0, sfR3: 0 }], balclutha: [FW, 0.34, 0.5], wharfsign: [FW, 0.4, 1], cupidsspan: ['#ffd9c0', 0.6, 1], cablecar: [FW, 0.3, 1],
     teagarden: [FA, 0.34, 0.8], lombard: [FA, 0.2, 1], haightashbury: [FA, 0.3, 0.7], rainbowflag: [FW, 0.5, 2], gantry: [FC, 0.2, 0.8],
+    unionsquare: ['#ffe2b4', 0.7, 0.9, { sqBronze: ['#ffe6b8', 0.9, 1.2], sqDark: 0, sqGran: 0, sqGranB: 0, sqStep: 0 }], washingtonsquare: ['#ffd9a0', 0.42, 0.9, { sqWhite: ['#ffe2b0', 0.3, 0.9], sqDark: 0, sqGran: 0, sqGranB: 0 }], civiccenterplaza: [FA, 0.25, 1, { sqDark: 0, sqGran: 0, sqSand: 0 }],   // the city's squares (js/map3d/icons-squares.js): the monument, the church; their paving has the lamps' own light
+    dolorespark: [FA, 0.2, 0.6, { sqSand: 0, sqCourtB: 0, sqCourtO: 0, sqTeal: 0, sqOrange: 0, sqBallast: 0, sqGran: 0, sqDark: 0 }], portsmouthsquare: [FA, 0.45, 1, { sqTile: [FA, 0.3, 1], sqGran: 0, sqGranB: 0, sqStep: 0, sqDark: 0 }],
     davidsoncross: 0, bison: 0, tunneltops: 0,                                              // dark in life: the cross on its hill, the paddock, the park
     salesforce: [FC, 0.3, 0.12], ca555: [FA, 0.4, 0.12], sutro: [FW, 0.2, 0.3],             // towers: their feet only, so their crowns and red lamps lead
     // the rest of the bay

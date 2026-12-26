@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-27 no halo';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-25 las vegas mountains';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -590,6 +590,15 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-27 no halo';   // the build
     const pkIn = (x, z, r, own) => { if (csWet(x, z, r, true)) return true; if (!pk || !pk.P) return false; try { return pk.P.inPark(x, z, r, own); } catch (e) { parksGiveUp(e); return false; } };
     let pk = null;                                                        // the parks (js/map3d/parks.js, parksLoad): { P: make's answer, gl, chunks, queue, ... }, or none
     let fineS = null, fineMesh = null, finePos = null, fineCol = null, fineBaseY = null, fineOn = false, fineBusy = false, tileSplit = 0, rimSplit = 0, rimF = null, rimBase = null, rimFBase = null, scatterY = null; // the full meshes of the places the fine grid covers (the relief), drawn close in instead of their far ones
+    // the mountains round the Las Vegas valley (js/map3d/lvhorizon.js; ?m3d-lvhorizon=old: the ring of js/map3d/icons-lv2.js lvSetting, as it was): the file is asked for once the map is over Las Vegas, and rises out of the haze in
+    // under half a second. lvhStep: before each frame there, how far the camera sees and how far down the sky goes with them (null: neither asked, as ever). lvRing: the old ring, for the switch, and where the file does not come
+    const LVH = land.VALLEY && qsv('lvhorizon') !== 'old'; let lvh = null, lvhAsked = false, lvhBad = false;
+    function lvRing() { if (M3D.lvSetting && (LOOK.v !== '0' || land.VALLEY) && PT.lvSetting && !setting) try { const g = M3D.lvSetting(), m = new THREE.Mesh(g, PT.lvSetting(THREE)); m.renderOrder = -2; m.frustumCulled = false; landG.add(m); setting = m; } catch (e) { console.warn('3D map, the desert round the Strip left out: ' + (e && e.message || e)); } }   // (the desert and the mountains round the Strip: js/map3d/icons-lv2.js)
+    function lvhAsk() { lvhAsked = true; const bad = e => { if (dead) return; lvhBad = true; console.warn('3D map, the mountains round Las Vegas left out, the plainer ones instead: ' + (e && e.message || e)); lvRing(); needs = true; kick(); },
+        go = () => { if (dead) return; try { const h = M3D.lvHorizon.make(THREE, { PT, mid: land.proj([-115.173, 36.112]), low: land.LOW_V }); landG.add(h.mesh); lvh = h; needs = true; kick(); } catch (e) { bad(e); } };
+      if (M3D.lvHorizon) return go(); const s = document.createElement('script'); s.src = 'js/map3d/lvhorizon.js'; s.onload = go; s.onerror = () => bad('js/map3d/lvhorizon.js did not load'); document.head.appendChild(s); }
+    function lvhStep(c, dt) { const on = LVH && area.id === 'vegas' && !quiz; if (on && !lvhAsked) lvhAsk(); if (!lvh) return null; lvh.mesh.visible = on; if (!on) { PT.lvPull(0); return null; } const U = lvh.U; U.uSun.value.copy(lightDir); U.uIn.value = RM.matches ? 1 : Math.min(1, U.uIn.value + (dt || 16) / 400);
+      const m = new Date(skyS ? skyS.at : Date.now()).getMonth(); U.uSnow.value = m > 9 || m < 4 ? 1 : 0; const h = lvh.at(c, FOV * Math.PI / 360 + c.ph - Math.PI / 2); PT.lvPull(h.q); return h; }   // (snow on the highest summits from November to April)
     let rim = null, rimPos = null, flags = null, books = null, waterTex = null, wcv = null, wbox = null, wsc = 1, beam = null, nightBuilt = false, scatter = null, shadowDirty = true, vex = 1, lmScale = 1, lmB = 1, lmT = 1, sh = {}, shT = 0, lightBasis = null;
     const tileMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0 }), landMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.95 });
     const farMat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.95 }), waterMat = new THREE.MeshStandardMaterial({});
@@ -884,7 +893,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         () => { // the skylines and the Strip's resorts (by place, so each rises with its block), then the night's lights
           const t0 = now(), strip = {}; HOODS.forEach(h => { if (REGS[h.region] && REGS[h.region].away && SUBD[h.name]) strip[h.name] = SUBD[h.name]; });
           const made = MD.city((x, z) => { const i = hoodAt(x, z); return i >= 0 ? HOODS[i].name : null; }, ground, strip, icons, !!rb.gen); cityFoot = made.foot || []; cityStrip = made.strip || []; cityWalks = (made.walks || []).map(w => [HOODS.findIndex(h => h.name === w[0]), ...w.slice(1)]);
-          if (M3D.lvSetting && (LOOK.v !== '0' || land.VALLEY) && PT.lvSetting && !setting) try { const g = M3D.lvSetting(), m = new THREE.Mesh(g, PT.lvSetting(THREE)); m.renderOrder = -2; m.frustumCulled = false; landG.add(m); setting = m; } catch (e) { console.warn('3D map, the desert round the Strip left out: ' + (e && e.message || e)); }   // (the desert and the mountains round the Strip: js/map3d/icons-lv2.js)
+          if (!LVH || lvhBad) lvRing();
           if (land.VALLEY && !lvFloor) { let g2 = null, m2 = null; try { g2 = M3D.lvFloor([].concat(...blockRings.filter((b, i) => HOODS[i].cx > land.VEGAS_X).map(b => b.map(r => r[0])))); m2 = pkGOff ? null : lvFloorMat(g2.userData); } catch (e) { console.warn('3D map, the city on the valley\'s floor left out, plain ground instead: ' + (e && e.message || e)); }
             if (!g2) { g2 = new THREE.CircleGeometry(300, 64); g2.rotateX(-Math.PI / 2); g2.translate(4896, 0.03, 2128); }   // (a plain disc with no holes for the Strip's places: a little under them, so that it covers none of their lakes)
             lvFloor = new THREE.Mesh(g2, m2 || lvPlainMat()); lvFloor.plain = !m2; lvFloor.receiveShadow = true; lvFloor.visible = false; landG.add(lvFloor); }
@@ -1984,10 +1993,11 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     function updateScene(t, vx, dt) {
       const c = C, L = LK;
       camera.position.set(c.px, c.py, c.pz); camera.up.set(0, 1, 0); camera.lookAt(cur.cx, focusY(), cur.cz);
-      camera.near = Math.max(0.2, c.d * 0.05); camera.far = c.d * 14 + 600; camera.aspect = W / H; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+      const hz = lvhStep(c, dt);   // (the mountains round Las Vegas)
+      camera.near = Math.max(0.2, c.d * 0.05); camera.far = hz && hz.far ? Math.min(hz.far, c.d * 14 + 600) : c.d * 14 + 600; camera.aspect = W / H; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
       { const low = smooth(c.ph, 1.05, 1.45); scene.fog.near = c.d * lerp(L.fog[0], L.fog[2] || 0.75, low); scene.fog.far = c.d * lerp(L.fog[1], L.fog[3] || 3.4, low); } // a low view looks a long way: the haze comes nearer, and the far land fades into it
       // the air: the sky behind a tilted view, the water's ripples (gentler from far off), the wash, the fog, what moves
-      if (sky) { sky.set(c, W, H); if (sky.U.uT) sky.U.uT.value = ambT; }
+      if (sky) { sky.set(c, W, H); if (sky.U.uT) sky.U.uT.value = ambT; if (sky.U.uDrop) sky.U.uDrop.value = hz ? hz.drop : 0; }
       { const nm = dark && !quiz ? PT.NM.at(c.d) : [0, 0], tw = (dark && skyS ? lerp(0.5, 1, clamp(skyS.tw, 0, 1)) : 1) * nLens; nMid = nm[1] * tw; PT.frame(ambT, Q.level, nm[0] * tw, nMid); if (POST) POST.mid = nMid; lightMat.uniforms.uMid.value = nMid; }   // (the night's middle distances, js/map3d/paint.js NM; half as deep while dusk or dawn still holds light, and none under a lens or a filter, whose colours are the data: nLens)
          // (the painted look's G: its one shared uniform, the ambient motion's seconds and the governor's level)
       if (waterU) { waterU.uT.value = ambT; waterU.uD.value = c.d; waterU.uWave.value = L.wave * lerp(1, 0.4, smooth(Math.log(c.d), Math.log(150), Math.log(900))); }
@@ -2029,6 +2039,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (fineMesh) { const kk = kNow(), want = fineOn ? kk > 2.2 : kk > 2.8; if (want !== fineOn && !(want && moving && upQ.includes(fineMesh))) setFine(want); }   // (not yet sent to the GPU: first shown once the map rests, upOne) the full relief from the scale of the city inwards (with some slack, so it does not flicker between the two)
       lineW.value = 1 / kNow(); updateSections(subF); rim.material.opacity = (dark ? .42 : .48) * smooth(kNow(), 1.5, 6) * (1 - .91 * smooth(kNow(), 8, 24)) * (gdOn ? 1 - smooth(kNow(), 18, 44) : 1) * ((M3D.lvFix || land.VALLEY) && cur.cx > land.VEGAS_X && !quiz && !pkLens && !pkMood ? land.VALLEY ? 0 : 1 - smooth(kNow(), 14, 26) : 1); /* (the line between the Strip's places: gone close in, where it broke over lots and roads, sooner than elsewhere; whole from the region's own view, and always with the quiz, a lens or a filter, which can give two places one colour; ?m3d-lvfix=old as before; over the Las Vegas valley's floor only with those three) */ rim.visible = rim.material.opacity > .01; if (rimF) { rimF.visible = rim.visible && fineOn; if (rimF.seam != null) rimF.geometry.setDrawRange(0, quiz || pkLens || pkMood || !roads ? Infinity : rimF.seam); }
       if (MOTION) { const a = olStep(t), b = riseStep(t); if (a || b) pop = true; }   // motion: the outlines easing in, the landmarks and skylines rising: a frame more while one runs (through pop, as the flags')
+      if (hz && lvh.U.uIn.value < 1) pop = true;
       if (ferries.length) stepLife();
       const fabAnim = fabStep(dt || 16, c), pkAnim = pkStep(dt || 16), heroAnim = heroStep(dt || 16), gdAnim = gdStep(dt || 16), stAnim = stStep(c, dt || 16); rdStep(c); csStep(c); ebStep(c); lrTry(L => L.step(c, kNow(), W, H, prS(), [cur.cx, cur.cz]));
       // the key light's shadow box is fitted to what the camera sees (the ground under the screen, out to a few view distances, and

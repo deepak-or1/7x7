@@ -65,8 +65,14 @@
   // dst: x 1 while the map is over Las Vegas (desert, below): the ground's far haze and the sky follow it. m3dDust: the haze of the desert, a pale warm dust, over the ground and the freeways, in place of the bay's blue
   const LVV = !/[?&]m3d-(?:valley=old|vegas=old|look=0|parks=off|ground=old)(?:&|$)/.test(location.search), LVB = !/[?&]m3d-valley=a(?:&|$)/.test(location.search), LVWASH = 0.635;   // (LVWASH: how much of a place's own colour b's ground takes at most, far off)
   // (LVH: with the mountains of js/map3d/lvhorizon.js the sky over them goes down the picture by the angle they do, uDrop, in radians; ?m3d-lvhorizon=old no line of a shader changed.
-  // LVDUST: the dust at the mountains' feet (linear), into which the floor runs out too; m3d_dst.y: how much nearer the mountains stand, that file's q)
+  // LVDUST: the dust at the mountains' feet (linear), into which the floor runs out too; m3d_dst.y: how much nearer the mountains stand, that file's q; -1: the old ring is drawn, and the ground is as it was with it, LVFOOT)
   const LVH = LVV && !/[?&]m3d-lvhorizon=old(?:&|$)/.test(location.search), LVDUST = 'mix(mix(mix(vec3(0.62, 0.48, 0.34), m3d_hz, 0.12), vec3(0.86, 0.40, 0.25), 0.75 * gold), vec3(0.115, 0.072, 0.066), night)';
+  // LVBACK: the ground behind the mountains, as far off as they stand (dst.y), is the sky's own foot, or its end shows over them as a straight edge; lo: from the north-east round to the south-west, where they stand nearer, the ranges are low, and it is so from their crest on (sb: what the sky ends in over it; by night LVSKY's foot, laid on as thinly as there, under skyR's band of city light)
+  const LVBACK = `      { vec3 sb = mix(mix(vec3(0.88, 0.79, 0.66), vec3(1.0, 0.50, 0.19), smoothstep(0.0, 0.65, m3d_k3.y)), mix(mix(m3d_hz, vec3(0.24, 0.135, 0.125), 0.70), vec3(0.103, 0.099, 0.205), 0.76 * m3d_k3.x), m3dS.x); vec2 v = (uPkCam * vec4(-vViewPosition, 1.0)).xz - cameraPosition.xz; v = cameraPosition.xz + v / max(1.0 - m3d_dst.y * length(v), 0.1);
+        float lo = smoothstep(0.0, 0.0004, m3d_dst.y) * smoothstep(-0.10, 0.12, dot(normalize(v - vec2(4890.5, 2131.6)), vec2(0.783, 0.623))), back = smoothstep(mix(400.0, 315.0, lo), mix(480.0, 365.0, lo), length(v - mix(vec2(4894.0, 2106.0), vec2(4890.5, 2131.6), lo)));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(max(mix(sb, m3d_hz, dl), 0.0), vec3(0.4545)), back); }`;
+  const LVFOOT = `    { float nt = m3dS.x, gd = smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - nt), R = length((uPkCam * vec4(-vViewPosition, 1.0)).xz - vec2(4894.0, 2128.0)); vec3 a2 = mix(mix(m3d_hz, vec3(0.50, 0.62, 0.78), 0.45 * (1.0 - nt) * (1.0 - gd)), vec3(0.92, 0.50, 0.38), 0.5 * gd); a2 = pow(max(a2, 0.0), vec3(0.4545));
+      float dl = clamp(m3dS.y + m3dS.w, 0.0, 1.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, a2, max(mix(0.34, 0.60, max(gd, nt)) * smoothstep(66.0, 112.0, R) * smoothstep(50.0, 130.0, vFogDepth), dl * smoothstep(66.0, 112.0, R) * smoothstep(40.0, 120.0, vFogDepth) * 0.92) * mix(1.0, 0.55, nt)); }   // (at the mountains' feet: the haze of lvSetting, so floor and slope meet in one tone)`;
   // the sky's two shared uniforms, as SH: m3dS (x night, y the cloud deck, z rain, w fog, each 0 to 1) and m3dP, the state's colours and
   // numbers (linear), one vec3 each, named in the shaders by P_ below; set by after() each time the look is made
   const SS = { x: 0, y: 0, z: 0, w: 0 }, P_ = ['inD', 'inW', 'inS', 'w0', 'w1', 'w2', 'w3', 'hz', 'sm', 'zn', 'cr', 'bc', 'bd', 'ft', 'fa', 'vt', 'k1', 'k2', 'gc', 'c0', 'c1', 'c2', 'c3', 'rim', 'warm', 'dk0', 'dk1', 'k3', 'tw', 'tg', 'fsh', 'mD', 'mW', 'mS'].concat(PO ? ['pf'] : [], LVV ? ['dst'] : []), PC = new Float32Array(P_.length * 3);
@@ -447,13 +453,16 @@ ${MIX && PO && AF ? `    #if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
     gl_FragColor.rgb = m3dDust(lv0, vFogDepth);
 #ifdef M3D_LVSHEET
     { float dl = clamp(m3dS.y + m3dS.w, 0.0, 1.0), R = length((uPkCam * vec4(-vViewPosition, 1.0)).xz - vec2(4894.0, 2106.0)); vec3 sk = mix(mix(vec3(0.88, 0.79, 0.66), vec3(1.0, 0.50, 0.19), smoothstep(0.0, 0.65, m3d_k3.y)), vec3(0.24, 0.135, 0.125), m3dS.x);
-${LVH ? `      float night = m3dS.x, gold = smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - night); gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(max(mix(${LVDUST}, m3d_hz, dl), 0.0), vec3(0.4545)), mix(0.90, 0.96, dl));   // (between the rings of js/map3d/lvhorizon.js: the same dust as at their feet)
-` : ''}      gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(max(mix(sk, m3d_hz, dl), 0.0), vec3(0.4545)), smoothstep(${LVH ? '400.0, 480.0' : '270.0, 330.0'}, R)); }   // (behind the mountains: the sky's own foot, LVSKY, so no plain shows over a ridge)
+${LVH ? `      if (m3d_dst.y >= 0.0) { float night = m3dS.x, gold = smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - night); gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(max(mix(${LVDUST}, m3d_hz, dl), 0.0), vec3(0.4545)), mix(0.90, 0.96, dl));   // (between the rings of js/map3d/lvhorizon.js: the same dust as at their feet)
+${LVBACK} } else
+` : ''}      gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(max(mix(sk, m3d_hz, dl), 0.0), vec3(0.4545)), smoothstep(270.0, 330.0, R)); }   // (behind the mountains: the sky's own foot, LVSKY, so no plain shows over a ridge)
 #endif
 #ifdef M3D_LVFLOOR
-${LVH ? `    { float night = m3dS.x, gold = smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - night), dl = clamp(m3dS.y + m3dS.w, 0.0, 1.0), R = length((uPkCam * vec4(-vViewPosition, 1.0)).xz - vec2(4894.0, 2128.0)), pull = m3d_dst.y;
-      R /= max(1.0 - pull * R, 0.1); float D = vFogDepth / max(1.0 - pull * vFogDepth, 0.1), k = smoothstep(60.0, 205.0, R) * smoothstep(45.0, 205.0, D); vec3 ds = pow(max(mix(${LVDUST}, m3d_hz, dl), 0.0), vec3(0.4545)); gl_FragColor.rgb = mix(gl_FragColor.rgb, ds, k * mix(0.90, 0.96, dl)); }   // (the floor runs out into the dust at the mountains' feet, evenly, as far off as they stand)` : `    { float nt = m3dS.x, gd = smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - nt), R = length((uPkCam * vec4(-vViewPosition, 1.0)).xz - vec2(4894.0, 2128.0)); vec3 a2 = mix(mix(m3d_hz, vec3(0.50, 0.62, 0.78), 0.45 * (1.0 - nt) * (1.0 - gd)), vec3(0.92, 0.50, 0.38), 0.5 * gd); a2 = pow(max(a2, 0.0), vec3(0.4545));
-      float dl = clamp(m3dS.y + m3dS.w, 0.0, 1.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, a2, max(mix(0.34, 0.60, max(gd, nt)) * smoothstep(66.0, 112.0, R) * smoothstep(50.0, 130.0, vFogDepth), dl * smoothstep(66.0, 112.0, R) * smoothstep(40.0, 120.0, vFogDepth) * 0.92) * mix(1.0, 0.55, nt)); }   // (at the mountains' feet: the haze of lvSetting, so floor and slope meet in one tone)`}
+${LVH ? `    if (m3d_dst.y < 0.0)
+${LVFOOT}
+    else { float night = m3dS.x, gold = smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - night), dl = clamp(m3dS.y + m3dS.w, 0.0, 1.0), R = length((uPkCam * vec4(-vViewPosition, 1.0)).xz - vec2(4894.0, 2128.0)), pull = m3d_dst.y;
+      R /= max(1.0 - pull * R, 0.1); float D = vFogDepth / max(1.0 - pull * vFogDepth, 0.1), k = smoothstep(60.0, 205.0, R) * smoothstep(45.0, 205.0, D); vec3 ds = pow(max(mix(${LVDUST}, m3d_hz, dl), 0.0), vec3(0.4545)); gl_FragColor.rgb = mix(gl_FragColor.rgb, ds, k * mix(0.90, 0.96, dl));   // (the floor runs out into the dust at the mountains' feet, evenly, as far off as they stand)
+${LVBACK} }` : LVFOOT}
 #endif
     }   // (the ground and the freeways of Las Vegas: the desert's haze)
 #elif defined(STANDARD) && !defined(M3D_WATER)

@@ -10,6 +10,7 @@
 (function () {
   'use strict';
   const M3D = window.M3D = window.M3D || {}, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const STRIP = [-4.8, -29.8, 18.4, 24.9];   // (the Strip's places, from its middle: west, north, east, south)
   const UNIT_KM = 0.143, TALL = 1.2;   // (TALL: how many times their real height over the valley the mountains are drawn; what is built, 1.25)
   // the rings, the farthest first (it is drawn first): [bearing from the middle of the Strip, kilometres, metres over the valley's floor, which rock]. Closed ones run all the way round.
   // Rock: 0 grey-brown limestone, 1 the red and cream sandstone of Red Rock, 2 dark volcanic rock
@@ -64,7 +65,7 @@ void main() { float night = m3dS.x, day = 1.0 - night, gold = smoothstep(0.0, 0.
   // the light: from the sun's side along the range, whatever its bearing, or a range that stands towards the sun would be one flat shade
   vec3 F = normalize(cross(dFdx(vP), dFdy(vP))); if (F.y < 0.0) F = -F; vec3 N = normalize(mix(normalize(vN), F, 0.30)); vec2 out2 = normalize(vP.xz), side = vec2(-out2.y, out2.x), sun = normalize(uSun.xz + 1e-4);
   float a = dot(sun, side), l = dot(N, normalize(vec3(side * (a < 0.0 ? -1.0 : 1.0) * smoothstep(0.0, 0.05, abs(a)) * 0.95 - out2 * 0.25, 0.50).xzy)), lit = mix(smoothstep(0.16, 0.56, l), 0.75, 0.7 * uHigh), top = smoothstep(0.56, 0.90, l);
-  vec2 wp = vec2(atan(vP.x, -vP.z) * 46.0, vP.y * 0.5); float w = n2(wp), lay = vR.z + 0.10 * (w - 0.5), band = smoothstep(0.62, 0.72, lay) * (1.0 - smoothstep(1.02, 1.12, lay)) + 0.55 * smoothstep(0.30, 0.36, lay) * (1.0 - smoothstep(0.43, 0.49, lay));   // (the pale rock lies across a range in two level bands, a broad one over a narrow one)
+  vec2 wp = vec2(atan(vP.x, -vP.z) * 46.0, vP.y * 0.5); float w = mix(n2(wp), n2(vec2(abs(wp.x), wp.y)), smoothstep(139.5, 144.0, abs(wp.x))), lay = vR.z + 0.10 * (w - 0.5), band = smoothstep(0.62, 0.72, lay) * (1.0 - smoothstep(1.02, 1.12, lay)) + 0.55 * smoothstep(0.30, 0.36, lay) * (1.0 - smoothstep(0.43, 0.49, lay));   // (the pale rock lies across a range in two level bands, a broad one over a narrow one; w: one noise on both sides of due south, where the bearing jumps)
  
   vec3 rock = mix(vT.rgb, vB, band * mix(0.30, 0.62, vT.w)); rock *= 0.80 + 0.30 * lit + 0.14 * top;
   vec3 shade = rock * vec3(0.30, 0.32, 0.46) + vec3(0.030, 0.036, 0.085); vec3 c = mix(shade, rock, lit * (1.0 - 0.55 * dull));
@@ -88,8 +89,10 @@ void main() { float night = m3dS.x, day = 1.0 - night, gold = smoothstep(0.0, 0.
     const mesh = new THREE.Mesh(shape(THREE, o.mid, o.low), material(THREE, o.PT, o.mid, o.low)), U = mesh.material.uniforms, R = { drop: 0, far: 0, q: 0 }; mesh.renderOrder = -2; mesh.frustumCulled = false;
     function at(c, top) {
       const want = 1 - smooth(top, -0.035, 0.105), near = Math.max(70, c.d * Math.sin(c.ph) + 35);   // (near: no mountain comes nearer than that, clear of the Strip's far end)
-      const q = want * Math.min(Math.max(0, 1 / near - 1 / 125), 0.075 / Math.max(c.py, 0.5));
-      U.uEye.value.set(c.px, c.pz, q); U.uHigh.value = smooth(c.py, 90, 300); R.q = q; R.drop = q * c.py; R.far = q > 1e-5 ? 1 / (q + 1 / (470 + 900 * (1 - smooth(q, 0, 0.0012)))) : 0; return R;
+      // (clear: and panned off the Strip's end, no foot comes nearer than 8 units behind its corners. gap: how far behind one the feet stand: 160, but behind the east side 69, Frenchman Mountain, and behind the south 92, Black Mountain)
+      let clear = 1; for (const X of [STRIP[0], STRIP[2]]) for (const Z of [STRIP[1], STRIP[3]]) { const x = o.mid[0] + X - c.px, z = o.mid[1] + Z - c.pz, l = Math.hypot(x, z) || 1, gap = 160 - Math.max(91 * smooth(x / l, 0.1, 0.5), 68 * smooth(z / l, 0, 0.4)); clear = Math.min(clear, 1 / (l + 8) - 1 / (l + gap)); }
+      const q = want * Math.min(Math.max(0, 1 / near - 1 / 125), clear, 0.075 / Math.max(c.py, 0.5));
+      U.uEye.value.set(c.px, c.pz, q); U.uHigh.value = smooth(c.py, 90, 300); R.q = q; R.drop = q * c.py; R.far = q > 1e-5 ? 1 / (q + 1 / (640 + 730 * (1 - smooth(q, 0, 0.0012)))) : 0; return R;
     }
     return { mesh, at, U };
   }

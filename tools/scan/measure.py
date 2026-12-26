@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Measures the roofs of San Francisco's core, or of downtown Oakland, in the federal laser scan, for the 3D map: how high each one stands and what shape it is.
+"""Measures the roofs of San Francisco's core, of downtown Oakland or of the Las Vegas Strip in the federal laser scan, for the 3D map: how high each one stands and what shape it is.
 
-    python -I tools/scan/measure.py --data <dir> [--area oakland]      the scan to one measurement a roof (network, packages: README.md)
+    python -I tools/scan/measure.py --data <dir> [--area oakland|vegas]      the scan to one measurement a roof (network, packages: README.md)
     python -I tools/scan/shapes.py  --data <dir>      those measurements to the masses the map draws (no network, the same packages)
     node tools/scan3d.js            --data <dir>      both to js/map3d/scan.js (no network, no packages)
 
 The scans: USGS 3DEP lidar, no use restrictions (SCANS below). San Francisco: project CA_SanFrancisco_B23, flown over the city in April 2023, about 100 points a square metre in tiles
 of 500 m. Oakland: project CA_AlamedaCounty_2021_B21, in feet, tiles of 3000: its work unit 2, flown in 2019 (downtown and north), and 3, of 2021 (the south edge), about 40 a square metre in both.
+The Las Vegas Strip: project NV_ClarkCounty_B22, its work unit 2, flown July 8 to August 1, 2022, in feet, tiles of 5280 (a mile), about 17 points a square metre.
 --data: a folder outside the repository, one for each area. What it keeps there:
-  cells/TILE.npz   a tile as half-metre cells (San Francisco's 1000 x 1000, Oakland's 1829 x 1829, row 0 = south): the middle first-return height, the middle ground height, the count of
-                   points. A tile whose cells are there is not asked for again; the tile itself (about 120 MB; 9.3 GB in all, Oakland 2.1 GB) is deleted once it is in cells
+  cells/TILE.npz   a tile as half-metre cells (San Francisco's 1000 x 1000, Oakland's 1829 x 1829, the Strip's 3219 x 3219, row 0 = south): the middle first-return height, the middle ground height, the count of
+                   points. A tile whose cells are there is not asked for again; the tile itself (about 120 MB; 9.3 GB in all, Oakland 2.1 GB, the Strip 7.1 GB) is deleted once it is in cells
   grids/TILE.npz   the roof picture of every outline finished with that tile (grids() below reads them)
   detail.json      outline -> every measurement
 One request at a time; the run stops at the first refusal, and the next one goes on from there. js/map3d/buildings.js must be made first; run all three again
@@ -28,19 +29,26 @@ RING = 25             # ground is looked for this far outside an outline
 NONE, WORKERS = 65535, 8
 FT = 1200 / 3937      # the US survey foot, metres
 K = 914.5 / 3000      # Oakland's metres a foot: its tiles of 3000 feet (914.4 m) taken as 1829 cells, so their edges fall on cells' edges (1 cm in 100 m)
+KV = 1609.5 / 5280    # and the Strip's, whose tiles are a mile (1609.35 m), taken as 3219 cells
 # The scans, by the area of js/map3d/buildings.js. tm: the scan's own projection, as its metadata names it, in metres (San Francisco: NAD83(2011) / San Francisco CS13; Oakland: California zone 3, in US survey
-# feet, counted here from the corner of w6045n2115). shift: how far the map's outlines move to sit on the scan, metres east and north: the move that puts the biggest step in height on their edges. side: a
+# feet, counted here from the corner of w6045n2115; the Strip: Nevada East, in the same feet, from that of 773360_26726480). shift: how far the map's outlines move to sit on the scan, metres east and north: the move that puts the biggest step in height on their edges. side: a
 # tile's, metres. url: a tile's. tiles: those that may cover a square of that side (its place counted in sides). at: a tile's corner in the scan's own units, then k: metres of tm in one of them, z: metres in one of
-# its heights. name: how its tiles are named; unit: which work unit one is of. skip: tiles that are not asked for, on purpose. far: how far out ground is looked for, one after the other; past RING only for an outline shut in by others (a tower inside its podium's outline)
+# its heights. name: how its tiles are named; unit: which work unit one is of. skip: tiles that are not asked for, on purpose. far: how far out ground is looked for, one after the other; past RING only for an outline shut in by others (a tower inside its podium's outline).
+# low: what the cells' heights are counted from, metres (the Strip's ground is 600 m up); tops: the high points filed as noise are looked through for roofs (tops, below).
+# whole: an outline with less of it than that share in the tiles that are used is not measured at all (the Strip's three skipped tiles, 1.8 GB, hold no hotel: low houses at the box's north-east corner, two buildings at its south edge)
 SCANS = {
     'sf-core': dict(tm='+proj=tmerc +lat_0=37.75 +lon_0=-122.45 +k=1.000007 +x_0=48000 +y_0=24000 +ellps=GRS80 +units=m +no_defs', shift=(1.0, -.25), side=500, far=(8, RING), k=1, z=1,
                     url=lambda t: BASE + 'CA_SanFrancisco_B23/CA_SanFrancisco_1_B23/LAZ/USGS_LPC_CA_SanFrancisco_B23_' + t + '.laz',
-                    tiles=lambda i, j: [f'{i * 5:04d}{j * 5:04d}'], at=lambda t: (int(t[:4]) * 100, int(t[4:]) * 100), zero=(0, 0), name=r'\d{8}', unit=lambda t: '1'),
+                    tiles=lambda i, j: [f'{i * 5:04d}{j * 5:04d}'], at=lambda t: (int(t[:4]) * 100, int(t[4:]) * 100), zero=(0, 0), name=r'\d{8}', unit=lambda t: '1', low=-50),
     # (two work units with one set of names: where both have a cell, 3, the later, is used. skip: the north-west corner, which only lower outlines reach: js/map3d/scan.js was made without its two tiles,
     # which were never asked for; taken off this list they are, and the outlines there are measured with what they hold)
     'oakland': dict(tm=f'+proj=lcc +lat_1=38.43333333333333 +lat_2=37.06666666666667 +lat_0=36.5 +lon_0=-120.5 +x_0={(6561666.667 - 6045000) * FT:.6f} +y_0={(1640416.667 - 2115000) * FT:.6f} +ellps=GRS80 +to_meter={FT / K:.12f} +no_defs',
                     shift=(1.0, -.5), side=914.5, far=(8, RING, 60, 200), k=K, z=FT, url=lambda t: BASE + f'CA_AlamedaCounty_2021_B21/CA_AlamedaCo_{t[0]}_2021/LAZ/USGS_LPC_CA_AlamedaCounty_2021_B21_{t[2:]}.laz',
-                    tiles=lambda i, j: [f'{u}_w{6045 + i * 3}n{2115 + j * 3}' for u in '23'], at=lambda t: (int(t[3:7]) * 1000, int(t[8:]) * 1000), zero=(6045000, 2115000), name=r'[23]_w\d{4}n\d{4}', unit=lambda t: t[0], skip=('2_w6045n2124', '3_w6045n2124')),
+                    tiles=lambda i, j: [f'{u}_w{6045 + i * 3}n{2115 + j * 3}' for u in '23'], at=lambda t: (int(t[3:7]) * 1000, int(t[8:]) * 1000), zero=(6045000, 2115000), name=r'[23]_w\d{4}n\d{4}', unit=lambda t: t[0], low=-50, skip=('2_w6045n2124', '3_w6045n2124')),
+    'vegas': dict(tm=f'+proj=tmerc +lat_0=34.75 +lon_0=-115.5833333333333 +k=0.9999 +x_0={(656166.6667 - 773360) * FT:.6f} +y_0={(26246666.6667 - 26726480) * FT:.6f} +ellps=GRS80 +to_meter={FT / KV:.12f} +no_defs',
+                  shift=(1.0, -.25), side=1609.5, far=(8, RING, 60, 200), k=KV, z=FT, url=lambda t: BASE + f'NV_ClarkCounty_B22/NV_ClarkCo_2_B22/LAZ/USGS_LPC_NV_ClarkCounty_B22_{t}.laz',
+                  tiles=lambda i, j: [f'{773360 + i * 5280}_{26726480 + j * 5280}'], at=lambda t: tuple(map(int, t.split('_'))), zero=(773360, 26726480), name=r'\d{6}_\d{8}', unit=lambda t: '2', low=400, tops=True,
+                  skip=('773360_26726480', '783920_26742320', '783920_26752880'), whole=.95),
 }
 
 
@@ -102,23 +110,35 @@ def heads(a, w):
 
 
 # ---- a tile to cells ----
+def tops(q):
+    """which of a tile's points filed as high noise (east, north, up, metres) are a roof all the same: at least 30 of them in the 6 m cube of 2 m boxes round the point's box. A roof has over 100, a bird or a stray echo
+    a few. (Clark County's project filed all that stands over about 800 m above the sea, 155 m over the Strip, as noise: the tops of its tallest hotels with it)"""
+    b=np.floor(q/2).astype(np.int64)+100000;k=(b[:,0]<<40)|(b[:,1]<<20)|b[:,2];u,inv,n=np.unique(k,return_inverse=True,return_counts=True);s=np.zeros(len(u),np.int64)
+    for i in (-1,0,1):
+        for j in (-1,0,1):
+            for l in (-1,0,1): v=u+(i<<40)+(j<<20)+l;a=np.minimum(np.searchsorted(u,v),len(u)-1);s+=np.where(u[a]==v,n[a],0)
+    return (s>=30)[inv]
 def cells(path,tile,S):
-    "decode in pieces (lazrs, several threads) and take per half-metre cell the same medians as roofs.grid; heights kept in centimetres above -50 m"
+    "decode in pieces (lazrs, several threads) and take per half-metre cell the same medians as roofs.grid; heights kept in centimetres above the scan's low"
     import laspy
-    X0,Y0=S['at'](tile);k0,SIDE=S['k'],S['side'];N=round(SIDE/RES);first=[];grd=[];cnt=np.zeros(N*N,np.int64);out=0;total=0
+    X0,Y0=S['at'](tile);k0,SIDE,LOW=S['k'],S['side'],S['low'];N=round(SIDE/RES);high=[];first=[];grd=[];cnt=np.zeros(N*N,np.int64);out=0;total=0
     with laspy.open(path,laz_backend=laspy.LazBackend.LazrsParallel) as r:
         h=r.header;sx,sy,sz=h.scales;ox,oy,oz=h.offsets
         if abs(h.mins[0]-X0)*k0>SIDE or abs(h.mins[1]-Y0)*k0>SIDE: raise SystemExit(f'the points are not where the tile name says: {h.mins}')
         for p in r.chunk_iterator(4_000_000):
             c=np.asarray(p['classification']);ok=(c!=7)&(c!=18)&(np.asarray(p['withheld'])==0);total+=len(c)
+            if S.get('tops'): w=(c==18)&(np.asarray(p['return_number'])==1);high.append(np.c_[(p['X'][w]*sx+ox-X0)*k0,(p['Y'][w]*sy+oy-Y0)*k0,(p['Z'][w]*sz+oz)*S['z'],p['Z'][w]])   # (its withheld flag is not asked: that survey withheld the high roofs too, and the check would take them away again)
             ix=np.floor((p['X'][ok]*sx+ox-X0)*k0/RES).astype(np.int64);iy=np.floor((p['Y'][ok]*sy+oy-Y0)*k0/RES).astype(np.int64);z=p['Z'][ok].astype(np.int64)
             c=c[ok];rn=np.asarray(p['return_number'])[ok];ins=(ix>=0)&(ix<N)&(iy>=0)&(iy<N);out+=int((~ins).sum())
             k=iy[ins]*N+ix[ins];cnt+=np.bincount(k,minlength=N*N);key=k<<32|(z[ins]+(1<<31));first.append(key[rn[ins]==1]);grd.append(key[c[ins]==2])
         if total!=h.point_count: raise SystemExit(f'{total} points read, header says {h.point_count}')
+    if high:
+        q=np.concatenate(high);q=q[(q[:,2]>LOW)&(q[:,2]<LOW+600)];q=q[tops(q)] if len(q) else q;ix,iy=np.floor(q[:,0]/RES).astype(np.int64),np.floor(q[:,1]/RES).astype(np.int64)
+        ins=(ix>=0)&(ix<N)&(iy>=0)&(iy<N);k=iy[ins]*N+ix[ins];cnt+=np.bincount(k,minlength=N*N);first.append(k<<32|(q[ins,3].astype(np.int64)+(1<<31)))
     def med(L):
         q=np.concatenate(L);L.clear();q.sort();k=q>>32;s=np.flatnonzero(np.r_[True,k[1:]!=k[:-1]]) if len(q) else np.zeros(0,int);n=np.diff(np.r_[s,len(q)])
         v=(((q[s+(n-1)//2]&0xffffffff)+(q[s+n//2]&0xffffffff))/2-(1<<31))*sz+oz;v*=S['z'];a=np.full(N*N,NONE,np.uint16)
-        a[k[s]]=np.clip(np.round((v+50)*100),0,NONE-1).astype(np.uint16);return a.reshape(N,N)
+        a[k[s]]=np.clip(np.round((v-LOW)*100),0,NONE-1).astype(np.uint16);return a.reshape(N,N)
     return med(first),med(grd),np.minimum(cnt,65535).astype(np.uint16).reshape(N,N),total,out
 
 
@@ -265,13 +285,13 @@ G = {}
 
 def start(a):
     "each worker's own outlines: made from the ones the run began with, not read again (js/map3d/buildings.js can change while this runs)"
-    G['w'] = heads(a, world(a)); G['far'] = SCANS[a['name']]['far']
+    G['w'] = heads(a, world(a)); G['far'] = SCANS[a['name']]['far']; G['low'] = SCANS[a['name']]['low']
 
 
 def one(a):
     "one outline: its measurements and its roof picture"
     i, rect, dsm, gnd, cnt = a
-    C, P, T = G['w'](i); p = P[i]; dec = lambda q: np.where(q == NONE, np.nan, q / 100 - 50); dsm, gnd = dec(dsm), dec(gnd)
+    C, P, T = G['w'](i); p = P[i]; dec = lambda q: np.where(q == NONE, np.nan, q / 100 + G['low']); dsm, gnd = dec(dsm), dec(gnd)
     try: d = measure(p, i, C, P, T, dsm, gnd, cnt, rect, G['far'])
     except Exception as e: d = dict(cls='unclear', why=f'error: {type(e).__name__} {e}', n=0)   # (one odd outline does not stop the run)
     g, _ = ground(p, P, T, gnd, rect, G['far']); d['ground'] = None if g is None else round(g, 2)
@@ -289,9 +309,9 @@ def ours(data, name, A):
     if was: raise SystemExit(f'--data {data}: that folder is of {was}, not of {name}: --area {was}, or another folder')
 
 
-def lost(S, need, none):
+def lost(S, need, none, skip=()):
     "stops where the tiles that are not there (404) cannot be mere gaps in the scan: none of a whole work unit, or none for an outline: then the scan's address is wrong, or it has moved"
-    T = set().union(*need.values()); why = [f'none of the {sum(S["unit"](t) == u for t in T)} tiles of work unit {u} is there' for u in sorted(set(map(S['unit'], T))) if all(t in none for t in T if S['unit'](t) == u)]; bare = [i for i in need if need[i] <= none]
+    T = set().union(*need.values()); why = [f'none of the {sum(S["unit"](t) == u for t in T)} tiles of work unit {u} is there' for u in sorted(set(map(S['unit'], T))) if all(t in none for t in T if S['unit'](t) == u)]; bare = [i for i in need if need[i] <= none and not need[i] <= set(skip)]   # (all of an outline's tiles skipped on purpose: no wrong address)
     if bare: why.append(f'{len(bare)} outlines have no tile (the first: {", ".join(map(str, bare[:5]))})')
     if why: raise SystemExit('; '.join(why) + ': see that the address in SCANS is right, take none.json out of the folder if it is there, and run it again. Nothing was measured')
 
@@ -309,11 +329,11 @@ def main(data, name):
     tiles = sorted(set().union(*need.values())); none = set(json.load(open(f'{data}/none.json'))) if os.path.exists(f'{data}/none.json') else set()   # (none: squares of the bay the scan has no tile of, and those only the other work unit has)
     skip = set(S.get('skip', ())) & set(tiles); none -= skip; gone = none | skip   # (gone: what is measured without, whichever the reason)
     for t in sorted(skip): print(f'{t}: skipped on purpose, not asked for (skip in SCANS)', flush=True)
-    lost(S, need, gone)
+    lost(S, need, gone, skip)
     for t in tiles:
         if t in gone or os.path.exists(f'{data}/cells/{t}.npz'): continue
         dst = f'{data}/tiles/{t}.laz'; r = subprocess.run(['curl', '-q', '-sS', '-f', '--proto', '=https', '-A', 'map-data-fetch/1.0', '-C', '-', '-w', '%{http_code}', '-o', dst, S['url'](t)], capture_output=True, text=True)
-        if r.stdout.strip() == '404': none.add(t); gone.add(t); print(f'{t}: no such tile (404)', flush=True); lost(S, need, gone); continue
+        if r.stdout.strip() == '404': none.add(t); gone.add(t); print(f'{t}: no such tile (404)', flush=True); lost(S, need, gone, skip); continue
         if r.returncode: raise SystemExit(f'{t}: refused or cut short (curl {r.returncode}, HTTP {r.stdout.strip()}) {r.stderr.strip()}\nrun it again to go on from here')
         dsm, gnd, cnt, total, _ = cells(dst, t, S); np.savez_compressed(f'{data}/cells/{t}.tmp.npz', dsm=dsm, gnd=gnd, cnt=cnt); os.replace(f'{data}/cells/{t}.tmp.npz', f'{data}/cells/{t}.npz'); os.remove(dst); print(f'{t}: {total} points', flush=True)
     if none: json.dump(sorted(none), open(f'{data}/none.json', 'w'))   # (only now that they are gaps and no wrong address: a run cut short asks for them again)
@@ -327,8 +347,10 @@ def main(data, name):
             if a < c and b < d:
                 for n, (q, z) in enumerate(zip(A, near[t])): q = q[k(b, y0):k(d, y0), k(a, x0):k(c, x0)]; z = z[k(b, Y):k(d, Y), k(a, X):k(c, X)]; q[:] = np.maximum(q, z) if n == 2 else np.where(q == NONE, z, q)
         return (i, r, *A)
-    D = {}; home = {}
-    for i in need: home.setdefault(min(need[i] - gone, default=None), []).append(i)
+    D = {}; home = {}; hold = shapely.union_all([box(X, Y, X + SIDE, Y + SIDE) for X, Y in (corner(S, t) for t in tiles if t not in gone)]) if S.get('whole') else None
+    for i in need:
+        if hold is not None and P[i].intersection(hold).area < S['whole'] * P[i].area: D[str(i)] = dict(cls='unclear', why='not in the tiles used', n=0)
+        else: home.setdefault(min(need[i] - gone, default=None), []).append(i)
     with ProcessPoolExecutor(WORKERS, initializer=start, initargs=(A,)) as pool:
         for t in sorted(k for k in home if k):
             R = list(pool.map(one, map(job, home[t]), chunksize=4)); D.update({str(r[0]): r[1] for r in R}); cos = [rasterio.warp.transform(S['tm'], LL, [r[3] - S['shift'][0]], [r[4] - S['shift'][1]]) for r in R]
@@ -340,6 +362,6 @@ def main(data, name):
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(description='The roofs of San Francisco\'s core, or of downtown Oakland, in the federal laser scan (README.md beside this file).'); ap.add_argument('--data', required=True); ap.add_argument('--area', choices=list(SCANS), default='sf-core'); opt = ap.parse_args(); data = os.path.abspath(opt.data)
+    ap = argparse.ArgumentParser(description='The roofs of San Francisco\'s core, of downtown Oakland or of the Las Vegas Strip in the federal laser scan (README.md beside this file).'); ap.add_argument('--data', required=True); ap.add_argument('--area', choices=list(SCANS), default='sf-core'); opt = ap.parse_args(); data = os.path.abspath(opt.data)
     if (data + os.sep).startswith(ROOT + os.sep): raise SystemExit('--data: keep it outside the repository')
     main(data, opt.area)

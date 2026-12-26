@@ -835,6 +835,8 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     civiccenterplaza: [FA, 0.25, 1, NOL('Dark Gran GranD Sand Stone Teal Orange CourtB Steel Door Gold')],
     dolorespark: [FA, 0.2, 0.6, NOL('Sand CourtB CourtG CourtO Line Teal Orange Ballast Rail Gran GranB GranD Dark TileD Red Blue RugR RugC RugB RugY RugP RugW RugT Door')],
     portsmouthsquare: [FA, 0.45, 1, { sqTile: [FA, 0.3, 1], ...NOL('Gran GranB GranD Step Stone StoneS Dark Teal Orange Blue Door Bronze') }],
+    // the park structures of ?m3d-parkbits: the Temple of Music, the Murphy Windmill, McLaren Park's water tower and tanks
+    musicconcourse: [FA, 0.2, 1, { sqTemple: ['#ffd9a0', 0.5, 1.4], sqTempleL: ['#ffe2b0', 0.5, 1.4], sqTempleS: ['#ffce90', 0.4, 1.2], ...NOL('Gravel Walk Stone StoneS Dark Door Spray') }], murphywindmill: [FA, 0.45, 0.8, { muPath: 0, muSpar: 0 }], mclarentower: [FC, 0.3, 0.6], mclarentanks: [FW, 0.14, 0.9, { mkPad: 0 }],
     davidsoncross: 0, bison: 0, tunneltops: 0,                                              // dark in life: the cross on its hill, the paddock, the park
     salesforce: [FC, 0.3, 0.12], ca555: [FA, 0.4, 0.12], sutro: [FW, 0.2, 0.3],             // towers: their feet only, so their crowns and red lamps lead
     // the rest of the bay

@@ -1278,7 +1278,7 @@ ${GLI?'          if (isle>.5) { white=0.; yellow=mid*sound; thin=1.-smoothstep(.
     if (uCoreK>.001 && top>.6 && all(greaterThan(cityUV,vec2(0.))) && all(lessThan(cityUV,vec2(1.)))) {
       float border=min(min(cityUV.x,1.-cityUV.x),min(cityUV.y,1.-cityUV.y));
       float d=texture2D(uPaving,cityUV).r/3.;
-      float strength=${GLI?'max(1.-smoothstep(.14,.31,d),gPv)':'(1.-smoothstep(.14,.31,d))'}*(1.-parkZone)*smoothstep(.0,.04,border)*uCoreK;
+      float strength=${GLI?'max(1.-smoothstep(.215-clamp(fwidth(d),.004,.05),.215+clamp(fwidth(d),.004,.05),d),gPv)':'(1.-smoothstep(.14,.31,d))'}*(1.-parkZone)*smoothstep(.0,.04,border)*uCoreK;
       float focus=1.-smoothstep(${far?'14.,46.':'8.,26.'},length(vViewPosition));
       float walk=1.-smoothstep(.008,.051,d);
 ${GLI?'      { float lw=clamp(fwidth(gSt),.002,.03); lw=gPv*smoothstep(.163-lw,.163+lw,gSt); walk=mix(walk,.42,lw); d=mix(d,.1,lw); }   // (inside a block one even tone up to the walls: uPaving knows no lot, only how far the buildings are, and its rim was a blur in the middle of each)\n':''}      vec3 road=mix(vec3(.194,.229,.266),vec3(.058,.07,.127),m3dS.x);
@@ -1339,9 +1339,10 @@ ${GLI?'      pigment=mix(pigment,mix(vec3(.62,.47,.16),vec3(.26,.21,.14),m3dS.x)
 ${city ? `    { vec2 uvS=(m3dWorld(-vViewPosition).xz-vec2(${city.left}.,${city.top}.))*vec2(${city.scale/city.width},${city.scale/city.height}); bool own=vBlock.z<-.1;
       float s=texture2D(uAvenues,uvS).r*.19*(vBlock.z>-1.5 && own ? 1. : 1.105)*1.5;
       if (own) gYd=vBlock.w;
-${GLI?`      // the inner city's blocks are paved to the middle: no yards behind buildings that are offices and flats, and no guess at one on a lot with nothing on it (gPv: a paved place's lot)
+${GLI?`      // a place without yards (PAVED: the Financial District, downtown, Chinatown, the blocks South of Market and Mission Bay's lots, Bayview's sheds) is paved to the middle of its blocks, with no guess at a yard on a lot with nothing on it (gPv: a paved place's
+      // lot); every other place keeps its green yards, but for the plaza of Saint Mary's Cathedral, paving in life, the bare lots across the streets from it, and the south of Mission Bay, down to Mariposa Street, which the map counts to Potrero Hill. inner: the waterfront beside them, which belongs to no place
       { vec2 tz=m3dWorld(-vViewPosition).xz; float inner=smoothstep(424.,425.5,tz.x)*(1.-smoothstep(457.,459.,tz.x))*smoothstep(819.,820.5,tz.y)*(1.-smoothstep(859.5,861.,tz.y));
-        if (own) { gYd*=1.-inner; gPv=(1.-smoothstep(.04,.25,gYd))*uGdS; } else { gPv=inner*uGdS;   // (and its quays and piers, but for a deck of boards, as Pier 7's, told by its warm colour)
+        if (own) { gPv=(1.-smoothstep(.04,.25,gYd))*uGdS; if ((tz.x>426. && tz.x<429.4 && tz.y>843.05 && tz.y<844.8) || (tz.x>427.1 && tz.x<428.3 && tz.y>844.7 && tz.y<845.5) || (tz.x>446.2 && tz.y<859.35 && tz.y>855.)) { gPv=uGdS; gYd=0.; } } else { gPv=inner*uGdS;   // (and its quays and piers, but for a deck of boards, as Pier 7's, told by its warm colour)
 #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
         gPv*=1.-smoothstep(.12,.17,vColor.r-vColor.b);
 #endif

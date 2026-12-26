@@ -48,6 +48,7 @@
   const qn = (k, d) => { const v = qsv(k); return v != null && v !== '' && isFinite(+v) ? Math.min(2, Math.max(0, +v)) : d; };
   const K = { on: qsv('post') !== 'off', ao: qn('ao', 1), ink: qn('ink', 1), focus: qn('focus', 1), glow: qn('glow', 1), tone: qn('tone', 1) };
   const GLI = qsv('glitch') !== 'old';   // ?m3d-glitch=old: the lights in the water as they were, of the ballpark's grass too, in scribbles
+  const STREAK = { value: 0 };   // (while the scene is drawn: how much of the lamps' light in the water this stage will lay on it, 0 none, 1 whole; the water's own, js/map3d/paint.js WATER_R, gives way to it by as much)
   const VS = 'varying vec2 vUv;\nvoid main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
   // what every pass that reads the depths shares: uCam = the camera's near and far, and the tangents of half its view across and up
   const DEPTH = `
@@ -137,27 +138,49 @@ ${P ? `    if (uSun.w > 0.0) { float fade = 1.0 - smoothstep(9.0, 46.0, z0 / uIn
   // the bank (drawn without depths: where it lies cannot be told here) both go by its strength
   // (the pop, P: uRim: the edge light's colour, how strong; uHz: the haze's, how much; uW: how strong the lights stand in the water, the height under which a point is water; uV: from the camera's frame to the world)
   // The fog bank's sheets (js/map3d/air.js fog) are cut by whatever stands through them, and the cut was a hard level line: here, where the depths are known, what stands just over a
-  // sheet keeps as much of that sheet's fog as it has at the cut, less and less up to the next sheet, so the bank thins upwards. uFgH: the sheets' height; uFgY: how high each lies over
-  // it (its share of uK is 1 - 0.14 k); uFgP: seconds, strength, the haze's two ends; uFgV: how far heights are stretched, the camera
+  // sheet keeps as much of that sheet's fog as it has at the cut, less and less up to the next sheet, so the bank thins upwards; seen from under a sheet it is what hangs just below it, for
+  // what is over it is seen through the sheet and has its fog already. uFgH: the sheets' height; uFgY: how high each lies over it (its share of uK is 1 - 0.14 k); uFgS: the camera's side of
+  // each, 1 above, -1 below; uFgP: seconds, strength (0: no part of the bank in the view, or none), the haze's two ends; uFgV: how far heights are stretched, the camera
   const FOGCUT = `
-uniform sampler2D uFgM, uFgN, uFgH; uniform vec4 uFgB, uFgQ, uFgY, uFgP, uFgV; uniform vec3 uFgC;
-vec4 fogCut(vec3 w, float ft) {   // (the fog to lay over the point, and how much of the point's own colour is left; ft: how much height the pixel spans, for where a sheet covers only a part of it)
+uniform sampler2D uFgM, uFgN, uFgH; uniform vec4 uFgB, uFgQ, uFgY, uFgP, uFgV, uFgS; uniform vec3 uFgC;
+vec4 fogCut(vec3 w, float ft, float px) {   // (the fog to lay over the point, and how much of the point's own colour is left; ft: how much height the pixel spans, for where a sheet covers only a part of it; px: how much ground, for the level the noise is read at: its own guess, between two pixels, is wrong along every outline)
   vec4 c = vec4(0.0, 0.0, 0.0, 1.0);
   vec2 p = w.xz, u = (p - uFgB.xy) * uFgB.zw; if (u.x <= 0.0 || u.y <= 0.0 || u.x >= 1.0 || u.y >= 1.0) return c;
-  float m = texture2D(uFgM, u).r; if (m < 0.01) return c;
+  float m = textureLod(uFgM, u, 0.0).r, l = log2(max(px, 1e-5) * 256.0); if (m < 0.01) return c;
   vec2 g = (p - uFgQ.xy) * uFgQ.zw, f = fract(g); ivec2 i = ivec2(floor(g)); float hb = texelFetch(uFgH, i + ivec2(1, 0), 0).r, hc = texelFetch(uFgH, i + ivec2(0, 1), 0).r;   // (on the sheet's own triangles)
   float h = w.y / uFgV.x - (f.x + f.y < 1.0 ? hb * f.x + hc * f.y + texelFetch(uFgH, i, 0).r * (1.0 - f.x - f.y) : hc * (1.0 - f.x) + hb * (1.0 - f.y) + texelFetch(uFgH, i + 1, 0).r * (f.x + f.y - 1.0));
-  for (int k = 0; k < 4; k++) { float y = uFgY[k], up = k < 3 && uFgY[k + 1] > y ? uFgY[k + 1] - y : 0.5, d = (h - y) / up, cv = clamp(0.5 + (h - y) / ft, 0.0, 1.0); if (y < 0.0 || cv <= 0.0 || d >= 1.0) continue;
+  for (int k = 0; k < 4; k++) { float y = uFgY[k], sd = uFgS[k] < 0.0 ? -1.0 : 1.0, up = sd < 0.0 ? (k > 0 ? y - uFgY[k - 1] : y) : k < 3 && uFgY[k + 1] > y ? uFgY[k + 1] - y : 0.5, d = sd * (h - y) / max(up, 0.05), cv = clamp(0.62 + sd * (h - y) / ft, 0.0, 1.0); if (y < 0.0 || cv <= 0.0 || d >= 1.0) continue;
     vec2 o = vec2(float(k) * 0.37, float(k) * 0.61); float uA = 1.0 - float(k) * 0.14, uT = uFgP.x;
-    float n = texture2D(uFgN, p * 0.0125 + o - uT * vec2(0.0105, 0.003)).b * 0.62 + texture2D(uFgN, p * 0.034 + o.yx - uT * vec2(0.021, 0.011)).a * 0.38;
-    float a = smoothstep(0.46, 0.92, m * (0.14 + n * 1.36)) * uFgP.y * uA * (1.0 - smoothstep(uFgP.z, uFgP.w, distance(uFgV.yzw, w)));
+    float n = textureLod(uFgN, p * 0.0125 + o - uT * vec2(0.0105, 0.003), l - 6.3).b * 0.62 + textureLod(uFgN, p * 0.034 + o.yx - uT * vec2(0.021, 0.011), l - 4.9).a * 0.38;
+    float a = smoothstep(0.46, 0.92, m * (0.14 + n * 1.36)) * uFgP.y * uA * (1.0 - smoothstep(uFgP.z, uFgP.w, distance(uFgV.yzw, w))) * abs(uFgS[k]);
     vec3 fc = sRGBTransferOETF(vec4(uFgC * mix(m3d_fsh, vec3(1.0), smoothstep(0.3, 0.85, n) * (0.5 + 0.5 * uA)), 1.0)).rgb;
     float t = clamp(a * 0.67, 0.0, 1.0) * (1.0 - max(d, 0.0)) * cv; c = vec4(mix(c.rgb, fc, t), c.a * (1.0 - t)); }
   return c;
 }`;
+  // the picture with that fog laid on, before anything else is read from it (its blurs above all: laid after them the cut stood sharp on a soft tree). Drawn only where some of the bank is in the view
+  const FS_FOG = () => `
+uniform sampler2D tC; uniform vec2 uPx; uniform mat4 uV; varying vec2 vUv;${DEPTH}
+${M3D.paint.FOGH}${FOGCUT}
+void main() {
+  vec4 c = texture2D(tC, vUv); float d0 = texture2D(tD, vUv).x, z0 = zOf(d0); gl_FragColor = c; if (d0 >= 0.99999) return;
+  vec3 w = (uV * vec4(pAt(vUv, z0), 1.0)).xyz, wn = w; vec2 fu = abs((w.xz - uFgB.xy) * uFgB.zw - 0.5); if (max(fu.x, fu.y) >= 0.5) return;
+  vec2 q = vec2(1e9), e = vec2(0.0); float tz = 0.02 * z0, far = tz, fp = z0 * uCam.w * uPx.y * 2.0;
+  for (int i = 0; i < 4; i++) { vec2 o = uPx * vec2(i == 0 ? 1.0 : i == 1 ? -1.0 : 0.0, i == 2 ? 1.0 : i == 3 ? -1.0 : 0.0); float z = zAt(vUv + o), dz = abs(z - z0); vec3 n = (uV * vec4(pAt(vUv + o, z), 1.0)).xyz; if (dz <= tz) { if (i < 2) q.x = min(q.x, abs(n.y - w.y)); else q.y = min(q.y, abs(n.y - w.y)); } if (dz > far) { far = dz; e = o; wn = n; } }
+  float ft = clamp((q.x < 1e8 ? q.x : 0.0) + (q.y < 1e8 ? q.y : 0.0), 0.5 * fp, 16.0 * fp) / uFgV.x; vec4 fg = fogCut(w, ft, fp);
+  // a pixel on an outline holds the colours of two things and the depth of one: how much of the other is in it is read from the colours on either side, and it takes the fog of both by their shares, or outlines came out dotted
+  if (e != vec2(0.0)) { vec3 a = texture2D(tC, vUv - e).rgb, b = texture2D(tC, vUv + e).rgb - a; fg = mix(fg, fogCut(wn, ft, fp), clamp(dot(c.rgb - a, b) / max(dot(b, b), 1e-4), 0.0, 1.0)); }
+  gl_FragColor.rgb = c.rgb * fg.a + fg.rgb;
+}`;
+  // whether any part of the bank stands in the view, near enough for its sheets to show (js/map3d/air.js tiles: its ground in squares, each with its lowest and highest), and the camera's side of
+  // each sheet, told from the sheets' height under it (over their edge: at the nearest)
+  function fogSeen(THREE, F, camera, vex, S) { const Z = F.seen || (F.seen = { f: new THREE.Frustum(), m: new THREE.Matrix4(), b: new THREE.Box3() }), e = camera.matrixWorld.elements, end = F.U.uHaze.value.y, top = Math.max.apply(null, F.offsets) + 0.5;
+    Z.f.setFromProjectionMatrix(Z.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); let on = false;
+    for (const t of F.tiles) { Z.b.min.set(t[0], t[4] * vex, t[1]); Z.b.max.set(t[2], (t[5] + top) * vex, t[3]); if (Math.hypot(Math.max(t[0] - e[12], 0, e[12] - t[2]), Math.max(t[1] - e[14], 0, e[14] - t[3])) < end && Z.f.intersectsBox(Z.b)) { on = true; break; } }
+    if (!on) return false; const I = F.ht.image, gx = Math.min(I.width - 1.001, Math.max(0, (e[12] - F.hb.x) * F.hb.z)), gz = Math.min(I.height - 1.001, Math.max(0, (e[14] - F.hb.y) * F.hb.w)), i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, H = I.data, k = j * I.width + i, b = H[k + 1], c = H[k + I.width];
+    const h = e[13] / vex - (u + v < 1 ? b * u + c * v + H[k] * (1 - u - v) : c * (1 - u) + b * (1 - v) + H[k + I.width + 1] * (u + v - 1)); S.fromArray([0, 1, 2, 3].map(q => q < F.offsets.length ? Math.min(1, Math.max(-1, (h - F.offsets[q]) / 0.1)) : 1)); return true; }
   const FS_OUT = P => `
 uniform sampler2D tC, tH, tQ, tG, tE, tK; uniform vec2 uPx; uniform vec4 uK, uT; uniform vec3 uF;${P ? `
-uniform vec4 uRim, uHz; uniform vec2 uW; uniform mat4 uV;${GLI ? '\n' + M3D.paint.FOGH + FOGCUT : ''}
+uniform vec4 uRim, uHz; uniform vec2 uW; uniform mat4 uV;${GLI ? '\n' + M3D.paint.DAB : ''}
 float wh(vec2 p) { vec2 i = floor(p), f = p - i; i = mod(i, 289.0); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + vec2(1.0, 1.0), vec2(12.9898, 78.233)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }` : ''}
 varying vec2 vUv;${DEPTH}
 void main() {
@@ -174,17 +197,19 @@ ${P ? `    float rm = min(0.92, 0.25 * (texture2D(tK, vUv + o).g + texture2D(tK,
     float lg = log2(z0 / uT.y), t = 2.0 * (lg > 0.0 ? 0.55 * smoothstep(0.7, 3.0, lg) : 0.65 * smoothstep(0.7, 2.6, -lg)) * scene * uK.z;
     c = t < 1.0 ? mix(c, h.rgb, t) : mix(h.rgb, texture2D(tQ, vUv).rgb, t - 1.0);
   }
-${P && GLI ? '  if (uFgP.y > 0.0 && scene > 0.5) {   // (a pixel on an outline holds the colours of two things and the depth of one: how much of the other is in it is read from the colours on either side, and it takes the fog of both by their shares, or outlines came out dotted)\n    vec3 w = (uV * vec4(pAt(vUv, z0), 1.0)).xyz, wn = w; vec2 q = vec2(1e9), e = vec2(0.0); float far = 0.02 * z0;\n    for (int i = 0; i < 4; i++) { vec2 o = uPx * vec2(i == 0 ? 1.0 : i == 1 ? -1.0 : 0.0, i == 2 ? 1.0 : i == 3 ? -1.0 : 0.0); float z = zAt(vUv + o); vec3 n = (uV * vec4(pAt(vUv + o, z), 1.0)).xyz; if (i < 2) q.x = min(q.x, abs(n.y - w.y)); else q.y = min(q.y, abs(n.y - w.y)); if (abs(z - z0) > far) { far = abs(z - z0); e = o; wn = n; } }\n    float ft = clamp(q.x + q.y, 1e-4, z0 * uCam.w * uPx.y * 8.0) / uFgV.x; vec4 fg = fogCut(w, ft);\n    if (e != vec2(0.0)) { vec3 a = texture2D(tC, vUv - e).rgb, b = texture2D(tC, vUv + e).rgb - a; fg = mix(fg, fogCut(wn, ft), clamp(dot(texture2D(tC, vUv).rgb - a, b) / max(dot(b, b), 1e-4), 0.0, 1.0)); }\n    c = c * fg.a + fg.rgb; }\n' : ''}  c *= 1.0 - 0.7 * uK.x * h.a * scene * clear * (1.0 - vec3(0.40, 0.36, 0.60));
+  c *= 1.0 - 0.7 * uK.x * h.a * scene * clear * (1.0 - vec3(0.40, 0.36, 0.60));
   if (uK.w > 0.0) c += uK.w * (0.12 * texture2D(tG, vUv).rgb + 0.10 * texture2D(tE, vUv).rgb);
 ${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.25 + 0.375, 0.0, 1.0), nb = 0.45 * texture2D(tG, vUv).a + 0.55 * texture2D(tE, vUv).a; c += clamp((uHz.rgb - c) * uHz.w * smoothstep(0.004, 0.085, lz - nb) * (1.0 - 0.85 * smoothstep(1.6, 2.8, z0 / uT.y)) * uF.z, -0.13, 0.13); }
   if (uW.x > 0.0) { vec3 P = (uV * vec4(pAt(vUv, z0), 1.0)).xyz; float wet = scene > 0.5 ? (1.0 - smoothstep(uW.y, uW.y * 1.6, abs(P.y))) * (1.0 - smoothstep(0.15, 0.4, fwidth(P.y) / max(z0 * uCam.w * uPx.y * 2.0, 1e-5))) : 0.0;   // (flat and at the water's height: not the foot of a pier)
     if (wet > 0.0) {   // (the lights in the water: the softened picture, less the night's own blue and nothing of the sky, read at six heights over the point, each band of ripples at a height a little of its own, so a window is drawn out and not repeated)
-      float far = max(length(P.xz - uV[3].xz), 0.01), px = z0 * uCam.w * uPx.y * 2.0 * uT.z * far / max(abs(uV[3].y), 0.01), fine = 1.0 - ${GLI ? 'smoothstep(0.022, 0.080, px)' : 'smoothstep(0.012, 0.045, px)'};   // (px: how much of the water a pixel covers, away from us, a light frame's pixel in a sharp one too, so the ripples are the same at rest as moving; they even out before one is under a pixel)
-${GLI ? `      vec2 lv = normalize(vec2(uV[3].z - P.z, P.x - uV[3].x) + 1e-5) * 1.3; wet *= 1.0 - 0.6 * smoothstep(0.30, 0.65, abs(uV[3].y) / length(P - uV[3].xyz));   // (lv: level across the view: small ripples fixed to the water, run together that way, so a column is broken by level bars from every side; the steeper the water is looked into, the less it mirrors)
-` : ''}      vec2 q = vec2(dot(P.xz, vec2(0.64, 0.77)), dot(P.xz, vec2(0.77, -0.64)));   // (the waves run along the city's front on the bay, fixed to the water: long that way, short across)
-      float r = mix(0.5, ${GLI ? '0.25 * (wh(P.xz / 0.055 - 1.8 * lv) + wh(P.xz / 0.055 - 0.6 * lv) + wh(P.xz / 0.055 + 0.6 * lv) + wh(P.xz / 0.055 + 1.8 * lv))' : '0.45 * wh(q / vec2(0.62, 0.075)) + 0.55 * wh(q / vec2(0.27, 0.036) + 7.0)'}, fine); vec3 w = vec3(0.0); float k = 1.0;
-      for (int i = 0; i < 6; i++) { float h = (float(i) + 0.35 + ${GLI ? '1.1' : '0.7'} * (r - 0.5)) / 6.0; vec2 u = vec2(vUv.x, vUv.y + 0.03 + 0.5 * h * h + 0.12 * h); if (u.y < 1.0) ${GLI ? `{ vec3 lt = 0.5 * (texture2D(tQ, u - vec2(0.006, 0.0)).rgb + texture2D(tQ, u + vec2(0.006, 0.0)).rgb); w += k * (1.0 - smoothstep(0.60, 0.85, texture2D(tG, u).a)) * (1.0 - smoothstep(0.02, 0.14, lt.g - max(lt.r, lt.b))) * max(lt - vec3(0.23, 0.23, 0.32), 0.0); } k *= 0.78; }` : `w += k * (1.0 - smoothstep(0.60, 0.85, texture2D(tG, u).a)) * max(0.5 * (texture2D(tQ, u - vec2(0.006, 0.0)).rgb + texture2D(tQ, u + vec2(0.006, 0.0)).rgb) - vec3(0.23, 0.23, 0.32), 0.0); k *= 0.78; }`}
-      c += (1.0 - exp(-w * uW.x)) * 0.85 * wet * uF.z * clear * mix(0.5, ${GLI ? '0.25 + 0.75 * smoothstep(0.38, 0.62, r)' : '0.12 + 0.88 * smoothstep(0.42, 0.60, r)'}, fine) * (1.0 - c); } }
+${GLI ? `      float far = max(length(P.xz - uV[3].xz), 0.01), px = z0 * uCam.w * uPx.y * 2.0 * uT.z * sqrt(far * far + P.y * P.y) / max(abs(uV[3].y), 0.01);   // (px: how much of the water a pixel covers, as below)
+      vec2 db = m3dDab(P.xz, px); vec3 w = vec3(0.0); float k = 1.0;   // (the lights in the water: the softened picture and its glow, less the night's own blue, a lit lawn's green as pale light, and nothing of the sky, read at six heights over the point, each dab of water at heights a little of its own)
+      for (int i = 0; i < 6; i++) { float h = (float(i) + 0.35 + 0.9 * (db.y - 0.5)) / 6.0; vec2 u = vec2(vUv.x, vUv.y + 0.03 + 0.5 * h * h + 0.12 * h); if (u.y < 1.0) { vec4 gl = texture2D(tG, u); vec3 lt = 0.5 * (texture2D(tQ, u - vec2(0.006, 0.0)).rgb + texture2D(tQ, u + vec2(0.006, 0.0)).rgb); lt = max(lt - vec3(0.23, 0.23, 0.32), 0.0) + 0.6 * gl.rgb; float gr = max(lt.g - max(lt.r, lt.b), 0.0); lt += gr * vec3(1.2, 0.1, 0.92); w += k * (1.0 - smoothstep(0.60, 0.85, gl.a)) * lt; } k *= 0.78; }
+      c += (1.0 - exp(-1.35 * w * uW.x)) * 0.85 * wet * uF.z * clear * (0.27 + 0.85 * db.x) * ` : `      float far = max(length(P.xz - uV[3].xz), 0.01), px = z0 * uCam.w * uPx.y * 2.0 * uT.z * far / max(abs(uV[3].y), 0.01), fine = 1.0 - smoothstep(0.012, 0.045, px);   // (px: how much of the water a pixel covers, away from us, a light frame's pixel in a sharp one too, so the ripples are the same at rest as moving; they even out before one is under a pixel)
+      vec2 q = vec2(dot(P.xz, vec2(0.64, 0.77)), dot(P.xz, vec2(0.77, -0.64)));   // (the waves run along the city's front on the bay, fixed to the water: long that way, short across)
+      float r = mix(0.5, 0.45 * wh(q / vec2(0.62, 0.075)) + 0.55 * wh(q / vec2(0.27, 0.036) + 7.0), fine); vec3 w = vec3(0.0); float k = 1.0;
+      for (int i = 0; i < 6; i++) { float h = (float(i) + 0.35 + 0.7 * (r - 0.5)) / 6.0; vec2 u = vec2(vUv.x, vUv.y + 0.03 + 0.5 * h * h + 0.12 * h); if (u.y < 1.0) w += k * (1.0 - smoothstep(0.60, 0.85, texture2D(tG, u).a)) * max(0.5 * (texture2D(tQ, u - vec2(0.006, 0.0)).rgb + texture2D(tQ, u + vec2(0.006, 0.0)).rgb) - vec3(0.23, 0.23, 0.32), 0.0); k *= 0.78; }
+      c += (1.0 - exp(-w * uW.x)) * 0.85 * wet * uF.z * clear * mix(0.5, 0.12 + 0.88 * smoothstep(0.42, 0.60, r), fine) * `}(1.0 - c); } }
 ` : ''}  c = clamp(c, 0.0, 1.0);
   if (uT.x > 0.0) {
     c += 0.22 * ${P ? 'mix(' + P.tone.toFixed(2) + ', 0.6, smoothstep(0.70, 0.95, dot(c, vec3(0.3, 0.59, 0.11)))) * ' : ''}uT.x * (c * c * (3.0 - 2.0 * c) - c); float y = dot(c, vec3(0.3, 0.59, 0.11)); c = y + (c - y) * (1.0 + 0.14 * uT.x);
@@ -219,9 +244,10 @@ ${GLI ? `      vec2 lv = normalize(vec2(uV[3].z - P.z, P.x - uV[3].x) + 1e-5) * 
     const inkM = mat(FS_INK(P), { uPx: { value: V2(1, 1) }, uInk: { value: V2(2, 1) } });
     const bright = mat(FS_BRIGHT(P), { tC: { value: null }, uMid: { value: 0 }, uPx: { value: V2(1, 1) } });
     const out = mat(FS_OUT(P), { tC: { value: null }, tH: { value: null }, tQ: { value: null }, tG: { value: null }, tE: { value: null }, tK: { value: null }, uPx: { value: V2(1, 1) }, uK: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector3(1e9, 2e9, 1) } });
-    if (P) { const V4 = () => ({ value: new THREE.Vector4() }); bright.uniforms.uFd = { value: 1 }; inkM.uniforms.uSun = V4(); Object.assign(out.uniforms, { uRim: V4(), uHz: V4(), uW: { value: V2(0, 0.02) }, uV: { value: new THREE.Matrix4() } }); if (GLI) Object.assign(out.uniforms, M3D.paint.FOGU, { uFgM: { value: null }, uFgN: { value: null }, uFgH: { value: null }, uFgB: V4(), uFgQ: V4(), uFgY: V4(), uFgP: V4(), uFgV: V4(), uFgC: { value: new THREE.Color() } }); }
+    if (P) { const V4 = () => ({ value: new THREE.Vector4() }); bright.uniforms.uFd = { value: 1 }; inkM.uniforms.uSun = V4(); Object.assign(out.uniforms, { uRim: V4(), uHz: V4(), uW: { value: V2(0, 0.02) }, uV: { value: new THREE.Matrix4() } }); }
     const copy = mat('uniform sampler2D tC; varying vec2 vUv;\nvoid main() { gl_FragColor = vec4(texture2D(tC, vUv).rgb, 1.0); }', { tC: { value: null } });   // a finished picture onto the canvas (a light frame: enlarged)
-    const sv = new THREE.Vector3(), mats = [half, blur, blur5, bright, inkM, out, copy];
+    const V4 = () => ({ value: new THREE.Vector4() }), fogM = P && GLI ? mat(FS_FOG(), Object.assign({ tC: { value: null }, uPx: { value: V2(1, 1) }, uV: { value: new THREE.Matrix4() }, uFgM: { value: null }, uFgN: { value: null }, uFgH: { value: null }, uFgB: V4(), uFgQ: V4(), uFgY: V4(), uFgP: V4(), uFgV: V4(), uFgS: V4(), uFgC: { value: new THREE.Color() } }, PT.FOGU)) : null; let fogNo = false;
+    const sv = new THREE.Vector3(), mats = [half, blur, blur5, bright, inkM, out, copy].concat(fogM || []);
     const target = (w, h, main, n = 4) => { const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: !!main, stencilBuffer: false, generateMipmaps: false, samples: main && aa ? n : 0 });
       if (main === true) { const d = t.depthTexture = new THREE.DepthTexture(w, h); d.type = THREE.UnsignedIntType; d.minFilter = d.magFilter = THREE.NearestFilter; } return t; };
     const drop = S => { if (S) for (const k in S) if (S[k] && S[k].isWebGLRenderTarget) { if (S[k].depthTexture) S[k].depthTexture.dispose(); S[k].dispose(); } };
@@ -254,15 +280,21 @@ ${GLI ? `      vec2 lv = normalize(vec2(uV[3].z - P.z, P.x - uV[3].x) + 1e-5) * 
       const fair = 1 - Math.min(1, Math.max(0, bank || 0));   // (under the fog bank the glow and the tone go with the shade and the ink: fog is pale all over, so the glow would spread over the whole picture and the tone warm it, and a foggy city is to stay the cool grey it was)
       const nt = P ? PT.state.x : 0, deck = P ? PT.state.y : 0;   // (the pop: how much of a night it is, how much of a deck of cloud)
       const ao = K.ao * (P ? 1.25 : 1) * (1 - 0.4 * g), foc = K.focus * (1 - g), glow = K.glow * (1 - 0.4 * g) * fair * (P ? 1 + 1.9 * nt * P.n : 1), tone = K.tone * (1 - 0.3 * g) * fair;
+      const wetK = P && glow > 0 && nt > 0 && foc > 0 ? 2.0 * nt * (1 - g) * fair * (1 - 0.4 * deck) * Math.sqrt(P.n) : 0; STREAK.value = 0; if (GLI && stage.fog) for (const m of stage.fog.group.children) m.material.uniforms.uSd.value = 1;   // (the lights in the water: how strong)
       if (!on || !live()) { last = false; plain(scene, camera); return; }
       const sharp = !!wantSharp && !sharpNo, light = sharp ? null : lightSize || null;
       try {   // (whatever goes wrong in the stage's own passes leaves the stage out, not the map: the frame is then drawn as before)
       const like = sharp ? lightSize : null; fit(light, sharp, like); const th = Math.tan(camera.fov * Math.PI / 360), k = T.h / 1688, kl = like ? like[1] / 1688 : k, ink = camera.position.y > 44 * kl ? 0 : K.ink * (P ? P.ink : 1);   // (from that high nothing is near enough to be inked: the pass is left out. kl: the light frame's scale, by which a sharp one is inked as far off as it is)
       if (!tried || (sharp && !sharpTried)) try { renderer.getContext().getError(); } catch (e) {}   // (an error left from before the stage is not the stage's)
       U.cam.value.set(camera.near, camera.far, th * camera.aspect, th); U.D.value = T.s.depthTexture;
-      renderer.setRenderTarget(T.s); renderer.render(scene, camera); const ir = renderer.info.render, c0 = ir.calls, t0 = ir.triangles; np = 0;
+      STREAK.value = Math.min(1, wetK); let fogOn = false; const FB = fogM && !fogNo && stage.fog;   // (the bank: is any of it in the view, and which sheets are over the camera; one it is just going through fades out for that while)
+      if (FB && FB.U.uK.value > 0) { FB.group.updateWorldMatrix(true, false); camera.updateMatrixWorld(); const S = fogM.uniforms.uFgS.value; fogOn = FB.group.matrixWorld.elements[5] > 0 && fogSeen(THREE, FB, camera, FB.group.matrixWorld.elements[5], S); FB.group.children.forEach((m, k) => { m.material.uniforms.uSd.value = fogOn ? Math.abs(S.getComponent(k)) : 1; }); }
+      renderer.setRenderTarget(T.s); renderer.render(scene, camera); STREAK.value = 0; const ir = renderer.info.render, c0 = ir.calls, t0 = ir.triangles; np = 0; let pic = T.s.texture;
+      if (fogOn) { const O = fogM.uniforms, F = FB, e = camera.matrixWorld.elements; O.tC.value = pic; O.uPx.value.set(1 / T.w, 1 / T.h); O.uV.value.copy(camera.matrixWorld); O.uFgM.value = F.U.uMask.value; O.uFgN.value = F.U.uNoise.value; O.uFgH.value = F.ht; O.uFgB.value.copy(F.U.uBox.value); O.uFgQ.value.copy(F.hb);
+        O.uFgY.value.fromArray([0, 1, 2, 3].map(q => q < F.offsets.length ? F.offsets[q] : -1)); O.uFgP.value.set(F.U.uT.value, F.U.uK.value, F.U.uHaze.value.x, F.U.uHaze.value.y); O.uFgV.value.set(F.group.matrixWorld.elements[5], e[12], e[13], e[14]); O.uFgC.value.copy(F.U.uCol.value);
+        if (!T.f) T.f = target(T.w, T.h); pass(fogM, T.f); const p = renderer.properties.get(fogM).currentProgram; if (p && p.diagnostics && p.diagnostics.runnable === false) fogNo = true; else pic = T.f.texture; }
       if (ao > 0 || foc > 0 || glow > 0) {
-        half.uniforms.tC.value = T.s.texture; half.uniforms.uPx.value.set(1 / T.w, 1 / T.h); half.uniforms.uAo.value.set(ao, T.h / 2 / th, 70 * k, k / kl); half.uniforms.uR.value.set(0.07, Math.max(0.28, fd * 0.02), fd); pass(half, T.h1);
+        half.uniforms.tC.value = pic; half.uniforms.uPx.value.set(1 / T.w, 1 / T.h); half.uniforms.uAo.value.set(ao, T.h / 2 / th, 70 * k, k / kl); half.uniforms.uR.value.set(0.07, Math.max(0.28, fd * 0.02), fd); pass(half, T.h1);
         if (glow > 0) { if (P) bright.uniforms.uFd.value = fd; bright.uniforms.uMid.value = Math.max(stage.mid, 0.72 * nt); bright.uniforms.tC.value = T.h1.texture; bright.uniforms.uPx.value.set(1 / T.h1.width, 1 / T.h1.height); pass(bright, T.g1); run(blur, T.g1, T.g2, 1, 0); run(blur, T.g2, T.g1, 0, 1); run(blur, T.g1, T.e2, 2, 0); run(blur, T.e2, T.e1, 0, 1); }
         if (ao > 0 || foc > 0) { run(blur5, T.h1, T.h2, 1, 0); run(blur5, T.h2, T.h1, 0, 1); }
         if (foc > 0) { run(blur5, T.h1, T.q2, 2, 0); run(blur5, T.q2, T.q1, 0, 1); }
@@ -271,12 +303,10 @@ ${GLI ? `      vec2 lv = normalize(vec2(uV[3].z - P.z, P.x - uV[3].x) + 1e-5) * 
         const O = out.uniforms, f = scene.fog && scene.fog.color, q = PT.PO.sun; let w = 0;
         if (f) { if (nt > 0.5) O.uHz.value.set(0.20, 0.21, 0.40, 0); else O.uHz.value.set(f.r, f.g, f.b, 0); O.uHz.value.w = glow > 0 ? 0.42 * Math.sqrt(P.k) * (1 - g) * (1 - 0.35 * nt) * (1 - 0.45 * deck) : 0; }
         if (q && ink > 0 && q.k > 0) { w = 1.15 * q.k * fair; const A = q.az * Math.PI / 180, E = q.el * Math.PI / 180; sv.set(Math.sin(A) * Math.cos(E), Math.sin(E), -Math.cos(A) * Math.cos(E)).transformDirection(camera.matrixWorldInverse); const m = Math.hypot(sv.x, sv.y) || 1; inkM.uniforms.uSun.value.set(sv.x / m, sv.y / m, Math.max(0, -sv.z), 1); } else inkM.uniforms.uSun.value.w = 0;
-        if (GLI) { const F = stage.fog, on = F && F.U.uK.value > 0 && (F.group.updateWorldMatrix(true, false), F.group.matrixWorld.elements[5] > 0); O.uFgP.value.y = on ? F.U.uK.value : 0;
-          if (on) { O.uFgM.value = F.U.uMask.value; O.uFgN.value = F.U.uNoise.value; O.uFgH.value = F.ht; O.uFgB.value.copy(F.U.uBox.value); O.uFgQ.value.copy(F.hb); O.uFgY.value.fromArray([0, 1, 2, 3].map(k => k < F.offsets.length ? F.offsets[k] : -1)); O.uFgP.value.x = F.U.uT.value; O.uFgP.value.z = F.U.uHaze.value.x; O.uFgP.value.w = F.U.uHaze.value.y; O.uFgV.value.set(F.group.matrixWorld.elements[5], camera.matrixWorld.elements[12], camera.matrixWorld.elements[13], camera.matrixWorld.elements[14]); O.uFgC.value.copy(F.U.uCol.value); } }
         O.uRim.value.set(q ? q.c[0] : 0, q ? q.c[1] : 0, q ? q.c[2] : 0, w); O.uV.value.copy(camera.matrixWorld);
-        O.uW.value.set(glow > 0 && nt > 0 && foc > 0 ? 2.0 * nt * (1 - g) * fair * (1 - 0.4 * deck) * Math.sqrt(P.n) : 0, 0.012 + fd * 0.0006); }
+        O.uW.value.set(wetK, 0.012 + fd * 0.0006); }
       if (ink > 0) { inkM.uniforms.uPx.value.set(1 / T.w, 1 / T.h); inkM.uniforms.uInk.value.set(Math.max(1, Math.round(2 * k)), kl); pass(inkM, T.k); }   // (the ring a whole number of pixels: its readings fall on the middles of pixels)
-      const u = out.uniforms; u.tK.value = T.k.texture; u.tC.value = T.s.texture; u.tH.value = T.h1.texture; u.tQ.value = T.q1.texture; u.tG.value = T.g1.texture; u.tE.value = T.e1.texture; u.uPx.value.set(1 / T.w, 1 / T.h);
+      const u = out.uniforms; u.tK.value = T.k.texture; u.tC.value = pic; u.tH.value = T.h1.texture; u.tQ.value = T.q1.texture; u.tG.value = T.g1.texture; u.tE.value = T.e1.texture; u.uPx.value.set(1 / T.w, 1 / T.h);
       u.uK.value.set(ao, ink, foc, glow); u.uT.value.set(tone, fd, k / kl, k); const fg = scene.fog; if (fg && fg.isFog) u.uF.value.set(fg.near, Math.max(fg.far, fg.near + 1e-3), 1 - Math.min(1, Math.max(0, bank || 0))); else u.uF.value.set(1e9, 2e9, 1);
       if (light) { pass(out, T.o); copy.uniforms.tC.value = T.o.texture; pass(copy, null); } else pass(out, null); last = true; frames++; ir.calls = c0 + np; ir.triangles = t0 + np;   // (the renderer counts its last draw only: the frame's count is the scene's and one for each pass, for stats())
       // the first frame through the stage: did the device take it? (one question of the GPU, once: a picture it could not make, or a shader
@@ -293,5 +323,5 @@ ${GLI ? `      vec2 lv = normalize(vec2(uV[3].z - P.z, P.x - uV[3].x) + 1e-5) * 
       dispose() { free(); freePlain(); for (const m of mats) m.dispose(); tri.geometry.dispose(); } };
     return stage;
   }
-  M3D.post = { make, K };
+  M3D.post = { make, K, streak: STREAK };
 })();

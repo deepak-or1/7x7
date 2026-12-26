@@ -72,7 +72,7 @@ void main(){ vec3 d = normalize(vDir); float e = max(d.y, 0.0);
     const U = { uT: { value: 0 }, uD: { value: 100 }, uWave: { value: 0.1 }, uGlint: { value: 0.2 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uNoise: { value: flatNoise(THREE) } };
     const PT = window.M3D.paint && window.M3D.paint.live ? window.M3D.paint : null;   // the painted look; null: everything as it is
     mat.customProgramCacheKey = () => 'm3d-water' + (PT ? '-p' : '');
-    mat.onBeforeCompile = s => { for (const k in U) s.uniforms[k] = U[k];
+    mat.onBeforeCompile = s => { for (const k in U) s.uniforms[k] = U[k]; if (PT && PT.FREE) s.uniforms.uStk = window.M3D.post && window.M3D.post.streak || { value: 0 };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vWp; uniform float uT; uniform float uD; uniform float uWave; uniform float uGlint; uniform vec3 uSun; uniform vec3 uSunC; uniform sampler2D uNoise;
@@ -157,13 +157,13 @@ void main(){ float a = vE.x, line = 0.8 + 0.07 * sin(uT * 0.8 + vE.y * 1.7) + 0.
     const group = new THREE.Group();
     offsets.forEach((y, k) => {
       const PT = window.M3D.paint && window.M3D.paint.live && window.M3D.paint.FOG ? window.M3D.paint : null;   // the painted look's fog colour; null: as it is
-      const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({ uOff: { value: new THREE.Vector2(k * 0.37, k * 0.61) }, uA: { value: 1 - k * 0.14 } }, U, PT ? PT.FOGU : {}), transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({ uOff: { value: new THREE.Vector2(k * 0.37, k * 0.61) }, uA: { value: 1 - k * 0.14 } }, GLI ? { uSd: { value: 1 } } : {}, U, PT ? PT.FOGU : {}), transparent: true, depthWrite: false, side: THREE.DoubleSide,
         vertexShader: 'varying vec3 vWp;' + (GLI ? ' varying vec3 vNw;' : '') + '\nvoid main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWp = w.xyz;' + (GLI ? ' vNw = normal;' : '') + ' gl_Position = projectionMatrix * viewMatrix * w; }',
-        fragmentShader: `${GLI ? 'varying vec3 vNw; ' : ''}${PT ? PT.FOGH : ''}uniform float uT; uniform float uK; uniform float uA; uniform vec3 uCol; uniform sampler2D uMask; uniform sampler2D uNoise; uniform vec2 uOff; uniform vec2 uHaze; uniform vec4 uBox; varying vec3 vWp;
+        fragmentShader: `${GLI ? 'varying vec3 vNw; uniform float uSd; ' : ''}${PT ? PT.FOGH : ''}uniform float uT; uniform float uK; uniform float uA; uniform vec3 uCol; uniform sampler2D uMask; uniform sampler2D uNoise; uniform vec2 uOff; uniform vec2 uHaze; uniform vec4 uBox; varying vec3 vWp;
 void main(){ vec2 p = vWp.xz; float m = texture2D(uMask, (p - uBox.xy) * uBox.zw).r; if (m < 0.01) discard;
   float n = texture2D(uNoise, p * 0.0125 + uOff - uT * vec2(0.0105, 0.003)).b * 0.62 + texture2D(uNoise, p * 0.034 + uOff.yx - uT * vec2(0.021, 0.011)).a * 0.38;   // in off the ocean, eastwards: under a map unit a second
   float a = smoothstep(0.46, 0.92, m * (0.14 + n * 1.36)) * uK * uA * (1.0 - smoothstep(uHaze.x, uHaze.y, distance(cameraPosition, vWp)));
-${GLI ? `  { vec3 v = normalize(cameraPosition - vWp); float e = dot(normalize(vNw), v) / (v.y < 0.0 ? min(v.y, -0.02) : max(v.y, 0.02)); a *= smoothstep(-0.05, 0.40, e); }   // (a sheet's far slope, turned edge on or away behind a hill, folded over itself into a thin white line: it fades out there)
+${GLI ? `  { vec3 v = normalize(cameraPosition - vWp); float e = dot(normalize(vNw), v) / (v.y < 0.0 ? min(v.y, -0.02) : max(v.y, 0.02)); a *= smoothstep(-0.05, 0.40, e) * uSd; }   // (a sheet's far slope, turned edge on or away behind a hill, folded over itself into a thin white line: it fades out there; uSd: so does the whole sheet while the camera goes through it, js/map3d/post.js fogSeen)
 ` : ''}  ${PT ? PT.FOG : 'gl_FragColor = vec4(uCol, a);'}
   #include <colorspace_fragment>
 }` });
@@ -171,7 +171,9 @@ ${GLI ? `  { vec3 v = normalize(cameraPosition - vWp); float e = dot(normalize(v
     });
     if (GLI) {   // (what js/map3d/post.js needs to fade the cut of each sheet through a tree or a tower: the sheets' height as a picture, and how high each lies over it)
       const ht = new THREE.DataTexture(Hh, n1, nz + 1, THREE.RedFormat, THREE.FloatType); ht.needsUpdate = true;
-      return { group, U, ht, hb: new THREE.Vector4(box[0], box[1], 1 / cell, 1 / cell), offsets };
+      const tiles = [], Q = 8; for (let b = 0; b < nz; b += Q) for (let a = 0; a < nx; a += Q) { let lo = Infinity, hi = -Infinity, on = false; for (let j = b; j <= Math.min(nz, b + Q); j++) for (let i = a; i <= Math.min(nx, a + Q); i++) { const k = j * n1 + i; if (M[k] > 3) on = true; lo = Math.min(lo, Hh[k]); hi = Math.max(hi, Hh[k]); }
+        if (on) tiles.push([box[0] + a * cell, box[1] + b * cell, box[0] + Math.min(nx, a + Q) * cell, box[1] + Math.min(nz, b + Q) * cell, lo, hi]); }   // (its squares that hold fog: whether any is in the view)
+      return { group, U, ht, hb: new THREE.Vector4(box[0], box[1], 1 / cell, 1 / cell), offsets, tiles };
     }
     return { group, U };
   }

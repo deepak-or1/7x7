@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="referrer" content="strict-origin-when-cross-origin"><!-- the page URL carries the private ?log= key: other hosts (map tiles, fonts) get the origin only -->
+<meta name="referrer" content="strict-origin-when-cross-origin"><!-- the page URL carries the private ?log= key: other hosts (map tiles, search) get the origin only -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Seven by Seven</title>
 <meta name="description" content="A trail map of San Francisco and the Bay Area: walk every neighborhood, log every place.">
@@ -38,9 +38,8 @@
 // that first colour: a dark band over the light map.
 (function () { var s = {}; try { s = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}') || {}; } catch (e) {} try { var t = s.theme; if (t !== 'light' && t !== 'dark') t = t !== 'os' && window.Sky ? (Sky.state(location.hash.length > 1 ? location.hash.slice(1) : s.area).dark ? 'dark' : 'light') : ''; if (t) { document.documentElement.setAttribute('data-theme', t); var c = t === 'dark' ? '#1f2733' : '#e3dccb', ms = document.querySelectorAll('meta[name="theme-color"]'); for (var i = 0; i < ms.length; i++) ms[i].setAttribute('content', c); } } catch (e) {} })();
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="preload" href="vendor/fonts/bricolage-grotesque-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/figtree-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>

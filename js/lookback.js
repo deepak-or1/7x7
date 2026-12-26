@@ -745,9 +745,10 @@ window.Lookback = (() => {
   // new neighborhoods that carry their name as the one who explored them, and their best-rated find (one with a photo first, then the latest)
   function duoOf(R) {
     const who = new Map(), pick = (e, b) => !b || e.rating > b.rating || (e.rating === b.rating && hasPhoto(e) >= hasPhoto(b));
-    for (const { e } of R.stops) { if (e.n || !e.by) continue; let o = who.get(e.by); if (!o) who.set(e.by, o = { name: e.by, spots: 0, rated: 0, sum: 0, hoods: 0, best: null }); o.spots++; if (e.rating > 0) { o.rated++; o.sum += e.rating; if (pick(e, o.best)) o.best = e; } }
+    const low = s => str(s).toLowerCase(); // one person, however the name was typed (the app compares names without case)
+    for (const { e } of R.stops) { if (e.n || !e.by) continue; let o = who.get(low(e.by)); if (!o) who.set(low(e.by), o = { name: e.by, spots: 0, rated: 0, sum: 0, hoods: 0, best: null }); o.spots++; if (e.rating > 0) { o.rated++; o.sum += e.rating; if (pick(e, o.best)) o.best = e; } }
     if (who.size !== 2) return null;
-    for (const h of R.s.hoods) { const o = who.get(R.s.placeBy.get(h)); if (o) o.hoods++; }
+    for (const h of R.s.hoods) { const o = who.get(low(R.s.placeBy.get(h))); if (o) o.hoods++; }
     return [...who.values()].sort((a, b) => b.spots - a.spots || a.name.localeCompare(b.name));
   }
   // the year's photos, oldest first: those taken (else added) in the year on the year's spots and places, from the lists known so far
@@ -874,9 +875,9 @@ window.Lookback = (() => {
     runPlay(ms => {
       const cur = Math.min(1, ms / PLAY);
       while (hi < news.length && news[hi].f <= cur) flash.push(news[hi++]);
-      while (di < drops.length && drops[di].f <= cur) { const o = drops[di++].o; if (o && o.n++ < 5 && o.set) stale.add(o); } // a visit deepens its place, up to the fifth
+      const d0 = di; while (di < drops.length && drops[di].f <= cur) { const o = drops[di++].o; if (o && o.n++ < 5 && o.set) stale.add(o); } // a visit deepens its place, up to the fifth
       for (let i = 0; i < flash.length; i++) if (ms - flash[i].f * PLAY >= FLASH) { flash[i].set = true; stale.add(flash[i]); flash.splice(i--, 1); }
-      const moving = !!(stale.size || flash.length || (di && ms - drops[di - 1].f * PLAY < DROP)), draw = moving || moved; moved = moving; // nothing lighting up, settling or dropping, and the frame before drew it at rest: the canvas keeps its picture
+      const moving = !!(di !== d0 || stale.size || flash.length || (di && ms - drops[di - 1].f * PLAY < DROP)), draw = moving || moved; moved = moving; // (di !== d0: a dot that became due in a long gap between frames is still drawn) nothing lighting up, settling or dropping, and the frame before drew it at rest: the canvas keeps its picture
       if (stale.size) { for (const o of stale) o.fill = rgb(tint(o.n)); for (const o of stale) patch(o); stale.clear(); }
       if (draw) {
         flat(c); c.drawImage(base, 0, 0);

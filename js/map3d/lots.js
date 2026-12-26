@@ -63,7 +63,7 @@
   // env: { tops: [[place, its flat top's pieces: [[outer, hole, ...] of [x, z], ...]], ...] of Las Vegas, hAt(i, x, z): its ground; built(box): the real buildings that stand in a box, a ring of [x, z] each; solid(x, z, r): one of them within r;
   // tris(box): the hotels' models' triangles there (footing); ways: the Strip's own streets with their sidewalks, lines of [x, z, half as wide] (js/map3d/icons-lv2.js); road(x, z, r): a highway there; wet(x, z, r): water }
   function make(data, env) {
-    const lots = read(data), net = { ready: false, lots: 0, traps: 0, rows: 0, stalls: 0, cars: 0, lamps: 0, palms: 0, has, touches, plan, fill, parked, box, flat: null, dots: null, debug: null }; let cells = new Map(), ground = [], made = cells, tY = 0;   // (cells, ground: as last planned, made: the squares of the plan being made)
+    const lots = read(data), net = { ready: false, lots: 0, traps: 0, rows: 0, stalls: 0, cars: 0, lamps: 0, palms: 0, has, touches, plan, fill, parked, box, rings: lots.map(l => l.rings), flat: null, dots: null, debug: null }; let cells = new Map(), ground = [], made = cells, tY = 0;   // (cells, ground: as last planned, made: the squares of the plan being made)
     const late = () => performance.now() - tY > .5; function* rest() { yield; tY = performance.now(); } function* slow(g) { for (;;) { const r = g.next(); if (r.done) return r.value; if (late()) yield* rest(); } }
     // is a point on a lot as it is drawn, or within r of one: no tree of the made-up blocks stands there (js/map3d/fabric.js paved); touches: does one's box meet another
     function has(x, z, r = 0) { for (const [b, P] of ground) { if (x < b[0] - r || x > b[2] + r || z < b[1] - r || z > b[3] + r) continue; for (const q of P) if (inRing(q, x, z) || (r && nearRing(q, x, z, r))) return true; } return false; }
@@ -120,21 +120,22 @@
   }
 
   // ---- drawing ---- U: street.js's (js/map3d.js st.U)
-  function gl(THREE, U) {
+  function gl(THREE, U, near) {   // near: { map, size, at }: the picture of distances of js/map3d/lvground.js, its size in metres and the corner it starts from, or none: where a drive comes in, the kerb stops
+    const uN = near ? { uLgMap: near.map, uLgS: near.size, uLgO: near.at } : null;
     const f1 = v => v.toFixed(5), W = 256, uDots = { value: null }, uLtK = { value: 1 }, mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: .95, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2.5, polygonOffsetUnits: -4 }); mat.defines = Object.assign({}, mat.defines, { PAINT_TERRAIN: 1 }); mat.customProgramCacheKey = () => 'm3d-lots';
-    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, { uDots, uLtK });
+    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, { uDots, uLtK }, uN);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
 attribute vec4 aL; attribute vec2 aP; varying vec4 vL; varying vec4 vF;
 uniform sampler2D uPlace; uniform float uTexW; uniform vec3 uStCam;`).replace('#include <begin_vertex>', `
   vec3 transformed = position; transformed.y += texture2D(uPlace, vec2((floor(aP.x) + 0.5) / uTexW, 0.25)).a; vL = aL; vF = vec4(aP.y, length((modelViewMatrix * vec4(transformed, 1.0)).xyz), transformed.xz - uStCam.xz);`);
       // vL: the kind (0 asphalt, 1 a row, 2 kerb); a row: stalls along it, metres from the aisle, its first dot; vF: a row's depth in metres, how far off it is, and which way from the camera
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec4 vL; varying vec4 vF; uniform sampler2D uDots; uniform float uLtK; uniform float uStK; uniform float uStN; uniform vec3 uStCam;
+varying vec4 vL; varying vec4 vF; ${near ? 'uniform sampler2D uLgMap; uniform vec2 uLgS; uniform vec2 uLgO; ' : ''}uniform sampler2D uDots; uniform float uLtK; uniform float uStK; uniform float uStN; uniform vec3 uStCam;
 float ltBox(float x, float h, float w) { return clamp((h - abs(x)) / w + .5, 0., 1.); }
 float ltLine(float x, float h, float w) { return (clamp(x + .5 * w, -h, h) - clamp(x - .5 * w, -h, h)) / w; }`).replace('#include <color_fragment>', `#include <color_fragment>
 { float nt = m3dS.x, wu = max(fwidth(vL.y) * ${f1(STALL)}, 1e-4), wv = max(fwidth(vL.z), 1e-4), a = 1.; vec2 rx = dFdx(vF.zw), ry = dFdy(vF.zw), gx = dFdx(vec2(vL.y * ${f1(STALL)}, vL.z)), gy = dFdy(vec2(vL.y * ${f1(STALL)}, vL.z));   // (out here: in a branch a pixel's neighbours may not take, what these give is not defined)
   vec3 pale = mix(vec3(.80, .77, .68), vec3(.30, .34, .45), nt), c = mix(vec3(.138, .160, .190), vec3(.060, .071, .118), nt) * mix(.94, 1.14, vL.y);
-  if (vL.x > 1.5) c = mix(vec3(.60, .57, .50), vec3(.22, .25, .35), nt);
+  if (vL.x > 1.5) { c = mix(vec3(.60, .57, .50), vec3(.22, .25, .35), nt);${near ? ` if ((.75 - texture2D(uLgMap, (vF.zw + uStCam.xz - uLgO) * ${f1(land.UNIT_M)} / uLgS).r) * 16. < -1.5) a = 0.;` : ''} }
   else if (vL.x > .5) { a = 0.; c = pale; float u = (fract(vL.y) - .5) * ${f1(STALL)}, v = vL.z - vF.x * .5, m = floor(vL.w + .5) + floor(vL.y), far = smoothstep(.45, 1., wu / ${f1(STALL)});
     a = max(mix(ltLine(${f1(STALL / 2)} - abs(u), .09, wu), ${f1(.18 / STALL)}, far), ltLine(vF.x - vL.z, .1, wv)) * .85;
     vec4 d = texture2D(uDots, vec2((mod(m, ${W}.) + .5) / ${W}., (floor(m / ${W}.) + .5) / uLtH));

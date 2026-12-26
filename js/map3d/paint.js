@@ -1018,6 +1018,16 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
     float g = clamp(v + 0.5, 0.0, 1.0) * (n < 0.5 ? 1.0 - f : f) * (y2 > 0.5 ? up : 1.0); if (g > o.x) o = vec4(g, h.w, x * s / (pa * fc), y * s / pa); }
   return o; }
 ` : '';
+  // STN (?m3d-nightwater=old: STK instead, js/map3d/post.js): the same strokes on the same kind of grid, but uneven, from short flecks to long ones, so that the light can choose: back come how deep in the
+  // stroke the point is and half its height, in pixels, so a weak light draws it small and a weaker one not at all; its middle, on the water, the same to the last digit for every point of the stroke, so the whole of it takes one light; and in n two numbers of its own
+  const STN = GLI ? `vec4 m3dStn(vec2 p, vec2 rt, float pa, float fc, out vec2 n0) {
+  float B = 0.6 * min(1.0, 1.0 / (8.0 * fc)), l = log2(max(5.6 * pa / (2.0 * B), 0.016) * 64.0), i = floor(l), f = smoothstep(0.2, 0.8, l - i), up = smoothstep(0.35, 0.6, fc); vec4 o = vec4(-9.0, 1.0, 0.0, 0.0); n0 = vec2(0.5); vec2 r = vec2(0.8 * rt.x + 0.6 * rt.y, 0.8 * rt.y - 0.6 * rt.x), u = vec2(r.y, -r.x); p = vec2(0.8 * p.x + 0.6 * p.y, 0.8 * p.y - 0.6 * p.x);
+  for (int j = 0; j < 16; j++) { float t = float(j), y2 = floor(t / 8.0), n = mod(floor(t / 4.0), 2.0), m = mod(t, 4.0); if (y2 > 0.5 && up <= 0.0) break; float w = (n < 0.5 ? 1.0 - f : f) * (y2 > 0.5 ? up : 1.0); if (w < 0.03) continue; float s = exp2(i + n) / 64.0; vec2 q = p / s + 0.37 * (i + n) + 0.5 * y2, c = floor(q - 0.5) + vec2(mod(m, 2.0), floor(m * 0.5)), k = mod(c + 41.0 * (i + n) + 113.0 * y2, 289.0);
+    vec4 h = fract(k.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099)); h += dot(h, h.wzxy + 33.33); h = fract((h.xxyz + h.yzzw) * h.zywx); vec2 d = q - c - 0.5 - 0.8 * (h.xy - 0.5);
+    float A = 0.6 * (0.24 + 0.76 * h.z * h.z) * min(1.0, fc / 0.13), b = B * (0.42 + 0.25 * h.z + 0.33 * h.w), x = dot(d, r), y = dot(d, u) - 0.3 * b * sin(3.0 * x / A + 6.3 * h.z), v = (b * (w - x * x / (A * A)) - abs(y)) * s / pa;
+    if (v > o.x) { d = (c + 0.1 + 0.8 * h.xy - 0.37 * (i + n) - 0.5 * y2) * s; o = vec4(v, b * s / pa, 0.8 * d.x - 0.6 * d.y, 0.8 * d.y + 0.6 * d.x); n0 = vec2(h.w, fract(h.z * 7.13 + h.x)); } }
+  return o; }
+` : '';
   const FREE = GLI ? `uniform float uStk;
 #if __VERSION__ >= 300
 #define m3dTG(t, u, x, y) textureGrad(t, u, x, y)
@@ -1481,7 +1491,7 @@ float twN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); 
   window.M3D.paint = {
     TWIN, TWINF, live: false, PO, AU, AC, AF, state: SS, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
     TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, SAND, SURF, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, LVCITY: LVV ? LVCITY : '', desert: LVV ? on => { PC[P_.indexOf('dst') * 3] = on ? 1 : 0; } : null, PIER0: PON ? PIER0 : 0, LVFACE, lvSetting,
-    WATER: WATER_R, FREE, DAB, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
+    WATER: WATER_R, FREE, DAB, STN, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,
     frame(t, quality, land, mid) { SH.x = t; SH.y = quality > 0 ? 0 : 1; SH.z = land || 0; SH.w = mid || 0; }
   };

@@ -21,16 +21,24 @@
       const tall = clamp(Math.round(H * 0.6), half, full - 40); // a taller half, asked for by a view (the pick card): the map still shows above it
       return { peek, half, tall, full, H };
     }
+    // --sheet-y and --sheet-vis are set on what uses them, never on the root: there each move of the finger restyled the whole page. The
+    // lists are live, so one that comes later (the 3D map's compass, the "Update ready" toast, the form's Save bar) is in from the next
+    // move; the value it starts with it inherits (css/app.css, @property) from its parent, which holds it too: app, stage, panel
+    const onTop = ['app', 'stage', 'toast', 'addfab', 'lenses', 'm3d-north'].map(c => document.getElementsByClassName(c));
+    function place(y, v) {
+      for (const e of [el, panel, document.getElementById('lf-actions')]) if (e) e.style.setProperty('--sheet-y', y);
+      for (const l of onTop) for (const e of l) e.style.setProperty('--sheet-vis', v);
+    }
     function apply(v, animate) {
       vis = v; const y = fullPx - v;
       el.classList.toggle('lifting', !animate);
-      root.style.setProperty('--sheet-y', y.toFixed(1) + 'px'); root.style.setProperty('--sheet-vis', v.toFixed(1) + 'px');
+      place(y.toFixed(1) + 'px', v.toFixed(1) + 'px');
     }
     // how long a settle takes (--sheet-t, css/app.css: the sheet, the toast, the "+" and the form's Save bar ride on it): by the distance
     // travelled, a little quicker after a flick. Unset it is the old .42s
     const settleMs = (px, flick) => Math.round(clamp(220 + .45 * px, 260, 460) * (flick ? .8 : 1));
     function set(d, o = {}) {
-      if (!isPhone()) { detent = d; el.classList.add('full'); root.classList.remove('sheet-full'); root.style.setProperty('--sheet-vis', '0px'); root.style.setProperty('--sheet-y', '0px'); el.style.height = ''; if (opt.onChange) opt.onChange(detent, 0, o); return; }
+      if (!isPhone()) { detent = d; el.classList.add('full'); root.classList.remove('sheet-full'); place('0px', '0px'); el.style.height = ''; if (opt.onChange) opt.onChange(detent, 0, o); return; }
       const h = heights(); fullPx = h.full; el.style.height = fullPx + 'px';
       if (!o.instant) root.style.setProperty('--sheet-t', settleMs(Math.abs(h[d] - vis), o.flick) + 'ms');
       detent = d; apply(h[d], !o.instant);
@@ -45,8 +53,8 @@
       set(best, { flick: Math.abs(v) > 0.9 });
     }
     // handle + header: pointer events
-    function startDrag(y) { dragging = { y0: y, y: y, v0: vis, t: performance.now(), v: 0, moved: 0, from: detent }; }
-    function moveDrag(y) { if (!dragging) return; const t = performance.now(), dt = Math.max(1, t - dragging.t), dy = dragging.y - y; dragging.v = dragging.v * .6 + (dy / dt) * .4; dragging.moved += Math.abs(dy); dragging.y = y; dragging.t = t; const h = heights(); let nv = dragging.v0 + (dragging.y0 - y); if (nv > h.full) nv = h.full + (nv - h.full) * .25; if (nv < h.peek) nv = h.peek - (h.peek - nv) * .35; apply(nv, false); }
+    function startDrag(y) { dragging = { y0: y, y: y, v0: vis, t: performance.now(), v: 0, moved: 0, from: detent, h: heights() }; if (opt.onLift) opt.onLift(); } // h: measured once a drag, not on every move (a forced layout each)
+    function moveDrag(y) { if (!dragging) return; const t = performance.now(), dt = Math.max(1, t - dragging.t), dy = dragging.y - y; dragging.v = dragging.v * .6 + (dy / dt) * .4; dragging.moved += Math.abs(dy); dragging.y = y; dragging.t = t; const h = dragging.h; let nv = dragging.v0 + (dragging.y0 - y); if (nv > h.full) nv = h.full + (nv - h.full) * .25; if (nv < h.peek) nv = h.peek - (h.peek - nv) * .35; apply(nv, false); }
     // down: px the sheet came down since the drag began. Past 80 px, or a flick, counts; less springs back, so a small drag to see
     // more map never closes anything
     function endDrag(tap) {
@@ -116,6 +124,6 @@
     if (window.visualViewport) { visualViewport.addEventListener('resize', kb); visualViewport.addEventListener('scroll', kb); }
     document.addEventListener('focusin', kbSoon); document.addEventListener('focusout', kbSoon); kb();
     window.addEventListener('resize', () => { kb(); set(detent, { instant: true, resize: true }); });
-    return { set, get detent() { return detent; }, get visible() { return isPhone() ? vis : 0; }, heights, isPhone };
+    return { set, get detent() { return detent; }, get visible() { return isPhone() ? vis : 0; }, get covers() { return isPhone() && detent === 'full' && !dragging; }, heights, isPhone };
   };
 })();

@@ -15,6 +15,11 @@
 @font-face { font-family: 'Figtree'; font-style: normal; font-weight: 400 700; font-display: swap; src: url(../vendor/fonts/figtree-latin-wght-normal.woff2) format('woff2');
   unicode-range: U+D, U+20-7E, U+A0-AC, U+AE-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
 /* end fonts */
+/* the phone sheet's place, set on every move of a finger on it (js/sheet.js place): not inherited, so a move restyles only what uses it.
+   What is made later (a toast, the 3D map's compass, the form's Save bar) starts with its parent's value, asked for by name */
+@property --sheet-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --sheet-vis { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.toast, .m3d-north { --sheet-vis: inherit; } #logform, #lf-actions { --sheet-y: inherit; }
 :root {
   color-scheme: light;
   --water: #c8d5dc;
@@ -66,8 +71,8 @@
   --sans: "Figtree", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
   --r: 12px; --r-sm: 8px;
   --side: 400px;           /* desktop logbook width */
-  --sheet-y: 0px;          /* phone: how far the sheet is pushed down, set by script */
-  --sheet-vis: 0px;        /* phone: visible sheet height, set by script */
+  --sheet-y: 0px;          /* phone: how far the sheet is pushed down, set by script on what uses it (js/sheet.js place) */
+  --sheet-vis: 0px;        /* phone: visible sheet height, likewise */
   --ease: cubic-bezier(.22, 1, .36, 1);
   /* motion (section "Motion" below, and js/motion.js reads them): leaving eases in; press, release, popover out, small, dialog, row and
      quiz card, a screen's content, a dialog closing, the chrome at first paint, the long ones (the sheet's first rise, progress bars), the map canvas */

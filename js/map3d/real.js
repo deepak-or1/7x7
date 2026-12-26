@@ -137,6 +137,8 @@
   const outlines = a => { const l = ahead && ahead.a === a ? ahead.list : unpack(a); if (a.count != null && l.read !== a.count) throw new Error('the building data is cut short: ' + l.read + ' of ' + a.count); if (FIRSTS[a.name] && a.first > 0 && a.first < l.length) { l.all = l.length; l.length = a.first; } return l; };   // (all: how many there are, where the list is cut to the first)
   const roofed = (a, l) => { if (ahead && ahead.a === a) { const s = ahead.s; ahead = null; return s; } if (!SON) return null; try { return scanned(a, l); } catch (e) { console.warn('3D map, the roofs by the laser scan left out: ' + (e && e.message || e)); return null; } };
   const scanFull = () => { if (fits === undefined) { fits = false; if (SON > 1) try { const a = M3D.buildingData.areas.find(q => q.name === 'sf-core'), list = outlines(a), s = roofed(a, list); ahead = { a, list, s }; fits = !!s; } catch (e) { /* (the area cannot be read: make says so) */ } } return fits; };
+  // the outlines of San Francisco's core and the scan's roofs of them, for a model that dresses the real buildings' own walls and is made before make is called (js/map3d/chinatown.js, under its switch alone): { origin, list, scan (null: none, or not used) }
+  const rings = () => { scanFull(); const a = M3D.buildingData.areas.find(q => q.name === 'sf-core'), own = ahead && ahead.a === a; return { origin: a.origin, list: own ? ahead.list : outlines(a), scan: own ? ahead.s : null }; };
   // a part's ring P (a list of numbers, wound as R) laid on the ring R (n points) it stands in or on: a point within 0.7 m of R's edge is put on it (the scan's are to half a metre), and between two such points the part follows R's own
   // corners where those are less than 1.4 m off its side (a parapet is as wide), and from one such point on along a side that leaves R further on, so that its wall and the wall under it are one plane. at: which of its points a ring before this one has (they stay where they are); stiff: no corners put in (a part under a roof of its own). Answers which of its points are on a ring now
   function laid(P, R, n, at, stiff, far) {
@@ -1028,5 +1030,5 @@ if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(0.075, 0.058), wi
     return true;
   }
   // whole: the areas that stand with every building they have, by name (make says; js/map3d/street.js: downtown Oakland's streets were read off the gaps between them)
-  M3D.real = { whole: {}, make, gl, EDGES: LVE, pack, capOf, onto, gaps, slopes, under, stops, clear, scanFull, CS, V, SV, TALL_M: TALL, DETAIL: DT, EDGE: ASTR };
+  M3D.real = { whole: {}, make, gl, EDGES: LVE, pack, capOf, onto, gaps, slopes, under, stops, clear, scanFull, rings, CS, V, SV, TALL_M: TALL, DETAIL: DT, EDGE: ASTR };
 })();

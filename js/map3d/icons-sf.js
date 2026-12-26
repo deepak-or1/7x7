@@ -31,6 +31,7 @@
   const FIX = !/[?&]m3d-sffix=old(?:&|$)/.test(location.search);   // ?m3d-sffix=old: the colours of the Conservatory, 555 California, the Castro Theatre and Mission Dolores, Haight and Ashbury's ground, Chase Center's name on the bands over its screen too, and City Hall's and the Conservatory's lamps as they were
   const PB = !/[?&]m3d-parkbits=old(?:&|$)/.test(location.search);   // ?m3d-parkbits=old: no Murphy Windmill, no tanks and no water tower in McLaren Park, no radio station on Twin Peaks, the de Young's roof and courts as they were (the Music Concourse: js/map3d/icons-squares.js)
   const D2R = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t;
+  const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);   // ?m3d-glitch=old: Saint Mary's shells in flat facets, as they were
   // the colours this file adds: [paper, night]
   const M = {
     sfGold: ['#d6b25c', '#a3833f'], sfDome: ['#c2cbc6', '#56626e'], sfLawn: ['#aac190', '#3d5142'], sfTurf: ['#90b27b', '#3a5a3e'], sfSeat: ['#5f7a74', '#28383b'],
@@ -375,7 +376,11 @@
         for (const [bp, tp] of [[[S, 0], [a, 0]], [[S, S / 2], [(a + e) / 2, e / 2]], [[S, S], [e, e]], [[S / 2, S], [e / 2, (a + e) / 2]]]) { base.push(R(bp)); top.push(R(tp)); }
       }
       const rings = [0, 0.25, 0.5, 0.72, 0.88, 1].map(t => base.map((p, i) => [lerp(p[0], top[i][0], t), lerp(y0, y1, t), lerp(p[1], top[i][1], t)]));
-      b.loft('white', rings, { flat: true });
+      const n0 = b.nor.length; b.loft('white', rings, { flat: true });
+      // each shell one smooth surface, creased only where two meet (at the corners and the windows): its own normal at each point, not one a facet, which the light drew as squares of cream, white and lilac
+      if (GLI) { const P = (j, v, t) => { const i = j & ~1, q = (i + 2) % 16, f = r => r.map(p => lerp(p[i][0], p[q][0], v)).concat(r.map(p => lerp(p[i][1], p[q][1], v))), [bx, tx, bz, tz] = f([base, top]); return b.X([lerp(bx, tx, t), lerp(y0, y1, t), lerp(bz, tz, t)]); }, TS = [0, 0.25, 0.5, 0.72, 0.88, 1], D3 = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+        for (let f = 0; f < 160; f++) { const i = Math.floor(f / 32), j = Math.floor(f / 2) % 16, v0 = (j & 1) / 2, C = [[v0, TS[i]], [v0 + 0.5, TS[i]], [v0 + 0.5, TS[i + 1]], [v0, TS[i + 1]]].map(([v, t]) => { const o = P(j, v, t), a = D3(P(j, v + 0.01, t), P(j, v - 0.01, t)), c = D3(P(j, v, t + 0.01), P(j, v, t - 0.01)), n = [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]], l = Math.hypot(...n) || 1; return [o, n.map(q => q / l)]; });
+          for (let e = 0; e < 3; e++) { const k = n0 + f * 9 + e * 3, x = b.pos[k], y = b.pos[k + 1], z = b.pos[k + 2]; let m = null, bd = Infinity; for (const c of C) { const d = Math.hypot(c[0][0] - x, c[0][1] - y, c[0][2] - z); if (d < bd) { bd = d; m = c[1]; } } const g = m[0] * b.nor[k] + m[1] * b.nor[k + 1] + m[2] * b.nor[k + 2] < 0 ? -1 : 1; for (let w = 0; w < 3; w++) b.nor[k + w] = m[w] * g; } } }
       for (let k = 0; k < 4; k++) { const c = Math.round(Math.cos(k * Math.PI / 2)), s = Math.round(Math.sin(k * Math.PI / 2)); b.beam('sfRose', [c * (S + 0.4), y0, s * (S + 0.4)], [c * (a + 0.5), y1 + 0.4, s * (a + 0.5)], 2.4, 0.8, { lit: 0.9 }); }
       b.box('metal', 0, y1, 0, 1.4, 1.4, 16); b.box('metal', 0, y1 + 10, 0, 7, 1.2, 1.2);
     } });
@@ -1785,8 +1790,12 @@
         const inP = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
         // a triangle facing nd (local), and a slab: the polygon's flat top at y and its walls down to y0, every face turned out
         const tri3 = (m, A, B2, C, nd) => { const a = b.X(A), c2 = b.X(B2), e = b.X(C), u = [c2[0] - a[0], c2[1] - a[1], c2[2] - a[2]], w = [e[0] - a[0], e[1] - a[1], e[2] - a[2]], n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], o = b.X([A[0] + nd[0], A[1] + nd[1], A[2] + nd[2]]), f = n[0] * (o[0] - a[0]) + n[1] * (o[1] - a[1]) + n[2] * (o[2] - a[2]) < 0, l = Math.hypot(n[0], n[1], n[2]) || 1, N = n.map(v => v / l * (f ? -1 : 1)), z0 = [0, 0], id = b.id(m); if (f) b.tri(id, a, e, c2, N, N, N, z0, z0, z0, 0); else b.tri(id, a, c2, e, N, N, N, z0, z0, z0, 0); };
+        const OVER = [[-172, -150, -3, 25, road[0] + 12], [-140, -112, -23, 0.5, road[1] + 12], [100, 160, -30, 44, Math.max(road[2], road[3]) + 12]];   // where the roads run under the lid's sides: [x0, x1, z0, z1, the foot of the side there]
         const slab = (m, P, y, y0 = DEEP, wall = m) => { if (P.length < 3) return; for (const t of ears(P)) tri3(m, [P[t[0]][0], y, P[t[0]][1]], [P[t[1]][0], y, P[t[1]][1]], [P[t[2]][0], y, P[t[2]][1]], [0, 1, 0]);
-          for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz); if (l < 1e-3) continue; let nx = dz / l, nz = -dx / l; if (inP(P, (p[0] + q[0]) / 2 + nx * 0.05, (p[1] + q[1]) / 2 + nz * 0.05)) { nx = -nx; nz = -nz; } const nd = [nx, 0, nz]; tri3(wall, [p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y, q[1]], nd); tri3(wall, [p[0], y0, p[1]], [q[0], y, q[1]], [p[0], y, p[1]], nd); } };
+          for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz); if (l < 1e-3) continue; let nx = dz / l, nz = -dx / l; if (inP(P, (p[0] + q[0]) / 2 + nx * 0.05, (p[1] + q[1]) / 2 + nz * 0.05)) { nx = -nx; nz = -nz; } const nd = [nx, 0, nz], ws = [[p, q, y0]];
+            // (with js/map3d/tunnels.js: a side that crosses the roads stops over them, clear of the tunnels' insides)
+            if (window.M3D.tunnels && y0 === DEEP && Math.abs(dz) > Math.abs(dx)) { ws.length = 0; const at = z => [p[0] + dx * (z - p[1]) / dz, z], zs = [p[1], q[1]]; for (const [, , a, c] of OVER) for (const z of [a, c]) if (z > Math.min(p[1], q[1]) + 0.1 && z < Math.max(p[1], q[1]) - 0.1) zs.push(z); zs.sort((a, c) => (a - c) * Math.sign(dz)); for (let k = 1; k < zs.length; k++) { const u = at(zs[k - 1]), v = at(zs[k]), m = [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2], o = OVER.find(e => m[0] > e[0] && m[0] < e[1] && m[1] > e[2] && m[1] < e[3]); ws.push([u, v, o ? o[4] : y0]); } }
+            for (const [u, v, f] of ws) { tri3(wall, [u[0], f, u[1]], [v[0], f, v[1]], [v[0], y, v[1]], nd); tri3(wall, [u[0], f, u[1]], [v[0], y, v[1]], [u[0], y, u[1]], nd); } } };
         const box = (m, x0, x1, z0, z1, y0, y1, o) => b.loft(m, [[[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]]], Object.assign({ flat: true }, o));
         const strip = (m, pts, w, t) => b.loft(m, pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(c[0] - a[0], c[2] - a[2]) || 1, nx = -(c[2] - a[2]) / l * w / 2, nz = (c[0] - a[0]) / l * w / 2; return [[p[0] - nx, p[1], p[2] - nz], [p[0] + nx, p[1], p[2] + nz], [p[0] + nx, p[1] + t, p[2] + nz], [p[0] - nx, p[1] + t, p[2] - nz]]; }), { flat: true, cap0: true });
         const oval = (x, z, rx, rz, n, a0 = 0, a1 = Math.PI * 2) => Array.from({ length: n + 1 }, (_, i) => { const a = lerp(a0, a1, i / n); return [x + Math.cos(a) * rx, z + Math.sin(a) * rz]; });
@@ -1825,7 +1834,9 @@
           const fx = 2, fz = cz + 1; box('sfStucco', fx - 15, fx + 15, fz - 6, fz + 6, DEEP, y + 6, { win: [7, 1], glow: 0.7 }); gableX(b, 'ttTile', fx - 16, fx + 16, y + 6, fz, 7, 3.6); }
         // the four mouths, each at its own portal: the bore's dark inside, the headwall over it (to the lawn), wing walls along the roadway, the
         // lid carried out over the bore where the portal lies beyond the park's outline
-        for (const [px, pz, e] of PORT) { if (RS && e > 0) continue;   // (the east mouths: the road's, above)
+        // (with js/map3d/tunnels.js all the mouths are its own, their faces up to the lawn: here only the lid carried out to them, over the roads)
+        if (window.M3D.tunnels) { for (const [px, pz, e] of PORT) if (e < 0) { const xs = span(OL, pz); box('ttLawn', px + 1.2, (xs.length ? xs[0] : px) + 6, pz - BW - 5, pz + BW + 3, G(px, pz) + 12, Yt); } for (const [z0, z1, x1] of [[-40, -10, 150], [-10, 15, 148], [15, 38, 145.2]]) box('ttLawn', 104, x1, z0, z1, Math.max(road[2], road[3]) + 12, Yt); }   // (behind the face, which stands a little askew to the park)
+        else for (const [px, pz, e] of PORT) { if (RS && e > 0) continue;   // (the east mouths: the road's, above)
           const ry2 = G(px, pz), yo = ry2 + 7.5, z0 = pz - BW, z1 = pz + BW, top = Math.max(Yt, yo + 3), xin = px - e * 18;
           box('dark', Math.min(px, xin), Math.max(px, xin), z0, z1, DEEP, yo);                                     // inside: dark
           box('concreteLight', Math.min(px, px + e * 1.4), Math.max(px, px + e * 1.4), z0 - 2.5, z0, DEEP, top + 1); box('concreteLight', Math.min(px, px + e * 1.4), Math.max(px, px + e * 1.4), z1, z1 + 2.5, DEEP, top + 1);

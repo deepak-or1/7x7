@@ -119,7 +119,20 @@
   }
   function make(env) {
     const { HOODS, BB, HT, proj } = env, INFO = env.INFO || {}, SUBD = env.SUBD || {}, REGS = env.REGS || {};
-    const hAt = env.hAt || (i => HT[i]);
+    const hAt = env.hAt || (i => HT[i]), byAt = env.stood ? (i, x, z) => { const y = hAt(i, x, z), q = env.stood(x, z, y); return q == null ? y : q; } : hAt;   // (byAt: for the records' buildings, on a beach its surface, js/map3d/coast.js stood)
+    // San Francisco's ground as it is drawn (js/map3d.js drawn; null without it, ?m3d-seat=old), else y
+    const onG = env.drawn ? (x, z, y) => env.drawn.plain(x, z) ? y : env.drawn.or(x, z, y) : (x, z, y) => y;
+    // How a house or a terrace lies on it: [the height at its middle, how it rises along the terrace, how much higher it is at its front than at its middle, the most any point of its foot is off that], a plane laid through nine points of the foot, fifteen of a
+    // long one, and set at the middle of the highest and the lowest of them, or where its middle is no more than SEAT_M off, or no more than SEAT_F of foundation shows (its walls go on down behind that, however far: gl). y, k, f: as it was reckoned from the
+    // grid; it stays so where its middle is within SEAT_0 and no point more than SEAT_S off. lim: how steep a house may stand front to back
+    const SEAT_0 = 0.3 / RM, SEAT_S = 1 / RM, SEAT_M = 0.8 / RM, SEAT_F = 1.5 / RM, seatE = new Float64Array(15);
+    const seat = (i, x, z, c, s, dp, w, y, k, f, lim) => { const D = env.drawn, o = D.near(x, z); if (!o) return null; const nb = w > 0.16 ? 5 : 3, A = dp * 0.49, B = w * 0.49, e = w > 0.24 || dp > 0.24 ? Math.max(w, dp) / 2 - 0.1 : 0, ex = w > dp ? s * e : c * e, ez = w > dp ? c * e : -s * e, flat = o.plain && (!e || (D.plain(x + ex, z + ez) && D.plain(x - ex, z - ez)));
+      const at = flat ? (X, Z) => hAt(i, X, Z) : e || o.split ? D : (X, Z) => D.on(o, X, Z), mid = at(x, z); if (mid == null || mid < y - D.DEEP) return null;   // (nor down a crack between two places' pieces: js/map3d.js drawn)
+      if (Math.abs(mid - y) <= SEAT_0) { let p = 0; for (; p < 4; p++) { const a = p & 1 ? A : -A, b = p & 2 ? B : -B, g = at(x + a * c + b * s, z - a * s + b * c); if (g == null) return null; if (Math.abs(g - y - k * b - (p & 1 ? f : -f) * 0.98) > SEAT_S) break; } if (p === 4) return null; }   // (most of them: its middle and its four corners lie as they should)
+      let n = 0, sa = 0, sb = 0, bb = 0; for (let p = -1; p < 2; p++) for (let q = 0; q < nb; q++) { const a = p * A, b = (q * 2 / (nb - 1) - 1) * B, g = at(x + a * c + b * s, z - a * s + b * c); if (g == null) return null; seatE[n++] = g; sa += p * g; sb += b * g; bb += b * b; }
+      const lie = (K, F) => { let lo = Infinity, hi = -Infinity; for (let p = -1, m = 0; p < 2; p++) for (let q = 0; q < nb; q++, m++) { const e = seatE[m] - K * (q * 2 / (nb - 1) - 1) * B - F * p * 0.98; if (e < lo) lo = e; if (e > hi) hi = e; }
+        const Y = clamp(Math.min((lo + hi) / 2, lo + SEAT_F), mid - SEAT_M, mid + SEAT_M); return [Y, K, F, Math.max(hi - Y, Y - lo)]; };
+      const L = Math.max(Math.abs(f), lim), Q = lie(sb / bb, clamp(sa / (2 * nb * 0.98), -L, L)); if (Q[3] <= SEAT_F) return Q; const O = lie(k, f); O[3] = Math.max(O[3], Q[3]); return O; };   // (no plane lies on it, as where one place's lip stands over the next one's ground: it keeps the slope it had, that of the hill)
     const cores = CORES.map(c => { const p = proj([c[0], c[1]]); return [p[0], p[1], c[2], c[3]]; }), strip = env.strip || [];
     // how tall things stand at a point: 0 at the edge of town, 1 in the middle of downtown
     function core(x, z) {
@@ -174,10 +187,18 @@
       const inRow = (q, x, z, r, f = 0.1) => { const dx = x - q[0], dz = z - q[1], a = dx * q[2] - dz * q[3], b = dx * q[3] + dz * q[2]; return Math.abs(b) < q[5] + r && a > -q[4] - r && a < q[4] + f + r; };
       // the terrace round (x, z), its front turned to (c, -s): false where the ground is too steep across it
       function put(P, x, z, turn, dp, w, n, kind, rise, tint, l, r, vary = 0, extra = 0) {   // (l, r: the ground at its two ends, where it is known)
-        const c = Math.cos(turn), s = Math.sin(turn), i = P.i; if (l === undefined) { l = hAt(i, x - s * w / 2, z - c * w / 2); r = hAt(i, x + s * w / 2, z + c * w / 2); }
-        const f = (hAt(i, x + c * dp / 2, z - s * dp / 2) - hAt(i, x - c * dp / 2, z + s * dp / 2)) / 2;
-        if (Math.abs(f) > Math.max(rise * 0.72, 0.05) || (kind > 2 && kind < 6 && (Math.abs(f) > rise * 0.3 || Math.abs(r - l) > rise * 0.7))) return false;
-        out.push(x, (l + r) / 2, z, turn, dp, rise, w, (r - l) / w, i, n - 1 + 8 * kind + 128 * vary + Math.floor(clamp(tint, 0, 0.999) * 1020) / 1024, 0, f, extra); return true;
+        const c = Math.cos(turn), s = Math.sin(turn), i = P.i; let gAt = proved ? byAt : hAt, f = 0;
+        for (;;) { if (l === undefined) { l = gAt(i, x - s * w / 2, z - c * w / 2); r = gAt(i, x + s * w / 2, z + c * w / 2); }
+          f = (gAt(i, x + c * dp / 2, z - s * dp / 2) - gAt(i, x - c * dp / 2, z + s * dp / 2)) / 2;
+          if (!(Math.abs(f) > Math.max(rise * 0.72, 0.05) || (kind > 2 && kind < 6 && (Math.abs(f) > rise * 0.3 || Math.abs(r - l) > rise * 0.7)))) break;
+          if (gAt === hAt) return false; gAt = hAt; l = undefined; }   // (too steep on the beach's surface: on the place's own height, as elsewhere)
+        const set = (x, z, w, n, y, k, f, tint, extra) => {
+          if (env.drawn && HOODS[i].region === 'sf') { const q = seat(i, x, z, c, s, dp, w, y, k, f, Math.max(rise * 0.72, 0.05));
+            // (a row, or a long building of flats, that would stand on more foundation than that, or as deep in the ground: in two halves, each on its own level, as the rows beside it step down a hill)
+            if (q && q[3] > SEAT_F && n > 1 && (!isFlat(kind) || w >= 0.15)) { const a = n >> 1, h = w / n, u = (n - a) * h / 2, v = a * h / 2; set(x - u * s, z - u * c, a * h, a, y - u * k, k, f, tint, extra & ~2); set(x + v * s, z + v * c, (n - a) * h, n - a, y + v * k, k, f, isFlat(kind) ? tint : (tint + 0.37) % 1, extra & ~1); return; }
+            if (q) { y = q[0]; k = q[1]; f = q[2]; } }
+          out.push(x, y, z, turn, dp, rise, w, k, i, n - 1 + 8 * kind + 128 * vary + Math.floor(clamp(tint, 0, 0.999) * 1020) / 1024, 0, f, extra); };
+        set(x, z, w, n, (l + r) / 2, (r - l) / w, f, tint, extra); return true;
       }
       // a house's own ground: its four corners on the place. A corner may stand a few metres out on the rounded edge of the place's top, hardly lower there: a street between
       // two places is where their blocks end, and the rows along it end just there; without this those blocks stood half empty
@@ -205,12 +226,12 @@
       // a terrace of n houses, all of them where nothing is in the way; else its halves, down to a house at a time. sure: that nothing real, no park and no road is near is known already
       function stand(P, x, z, turn, dp, wd, n, kind, rise, tint, vary, road, sure, extra = 0) {
         const c = Math.cos(turn), s = Math.sin(turn), off = proved ? offRoad(x, z, c, s, dp, wd) : null; if (off) [x, z, dp, wd] = off;
-        const l = hAt(P.i, x - s * wd / 2, z - c * wd / 2), h = hAt(P.i, x + s * wd / 2, z + c * wd / 2), one = n < 2 || (isFlat(kind) && wd < 0.15), hit = !proved && into(x, z, c, s, dp / 2, wd / 2);   // (flats are one building, but where a long one is stopped by something a part of it stands)
+        const gAt = proved ? byAt : hAt, l = gAt(P.i, x - s * wd / 2, z - c * wd / 2), h = gAt(P.i, x + s * wd / 2, z + c * wd / 2), one = n < 2 || (isFlat(kind) && wd < 0.15), hit = !proved && into(x, z, c, s, dp / 2, wd / 2);   // (flats are one building, but where a long one is stopped by something a part of it stands)
         if (!sure) { const m = Math.ceil(wd / 0.16), r = Math.hypot(dp, wd / m) / 2, half = Math.hypot(dp, wd) / 2; sure = half < 0.24 && free(P, x, z, half, road && !proved ? 0.02 : half); if (!sure) { sure = true; for (let q = 0; q < m && sure; q++) { const u = ((q + 0.5) / m - 0.5) * wd; sure = free(P, x + u * s, z + u * c, r, road ? 0.02 : r); } }
           if (!sure && one) sure = apart(P, x, z, c, s, dp, wd, road);
           if (sure && proved && env.road && (half >= 0.24 || !calm(x, z)) && way(x, z, half)) for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (way(x + u * dp / 2 * c + v * wd / 2 * s, z - u * dp / 2 * s + v * wd / 2 * c, -0.034)) { sure = false; break; } }   // (nor a corner or the middle of a wall on a freeway itself: as real.js settle has it)
         const on = !sure || hit ? null : (proved && within(P, x, z, c, s, dp, wd)) || room(P, x, z, c, s, dp, wd) || bridge(P, x, z, c, s, dp, wd) ? P : one && (proved ? everywhere() : places()).find(q => q !== P && room(q, x, z, c, s, dp, wd)) || null;
-        if (on && (one || isFlat(kind) || Math.abs(hAt(on.i, x, z) - (l + h) / 2) < 0.016) && put(on, x, z, turn, dp, wd, n, kind, rise, tint, on === P ? l : undefined, h, vary, extra)) { if (proved) return; const q = [x, z, c, s, dp / 2, wd / 2]; cellsOf(x, z, Math.hypot(dp, wd) / 2, k => { const l = stood.get(k); if (l) l.push(q); else stood.set(k, [q]); }); return; }
+        if (on && (one || isFlat(kind) || Math.abs(gAt(on.i, x, z) - (l + h) / 2) < 0.016) && put(on, x, z, turn, dp, wd, n, kind, rise, tint, on === P ? l : undefined, h, vary, extra)) { if (proved) return; const q = [x, z, c, s, dp / 2, wd / 2]; cellsOf(x, z, Math.hypot(dp, wd) / 2, k => { const l = stood.get(k); if (l) l.push(q); else stood.set(k, [q]); }); return; }
         if (one) { if (on && kind !== 3 && !isFlat(kind) && vary < 24 && tint < 0.7 && extra < 32) tree(on, x, z, 0.05 + tint * 0.03, tint, true); return; }   // (a break on the slope)
         const a = n >> 1, w = wd / n; stand(P, x - (n - a) * w / 2 * s, z - (n - a) * w / 2 * c, turn, dp, a * w, a, kind, rise, tint, vary, road, sure, extra & ~2); stand(P, x + a * w / 2 * s, z + a * w / 2 * c, turn, dp, (n - a) * w, n - a, kind, rise, isFlat(kind) ? tint : (tint + 0.37) % 1, vary, road, sure, extra & ~1);
       }
@@ -257,8 +278,9 @@
       if (held.length && !heldAt.has(k)) heldAt.set(k, held.filter(i => all[i]).map(i => boxOf(all[i]))); const l = none.size ? all.filter((r, i) => !none.has(i)) : all; for (const r of l) r.box = boxOf(r); if (!rims.has(k)) { rims.set(k, l.map(r => r.box).filter(b => b[0] < ix * CS + EDGE || b[0] > (ix + 1) * CS - EDGE || b[1] < iz * CS + EDGE || b[1] > (iz + 1) * CS - EDGE)); } return l; };
     const rim = (ix, iz) => { const k = ix * 65536 + iz; if (!rims.has(k)) runsOf(ix, iz); return rims.get(k); };
     function stands(x, z, r) { if (!env.rows || !rowsIn()) return false; const e = r + EDGE, a0 = Math.floor((x - e) / CS), a1 = Math.floor((x + e) / CS), b0 = Math.floor((z - e) / CS), b1 = Math.floor((z + e) / CS); for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) if (standsOf(a, b, x, z, r)) return true; return false; }   // (by a chunk's side also those the next chunk holds: a house may reach over it)
-    function standsOf(ix, iz, x, z, r) { const k = ix * 65536 + iz; let G = parkAt.get(k);
-      if (!G) { G = new Map(); parkAt.set(k, G); for (const b of runsOf(ix, iz).map(q => q.box).concat(heldAt.get(k) || [])) { const R = Math.hypot(b[4], b[5]); for (let i = Math.floor(b[0] - R); i <= b[0] + R; i++) for (let j = Math.floor(b[1] - R); j <= b[1] + R; j++) { const e = i * 65536 + j; if (G.has(e)) G.get(e).push(b); else G.set(e, [b]); } } }
+    function filed(ix, iz) { const k = ix * 65536 + iz; let G = parkAt.get(k);
+      if (!G) { G = new Map(); parkAt.set(k, G); for (const b of runsOf(ix, iz).map(q => q.box).concat(heldAt.get(k) || [])) { const R = Math.hypot(b[4], b[5]); for (let i = Math.floor(b[0] - R); i <= b[0] + R; i++) for (let j = Math.floor(b[1] - R); j <= b[1] + R; j++) { const e = i * 65536 + j; if (G.has(e)) G.get(e).push(b); else G.set(e, [b]); } } } return G; }   // (a chunk's boxes by the unit squares they reach, kept)
+    function standsOf(ix, iz, x, z, r) { const G = filed(ix, iz);
       for (let i = Math.floor(x - r); i <= x + r; i++) for (let j = Math.floor(z - r); j <= z + r; j++) for (const b of G.get(i * 65536 + j) || []) { const dx = x - b[0], dz = z - b[1]; if (Math.abs(dx * b[2] - dz * b[3]) < b[4] + r && Math.abs(dx * b[3] + dz * b[2]) < b[5] + r) return true; } return false; }
 
     const rowKind = (name, P, v) => ROW_V.includes(name) ? 0 : ROW_HILL.includes(name) ? 2 : ROW_MIX.includes(name) ? (v < 0.55 ? 0 : 1) : 1;
@@ -272,7 +294,7 @@
       const x0 = ix * CS, z0 = iz * CS, x1 = x0 + CS, z1 = z0 + CS, B = [], T = [], W = [], styled = env.look === 'b' || env.look === 'c', hs = HOUSE && env.look === 'a' ? HSTEPS : ''; let bays = 0;
       const own = (x, z) => x >= x0 && x < x1 && z >= z0 && z < z1;
       const GT = window.M3D.paint && window.M3D.paint.live && window.M3D.paint.GT || null;   // the painted look's G: more yard and street trees; null: as it is
-      const real = rowsIn(), ST = [], tree = (P, x, z, r, tint, yard, wide = r + 0.12, into = T) => { if (!yard && RW && stands(x, z, r * 0.7)) return; const quick = yard && RW && real && calm(x, z), on = quick && RW.where(x + r, z + r * 0.5) === P.i && RW.where(x - r, z - r * 0.5) === P.i; const kept = !!yard && !!env.solid && !!env.planted && env.planted(x, z); if (env.solid && ((yard && !kept && env.dense(x, z)) || (kept && env.paved(x, z)) || (!quick && env.solid(x, z, kept ? r : r * 0.7)))) return; if ((!on && (!env.inTop(P.i, x, z) || !env.inTop(P.i, x + r, z + r * 0.5) || !env.inTop(P.i, x - r, z - r * 0.5))) || blocked(x, z, r * 0.6) || (!(quick && wide < 0.2) && env.road && env.road(x, z, wide)) || (env.park && env.park(x, z, 0, P.i))) return; into.push(x, hAt(P.i, x, z), z, r, P.i, tint, 0); };
+      const real = rowsIn(), ST = [], tree = (P, x, z, r, tint, yard, wide = r + 0.12, into = T) => { if (!yard && RW && stands(x, z, r * 0.7)) return; const quick = yard && RW && real && calm(x, z), on = quick && RW.where(x + r, z + r * 0.5) === P.i && RW.where(x - r, z - r * 0.5) === P.i; const kept = !!yard && !!env.solid && !!env.planted && env.planted(x, z); if (env.solid && ((yard && !kept && env.dense(x, z)) || (kept && env.paved(x, z)) || (!quick && env.solid(x, z, kept ? r : r * 0.7)))) return; if ((!on && (!env.inTop(P.i, x, z) || !env.inTop(P.i, x + r, z + r * 0.5) || !env.inTop(P.i, x - r, z - r * 0.5))) || blocked(x, z, r * 0.6) || (!(quick && wide < 0.2) && env.road && env.road(x, z, wide)) || (env.park && env.park(x, z, 0, P.i))) return; into.push(x, HOODS[P.i].region === 'sf' ? onG(x, z, hAt(P.i, x, z)) : hAt(P.i, x, z), z, r, P.i, tint, 0); };
       let around = null, rec = false; const RW = env.rows && hs ? rower(W, (P, x, z, r, rr) => real ? (r < 0.25 && calm(x, z)) || !((marks || (marks = (env.boxes || []).filter(b => b[2] > x0 - 1 && b[0] < x1 + 1 && b[3] > z0 - 1 && b[1] < z1 + 1))).some(b => x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) || (!env.boxes && blocked(x, z, r)) || (env.solid && env.solid(x, z, Math.max(0.01, r - 0.012))) || (env.road && (rec && env.rowRoad && !RW.loose ? env.rowRoad : env.road)(x, z, rr))) : !(blocked(x, z, r) || inParkOf(P, x, z) || (env.solid && (env.dense(x, z) || env.solid(x, z, r + 0.008))) || (env.road && env.road(x, z, rr))), tree, places, beside, everywhere, x0 - 1, z0 - 1, (x, z) => calm(x, z)) : null, reach = i => BB[i][2] > x0 - 1 && BB[i][0] < x1 + 1 && BB[i][3] > z0 - 1 && BB[i][1] < z1 + 1; let next = null, all = null, marks = null; const still = new Int8Array(real ? 14 * 14 : 0).fill(-1);
       // whether nothing at all stands, runs or lies within a quarter of a unit of a unit square: asked once for all the houses on it
       const calm = (x, z) => { const i = Math.floor(x) - x0 + 1, j = Math.floor(z) - z0 + 1; if (i < 0 || j < 0 || i > 13 || j > 13) return false; const k = i * 14 + j; let v = still[k]; if (v < 0) { const X = i + x0 - 0.5, Z = j + z0 - 0.5, R = 0.96; v = !!env.boxes && !(env.road && env.road(X, Z, R)) && !(env.solid && env.solid(X, Z, R)) && !env.boxes.some(b => X > b[0] - R && X < b[2] + R && Z > b[1] - R && Z < b[3] + R) ? 1 : 0; still[k] = v; } return v > 0; };   // (a building of the records stands where the records have it, in a park or not: only a landmark, a building of the map's own data, a road or the water keeps it out)
@@ -531,10 +553,14 @@
       // in a seeded random order, so the first half of a chunk is an even half of it (a lighter fabric draws a part of each chunk)
       const shuffle = (A, n) => { const R = rng(mix32(77, ix, iz)), m = A.length / n, tmp = new Array(n); for (let i = m - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); if (i === j) continue; for (let k = 0; k < n; k++) tmp[k] = A[i * n + k]; for (let k = 0; k < n; k++) { A[i * n + k] = A[j * n + k]; A[j * n + k] = tmp[k]; } } return new Float32Array(A); };
       const join = (a, b) => { if (!b.length) return a; const l = new Float32Array(a.length + b.length); l.set(a); l.set(b, a.length); return l; };   // (the street trees last: from far off they are too small to draw)
+      const isles = env.isles ? env.isles(ix, iz) : []; if (T.length) for (const t of isles) T.push(...t, 0);   // (the trees of the parking lots' islands, js/map3d/lots.js: only where trees are drawn already, no mesh for them alone)
       if (W.length) yield; const mine = W.length ? [] : T, others = []; if (W.length) for (let q = 0; q < T.length; q += NT) { const l = env.HOODS[T[q + 4]].region === 'sf' ? mine : others; for (let k = 0; k < NT; k++) l.push(T[q + k]); }   // (others: by the county line a chunk with rows has trees of the towns next door too, which stay the trees they are everywhere else)
-      const made = { ix, iz, b: shuffle(B, NB), nb: B.length / NB, t: join(shuffle(mine, NT), shuffle(ST, NT)), nt: (mine.length + ST.length) / NT, ny: mine.length / NT, o: shuffle(others, NT), no: others.length / NT, bays, r: shuffle(W, NR), nr: W.length / NR }; return made;
+      const made = { ix, iz, b: shuffle(B, NB), nb: B.length / NB, t: join(shuffle(mine, NT), shuffle(ST, NT)), nt: (mine.length + ST.length) / NT, ny: mine.length / NT, o: shuffle(others, NT), no: others.length / NT, bays, r: shuffle(W, NR), nr: W.length / NR, ln: isles.length }; return made;
     }
-    return { chunk, making, plan, core, stands, kerbs };
+    // (homes: those houses in a box [x0, z0, x1, z1], a ring of [x, z] each, for the parking lots, js/map3d/lots.js: a generator, a chunk's houses a step)
+    function* homes(q) { const out = new Set(), e = 0.05; if (env.rows && rowsIn()) for (let i = Math.floor((q[0] - EDGE) / CS); i <= Math.floor((q[2] + EDGE) / CS); i++) for (let j = Math.floor((q[1] - EDGE) / CS); j <= Math.floor((q[3] + EDGE) / CS); j++) { const G = filed(i, j); yield; for (let x = Math.floor(q[0] - e); x <= q[2] + e; x++) for (let z = Math.floor(q[1] - e); z <= q[3] + e; z++) for (const b of G.get(x * 65536 + z) || []) if (b[0] + b[6] > q[0] && b[0] - b[6] < q[2] && b[1] + b[6] > q[1] && b[1] - b[6] < q[3]) out.add(b); }
+      return [...out].map(([x, z, c, s, a, w]) => [[-a, -w], [a, -w], [a, w], [-a, w]].map(([u, v]) => [x + u * c + v * s, z - u * s + v * c])); }
+    return { chunk, making, plan, core, stands, homes, kerbs };
   }
 
   // ---- drawing ----
@@ -1140,7 +1166,11 @@ float rwLit = 0.0, rwSl = 0.0;
   function streets(THREE, rowsOn) {   // (rowsOn: the narrow streets are painted narrow, as the rows along them stand: js/map3d/rowdata.js)
     // BORES: the two bores of the Broadway Tunnel between its portals (js/map3d/roads.js): painted, they made one roadway of twice the width with Broadway beside them on the hill, where houses stand (?m3d-edge=old: painted, as it was)
     const BORES = /[?&]m3d-edge=old(?:&|$)/.test(location.search) ? '' : '4694-62-585,4700-62-585';
-    const lean = [...(rowsOn && rowsIn() ? [window.M3D.rowData.narrow || '', window.M3D.rowData.isles || ''] : ['', '']), BORES].join('.').replace(/\.+$/, '');
+    // with the road tunnels (js/map3d/tunnels.js) their own list goes in a fourth place and BORES is not sent: that list holds Broadway's bores and every other piece of a centreline that runs in a tunnel (LINES there)
+    const cut = window.M3D.tunnels ? window.M3D.tunnels.hash() : '';
+    const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);   // ?m3d-glitch=old: the lots' blotches, Yerba Buena's wide roads and the smeared edges as they were
+    const ISLE_Z = Math.round(window.Geom.proj([-122.3690, 37.8142])[1] * 100) / 100;   // (south of it, on Treasure Island's place, is Yerba Buena Island: its roads are lanes on a hillside, not the flat island's avenues)
+    const lean = [...(rowsOn && rowsIn() ? [window.M3D.rowData.narrow || '', window.M3D.rowData.isles || ''] : ['', '']), cut ? '' : BORES, cut].join('.').replace(/\.+$/, ''), spec = lean;
     const names = city ? city.names : VICT.concat(ROWS), stride = 32, width = stride * 5;
     const pixels = new Uint8Array(width * stride * Math.ceil(names.length/5) * 4);
     const mask = new THREE.DataTexture(pixels, width, pixels.length / (4*width));
@@ -1169,7 +1199,7 @@ float rwLit = 0.0, rwSl = 0.0;
       loading=true;
       // A page may allow the map but block workers. Keep the map interactive in that case.
       let worker;
-      try { worker=new Worker('js/map3d/garden-worker.js'+(lean?'#'+lean:''),{name:MARKS}); }
+      try { worker=new Worker('js/map3d/garden-worker.js'+(spec?'#'+spec:''),{name:MARKS}); }
       catch (error) { console.warn('City streets unavailable', error); return; }
       worker.onmessage=({data})=>{
         if (data && data.marks && MARKS) {
@@ -1276,7 +1306,7 @@ float rwLit = 0.0, rwSl = 0.0;
 ${FULL?'':'          dash*=1.-step(.04,min(min(kd,1.-kd),abs(kd-.627)));   // (a street that winds has none)\n'}          float thin=sound*(1.-smoothstep(${FULL?'.007,.026':'.005,.011'},wx));
           vec3 pale=mix(vec3(.74,.71,.62),vec3(.27,.31,.41),m3dS.x), gold=mix(vec3(.76,.53,.19),vec3(.34,.29,.22),m3dS.x);
           float white=mix(mid*dash,side*dash,big), yellow=mid*run*big;
-${FULL?`          // the crossing's bars: one on the middle, evenly out to the kerbs
+${GLI?'          if (isle>.5) { white=0.; yellow=mid*sound; thin=1.-smoothstep(.009,.020,wx); }   // (a lane on the island: one yellow line down its middle)\n':''}${FULL?`          // the crossing's bars: one on the middle, evenly out to the kerbs
           float cross=clamp((mk.g-.133)/wg+.5,0.,1.)*clamp((.24-mk.g)/wg+.5,0.,1.)*step(slG,5.);
           float out1=mix(.0495,.0825,wide); cross*=1.-smoothstep(out1-.5*wx,out1+.5*wx,a);
           float bp=.0165, bk=.5, b0=(s+.5*wx)/bp+.5*bk, b1=(s-.5*wx)/bp+.5*bk;
@@ -1289,10 +1319,10 @@ ${FULL?`          // the crossing's bars: one on the middle, evenly out to the k
     if (uCoreK>.001 && top>.6 && all(greaterThan(cityUV,vec2(0.))) && all(lessThan(cityUV,vec2(1.)))) {
       float border=min(min(cityUV.x,1.-cityUV.x),min(cityUV.y,1.-cityUV.y));
       float d=texture2D(uPaving,cityUV).r/3.;
-      float strength=(1.-smoothstep(.14,.31,d))*(1.-parkZone)*smoothstep(.0,.04,border)*uCoreK;
+      float strength=${GLI?'max(1.-smoothstep(.215-clamp(fwidth(d),.004,.05),.215+clamp(fwidth(d),.004,.05),d),gPv)':'(1.-smoothstep(.14,.31,d))'}*(1.-parkZone)*smoothstep(.0,.04,border)*uCoreK;
       float focus=1.-smoothstep(${far?'14.,46.':'8.,26.'},length(vViewPosition));
       float walk=1.-smoothstep(.008,.051,d);
-      vec3 road=mix(vec3(.194,.229,.266),vec3(.058,.07,.127),m3dS.x);
+${GLI?'      { float lw=clamp(fwidth(gSt),.002,.03); lw=gPv*smoothstep(.163-lw,.163+lw,gSt); walk=mix(walk,.42,lw); d=mix(d,.1,lw); }   // (inside a block one even tone up to the walls: uPaving knows no lot, only how far the buildings are, and its rim was a blur in the middle of each)\n':''}      vec3 road=mix(vec3(.194,.229,.266),vec3(.058,.07,.127),m3dS.x);
       vec3 paving=mix(vec3(.39,.36,.326),vec3(.15,.18,.27),m3dS.x);
       vec3 pigment=mix(road,paving,walk);
       pigment=mix(mix(vec3(.268,.279,.286),vec3(.064,.08,.133),m3dS.x),pigment,.22+.78*focus);
@@ -1301,7 +1331,7 @@ ${FULL?`          // the crossing's bars: one on the middle, evenly out to the k
     }
     // Work in street coordinates on the same ground that carries the houses.
     if(uLaneK>.001 && abs(vBlock.z)>.1 && top>.6) {
-      float d, occupied=1.;${MARKS?' vec4 paint=vec4(0.);':''}
+      float d, occupied=1.;${GLI?' float isle=vBlock.z<-1.5 && vBlock.w>.28 && vBlock.w<.32 && hill.z>'+ISLE_Z.toFixed(2)+' ? 1. : 0.;':''}${MARKS?' vec4 paint=vec4(0.);':''}
       if (vBlock.z<0.) {
         vec2 uvAve=(hill.xz-vec2(${city?city.left:0}.,${city?city.top:0}.))*vec2(${city?city.scale/city.width:1.1},${city?city.scale/city.height:1.1});
         d=texture2D(uAvenues,uvAve).r*.19*(vBlock.z< -1.5 ? 1.105 : 1.)*1.5;
@@ -1318,7 +1348,7 @@ ${MARKS?PAINT:''}      } else {
         d=min(dx,dz)-.25*pow(max(.064-abs(dx-dz),0.),2.)/.064;
         occupied=p.x>0. ? (p.y>0. ? b.r : b.a) : (p.y>0. ? b.g : b.b);
       }
-      float aa=clamp(.52*fwidth(d),.002,.04);
+${GLI?'      d*=1.+1.3*isle;\n':''}      float aa=clamp(.52*fwidth(d),.002,.04);
       float pavement=1.-smoothstep(.157-aa,.157+aa,d);
       float lane=1.-smoothstep(.093-aa,.093+aa,d);
       float curb=1.-smoothstep(.005,.005+aa,abs(d-.099));
@@ -1333,31 +1363,40 @@ ${MARKS?PAINT:''}      } else {
       }
       vec3 pigment=mix(walk,street,lane);
       pigment*=1.+(.19*curb-.23*shade)*(1.-smoothstep(.006,.028,aa));
-${MARKS?'      pigment=mix(pigment,paint.rgb,paint.a*lane*(1.-smoothstep(.074,.084,d)));\n':''}      // Let the paint pick up the changing light on the ground.
+${GLI?'      pigment=mix(pigment,mix(vec3(.62,.47,.16),vec3(.26,.21,.14),m3dS.x),isle*(1.-smoothstep(.016,.016+aa,d))*(1.-smoothstep(.02,.04,aa)));   // (a yellow line down the middle of an island road: the road paint, PAINT, has only the city\'s streets)\n':''}${MARKS?'      pigment=mix(pigment,paint.rgb,paint.a*lane*(1.-smoothstep(.074,.084,d)));\n':''}      // Let the paint pick up the changing light on the ground.
       pigment*=mix(1.,clamp(dot(diffuseColor.rgb,vec3(.61,1.19,.22)),.70,1.16),.28*(1.-m3dS.x));
       pigment*=1.-.17*smoothstep(.128,.161,d)*step(.092,d);
       // Lower the contrast of curbs as whole blocks come into view.
       float close=1.-smoothstep(6.,15.,length(vViewPosition));
       pigment=mix(mix(${rowsOn?'vec3(.215,.235,.252)':'vec3(.278,.296,.297)'},vec3(.12,.16,.26),m3dS.x),pigment,.32+.68*close);
-      float yard=smoothstep(.151,.19,d)*(1.-smoothstep(.20,vBlock.z<0.?.28:.49,d));
+      float yard=smoothstep(.151,.19,d)*(1.-smoothstep(.20,vBlock.z<0.?.28:.49,d))${GLI?'*(1.-gPv)':''};
       diffuseColor.rgb*=1.-yard*vec3(.16,.14,.083)*visibility*occupied;
       float coverage=pavement;
       diffuseColor.rgb=mix(diffuseColor.rgb,pigment,coverage*visibility*.94);
     }`;
     // The ground's paint (js/map3d/paint.js GROUND) asks for the street before the streets are drawn: gSt, the distance from the middle of the
     // nearest one (9: not known, also until the streets are there: uGdS, js/map3d.js gdStep), and gYd, how much of the blocks is yards (bind; -1: not known: the waterfront, and everywhere outside San Francisco).
-    const near = `float gSt=9., gYd=-1.;
+    const near = `float gSt=9., gYd=-1.;${GLI?' float gPv=0.;':''}
 ${city ? `    { vec2 uvS=(m3dWorld(-vViewPosition).xz-vec2(${city.left}.,${city.top}.))*vec2(${city.scale/city.width},${city.scale/city.height}); bool own=vBlock.z<-.1;
       float s=texture2D(uAvenues,uvS).r*.19*(vBlock.z>-1.5 && own ? 1. : 1.105)*1.5;
       if (own) gYd=vBlock.w;
-      if (uGdS>0. && (own || (uvS.x>0. && uvS.y>0. && uvS.x<1. && uvS.y<1.))) gSt=s; }
+${GLI?`      // a place without yards (PAVED: the Financial District, downtown, Chinatown, the blocks South of Market and Mission Bay's lots, Bayview's sheds) is paved to the middle of its blocks, with no guess at a yard on a lot with nothing on it (gPv: a paved place's
+      // lot); every other place keeps its green yards, but for the plaza of Saint Mary's Cathedral, paving in life, the bare lots across the streets from it, and the south of Mission Bay, down to Mariposa Street, which the map counts to Potrero Hill. inner: the waterfront beside them, which belongs to no place
+      { vec2 tz=m3dWorld(-vViewPosition).xz; float inner=smoothstep(424.,425.5,tz.x)*(1.-smoothstep(457.,459.,tz.x))*smoothstep(819.,820.5,tz.y)*(1.-smoothstep(859.5,861.,tz.y));
+        if (own) { gPv=(1.-smoothstep(.04,.25,gYd))*uGdS; if ((tz.x>426. && tz.x<429.4 && tz.y>843.05 && tz.y<844.8) || (tz.x>427.1 && tz.x<428.3 && tz.y>844.7 && tz.y<845.5) || (tz.x>446.2 && tz.y<859.35 && tz.y>855.)) { gPv=uGdS; gYd=0.; } } else { gPv=inner*uGdS;   // (and its quays and piers, but for a deck of boards, as Pier 7's, told by its warm colour)
+#if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+        gPv*=1.-smoothstep(.12,.17,vColor.r-vColor.b);
+#endif
+        }
+        if (own && vBlock.w>.28 && vBlock.w<.32 && tz.y>${ISLE_Z.toFixed(2)}) s*=2.3; }   // (Yerba Buena's roads, narrow: as in shader)
+`:''}      if (uGdS>0. && (own || (uvS.x>0. && uvS.y>0. && uvS.x<1. && uvS.y<1.))) gSt=s; }
 `:''}`;
     const paved = name => !!(MARKS && city && (city.lots[name] || (avenues && avenues.names.includes(name))) && !(city.open||[]).includes(name));   // (a place whose ground paints its own streets)
     // big(x,z): the road paint has a big street there (null until the worker has answered: whenMarks calls back then); marksOff: the ground's
     // own shader was given up (js/map3d.js pkGroundOff), so nothing paints a street and no ribbon may give way to one
-    const big = (x,z) => bigAt ? bigAt(x,z) : null, whenMarks = f => { if (bigAt) f(); else marksHeard.push(f); }, marksOff = () => { marksDead=true; U.uMarksOn.value=0; marksHeard.length=0; };
+    const big = (x,z) => bigAt ? bigAt(x,z) || !!(window.M3D.tunnels && window.M3D.tunnels.way(x,z)) : null, whenMarks = f => { if (bigAt) f(); else marksHeard.push(f); }, marksOff = () => { marksDead=true; U.uMarksOn.value=0; marksHeard.length=0; };
     const head = MARKS ? 'uniform sampler2D uMarks; uniform sampler2D uKind; uniform float uMarksOn; ' : '';
     return { U, update, ask:(x,z,redraw)=>loadCity(x,z,redraw,true), prepare, bind, mark, shader, near, head, paved, big, whenMarks, marksOff, marks: MARKS };
   }
-  window.M3D.fabric = { streets, make, gl, rowRuns, rowThin, CS, NB, NT, HOUSE };
+  window.M3D.fabric = { streets, make, gl, rowRuns, rowThin, CS, NB, NT, NR, HOUSE };
 })();

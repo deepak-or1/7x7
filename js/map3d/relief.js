@@ -24,6 +24,12 @@
   const KH = 0.068, KP = 0.7, M0 = 15;    // height above TOP0 = KH * ((metres + M0)^KP - M0^KP): 10 m 0.15, 100 m 1.1, Twin Peaks (281 m) 2.5, Mount Tam 5.3
   const MARGIN = 5;                       // the fine grid fades into the coarse one over this many units inside its edge
   const SF = 0.4, SC = 1.6;               // a fine place's lattice, and the spacing of its far mesh (every fourth point)
+  // the bare hills of Yerba Buena, Alcatraz and Kirby Cove: a block's rounded lip there goes down two thirds as steeply as the slope it ends on, never under that slope. Level, it stood out 30 m from a hillside that falls as far
+  // as it is wide, and the fold where the two met drew a dark crease all along the foot of the slope. (Of Alcatraz the west only: at its south-east the land beside the block is held level with its edge, js/map3d/coast.js rimY, and a lip going down cut a fold in that lawn) (?m3d-ground2=old: level, as it was)
+  const LIPS = /[?&]m3d-ground2=old(?:&|$)/.test(location.search) || !G.regions.sf ? [] : [[-122.3740, 37.8035, -122.3580, 37.8165], [-122.4280, 37.8235, -122.42157, 37.8300], [-122.4940, 37.8230, -122.4830, 37.8330]].map(b => { const p = Geom.proj([b[0], b[3]]), q = Geom.proj([b[2], b[1]]); return [p[0], p[1], q[0], q[1]]; });
+  const lipOn = (x, z) => LIPS.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3]), eased = (y, h) => h < y ? y + (h - y) * 0.7 : y;
+  // the height of the lip's outer end, y the top's edge it hangs from at (x, z), h the ground there (js/map3d/coast.js: what stands on it)
+  const lipEnd = (x, z, y, h) => { const e = y - BEV * (land.WATER ? Math.min(0.18, y * 2.4) : 0.18); return lipOn(x, z) ? eased(e, h) : e; };
   const NK = 1.5;                         // how much of a slope the light sees (1: all of it): softer, so a shaded slope keeps its place's colour
   const OX = 0.137, OZ = 0.071;           // the lattices' common origin: off the hundredths the outlines are written in
   // the first metres held down (land.js WATER): ground really 0 to 5 m above the sea is drawn 3 to 7 m above it, FLAT_K of its old rise. From there up the ground runs along its old
@@ -251,13 +257,14 @@
         let ox = nm[a][0] + (nm[b][0] - nm[a][0]) * tt, oz = nm[a][1] + (nm[b][1] - nm[a][1]) * tt; const ol = Math.hypot(ox, oz) || 1; ox /= ol; oz /= ol;
         // the outline's own point under this rim point, and from it each row's
         const pa = r[a], pb = r[b], qa = mi[a], qb = mi[b], na = nm[a], nb2 = nm[b];
+        const on2 = L.S <= SF && lipOn(x, z);   // (the wall under such a lip starts below its end)
         ring3[q] = [x, y, z]; rid[0][q] = S.v(x, y, z, nx, ny, nz, tid, 1, rows[0][4]);
         for (let k = 1; k < NR; k++) {
           const row = rows[k], // Carry the existing lip across the narrow subdivision cuts, following the slope.
           d = row[0] - .144 * (1 - row[3]), drop = row[1] < 0 ? row[1] : row[1]*(land.WATER ? Math.min(.18, y * 2.4) : .18),
           co = row[1] < 0 ? 1 : row[2]*.085, up = row[1] < 0 ? 0 : 1, xa = pa[0] - na[0] * d * qa, za = pa[1] - na[1] * d * qa, xb = pb[0] - nb2[0] * d * qb, zb = pb[1] - nb2[1] * d * qb;
           const px = xa + (xb - xa) * tt, pz = za + (zb - za) * tt, on = row[1] >= 0 && TWIN && L.S <= SF && TWIN.seam(x, z) ? hL(L, px, pz) - drop - (L.tw ? 0 : 0.004) : NaN;   // (beside the road round Twin Peaks the lip runs on with the slope: two blocks' lips lie on one ground, the hill's own a hair on top)
-          const yy = on === on ? on : drop === -1 ? land.WATER ? Math.min(y * 0.5, LAND_TOP + 0.16) : Math.min(y - BEV - 0.02, LAND_TOP + 0.16) : drop === -2 ? FLOOR : y - drop, ax = ox * co + nx * up, ay = ny * up, az = oz * co + nz * up, al = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
+          const yy = on === on ? on : drop === -1 ? land.WATER ? Math.min(y * 0.5, LAND_TOP + 0.16, on2 ? S.pos[rid[k - 1][q] * 3 + 1] - 0.02 : 1e9) : Math.min(y - BEV - 0.02, LAND_TOP + 0.16) : drop === -2 ? FLOOR : drop > 0 && on2 ? eased(y - drop, hL(L, px, pz)) : y - drop, ax = ox * co + nx * up, ay = ny * up, az = oz * co + nz * up, al = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
           rid[k][q] = S.v(px, yy, pz, ax / al, ay / al, az / al, tid, row[5], row[4]);
         }
       }
@@ -274,6 +281,28 @@
   }
   // the pits that lie in a piece: M3D.pits, a list of { id, ring }, the ring in map units, solid on its left as every outline (js/map3d/icons-squares.js: the Music Concourse; none with ?m3d-parkbits=old)
   const pitsIn = rings => (M3D.pits || []).filter(q => q.ring.every(([x, z]) => { let c = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; }));
+
+  // ---- triangles to stand things on: filed by square (GQ across) over a box, so that the highest of them over a point is found at once (patch; js/map3d.js drawn) ----
+  // add: a triangle's three corners [x, y, z]; one steeper than 85 degrees is a wall, and nothing stands on it. at: the height there, -Infinity where none lies
+  const GQ = 0.25, WALL = 155;
+  function patch(x0, z0, x1, z1) {
+    const nx = Math.max(1, Math.ceil((x1 - x0) / GQ)), nz = Math.max(1, Math.ceil((z1 - z0) / GQ)), head = new Int32Array(nx * nz).fill(-1), high = new Float32Array(nx * nz).fill(-Infinity), T = [], next = [], of = [], cell = (v, n) => v < 0 ? 0 : v >= n ? n - 1 : v | 0;
+    return {
+      add(ax, ay, az, bx, by, bz, cx, cy, cz) {
+        const lx = Math.min(ax, bx, cx), hx = Math.max(ax, bx, cx), lz = Math.min(az, bz, cz), hz = Math.max(az, bz, cz); if (hx < x0 || lx > x1 || hz < z0 || lz > z1) return;
+        const ux = bx - ax, uz = bz - az, vx = cx - ax, vz = cz - az, d = ux * vz - vx * uz; if (Math.abs(d) < 1e-9) return;
+        const gx = ((by - ay) * vz - (cy - ay) * uz) / d, gz = (ux * (cy - ay) - vx * (by - ay)) / d; if (gx * gx + gz * gz > WALL) return;
+        const t = T.length, hy = Math.max(ay, by, cy); T.push(ax, az, ay, gx, gz, vz / d, vx / d, ux / d, uz / d);
+        for (let i = cell((lx - x0) / GQ, nx), i1 = cell((hx - x0) / GQ, nx); i <= i1; i++) for (let j = cell((lz - z0) / GQ, nz), j1 = cell((hz - z0) / GQ, nz); j <= j1; j++) { const k = i * nz + j; next.push(head[k]); of.push(t); head[k] = of.length - 1; if (hy > high[k]) high[k] = hy; }
+      },
+      at(x, z) {
+        let m = -Infinity; if (x < x0 || x > x1 || z < z0 || z > z1) return m;
+        for (let q = head[cell((x - x0) / GQ, nx) * nz + cell((z - z0) / GQ, nz)]; q >= 0; q = next[q]) { const t = of[q], dx = x - T[t], dz = z - T[t + 1], u = dx * T[t + 5] - dz * T[t + 6], v = dz * T[t + 7] - dx * T[t + 8]; if (u > -1e-5 && v > -1e-5 && u + v < 1.00001) { const y = T[t + 2] + dx * T[t + 3] + dz * T[t + 4]; if (y > m) m = y; } }
+        return m;
+      },
+      any(ax, az, bx, bz, y = -Infinity) { if (bx < x0 || ax > x1 || bz < z0 || az > z1) return false; for (let i = cell((ax - x0) / GQ, nx), i1 = cell((bx - x0) / GQ, nx); i <= i1; i++) for (let j = cell((az - z0) / GQ, nz), j1 = cell((bz - z0) / GQ, nz); j <= j1; j++) if (high[i * nz + j] > y) return true; return false; }   // (whether anything that reaches over y is filed in the squares a box touches)
+    };
+  }
 
   // ---- the relief of the map: every place's lattice, and the meshes made from them ----
   // TD: js/map3d/terrain.js's data. BB: each place's box in map units (the flat map's). Throws when the grids are not whole.
@@ -336,6 +365,21 @@
       for (let v = out.v0; v < S.n; v++) if (S.kind[v] === KIND.top && S.pos[v * 3 + 1] > hi) hi = S.pos[v * 3 + 1]; if (hi > -Infinity) max[i] = hi;
       out.v1 = S.n; out.i1 = S.idx.length; return out;
     }
+    // place i's piece as it is drawn: a run of a mesh's index, a to b, over pos. Its ground is the lattice's own triangles only in whole cells (marked, and there it is hL): in a cell its outline cuts, it is cut another way,
+    // as much as 5 m off the lattice's; and over its edge, and over the next place's, lies a lip that is level however the ground slopes. Those are filed (patch). Returns { at(x, z): the height drawn there, -Infinity where none of it lies; any(box): whether any of it there is filed, not the lattice's own; cells(box): how much of the box the lattice's own covers, 2 all, 1 some, 0 none }
+    function laid(i, far, pos, idx, a, b) {
+      const L0 = far && FAR[i] || USE[i], L = L0.whole || L0, S = L.S, mark = new Uint8Array(L.nx * L.nz), bb = BB[i], P = patch(bb[0] - 0.4, bb[1] - 0.4, bb[2] + 0.4, bb[3] + 0.4), e = S * 0.003;
+      for (let t = a; t < b; t += 3) {
+        const p = idx[t] * 3, q = idx[t + 1] * 3, r = idx[t + 2] * 3; if (p === q || q === r) continue;
+        const ax = pos[p], az = pos[p + 2], bx = pos[q], bz = pos[q + 2], cx = pos[r], cz = pos[r + 2], lx = Math.min(ax, bx, cx), lz = Math.min(az, bz, cz), hx = Math.max(ax, bx, cx), hz = Math.max(az, bz, cz);
+        if (Math.abs(hx - lx - S) < e && Math.abs(hz - lz - S) < e) {   // (half a cell, cut from its south-west corner to its north-east as hL has it: without its corner by (1, 1), or without that by (0, 0))
+          const fi = (lx - L.x0) / S, fj = (lz - L.z0) / S, i0 = Math.round(fi), j0 = Math.round(fj), n = (x, z) => (Math.abs(ax - x) < e && Math.abs(az - z) < e) || (Math.abs(bx - x) < e && Math.abs(bz - z) < e) || (Math.abs(cx - x) < e && Math.abs(cz - z) < e);
+          if (Math.abs(fi - i0) < 0.01 && Math.abs(fj - j0) < 0.01 && n(hx, lz) && n(lx, hz) && (n(lx, lz) || n(hx, hz))) { mark[j0 * L.nx + i0] |= n(lx, lz) ? 1 : 2; continue; } }
+        P.add(ax, pos[p + 1], az, bx, pos[q + 1], bz, cx, pos[r + 1], cz);
+      }
+      const cells = (ax, az, bx, bz) => { let n = 0, m = 0; for (let i = Math.floor((ax - L.x0) / S), i1 = Math.floor((bx - L.x0) / S); i <= i1; i++) for (let j = Math.floor((az - L.z0) / S), j1 = Math.floor((bz - L.z0) / S); j <= j1; j++) { n++; const v = i >= 0 && j >= 0 && i < L.nx && j < L.nz ? mark[j * L.nx + i] : 0; if (v === 3) m += 1; else if (v) m += 0.5; } return m === n ? 2 : m ? 1 : 0; };
+      return { any: P.any, cells, at: (x, z) => { const m = P.at(x, z), fx = (x - L.x0) / S, fz = (z - L.z0) / S, i0 = Math.floor(fx), j0 = Math.floor(fz); return i0 >= 0 && j0 >= 0 && i0 < L.nx && j0 < L.nz && mark[j0 * L.nx + i0] & (fx - i0 + fz - j0 <= 1 ? 1 : 2) ? Math.max(m, hL(L, x, z)) : m; } };
+    }
     // lines laid on a place's ground: segs [ax, az, bx, bz, ...] cut wherever they cross a line or a diagonal of its lattice, so
     // each piece lies in one triangle. Returns { segs, hs: the height at each end }
     function drape(i, segs) {
@@ -373,8 +417,8 @@
     // the full meshes failed as they were made: the places with a far mesh keep it, and from here on their ground is read from it
     // (and their highest point is the far lattice's own)
     function coarse() { for (const i of fineList) { const F = FAR[i]; USE[i] = F; let hi = -Infinity; for (let k = 0; k < F.H.length; k++) if (F.H[k] > hi) hi = F.H[k]; max[i] = hi; } }
-    return { heightAt, has, h, max, min, fine, fineList, step: i => USE[i].S, ray, buildTiles, buildFine, drape, fill, coarse, lattices: LAT };
+    return { heightAt, has, h, max, min, fine, fineList, step: i => USE[i].S, ray, buildTiles, buildFine, laid, drape, fill, coarse, lattices: LAT };
   }
 
-  M3D.relief = { make, tess, curve, KH, KP, M0 };
+  M3D.relief = { make, tess, curve, KH, KP, M0, lipEnd, patch };
 })();

@@ -80,6 +80,7 @@
     return out;
     function finish() {
     if (!parks.length) throw new Error('no park could be read');
+    for (const w of (M3D.tunnels && M3D.tunnels.woods) || []) parks.push({ kind: w.kind, name: w.name, ha: w.ha, p: Float32Array.from(w.at, v => v / 10), n: w.at.length / 2, area: 'bay', cut: w.cut });   // (the open country round two road tunnels, js/map3d/tunnels.js; none under ?m3d-roads=old)
     // each park's box, its seed, its kind of trees; the largest first (a smaller one painted over a larger is the one that holds there); one whose box is wider than
     // about 400 units (57 km: no park is) left out, a corrupt shape
     parks.forEach((p, k) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let q = 0; q < p.n; q++) { const x = p.p[q * 2], z = p.p[q * 2 + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } Object.assign(p, { x0, z0, x1, z1, seed: mix32(k, p.n, Math.round(p.ha * 10)), huge: p.kind === 1 && p.ha >= HUGE, wet: p.kind === 1 && p.ha >= HUGE && WET.test(p.name), lake0: p.area === 'bay' && LAKES[p.name] ? LAKES[p.name] * K : 0 }); Object.defineProperty(p, 'lake', { get() { return env.noLake ? 0 : p.lake0; } }); });   // (env.noLake: the real coast draws the real lake, js/map3d/coast.js; read when painted and planted, so the lake comes back should the coast give up)
@@ -110,6 +111,10 @@
     // ---- the ground: the textures (canvas, box in map units); a pixel's red is park and lawn, green the deeper green of reserves and
     // of the woods inside a park, blue the paler greens of golf and of gardens; a cemetery is green and blue (its grey green) ----
     const COL = [[1, 0, 0], [0, 1, 0], [0.45, 0, 0.55], [0, 0, 1], [0, 0.5, 0.5], [0.8, 0, 0.2]];  // by kind: park, reserve, garden, golf, cemetery, recreation
+    // San Francisco's open country, city parks all by the data's word: hills, bluffs and woods, not mown squares. A tenth of their red is sent as blue, by which the ground's paint
+    // (js/map3d.js, wild) knows them, and draws no kerb round them. By name; the two pieces of Twin Peaks have none
+    const GLI = typeof location === 'undefined' || !/[?&]m3d-glitch=old(?:&|$)/.test(location.search), WILD = /^(Presidio of San Francisco|Lands End|Glen Canyon Park|Mount Davidson Park|Bernal Heights Park|Bayview Park|Corona Heights Park|John McLaren Park|Buena Vista Park|Golden Gate Heights Park|Sunset Dunes|Heron's Head Park|Yosemite Slough|Pier 94 Wetlands|Sutro Heights Park|Pine Lake Park|Mountain Lake Park)$/, TWIN = Geom.proj([-122.4475, 37.7533]);
+    const wild = p => GLI && p.kind === 0 && (p.name ? WILD.test(p.name) : Math.hypot((p.x0 + p.x1) / 2 - TWIN[0], (p.z0 + p.z1) / 2 - TWIN[1]) < 3);
     function boxes() {
       const out = [];
       for (const [name, w, s, e, n, pw, ph] of BOXES) {
@@ -133,7 +138,7 @@
         for (const p of parks) {
           if (p.paved || p.x1 < x0 || p.x0 > x1 || p.z1 < z0 || p.z0 > z1 || (p.x1 - p.x0) < px * 0.6 && (p.z1 - p.z0) < px * 0.6) continue;
           if (p.bare) { yield; continue; }
-          const k = p.deep ? [0.5, 0.5, 0] : COL[p.kind] || COL[0]; c.fillStyle = `rgb(${k[0] * 255 | 0},${k[1] * 255 | 0},${k[2] * 255 | 0})`; c.beginPath();
+          const k = wild(p) ? [0.9, 0, 0.1] : p.deep ? [0.5, 0.5, 0] : COL[p.kind] || COL[0]; c.fillStyle = `rgb(${k[0] * 255 | 0},${k[1] * 255 | 0},${k[2] * 255 | 0})`; c.beginPath();
           for (let q = 0; q < p.n; q++) { if (q) c.lineTo(p.p[q * 2], p.p[q * 2 + 1]); else c.moveTo(p.p[0], p.p[1]); } c.closePath(); c.fill();
           if (p.lake) { c.save(); c.clip(); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = c.fillStyle = `rgb(${k[0] * 255 | 0},${k[1] * 255 | 0},${k[2] * 255 | 0})`; c.lineWidth = p.lake * 2; c.lineJoin = 'round'; c.stroke(); c.restore(); }   // the lake: the shape in water, its rim in park
           else if (wd && (p.kind === 0 || p.kind === 2) && p.ha >= 3) { const cut = woodCut(p), i0 = Math.max(0, Math.floor((p.x0 - x0) * wk)), i1 = Math.min(ww - 1, Math.ceil((p.x1 - x0) * wk)), j0 = Math.max(0, Math.floor((p.z0 - z0) * wz)), j1 = Math.min(wh - 1, Math.ceil((p.z1 - z0) * wz));
@@ -149,16 +154,17 @@
       return ms => { const t0 = performance.now(); while (performance.now() - t0 < ms) if (job.next().done) return true; return false; };
     }
     // how much of a park is woods: GG Park and the Presidio are mostly trees; a square in town is lawn under a few
-    const woodCut = p => p.kind === 1 ? 0.3 : p.ha >= 100 ? 0.38 : p.ha >= 20 ? 0.5 : p.ha >= 5 ? 0.6 : 0.72;
+    const woodCut = p => p.cut ? p.cut : p.kind === 1 ? 0.3 : p.ha >= 100 ? 0.38 : p.ha >= 20 ? 0.5 : p.ha >= 5 ? 0.6 : 0.72;
 
     // ---- the trees of a chunk: [x, y, z, r, h/r, place, tint, kind] each ----
     // sizes in metres, as the real trees: a city tree's crown 8 to 14 m across; a grove of them, one shape, 30 to 60 m; heights about
     // twice the crown's radius (the buildings' heights are drawn HX times, js/map3d/land.js: a tree is not, so it does not read as a pole)
     const M = K;   // metres to map units
     const av = env.avoid || [];
-    function stand(x, z) { // the ground under a tree and the place it stands on (-1: the quiet land), or null where nothing may stand
+    function stand(x, z, h) { // the ground under a tree and the place it stands on (-1: the quiet land), or null where nothing may stand
       const i = env.hoodAt(x, z);
-      if (i >= 0) { if (!env.inTop(i, x, z)) return null; return [env.hAt(i, x, z), i]; }
+      if (env.drawn) { if (i >= 0 ? !env.inTop(i, x, z) : !(env.landAt && env.landAt(x, z))) return null; const y = env.drawn(x, z); if (y != null && y > (i >= 0 ? env.hAt(i, x, z) : env.landY(x, z)) - env.drawn.DEEP) return [y, i]; }   // (San Francisco's, on the ground as it is drawn, whatever place's lip or shore that is: none is buried, so none is left out; js/map3d.js drawn)
+      if (i >= 0) { if (!env.inTop(i, x, z)) return null; const y = env.stood ? env.stood(x, z, env.hAt(i, x, z), h) : env.hAt(i, x, z); return y == null ? null : [y, i]; }   // (stood: by a shore the ground as it is drawn, h how tall the tree is; none buried in a bank, js/map3d/coast.js)
       if (env.landAt && env.landAt(x, z)) return [env.landY(x, z), -1];
       return null;
     }
@@ -169,7 +175,7 @@
       const own = (x, z) => x >= x0 && x < x1 && z >= z0 && z < z1; avc = av.filter(a => a[0] + a[2] + 1 > x0 && a[0] - a[2] - 1 < x1 && a[1] + a[2] + 1 > z0 && a[1] - a[2] - 1 < z1);   // (the landmarks that can reach into this chunk)
       const put = (p, x, z, rm, hk, tint) => { // a tree of crown radius rm metres in park p, if it may stand there: in p, on land, clear of what is built
         const r = rm * M; tested++; if (!own(x, z) || !inP(p, x, z) || (p.lake && nearD2(p, x, z, p.lake - r) > (p.lake - r) * (p.lake - r))) return false; const inner = at(x, z, true); if (inner && inner !== p && inner.ha < p.ha) return false;   // (a smaller park inside this one plants its own)
-        if (!clear(x, z, r)) return false; const g = stand(x, z); if (!g || (p.huge && g[1] >= 0 && town(p, g[1]))) return false;
+        if (!clear(x, z, r)) return false; const g = stand(x, z, r * hk); if (!g || (p.huge && g[1] >= 0 && town(p, g[1]))) return false;
         if (env.over && g[0] + r * hk > env.over(x, z, r)) return false;   // (under a raised deck: none taller than its underside)
         T.push(x, g[0], z, r, hk, g[1], tint, p.kind); return true;
       };

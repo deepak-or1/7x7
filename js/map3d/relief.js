@@ -216,8 +216,10 @@
   // ---- one place's piece on a lattice: the ground, then the rounded edge and the wall hung from its rim ----
   // S: land.js's sink. rings: the block's outline (the outer ring, then its holes). nb: segments in the rounded edge.
   // Returns tops (the outline of the top, as land.js's addBlock gives it) and edge (the rim as it lies: [x, y, z] per point, per ring)
+  // pits: places in it that a model takes the ground away of and lays its own floor in (M3D.pits, below): the ground is drawn round each, and what lay in it, unless the model is known to stand, too, in triangles of its own
+  // (pits[k] of the piece returned: the first of them in S.idx and the end), which js/map3d.js takes away once it does. The place's outline, its height at a point and all that asks for either stay as they are
   const N3 = [0, 1, 0];
-  function addPiece(S, L, rings, tid, nb) {
+  function addPiece(S, L, rings, tid, nb, sure) {
     const frames = rings.map(r => {
       const n = r.length, nm = new Array(n), mi = new Array(n);
       for (let i = 0; i < n; i++) {
@@ -232,9 +234,10 @@
     const tops = frames.map(f => { const r = f.r, n = r.length, t = r.map((p, i) => { const q = BEV * f.mi[i]; return [p[0] - f.nm[i][0] * q, p[1] - f.nm[i][1] * q]; });
       for (let i = 0; i < n; i++) { const j = (i + 1) % n; if ((t[j][0] - t[i][0]) * (r[j][0] - r[i][0]) + (t[j][1] - t[i][1]) * (r[j][1] - r[i][1]) <= 0) { const mx = (t[i][0] + t[j][0]) / 2, mz = (t[i][1] + t[j][1]) / 2; t[i] = [mx, mz]; t[j] = [mx, mz]; } }
       return t; });
-    const c = L.whole, t = c ? tess(c, tops, (i, j) => { const x = c.x0 + i * c.S, z = c.z0 + j * c.S; return TWIN.in(x, z) && TWIN.in(x + c.S, z + c.S); }) : tess(L, tops), P = t.P, base = S.n, nP = P.length / 2;
+    const c = L.whole, pits = c ? [] : pitsIn(rings), t = c ? tess(c, tops, (i, j) => { const x = c.x0 + i * c.S, z = c.z0 + j * c.S; return TWIN.in(x, z) && TWIN.in(x + c.S, z + c.S); }) : tess(L, pits.length ? tops.concat(pits.map(q => q.ring.slice().reverse())) : tops), P = t.P, base = S.n, nP = P.length / 2;
     for (let v = 0; v < nP; v++) { const x = P[v * 2], z = P[v * 2 + 1]; nL(L, x, z, N3); S.v(x, hL(L, x, z), z, N3[0], N3[1], N3[2], tid, 1, KIND.top); }
     for (let k = 0; k < t.T.length; k += 3) S.idx.push(base + t.T[k], base + t.T[k + 2], base + t.T[k + 1]);       // facing up
+    const held = []; if (!sure) for (const q of pits) { const w = tess(L, [q.ring]), b0 = S.n, i0 = S.idx.length; for (let v = 0; v < w.P.length; v += 2) { nL(L, w.P[v], w.P[v + 1], N3); S.v(w.P[v], hL(L, w.P[v], w.P[v + 1]), w.P[v + 1], N3[0], N3[1], N3[2], tid, 1, KIND.top); } for (let k = 0; k < w.T.length; k += 3) S.idx.push(b0 + w.T[k], b0 + w.T[k + 2], b0 + w.T[k + 1]); held.push([i0, S.idx.length, q.id]); }
     const edge = [];
     frames.forEach((f, ri) => {
       const { r, nm, mi } = f, n = r.length, ids = t.R[ri].ids, src = t.R[ri].src, m = ids.length, ring3 = new Array(m);
@@ -267,8 +270,10 @@
       for (let k = 0; k + 1 < rid.length; k++) { const U = rid[k], D = rid[k + 1]; for (let q = 0; q < m; q++) { const j = (q + 1) % m; if (flip) S.idx.push(U[q], U[j], D[q], U[j], D[j], D[q]); else S.idx.push(U[q], D[q], U[j], U[j], D[q], D[j]); } }
       edge.push(ring3);
     });
-    return { tops, edge, tris: t.T.length / 3 };
+    return { tops, edge, tris: t.T.length / 3, pits: held };
   }
+  // the pits that lie in a piece: M3D.pits, a list of { id, ring }, the ring in map units, solid on its left as every outline (js/map3d/icons-squares.js: the Music Concourse; none with ?m3d-parkbits=old)
+  const pitsIn = rings => (M3D.pits || []).filter(q => q.ring.every(([x, z]) => { let c = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; }));
 
   // ---- the relief of the map: every place's lattice, and the meshes made from them ----
   // TD: js/map3d/terrain.js's data. BB: each place's box in map units (the flat map's). Throws when the grids are not whole.
@@ -313,10 +318,10 @@
     function buildTiles(o) {
       const S = land.sink(), tiles = new Array(n); let split = 0;
       const one = i => {
-        const L = FAR[i] || LAT[i], t = { i, H: L ? max[i] : land.topOf(i), v0: S.n, i0: S.idx.length, tops: [], edge: [], rim: [], far: !!FAR[i], relief: !!L }; let hi = -Infinity;
+        const L = FAR[i] || LAT[i], t = { i, H: L ? max[i] : land.topOf(i), v0: S.n, i0: S.idx.length, tops: [], edge: [], rim: [], pits: [], far: !!FAR[i], relief: !!L }; let hi = -Infinity;
         for (const rings of o.blocks[i] || []) {
           if (!L) { try { const top = land.addBlock(S, rings, t.H, i); t.tops.push(top); t.edge.push(...top); top.forEach(r => t.rim.push(r.map(p => [p[0], t.H, p[1]]))); } catch (e) { /* a ring the triangulator refuses: that piece is left out */ } continue; }
-          const pc = addPiece(S, L, rings, i, near[i] ? 2 : 1); t.tops.push(pc.tops); t.edge.push(...pc.tops); t.rim.push(...pc.edge);
+          const pc = addPiece(S, L, rings, i, near[i] ? 2 : 1); t.tops.push(pc.tops); t.edge.push(...pc.tops); t.rim.push(...pc.edge); t.pits.push(...pc.pits);
         }
         if (L && !FAR[i]) { for (let v = t.v0; v < S.n; v++) if (S.kind[v] === KIND.top && S.pos[v * 3 + 1] > hi) hi = S.pos[v * 3 + 1]; if (hi > -Infinity) max[i] = t.H = hi; }   // the top of the piece itself (the lattice reaches past it)
         t.v1 = S.n; t.i1 = S.idx.length; tiles[i] = t;
@@ -327,7 +332,7 @@
     // the full piece of a fine place, into a sink of its own: { v0, v1, i0, i1, rim }
     function buildFine(S, i, blocks) {
       const out = { v0: S.n, i0: S.idx.length, rim: [] }; let hi = -Infinity;
-      for (const rings of blocks[i] || []) out.rim.push(...addPiece(S, LAT[i], rings, i, 1).edge);
+      for (const rings of blocks[i] || []) out.rim.push(...addPiece(S, LAT[i], rings, i, 1, true).edge);
       for (let v = out.v0; v < S.n; v++) if (S.kind[v] === KIND.top && S.pos[v * 3 + 1] > hi) hi = S.pos[v * 3 + 1]; if (hi > -Infinity) max[i] = hi;
       out.v1 = S.n; out.i1 = S.idx.length; return out;
     }

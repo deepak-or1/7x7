@@ -127,7 +127,7 @@ def cells(path,tile,S):
         if abs(h.mins[0]-X0)*k0>SIDE or abs(h.mins[1]-Y0)*k0>SIDE: raise SystemExit(f'the points are not where the tile name says: {h.mins}')
         for p in r.chunk_iterator(4_000_000):
             c=np.asarray(p['classification']);ok=(c!=7)&(c!=18)&(np.asarray(p['withheld'])==0);total+=len(c)
-            if S.get('tops'): w=(c==18)&(np.asarray(p['return_number'])==1);high.append(np.c_[(p['X'][w]*sx+ox-X0)*k0,(p['Y'][w]*sy+oy-Y0)*k0,(p['Z'][w]*sz+oz)*S['z'],p['Z'][w]])
+            if S.get('tops'): w=(c==18)&(np.asarray(p['return_number'])==1);high.append(np.c_[(p['X'][w]*sx+ox-X0)*k0,(p['Y'][w]*sy+oy-Y0)*k0,(p['Z'][w]*sz+oz)*S['z'],p['Z'][w]])   # (its withheld flag is not asked: that survey withheld the high roofs too, and the check would take them away again)
             ix=np.floor((p['X'][ok]*sx+ox-X0)*k0/RES).astype(np.int64);iy=np.floor((p['Y'][ok]*sy+oy-Y0)*k0/RES).astype(np.int64);z=p['Z'][ok].astype(np.int64)
             c=c[ok];rn=np.asarray(p['return_number'])[ok];ins=(ix>=0)&(ix<N)&(iy>=0)&(iy<N);out+=int((~ins).sum())
             k=iy[ins]*N+ix[ins];cnt+=np.bincount(k,minlength=N*N);key=k<<32|(z[ins]+(1<<31));first.append(key[rn[ins]==1]);grd.append(key[c[ins]==2])

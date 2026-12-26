@@ -16,7 +16,7 @@
 //     how much farther off a thing lies than what stands round it (that distance rides in the glow's alpha, which its blur carries anyway);
 //   the lit front in the water by night: a point of the water shows the lights of what stands above it on the screen, drawn down in columns
 //     and broken by ripples that lie still on the water, so each column has the place and the colour of the towers over it.
-// With no halo (?m3d-aura=a the default, or b, js/map3d/paint.js AU; ?m3d-aura=old none of this, no line of a shader changed) nothing here is laid along an outline or
+// With no halo (?m3d-aura=a the default, mix or b, js/map3d/paint.js AU; ?m3d-aura=old none of this, no line of a shader changed) nothing here is laid along an outline or
 //   round it but the ink: no light along the edges (an edge that stands out at us is still not inked), no haze behind a near tower, the glow only as the lamps come on (by
 //   day its passes are not drawn at all), and what is soft with distance goes sharp within a few pixels of a nearer thing that is not, or the soft picture carried
 //   that thing's own colour out past its edge: a pale fringe round a pale tower.

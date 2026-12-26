@@ -10859,20 +10859,19 @@ window.Lookback = (() => {
   const wday = d => dayOf(d, { weekday: 'short', month: 'short', day: 'numeric' }); // 'Sat, Dec 5'
   const dayWhere = d => plural(d.es.length, 'spot') + (d.hoods.length > 2 ? ` across ${d.hoods.length} neighborhoods` : d.hoods.length ? ' in ' + d.hoods.join(' and ') : ''); // '4 spots in Mission and Noe Valley'
   const newer = (a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
-  // within a star level the kinds, then the neighborhoods, take turns: of the spots left, the one whose kind has come least so far, then
-  // whose neighborhood has, then the best ranked (so the first of a level is always its best, and six favorites are not six cafes)
-  function turns(list) {
+  // among spots of one level (level(e): its stars and its photos) the kinds, then the neighborhoods, take turns: of the spots left, the
+  // one whose kind has come least so far, then whose neighborhood has, then the best ranked (so the first of a level is always its best)
+  function turns(list, level) {
     const out = [], kinds = new Map(), hoods = new Map(), n = (m, k) => m.get(k) || 0;
     for (let i = 0, j; i < list.length; i = j) {
-      for (j = i; j < list.length && list[j].rating === list[i].rating;) j++;
+      for (j = i; j < list.length && level(list[j]) === level(list[i]);) j++;
       const tier = list.slice(i, j);
       for (let first = 1; tier.length; first = 0) { let b = 0; if (!first) for (let k = 1; k < tier.length; k++) { const a = tier[b], c = tier[k], d = n(kinds, c.kind) - n(kinds, a.kind) || n(hoods, c.hood) - n(hoods, a.hood); if (d < 0) b = k; } const e = tier.splice(b, 1)[0]; out.push(e); kinds.set(e.kind, n(kinds, e.kind) + 1); hoods.set(e.hood, n(hoods, e.hood) + 1); }
     }
     return out;
   }
-  // The order of a period's rated spots, kept from the first time it is asked for until the recap is opened again (openRecap) or the
-  // log says something else of them (of: what the order was made from, photos apart): the page, the story and the picture of one
-  // visit name the same spots, and a photo list that lands while the page is open moves nothing on it
+  // The order of a period's rated spots, kept from the first time it is asked for until the recap is opened again (openRecap) or
+  // what it was made from (of: a spot's stars, visits, note and photos) changes: the page, the story and the picture name the same spots
   const pin = new Map(); // period -> { key, ids }
   function pinned(p, list, of) {
     const key = p + '|' + JSON.stringify(list.map(of).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
@@ -10885,12 +10884,13 @@ window.Lookback = (() => {
     const days = [...new Set(s.ents.map(e => e.date))].sort(), byDay = new Map(), cnt = new Map();
     for (const e of vis) { if (!byDay.has(e.date)) byDay.set(e.date, []); byDay.get(e.date).push(e); const o = cnt.get(e.id); if (o) o.n++; else cnt.set(e.id, { e, n: 1 }); } // newest first: e is a spot's latest visit in the period
     // the best spots of the period, for the page, the story and the picture. Stars first; five levels leave many spots level, and among
-    // those what was done says more than what came last: the spot gone back to more in the period, then one with a note, then one with
-    // more photos from the period (of the photo lists known so far), and only then the latest visit. turns() then lets the kinds and
-    // the neighborhoods of a star level take turns, and pinned() keeps the order still for as long as this recap is open
+    // those what was done says more than what came last: the spot with more photos from the period (of the photo lists known so far;
+    // the page and the story rank again once every list is in), then the one gone back to more, then one with a note, and only then
+    // the latest visit. turns() then lets the kinds and the neighborhoods take turns among spots level on stars and photos, and
+    // pinned() keeps the order still while nothing it was made from changes
     const noted = e => { const sp = own(A.state.spots, e.id); return sp && str(sp.note).trim() ? 1 : 0; }, shot = e => { const l = photosOn() && known.get(e.owner); return l ? l.filter(x => x.t && (photoDay(x) || '').startsWith(p)).length : 0; };
     const uniq = [...cnt.values()].map(o => o.e), sc = new Map(uniq.map(e => [e, [cnt.get(e.id).n, noted(e), shot(e)]]));
-    const rated = pinned(p, turns(uniq.filter(e => e.rating > 0).sort((a, b) => { const x = sc.get(a), y = sc.get(b); return b.rating - a.rating || y[0] - x[0] || y[1] - x[1] || y[2] - x[2] || newer(a, b) || a.name.localeCompare(b.name); })), e => [e.id, e.rating, sc.get(e)[0], sc.get(e)[1]]), five = rated.filter(e => e.rating === 5).length;
+    const rated = pinned(p, turns(uniq.filter(e => e.rating > 0).sort((a, b) => { const x = sc.get(a), y = sc.get(b); return b.rating - a.rating || y[2] - x[2] || y[0] - x[0] || y[1] - x[1] || newer(a, b) || a.name.localeCompare(b.name); }), e => e.rating + '|' + sc.get(e)[2]), e => [e.id, e.rating, ...sc.get(e)]), five = rated.filter(e => e.rating === 5).length;
     // the mix: the kinds of the period's new spots (of the spots visited, in a period with no new one)
     const fresh = vis.filter(e => e.n === 0), kinds = new Map(); for (const e of fresh.length ? fresh : uniq) kinds.set(e.kind, (kinds.get(e.kind) || 0) + 1);
     const mixed = [...kinds].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), nmix = mixed.reduce((t, x) => t + x[1], 0); let line = '';
@@ -11003,13 +11003,14 @@ window.Lookback = (() => {
     if (!s.ents.length) { if (io) { io.disconnect(); io = null; } P.innerHTML = `<p class="empty lk-empty">Nothing with a date in ${A.esc(name)}.</p>`; return; }
     const stamp = yr ? name : dayOf(p + '-01', { month: 'short' }) + ' ' + p.slice(0, 4), when = yr ? 'year' : 'month';
     const sub = [s.visits && plural(s.visits, 'visit'), s.places && plural(s.places, 'place walked', 'places walked'), recapOwners && `<span data-lk-phn>${phText(recapOwners, p)}</span>`, R.expl && A.esc(R.expl.text)].filter(Boolean).join(' · ');
+    const favsHtml = l => l.map(e => { const n = noteOf(e); return `<button type="button" class="lk-fav" data-lk-go='${A.attr(e.loc)}'>${picOf(e)}<b>${A.esc(e.name)}</b><span>${A.esc(whereOf(e))}</span>${starsHtml(e)}${n ? `<q>${A.esc(n)}</q>` : ''}</button>`; }).join('');
     const favs = R.rated.slice(0, 6);
     P.innerHTML = `<div class="lk-rc">
       ${mapFit(R) ? `<div class="lk-hero"><canvas data-lk-hero aria-hidden="true"></canvas><span class="lk-stamp">Recap ${A.esc(stamp)}</span><p class="lk-key" aria-hidden="true"><span><i class="k1"></i>New this ${when}</span><span><i class="k2"></i>Been before</span><span><i class="k3"></i>A spot</span></p></div>` : ''}
       <p class="lk-lede">${ledeHtml(ledeParts(R))}</p>
       ${sub ? `<p class="lk-sub">${sub}</p>` : ''}
       ${yr && R.days.length ? `<h3>Month by month</h3><div class="lk-bars" role="group" aria-label="Days out in each month of ${A.esc(name)}">${barsHtml(R, true)}</div><p class="lk-cap">Days out each month. Tap a month for its own recap.</p>` : ''}
-      ${favs.length ? `<h3>${R.five ? 'Favorites' : 'Top rated'}${R.five ? ` <span class="n">${R.five} five-star ${R.five === 1 ? 'spot' : 'spots'}</span>` : ''}</h3><div class="lk-favs">${favs.map(e => { const n = noteOf(e); return `<button type="button" class="lk-fav" data-lk-go='${A.attr(e.loc)}'>${picOf(e)}<b>${A.esc(e.name)}</b><span>${A.esc(whereOf(e))}</span>${starsHtml(e)}${n ? `<q>${A.esc(n)}</q>` : ''}</button>`; }).join('')}</div>` : ''}
+      ${favs.length ? `<h3>${R.five ? 'Favorites' : 'Top rated'}${R.five ? ` <span class="n">${R.five} five-star ${R.five === 1 ? 'spot' : 'spots'}</span>` : ''}</h3><div class="lk-favs" data-lk-favs="${A.esc(favs.map(e => e.id).join(' '))}">${favsHtml(favs)}</div>` : ''}
       ${R.nmix > 1 ? `<h3>Your mix</h3>${R.line ? `<p class="lk-mixl">${A.esc(R.line)}</p>` : ''}<div class="lk-mixb" role="img" aria-label="${A.esc(mixLabel(R))}">${R.mixed.map(([k, n]) => `<i style="flex:${n};background:${A.KINDS[k].c}"></i>`).join('')}</div><div class="lk-mixk" aria-hidden="true">${R.mixed.map(([k, n]) => `<span><i style="background:${A.KINDS[k].c}"></i>${A.KINDS[k].e} ${cap(noun(k))} <b>${n}</b></span>`).join('')}</div>` : ''}
       ${R.recs.length ? `<h3>For the record</h3><div class="lk-recs">${R.recs.map(recHtml).join('')}</div>` : ''}
       ${R.q ? `<div class="lk-rcq">${quoteHtml(R.q, true)}</div>` : ''}
@@ -11020,7 +11021,12 @@ window.Lookback = (() => {
     const cv = P.querySelector('canvas[data-lk-hero]'); if (cv) drawOn(cv, R, { route: !yr });
     lazy(P);
     prepare(p); shareBtn(); // the image first (its lists go out first), then every list for the count; with the count complete the image is drawn again
-    if (recapOwners) Promise.all([...recapOwners].map(listOf)).then(() => { if (period === p && A.state.view === 'recap') prepare(p); });
+    if (recapOwners) Promise.all([...recapOwners].map(listOf)).then(() => {
+      if (period !== p || A.state.view !== 'recap') return;
+      const now = recap(p), six = now.rated.slice(0, 6), box = P.querySelector('[data-lk-favs]'), ids = six.map(e => e.id).join(' '); recapR = now; // every photo list is in: the photos have their say in the order
+      if (box && box.dataset.lkFavs !== ids) { box.dataset.lkFavs = ids; box.innerHTML = favsHtml(six); lazy(P); }
+      prepare(p); shareBtn();
+    });
   }
   let tlY = 0; // where the timeline was scrolled to when a recap opened
   // from the timeline, or the year card on the first screen (then Back goes to the timeline's top); a month opened from its year's page keeps that page to go back to
@@ -11100,7 +11106,7 @@ window.Lookback = (() => {
     document.body.appendChild(el); const app = document.getElementById('app'); if (app) app.inert = true; // the app under it: out of the tab order and of a screen reader's reach
     const me = sy = { el, R, p, cards: storyCards(R), i: 0, back: back && back.isConnected ? back : null };
     el.addEventListener('click', syClick); showCard(0); el.firstChild.focus({ preventScroll: true });
-    const os = photosOn() ? ownersOf(R.s.ents) : []; if (os.some(o => !known.has(o))) Promise.all(os.map(listOf)).then(() => { if (sy === me) reCard(); }); // (the year's page asks for these lists too)
+    const os = photosOn() ? ownersOf(R.s.ents) : []; if (os.some(o => !known.has(o))) Promise.all(os.map(listOf)).then(() => { if (sy === me) { me.R = recap(p); reCard(); } }); // (the year's page asks for these lists too)
   }
   function marks() { // the bars along the top, the count and the two arrows, for the card on show
     const el = sy.el, i = sy.i, n = sy.cards.length, q = s => el.querySelector(s);
@@ -11119,7 +11125,7 @@ window.Lookback = (() => {
   }
   function reCard() { // every photo list is in: the cards again (the photos may add their card, a print may change its spot), the one on show left as it is
     if (!sy) return; const cur = sy.cards[sy.i], next = storyCards(sy.R), at = next.findIndex(c => c.id === cur.id); if (at < 0) return;
-    next[at] = cur; sy.cards = next; sy.i = at; marks();
+    sy.cards = next; sy.i = at; marks(); // (the card on show keeps what is drawn: showCard draws only on a change of card)
   }
   function closeStory() {
     if (!sy) return; stopPlay(); const back = sy.back; sy.el.remove(); sy = null; const app = document.getElementById('app'); if (app) app.inert = false;
@@ -11134,9 +11140,14 @@ window.Lookback = (() => {
   const backOut = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }, easeOut = t => 1 - Math.pow(1 - t, 3);
   let play = null; // { raf, end(still) }
   function stopPlay(still) { const p = play; if (!p) return; play = null; cancelAnimationFrame(p.raf); p.end(!!still); } // still: the card stays (a resize, the theme), so it takes its end state
-  function runPlay(frame, end) { // frame(ms since its first frame) returns false once it has drawn its last
-    const p = play = { raf: 0, end }; let t0 = 0;
-    const tick = now => { if (play !== p) return; if (!t0) t0 = now; if (frame(now - t0) === false) { play = null; end(false); } else p.raf = requestAnimationFrame(tick); };
+  // frame(ms played) returns false once it has drawn its last. The play has its own clock, which a frame moves on by the time since the
+  // frame before and never by more than STEP: when the page stalls (the 3D map still building under the story, a slow phone) the
+  // picture waits where it was and goes on from there, so nothing of it passes unseen. The clock starts with the third frame: the
+  // card's own first paint, the longest frame of all, comes between the first two
+  const STEP = 34;
+  function runPlay(frame, end) {
+    const p = play = { raf: 0, end }; let last = 0, ms = 0, n = 0;
+    const tick = now => { if (play !== p) return; if (n++ > 1) ms += Math.min(STEP, Math.max(0, now - last)); last = now; if (frame(ms) === false) { play = null; end(false); } else p.raf = requestAnimationFrame(tick); };
     p.raf = requestAnimationFrame(tick);
   }
   const layerOf = (W, H) => { const x = document.createElement('canvas'); x.width = W; x.height = H; return x; };
@@ -11407,7 +11418,7 @@ window.Lookback = (() => {
       leaving = Date.now() + 2000; history.back();
     }, true);
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retint); // the maps take the new colours
-    let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(remap, 200); }); // a turned phone, a resized window: the recap's maps at their new size
+    let rz = 0, vw = innerWidth, vh = innerHeight; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth === vw && innerHeight === vh) return; vw = innerWidth; vh = innerHeight; remap(); }, 200); }); // (a resize event that changed no size, as a phone's browser sends, cuts no play short) // a turned phone, a resized window: the recap's maps at their new size
     if (typeof MutationObserver === 'function') new MutationObserver(retint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); // and when the app's own appearance flips (Settings, or the Sky at dusk)
   }
   // app.js render(), with every view but the log form and the spots list: draws the timeline or the recap, and lets go of them otherwise

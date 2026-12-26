@@ -18,12 +18,19 @@ console.log(`subareas.js: ${Object.keys(merged).length} places, ${n} sections`);
 
 // 2. the artifact page
 let html = read('index.html');
+// the fonts: a single file has nothing beside it to load, so the artifact takes the same two families from Google Fonts in place of the
+// app's own files (vendor/fonts/), rather than carrying them inside it (about 140 KB more)
+const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&display=swap">`;
+const swap = (s, re, to) => { if (!re.test(s)) throw new Error('build: no match for ' + re); return s.replace(re, () => to); }; // a missed match would ship links to files the artifact does not have
+const css = swap(read('css/app.css'), /\/\* The two typefaces,[\s\S]*?\/\* end fonts \*\/\n/, '');
 const head = html.slice(html.indexOf('<head>') + 6, html.indexOf('</head>'));
 let body = html.slice(html.indexOf('<body>') + 6, html.lastIndexOf('</body>'));
-let top = head
+let top = swap(head, /(?:<link rel="preload" href="vendor\/fonts\/[^>]*>\s*)+/, FONTS + '\n')
   .replace(/<meta charset="utf-8">\s*/i, '')
   .replace(/<meta name="viewport"[^>]*>\s*/i, '')
-  .replace(/<link rel="stylesheet" href="css\/app.css">/, () => '<style>\n' + read('css/app.css') + '\n</style>');
+  .replace(/<link rel="stylesheet" href="css\/app.css">/, () => '<style>\n' + css + '\n</style>');
 // the <title> first, then the viewport-fit promise (the page keeps max(16px, safe-area) side gutters in its panel)
 const inline = (m, src) => '<script>\n' + read(src.split('?')[0]).replace(/<\/script/gi, '<\\/script') + '\n</script>'; // a script file, written into the page
 top = top.replace(/<script src="([^"]+)"><\/script>/g, inline); // (js/sky.js: read in the head, before the first paint's theme)

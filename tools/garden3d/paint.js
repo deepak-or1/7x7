@@ -19,10 +19,16 @@ function paint(x,z,u,v,type){
 const get=i=>bytes.charCodeAt(i)|(bytes.charCodeAt(i+1)<<8);
 // The small streets whose houses stand nearer than this paint is wide (js/map3d/rowdata.js narrow, six to a letter in the order of the
 // streets here), after the # of the address: painted some 3 m narrower on each side. Without them: every street of a class alike.
-const [thin,isles]=(self.location&&self.location.hash||'').slice(1).split('.'),A64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const [thin,isles,bored]=(self.location&&self.location.hash||'').slice(1).split('.'),A64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const lean=i=>!!(A64.indexOf(thin[i/6|0]||'A')>>i%6&1);
 // and, after a point, the streets of Treasure Island and Yerba Buena (js/map3d/rowdata.js isles), as those above
 if(isles)bytes+=atob(isles.replace(/-/g,'+').replace(/_/g,'/'));
+// and, after another, the stretches of a street that run in a tunnel under other streets and their houses (js/map3d/fabric.js BORES): its number here and, in thousandths of its length, where it goes in and comes out. Not painted between
+for(const q of bored?bored.split(','):[]){
+  const [k,a,b]=q.split('-').map(Number),i=k*9,p=[0,2,4,6].map(o=>get(i+o)),at=t=>[Math.round(p[0]+(p[2]-p[0])*t/1000),Math.round(p[1]+(p[3]-p[1])*t/1000)];
+  const seg=l=>l.map(v=>String.fromCharCode(v&255,v>>8)).join('')+bytes[i+8];
+  bytes=bytes.slice(0,i)+seg([p[0],p[1],...at(a)])+bytes.slice(i+9)+seg([...at(b),p[2],p[3]]);
+}
 for(let i=0;i<bytes.length;i+=9)paint(get(i),get(i+2),get(i+4),get(i+6),bytes.charCodeAt(i+8)===5&&lean(i/9)?6:bytes.charCodeAt(i+8));
 postMessage(field,[field.buffer]);
 // The road paint, a second pass over the same centrelines (js/map3d/fabric.js streets reads it). Made only when asked for, by the worker's

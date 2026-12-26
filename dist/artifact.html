@@ -1,6 +1,6 @@
 <title>Seven by Seven</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="referrer" content="strict-origin-when-cross-origin"><!-- the page URL carries the private ?log= key: other hosts (map tiles, fonts) get the origin only --><meta name="description" content="A trail map of San Francisco and the Bay Area: walk every neighborhood, log every place.">
+<meta name="referrer" content="strict-origin-when-cross-origin"><!-- the page URL carries the private ?log= key: other hosts (map tiles, search) get the origin only --><meta name="description" content="A trail map of San Francisco and the Bay Area: walk every neighborhood, log every place.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Seven by Seven">
 <meta property="og:title" content="Seven by Seven">
@@ -181,6 +181,11 @@
 <style>
 /* Seven by Seven — the map is the screen. Chrome is warm paper glass, hairlined.
    Type: Bricolage Grotesque for display, Figtree for everything else. */
+/* the phone sheet's place, set on every move of a finger on it (js/sheet.js place): not inherited, so a move restyles only what uses it.
+   What is made later (a toast, the 3D map's compass, the form's Save bar) starts with its parent's value, asked for by name */
+@property --sheet-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --sheet-vis { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.toast, .m3d-north { --sheet-vis: inherit; } #logform, #lf-actions { --sheet-y: inherit; }
 :root {
   color-scheme: light;
   --water: #c8d5dc;
@@ -232,8 +237,8 @@
   --sans: "Figtree", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
   --r: 12px; --r-sm: 8px;
   --side: 400px;           /* desktop logbook width */
-  --sheet-y: 0px;          /* phone: how far the sheet is pushed down, set by script */
-  --sheet-vis: 0px;        /* phone: visible sheet height, set by script */
+  --sheet-y: 0px;          /* phone: how far the sheet is pushed down, set by script on what uses it (js/sheet.js place) */
+  --sheet-vis: 0px;        /* phone: visible sheet height, likewise */
   --ease: cubic-bezier(.22, 1, .36, 1);
   /* motion (section "Motion" below, and js/motion.js reads them): leaving eases in; press, release, popover out, small, dialog, row and
      quiz card, a screen's content, a dialog closing, the chrome at first paint, the long ones (the sheet's first rise, progress bars), the map canvas */
@@ -1285,8 +1290,6 @@ dialog.who::backdrop { transition: opacity var(--t-dialog) var(--ease); }
 .lk-th i { font-style: normal; font-size: 19px; line-height: 1; }
 .lk-th img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s; }
 .lk-th.has img { opacity: 1; }
-.lk-row { gap: 12px; padding: 7px 0; }
-.row .lk-stars { color: var(--star); letter-spacing: 1px; font-size: 13px; }
 .lk-otd { position: relative; display: flex; align-items: stretch; margin: 0 0 14px; border-radius: var(--r); background: var(--sheet-bg, var(--paper)); box-shadow: inset 0 0 0 1px var(--line-2), 0 6px 16px -12px rgba(60, 45, 20, .35); }
 .lk-otd-go { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding: 10px 4px 10px 10px; border: 0; background: transparent; color: var(--ink); text-align: left; border-radius: var(--r); }
 .lk-otd-go .lk-th { width: 56px; height: 56px; border-radius: 6px; transform: rotate(-3deg); box-shadow: 0 0 0 3px var(--paper), 0 3px 8px -3px rgba(60, 45, 20, .45); } .lk-otd-go .lk-th i { font-size: 24px; }
@@ -1298,16 +1301,159 @@ dialog.who::backdrop { transition: opacity var(--t-dialog) var(--ease); }
 .lk-otd-x { flex: none; width: 44px; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; border-radius: 0 var(--r) var(--r) 0; }
 .lk-otd-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .lk-otd-x:hover { color: var(--ink); }
-.lk-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 2px 0 6px; border-radius: var(--r); overflow: hidden; background: var(--line); box-shadow: inset 0 0 0 1px var(--line); }
-.lk-nums > div { padding: 12px 14px 11px; background: var(--sheet-bg, var(--paper)); }
-.lk-nums b { display: block; font-family: var(--display); font-weight: 700; font-size: 36px; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.lk-nums > div:first-child b { color: var(--accent-deep, var(--accent)); }
-.lk-nums span { display: block; margin-top: 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
-.lk-share { margin-top: 20px; }
+/* the recap (js/lookback.js renderRecap): a month or a year as one page. A map of where it happened, one sentence, the months of a
+   year as bars, the favorites as prints, the mix of kinds, a few records, the best note, the new places as stamps, the picture */
+.lk-rc h3 { margin-top: 30px; }
+.lk-hero { position: relative; height: 236px; margin: 2px 0 18px; border-radius: 16px; overflow: hidden; background: var(--water); box-shadow: 0 0 0 1px var(--line-2), 0 12px 26px -18px rgba(60, 45, 20, .55); }
+.lk-hero canvas { display: block; width: 100%; height: 100%; }
+.lk-hero .lk-stamp { position: absolute; right: 12px; top: 12px; padding: 6px 9px 5px; font-size: 12.5px; background: color-mix(in srgb, var(--paper) 82%, transparent); transform: rotate(4deg); opacity: 1; }
+.lk-key { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 10px; margin: 0; padding: 5px 9px; border-radius: 999px; background: color-mix(in srgb, var(--paper) 88%, transparent); font-size: 11px; font-weight: 600; color: var(--ink-2); }
+.panel .lk-key { margin: 0; }
+.lk-key span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; } .lk-key i { width: 9px; height: 9px; border-radius: 3px; }
+.lk-key .k1 { background: color-mix(in srgb, var(--accent) 62%, var(--land)); } .lk-key .k2 { background: color-mix(in srgb, var(--accent) 14%, var(--land)); box-shadow: inset 0 0 0 1px var(--line-2); } .lk-key .k3 { width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+.panel .lk-lede { margin: 0; font: 700 29px/1.12 var(--display); letter-spacing: -.025em; color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
+.lk-lede b { font-weight: 800; color: var(--accent-deep, var(--accent)); }
+.panel .lk-sub { margin: 8px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+/* the twelve months: a bar a month, as tall as its days out; the story draws the same bars without the counts */
+.lk-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; height: 96px; margin: 4px 0 0; }
+.lk-bm { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 4px; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--ink); text-align: center; }
+.lk-bm b { font: 700 12px/1 var(--display); color: var(--ink-2); } .lk-bm i { flex: none; border-radius: 5px 5px 2px 2px; background: color-mix(in srgb, var(--ink) 20%, var(--paper-2)); } .lk-bm span { font-size: 11.5px; font-weight: 600; line-height: 1.2; color: var(--muted); }
+.lk-bm.pk i { background: var(--accent); } .lk-bm.pk b { color: var(--accent-deep, var(--accent)); } .lk-bm.none i { background: var(--line); }
+button.lk-bm:hover i { background: color-mix(in srgb, var(--ink) 34%, var(--paper-2)); } button.lk-bm.pk:hover i { background: var(--accent-deep, var(--accent)); }
+.panel .lk-cap { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+/* a print: a white card, in both themes, with a photo (the kind's cover until one is in, and when there is none) */
+.lk-pp { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: 3px; background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--c) 55%, #fdfbf6) 0%, transparent 70%), linear-gradient(135deg, color-mix(in srgb, var(--c) 38%, #fdfbf6) 0%, color-mix(in srgb, var(--c) 14%, #fdfbf6) 100%); }
+.lk-pp i { font-style: normal; font-size: 40px; line-height: 1; }
+.lk-pp img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s; } .lk-pp.has img { opacity: 1; }
+.lk-favs { display: flex; gap: 12px; margin: 6px -18px 0; padding: 4px 18px 16px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 18px; scrollbar-width: none; } .lk-favs::-webkit-scrollbar { display: none; }
+.lk-fav { flex: none; scroll-snap-align: start; display: grid; gap: 2px; align-content: start; width: 214px; padding: 8px 8px 12px; border: 0; border-radius: 6px; background: #fff; color: #15202b; text-align: left; box-shadow: 0 0 0 1px var(--line), 0 12px 22px -16px rgba(60, 45, 20, .6); }
+.lk-fav:nth-child(odd) { transform: rotate(-1.2deg); } .lk-fav:nth-child(even) { transform: rotate(1deg) translateY(4px); }
+.lk-fav .lk-pp { height: 150px; margin-bottom: 8px; }
+.lk-fav b { padding: 0 2px; font: 700 16.5px/1.2 var(--display); letter-spacing: -.01em; overflow-wrap: anywhere; } .lk-fav > span:not(.lk-pp) { padding: 0 2px; font-size: 12.5px; color: #6b6559; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lk-fav em, .lk-print em { padding: 0 2px; font-style: normal; font-size: 12.5px; letter-spacing: 1.5px; color: #b07d0a; }
+.lk-fav q { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 5px; padding: 0 2px; font: 500 13.5px/1.3 var(--display); color: #3c4a57; overflow-wrap: anywhere; }
+.lk-fav:hover b { color: #c9481a; }
+.panel .lk-mixl { margin: 2px 0 12px; font: 700 21px/1.15 var(--display); letter-spacing: -.015em; color: var(--ink); }
+.lk-mixb { display: flex; gap: 3px; height: 22px; border-radius: 7px; overflow: hidden; } .lk-mixb i { min-width: 6px; }
+.lk-mixk { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0 0; font-size: 13.5px; color: var(--ink-2); } .lk-mixk span { display: inline-flex; align-items: center; gap: 6px; } .lk-mixk i { width: 9px; height: 9px; border-radius: 3px; } .lk-mixk b { font-weight: 700; color: var(--ink); }
+.lk-recs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin: 6px 0 0; }
+.lk-rec { display: grid; gap: 2px; align-content: start; min-width: 0; padding: 12px 12px 13px; border: 0; border-radius: 12px; background: var(--paper-2); color: inherit; font: inherit; text-align: left; }
+.lk-rec:first-child { background: var(--accent-soft); }
+.lk-rec small { font: 700 10.5px/1.3 var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--accent-deep, var(--accent)); } .lk-rec b { font: 800 20px/1.1 var(--display); letter-spacing: -.02em; color: var(--ink); overflow-wrap: anywhere; } .lk-rec span { font-size: 12.5px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
+button.lk-rec:hover b { color: var(--accent-deep, var(--accent)); }
+.lk-rcq .lk-q { margin-top: 30px; } .lk-rcq .lk-q p { font-size: 21px; font-weight: 700; line-height: 1.22; letter-spacing: -.015em; color: var(--ink); }
+.lk-news { margin-top: 2px; } .lk-news .lk-flag:nth-child(3n+2) .lk-stamp { transform: rotate(2deg); } .lk-news .lk-flag:nth-child(3n) .lk-stamp { transform: rotate(-1deg); }
+.lk-take { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 16px; align-items: center; margin: 36px 0 8px; padding: 14px; border-radius: 16px; background: var(--paper-2); }
+.lk-pv { display: block; width: 104px; aspect-ratio: 4 / 5; border-radius: 6px; overflow: hidden; background: var(--paper-3); transform: rotate(-3deg); box-shadow: 0 10px 20px -12px rgba(20, 16, 10, .7); } .lk-pv img { display: block; width: 100%; height: 100%; }
+.lk-take > div { display: grid; gap: 4px; justify-items: start; min-width: 0; } .lk-take > div > b { font: 700 18px/1.2 var(--display); letter-spacing: -.01em; } .lk-take > div > span { font-size: 13px; color: var(--muted); }
+.lk-share { margin-top: 8px; }
 .lk-hold { margin: 10px 0 0; font-size: 13.5px; color: var(--muted); }
 .lk-out { margin: 14px 0 0; } .lk-out img { display: block; width: 100%; height: auto; border-radius: var(--r-sm); box-shadow: 0 0 0 1px var(--line), 0 10px 24px -14px rgba(60, 45, 20, .45); }
+
+/* the year as a story (js/lookback.js openStory): one card at a time over the whole screen, a column on a wide one. The dark and the
+   orange cards keep their colours in both themes; the paper ones follow the theme; a print is always white */
+.lk-sy { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(12, 16, 20, .74); font-family: var(--sans); }
+.lk-syc { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; padding: max(14px, env(safe-area-inset-top, 0px)) 24px max(16px, env(safe-area-inset-bottom, 0px)); overflow: hidden; outline: none; background: var(--paper); color: var(--ink); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.lk-syc.sand { background: var(--paper-2); } .lk-syc.night { background: #15202b; color: #fdfbf6; } .lk-syc.hot { background: #dc4f16; color: #fff; }
+.lk-syc p { margin: 0; } .lk-sy button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.lk-syt { display: flex; gap: 4px; margin: 0 -8px; } .lk-syt i { flex: 1; height: 3px; border-radius: 2px; background: color-mix(in srgb, currentColor 24%, transparent); } .lk-syt i.on { background: currentColor; }
+.lk-syh { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 10px -10px 0 0; } .lk-syh b { font: 700 17px var(--display); letter-spacing: -.01em; } .lk-syh b em { font-style: normal; color: var(--accent); } .lk-syc.night .lk-syh b em { color: #ff8a55; } .lk-syc.hot .lk-syh b em { color: #15202b; }
+.lk-syh span { margin-right: auto; font-size: 12.5px; opacity: .65; } .lk-syh button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: inherit; }
+.lk-sy svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lk-syb { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 14px; }
+@media (max-height: 520px) { .lk-syb { overflow-y: auto; } .lk-syb > :is(.lk-symap, .lk-syplay, .lk-symix, .lk-syprints, .lk-sydaymap, .lk-wall) { flex: none; height: 320px; } .lk-sybars { margin-top: 24px; } } /* a phone on its side: the card scrolls, and what would have stretched keeps a height */
+.lk-syb > * { animation: lk-syin .5s var(--ease) both; } .lk-syb > :nth-child(2) { animation-delay: .05s; } .lk-syb > :nth-child(3) { animation-delay: .1s; } .lk-syb > :nth-child(n+4) { animation-delay: .15s; }
+@keyframes lk-syin { from { opacity: 0; translate: 0 10px; } }
+.lk-syn { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 6px -12px 0; } .lk-syn [data-sy="prev"] { justify-self: start; } .lk-syn [data-sy="next"] { justify-self: end; } .lk-syn button { min-width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 10px; border: 0; border-radius: 22px; background: none; color: inherit; font: 600 13.5px var(--sans); }
+.lk-syn button[disabled] { visibility: hidden; } .lk-syn [data-sy="prev"] svg { transform: scaleX(-1); } .lk-syn button svg { width: 18px; height: 18px; opacity: .8; } .lk-syno { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .55; }
+.lk-syeb { font: 700 12.5px/1.2 var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-deep, var(--accent)); } .lk-syc.night .lk-syeb { color: #ff8a55; } .lk-syc.hot .lk-syeb { color: #15202b; }
+.lk-syyr { margin: 2px 0 0 -6px; font: 800 clamp(96px, 36vw, 150px)/.9 var(--display); letter-spacing: -.055em; }
+.lk-symap { display: block; flex: 1 1 0; min-height: 0; width: 100%; margin: 14px 0 0; border-radius: 18px; } .lk-symap.framed { box-shadow: 0 0 0 1px var(--line-2), 0 14px 30px -18px rgba(60, 45, 20, .55); }
+.lk-syld { margin-top: 16px !important; font: 700 25px/1.2 var(--display); letter-spacing: -.02em; text-wrap: balance; } .lk-syld b { color: #ff8a55; }
+.lk-sybig { display: flex; align-items: flex-end; gap: 14px; margin: 6px 0 0 -4px; } .lk-sybig b { font: 800 clamp(96px, 36vw, 150px)/.86 var(--display); letter-spacing: -.055em; color: var(--accent); } .lk-sybig span { padding-bottom: 10px; font: 700 26px/1.05 var(--display); letter-spacing: -.02em; }
+.lk-syprog { margin: 16px 0 0; } .lk-syprog .bar { height: 8px; border-radius: 4px; overflow: hidden; background: var(--paper-3); } .lk-syprog .bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); } .lk-syprog p { margin-top: 8px; font-size: 14.5px; color: var(--ink-2); } .lk-syprog b { color: var(--ink); }
+.lk-systamps { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 16px 0 0; } .lk-systamps .lk-stamp { font-size: 11.5px; } .lk-systamps .lk-stamp:nth-child(even) { transform: rotate(2deg); } .lk-systamps small { font-size: 13px; font-weight: 600; color: var(--muted); }
+.lk-syh2 { margin: 10px 0 0; font: 800 clamp(34px, 11vw, 44px)/1.02 var(--display); letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; } .lk-syc.sand .lk-syh2 b { color: var(--accent-deep, var(--accent)); }
+.lk-symix { flex: 1 1 0; min-height: 0; margin: 8px 0 0; container-type: size; } .lk-symix > div { display: grid; gap: min(24px, 3.6cqh); padding-top: min(30px, 5cqh); }
+.lk-symix p { display: grid; grid-template-columns: 40px 76px minmax(0, 1fr); align-items: center; gap: 0 6px; } .lk-symix i { font-style: normal; font-size: min(32px, 5.4cqh); line-height: 1; } .lk-symix span { font: 700 18px var(--display); letter-spacing: -.01em; }
+.lk-symix u { display: flex; align-items: center; height: min(40px, 7cqh); min-width: 40px; border-radius: 6px; background: #fff; text-decoration: none; } .lk-symix p:nth-child(n+2) u { opacity: .88; } .lk-symix u b { padding-left: 10px; font: 800 16px var(--display); color: #c9481a; }
+.lk-syfoot { margin-top: 8px !important; font-size: 15px; font-weight: 600; }
+.lk-print { margin: 0; padding: 9px 9px 10px; border-radius: 4px; background: #fff; color: #15202b; box-shadow: 0 1px 0 rgba(0, 0, 0, .04), 0 18px 34px -16px rgba(60, 45, 20, .6); }
+.lk-print .lk-pp { border-radius: 2px; } .lk-print figcaption { display: grid; gap: 1px; padding: 9px 0 0; } .lk-print figcaption b { font: 700 17px/1.15 var(--display); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lk-print figcaption span { font-size: 12.5px; color: #6b6559; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lk-print em { padding: 0; font-size: 13px; }
+.lk-syprints { position: relative; flex: 1 1 0; min-height: 0; margin: 18px 0 0; container-type: size; } .lk-syprints .lk-print { position: absolute; width: min(220px, 66cqw); } .lk-syprints .lk-pp { height: min(140px, 21cqh); }
+.lk-syprints .p0 { left: -4px; top: 0; z-index: 1; transform: rotate(-4deg); } .lk-syprints .p1 { right: -8px; top: 28cqh; z-index: 3; transform: rotate(3.5deg); } .lk-syprints .p2 { left: 4px; top: 57cqh; z-index: 2; transform: rotate(-2deg); }
+.lk-syrecs { display: grid; gap: 26px; margin: 24px 0 0; } .lk-syrecs div { display: grid; gap: 3px; padding-left: 16px; border-left: 3px solid #e85a1f; } .lk-syrecs small { font: 700 11.5px/1.3 var(--display); letter-spacing: .12em; text-transform: uppercase; color: #ff8a55; }
+.lk-syrecs b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: 800 34px/1.05 var(--display); letter-spacing: -.03em; overflow-wrap: anywhere; } .lk-syrecs span { font-size: 15px; opacity: .72; }
+.lk-sybars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; flex: none; height: 104px; margin: auto 0 0; } .lk-sybars .lk-bm { gap: 6px; color: inherit; } .lk-sybars .lk-bm b { display: none; } .lk-sybars .lk-bm i { background: #3a4c5e; } .lk-sybars .lk-bm.pk i { background: #e85a1f; } .lk-sybars .lk-bm.none i { background: #2a3a4a; } .lk-sybars .lk-bm span { color: inherit; opacity: .6; }
+.lk-sycap { margin-top: 10px !important; font-size: 13px; opacity: .6; }
+.lk-syq { position: relative; margin: 84px 0 0; padding: 0; } .lk-syq::before { content: "\201C"; position: absolute; left: -4px; top: -58px; font: 800 110px/1 var(--display); color: var(--accent); }
+.lk-syq p { display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; font: 700 33px/1.14 var(--display); letter-spacing: -.025em; text-wrap: balance; overflow-wrap: anywhere; } .lk-syq.long p { font-size: 23px; line-height: 1.22; letter-spacing: -.015em; }
+.lk-syq cite { display: block; margin-top: 14px; font-style: normal; font-size: 14.5px; color: var(--muted); } .lk-syq em { font-style: normal; letter-spacing: 1.5px; color: var(--star); }
+.lk-syqp { flex: 1 1 0; min-height: 0; display: flex; justify-content: flex-end; align-items: flex-start; padding: 28px 6px 0 0; container-type: size; } .lk-syqp .lk-print { width: min(236px, 94cqh); transform: rotate(3deg); } .lk-syqp .lk-pp { height: min(176px, 68cqh); } .lk-syqp .lk-print:not(:has(.lk-pp.has)) { display: none; } /* the note's photo, when the spot has one */
+.lk-sypic { flex: 1 1 0; min-height: 0; display: grid; place-items: center; padding: 16px 0 6px; container-type: size; } .lk-sypic [data-lk-pv] { display: block; height: min(100cqh, 340px, 118cqw); aspect-ratio: 4 / 5; border-radius: 10px; overflow: hidden; background: var(--paper-3); transform: rotate(-2deg); box-shadow: 0 24px 44px -20px rgba(20, 16, 10, .7); } .lk-sypic img { display: block; width: 100%; height: 100%; -webkit-touch-callout: default; }
+.lk-sy .lk-out { margin: 4px 0 0; text-align: center; } .lk-sy .lk-out .actions { justify-content: center; margin-top: 6px; } .lk-sy .lk-hold { margin: 0; }
+.lk-syacts { display: flex; gap: 10px; margin: 14px 0 0; } .lk-syacts .btn { flex: 1; height: 48px; font-size: 14.5px; }
+.lk-sylink { align-self: center; min-height: 44px; margin: 6px 0 0; padding: 0 8px; border: 0; background: none; font: 600 14.5px var(--sans); color: var(--accent-deep, var(--accent)); }
+/* where the story covers the whole screen, the app under it is not painted: it costs every frame of the story time otherwise (measured: at a
+   4x slowed CPU one frame in six of the cover's play ran long with the app painted under it, one in a hundred without) */
+@media (max-width: 880px) { body:has(> .lk-sy) > .app { visibility: hidden; } }
+@media (min-width: 881px) { .lk-syc { width: 420px; height: min(860px, calc(100dvh - 48px)); border-radius: 28px; box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .7); } .lk-syyr, .lk-sybig b { font-size: 150px; } .lk-syh2 { font-size: 44px; } }
+/* the story's motion and its newer cards. Only opacity and transform move (the translate and scale properties, as in "Motion" above);
+   every keyframe is a "from" that fills backwards, so nothing stays on an element once it ends, and the reduced-motion rule before
+   this section stops all of it: each card then shows its end state at once. js/lookback.js plays the two maps (playYear, playDay) */
+@keyframes lk-drop { from { opacity: 0; translate: 0 -90px; scale: 1.3; } }
+@keyframes lk-pop { from { opacity: 0; scale: .7; } }
+@keyframes lk-wide { from { scale: 0 1; } }
+@keyframes lk-tall { from { scale: 1 0; } }
+@keyframes lk-peak { 0% { scale: 1 0; } 70% { scale: 1 1.14; } }
+@keyframes lk-press { from { opacity: 0; scale: 1.9; } }
+@keyframes lk-fl { from { opacity: 0; translate: -40px 0; } } @keyframes lk-fr { from { opacity: 0; translate: 40px 0; } }
+/* the cover: the year played on its map, the month over it, the ruler of months under it */
+.lk-syplay { position: relative; flex: 1 1 0; min-height: 0; margin-top: 14px; } .lk-syplay .lk-symap { position: absolute; inset: 0; height: 100%; margin: 0; }
+.lk-symon { position: absolute; left: 14px; top: 11px; font: 800 24px/1 var(--display); letter-spacing: -.02em; color: #fdfbf6; text-shadow: 0 1px 10px rgba(15, 24, 32, .9); transition: opacity .45s; } .lk-symon.gone { opacity: 0; }
+.lk-syrule { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin-top: 10px; } .lk-syrule i { padding-top: 5px; border-top: 3px solid #2a3a4a; font: 700 10.5px/1 var(--sans); text-align: center; color: rgba(253, 251, 246, .38); }
+.lk-syrule i.on { border-top-color: #e85a1f; color: rgba(253, 251, 246, .7); } .lk-syrule i.now { color: #fff; }
+.lk-syrule + .sr + .lk-syld { margin-top: 14px !important; text-wrap: wrap; } .lk-syld b { font-variant-numeric: tabular-nums; }
+/* the cards built before these: the progress bar and the mix's bars grow, the stamps are pressed on, the prints drop, the records come in and the month bars rise, the busiest last */
+.lk-syprog .bar i { transform-origin: left; animation: lk-wide .9s .35s var(--ease) backwards; }
+.lk-systamps > * { animation: lk-press .32s backwards; } .lk-systamps > :nth-child(1) { animation-delay: .7s; } .lk-systamps > :nth-child(2) { animation-delay: .84s; } .lk-systamps > :nth-child(3) { animation-delay: .98s; } .lk-systamps > :nth-child(4) { animation-delay: 1.12s; } .lk-systamps > :nth-child(5) { animation-delay: 1.26s; } .lk-systamps > :nth-child(n+6) { animation-delay: 1.4s; }
+.lk-symix u { transform-origin: left; animation: lk-wide .6s var(--ease) backwards; animation-delay: calc(.2s + var(--i, 0) * .09s); }
+.lk-syprints .lk-print { animation: lk-drop .55s cubic-bezier(.2, .9, .3, 1.2) backwards; } .lk-syprints .p0 { animation-delay: .3s; } .lk-syprints .p1 { animation-delay: .75s; } .lk-syprints .p2 { animation-delay: 1.2s; }
+.lk-syrecs div { animation: lk-syin .45s var(--ease) backwards; animation-delay: calc(.1s + var(--i, 0) * .2s); }
+.lk-sybars .lk-bm i { transform-origin: bottom; animation: lk-tall .5s var(--ease) backwards; animation-delay: calc(.9s + var(--i, 0) * .07s); } .lk-sybars .lk-bm.pk i { animation: lk-peak .75s 1.95s var(--ease) backwards; }
+/* the day to remember: its route on a small map, then its spots in order */
+.lk-sydayh { font-size: clamp(30px, 9.6vw, 38px); } .lk-syc.paper .lk-sydayh b { color: var(--accent); }
+.lk-sydays { margin-top: 6px !important; font-size: 14.5px; color: var(--ink-2); }
+.lk-sydaymap { display: block; flex: 1 1 0; min-height: 110px; width: 100%; margin-top: 12px; border-radius: 16px; box-shadow: 0 0 0 1px var(--line-2), 0 14px 30px -18px rgba(60, 45, 20, .55); }
+.lk-stops { flex: none; display: grid; gap: 9px; margin: 14px 0 0; padding: 0; list-style: none; }
+.lk-stops li { display: grid; grid-template-columns: 22px 52px minmax(0, 1fr); align-items: center; gap: 10px; animation: lk-syin .4s var(--ease) backwards; animation-delay: calc(.35s + var(--i, 0) * .32s); }
+.lk-stops .n { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font: 800 12px/1 var(--display); }
+.lk-stops .lk-pp { width: 52px; height: 52px; border-radius: 9px; } .lk-stops .lk-pp i { font-size: 24px; }
+.lk-stops div { display: grid; gap: 1px; min-width: 0; } .lk-stops b { font: 700 15.5px/1.2 var(--display); letter-spacing: -.01em; } .lk-stops div > span { font-size: 12.5px; color: var(--muted); } .lk-stops em { font-style: normal; letter-spacing: 1px; color: var(--star); }
+.lk-stops b, .lk-stops div > span, .lk-stops q { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lk-stops q { quotes: none; font-size: 12.5px; font-style: italic; color: var(--ink-2); }
+.lk-symore { margin-top: 8px !important; font-size: 13px; color: var(--muted); }
+/* the two of you (a dark card, the same in both themes) */
+.lk-duo { display: flex; margin-top: 12px; } .lk-duo span { display: grid; place-items: center; width: 60px; height: 60px; border: 4px solid #15202b; border-radius: 50%; font: 800 30px/1 var(--display); }
+.lk-duo .a { background: #e85a1f; color: #fff; animation: lk-fl .5s .1s var(--ease) backwards; } .lk-duo .b { margin-left: -18px; background: #fdfbf6; color: #15202b; animation: lk-fr .5s .1s var(--ease) backwards; }
+.lk-duo + .lk-syh2 { margin-top: 12px; }
+.lk-duor { display: grid; gap: 20px; margin-top: 20px; } .lk-duor > div { min-width: 0; animation: lk-syin .45s var(--ease) backwards; animation-delay: calc(.4s + var(--i, 0) * .4s); }
+.lk-duor small { display: block; font: 700 11.5px/1.3 var(--display); letter-spacing: .12em; text-transform: uppercase; color: #ff8a55; } .lk-duor p { margin-top: 8px; font-size: 15px; opacity: .82; }
+.lk-split { display: flex; gap: 3px; height: 42px; margin-top: 8px; border-radius: 8px; overflow: hidden; }
+.lk-split i { display: flex; align-items: center; gap: 7px; min-width: 84px; padding: 0 12px; font-style: normal; } .lk-split .a { background: #e85a1f; color: #fff; } .lk-split .b { justify-content: flex-end; background: #fdfbf6; color: #15202b; }
+.lk-split b { font: 800 18px/1 var(--display); font-variant-numeric: tabular-nums; } .lk-split span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; opacity: .85; }
+.lk-avg { display: flex; flex-wrap: wrap; gap: 2px 26px; margin-top: 4px; } .lk-avg span { font-size: 13px; opacity: .9; } .lk-avg b { margin-right: 3px; font: 800 36px/1.1 var(--display); letter-spacing: -.03em; } .lk-avg em { margin-right: 5px; font-style: normal; font-size: 18px; color: #f4c542; }
+.lk-syb > .lk-finds { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 24px; animation: lk-syin .5s var(--ease) backwards; animation-delay: calc(.4s + var(--i, 0) * .4s); }
+.lk-finds .lk-print { min-width: 0; padding: 7px 7px 8px; } .lk-finds .lk-print:first-child { transform: rotate(-2deg); } .lk-finds .lk-print:last-child { transform: rotate(1.5deg); }
+.lk-finds .lk-pp { height: 76px; } .lk-finds figcaption { padding-top: 7px; } .lk-finds small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 9.5px/1.3 var(--display); letter-spacing: .08em; text-transform: uppercase; color: #c9481a; } .lk-finds figcaption b { font-size: 14.5px; } .lk-finds em { font-size: 11.5px; }
+.lk-syend { margin-top: auto !important; padding-top: 12px; }
+/* the year in photos: a grid whose boxes are its own, so a photo that lands moves nothing */
+.lk-wall { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 6px; margin-top: 16px; } .lk-wall.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lk-wall figure { position: relative; min-height: 0; margin: 0; overflow: hidden; border-radius: 7px; background: #243342; animation: lk-pop .42s cubic-bezier(.2, .9, .3, 1.2) backwards; animation-delay: calc(.25s + var(--i, 0) * .08s); }
+.lk-wall img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lk-wall span { position: absolute; z-index: 1; left: 6px; top: 6px; padding: 3px 6px 2px; border-radius: 4px; background: rgba(21, 32, 43, .8); font: 700 10px/1.2 var(--display); letter-spacing: .1em; text-transform: uppercase; color: #fdfbf6; }
+@media (max-height: 740px) { .lk-systamps, .lk-sybars, .lk-sycap, .lk-syprints .lk-print figcaption span, .lk-syb > .lk-finds, .lk-stops q { display: none; } .lk-duo span { width: 48px; height: 48px; font-size: 24px; } .lk-duor { gap: 14px; margin-top: 14px; } .lk-split { height: 36px; } .lk-avg b { font-size: 30px; } .lk-stops { gap: 7px; margin-top: 10px; } .lk-stops .lk-pp { width: 44px; height: 44px; } .lk-stops li { grid-template-columns: 22px 44px minmax(0, 1fr); } .lk-syrecs { gap: 16px; margin-top: 16px; } .lk-syrecs b { font-size: 26px; } .lk-syq { margin-top: 70px; } .lk-syq p { font-size: 27px; -webkit-line-clamp: 6; } .lk-syq.long p { font-size: 20px; } }
 @media (max-width: 880px) {
-  .lk-row { min-height: 56px; }
+  .lk-favs { margin: 6px -16px 0; padding: 4px 16px 16px; scroll-padding: 0 16px; } .lk-take .btn { height: 44px; }
   .lk-add input, .lk-dv input { font-size: 16px; min-height: 44px; padding: 8px 10px; }
   .lk-dv .act { min-height: 44px; padding: 0 4px; font-size: 14px; }
   .lk-ag, .lk-od, .lk-dsum { min-height: 44px; display: inline-flex; align-items: center; padding: 0; }
@@ -4405,7 +4551,7 @@ window.LANDMARKS = [
   // and around an away area, as far as its camera can see: desert, with no coast to draw
   const FAR_LAND = (() => { const p = new Path2D(), a = proj([-121.3, 42.5]), b = proj([-114, 34.5]); p.rect(a[0], a[1], b[0] - a[0], b[1] - a[1]); AREAS.slice(1).forEach(({ r }) => { const m = Math.max(r[2] - r[0], r[3] - r[1]) * 3.2; p.rect(r[0] - m, r[1] - m, r[2] - r[0] + 2 * m, r[3] - r[1] + 2 * m); }); return p; })();
   const WATER = Geom.pathOf((G.water || []).flat().map(r => r.map(proj))); // straits, bays and river mouths inside the county filler
-  const OUTLINE = new Path2D(); G.outline.flat().forEach(l => l.forEach((p, k) => { const q = proj(p); if (k) OUTLINE.lineTo(q[0], q[1]); else OUTLINE.moveTo(q[0], q[1]); })); // shore polylines: open, never closed
+  const SHORE = G.outline.flat().filter(l => l.length > 1).map(l => { const q = l.map(proj); return { p: Float64Array.from(q.flat()), box: Geom.bboxOf([q]) }; }); // shore polylines, each with its box: open, never closed
   const REGION_BB = Object.assign({ all: [0, 0, NX, NY] }, G.regions);
   // landing frames the bay core (SF plus the inner ring of places), not the whole nine counties; zooming out still shows all of it
   const CORE = ['Novato', 'Richmond', 'Oakland', 'Hayward', 'San Mateo', 'Pacifica', 'Bolinas'], CORE_I = HOODS.map((h, i) => BB[i] && (h.region === 'sf' || CORE.includes(h.name)) ? i : -1).filter(i => i >= 0);
@@ -4597,12 +4743,12 @@ window.LANDMARKS = [
       if (mode === 'fly' && fly) { stepFly(t); busy = true; }
       else if (mode === 'smooth') { const a = 1 - Math.exp(-dt / 90); let d = 0; for (const p of ['x', 'y', 'w']) { const dd = goal[p] - cam[p]; d += Math.abs(dd) / cam.w; cam[p] += dd * a; } if (d < 0.0005) { Object.assign(cam, goal); mode = 'still'; } else busy = true; }
       else if (mode === 'inertia') { const f = Math.exp(-dt / 320); panBy(vel.x * dt, vel.y * dt); vel.x *= f; vel.y *= f; if (Math.hypot(vel.x, vel.y) < 0.02) mode = 'still'; else busy = true; }
-      if (colAnim) { const a = 1 - Math.exp(-dt / 140); let left = false; for (let i = 0; i < HOODS.length; i++) { const c = colNow[i], g = colTo[i]; for (let j = 0; j < 3; j++) { const d = g[j] - c[j]; if (Math.abs(d) > 1) { c[j] += d * a; left = true; } else c[j] = g[j]; } } colAnim = left; busy = busy || left; }
+      if (colAnim) { const a = 1 - Math.exp(-dt / 140); let left = false; for (let i = 0; i < HOODS.length; i++) { const c = colNow[i], g = colTo[i]; for (let j = 0; j < 3; j++) { const d = g[j] - c[j]; if (Math.abs(d) > 1) { c[j] += d * a; left = true; } else c[j] = g[j]; } } colAnim = left; soft = true; busy = busy || left; }
       const t0 = now();
       const anim = draw(dt);
       const cost = now() - t0; frameCost = frameCost * .8 + cost * .2;
       if (busy) lite = frameCost > 13; else lite = false;
-      if (busy || anim || me) raf = requestAnimationFrame(frame); else if (lite) { lite = false; raf = requestAnimationFrame(frame); }
+      if (busy || anim || (me && !(o.covered && o.covered()))) raf = requestAnimationFrame(frame); else if (lite) { lite = false; raf = requestAnimationFrame(frame); }
       if (busy && o.onMove) o.onMove();
     }
     // fade a value toward a target; returns true while still moving
@@ -4616,6 +4762,9 @@ window.LANDMARKS = [
     const tc = document.createElement('canvas'), tctx = tc.getContext('2d', { alpha: false });
     const cache = { valid: false, k: 0, x: 0, y: 0, mw: 0, mh: 0, t: 0, cost: 4 };
     let dirty = true; // something other than the camera changed (colors, selection, region, filters)
+    let soft = false; // a fade the terrain draws (the region fade, the colours) has moved since it was drawn: drawn again no more often than a zoom is (minGap), and frames are asked for until its end has been
+    const drawnA = new Float64Array(HOODS.length).fill(-1); // each place's o.alphaFor in the terrain as drawn (-1: not in it)
+    const alphaMoved = () => !!o.alphaFor && drawnA.some((a, i) => a >= 0 && o.alphaFor(i) !== a); // the app's filters, bookmarks, stamps or explored places now dim another set of places
     function subFactor(i) { if (quiz) return 0; const px = hoodPx(i); let f = smooth(px, 300, 560); if (i === sel) f = Math.max(f, px > (isPhone() ? 110 : 150) ? 1 : 0); return subsOf(i) ? f : 0; }
     let stipKey = '', stipPat = null;
     function stipplePattern(cd) {
@@ -4623,6 +4772,21 @@ window.LANDMARKS = [
       const t = document.createElement('canvas'), px = Math.max(1, Math.round(5 * cd)); t.width = t.height = px;
       const g = t.getContext('2d'); g.fillStyle = P.dot; g.beginPath(); g.arc(px / 2, px / 2, Math.max(.5, .75 * cd), 0, Math.PI * 2); g.fill();
       stipKey = key; stipPat = tctx.createPattern(t, 'repeat'); return stipPat;
+    }
+    // the shorelines near a box (map units) as one path: a point nearer than tol to the last one kept is skipped, and so is a segment
+    // wholly off one side of the box, so the whole coast costs about what shows of it
+    function shore(x0, y0, x1, y1, tol) {
+      const path = new Path2D();
+      for (const { p, box } of SHORE) {
+        if (box[2] < x0 || box[0] > x1 || box[3] < y0 || box[1] > y1) continue;
+        let ax = p[0], ay = p[1], open = false;
+        for (let i = 2, n = p.length; i < n; i += 2) {
+          const x = p[i], y = p[i + 1]; if (i < n - 2 && (x - ax) * (x - ax) + (y - ay) * (y - ay) < tol * tol) continue; // (a line's last point always stays)
+          if ((ax < x0 && x < x0) || (ax > x1 && x > x1) || (ay < y0 && y < y0) || (ay > y1 && y > y1)) open = false; else { if (!open) path.moveTo(ax, ay); path.lineTo(x, y); open = true; }
+          ax = x; ay = y;
+        }
+      }
+      return path;
     }
     function renderTerrain(k) {
       // slow devices get a lower-resolution terrain bitmap (labels stay crisp: they are drawn live)
@@ -4638,12 +4802,13 @@ window.LANDMARKS = [
       // stipple on the land outside the places: a fixed 5 px screen pitch whatever the zoom, like a printed atlas
       c.save(); const stip = new Path2D(); stip.addPath(FAR_LAND); stip.addPath(OTHER); c.clip(stip); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = stipplePattern(cd); c.fillRect(0, 0, tc.width, tc.height); c.restore();
       c.setTransform(k * cd, 0, 0, k * cd, -x * k * cd, -y * k * cd); c.fillStyle = P.water; c.fill(WATER); tick('t-other');
-      c.strokeStyle = P.coast; for (const [wpx, a] of [[14, .05], [8, .08], [3, .16]]) { c.globalAlpha = a; c.lineWidth = wpx / k; c.stroke(OUTLINE); } c.globalAlpha = 1; tick('t-halo');
-      const vis = [], subF = [], x1 = x + (W + 2 * mw) / k, y1 = y + (H + 2 * mh) / k, gold = hex2rgb(P.star);
+      const x1 = x + (W + 2 * mw) / k, y1 = y + (H + 2 * mh) / k, off = 10 / k;
+      c.strokeStyle = P.coast; for (const [wpx, a, tol] of [[14, .05, 2], [8, .08, 1], [3, .16, .5]]) { c.globalAlpha = a; c.lineWidth = wpx / k; c.stroke(shore(x - off, y - off, x1 + off, y1 + off, tol / k)); } c.globalAlpha = 1; tick('t-halo'); // tol (px): the wider and fainter the stroke, the coarser its line may be
+      const vis = [], subF = [], gold = hex2rgb(P.star); drawnA.fill(-1);
       for (let i = 0; i < HOODS.length; i++) { const bb = BB[i]; if (bb[2] < x || bb[0] > x1 || bb[3] < y || bb[1] > y1) continue; vis.push(i); subF[i] = subFactor(i); }
       for (const i of vis) {
         const far = region !== 'all' && HOODS[i].region !== region && i !== sel;
-        const a = (o.alphaFor ? o.alphaFor(i) : 1) * (far ? lerp(1, .32, farA[0]) : 1);
+        const a = (drawnA[i] = o.alphaFor ? o.alphaFor(i) : 1) * (far ? lerp(1, .32, farA[0]) : 1);
         c.globalAlpha = a; c.fillStyle = rgbStr(colNow[i]); c.fill(PATH[i]);
         if (subF[i] > 0.01) { const cells = subsOf(i), base = colNow[i], white = [255, 255, 255], black = [20, 30, 40]; c.globalAlpha = a * subF[i]; clipTo(c, i, () => cells.forEach((cell, j) => { const m = j % 3; c.fillStyle = rgbStr(cell.star ? mix(base, .12, gold) : m === 0 ? mix(base, .09, white) : m === 1 ? base : mix(base, .07, black)); c.fill(cell.path); })); }
       }
@@ -4661,7 +4826,7 @@ window.LANDMARKS = [
         c.strokeStyle = col; c.lineWidth = 2.6 / k; c.stroke(b.towers); c.lineWidth = 1.4 / k; c.stroke(b.cable); c.lineWidth = 1.6 / k; c.stroke(b.humps);
         c.globalAlpha = .55; c.lineWidth = .8 / k; c.stroke(b.hang); c.globalAlpha = 1;
       }
-      tick('t-bridges'); Object.assign(cache, { valid: true, k, x, y, mw, mh, cd, t: now() }); dirty = false;
+      tick('t-bridges'); Object.assign(cache, { valid: true, k, x, y, mw, mh, cd, t: now() }); dirty = soft = false;
     }
     // ---- prints: past k 16 a spot with a photo shows its first photo as a small print (a white edge, a soft shadow, a tilt from its
     // id) in place of its dot. o.spotPhoto(id, inView) gives { d, n }: d the photo as a data URL js/photos.js already checked ('' while
@@ -5068,17 +5233,17 @@ window.LANDMARKS = [
     }
     function draw(dt) {
       const k = kNow(), I = insets(); let anim = false; pt0 = performance.now(); prof.frames = (prof.frames || 0) + 1;
-      // the region fade follows the camera: a hand pan or zoom cross-fades it out, the next fly brings it back (the fills live in the terrain bitmap, so each step re-renders it)
+      // the region fade follows the camera: a hand pan or zoom cross-fades it out, the next fly brings it back (the fills live in the terrain bitmap, so it is re-rendered as the fade goes: soft)
       const farOn = !userMoved || quiz, far0 = farA[0]; // the quiz keeps it: the fade is the only sign of which places are in play
       if (region === 'all') farA[0] = farOn ? 1 : 0; // nothing is faded at the whole Bay: no fade to animate, no terrain redraws for it
-      else { anim = fade(farA, 0, farOn ? 1 : 0, dt, 160) || anim; if (farA[0] !== far0) dirty = true; }
+      else { anim = fade(farA, 0, farOn ? 1 : 0, dt, 160) || anim; if (farA[0] !== far0) soft = true; }
       // terrain: reuse, scale, or re-render
       const drift = cache.valid ? Math.abs(k / cache.k - 1) : 1;
       const inside = cache.valid && cam.x >= cache.x && cam.y >= cache.y && cam.x + W / k <= cache.x + (W + 2 * cache.mw) / cache.k && cam.y + H / k <= cache.y + (H + 2 * cache.mh) / cache.k;
       const minGap = clamp(cache.cost * 2.2, 32, 400), sinceT = now() - cache.t;
-      const need = !cache.valid || dirty || colAnim || !inside || drift > 0.25 || (drift > 0.004 && sinceT >= minGap) || (drift > 0.0005 && mode === 'still' && sinceT >= 40);
+      const need = !cache.valid || dirty || (soft && sinceT >= minGap) || !inside || drift > 0.25 || (drift > 0.004 && sinceT >= minGap) || (drift > 0.0005 && mode === 'still' && sinceT >= 40);
       const t0 = now();
-      if (need) { renderTerrain(k); anim = anim || colAnim; }
+      if (need) renderTerrain(k); else if (soft || (drift > 0.0005 && mode === 'still')) anim = true; // still to be drawn: a fade's step (its last one too), or the settled scale after a render less than 40 ms ago
       const s = k / cache.k, bw = tc.width / cache.cd * s, bh = tc.height / cache.cd * s;
       let ox = (cache.x - cam.x) * k, oy = (cache.y - cam.y) * k, tx = 0, ty = 0;
       if (s === 1 && cache.cd === dpr) { // a 1:1 blit lands on the device grid, or it resamples soft; the remainder shifts the live strokes with it
@@ -5468,8 +5633,8 @@ window.LANDMARKS = [
       jumpTo(v) { area = areaOfView(v); Object.assign(cam, clampCam(v)); Object.assign(goal, cam); fly = null; mode = 'still'; kick(); },
       get area() { return area.id; }, areaAt: (x, y) => areaAt(x, y).id, areas: AREAS,
       zoom(f) { zoomAt(W / 2, H / 2, f); },
-      setColors(colors, animate) { colors.forEach((c, i) => { const rgb = hex2rgb(cssColor(c)); colTo[i] = rgb; if (!animate) colNow[i] = rgb.slice(); }); colAnim = !!animate; dirty = true; kick(); },
-      setState(s) { if (s.region !== undefined) region = s.region; if (s.sel !== undefined) sel = s.sel; if (s.selSub !== undefined) selSub = s.selSub; if (s.quiz !== undefined) { quiz = s.quiz; press = -1; } dirty = true; kick(); },
+      setColors(colors, animate) { let moved = !!animate || colAnim; colors.forEach((c, i) => { const rgb = hex2rgb(cssColor(c)); colTo[i] = rgb; if (!animate) { moved = moved || rgb.some((v, j) => v !== colNow[i][j]); colNow[i] = rgb.slice(); } }); colAnim = !!animate; if (moved || alphaMoved()) dirty = true; kick(); }, // the same colours again (go() asks on every screen under the Explored lens): the terrain stands
+      setState(s) { const r0 = region, s0 = sel, q0 = !!quiz; if (s.region !== undefined) region = s.region; if (s.sel !== undefined) sel = s.sel; if (s.selSub !== undefined) selSub = s.selSub; if (s.quiz !== undefined) { quiz = s.quiz; press = -1; } if (region !== r0 || sel !== s0 || !!quiz !== q0 || alphaMoved()) dirty = true; kick(); }, // only what renderTerrain reads (the section, like every outline, is drawn live): opening a list leaves the terrain as it is
       setHover(i, sub, spot) { if (i === hover && sub === hoverSub && spot === hoverSpot) return; hover = i; hoverSub = sub; hoverSpot = spot; kick(); },
       pop(i) { markAnim[i] = now(); kick(); },
       popSpot(id) { if (RM.matches) return; const t = now(); for (const k in spotPop) if (t - spotPop[k].at > 3000) delete spotPop[k]; spotPop[id] = { at: t, t0: 0 }; kick(); }, // its clock starts the first time its dot is drawn (within 3 s)
@@ -5505,16 +5670,24 @@ window.LANDMARKS = [
       const tall = clamp(Math.round(H * 0.6), half, full - 40); // a taller half, asked for by a view (the pick card): the map still shows above it
       return { peek, half, tall, full, H };
     }
+    // --sheet-y and --sheet-vis are set on what uses them, never on the root: there each move of the finger restyled the whole page. The
+    // lists are live, so one that comes later (the 3D map's compass, the "Update ready" toast, the form's Save bar) is in from the next
+    // move; the value it starts with it inherits (css/app.css, @property) from its parent, which holds it too: app, stage, panel
+    const onTop = ['app', 'stage', 'toast', 'addfab', 'lenses', 'm3d-north'].map(c => document.getElementsByClassName(c));
+    function place(y, v) {
+      for (const e of [el, panel, document.getElementById('lf-actions')]) if (e) e.style.setProperty('--sheet-y', y);
+      for (const l of onTop) for (const e of l) e.style.setProperty('--sheet-vis', v);
+    }
     function apply(v, animate) {
       vis = v; const y = fullPx - v;
       el.classList.toggle('lifting', !animate);
-      root.style.setProperty('--sheet-y', y.toFixed(1) + 'px'); root.style.setProperty('--sheet-vis', v.toFixed(1) + 'px');
+      place(y.toFixed(1) + 'px', v.toFixed(1) + 'px');
     }
     // how long a settle takes (--sheet-t, css/app.css: the sheet, the toast, the "+" and the form's Save bar ride on it): by the distance
     // travelled, a little quicker after a flick. Unset it is the old .42s
     const settleMs = (px, flick) => Math.round(clamp(220 + .45 * px, 260, 460) * (flick ? .8 : 1));
     function set(d, o = {}) {
-      if (!isPhone()) { detent = d; el.classList.add('full'); root.classList.remove('sheet-full'); root.style.setProperty('--sheet-vis', '0px'); root.style.setProperty('--sheet-y', '0px'); el.style.height = ''; if (opt.onChange) opt.onChange(detent, 0, o); return; }
+      if (!isPhone()) { detent = d; el.classList.add('full'); root.classList.remove('sheet-full'); place('0px', '0px'); el.style.height = ''; if (opt.onChange) opt.onChange(detent, 0, o); return; }
       const h = heights(); fullPx = h.full; el.style.height = fullPx + 'px';
       if (!o.instant) root.style.setProperty('--sheet-t', settleMs(Math.abs(h[d] - vis), o.flick) + 'ms');
       detent = d; apply(h[d], !o.instant);
@@ -5529,8 +5702,8 @@ window.LANDMARKS = [
       set(best, { flick: Math.abs(v) > 0.9 });
     }
     // handle + header: pointer events
-    function startDrag(y) { dragging = { y0: y, y: y, v0: vis, t: performance.now(), v: 0, moved: 0, from: detent }; }
-    function moveDrag(y) { if (!dragging) return; const t = performance.now(), dt = Math.max(1, t - dragging.t), dy = dragging.y - y; dragging.v = dragging.v * .6 + (dy / dt) * .4; dragging.moved += Math.abs(dy); dragging.y = y; dragging.t = t; const h = heights(); let nv = dragging.v0 + (dragging.y0 - y); if (nv > h.full) nv = h.full + (nv - h.full) * .25; if (nv < h.peek) nv = h.peek - (h.peek - nv) * .35; apply(nv, false); }
+    function startDrag(y) { dragging = { y0: y, y: y, v0: vis, t: performance.now(), v: 0, moved: 0, from: detent, h: heights() }; if (opt.onLift) opt.onLift(); } // h: measured once a drag, not on every move (a forced layout each)
+    function moveDrag(y) { if (!dragging) return; const t = performance.now(), dt = Math.max(1, t - dragging.t), dy = dragging.y - y; dragging.v = dragging.v * .6 + (dy / dt) * .4; dragging.moved += Math.abs(dy); dragging.y = y; dragging.t = t; const h = dragging.h; let nv = dragging.v0 + (dragging.y0 - y); if (nv > h.full) nv = h.full + (nv - h.full) * .25; if (nv < h.peek) nv = h.peek - (h.peek - nv) * .35; apply(nv, false); }
     // down: px the sheet came down since the drag began. Past 80 px, or a flick, counts; less springs back, so a small drag to see
     // more map never closes anything
     function endDrag(tap) {
@@ -5600,7 +5773,7 @@ window.LANDMARKS = [
     if (window.visualViewport) { visualViewport.addEventListener('resize', kb); visualViewport.addEventListener('scroll', kb); }
     document.addEventListener('focusin', kbSoon); document.addEventListener('focusout', kbSoon); kb();
     window.addEventListener('resize', () => { kb(); set(detent, { instant: true, resize: true }); });
-    return { set, get detent() { return detent; }, get visible() { return isPhone() ? vis : 0; }, heights, isPhone };
+    return { set, get detent() { return detent; }, get visible() { return isPhone() ? vis : 0; }, get covers() { return isPhone() && detent === 'full' && !dragging; }, heights, isPhone };
   };
 })();
 
@@ -10105,7 +10278,7 @@ window.FromPhotos = (() => {
 </script>
 <script>
 // Looking back: repeat visits on a spot, the timeline (everything with a date, newest first, month by month), "on this day" on the
-// first screen, and the recap of a month or a year, shareable as an image.
+// first screen, and the recap of a month or a year: a page, the year also as a story of cards, and a picture to share.
 // Dates are local calendar dates kept as 'YYYY-MM-DD' strings and compared as strings. A Date is only ever built from numbers
 // (new Date(y, m - 1, d)), never parsed from one of those strings, so no time zone moves a day.
 // The log: spot.visits = ['YYYY-MM-DD', ...] (sorted, unique, at most 60) beside spot.at. While the spot's status is been, `at` equals
@@ -10119,7 +10292,7 @@ window.FromPhotos = (() => {
 // later than that is not shown but is carried through every save untouched: this device never deletes it for being in the future.
 // Everything read from the log is untrusted: dates are checked one by one, lookups use own keys, strings are escaped.
 // init({ state, panel, go, render, persist, beforeWrite, toast, setHead, esc, attr, KINDS, IDX, BY_SLUG, ownerKey, cleanName, niceDate,
-// isPhone, look, VERDICT }) from app.js.
+// isPhone, look, VERDICT, REGION_N, regionOf, explored }) from app.js.
 window.Lookback = (() => {
   const VMAX = 60, SCAN = 2000; // VMAX: visits kept on a spot (the latest); SCAN: entries of a visits list looked at, at most
   const LIM = 4, IMGN = 24; // LIM: photo lists loading at once; IMGN: places and spots whose photos the image may use
@@ -10317,10 +10490,11 @@ window.Lookback = (() => {
   function counted(owners, p) { let n = 0, all = true; for (const o of owners) { const l = known.get(o); if (!l) { all = false; continue; } n += l.filter(x => (photoDay(x) || '').startsWith(p)).length; } return { n, all }; }
   const ownersOf = ents => [...new Set(ents.map(e => e.owner))];
   const phNum = (os, p) => { if (!photosOn()) return '0'; const c = counted(os, p); return c.all ? String(c.n) : c.n ? c.n + '+' : '…'; }; // the recap's number
+  const phText = (os, p) => { const n = phNum(os, p); return n + (n === '1' ? ' photo' : ' photos'); }; // the recap page's line
   let tlOwn = null, recapOwners = null; // what is on screen: the timeline's owners (owner -> the days whose cards use it), the recap's owners
   function heard(owner) { // a list landed: the cards and counts on screen that use it
     const ds = tlOwn && tlOwn.get(owner); if (ds) for (const d of ds) fill(d);
-    if (recapOwners && recapOwners.has(owner)) { const b = A.panel.querySelector('[data-lk-phn]'); if (b) b.textContent = phNum(recapOwners, period); }
+    if (recapOwners && recapOwners.has(owner)) { const b = A.panel.querySelector('[data-lk-phn]'); if (b) b.textContent = phText(recapOwners, period); }
   }
   const addImg = (el, t) => { if (!t || !el.isConnected || el.querySelector('img')) return; const img = new Image(); img.alt = ''; img.decoding = 'async'; img.onload = () => el.classList.add('has'); img.src = t; el.appendChild(img); };
   let io = null;
@@ -10332,7 +10506,6 @@ window.Lookback = (() => {
     io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { io.unobserve(x.target); go(x.target); } }), { rootMargin: '120px 0px' });
     els.forEach(el => io.observe(el));
   }
-  const thumb = (e, extra) => { const l = look(e); return `<span class="lk-th" style="--c:${l.c}" aria-hidden="true"${photosOn() ? ` data-lk-th="${A.esc(e.owner)}" data-date="${e.date}"` : ''}${extra || ''}><i>${l.e}</i></span>`; };
 
   // ---------- the timeline ----------
   // The year at the top: twelve small month calendars (weeks Monday to Sunday, a dot a day; a day out is filled, bigger and darker with
@@ -10666,139 +10839,500 @@ window.Lookback = (() => {
   }
 
   // ---------- the recap ----------
-  let period = null;
+  // A month or a year as one page: a map of where it happened, a sentence in place of a table of numbers, the months of a year, the
+  // favorites, the mix of kinds, a few records, the best note, the places first explored and the picture to share. A section with
+  // nothing to say is left out. A year also plays as a story (below). Everything is worked out from the log at each draw
+  let period = null, upTo = null, recapR = null; // upTo: the year page (and its scroll) a month's recap was opened from, where Back returns; recapR: what the page on screen was drawn from
   function stats(p) {
     const all = entries(), ents = all.filter(e => e.date.startsWith(p)), visits = ents.filter(e => e.t === 'spot');
     const latest = new Map(); for (const e of visits) if (!latest.has(e.id)) latest.set(e.id, e); // newest first: each spot's last visit in the period
     const top = [...latest.values()].filter(e => e.rating > 0).sort((a, b) => b.rating - a.rating || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || a.name.localeCompare(b.name)).slice(0, 3);
     const first = new Map(); for (const e of all) { if (!Object.hasOwn(A.IDX, e.hood)) continue; if (!first.has(e.hood) || e.date < first.get(e.hood)) first.set(e.hood, e.date); } // every place's first entry of any kind
     const hoods = [...first.keys()].filter(h => first.get(h).startsWith(p)).sort((a, b) => a.localeCompare(b));
-    return { ents, places: ents.filter(e => e.t === 'place').length, spots: visits.filter(e => e.n === 0).length, visits: visits.length, top, hoods };
+    const placeBy = new Map(); for (const e of all) if (e.t === 'place') placeBy.set(e.hood, e.by); // each place's own "explored by"
+    return { ents, places: ents.filter(e => e.t === 'place').length, spots: visits.filter(e => e.n === 0).length, visits: visits.length, top, hoods, first, placeBy };
   }
   const stars = r => '★'.repeat(r);
-  const imgOwners = s => [...new Set(s.top.map(e => e.owner).concat(s.ents.map(e => e.owner)))]; // the top-rated spots first
+  const NOUN = { food: 'food', drink: 'drinks', coffee: 'coffee', view: 'views', shop: 'shops', park: 'parks', house: 'houses', other: 'other' }; // the kinds, as the mix names them
+  const AREA = { sf: 'the City', marin: 'Marin', east: 'the East Bay', penin: 'the Peninsula', south: 'the South Bay', north: 'the North Bay' }; // a region in a sentence; an away region reads by its own label
+  const noun = k => own(NOUN, k) || 'other', cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const wday = d => dayOf(d, { weekday: 'short', month: 'short', day: 'numeric' }); // 'Sat, Dec 5'
+  const dayWhere = d => plural(d.es.length, 'spot') + (d.hoods.length > 2 ? ` across ${d.hoods.length} neighborhoods` : d.hoods.length ? ' in ' + d.hoods.join(' and ') : ''); // '4 spots in Mission and Noe Valley'
+  const newer = (a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
+  // everything the page, the story and the picture say about a period, beside stats()
+  function recap(p) {
+    const s = stats(p), yr = p.length === 4, vis = s.ents.filter(e => e.t === 'spot'), end = p + (yr ? '-12-31' : '-31');
+    const days = [...new Set(s.ents.map(e => e.date))].sort(), byDay = new Map(), cnt = new Map();
+    for (const e of vis) { if (!byDay.has(e.date)) byDay.set(e.date, []); byDay.get(e.date).push(e); const o = cnt.get(e.id); if (o) o.n++; else cnt.set(e.id, { e, n: 1 }); } // newest first: e is a spot's latest visit in the period
+    const uniq = [...cnt.values()].map(o => o.e), rated = uniq.filter(e => e.rating > 0).sort((a, b) => b.rating - a.rating || newer(a, b) || a.name.localeCompare(b.name)), five = rated.filter(e => e.rating === 5).length;
+    // the mix: the kinds of the period's new spots (of the spots visited, in a period with no new one)
+    const fresh = vis.filter(e => e.n === 0), kinds = new Map(); for (const e of fresh.length ? fresh : uniq) kinds.set(e.kind, (kinds.get(e.kind) || 0) + 1);
+    const mixed = [...kinds].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), nmix = mixed.reduce((t, x) => t + x[1], 0); let line = '';
+    if (nmix > 1) { const [a, b] = mixed; if (a[0] !== 'other' && !(b && b[0] === 'other')) line = !b ? `All ${noun(a[0])}.` : b[1] >= a[1] * .8 ? `${cap(noun(a[0]))} first, ${noun(b[0])} a close second.` : `Mostly ${noun(a[0])}, with ${noun(b[0])} on the side.`; } // no sentence about "other"
+    // the records: each only when it is one
+    const recs = [], reg = [...cnt.values()].filter(o => o.n > 1).sort((a, b) => b.n - a.n || newer(a.e, b.e) || a.e.name.localeCompare(b.e.name))[0];
+    if (reg) recs.push({ k: 'The regular', v: reg.e.name, d: `${reg.n} visits this ${yr ? 'year' : 'month'}`, loc: reg.e.loc });
+    // the visits oldest first (a day's in the order the spots were made), each with its spot's position if it has one
+    const stops = vis.slice().sort((a, b) => -newer(a, b) || (madeAt(a.id) || 0) - (madeAt(b.id) || 0)).map(e => { const sp = own(A.state.spots, e.id); return { e, q: sp && typeof sp.lon === 'number' && typeof sp.lat === 'number' && isFinite(sp.lon) && isFinite(sp.lat) ? [sp.lon, sp.lat] : null }; });
+    // the biggest day, one rule for the page, the story and the picture: the most spots; of several, the best rated in all, then the latest. None with fewer than two spots
+    const sumOf = es => es.reduce((t, e) => t + e.rating, 0), big = [...byDay].sort((a, b) => b[1].length - a[1].length || sumOf(b[1]) - sumOf(a[1]) || (a[0] < b[0] ? 1 : -1))[0];
+    const day = big && big[1].length > 1 ? { date: big[0], es: stops.filter(x => x.e.date === big[0]).map(x => x.e), at: stops.filter(x => x.e.date === big[0]).map(x => x.q), hoods: [...new Set(big[1].map(e => e.hood).filter(Boolean))] } : null;
+    if (day) recs.push({ id: 'day', k: 'Biggest day', v: wday(day.date), d: dayWhere(day) });
+    const run = weekends(days.map(date => ({ date }))); if (run > 1) recs.push({ k: 'Longest run', v: run + ' weekends', d: 'in a row with a day out' });
+    const months = []; let peak = null;
+    if (yr) {
+      for (let m = 1; m <= 12; m++) { const k = p + '-' + pad(m); months.push({ k, d: days.filter(x => x.startsWith(k)).length, s: new Set(vis.filter(e => e.date.startsWith(k)).map(e => e.id)).size }); }
+      const on = months.filter(m => m.d).sort((a, b) => b.d - a.d || b.s - a.s || (a.k < b.k ? 1 : -1)); peak = on.length === 1 || (on.length && (on[0].d > on[1].d || on[0].s > on[1].s)) ? on[0] : null; // months that tie have no busiest
+      if (on.length > 1 && peak) recs.push({ k: 'Busiest month', v: mon(peak.k), d: `${plural(peak.d, 'day')} out` + (peak.s ? ', ' + plural(peak.s, 'spot') : '') });
+    } else if (days.length > 1) { const ns = s.ents.filter(e => e.date === days[0]).map(e => e.name); recs.push({ k: 'First outing', v: wday(days[0]), d: ns.slice(0, 2).join(', ') + (ns.length > 2 ? ` and ${ns.length - 2} more` : '') }); }
+    // the best-rated note (a spot has one note, not one per visit), the latest visited on a tie
+    let q = null; for (const e of uniq) { const sp = own(A.state.spots, e.id), note = sp ? str(sp.note).trim() : ''; if (note && (!q || e.rating > q.e.rating)) q = { e, note: note.slice(0, 400), by: A.cleanName(sp.by) }; }
+    // "25 of 38 in the City explored": the region most of the period's entries are in, and its places explored by the period's end (a
+    // place explored with no date at all counts: it is explored, only not known when)
+    const rc = new Map(); for (const e of s.ents) { const r = A.regionOf(e.hood); if (r) rc.set(r, (rc.get(r) || 0) + 1); }
+    const r = ([...rc].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] || [])[0], total = r ? own(A.REGION_N, r) | 0 : 0, rl = r && (own(AREA, r) || str((own(window.REGIONS, r) || {}).label)); let expl = null;
+    if (total && rl) { let n = 0; for (const h of Object.keys(A.IDX)) { if (A.regionOf(h) !== r) continue; const f = s.first.get(h); if (f ? f <= end : A.explored(h)) n++; } expl = { n, total, left: total - n, text: `${n} of ${total} in ${rl} explored` }; }
+    // the map: the visits each place took, and the spots' positions, oldest first
+    const per = new Map(); for (const e of vis) if (e.hood) per.set(e.hood, (per.get(e.hood) || 0) + 1);
+    const pts = stops.filter(x => x.q).map(x => x.q);
+    return { p, yr, s, vis, days, uniq, rated, five, mixed, nmix, line, recs, months, peak, q, expl, per, pts, stops, day, now: new Set(s.hoods), before: new Set([...s.first].filter(([, d]) => d < p).map(([h]) => h)) };
+  }
+  // the sentence: only the parts that are not zero ("28 days out, 52 new spots and 23 new neighborhoods."); visits when no spot was new
+  function ledeParts(R) {
+    const s = R.s, o = [], add = (n, one, many, key) => { if (n) o.push([n, n === 1 ? one : many, key]); }; // key: what the number counts (the story's cover counts each up)
+    add(R.days.length, 'day out', 'days out', 'days'); if (s.spots) add(s.spots, 'new spot', 'new spots', 'spots'); else add(s.visits, 'visit', 'visits', 'visits'); add(s.hoods.length, 'new neighborhood', 'new neighborhoods', 'hoods');
+    return o;
+  }
+  const ledeHtml = parts => parts.map(([n, t], i) => `${i ? (i === parts.length - 1 ? ' and ' : ', ') : ''}<b>${n}</b> ${t}`).join('') + '.';
+
+  // ---------- the recap's map: the page's, the story's and the picture's ----------
+  // The places first explored in the period in the accent, deeper the more visits they took (pal.lo for one, pal.hi from five), the
+  // places explored before it lightly tinted, a dot a spot visited and, in a month, the dashed line through them in order. Fitted to
+  // the period's new places and spots; when those lie far apart, to the main cluster (within 30 km of the middle one), as a month's map
+  const NIGHT = { water: '#0f1820', other: '#1b2733', land: '#243342', hot: '#e85a1f', lo: .5, hi: 1, before: '#4d3d37', seam: '#15202b', edge: '#ff8a55', coast: '#3a4c5e', route: '#fdfbf6', ring: '#15202b', dot: '#fdfbf6', flash: '#ffd0b0' }; // the story's dark cards: the same in both themes (flash: a place as it lights up on the cover)
+  const PRINT = { water: '#c8d5dc', other: '#e3dccb', land: '#ebe5d6', hot: LIGHT.accent, lo: .36, hi: .86, before: mix(LIGHT.accent, '#ebe5d6', .16), seam: LIGHT.paper, edge: LIGHT.accent, coast: '#7d99ad', route: LIGHT.ink2, ring: LIGHT.paper, dot: LIGHT.ink }; // the picture: css/app.css :root, always light
+  const themed = el => { const cs = getComputedStyle(el), v = n => cs.getPropertyValue(n).trim(); return { water: v('--water'), other: v('--land-other'), land: v('--land'), hot: v('--accent'), lo: .36, hi: .86, before: mix(v('--accent'), v('--land'), .14), seam: v('--paper'), edge: v('--accent'), coast: v('--coast'), route: v('--ink-2'), ring: v('--paper'), dot: v('--ink') }; }; // the page: the theme's own colours
+  function mapFit(R) { // the box to show and the dots in it; null with nothing to fit
+    if (!canMap()) return null;
+    const g = geo(), box = q => [q[0], q[1], q[0], q[1]], P = R.pts.map(q => Geom.proj(q)).filter(q => isFinite(q[0]) && isFinite(q[1]));
+    const all = P.map(q => ({ c: q, bb: box(q) })); for (const h of R.now) { const x = g.hoods.get(h); if (x) all.push({ c: [(x.bb[0] + x.bb[2]) / 2, (x.bb[1] + x.bb[3]) / 2], bb: x.bb }); }
+    if (!all.length) return null;
+    const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1], mx = med(all.map(o => o.c[0])), my = med(all.map(o => o.c[1])), r = 30000 / Geom.UNIT_M, close = q => Math.hypot(q[0] - mx, q[1] - my) < r;
+    let near = all.filter(o => close(o.c)); const none = !near.length; if (none) near = all; // none: two far ends and nothing near their middle; then all of it
+    return { bb: near.reduce((b, o) => [Math.min(b[0], o.bb[0]), Math.min(b[1], o.bb[1]), Math.max(b[2], o.bb[2]), Math.max(b[3], o.bb[3])], near[0].bb.slice()), pts: none ? P : P.filter(close), ok: none ? () => true : close }; // ok: whether a projected point is one of pts
+  }
+  // drawn on c, Wc x Hc CSS px at dpr. o: ax (where across the middle of the fit sits, .5), mw and mh (the share of the width and the
+  // height the fit may take), dot (a spot's radius), route (the dashed line). Returns false when there is nothing to draw
+  const inSight = (k, cx, cy, Wc, Hc) => { const x0 = cx - Wc / 2 / k, x1 = cx + Wc / 2 / k, y0 = cy - Hc / 2 / k, y1 = cy + Hc / 2 / k; return [...geo().hoods].filter(([, h]) => h.bb[0] < x1 && h.bb[2] > x0 && h.bb[1] < y1 && h.bb[3] > y0); }; // the places a view shows
+  function mapView(R, Wc, Hc, o = {}) { // the fit placed in Wc x Hc: k px a map unit, (cx, cy) the map point in the middle, seen the places in sight, f the fit
+    const f = mapFit(R); if (!f) return null;
+    const bb = f.bb, minW = 6000 / Geom.UNIT_M, bw = Wc * (o.mw || .86), bh = Hc * (o.mh || .82); // at least ~6 km across
+    const k = Math.min(bw / Math.max(bb[2] - bb[0], minW), bh / Math.max(bb[3] - bb[1], minW * bh / bw)), cx = (bb[0] + bb[2]) / 2 + (.5 - (o.ax || .5)) * Wc / k, cy = (bb[1] + bb[3]) / 2;
+    return { f, k, cx, cy, seen: inSight(k, cx, cy, Wc, Hc) };
+  }
+  function paintMap(c, Wc, Hc, dpr, R, pal, o = {}) {
+    const v = mapView(R, Wc, Hc, o); if (!v) return false;
+    const g = geo(), { f, k, cx, cy, seen } = v;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = pal.water; c.fillRect(0, 0, Wc, Hc);
+    c.setTransform(k * dpr, 0, 0, k * dpr, (Wc / 2 - cx * k) * dpr, (Hc / 2 - cy * k) * dpr);
+    c.fillStyle = pal.other; c.fill(g.other); c.fillStyle = pal.water; c.fill(g.water);
+    for (const [name, h] of seen) { c.fillStyle = R.now.has(name) ? mix(pal.hot, pal.land, pal.lo + (pal.hi - pal.lo) * Math.min(1, ((R.per.get(name) || 1) - 1) / 4)) : R.before.has(name) ? pal.before : pal.land; c.fill(h.path); }
+    c.lineWidth = (o.dot > 4 ? 2 : .9) / k; c.strokeStyle = pal.seam; for (const [, h] of seen) c.stroke(h.path);
+    c.lineWidth = (o.dot > 4 ? 3 : 1.5) / k; c.strokeStyle = pal.edge; for (const [name, h] of seen) if (R.now.has(name)) c.stroke(h.path);
+    c.lineWidth = (o.dot > 4 ? 2 : 1) / k; c.strokeStyle = pal.coast; c.stroke(g.coast);
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const S = f.pts.map(([x, y]) => [(x - cx) * k + Wc / 2, (y - cy) * k + Hc / 2]), rad = o.dot || 2.7;
+    if (o.route && S.length > 1) { c.setLineDash([3, 4]); c.lineWidth = 1.3; c.strokeStyle = pal.route; c.globalAlpha = .7; c.beginPath(); S.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
+    for (const q of S) { c.fillStyle = pal.ring; c.beginPath(); c.arc(q[0], q[1], rad * 1.55, 0, 7); c.fill(); c.fillStyle = pal.dot; c.beginPath(); c.arc(q[0], q[1], rad, 0, 7); c.fill(); }
+    return true;
+  }
+  // a map canvas in the page or the story, at its size on screen (data-lk-pal="night": the story's dark cards)
+  function drawOn(cv, R, o) {
+    const Wc = cv.clientWidth, Hc = cv.clientHeight; if (!cv.isConnected || !Wc || !Hc) return;
+    const dpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1)); cv.width = Math.round(Wc * dpr); cv.height = Math.round(Hc * dpr);
+    paintMap(cv.getContext('2d'), Wc, Hc, dpr, R, cv.dataset.lkPal === 'night' ? NIGHT : themed(cv), o);
+  }
+  function retint() { if (tlRoot) A.panel.querySelectorAll('canvas[data-lk-drawn]').forEach(drawMap); remap(); } // the theme flipped: the maps on screen take the new colours
+  function remap() { // the recap's own maps again: new colours, or a new size (they stretch with their page or card)
+    const cv = recapR && A.state.view === 'recap' && A.panel.querySelector('canvas[data-lk-hero]'); if (cv) drawOn(cv, recapR, { route: !recapR.yr });
+    if (sy) { stopPlay(true); sy.el.querySelectorAll('canvas.lk-symap').forEach(c => drawOn(c, sy.R, { mh: .88 })); playDay(sy.el.querySelector('.lk-syb'), sy.R, true); } // a map that was playing takes its end state
+  }
+
+  // ---------- the recap's page ----------
+  // a print's picture: the kind's cover, and over it a photo of that visit's day (else the spot's cover photo) once its list is in
+  const picOf = e => { const l = look(e); return `<span class="lk-pp" style="--c:${l.c}" aria-hidden="true"${photosOn() ? ` data-lk-th="${A.esc(e.owner)}" data-date="${e.date}"` : ''}><i>${l.e}</i></span>`; };
+  const whereOf = e => [A.KINDS[e.kind].label, e.sub || e.hood].filter(Boolean).join(' · ');
+  const noteOf = e => { const sp = own(A.state.spots, e.id); return sp ? str(sp.note).trim().slice(0, 200) : ''; };
+  const starsHtml = e => `<em role="img" aria-label="${e.rating} of 5 stars">${stars(e.rating)}</em>`;
+  const barsHtml = (R, tap) => { // the twelve months: days out as bars, the busiest in the accent; on the page a month with entries opens its recap
+    const max = Math.max(1, ...R.months.map(m => m.d)), h = m => m.d ? `calc(10% + ${(m.d / max * 64).toFixed(1)}%)` : '3px';
+    return R.months.map((m, i) => { const cls = (m === R.peak ? ' pk' : '') + (m.d ? '' : ' none'), body = `<b>${m.d || ''}</b><i style="height:${h(m)};--i:${i}"></i><span>${A.esc(dayOf(m.k + '-01', { month: 'narrow' }))}</span>`; return tap && m.d ? `<button type="button" class="lk-bm${cls}" data-lk-recap="${m.k}" aria-label="${A.esc(mon(m.k))}: ${plural(m.d, 'day')} out. Open its recap">${body}</button>` : `<span class="lk-bm${cls}" aria-hidden="true">${body}</span>`; }).join('');
+  };
+  const mixLabel = R => R.mixed.map(([k, n]) => `${cap(noun(k))} ${n}`).join(', ');
+  const recHtml = r => { const body = `<small>${A.esc(r.k)}</small><b>${A.esc(r.v)}</b><span>${A.esc(r.d)}</span>`; return r.loc ? `<button type="button" class="lk-rec" data-lk-go='${A.attr(r.loc)}'>${body}</button>` : `<div class="lk-rec">${body}</div>`; };
   function renderRecap() {
-    const P = A.panel, p = period, s = stats(p), name = periodName(p);
-    A.setHead({ eyebrow: p.length === 4 ? 'Recap · the year' : 'Recap · the month', title: A.esc(name), onBack: backToTimeline, tools: [] });
-    recapOwners = photosOn() ? new Set(ownersOf(s.ents)) : null;
-    const num = (n, label, extra) => `<div><b${extra || ''}>${n}</b><span>${label}</span></div>`;
-    P.innerHTML = `<div class="lk-nums">${num(s.places, s.places === 1 ? 'place walked' : 'places walked')}${num(s.spots, s.spots === 1 ? 'new spot' : 'new spots')}${num(s.visits, s.visits === 1 ? 'visit' : 'visits')}${num(recapOwners ? phNum(recapOwners, p) : 0, 'photos', ' data-lk-phn')}</div>
-      ${s.top.length ? `<h3>Top rated</h3><ul class="rows">${s.top.map(e => `<li><button type="button" class="row lk-row" data-lk-go='${A.attr(e.loc)}'>${thumb(e)}<span class="nm">${A.esc(e.name)}<small>${A.esc([A.KINDS[e.kind].label, e.sub || e.hood].filter(Boolean).join(' · '))}</small></span><span class="rt lk-stars" role="img" aria-label="${e.rating} of 5 stars">${stars(e.rating)}</span></button></li>`).join('')}</ul>` : ''}
-      ${s.hoods.length ? `<h3>New neighborhoods <span class="n">${s.hoods.length}</span></h3><div class="textlinks">${s.hoods.map(h => `<button type="button" data-lk-go='${A.attr({ hood: h })}'>${A.esc(h)}</button>`).join('')}</div>` : ''}
-      <div class="actions lk-share"><button type="button" class="btn primary" data-lk="share">Share as image</button></div>
-      <div class="lk-out" id="lk-out" hidden></div>`;
+    const P = A.panel, p = period, R = recap(p), s = R.s, yr = R.yr, name = periodName(p);
+    A.setHead({ eyebrow: yr ? 'Recap · the year' : 'Recap · the month', title: A.esc(name), onBack: backFromRecap, tools: [] });
+    recapOwners = photosOn() ? new Set(ownersOf(s.ents)) : null; recapR = R;
+    if (!s.ents.length) { if (io) { io.disconnect(); io = null; } P.innerHTML = `<p class="empty lk-empty">Nothing with a date in ${A.esc(name)}.</p>`; return; }
+    const stamp = yr ? name : dayOf(p + '-01', { month: 'short' }) + ' ' + p.slice(0, 4), when = yr ? 'year' : 'month';
+    const sub = [s.visits && plural(s.visits, 'visit'), s.places && plural(s.places, 'place walked', 'places walked'), recapOwners && `<span data-lk-phn>${phText(recapOwners, p)}</span>`, R.expl && A.esc(R.expl.text)].filter(Boolean).join(' · ');
+    const favs = R.rated.slice(0, 6);
+    P.innerHTML = `<div class="lk-rc">
+      ${mapFit(R) ? `<div class="lk-hero"><canvas data-lk-hero aria-hidden="true"></canvas><span class="lk-stamp">Recap ${A.esc(stamp)}</span><p class="lk-key" aria-hidden="true"><span><i class="k1"></i>New this ${when}</span><span><i class="k2"></i>Been before</span><span><i class="k3"></i>A spot</span></p></div>` : ''}
+      <p class="lk-lede">${ledeHtml(ledeParts(R))}</p>
+      ${sub ? `<p class="lk-sub">${sub}</p>` : ''}
+      ${yr && R.days.length ? `<h3>Month by month</h3><div class="lk-bars" role="group" aria-label="Days out in each month of ${A.esc(name)}">${barsHtml(R, true)}</div><p class="lk-cap">Days out each month. Tap a month for its own recap.</p>` : ''}
+      ${favs.length ? `<h3>${R.five ? 'Favorites' : 'Top rated'}${R.five ? ` <span class="n">${R.five} five-star ${R.five === 1 ? 'spot' : 'spots'}</span>` : ''}</h3><div class="lk-favs">${favs.map(e => { const n = noteOf(e); return `<button type="button" class="lk-fav" data-lk-go='${A.attr(e.loc)}'>${picOf(e)}<b>${A.esc(e.name)}</b><span>${A.esc(whereOf(e))}</span>${starsHtml(e)}${n ? `<q>${A.esc(n)}</q>` : ''}</button>`; }).join('')}</div>` : ''}
+      ${R.nmix > 1 ? `<h3>Your mix</h3>${R.line ? `<p class="lk-mixl">${A.esc(R.line)}</p>` : ''}<div class="lk-mixb" role="img" aria-label="${A.esc(mixLabel(R))}">${R.mixed.map(([k, n]) => `<i style="flex:${n};background:${A.KINDS[k].c}"></i>`).join('')}</div><div class="lk-mixk" aria-hidden="true">${R.mixed.map(([k, n]) => `<span><i style="background:${A.KINDS[k].c}"></i>${A.KINDS[k].e} ${cap(noun(k))} <b>${n}</b></span>`).join('')}</div>` : ''}
+      ${R.recs.length ? `<h3>For the record</h3><div class="lk-recs">${R.recs.map(recHtml).join('')}</div>` : ''}
+      ${R.q ? `<div class="lk-rcq">${quoteHtml(R.q, true)}</div>` : ''}
+      ${s.hoods.length ? `<h3>New neighborhoods <span class="n">${s.hoods.length}</span></h3><div class="lk-flags lk-news">${s.hoods.map(h => `<button type="button" class="lk-flag" data-lk-go='${A.attr({ hood: h })}'><span class="lk-stamp">${A.esc(hoodShort(h))}</span></button>`).join('')}</div>` : ''}
+      <div class="lk-take"><span class="lk-pv" data-lk-pv aria-hidden="true"></span><div><b>Take it with you</b><span>The ${when} as a picture, ready for a message or a story.</span><div class="actions lk-share"><button type="button" class="btn primary" data-lk="share">Share as image</button>${yr ? `<button type="button" class="btn" data-lk="story">Play the year</button>` : ''}</div></div></div>
+      <div class="lk-out" id="lk-out" hidden></div>
+    </div>`;
+    const cv = P.querySelector('canvas[data-lk-hero]'); if (cv) drawOn(cv, R, { route: !yr });
     lazy(P);
     prepare(p); shareBtn(); // the image first (its lists go out first), then every list for the count; with the count complete the image is drawn again
     if (recapOwners) Promise.all([...recapOwners].map(listOf)).then(() => { if (period === p && A.state.view === 'recap') prepare(p); });
   }
   let tlY = 0; // where the timeline was scrolled to when a recap opened
-  function openRecap(p) { tlY = A.state.view === 'timeline' ? A.panel.scrollTop : 0; period = p; A.go(A.state.loc, { view: 'recap', fly: false, replace: true, sheet: A.isPhone() ? 'full' : undefined }); } // from the year card on the first screen: the timeline's top
-  function backToTimeline() { const y = tlY; A.go(A.state.loc, { view: 'timeline', fly: false, replace: true }); requestAnimationFrame(() => { A.panel.scrollTop = y; }); }
+  // from the timeline, or the year card on the first screen (then Back goes to the timeline's top); a month opened from its year's page keeps that page to go back to
+  function openRecap(p) {
+    const up = A.state.view === 'recap' && period && period.length === 4 && p.length === 7 && p.startsWith(period);
+    if (up) upTo = { p: period, y: A.panel.scrollTop }; else { upTo = null; tlY = A.state.view === 'timeline' ? A.panel.scrollTop : 0; }
+    period = p; A.go(A.state.loc, { view: 'recap', fly: false, replace: true, sheet: A.isPhone() ? 'full' : undefined }); A.panel.scrollTop = 0;
+  }
+  function backToTimeline() { const y = tlY; upTo = null; A.go(A.state.loc, { view: 'timeline', fly: false, replace: true }); requestAnimationFrame(() => { A.panel.scrollTop = y; }); }
+  function backFromRecap() { // a month opened from its year: that year's page, where it was; else the timeline
+    if (!upTo) { backToTimeline(); return; }
+    const u = upTo; upTo = null; period = u.p; A.go(A.state.loc, { view: 'recap', fly: false, replace: true }); A.panel.scrollTop = u.y; requestAnimationFrame(() => { A.panel.scrollTop = u.y; });
+  }
+
+  // ---------- the year as a story ----------
+  // The year's recap again, a card at a time over the whole screen: the cover (its map plays the year), the new ground, the mix, the
+  // best spots, the day to remember, the two of you, the records, the year in photos, the best note, the picture to share. A card
+  // with nothing to say is left out. It never moves on by itself: a tap on the right two
+  // thirds (or the arrow keys, or its buttons) goes on, the left third goes back, Escape or its Close button closes it onto the year's page. It adds no entry to the history: Back leaves it and the page under it, as Back leaves the recap's page
+  let sy = null; // the open story: { el, R, p, cards, i, back: the control that opened it }
+  const X_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>', GO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+  const hasPhoto = e => { const l = known.get(e.owner); return !!(l && l.some(x => x.t)); };
+  const printHtml = (e, i) => `<figure class="lk-print p${i}">${picOf(e)}<figcaption><b>${A.esc(e.name)}</b><span>${A.esc(whereOf(e))}</span>${starsHtml(e)}</figcaption></figure>`;
+  const reduced = () => window.Motion ? Motion.reduced() : matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // the two of you: only when the year's new spots carry exactly two names. For each: the new spots they added, the average rating of
+  // the rated ones among them (the log keeps one rating a spot, not one a person: these are "Sam's finds", not Sam's ratings), the
+  // new neighborhoods that carry their name as the one who explored them, and their best-rated find (one with a photo first, then the latest)
+  function duoOf(R) {
+    const who = new Map(), pick = (e, b) => !b || e.rating > b.rating || (e.rating === b.rating && hasPhoto(e) >= hasPhoto(b));
+    const low = s => str(s).toLowerCase(); // one person, however the name was typed (the app compares names without case)
+    for (const { e } of R.stops) { if (e.n || !e.by) continue; let o = who.get(low(e.by)); if (!o) who.set(low(e.by), o = { name: e.by, spots: 0, rated: 0, sum: 0, hoods: 0, best: null }); o.spots++; if (e.rating > 0) { o.rated++; o.sum += e.rating; if (pick(e, o.best)) o.best = e; } }
+    if (who.size !== 2) return null;
+    for (const h of R.s.hoods) { const o = who.get(low(R.s.placeBy.get(h))); if (o) o.hoods++; }
+    return [...who.values()].sort((a, b) => b.spots - a.spots || a.name.localeCompare(b.name));
+  }
+  // the year's photos, oldest first: those taken (else added) in the year on the year's spots and places, from the lists known so far
+  function yearPhotos(R) {
+    if (!photosOn()) return []; const out = [];
+    for (const o of ownersOf(R.s.ents)) for (const x of known.get(o) || []) { const day = photoDay(x) || ''; if (x.t && day.startsWith(R.p)) out.push({ t: x.t, day, id: str(x.id) }); }
+    return out.sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  }
+  function wallIn(body, show) { // each photo is decoded before it goes into its box (the boxes are the grid's, so nothing moves when one lands)
+    body.querySelectorAll('.lk-wall figure').forEach((f, i) => { const x = show[i]; if (!x) return; const img = new Image(), put = () => { if (f.isConnected) f.prepend(img); }; img.alt = ''; img.decoding = 'async'; img.src = x.t; if (img.decode) img.decode().then(put, () => {}); else img.onload = put; });
+  }
+  function storyCards(R) { // a card: { id, pal (its colours), html, enter (what it plays once it is on screen) }
+    const s = R.s, name = A.esc(periodName(R.p)), parts = ledeParts(R), map = !!mapFit(R), out = [], add = (id, pal, html, enter) => out.push({ id, pal, html, enter });
+    // the cover: its map plays the year and its numbers count along (playYear), so a screen reader gets the sentence once, still
+    add('cover', 'night', `<p class="lk-syeb">Your year on the map</p><h2 class="lk-syyr">${name}</h2>${map ? `<div class="lk-syplay"><canvas class="lk-symap" data-lk-pal="night" data-lk-play aria-hidden="true"></canvas><span class="lk-symon" aria-hidden="true"></span></div><div class="lk-syrule" aria-hidden="true">${R.months.map(m => `<i class="on">${A.esc(dayOf(m.k + '-01', { month: 'narrow' }))}</i>`).join('')}</div>` : ''}<p class="sr">${parts.map(([n, t]) => `${n} ${t}.`).join(' ')}</p><p class="lk-syld" aria-hidden="true">${parts.map(([n, t, k]) => `<b data-lk-n="${k}">${n}</b> ${t}.`).join(' ')}</p>`, map ? b => playYear(b, R) : null);
+    if (s.hoods.length) add('ground', 'paper', `<p class="lk-syeb">New ground</p><h2 class="lk-sybig"><b>${s.hoods.length}</b><span>new<br>${s.hoods.length === 1 ? 'neighborhood' : 'neighborhoods'}</span></h2>${map ? `<canvas class="lk-symap framed" data-lk-pal="paper" aria-hidden="true"></canvas>` : ''}${R.expl ? `<div class="lk-syprog"><div class="bar" aria-hidden="true"><i style="width:${(R.expl.n / R.expl.total * 100).toFixed(0)}%"></i></div><p><b>${R.expl.n} of ${R.expl.total}</b>${A.esc(R.expl.text.slice(String(R.expl.n + ' of ' + R.expl.total).length))}.${R.expl.left ? ` ${R.expl.left} to go.` : ''}</p></div>` : ''}<div class="lk-systamps">${s.hoods.slice(0, 5).map(h => `<span class="lk-stamp">${A.esc(hoodShort(h))}</span>`).join('')}${s.hoods.length > 5 ? `<small>+${s.hoods.length - 5} more</small>` : ''}</div>`);
+    if (R.nmix > 1) { const max = R.mixed[0][1]; add('mix', 'hot', `<p class="lk-syeb">Your kind of year</p><h2 class="lk-syh2">${A.esc(R.line || plural(R.nmix, 'spot') + ', by kind.')}</h2><div class="lk-symix"><div>${R.mixed.slice(0, 7).map(([k, n], i) => `<p><i aria-hidden="true">${A.KINDS[k].e}</i><span>${cap(noun(k))}</span><u style="width:${(n / max * 100).toFixed(0)}%;--i:${i}"><b>${n}</b></u></p>`).join('')}</div></div><p class="lk-syfoot">${[s.spots && plural(s.spots, 'new spot'), s.visits && plural(s.visits, 'visit') + ' in all'].filter(Boolean).join(', ')}.</p>`); }
+    if (R.rated.length) { const pool = R.five ? R.rated.filter(e => e.rating === 5) : R.rated, pick = pool.filter(hasPhoto).concat(pool.filter(e => !hasPhoto(e))).slice(0, 3); add('five', 'sand', `<p class="lk-syeb">${R.five ? 'The five-stars' : 'Top rated'}</p><h2 class="lk-syh2">${R.five ? `<b>${R.five}</b> ${R.five === 1 ? 'spot' : 'spots'} got all five.` : 'The best of the year.'}</h2><div class="lk-syprints n${pick.length}">${pick.map(printHtml).join('')}</div>`); } // the spots whose photo is known to be there first
+    // the day to remember: the biggest day as a route (playDay), then its spots in the order they were made
+    if (R.day) { const d = R.day, es = d.es.slice(0, 4), mapped = canMap() && d.at.some(Boolean);
+      add('day', 'paper', `<p class="lk-syeb">The day to remember</p><h2 class="lk-syh2 lk-sydayh">${A.esc(dayOf(d.date, { weekday: 'long' }))},<br><b>${A.esc(dayOf(d.date, { month: 'long', day: 'numeric' }))}</b></h2><p class="lk-sydays">${A.esc(dayWhere(d))}</p>${mapped ? `<canvas class="lk-sydaymap" aria-hidden="true"></canvas>` : ''}<ol class="lk-stops">${es.map((e, i) => { const n = noteOf(e); return `<li style="--i:${i}"><span class="n" aria-hidden="true">${i + 1}</span>${picOf(e)}<div><b>${A.esc(e.name)}</b><span>${A.esc(whereOf(e))}${e.rating ? ' · ' + starsHtml(e) : ''}</span>${n ? `<q>${A.esc(n)}</q>` : ''}</div></li>`; }).join('')}</ol>${d.es.length > 4 ? `<p class="lk-symore">and ${d.es.length - 4} more</p>` : ''}`, mapped ? b => playDay(b, R) : null); }
+    const duo = duoOf(R);
+    if (duo) { const [a, b] = duo, avg = o => (o.sum / o.rated).toFixed(1), one = n => A.esc([...n][0].toUpperCase()), lead = (x, y, more, even) => x === y ? even : more(A.esc((x > y ? a : b).name));
+      const split = (x, y) => `<div class="lk-split"><i class="a" style="flex:${Math.max(x, .0001)}"><span>${A.esc(a.name)}</span><b>${x}</b></i><i class="b" style="flex:${Math.max(y, .0001)}"><b>${y}</b><span>${A.esc(b.name)}</span></i></div>`;
+      const rows = [['New spots found', split(a.spots, b.spots), lead(a.spots, b.spots, n => `${n} spotted the most.`, 'Dead even.')]];
+      if (a.rated && b.rated) rows.push(['How their finds rated', `<div class="lk-avg">${[a, b].map(o => `<span><b>${avg(o)}</b><em aria-hidden="true">★</em> ${A.esc(o.name)}’s finds</span>`).join('')}</div>`, lead(+avg(a), +avg(b), n => `${n}’s finds rated highest.`, 'Rated the same, to the decimal.')]);
+      if (a.hoods + b.hoods) rows.push(['First into a new neighborhood', split(a.hoods, b.hoods), lead(a.hoods, b.hoods, n => `${n} led the way more often.`, 'Shared evenly.')]);
+      const finds = a.best && b.best ? `<div class="lk-finds" style="--i:${rows.length}">${[a, b].map(o => `<figure class="lk-print">${picOf(o.best)}<figcaption><small>${A.esc(o.name)}’s find of the year</small><b>${A.esc(o.best.name)}</b>${starsHtml(o.best)}</figcaption></figure>`).join('')}</div>` : '';
+      add('two', 'night', `<p class="lk-syeb">The two of you</p><div class="lk-duo" aria-hidden="true"><span class="a">${one(a.name)}</span><span class="b">${one(b.name)}</span></div><h2 class="lk-syh2">${A.esc(a.name)} &amp; ${A.esc(b.name)}</h2><div class="lk-duor">${rows.map((r, i) => `<div style="--i:${i}"><small>${r[0]}</small>${r[1]}<p>${r[2]}</p></div>`).join('')}</div>${finds}<p class="lk-syfoot lk-syend">${plural(R.days.length, 'day out', 'days out')} between you.</p>`); }
+    const recs = R.recs.filter(r => r.id !== 'day'); // the biggest day has its own card
+    if (recs.length) add('records', 'night', `<p class="lk-syeb">For the record</p><div class="lk-syrecs">${recs.map((r, i) => `<div style="--i:${i}"><small>${A.esc(r.k)}</small><b>${A.esc(r.v)}</b><span>${A.esc(r.d)}</span></div>`).join('')}</div><div class="lk-sybars" aria-hidden="true">${barsHtml(R, false)}</div><p class="lk-sycap" aria-hidden="true">Days out, month by month</p>`);
+    // the year in photos: four or more, at most 18 (12 on a short screen), spread over the year, across the rows in date order
+    const ph = yearPhotos(R);
+    if (ph.length >= 4) { const n = Math.min(window.innerHeight < 740 ? 12 : 18, ph.length), show = Array.from({ length: n }, (x, i) => ph[Math.floor(i * ph.length / n)]), cols = n <= 4 ? 2 : 3, rest = n % cols, months = new Set(ph.map(x => x.day.slice(0, 7))); let lastM = '';
+      add('wall', 'night', `<p class="lk-syeb">The year in photos</p><h2 class="lk-syh2"><b>${ph.length}</b> photos, ${plural(months.size, 'month')}.</h2><div class="lk-wall c${cols}" aria-hidden="true">${show.map((x, i) => { const m = x.day.slice(0, 7), chip = m !== lastM ? `<span>${A.esc(mon3(m))}</span>` : ''; lastM = m; return `<figure style="--i:${i}${rest && i === n - 1 ? `;grid-column:span ${cols - rest + 1}` : ''}">${chip}</figure>`; }).join('')}</div>${ph.length > n ? `<p class="lk-syfoot lk-syend">and ${ph.length - n} more</p>` : ''}`, b => wallIn(b, show)); }
+    if (R.q) add('quote', 'paper', `<p class="lk-syeb">In your words</p><blockquote class="lk-syq${R.q.note.length > 110 ? ' long' : ''}"><p>${A.esc(R.q.note)}</p><cite>${R.q.e.rating ? starsHtml(R.q.e) + ' ' : ''}${A.esc(R.q.e.name)} · ${A.esc(short(R.q.e.date))}</cite></blockquote><div class="lk-syqp"><figure class="lk-print">${picOf(R.q.e)}</figure></div>`);
+    add('share', 'sand', `<p class="lk-syeb">That was ${name}</p><div class="lk-sypic"><span data-lk-pv data-lk-alt="The recap of ${name} as a picture"></span></div><div class="lk-out" data-lk-slim hidden></div><div class="lk-syacts"><button type="button" class="btn primary" data-lk="share">Share as image</button><button type="button" class="btn" data-sy="again">Watch again</button></div><button type="button" class="lk-sylink" data-sy="days">See it day by day <span aria-hidden="true">›</span></button>`);
+    return out;
+  }
+  function openStory(p, back) {
+    if (sy || !p || p.length !== 4 || period !== p) return; const R = recap(p); if (!R.s.ents.length) return;
+    const name = A.esc(periodName(p)), el = document.createElement('div'); el.className = 'lk-sy'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', periodName(p) + ' recap');
+    el.innerHTML = `<div class="lk-syc" tabindex="-1"><div class="lk-syt" aria-hidden="true"></div><div class="lk-syh"><b>Seven by Seven<em>.</em></b><span>${name} recap</span><button type="button" data-sy="close" aria-label="Close the recap">${X_SVG}</button></div><div class="lk-syb" aria-live="polite"></div><div class="lk-syn"><button type="button" data-sy="prev" aria-label="Previous card">${GO_SVG}</button><span class="lk-syno"></span><button type="button" data-sy="next" aria-label="Next card"><span></span>${GO_SVG}</button></div></div>`;
+    document.body.appendChild(el); const app = document.getElementById('app'); if (app) app.inert = true; // the app under it: out of the tab order and of a screen reader's reach
+    const me = sy = { el, R, p, cards: storyCards(R), i: 0, back: back && back.isConnected ? back : null };
+    el.addEventListener('click', syClick); showCard(0); el.firstChild.focus({ preventScroll: true });
+    const os = photosOn() ? ownersOf(R.s.ents) : []; if (os.some(o => !known.has(o))) Promise.all(os.map(listOf)).then(() => { if (sy === me) reCard(); }); // (the year's page asks for these lists too)
+  }
+  function marks() { // the bars along the top, the count and the two arrows, for the card on show
+    const el = sy.el, i = sy.i, n = sy.cards.length, q = s => el.querySelector(s);
+    q('.lk-syt').innerHTML = sy.cards.map((x, j) => `<i${j <= i ? ' class="on"' : ''}></i>`).join(''); q('.lk-syno').textContent = `${i + 1} of ${n}`;
+    const prev = q('[data-sy="prev"]'), next = q('[data-sy="next"]'); prev.disabled = !i; next.disabled = i === n - 1; next.firstChild.textContent = i ? '' : 'Tap to start';
+    if ((prev.disabled && document.activeElement === prev) || (next.disabled && document.activeElement === next) || !el.contains(document.activeElement)) el.firstChild.focus({ preventScroll: true }); // a button that just went, or one on the card before: the focus stays in the story
+  }
+  function showCard(i) {
+    if (!sy) return; i = Math.max(0, Math.min(sy.cards.length - 1, i)); if (i === sy.i && sy.drawn) return; stopPlay(); sy.i = i; sy.drawn = true; // a tap past either end draws nothing again (the last card may be showing how to save the picture)
+    const el = sy.el, card = sy.cards[i], body = el.querySelector('.lk-syb');
+    el.firstChild.className = 'lk-syc ' + card.pal; body.innerHTML = card.html; marks();
+    body.querySelectorAll('canvas.lk-symap:not([data-lk-play])').forEach(cv => drawOn(cv, sy.R, { mh: .88 }));
+    body.querySelectorAll('[data-lk-th]').forEach(t => listOf(t.dataset.lkTh).then(l => addImg(t, thumbFrom(l, t.dataset.date))));
+    if (card.enter) card.enter(body);
+    if (body.querySelector('[data-lk-pv]')) { prepare(sy.p); shareBtn(); }
+  }
+  function reCard() { // every photo list is in: the cards again (the photos may add their card, a print may change its spot), the one on show left as it is
+    if (!sy) return; const cur = sy.cards[sy.i], next = storyCards(sy.R), at = next.findIndex(c => c.id === cur.id); if (at < 0) return;
+    next[at] = cur; sy.cards = next; sy.i = at; marks();
+  }
+  function closeStory() {
+    if (!sy) return; stopPlay(); const back = sy.back; sy.el.remove(); sy = null; const app = document.getElementById('app'); if (app) app.inert = false;
+    const to = back && back.isConnected ? back : A.panel.querySelector('[data-lk="story"]'); if (to) to.focus({ preventScroll: true });
+  }
+
+  // ---------- the story's two maps that move ----------
+  // Smooth before all else. A map's ground is drawn once, off screen; a frame copies that picture and draws only what is moving, reads
+  // nothing from the page, and writes to it only when a month or a number changes. One requestAnimationFrame loop at a time (play),
+  // gone when it has drawn its last frame, the card changes or the story closes. Both canvases are 2 px a CSS px, whatever the screen
+  const PLAY = 3600, FLASH = 480, DROP = 300; // the year in ms; a place's flash as it lights up; a dot's drop
+  const backOut = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }, easeOut = t => 1 - Math.pow(1 - t, 3);
+  let play = null; // { raf, end(still) }
+  function stopPlay(still) { const p = play; if (!p) return; play = null; cancelAnimationFrame(p.raf); p.end(!!still); } // still: the card stays (a resize, the theme), so it takes its end state
+  function runPlay(frame, end) { // frame(ms since its first frame) returns false once it has drawn its last
+    const p = play = { raf: 0, end }; let t0 = 0;
+    const tick = now => { if (play !== p) return; if (!t0) t0 = now; if (frame(now - t0) === false) { play = null; end(false); } else p.raf = requestAnimationFrame(tick); };
+    p.raf = requestAnimationFrame(tick);
+  }
+  const layerOf = (W, H) => { const x = document.createElement('canvas'); x.width = W; x.height = H; return x; };
+  // The cover: the months tick by in PLAY ms, each place lights up on the day it was first explored (a flash that settles), each visit
+  // drops a dot and deepens its place, and the sentence's numbers count along. `base` is the picture so far: when a place settles or
+  // deepens, its box in it is drawn again exactly as the still map (paintMap) draws it, from `ground` (water and the land around),
+  // the places in that box and `coast`. So the last frame is the still map, and no frame draws more than what is flashing and the dots
+  function playYear(body, R) {
+    const cv = body.querySelector('canvas.lk-symap'); if (!cv) return;
+    const Wc = cv.clientWidth, Hc = cv.clientHeight, v = Wc && Hc && !reduced() ? mapView(R, Wc, Hc, { mh: .88 }) : null; if (!v) { drawOn(cv, R, { mh: .88 }); return; }
+    const dpr = 2, pal = NIGHT, g = geo(), { k, cx, cy } = v, W = cv.width = Math.round(Wc * dpr), H = cv.height = Math.round(Hc * dpr), c = cv.getContext('2d', { alpha: false }); // (the map covers all of it)
+    const ground = layerOf(W, H), coast = layerOf(W, H), base = layerOf(W, H), gc = ground.getContext('2d'), cc = coast.getContext('2d'), bc = base.getContext('2d');
+    const onMap = x => x.setTransform(k * dpr, 0, 0, k * dpr, (Wc / 2 - cx * k) * dpr, (Hc / 2 - cy * k) * dpr), flat = x => x.setTransform(1, 0, 0, 1, 0, 0);
+    const y = +R.p, y0 = Date.UTC(y, 0, 1), span = Date.UTC(y + 1, 0, 1) - y0, fr = d => Math.max(0, Math.min(1, (Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) || 1) - y0) / span)); // a date as its share of the year
+    const hot = hex(pal.hot), land = hex(pal.land), glow = hex(pal.flash), tone = n => pal.lo + (pal.hi - pal.lo) * Math.min(1, ((n || 1) - 1) / 4), rgb = a => `rgb(${Math.round(a[0])},${Math.round(a[1])},${Math.round(a[2])})`;
+    const tint = n => { const t = tone(n); return hot.map((x, i) => Math.round(x * t + land[i] * (1 - t))); }; // a place's fill after n visits, as paintMap mixes it
+    // the places in sight: f is when a new one lights up (2: never), n its visits so far, set once its flash has settled into base
+    const places = v.seen.map(([name, h]) => ({ path: h.path, bb: h.bb, f: R.now.has(name) ? fr(R.s.first.get(name)) : 2, rest: R.before.has(name) ? pal.before : pal.land, n: 0, set: false, fill: '', near: null })), byName = new Map(v.seen.map(([name], i) => [name, places[i]]));
+    const news = places.filter(o => o.f <= 1).sort((a, b) => a.f - b.f), px = (x, y) => [((x - cx) * k + Wc / 2) * dpr, ((y - cy) * k + Hc / 2) * dpr], PAD = 16, m = PAD * 2 / (k * dpr); // a box is PAD px wider than its place (a mitred corner of the edge reaches up to 15 px out), and takes in the places within PAD px of it
+    for (const o of news) o.near = places.filter(q => q.bb[0] < o.bb[2] + m && q.bb[2] > o.bb[0] - m && q.bb[1] < o.bb[3] + m && q.bb[3] > o.bb[1] - m);
+    const drops = R.stops.map(x => { const o = byName.get(x.e.hood), a = x.q && Geom.proj(x.q), on = !!a && isFinite(a[0]) && isFinite(a[1]) && v.f.ok(a); return { f: fr(x.e.date), o: o && o.f <= 1 ? o : null, x: on ? (a[0] - cx) * k + Wc / 2 : NaN, y: on ? (a[1] - cy) * k + Hc / 2 : NaN }; }); // oldest first
+    gc.fillStyle = pal.water; gc.fillRect(0, 0, W, H); onMap(gc); gc.fillStyle = pal.other; gc.fill(g.other); gc.fillStyle = pal.water; gc.fill(g.water);
+    onMap(cc); cc.lineWidth = 1 / k; cc.strokeStyle = pal.coast; cc.stroke(g.coast);
+    bc.drawImage(ground, 0, 0); onMap(bc); for (const o of places) { bc.fillStyle = o.rest; bc.fill(o.path); } bc.lineWidth = .9 / k; bc.strokeStyle = pal.seam; for (const o of places) bc.stroke(o.path); flat(bc); bc.drawImage(coast, 0, 0);
+    const patch = o => { // one place's box of base again: ground, the places in it, their seams, the edges of the settled ones, the coast
+      const a = px(o.bb[0], o.bb[1]), b = px(o.bb[2], o.bb[3]), x0 = Math.max(0, Math.floor(a[0]) - PAD), y0 = Math.max(0, Math.floor(a[1]) - PAD), w = Math.min(W, Math.ceil(b[0]) + PAD) - x0, h = Math.min(H, Math.ceil(b[1]) + PAD) - y0; if (w <= 0 || h <= 0) return;
+      flat(bc); bc.save(); bc.beginPath(); bc.rect(x0, y0, w, h); bc.clip(); bc.drawImage(ground, x0, y0, w, h, x0, y0, w, h); onMap(bc);
+      for (const q of o.near) { bc.fillStyle = q.set ? q.fill : q.rest; bc.fill(q.path); }
+      bc.lineWidth = .9 / k; bc.strokeStyle = pal.seam; for (const q of o.near) bc.stroke(q.path);
+      bc.lineWidth = 1.5 / k; bc.strokeStyle = pal.edge; for (const q of o.near) if (q.set) bc.stroke(q.path);
+      flat(bc); bc.drawImage(coast, x0, y0, w, h, x0, y0, w, h); bc.restore();
+    };
+    // the page's side: the month over the map, the ruler under it, the numbers (each counts the dates that have gone by)
+    const chip = body.querySelector('.lk-symon'), ticks = [...body.querySelectorAll('.lk-syrule i')], names = R.months.map(mo => mon(mo.k)), monF = R.months.map(mo => fr(mo.k + '-01')), ld = body.querySelector('.lk-syld');
+    const dates = { days: R.days.map(fr), spots: R.stops.filter(x => !x.e.n).map(x => fr(x.e.date)), visits: drops.map(d => d.f), hoods: R.s.hoods.map(h => fr(R.s.first.get(h))).sort((p, q) => p - q) };
+    const nums = [...body.querySelectorAll('[data-lk-n]')].map(el => ({ el, at: own(dates, el.dataset.lkN) || [], i: 0, shown: 0, last: el.textContent }));
+    if (ld) ld.style.minHeight = ld.offsetHeight + 'px'; // the sentence keeps the height it ends with, so the map above it keeps its size while the numbers grow
+    ticks.forEach(t => t.classList.remove('on')); nums.forEach(o => { o.el.textContent = '0'; });
+    flat(c); c.drawImage(base, 0, 0);
+    const R1 = 2.7 * 1.55, R2 = 2.7, flash = [], stale = new Set(); let hi = 0, di = 0, mi = -1, over = false, moved = true; // stale: the places whose box of base is to be drawn again this frame, once each
+    runPlay(ms => {
+      const cur = Math.min(1, ms / PLAY);
+      while (hi < news.length && news[hi].f <= cur) flash.push(news[hi++]);
+      const d0 = di; while (di < drops.length && drops[di].f <= cur) { const o = drops[di++].o; if (o && o.n++ < 5 && o.set) stale.add(o); } // a visit deepens its place, up to the fifth
+      for (let i = 0; i < flash.length; i++) if (ms - flash[i].f * PLAY >= FLASH) { flash[i].set = true; stale.add(flash[i]); flash.splice(i--, 1); }
+      const moving = !!(di !== d0 || stale.size || flash.length || (di && ms - drops[di - 1].f * PLAY < DROP)), draw = moving || moved; moved = moving; // (di !== d0: a dot that became due in a long gap between frames is still drawn) nothing lighting up, settling or dropping, and the frame before drew it at rest: the canvas keeps its picture
+      if (stale.size) { for (const o of stale) o.fill = rgb(tint(o.n)); for (const o of stale) patch(o); stale.clear(); }
+      if (draw) {
+        flat(c); c.drawImage(base, 0, 0);
+        if (flash.length) { onMap(c); for (const o of flash) { const t = Math.max(0, (ms - o.f * PLAY) / FLASH), to = tint(o.n); c.fillStyle = rgb(glow.map((x, i) => x * (1 - t) + to[i] * t)); c.fill(o.path); } c.lineWidth = 1.5 / k; c.strokeStyle = pal.edge; for (const o of flash) c.stroke(o.path); }
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        for (let i = 0; i < di; i++) { const d = drops[i]; if (d.x !== d.x) continue; const age = ms - d.f * PLAY, s = age >= DROP ? 1 : Math.max(0, backOut(age / DROP)); c.fillStyle = pal.ring; c.beginPath(); c.arc(d.x, d.y, R1 * s, 0, 7); c.fill(); c.fillStyle = pal.dot; c.beginPath(); c.arc(d.x, d.y, R2 * s, 0, 7); c.fill(); }
+      }
+      let mo = mi; while (mo < 11 && monF[mo + 1] <= cur) mo++;
+      if (mo !== mi) { for (let i = Math.max(0, mi); i <= mo; i++) if (ticks[i]) ticks[i].classList.add('on'); if (ticks[mi]) ticks[mi].classList.remove('now'); if (ticks[mo]) ticks[mo].classList.add('now'); mi = mo; if (chip) chip.textContent = names[mo]; }
+      for (const o of nums) { while (o.i < o.at.length && o.at[o.i] <= cur) o.i++; if (o.i !== o.shown) { o.shown = o.i; o.el.textContent = o.i; } }
+      if (cur >= 1 && !over) { over = true; if (chip) chip.classList.add('gone'); if (ticks[mi]) ticks[mi].classList.remove('now'); }
+      return !(over && !flash.length && ms >= PLAY + DROP);
+    }, still => {
+      ground.width = coast.width = base.width = 0; if (!still) return; // cut short with its card still up: the page's side at its end (remap draws the map)
+      nums.forEach(o => { o.el.textContent = o.last; }); ticks.forEach(t => { t.classList.add('on'); t.classList.remove('now'); }); if (chip) chip.classList.add('gone');
+    });
+  }
+  // The day to remember: the day's spots that have a position, numbered in the order they were made, the dashed line running from one
+  // to the next. The ground (the day's neighborhoods tinted and named) is drawn once; a frame copies it and draws the line and the pins
+  function playDay(body, R, still) {
+    const cv = body.querySelector('canvas.lk-sydaymap'), d = R.day; if (!cv || !d || !canMap()) return;
+    const Wc = cv.clientWidth, Hc = cv.clientHeight, A2 = d.at.map(q => { const a = q && Geom.proj(q); return a && isFinite(a[0]) && isFinite(a[1]) ? a : null; }), ok = A2.filter(Boolean); if (!Wc || !Hc || !ok.length) return;
+    const bb = ok.reduce((b, a) => [Math.min(b[0], a[0]), Math.min(b[1], a[1]), Math.max(b[2], a[0]), Math.max(b[3], a[1])], [Infinity, Infinity, -Infinity, -Infinity]), min = 2200 / Geom.UNIT_M, bw = Wc * .5, bh = Hc * .44; // the spots in the middle half, at least ~2 km across
+    const k = Math.min(bw / Math.max(bb[2] - bb[0], min), bh / Math.max(bb[3] - bb[1], min * bh / bw)), cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2, dpr = 2, pal = themed(cv), g = geo(), seen = inSight(k, cx, cy, Wc, Hc), mine = new Set(d.hoods);
+    const W = cv.width = Math.round(Wc * dpr), H = cv.height = Math.round(Hc * dpr), c = cv.getContext('2d'), base = layerOf(W, H), bc = base.getContext('2d'), warm = mix(pal.hot, pal.land, .3);
+    const P = []; A2.forEach((a, i) => { if (a) P.push({ x: (a[0] - cx) * k + Wc / 2, y: (a[1] - cy) * k + Hc / 2, n: i + 1 }); });
+    bc.setTransform(dpr, 0, 0, dpr, 0, 0); bc.fillStyle = pal.water; bc.fillRect(0, 0, Wc, Hc); bc.setTransform(k * dpr, 0, 0, k * dpr, (Wc / 2 - cx * k) * dpr, (Hc / 2 - cy * k) * dpr);
+    bc.fillStyle = pal.other; bc.fill(g.other); bc.fillStyle = pal.water; bc.fill(g.water);
+    for (const [name, h] of seen) { bc.fillStyle = mine.has(name) ? warm : pal.land; bc.fill(h.path); }
+    bc.lineWidth = .9 / k; bc.strokeStyle = pal.seam; for (const [, h] of seen) bc.stroke(h.path);
+    bc.lineWidth = 1.5 / k; bc.strokeStyle = pal.edge; for (const [name, h] of seen) if (mine.has(name)) bc.stroke(h.path);
+    bc.lineWidth = 1 / k; bc.strokeStyle = pal.coast; bc.stroke(g.coast); bc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // each of the day's neighborhoods named where the name is clearest of the route (a name is wide: a miss up or down counts double)
+    bc.font = '700 10.5px Figtree, "Avenir Next", sans-serif'; bc.textAlign = 'center'; bc.textBaseline = 'middle'; bc.lineJoin = 'round'; bc.lineWidth = 4; bc.strokeStyle = warm; bc.fillStyle = mix(pal.hot, pal.dot, .75); try { bc.letterSpacing = '1.2px'; } catch (e) {}
+    const segD = (x, y, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a.x - dx * t, (y - a.y - dy * t) * 2.2); }, clear = (x, y) => Math.min(...P.map((q, i) => i ? segD(x, y, P[i - 1], q) : Math.hypot(x - q.x, (y - q.y) * 2.2)));
+    for (const [name, h] of seen) { if (!mine.has(name)) continue; const text = name.toUpperCase(), w = bc.measureText(text).width / 2, X = t => Math.max(w + 8, Math.min(Wc - w - 8, ((h.bb[0] + (h.bb[2] - h.bb[0]) * t) - cx) * k + Wc / 2)), Y = t => Math.max(14, Math.min(Hc - 14, ((h.bb[1] + (h.bb[3] - h.bb[1]) * t) - cy) * k + Hc / 2));
+      const at = [[.5, .5], [.5, .16], [.5, .84], [.5, .3], [.5, .7], [.28, .3], [.72, .3], [.28, .7], [.72, .7], [.3, .16], [.7, .16], [.3, .84], [.7, .84]].map(([a, b]) => [X(a), Y(b)]).map(q => [q, Math.min(clear(q[0] - w, q[1]), clear(q[0], q[1]), clear(q[0] + w, q[1]))]).sort((a, b) => b[1] - a[1])[0][0];
+      bc.strokeText(text, at[0], at[1]); bc.fillText(text, at[0], at[1]); }
+    try { bc.letterSpacing = '0px'; } catch (e) {}
+    const RUN = 1500, POP = 260, seg = P.slice(1).map((q, i) => Math.hypot(q.x - P[i].x, q.y - P[i].y)), total = seg.reduce((a, b) => a + b, 0) || 1, reach = [0]; seg.forEach(s => reach.push(reach[reach.length - 1] + s / total)); const when = reach.map(r => RUN * (1 - Math.cbrt(1 - r))); // how far along the line each spot is, and when the line gets there
+    c.font = '800 13px "Bricolage Grotesque", "Avenir Next", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineCap = 'round';
+    const frame = ms => {
+      const u = ms >= RUN ? 1 : easeOut(ms / RUN), end = ms >= RUN + POP;
+      c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(base, 0, 0); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (P.length > 1) { c.setLineDash([5, 6]); c.lineWidth = 2; c.strokeStyle = pal.route; c.beginPath(); c.moveTo(P[0].x, P[0].y);
+        for (let i = 1; i < P.length; i++) { if (u >= reach[i]) c.lineTo(P[i].x, P[i].y); else { const f = (u - reach[i - 1]) / (reach[i] - reach[i - 1] || 1); if (f > 0) c.lineTo(P[i - 1].x + (P[i].x - P[i - 1].x) * f, P[i - 1].y + (P[i].y - P[i - 1].y) * f); break; } }
+        c.stroke(); c.setLineDash([]); }
+      for (let i = 0; i < P.length; i++) { if (u < reach[i]) break; const q = P[i], age = end ? POP : ms - when[i], s = age >= POP ? 1 : Math.max(.05, backOut(age / POP)); c.fillStyle = pal.ring; c.beginPath(); c.arc(q.x, q.y, 14 * s, 0, 7); c.fill(); c.fillStyle = pal.hot; c.beginPath(); c.arc(q.x, q.y, 11.5 * s, 0, 7); c.fill(); if (s > .6) { c.fillStyle = '#fff'; c.fillText(String(q.n), q.x, q.y + .5); } }
+      return !end;
+    }, free = () => { base.width = 0; };
+    if (still || reduced()) { frame(RUN + POP); free(); } else { frame(0); runPlay(frame, free); }
+  }
+  function syClick(ev) {
+    const b = ev.target.closest('button, a'), k = b && b.dataset.sy; if (b && b.disabled) return;
+    if (k === 'close') closeStory(); else if (k === 'prev') showCard(sy.i - 1); else if (k === 'next') showCard(sy.i + 1); else if (k === 'again') { showCard(0); sy.el.firstChild.focus({ preventScroll: true }); }
+    else if (k === 'days') { closeStory(); backToTimeline(); } else if (b && b.dataset.lk === 'share') share(sy.el);
+    else if (!b) { const r = sy.el.firstChild.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right) closeStory(); else showCard(sy.i + (ev.clientX - r.left < r.width / 3 ? -1 : 1)); } // beside the card on a wide screen: the backdrop closes it
+  }
+  function syKey(e) { // on the document, before anything else hears the key
+    if (!sy) return false; if (e.altKey || e.ctrlKey || e.metaKey) return false; // the browser's own (Alt and Left is its Back)
+    if (e.key === 'Escape') closeStory(); else if (e.key === 'ArrowRight') showCard(sy.i + 1); else if (e.key === 'ArrowLeft') showCard(sy.i - 1);
+    else if (e.key === 'Tab') { const f = [...sy.el.querySelectorAll('button:not([disabled]), a[href]')].filter(x => x.getClientRects().length), a = document.activeElement, at = f.indexOf(a); if (!f.length) return true; if (!sy.el.contains(a) || at < 0 || (e.shiftKey ? at === 0 : at === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } return true; } // the focus stays in the story
+    else return true;
+    e.preventDefault(); return true;
+  }
 
   // ---------- the image: 1080 x 1350, light palette, drawn once the fonts are in ----------
-  // made: the image being drawn or drawn last, for these numbers (sk) and this photo count (nph); ready: the last one finished, which the
-  // Share tap hands to the share sheet at once (a tap's permission does not survive waiting for a drawing)
+  // The period in large type and a tilted stamp, the map in a frame with up to three prints of the period's photos down its right, the
+  // sentence, two records and the top spot, the wordmark. made: the image being drawn or drawn last, for these words and numbers (sk)
+  // and this photo count (nph); ready: the last one finished, which the Share tap hands to the share sheet at once (a tap's permission
+  // does not survive waiting for a drawing)
   let made = null, ready = null;
+  const printOwners = R => R.rated.concat(R.uniq.filter(e => !e.rating)).slice(0, IMGN); // the spots a print may come from: the best-rated first
   function prepare(p) {
-    const s = stats(p), sk = p + '|' + JSON.stringify([s.places, s.spots, s.visits, s.top.map(e => e.key), s.hoods, s.ents.map(e => e.key)]);
+    const R = recap(p), s = R.s, sk = p + '|' + JSON.stringify([ledeParts(R), R.recs.map(r => [r.k, r.v, r.d]), R.expl && R.expl.text, printOwners(R).map(e => [e.key, e.name, e.rating]), s.hoods, s.ents.map(e => e.key), R.pts]); // a spot renamed, rated again or moved on the map is another picture
     if (made && made.p === p && made.sk === sk && (made.busy || made.nph === phNum(new Set(ownersOf(s.ents)), p))) return;
     const job = made = { p, sk, busy: true, failed: false, nph: null }, name = `seven-by-seven-${p}.png`;
-    imgOwners(s).slice(0, IMGN).forEach(listOf); // the image's lists join the queue first
-    draw(p, s, job).then(c => new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('no image')), 'image/png'))).then(b => {
+    printOwners(R).forEach(e => listOf(e.owner)); // the image's lists join the queue first
+    draw(p, R, job).then(c => new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('no image')), 'image/png'))).then(b => {
       job.busy = false; const r = { file: new File([b], name, { type: 'image/png' }), url: URL.createObjectURL(b), name };
       if (made !== job) { URL.revokeObjectURL(r.url); return; }
-      const old = ready; ready = { p, sk, r }; if (old) setTimeout(() => { if (!document.querySelector(`#lk-out [src="${old.r.url}"]`)) URL.revokeObjectURL(old.r.url); }, 60000);
-      shareBtn();
+      const old = ready; ready = { p, sk, r }; shareBtn(); if (old) setTimeout(() => { if (!document.querySelector(`[src="${old.r.url}"], [href="${old.r.url}"]`)) URL.revokeObjectURL(old.r.url); }, 60000); // shareBtn has moved the previews to the new one; a Save link still on screen keeps the old
     }, e => { job.busy = false; job.failed = true; console.warn('recap image failed', e); shareBtn(); });
   }
   const isReady = () => !!(ready && made && ready.p === period && ready.sk === made.sk);
-  function shareBtn() { // 'Preparing the image' (disabled) until an image for these numbers is ready
-    const b = A.panel.querySelector('[data-lk="share"]'); if (!b) return; const ok = isReady(), bad = !ok && made && made.failed;
-    b.disabled = !ok; b.textContent = ok ? 'Share as image' : bad ? 'Could not make the image' : 'Preparing the image';
-    if (ok || bad) b.removeAttribute('aria-busy'); else b.setAttribute('aria-busy', 'true');
+  function shareBtn() { // 'Preparing the image' (disabled) until an image for these words and numbers is ready; the previews show it
+    const ok = isReady(), bad = !ok && made && made.failed;
+    for (const root of [A.panel, sy && sy.el]) { if (!root) continue;
+      root.querySelectorAll('[data-lk="share"]').forEach(b => { b.disabled = !ok; b.textContent = ok ? 'Share as image' : bad ? 'Could not make the image' : 'Preparing the image'; if (ok || bad) b.removeAttribute('aria-busy'); else b.setAttribute('aria-busy', 'true'); });
+      if (ok) root.querySelectorAll('[data-lk-pv]').forEach(el => { if (el.querySelector(`[src="${ready.r.url}"]`)) return; const img = new Image(); img.alt = el.dataset.lkAlt || ''; img.width = W; img.height = H; img.src = ready.r.url; el.replaceChildren(img); });
+    }
   }
   async function fonts() {
     if (!document.fonts) return;
     try { await Promise.all(['700 100px "Bricolage Grotesque"', '600 40px "Bricolage Grotesque"', '400 28px Figtree', '500 28px Figtree', '600 28px Figtree', '700 28px Figtree'].map(f => document.fonts.load(f, 'Seven by Seven 0123456789'))); await document.fonts.ready; } catch (e) {}
   }
   const loadImg = src => new Promise(res => { if (!src) { res(null); return; } const i = new Image(); i.onload = () => (i.decode ? i.decode().catch(() => {}) : Promise.resolve()).then(() => res(i.naturalWidth ? i : null)); i.onerror = () => res(null); i.src = src; }); // a photo that fails is left out
-  async function photosFor(s, p) { // up to six thumbs of photos from the period: the top-rated spots first, then the rest, newest first; one per place or spot in turn
-    const lists = await Promise.all(imgOwners(s).slice(0, IMGN).map(listOf));
-    const per = lists.map(l => l.filter(x => x.t && (photoDay(x) || '').startsWith(p)).map(x => x.t));
-    const out = []; for (let r = 0; out.length < 6 && per.some(l => l.length > r); r++) per.forEach(l => { if (out.length < 6 && l[r]) out.push(l[r]); });
-    return (await Promise.all(out.map(loadImg))).filter(Boolean);
+  async function printsFor(R, p) { // up to three prints: a photo from the period of the best-rated spots that have one, no photo twice (thumbnails)
+    if (!photosOn()) return [];
+    const es = printOwners(R), lists = await Promise.all(es.map(e => listOf(e.owner))), used = new Set(), out = [];
+    for (let i = 0; i < es.length && out.length < 3; i++) { const ph = lists[i].find(x => x.t && (photoDay(x) || '').startsWith(p) && !used.has(x.t)); if (ph) { used.add(ph.t); out.push({ name: es[i].name, t: ph.t }); } }
+    const ims = await Promise.all(out.map(o => loadImg(o.t))); return out.map((o, i) => ({ name: o.name, im: ims[i] })).filter(o => o.im);
   }
   function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   function fit(g, text, max) { if (g.measureText(text).width <= max) return text; const cs = Array.from(text); while (cs.length > 1 && g.measureText(cs.join('') + '…').width > max) cs.pop(); return cs.join('').trimEnd() + '…'; } // by code point: never half an emoji
   const spaced = (g, px) => { if ('letterSpacing' in g) g.letterSpacing = px + 'px'; };
-  async function draw(p, s, job) {
+  function lines(g, text, max, n) { // text in at most n lines of max px, by words; the last line cut with an ellipsis
+    const out = []; let line = '';
+    for (const w of String(text).split(/\s+/).filter(Boolean)) { const t = line ? line + ' ' + w : w; if (line && g.measureText(t).width > max) { out.push(line); line = w; } else line = t; }
+    if (line) out.push(line); if (out.length > n) out.splice(n - 1, out.length, out.slice(n - 1).join(' '));
+    return out.map(l => fit(g, l, max));
+  }
+  const PRINTS = [[34, -64, 4], [-22, 168, -3], [52, 398, 2.5]]; // a print: in from the map's right edge, down from its top, its tilt in degrees
+  async function draw(p, R, job) {
     await fonts();
-    const imgs = await photosFor(s, p), nph = job.nph = photosOn() ? phNum(new Set(ownersOf(s.ents)), p) : '0'; // the photo count as known now ('37+' while lists are still out)
+    const prints = await printsFor(R, p); job.nph = photosOn() ? phNum(new Set(ownersOf(R.s.ents)), p) : '0'; // the photo count as known now ('37+' while lists are still out)
     const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const g = c.getContext('2d'), L = LIGHT, X = 96, R = W - 96, D = '"Bricolage Grotesque", "Avenir Next", "Helvetica Neue", Arial, sans-serif', F = 'Figtree, "Avenir Next", "Helvetica Neue", Arial, sans-serif';
-    g.fillStyle = L.paper; g.fillRect(0, 0, W, H);
-    g.strokeStyle = L.line2; g.lineWidth = 2; rr(g, 40, 40, W - 80, H - 80, 28); g.stroke(); // the postcard edge
-    g.textBaseline = 'alphabetic';
-    // the wordmark, and the passport stamp of the period
-    g.font = `700 52px ${D}`; g.fillStyle = L.ink; g.fillText('Seven by Seven', X, 146); g.fillStyle = L.accent; g.fillText('.', X + g.measureText('Seven by Seven').width, 146);
-    g.save(); g.translate(R - 120, 124); g.rotate(-5 * Math.PI / 180); g.globalAlpha = .86; g.font = `700 26px ${D}`; spaced(g, 3);
-    const st = p.length === 4 ? 'RECAP ' + p : 'RECAP ' + dayOf(p + '-01', { month: 'short' }).toUpperCase() + ' ' + p.slice(0, 4), sw = g.measureText(st).width + 36;
-    g.strokeStyle = L.accent; g.fillStyle = L.accent; g.lineWidth = 4; rr(g, -sw / 2, -30, sw, 58, 10); g.stroke(); g.lineWidth = 1.5; g.globalAlpha = .4; rr(g, -sw / 2 + 7, -23, sw - 14, 44, 6); g.stroke(); g.globalAlpha = .86;
-    g.textAlign = 'center'; g.fillText(st, 0, 9); g.restore(); spaced(g, 0); g.textAlign = 'left';
-    // the period
-    g.fillStyle = L.ink; g.font = `700 108px ${D}`; g.fillText(fit(g, periodName(p), R - X), X - 4, 292);
-    g.fillStyle = L.muted; g.font = `500 32px ${F}`; g.fillText(p.length === 4 ? 'The year in the logbook' : 'The month in the logbook', X, 346);
-    // the numbers: each at 96 px, smaller until it fits its column
-    const nums = [[s.places, s.places === 1 ? 'PLACE WALKED' : 'PLACES WALKED'], [s.spots, s.spots === 1 ? 'NEW SPOT' : 'NEW SPOTS'], [s.visits, s.visits === 1 ? 'VISIT' : 'VISITS'], [nph, nph === '1' ? 'PHOTO' : 'PHOTOS']], cw = (R - X) / 4;
-    g.strokeStyle = L.line2; g.lineWidth = 2; g.beginPath(); g.moveTo(X, 404); g.lineTo(R, 404); g.moveTo(X, 590); g.lineTo(R, 590); g.stroke();
-    nums.forEach(([n, l], i) => {
-      const x = X + i * cw + (i ? 24 : 0), room = cw - (i ? 24 : 0) - 16, t = String(n); let fs = 96;
-      if (i) { g.strokeStyle = L.line; g.beginPath(); g.moveTo(X + i * cw, 432); g.lineTo(X + i * cw, 562); g.stroke(); }
-      g.fillStyle = i ? L.ink : L.accent; g.font = `700 ${fs}px ${D}`; while (fs > 32 && g.measureText(t).width > room) { fs -= 4; g.font = `700 ${fs}px ${D}`; }
-      g.fillText(t, x, 516); g.fillStyle = L.muted; g.font = `600 18px ${F}`; spaced(g, 1.5); g.fillText(fit(g, l, cw - 28), x, 556); spaced(g, 0);
+    const g = c.getContext('2d'), L = LIGHT, X = 72, Rt = W - 72, DEEP = '#c9481a', D = '"Bricolage Grotesque", "Avenir Next", "Helvetica Neue", Arial, sans-serif', F = 'Figtree, "Avenir Next", "Helvetica Neue", Arial, sans-serif'; // DEEP: the accent, dark enough for the small labels
+    g.fillStyle = L.paper; g.fillRect(0, 0, W, H); g.textBaseline = 'alphabetic';
+    // the passport stamp, then the period beside it: a year at 236 px, a month's name as large as fits
+    const st = R.yr ? 'THE YEAR · RECAP' : p.slice(0, 4) + ' · RECAP'; g.font = `700 25px ${D}`; spaced(g, 3); const sw = g.measureText(st).width + 38;
+    g.save(); g.translate(Rt - sw / 2 - 6, 116); g.rotate(5 * Math.PI / 180); g.strokeStyle = L.accent; g.fillStyle = L.accent; g.lineWidth = 4; rr(g, -sw / 2, -30, sw, 58, 10); g.stroke(); g.lineWidth = 1.5; g.globalAlpha = .45; rr(g, -sw / 2 + 8, -22, sw - 16, 42, 5); g.stroke(); g.globalAlpha = 1;
+    g.textAlign = 'center'; g.fillText(st, 1.5, 9); g.restore(); g.textAlign = 'left';
+    const title = R.yr ? p : mon(p), room = Rt - X - sw - 36; let fs = R.yr ? 236 : 150; g.fillStyle = L.ink;
+    for (;;) { g.font = `700 ${fs}px ${D}`; spaced(g, -fs * .05); if (fs <= 72 || g.measureText(title).width <= room) break; fs -= 4; }
+    g.fillText(fit(g, title, room), X - fs * .04, R.yr ? 232 : 182); spaced(g, 0);
+    // the map in its frame: with prints the fit keeps to the left, clear of them
+    const mx = X, my = R.yr ? 285 : 252, mw = Rt - X, mh = 889 - my, mc = document.createElement('canvas'); mc.width = mw; mc.height = mh;
+    const drawn = paintMap(mc.getContext('2d'), mw, mh, 1, R, PRINT, prints.length ? { ax: .36, mw: .62, mh: .9, dot: 6, route: !R.yr } : { mw: .86, mh: .88, dot: 6, route: !R.yr });
+    g.save(); rr(g, mx, my, mw, mh, 28); g.clip(); if (drawn) g.drawImage(mc, mx, my); else { g.fillStyle = L.paper2; g.fillRect(mx, my, mw, mh); } g.restore(); mc.width = mc.height = 0;
+    g.strokeStyle = L.line2; g.lineWidth = 2; rr(g, mx, my, mw, mh, 28); g.stroke();
+    prints.forEach((pr, i) => {
+      const [dr, dt, deg] = PRINTS[i], pw = 270, phh = 233, iw = 248, ih = 180, im = pr.im, k = Math.max(iw / im.naturalWidth, ih / im.naturalHeight), sw2 = iw / k, sh2 = ih / k;
+      g.save(); g.translate(mx + mw - dr - pw / 2, my + dt + phh / 2); g.rotate(deg * Math.PI / 180);
+      g.shadowColor = 'rgba(20, 16, 10, .34)'; g.shadowBlur = 30; g.shadowOffsetY = 16; g.fillStyle = '#fff'; rr(g, -pw / 2, -phh / 2, pw, phh, 5); g.fill(); g.shadowColor = 'transparent';
+      g.fillStyle = L.paper3; g.fillRect(-iw / 2, -phh / 2 + 11, iw, ih); g.drawImage(im, (im.naturalWidth - sw2) / 2, (im.naturalHeight - sh2) / 2, sw2, sh2, -iw / 2, -phh / 2 + 11, iw, ih);
+      g.fillStyle = L.ink; g.font = `700 21px ${D}`; g.fillText(fit(g, pr.name, iw - 4), -iw / 2 + 2, -phh / 2 + 11 + ih + 28); g.restore();
     });
-    let y = 622;
-    // up to six photos in a grid
-    if (imgs.length) {
-      const n = imgs.length, cols = n <= 3 ? n : n === 4 ? 2 : 3, rows = Math.ceil(n / cols), gap = 16, wcell = (R - X - gap * (cols - 1)) / cols, hcell = Math.min(wcell * (cols === 1 ? .56 : cols === 2 ? .62 : .8), n > 3 ? (360 - gap) / 2 : 260); // room left under the grid for the top-rated spots
-      imgs.forEach((im, i) => {
-        const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols), off = (cols - inRow) * (wcell + gap) / 2, x = X + off + (i % cols) * (wcell + gap), yy = y + r * (hcell + gap);
-        const k = Math.max(wcell / im.naturalWidth, hcell / im.naturalHeight), sw2 = wcell / k, sh2 = hcell / k;
-        g.save(); rr(g, x, yy, wcell, hcell, 18); g.clip(); g.fillStyle = L.paper3; g.fillRect(x, yy, wcell, hcell); g.drawImage(im, (im.naturalWidth - sw2) / 2, (im.naturalHeight - sh2) / 2, sw2, sh2, x, yy, wcell, hcell); g.restore();
-      });
-      y += rows * hcell + (rows - 1) * gap + 50;
+    // the sentence, its numbers in the accent: on one line, else broken between two of its parts where the lines come out most even
+    const parts = ledeParts(R), runs = parts.map(([n, t], i) => [i && i === parts.length - 1 ? 'and ' : '', String(n), ' ' + t + (i === parts.length - 1 ? '.' : i === parts.length - 2 ? '' : ',')]);
+    let lf = 50, lay = null;
+    for (;;) {
+      g.font = `700 ${lf}px ${D}`; spaced(g, -lf * .03); const sp = g.measureText(' ').width, ws = runs.map(r => r.reduce((t, x) => t + g.measureText(x).width, 0)), sum = (a, b) => ws.slice(a, b).reduce((t, x) => t + x, 0) + sp * Math.max(0, b - a - 1);
+      if (sum(0, runs.length) <= Rt - X) lay = [[0, runs.length]]; else for (let i = 1; i < runs.length; i++) { const w = Math.max(sum(0, i), sum(i, runs.length)); if (w <= Rt - X && (!lay || w < lay.w)) { lay = [[0, i], [i, runs.length]]; lay.w = w; } }
+      if (lay || lf <= 30) break; lf -= 4;
     }
-    // the best spots, then the first times
-    const head = t => { g.fillStyle = L.muted; g.font = `600 22px ${F}`; spaced(g, 2.5); g.fillText(t, X, y); spaced(g, 0); y += 46; };
-    if (s.top.length && y < H - 200) {
-      head('TOP RATED');
-      for (const e of s.top) { if (y > H - 150) break; g.fillStyle = L.star; g.font = `400 30px ${F}`; const sr = stars(e.rating), w = g.measureText(sr).width; g.fillText(sr, R - w, y); g.fillStyle = L.ink; g.font = `600 36px ${D}`; g.fillText(fit(g, e.name, R - X - w - 30), X, y); y += 54; }
-      y += 18;
-    }
-    if (s.hoods.length && y < H - 170) {
-      head(s.hoods.length === 1 ? 'A NEW NEIGHBORHOOD' : s.hoods.length + ' NEW NEIGHBORHOODS');
-      const lim = H - 124; // the last baseline clear of the footer (its text sits at H - 84)
-      g.fillStyle = L.ink2; g.font = `500 32px ${F}`; let line = '', lines = 0, more = false;
-      for (const h of s.hoods) { const t = line ? line + ' · ' + h : h; if (g.measureText(t).width > R - X && line) { if (lines === 2 || y + 44 > lim) { more = true; break; } g.fillText(line, X, y); y += 44; lines++; line = h; } else line = t; }
-      if (line && y <= lim) g.fillText(fit(g, more ? line + ' …' : line, R - X), X, y);
-    }
-    g.fillStyle = L.muted; g.font = `500 22px ${F}`; g.fillText('A trail map of the Bay Area', X, H - 84); g.fillStyle = L.accent; g.beginPath(); g.arc(R - 8, H - 92, 8, 0, Math.PI * 2); g.fill();
+    (lay || [[0, runs.length]]).forEach(([a, b], li, all) => { let x = X; const y = (all.length === 1 ? 1000 : 971) + li * lf * 1.1, sp = g.measureText(' ').width; for (let i = a; i < b; i++) { runs[i].forEach((t, j) => { g.fillStyle = j === 1 ? L.accent : L.ink; g.fillText(t, x, y); x += g.measureText(t).width; }); x += sp; } });
+    spaced(g, 0);
+    // under a rule: the first two records, then the top spot (a third record with no rated spot)
+    g.strokeStyle = L.line2; g.lineWidth = 2; g.beginPath(); g.moveTo(X, 1066); g.lineTo(Rt, 1066); g.stroke();
+    const top = R.rated[0], cols = R.recs.slice(0, top ? 2 : 3).map(r => [r.k, r.v, r.d]); if (top) cols.push(['Top of the list', top.name, stars(top.rating), 1]);
+    if (!cols.length) { if (R.s.visits) cols.push(['Visits', String(R.s.visits), 'to ' + plural(R.uniq.length, 'spot')]); if (R.s.places) cols.push(['Places walked', String(R.s.places), '']); } // a thin period with no record: its plain counts, not an empty band
+    const gap = 28, cw = (Rt - X - gap * 2) / 3;
+    cols.forEach(([k, v, d, st2], i) => {
+      const x = X + i * (cw + gap); g.fillStyle = DEEP; g.font = `700 17px ${D}`; spaced(g, 2); g.fillText(fit(g, k.toUpperCase(), cw), x, 1106); spaced(g, 0);
+      g.fillStyle = L.ink; g.font = `700 32px ${D}`; g.fillText(fit(g, v, cw), x, 1144);
+      if (st2) { g.fillStyle = L.star; g.font = `400 24px ${F}`; spaced(g, 3); g.fillText(d, x, 1179); spaced(g, 0); } else { g.fillStyle = L.muted; g.font = `400 22px ${F}`; lines(g, d, cw, 2).forEach((l, j) => g.fillText(l, x, 1177 + j * 28)); }
+    });
+    g.font = `700 30px ${D}`; g.fillStyle = L.ink; g.fillText('Seven by Seven', X, 1288); g.fillStyle = L.accent; g.fillText('.', X + g.measureText('Seven by Seven').width, 1288);
+    if (R.expl) { g.font = `500 22px ${F}`; g.fillStyle = L.muted; g.textAlign = 'right'; g.fillText(fit(g, R.expl.text, 560), Rt, 1286); g.textAlign = 'left'; }
     return c;
   }
-  // the Share tap: the ready image goes to the share sheet inside the tap itself (nothing awaited first); no file sharing, or a refusal
-  // that is not the user cancelling, shows the picture to press and hold instead
-  function share() {
+  // the Share tap, on the page or in the story (root): the ready image goes to the share sheet inside the tap itself (nothing awaited
+  // first); no file sharing, or a refusal that is not the user cancelling, shows how to save the picture instead
+  function share(root) {
     const p = period; if (!isReady()) return;
-    const r = ready.r, files = [r.file]; let can = false;
+    const r = ready.r, files = [r.file]; let can = false; root = root || A.panel;
     try { can = !!(navigator.canShare && navigator.share && navigator.canShare({ files })); } catch (e) {}
-    if (!can) { fallback(p, r); return; }
-    let sh; try { sh = navigator.share({ files, title: 'Seven by Seven · ' + periodName(p) }); } catch (e) { fallback(p, r); return; }
-    Promise.resolve(sh).catch(e => { if (!(e && e.name === 'AbortError')) fallback(p, r); });
+    if (!can) { fallback(root, p, r); return; }
+    let sh; try { sh = navigator.share({ files, title: 'Seven by Seven · ' + periodName(p) }); } catch (e) { fallback(root, p, r); return; }
+    Promise.resolve(sh).catch(e => { if (!(e && e.name === 'AbortError')) fallback(root, p, r); });
   }
-  function fallback(p, r) {
-    const out = A.panel.querySelector('#lk-out'); if (!out || period !== p) return;
-    out.innerHTML = `<img src="${r.url}" alt="The recap of ${A.esc(periodName(p))} as an image" width="${W}" height="${H}"><p class="lk-hold">Press and hold the image to save it</p><div class="actions"><a class="btn sm" href="${r.url}" download="${A.esc(r.name)}">Save image</a></div>`;
-    out.hidden = false; out.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  function fallback(root, p, r) { // on the page the picture itself, to press and hold; the story already shows it (data-lk-slim)
+    const out = root.isConnected && root.querySelector('.lk-out'); if (!out || period !== p) return; const slim = out.hasAttribute('data-lk-slim');
+    out.innerHTML = `${slim ? '' : `<img src="${r.url}" alt="The recap of ${A.esc(periodName(p))} as an image" width="${W}" height="${H}">`}<p class="lk-hold">Press and hold the image to save it</p><div class="actions"><a class="btn sm" href="${r.url}" download="${A.esc(r.name)}">Save image</a></div>`;
+    out.hidden = false; if (!slim) out.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
   // ---------- events: one delegated listener on the panel for everything this file draws ----------
@@ -10808,7 +11342,7 @@ window.Lookback = (() => {
     if (b.dataset.lkGo) { let l = null; try { l = JSON.parse(b.dataset.lkGo); } catch (e) {} if (l) { if (A.state.view === 'timeline') openFrom(l); else A.go(l, { tap: true }); } return; }
     if (b.dataset.lkYear) { year = b.dataset.lkYear; renderTimeline(); A.panel.scrollTop = 0; remember(); if (window.Motion) Motion.swap(A.panel.children); return; } // the year's months fade in (js/motion.js)
     if (b.dataset.lkJump) { if (b.getAttribute('aria-disabled') !== 'true') jump(b.dataset.lkJump); return; }
-    if (b.dataset.lkRecap) { openRecap(b.dataset.lkRecap); return; }
+    if (b.dataset.lkRecap) { const yc = !!b.closest('#lk-yr'); openRecap(b.dataset.lkRecap); if (yc) openStory(b.dataset.lkRecap); return; } // the year card on the first screen: the year's page, and its story over it
     if (b.dataset.lkRm) { li.querySelector('.lk-dv').hidden = true; li.querySelector('.lk-rmq').hidden = false; li.querySelector('[data-lk-no]').focus(); return; }
     if (b.hasAttribute('data-lk-no')) { li.querySelector('.lk-rmq').hidden = true; li.querySelector('.lk-dv').hidden = false; li.querySelector('[data-lk-rm]').focus(); return; }
     if (b.dataset.lkYes) { removeVisit(id, b.dataset.lkYes); return; }
@@ -10821,6 +11355,7 @@ window.Lookback = (() => {
     else if (k === 'otd-off') { try { localStorage.setItem(DISMISS, today()); } catch (e) {} const c = A.panel.querySelector('#lk-otd'); if (c) c.remove(); A.toast('Hidden until tomorrow', 2200); }
     else if (k === 'yr-off') { try { localStorage.setItem(YEAR_OFF, b.dataset.lkY); } catch (e) {} const c = A.panel.querySelector('#lk-yr'); if (c) c.remove(); A.toast('Hidden until next December', 2200); }
     else if (k === 'share') share();
+    else if (k === 'story') openStory(period, b);
   }
   function onKey(e) {
     const t = e.target;
@@ -10837,25 +11372,28 @@ window.Lookback = (() => {
     A.panel.addEventListener('click', onClick);
     A.panel.addEventListener('keydown', onKey);
     A.panel.addEventListener('focusout', e => { if (e.target.dataset && e.target.dataset.lkDay) commitDay(e.target, false); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && A.state.view === 'recap' && !document.querySelector('dialog[open]') && !(e.target.matches && e.target.matches('input, textarea, select'))) { e.stopImmediatePropagation(); backToTimeline(); } }, true); // Escape on a recap: back to the timeline, not the first screen
+    document.addEventListener('keydown', e => { if (sy) { if (syKey(e)) e.stopImmediatePropagation(); return; } if (e.key === 'Escape' && A.state.view === 'recap' && !document.querySelector('dialog[open]') && !(e.target.matches && e.target.matches('input, textarea, select'))) { e.stopImmediatePropagation(); backFromRecap(); } }, true); // the story's keys first; Escape on a recap: back to the timeline (a month opened from its year: to that year), not the first screen
+    window.addEventListener('popstate', closeStory); // Back with the story open: it goes
     document.addEventListener('click', e => { // the header's Back on a screen opened from the timeline: back to it, not up a level, once
       if (!e.target.closest || !e.target.closest('#head .up')) return;
       const wait = leaving > Date.now(); if (!wait) leaving = 0; if (!wait && !onFrom()) return;
       e.stopImmediatePropagation(); e.preventDefault(); if (wait) return;
       leaving = Date.now() + 2000; history.back();
     }, true);
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (tlRoot) A.panel.querySelectorAll('canvas[data-lk-drawn]').forEach(drawMap); }); // the month maps take the new colours
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retint); // the maps take the new colours
+    let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(remap, 200); }); // a turned phone, a resized window: the recap's maps at their new size
+    if (typeof MutationObserver === 'function') new MutationObserver(retint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); // and when the app's own appearance flips (Settings, or the Sky at dusk)
   }
   // app.js render(), with every view but the log form and the spots list: draws the timeline or the recap, and lets go of them otherwise
   function view(v) {
     const was = shown; shown = v;
     if (v !== 'recap' && io) { io.disconnect(); io = null; }
-    if (v !== 'timeline') leave(); if (v !== 'recap') recapOwners = null;
+    if (v !== 'timeline') leave(); if (v !== 'recap') { recapOwners = recapR = upTo = null; closeStory(); }
     if (v === 'timeline') { if (was !== 'timeline' && was !== 'recap') year = keepYear; keepYear = null; renderTimeline(); return true; } // from anywhere but the timeline or a recap: this year (or the year it was on, back from a screen opened from it)
     if (v === 'recap' && period) { renderRecap(); return true; }
     return false;
   }
-  return { init, view, popped, card, stamp, spotBlock, carry, join, markBeen, setLatest, photoOffer, photoDate, visitsOf, today, debug: { clean, okDay, okRead, entries, matches, stats, prepare, open: openRecap, get ready() { return isReady(); }, image: () => isReady() ? ready.r : null, queue: () => ({ busy, waiting: waiting.length, known: known.size }), fit, io: () => !!(io || tio), sharp: () => ({ alive: sharp.size, queued: sq.length, busy: sBusy, on: !!vis }) } };
+  return { init, view, popped, card, stamp, spotBlock, carry, join, markBeen, setLatest, photoOffer, photoDate, visitsOf, today, debug: { clean, okDay, okRead, entries, matches, stats, recap, prepare, open: openRecap, story: () => sy && { i: sy.i, n: sy.cards.length, ids: sy.cards.map(c => c.id), playing: !!play }, get ready() { return isReady(); }, image: () => isReady() ? ready.r : null, queue: () => ({ busy, waiting: waiting.length, known: known.size }), fit, io: () => !!(io || tio), sharp: () => ({ alive: sharp.size, queued: sq.length, busy: sBusy, on: !!vis }) } };
 })();
 
 </script>
@@ -12474,6 +13012,7 @@ window.Push = (() => {
     roads: roadList, selectedRoad: openRoadId, roadPins: roadPinList, roadPhoto, onPinDrag, roadShields: () => !state.placing, // roadShields: the route shields beside the names (none during a pin drop) // the log's roads and the open road's pinned photos (js/map.js; on the 3D map js/map3d/logroads.js)
     onRoadsDrawn() { setTimeout(() => { if (state.loc.road && !state.view && !state.query && !state.quiz) render(); }, 0); }, // the 3D map's roads failed with a road's page on screen: its wording follows at once (roadsDrawn); later, as the map may be mid-frame or not yet made
     alphaFor(i) { if (state.quiz) return 1; const sa = window.Stamps ? Stamps.alpha(i) : null; if (sa != null) return sa; /* a stamp on the map (js/stamps.js): its places bright, the rest dim */ const filtered = (state.filters.size > 0 && !matches(i)) || (state.bmOnly && !isWant(i)) ? .25 : 1; const veil = !state.showAll && state.lens !== 'done' && !isDone(i) ? .35 : 1; return filtered * veil; },
+    covered: () => sheet.covers, // the full sheet hides the map: the location dot's pulse waits (sheet's onLift and onChange start it again)
     onTap, onHover, onGestureStart() { fingerOn = true; mapBusyT = fingerT = performance.now(); closeLenses(); openAreas(false); }, onGestureEnd() { fingerOn = false; mapBusyT = performance.now(); }, onMove() { mapBusyT = fingerT = performance.now(); }, // (the map in use: the street map waits, streetGate)
     // the floating chrome (the control capsule; the search field, which on the phone sits in the capsule's top slot; the map chip; the "+") reserves its footprint so map labels avoid it
     occluders() { if (isPhone() && document.documentElement.classList.contains('sheet-full')) return []; return ['.top .search', '#ctl .stack', '#areas', '#addfab'].map(s => document.querySelector(s)).filter(el => el && el.offsetParent !== null && getComputedStyle(el).opacity !== '0').map(el => el.getBoundingClientRect()).filter(b => b.height > 0).map(b => [b.left - 4, b.top - 4, b.right + 4, b.bottom + 4]); },
@@ -12500,7 +13039,7 @@ window.Push = (() => {
   // canDismiss: something is open that a swipe down may close (never the log form, a pin drop, the name or join dialog, search or the quiz)
   const dialogOpen = () => !!document.querySelector('dialog[open]');
   const canDismiss = () => isPhone() && !state.quiz && !state.query && !state.placing && state.view !== 'log' && state.view !== 'roadedit' && !dialogOpen() && (!!state.view || level(state.loc) > 0);
-  const sheet = window.Sheet(sheetEl, { grip: $('grip'), head, panel, canDismiss, onDismiss: () => dismiss(), onChange(detent, vis, o) { if (o && (o.resize || o.quiet)) return; const sc = document.documentElement.classList; if (isPhone() && detent !== 'full' && sc.contains('searching')) { q.blur(); endSearch(); if (emptyOn) { emptyOn = false; render(); } } else if (isPhone() && detent === 'full' && state.query && !sc.contains('searching')) { sc.add('searching'); sheet.set('full', { quiet: true }); } if (isPhone() && detent !== 'full' && !map.userMoved && !state.quiz) flyToLoc(); } }); // dragging the sheet down leaves search mode so the controls come back; pulled up again with results still in it, the field comes back over them, the text in it (no focus: no keyboard), so results are never left at full with no field to change or clear
+  const sheet = window.Sheet(sheetEl, { grip: $('grip'), head, panel, canDismiss, onDismiss: () => dismiss(), onLift() { if (state.here) map.redraw(); }, onChange(detent, vis, o) { if (state.here) map.redraw(); if (o && (o.resize || o.quiet)) return; const sc = document.documentElement.classList; if (isPhone() && detent !== 'full' && sc.contains('searching')) { q.blur(); endSearch(); if (emptyOn) { emptyOn = false; render(); } } else if (isPhone() && detent === 'full' && state.query && !sc.contains('searching')) { sc.add('searching'); sheet.set('full', { quiet: true }); } if (isPhone() && detent !== 'full' && !map.userMoved && !state.quiz) flyToLoc(); } }); // dragging the sheet down leaves search mode so the controls come back; pulled up again with results still in it, the field comes back over them, the text in it (no focus: no keyboard), so results are never left at full with no field to change or clear
 
   // ---------- navigation ----------
   const hoodOfSpot = id => state.spots[id] ? state.spots[id].hood : null;
@@ -14854,7 +15393,7 @@ window.Push = (() => {
     toast(on ? `${s.name} bookmarked` : 'Bookmark removed'); await persist();
   }
   // o.stay: the panel stays where it is (the guide's Undo), redrawn
-  async function removeSpot(id, o = {}) { const sp = state.spots[id]; if (!sp) return; const olds = [id].concat(alsoOf(id)); delete state.spots[id]; if (o.stay) { render(); if (state.bmOnly) map.invalidate(); } else go(o.to || { hood: sp.hood, sub: sp.sub }, { replace: true, fly: false }); map.redraw(); const ok = await persist(), jobs = []; if (ok !== false && state.store === 'sync' && window.Photos) { for (const o of olds) if (!Object.hasOwn(state.spots, o) && !keptIn(o)) { try { jobs.push(Photos.removeAll(ownerKey.spot(o))); } catch (e) {} } } if (o.wait) await Promise.all(jobs).catch(() => {}); if (!o.quiet) toast(`${sp.name} removed`); return ok !== false; } // its photos go too (and those of the entries folded into it, unless one is a live entry again), best effort, once the delete is saved
+  async function removeSpot(id, o = {}) { const sp = state.spots[id]; if (!sp) return; const olds = [id].concat(alsoOf(id)); delete state.spots[id]; reflag(); if (o.stay) { render(); if (state.bmOnly) map.invalidate(); } else go(o.to || { hood: sp.hood, sub: sp.sub }, { replace: true, fly: false }); map.redraw(); const ok = await persist(), jobs = []; if (ok !== false && state.store === 'sync' && window.Photos) { for (const o of olds) if (!Object.hasOwn(state.spots, o) && !keptIn(o)) { try { jobs.push(Photos.removeAll(ownerKey.spot(o))); } catch (e) {} } } if (o.wait) await Promise.all(jobs).catch(() => {}); if (!o.quiet) toast(`${sp.name} removed`); return ok !== false; } // its photos go too (and those of the entries folded into it, unless one is a live entry again), best effort, once the delete is saved
 
   // ---------- where am I ----------
   // o.quiet: no message on failure, o.fail() instead (the log form's own lookup)
@@ -15026,7 +15565,7 @@ window.Push = (() => {
   window.addEventListener('resize', () => { map.resize(); map.redraw(); if (isPhone() !== wasPhone) { wasPhone = isPhone(); if (state.quiz) renderQuiz(); else if (state.placing) fitHead(); else render(); } else fitHead(); }); // across the breakpoint the first screen reorders its panel, and the quiz's header and card change layout (not mid pin-drop, whose header a render replaces) // resize() also catches a devicePixelRatio change (browser zoom)
   if (window.Stamps) Stamps.init({ state, panel, map, sheet, go, render, setHead, toast, esc, attr, niceDate, isPhone, nameKey, metres, cleanName, BY_SLUG, KINDS, IDX, REGIONS, U, owners: id => spotSrcs(id).map(s => s.owner) });
   if (window.Trash) Trash.init({ state, panel, go, render, persist, setHead, toast, esc, who, ownerKey, KINDS, removeSpot, storage: photoLine, photoApi: () => photoOpts && photoOpts.api, refresh: () => { if (state.lens === 'done') recolor(false); map.redraw(); render(); } }); // Recently deleted (js/trash.js)
-  if (window.Lookback) Lookback.init({ state, panel, go, render, persist, beforeWrite, toast, setHead, esc, attr, KINDS, IDX, BY_SLUG, ownerKey, cleanName, niceDate, isPhone, look: vibeLook, VERDICT });
+  if (window.Lookback) Lookback.init({ state, panel, go, render, persist, beforeWrite, toast, setHead, esc, attr, KINDS, IDX, BY_SLUG, ownerKey, cleanName, niceDate, isPhone, look: vibeLook, VERDICT, REGION_N, regionOf: hood => IDX[hood] != null ? HOODS[IDX[hood]].region : null, explored: hood => IDX[hood] != null && isDone(IDX[hood]) }); // regionOf, REGION_N, explored: the recap's "25 of 38 in the City explored"
   if (window.Pick) Pick.init({ state, panel, go, render, setHead, toast, esc, KINDS, GUIDE_K, IDX, HOODS, INFO, GUIDE, AWAY, Geom, map, sheet, isPhone, inPlay, isDone, isBm, guideMatch, nameKey, okLL, metres, niceDate, flagOf, commitSpot, toggleBm, removeSpot, spotSnap, needsName, beforeWrite, locateXY, locate, spotPhoto, spotQuery, spotApple, mapsLink, APPLE, today, ICON, who, cleanName,
     nextStamp: hood => window.Stamps ? Stamps.nextFor(hood) : null }); // the stamp a first visit to this place brings closest, and how many more it takes (js/stamps.js); null when it moves none
   if (window.FromPhotos) FromPhotos.init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone, commitSpot, removeSpot, stopPlacing, locate: (lon, lat) => { const [x, y] = Geom.proj([lon, lat]); return locateXY(x, y); }, onMap: (lon, lat) => !!boxAt(lon, lat), ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn: () => state.store === 'sync' && !!photoOpts, photoOpts: () => photoOpts, roadsOn, roads: () => state.roads, addRoad, savedRoad, areaOf: (lon, lat) => (boxAt(lon, lat) || {}).area || areaKey(state.loc.region), boxOf: (lon, lat) => (boxAt(lon, lat) || {}).b || null, roadNameKey, ROAD_NEAR: NEAR_M, roadIcon: x => roadIc(x.id ? roadMark(x.id) : x.r ? rowMark(x.r) : null) }); // roads: the outings' cards offer the roads they were taken on

@@ -690,6 +690,7 @@ ${m === tileMat && M3D.twin && PT.TWIN ? PT.TWIN(M3D.twin, gd) : ''}  float air 
     const sky = AIR ? PT.sky(THREE) : null; if (sky) scene.add(sky.mesh);
     const waterU = AIR ? AIR.water(THREE, waterMat) : null; let noise = null, wash = null, fogBank = null, fogWide = null, ferries = [], traffic = null;
     if (M3D.post && M3D.post.mark) for (const m of [waterMat, inlandMat]) M3D.post.mark(m);   // (js/map3d/post.js: what is water, for the lamps' light in it)
+    if (PARKS && M3D.post && M3D.post.markSome) { M3D.post.markSome(tileMat, 0); M3D.post.markSome(csMat, 1); }   // (the outlying lakes and rivers, drawn with the coast's ground: js/map3d/coast.js WETK)
     const TN = ROADS && M3D.tunnels || null; if (TN) for (const m of [tileMat, landMat, farMat, csMat, waterMat, inlandMat]) TN.hole(m);   // (the open cuttings that lead to the road tunnels, left out of the ground: js/map3d/tunnels.js)
     function meshOf(S, mat, ca) { // ca: the colour with an alpha, in 16-bit steps (the blocks, with the parks: paintTile)
       const g = new THREE.BufferGeometry();
@@ -805,6 +806,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       vertexShader: 'attribute float size; attribute vec3 tint; varying vec3 vTint; varying float vFade; uniform float uScale; uniform float uMin; uniform float uWorld; uniform float uMid;\nvoid main(){ vTint = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = length(mv.xyz); mv.xyz *= 1.0 - min(0.35 * min(size, uWorld), 0.25 * d) / max(d, 0.001); gl_Position = projectionMatrix * mv; float z = max(0.001, -mv.z), px = size * uScale / z; vFade = clamp(px / uMin, 0.12, 1.0) * mix(1.0,.81,smoothstep(5.,15.,px/uMin)) * mix(1.,1.39,smoothstep(.33,.74,size)); px *= 1.0 + 0.4 * uMid; gl_PointSize = clamp(px, uMin * (1.0 + 0.4 * uMid), max(uMin * (16.0 + 6.0 * size), uWorld * uScale / z)); }',
       fragmentShader: 'varying vec3 vTint; varying float vFade; uniform float uGain;\nvoid main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float halo = 1.0 - smoothstep(0.0, 1.0, r); float hot = 1.0 - smoothstep(0.0, .355,r); float a = .275 * halo * halo + .87 * hot * hot; gl_FragColor = vec4(vTint * a * vFade * uGain, 1.0); }',
     });
+    if (M3D.post && M3D.post.clear) M3D.post.clear(lightMat);   // (what is behind a light is still water)
     const lightSets = [], beamMat = new THREE.MeshBasicMaterial({ color: 0xbcd0ff, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); // (the Luxor's beam: made once, so the warm-up can compile it before the first night in Las Vegas)
     function pointsOf(list, parent) {
       if (list) list = list.filter(l => isFinite(l.x + l.y + l.z));   // (a light at a point not a number is left out: the Antioch bridge's last deck lights, where js/map3d/models.js reads its deck a hair past the end, made the bounds NaN)

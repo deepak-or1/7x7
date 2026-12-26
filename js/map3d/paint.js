@@ -926,14 +926,19 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
   // state (m3d_k1.z: none under a deck); from high up its colours eased most of the way to main's own (m3d_mD, mW, mS), so the places lead (m3d_k2.z); by night the city's
   // glow on the water near the shore, in soft broken streaks running towards the camera (m3d_k2.y, m3d_gc)
   // FREE: a tiling texture without its rows: two readings at offsets of their own, which one leading picked by a slow noise, so no patch comes back at an even step
-  // DAB: the lamps' light on the water by night breaks up on ripples that lie still on it, three sizes of them (6, 16 and 38 m), each let go before it is under a few pixels: how lit a point is (x), and the
-  // tilt of the water round it (y), which changes more slowly: by it the point mirrors a light from a height of its own (js/map3d/post.js). They run no way much, so they are the same from every side: seen low, level bars
-  const DAB = GLI ? `float m3dDn(vec2 p) { vec2 i = floor(p), f = p - i; i = mod(i, 289.0); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + vec2(1.0, 1.0), vec2(12.9898, 78.233)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
-vec2 m3dDab(vec2 p, float px) { vec2 q = vec2(0.64 * p.x + 0.77 * p.y, 1.5 * (0.77 * p.x - 0.64 * p.y)); vec3 s = vec3(0.045, 0.11, 0.27), w = vec3(0.9, 1.0, 0.7) * (1.0 - smoothstep(vec3(0.16), vec3(0.45), px / s)); w.z = max(w.z, 1e-3);
-  float t = m3dDn(q / 0.7 + 31.0); q += 0.045 * sin(q.yx * 17.0 + 6.0 * vec2(t, 1.0 - t)) + 0.012 * sin(q.yx * 61.0); float n = w.x * m3dDn(q / s.x + 3.0 * t) + w.y * m3dDn(vec2(0.8 * q.x + 0.6 * q.y, 0.8 * q.y - 0.6 * q.x) / s.y + 7.0) + w.z * m3dDn(vec2(0.6 * q.x - 0.8 * q.y, 0.6 * q.y + 0.8 * q.x) / s.z + 13.0);
-  return vec2(mix(0.4, smoothstep(0.50, 0.68, n / (w.x + w.y + w.z)), 1.0 - smoothstep(0.16, 0.45, px / s.z)), t); }
+  // STK: the lamps' light on the water by night, in short level strokes: each has a place of its own on the water (one in each square of a grid, anywhere in it; two seen from above, where it is no taller for being flat), where it stays as the view turns, and lies
+  // level on the screen from every side; about five times as long as it is tall, and a few pixels tall at any distance (two sizes at once, one going as the other comes: no step). p: the point; rt: the
+  // camera's right, on the water; pa: how much water a pixel covers, away from the camera; fc: the sine of the look down. Back: how much of a stroke the point is in, a number of the stroke's own, and
+  // how far the point is from the stroke's middle, right and up, in pixels: the whole stroke takes one light (js/map3d/post.js)
+  const DAB = GLI ? `vec4 m3dStk(vec2 p, vec2 rt, float pa, float fc) {
+  float B = 0.6 * min(1.0, 1.0 / (8.0 * fc)), l = log2(max(5.6 * pa / (2.0 * B), 0.016) * 64.0), i = floor(l), f = smoothstep(0.0, 1.0, l - i), up = smoothstep(0.35, 0.6, fc); vec4 o = vec4(0.0, 0.5, 0.0, 0.0); vec2 r = vec2(0.8 * rt.x + 0.6 * rt.y, 0.8 * rt.y - 0.6 * rt.x), u = vec2(r.y, -r.x); p = vec2(0.8 * p.x + 0.6 * p.y, 0.8 * p.y - 0.6 * p.x);
+  for (int j = 0; j < 16; j++) { float t = float(j), y2 = floor(t / 8.0), n = mod(floor(t / 4.0), 2.0), m = mod(t, 4.0); if (y2 > 0.5 && up <= 0.0) break; float s = exp2(i + n) / 64.0; vec2 q = p / s + 0.37 * (i + n) + 0.5 * y2, c = floor(q - 0.5) + vec2(mod(m, 2.0), floor(m * 0.5)), k = mod(c + 41.0 * (i + n) + 113.0 * y2, 289.0);
+    vec4 h = fract(k.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099)); h += dot(h, h.wzxy + 33.33); h = fract((h.xxyz + h.yzzw) * h.zywx); vec2 d = q - c - 0.5 - 0.8 * (h.xy - 0.5);
+    float A = 0.6 * (0.35 + 0.65 * h.z) * min(1.0, fc / 0.13), b = B * (0.5 + 0.2 * h.z + 0.3 * h.w), x = dot(d, r), y = dot(d, u) - 0.3 * b * sin(3.0 * x / A + 6.3 * h.z), v = (b * (1.0 - x * x / (A * A)) - abs(y)) * s / pa;
+    float g = clamp(v + 0.5, 0.0, 1.0) * (n < 0.5 ? 1.0 - f : f) * (y2 > 0.5 ? up : 1.0); if (g > o.x) o = vec4(g, h.w, x * s / (pa * fc), y * s / pa); }
+  return o; }
 ` : '';
-  const FREE = GLI ? DAB + `uniform float uStk;
+  const FREE = GLI ? `uniform float uStk;
 #if __VERSION__ >= 300
 #define m3dTG(t, u, x, y) textureGrad(t, u, x, y)
 #else
@@ -992,7 +997,7 @@ ${GLI ? `    float sheen0 = sheen, gust = smoothstep(.30,.66,m3dBr(gp/vec2(5.3,3
       float flecks=smoothstep(.50,.79,brush.y+.49*ripple)*smoothstep(.38,.82,brush.x);
       float glimmer=(.09+.91*shoal)*(.055+.945*reflection)*coast*m3d_k2.y;
       vec3 tint=mix(vec3(.055,.167,.31),m3d_gc,smoothstep(.22,.59,sn));${EBL ? ' tint = mix(tint, vec3(.50, .27, .07), .85 * lkM);' : ''}
-      totalEmissiveRadiance+=tint*glimmer*${GLI ? 'mix(.068*sheen0+.39*flecks, (.012+.43*m3dDab(gp,px).x*smoothstep(.25,.6,brush.y)), uStk)' : '(.068*sheen+.39*flecks)'}*(.53+.47*pools.b);${GLI ? '   // (uStk: how much the last stage lays the lamps\' own light in the water this frame, js/map3d/post.js, each under its lamp: then only the shore\'s glow is left here, in small dabs; else as it was)' : ''}
+      totalEmissiveRadiance+=tint*glimmer*${GLI ? 'mix(.068*sheen0+.39*flecks, .014+.015*smoothstep(.25,.6,brush.y), uStk)' : '(.068*sheen+.39*flecks)'}*(.53+.47*pools.b);${GLI ? '   // (uStk: how much the last stage lays the lamps\' own light in the water this frame, js/map3d/post.js, each under its lamp: then only the shore\'s glow is left here, faint and plain; else as it was)' : ''}
     }
     totalEmissiveRadiance += vec3(.12,.33,.39)*sheen*coast*.29*m3d_k1.z*(1.-m3dS.x);
     float gl = smoothstep(0.058,0.098,ripple) * (0.2 + 0.8 * smoothstep(0.4,0.73,brush.y))${GLI ? ' * (.2+.9*gust)' : ''};

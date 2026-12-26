@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Makes js/map3d/roaddata.js: the real highway network for the 3D map, from OpenStreetMap through the Overpass API.
+// Makes js/map3d/roaddata.js and js/map3d/roadfine.js: the real highway network for the 3D map, from OpenStreetMap through the
+// Overpass API; the second for the freeways' close look (smooth bends, ramps beside the road they leave, lane changes, signs: fineArea).
 //
 //   node tools/roads3d.js --raw <dir> [--pictures <dir>] [--far-m 10] [--links near|all]
 //
@@ -210,7 +211,7 @@ function ways(elements, area) {
     const lm = /^\s*(\d+)/.exec(typeof t.lanes === 'string' ? t.lanes : ''), lanes = lm ? Math.min(15, +lm[1]) : 0;
     let oneway = t.oneway === 'yes' || t.oneway === '1' || t.oneway === 'true' || ((hw === 'motorway' || hw === 'motorway_link') && t.oneway !== 'no');
     if (t.oneway === '-1') { pts = pts.slice().reverse(); oneway = true; }
-    const base = { id: e.id, cls: CLASS[hw], ref: str(t, 'ref', 40), name: str(t, 'name', 80), bname: str(t, 'bridge:name', 80), state, layer, lanes, oneway };
+    const base = { id: e.id, cls: CLASS[hw], ref: str(t, 'ref', 40), name: str(t, 'name', 80), bname: str(t, 'bridge:name', 80), state, layer, lanes, oneway, sign: [str(t, 'destination:ref', 60), str(t, 'destination', 90) || str(t, 'destination:street', 90), str(t, 'junction:ref', 12)].join('|') };
     for (const run of clip(pts, area.box)) { const w = { ...base, pts: run, len: lenLL(run) }; w.bridge = bridgeOf(w); out.push(w); }
   }
   return out;
@@ -325,6 +326,102 @@ function unpack(area) {
   return out;
 }
 
+// ---------- the close look's list (js/map3d/roadfine.js) ----------
+// The same ways as above, prepared for the freeways' close look (js/map3d/roads.js): nothing is simplified first. Ways are joined
+// only where every attribute agrees, the lane count too, and cut at every junction. At a junction the two ends that carry the
+// road through are paired, so the network becomes chains; each chain is sampled every few metres and faired (a smoothing that
+// does not shrink its bends), so a bend is a bend and not a row of chords, across the joins as well. A ramp's own line in the
+// data starts on the middle of the road it leaves: here it starts in the outer lane it leaves from, runs beside the road until its own line
+// has come clear, and only then follows it (hug); a merge the same, backwards. Per line end: how many lanes the roadway has there (a
+// lane that comes or goes tapers) and how far its lanes stand to one side, in half lanes. Then thinned to a few centimetres.
+const FINE = { step: 4, lane: 3.6, near: 0.05, far: 0.4, run: 70 };
+const FNEAR = [grow(SF, 0.03), [-122.34, 37.70, -122.16, 37.88], LV];
+const add2 = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k], unit = (a, b) => { const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+function fineArea(area, elements) {
+  const lon0 = Math.round(area.box[0] * 1e4) / 1e4, lat0 = Math.round(area.box[1] * 1e4) / 1e4, kx = kxAt(lat0), toM = ([lon, lat]) => [(lon - lon0) * kx, (lat - lat0) * KY];
+  let E = ways(elements, area).filter(w => !(w.cls === 1 && area.name === 'bay' && !nearLink(w))).map(w => ({ cls: w.cls, ref: w.ref, name: w.name, state: w.state, layer: w.layer, bridge: w.bridge, oneway: w.oneway, lanes: Math.min(8, w.lanes || [3, 1, 2, 2][w.cls]), sign: w.sign === '||' ? '' : w.sign, pts: w.pts }));
+  // cut where another way ends on a point inside this one
+  const endsAt = new Set(); E.forEach(e => { endsAt.add(key(e.pts[0])); endsAt.add(key(e.pts[e.pts.length - 1])); });
+  { const out = []; for (const e of E) { let a = 0; for (let i = 1; i < e.pts.length; i++) if (i === e.pts.length - 1 || endsAt.has(key(e.pts[i]))) { if (lenLL(e.pts.slice(a, i + 1)) > 0.05) out.push({ ...e, pts: e.pts.slice(a, i + 1) }); a = i; } } E = out; }
+  const nodes = new Map(), at = k => { let n = nodes.get(k); if (!n) nodes.set(k, n = { k, ends: [], pair: null }); return n; };
+  const index = () => { nodes.clear(); E.forEach(e => { e.a = key(e.pts[0]); e.b = key(e.pts[e.pts.length - 1]); at(e.a).ends.push([e, 0]); at(e.b).ends.push([e, 1]); }); }; index();
+  // joined where exactly two ends meet and everything about them agrees
+  { const same = (p, q) => p.cls === q.cls && (p.ref || p.name) === (q.ref || q.name) && p.state === q.state && p.layer === q.layer && p.bridge === q.bridge && p.lanes === q.lanes && p.oneway === q.oneway, gone = new Set();
+    for (const n of nodes.values()) { if (n.ends.length !== 2) continue; const [[p, i], [q, j]] = n.ends; if (p === q || !same(p, q)) continue; if (p.oneway && i === j) continue;
+      const P = i ? p.pts : p.pts.slice().reverse(), Q = j ? q.pts.slice().reverse() : q.pts, first = !p.oneway || i ? p : q; let pts = P.concat(Q.slice(1)); if (p.oneway && !i) pts = pts.reverse();
+      gone.add(q); const far = nodes.get(j ? q.a : q.b); p.sign = first.sign || (first === p ? q : p).sign; p.name = p.name || q.name; p.pts = pts; p.a = key(pts[0]); p.b = key(pts[pts.length - 1]);
+      // (the two ends' records moved to the joined line)
+      far.ends.forEach(r => { if (r[0] === q && r[1] === (j ? 0 : 1)) { r[0] = p; r[1] = -1; } }); const own = nodes.get(p.oneway && !i ? p.b : p.a); n.ends = [];   // (own: the first line's other end, at the joined line's start unless a one-way line was turned round)
+      for (const m of [far, own]) m.ends.forEach(r => { if (r[0] === p) r[1] = m.k === p.a && !(m.k === p.b && r[1] === 1) ? 0 : 1; }); }
+    E = E.filter(e => !gone.has(e)); index(); }
+  E.forEach(e => { e.m = e.pts.map(toM); });
+  // which way a line leaves its end, over its first 25 m
+  const away = (e, end) => { const P = end ? e.m.slice().reverse() : e.m; let s = 0, i = 1; while (i < P.length - 1 && (s += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])) < 25) i++; return unit(P[0], P[i]); };
+  for (const n of nodes.values()) { const c = []; for (let i = 0; i < n.ends.length; i++) for (let j = i + 1; j < n.ends.length; j++) { const [p, a] = n.ends[i], [q, b] = n.ends[j]; if (p === q || (p.oneway && q.oneway && a === b) || p.oneway !== q.oneway && n.ends.length > 2 && p.cls !== q.cls) continue;
+      const u = away(p, a), v = away(q, b), d = -(u[0] * v[0] + u[1] * v[1]); if (d < 0.6) continue; c.push([d + (p.cls === q.cls ? 0.6 : 0) + (p.cls !== 1 && q.cls !== 1 ? 0.6 : 0) + (p.ref && p.ref === q.ref ? 0.6 : 0) + 0.05 * Math.min(p.lanes, q.lanes) - 0.1 * Math.abs(p.lanes - q.lanes), i, j]); }
+    c.sort((x, y) => y[0] - x[0]); const used = new Set(); n.pairs = []; for (const [, i, j] of c) if (!used.has(i) && !used.has(j)) { used.add(i); used.add(j); n.pairs.push([n.ends[i], n.ends[j]]); } }
+  // the chains: lines end to end through the pairs, all in one direction (a two-way line is turned to fit)
+  const mate = (n, e, end) => { for (const [p, q] of n.pairs) { if (p[0] === e && p[1] === end) return q; if (q[0] === e && q[1] === end) return p; } return null; };
+  const flip = e => { e.pts.reverse(); e.m.reverse(); [e.a, e.b] = [e.b, e.a]; for (const n of new Set([nodes.get(e.a), nodes.get(e.b)])) for (const r of n.ends) if (r[0] === e) r[1] = 1 - r[1]; };
+  const chains = [], rank = e => (e.cls === 0 ? 0 : e.cls === 2 ? 1 : 2) - e.lanes * 0.05 + (e.oneway ? 0 : 0.5);
+  for (const e0 of E.slice().sort((a, b) => rank(a) - rank(b))) { if (e0.chain) continue; const c = { e: [e0], pre: [], done: 0 }; e0.chain = c;
+    for (let e = e0; ;) { const m = mate(nodes.get(e.b), e, 1); if (!m || m[0].chain) break; if (m[1] === 1) { if (m[0].oneway) break; flip(m[0]); } m[0].chain = c; c.e.push(m[0]); e = m[0]; }
+    for (let e = e0; ;) { const m = mate(nodes.get(e.a), e, 0); if (!m || m[0].chain) break; if (m[1] === 0) { if (m[0].oneway) break; flip(m[0]); } m[0].chain = c; c.e.unshift(m[0]); e = m[0]; } chains.push(c); }
+  // sampled: every line in equal steps of about FINE.step, so its two ends are samples
+  for (const c of chains) { const P = [c.e[0].m[0]]; for (const e of c.e) { e.i0 = P.length - 1; const S = [0]; for (let i = 1; i < e.m.length; i++) S.push(S[i - 1] + Math.hypot(e.m[i][0] - e.m[i - 1][0], e.m[i][1] - e.m[i - 1][1])); const L = S[S.length - 1], n = Math.max(1, Math.round(L / FINE.step)); let k = 0;
+      for (let q = 1; q <= n; q++) { const s = L * q / n; while (k < S.length - 2 && S[k + 1] < s) k++; const t = (s - S[k]) / (S[k + 1] - S[k] || 1); P.push([e.m[k][0] + (e.m[k + 1][0] - e.m[k][0]) * t, e.m[k][1] + (e.m[k + 1][1] - e.m[k][1]) * t]); } e.i1 = P.length - 1; e.len = L; } c.P = P; }
+  // fairing: Taubin's two steps (one that smooths, one that swells back what the first shrank). g0, g1: the points before the first and after the last, else mirrored about the end, which stays
+  function fair(P, passes, g0, g1) { const n = P.length; if (n < 3) return P; let A = P.map(p => p.slice()); const get = (A, i) => i < 0 ? (g0 ? g0(i) : [2 * A[0][0] - A[Math.min(n - 1, -i)][0], 2 * A[0][1] - A[Math.min(n - 1, -i)][1]]) : i >= n ? (g1 ? g1(i - n + 1) : [2 * A[n - 1][0] - A[Math.max(0, 2 * n - 2 - i)][0], 2 * A[n - 1][1] - A[Math.max(0, 2 * n - 2 - i)][1]]) : A[i];
+    for (let it = 0; it < passes; it++) for (const k of [0.5, -0.51]) { const B = A.map(p => p.slice()); for (let i = 0; i < n; i++) { const p = get(A, i - 1), q = get(A, i + 1); B[i][0] += k * ((p[0] + q[0]) / 2 - A[i][0]); B[i][1] += k * ((p[1] + q[1]) / 2 - A[i][1]); } A = B; } return A; }
+  // the middle of a line's lanes at its start (or end) and what runs through its node: { c: the chain, j: the sample there, n: the through lines' lanes [in, out] }
+  const through = (n, not) => { const p = n.pairs[0]; if (!p || p[0][0].chain !== p[1][0].chain || p[0][0].chain === not) return null; const [i, o] = p[0][1] === 1 ? [p[0][0], p[1][0]] : [p[1][0], p[0][0]]; return { c: i.chain, j: i.i1, i, o }; };
+  const stat = { hug: 0, chains: chains.length };
+  function finish(c) { if (c.done) return; c.done = 1; const P = c.P, e0 = c.e[0], e1 = c.e[c.e.length - 1]; let g0 = null, g1 = null;
+    for (const end of [0, 1]) { const e = end ? e1 : e0, n = nodes.get(end ? e.b : e.a), T = through(n, c); if (!T) continue; finish(T.c); const Q = T.c.P, dir = end ? -1 : 1, par = end ? T.o : T.i, own = end ? T.i : T.o, m = P.length, at = i => P[end ? m - 1 - i : i], j0 = T.j;
+      const d1 = unit(at(0), at(Math.min(m - 1, 8))), d2 = unit(Q[j0], Q[Math.max(0, Math.min(Q.length - 1, j0 + 8 * dir))]); const cos = d1[0] * d2[0] + d1[1] * d2[1];
+      const shift = add2(Q[j0], at(0), -1); if (!(cos > 0.5) || !e.oneway || !own.oneway || T.c.done !== 2) { for (let i = 0; i < Math.min(m - 1, 12); i++) { const w = 1 - i / 12, p = at(i); p[0] += shift[0] * w; p[1] += shift[1] * w; } continue; }
+      // (which side it leaves on: where it is after 60 m or so)
+      const near = (p, j) => { let best = j, bd = Infinity; for (let q = j; q >= 0 && q < Q.length && Math.abs(q - j) < 14; q += dir) { const d = Math.hypot(Q[q][0] - p[0], Q[q][1] - p[1]); if (d < bd) { bd = d; best = q; } } return best; };
+      const frame = q => { const a = Q[Math.max(0, q - 1)], b = Q[Math.min(Q.length - 1, q + 1)], t = unit(a, b); return [Q[q], [t[1], -t[0]]]; };   // (the way to its right)
+      const lat = (p, j) => { const [o, r] = frame(j); return (p[0] - o[0]) * r[0] + (p[1] - o[1]) * r[1]; }; let j = j0, side = 0; for (let i = 0; i < m; i++) { j = near(at(i), j); const l = lat(at(i), j); if (Math.abs(l) > 5 || i > 40 || i === m - 1) { side = l < 0 ? -1 : 1; break; } }
+      const W = FINE.lane, o0 = Math.max(0, (par.lanes - e.lanes) / 2 * W), o1 = (own.lanes + e.lanes) / 2 * W + 0.3, run = Math.min(FINE.run, 0.6 * FINE.step * m); e.hug = e.hug || {}; e.hug[end] = { side, par, own }; T.o.by0 = T.o.by0 || []; T.i.by1 = T.i.by1 || []; (end ? T.i.by1 : T.o.by0).push([side, e.lanes]);
+      j = j0; let last = 0, s = 0; const N = []; for (let i = 0; i < m && i * FINE.step < 420; i++) { const p = at(i); if (i) s += Math.hypot(p[0] - at(i - 1)[0], p[1] - at(i - 1)[1]); j = near(p, j); const l = side * lat(p, j), t = Math.min(1, s / run), off = o0 + (o1 - o0) * t * t * (3 - 2 * t); if (l > off + 4 || Math.abs(j - (dir > 0 ? Q.length - 1 : 0)) < 2) break; const v = off + 1.2 * Math.log(1 + Math.exp((l - off) / 1.2)), [o, r] = frame(j); N.push(add2(o, r, side * v)); last = i; }
+      N.forEach((p, i) => { const q = at(i); q[0] = p[0]; q[1] = p[1]; }); stat.hug++;
+      const [o, r] = frame(j0), G = k => { const q = Math.max(0, Math.min(Q.length - 1, j0 - dir * k)), [o2, r2] = frame(q); return add2(o2, r2, side * o0); }; if (end) g1 = k => G(k); else g0 = i => G(-i); e.node = e.node || {}; e.node[end] = Q[j0].slice(); void o; void r; }
+    c.P = fair(P, c.e.some(e => e.cls !== 1) ? 26 : 14, g0, g1); c.done = 2; }
+  chains.forEach(finish);
+  // the lanes at each end, and how the block of lanes stands there, to the right, in half lanes
+  for (const c of chains) for (let i = 0; i < c.e.length; i++) { const e = c.e[i]; e.n0 = e.n1 = e.lanes; e.s0 = e.s1 = 0; e.g0 = e.g1 = 0; }
+  const oneSide = l => { const a = (l || []).filter(x => x[0] < 0).length, b = (l || []).length - a; return a && b ? 0 : b ? 1 : a ? -1 : 0; };
+  for (const c of chains) for (let i = 0; i + 1 < c.e.length; i++) { const A = c.e[i], B = c.e[i + 1], d = B.lanes - A.lanes; if (!d || !A.oneway || !B.oneway) { if (d) { if (d > 0) B.n0 = A.lanes; else A.n1 = B.lanes; } continue; } const out = oneSide(B.by0), inn = oneSide(A.by1);
+      if (d < 0 && out) { B.s0 = out * d; continue; } if (d > 0 && inn) { A.s1 = -inn * d; continue; }
+      // (a lane that comes before the ramp it is for, or goes after the ramp that brought it, on that ramp's side; else on the right)
+      let side = 1, m = 0; if (d > 0) for (let k = i + 1; k < c.e.length && m < 900; k++) { m += c.e[k].len; const nx = c.e[k + 1], o = nx && oneSide(nx.by0); if (o) { side = o; break; } } else for (let k = i; k > 0 && m < 900; k--) { m += c.e[k].len; const o = oneSide(c.e[k - 1].by1); if (o) { side = o; break; } }
+      if (d > 0) { B.n0 = A.lanes; B.g0 = side < 0 ? 1 : 0; } else { A.n1 = B.lanes; A.g1 = side < 0 ? 1 : 0; } }
+  // thinned, to whole decimetres
+  const q10 = p => [Math.round(p[0] * 10), Math.round(p[1] * 10)], isNear = (x, y) => { const lon = lon0 + x / kx, lat = lat0 + y / KY; return FNEAR.some(b => inBox(b, lon, lat)); }; let pts = 0;
+  const lines = E.map(e => { const P = e.chain.P.slice(e.i0, e.i1 + 1), mid = P[P.length >> 1], tol = isNear(mid[0], mid[1]) ? FINE.near : FINE.far, keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st = [[0, P.length - 1]];
+    while (st.length) { const [a, b] = st.pop(); let mi = -1, w = tol; for (let i = a + 1; i < b; i++) { const d = Math.sqrt(segDist2(P[i][0], P[i][1], P[a][0], P[a][1], P[b][0], P[b][1])); if (d > w) { w = d; mi = i; } } if (mi >= 0) { keep[mi] = 1; st.push([a, mi], [mi, b]); } }
+    const m = P.filter((_, i) => keep[i]).map(q10), at0 = !!(e.node && e.node[0]), at1 = !!(e.node && e.node[1]); if (at0) m.unshift(q10(e.node[0])); if (at1) m.push(q10(e.node[1])); pts += m.length; return { ...e, m, at0, at1, chain: null }; }).filter(e => e.m.length >= (2 + e.at0 + e.at1) && !(e.cls === 1 && e.len < 1));
+  console.log(`fine ${area.name}: ${lines.length} lines, ${pts} points, ${stat.chains} chains, ${stat.hug} ramp ends laid beside the road they meet`);
+  return { name: area.name, lon0, lat0, lines };
+}
+const FINE_FORMAT = 'as js/map3d/roaddata.js, but points in whole decimetres, no continuations, and per line after b: f = two-way + 2 * its first point is only its node (the line starts at the next) + 4 * its last the same + 8 * (n0, s0 follow) + 16 * (n1, s1 follow) + 32 * its lane at the start comes in on the left + 64 * at the end goes on the left + 128 * a sign follows; ref; name; the sign (into signs: ref|destination|exit); then n0, s0 and n1, s1: the lanes at that end and how far its lanes stand to the right there, in half lanes (zigzag)';
+function packFine(a, names, signs) {
+  const bytes = [], uv = v => { do { let b = v & 127; v = Math.floor(v / 128); if (v) b |= 128; bytes.push(b); } while (v); }, sv = v => uv(v < 0 ? -2 * v - 1 : 2 * v), ix = (l, s) => { if (!s) return 0; let i = l.indexOf(s); if (i < 0) { l.push(s); i = l.length - 1; } return i; };
+  const L = a.lines.sort((p, q) => (p.cls - q.cls) || (Math.floor(p.m[0][1] / 20000) - Math.floor(q.m[0][1] / 20000)) || (p.m[0][0] - q.m[0][0])); let px = 0, py = 0;
+  for (const l of L) { const x0 = l.n0 !== l.lanes || l.s0, x1 = l.n1 !== l.lanes || l.s1; uv(2 * l.cls + 8 * l.state + 24 * l.bridge); uv(l.lanes + 16 * l.layer);
+    uv((l.oneway ? 0 : 1) + (l.at0 ? 2 : 0) + (l.at1 ? 4 : 0) + (x0 ? 8 : 0) + (x1 ? 16 : 0) + (l.g0 ? 32 : 0) + (l.g1 ? 64 : 0) + (l.sign ? 128 : 0)); uv(ix(names, l.ref)); uv(ix(names, l.name)); if (l.sign) uv(ix(signs, l.sign)); if (x0) { uv(l.n0); sv(l.s0); } if (x1) { uv(l.n1); sv(l.s1); }
+    uv(l.m.length); for (const p of l.m) { sv(p[0] - px); sv(p[1] - py); [px, py] = p; } }
+  return { name: a.name, origin: [a.lon0, a.lat0], count: L.length, data: Buffer.from(bytes).toString('base64') };
+}
+function writeFine(list, primary, names0) {
+  const names = names0.slice(), signs = [''], areas = list.map(a => packFine(a, names, signs)), file = path.join(root, 'js/map3d/roadfine.js');
+  const out = '// Generated by tools/roads3d.js (do not edit by hand): the same highways as js/map3d/roaddata.js, from the same OpenStreetMap answers, prepared for the freeways\' close look:\n// smooth bends, ramps that leave from the outer lane, lane counts and their changes, and what the exit signs say. js/map3d/roads.js reads it (?m3d-roads=old: roaddata.js).\n'
+    + 'window.M3D = window.M3D || {}; window.M3D.roadData = ' + JSON.stringify({ v: 2, areas, primary, names, signs, format: FINE_FORMAT, source: 'OpenStreetMap contributors, ODbL' }) + ';\n';
+  fs.writeFileSync(file, out); console.log(`js/map3d/roadfine.js: ${out.length} bytes raw (${(out.length / 1024).toFixed(0)} KB), ${(zlib.gzipSync(Buffer.from(out), { level: 9 }).length / 1024).toFixed(0)} KB gzipped; ${signs.length} signs`);
+}
+
 // ---------- tiny PNG writer, a polygon filler and a line drawer for the pictures ----------
 const CRC = new Int32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
 const crc32 = b => { let c = -1; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
@@ -378,11 +475,11 @@ function picture(file, box, mpp, layers) {
 }
 
 (async () => {
-  const results = [];
+  const results = [], fine = [];
   for (const area of AREAS) {
     const els = [];
     for (const p of area.pieces) els.push(...(await piece(p, area.hw)).elements);
-    results.push({ area, els: els.length, ...buildArea(area, els) });
+    results.push({ area, els: els.length, ...buildArea(area, els) }); if (!area.primary) fine.push(fineArea(area, els));
   }
   const every = results.flatMap(r => r.lines);
   for (const r of results) { const d = dropStubs(r.lines, every); r.lines = d.kept; r.dropped = d.dropped; }
@@ -423,6 +520,7 @@ function picture(file, box, mpp, layers) {
   const out = head + 'window.M3D = window.M3D || {}; window.M3D.roadData = ' + JSON.stringify(roadData) + ';\n';
   fs.mkdirSync(path.join(root, 'js/map3d'), { recursive: true });
   fs.writeFileSync(path.join(root, 'js/map3d/roaddata.js'), out);
+  writeFine(fine, packed.sf, names);
   const gz = zlib.gzipSync(Buffer.from(out), { level: 9 }).length;
   console.log(`requests sent now: ${stats.queries}, answered: ${stats.answers} (${stats.bytesFetched} bytes); pieces read from disk: ${stats.fromDisk} (${stats.bytesDisk} bytes)`);
   console.log(`boxes: bay ${BAY.join(', ')}; vegas ${LV.join(', ')}; sf (primary, 3 m tolerance) ${SF.join(', ')}`);

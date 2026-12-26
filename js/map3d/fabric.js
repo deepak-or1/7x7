@@ -1140,9 +1140,11 @@ float rwLit = 0.0, rwSl = 0.0;
   function streets(THREE, rowsOn) {   // (rowsOn: the narrow streets are painted narrow, as the rows along them stand: js/map3d/rowdata.js)
     // BORES: the two bores of the Broadway Tunnel between its portals (js/map3d/roads.js): painted, they made one roadway of twice the width with Broadway beside them on the hill, where houses stand (?m3d-edge=old: painted, as it was)
     const BORES = /[?&]m3d-edge=old(?:&|$)/.test(location.search) ? '' : '4694-62-585,4700-62-585';
+    // with the road tunnels (js/map3d/tunnels.js) their own list goes in a fourth place and BORES is not sent: that list holds Broadway's bores and every other piece of a centreline that runs in a tunnel (LINES there)
+    const cut = window.M3D.tunnels ? window.M3D.tunnels.hash() : '';
     const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);   // ?m3d-glitch=old: the lots' blotches, Yerba Buena's wide roads and the smeared edges as they were
     const ISLE_Z = Math.round(window.Geom.proj([-122.3690, 37.8142])[1] * 100) / 100;   // (south of it, on Treasure Island's place, is Yerba Buena Island: its roads are lanes on a hillside, not the flat island's avenues)
-    const lean = [...(rowsOn && rowsIn() ? [window.M3D.rowData.narrow || '', window.M3D.rowData.isles || ''] : ['', '']), BORES].join('.').replace(/\.+$/, '');
+    const lean = [...(rowsOn && rowsIn() ? [window.M3D.rowData.narrow || '', window.M3D.rowData.isles || ''] : ['', '']), cut ? '' : BORES, cut].join('.').replace(/\.+$/, ''), spec = lean;
     const names = city ? city.names : VICT.concat(ROWS), stride = 32, width = stride * 5;
     const pixels = new Uint8Array(width * stride * Math.ceil(names.length/5) * 4);
     const mask = new THREE.DataTexture(pixels, width, pixels.length / (4*width));
@@ -1171,7 +1173,7 @@ float rwLit = 0.0, rwSl = 0.0;
       loading=true;
       // A page may allow the map but block workers. Keep the map interactive in that case.
       let worker;
-      try { worker=new Worker('js/map3d/garden-worker.js'+(lean?'#'+lean:''),{name:MARKS}); }
+      try { worker=new Worker('js/map3d/garden-worker.js'+(spec?'#'+spec:''),{name:MARKS}); }
       catch (error) { console.warn('City streets unavailable', error); return; }
       worker.onmessage=({data})=>{
         if (data && data.marks && MARKS) {
@@ -1366,7 +1368,7 @@ ${GLI?`      // a place without yards (PAVED: the Financial District, downtown, 
     const paved = name => !!(MARKS && city && (city.lots[name] || (avenues && avenues.names.includes(name))) && !(city.open||[]).includes(name));   // (a place whose ground paints its own streets)
     // big(x,z): the road paint has a big street there (null until the worker has answered: whenMarks calls back then); marksOff: the ground's
     // own shader was given up (js/map3d.js pkGroundOff), so nothing paints a street and no ribbon may give way to one
-    const big = (x,z) => bigAt ? bigAt(x,z) : null, whenMarks = f => { if (bigAt) f(); else marksHeard.push(f); }, marksOff = () => { marksDead=true; U.uMarksOn.value=0; marksHeard.length=0; };
+    const big = (x,z) => bigAt ? bigAt(x,z) || !!(window.M3D.tunnels && window.M3D.tunnels.way(x,z)) : null, whenMarks = f => { if (bigAt) f(); else marksHeard.push(f); }, marksOff = () => { marksDead=true; U.uMarksOn.value=0; marksHeard.length=0; };
     const head = MARKS ? 'uniform sampler2D uMarks; uniform sampler2D uKind; uniform float uMarksOn; ' : '';
     return { U, update, ask:(x,z,redraw)=>loadCity(x,z,redraw,true), prepare, bind, mark, shader, near, head, paved, big, whenMarks, marksOff, marks: MARKS };
   }

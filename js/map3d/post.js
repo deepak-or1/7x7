@@ -282,7 +282,7 @@ ${GLI ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
       const fair = 1 - Math.min(1, Math.max(0, bank || 0));   // (under the fog bank the glow and the tone go with the shade and the ink: fog is pale all over, so the glow would spread over the whole picture and the tone warm it, and a foggy city is to stay the cool grey it was)
       const nt = P ? PT.state.x : 0, deck = P ? PT.state.y : 0;   // (the pop: how much of a night it is, how much of a deck of cloud)
       const ao = K.ao * (P ? 1.25 : 1) * (1 - 0.4 * g), foc = K.focus * (1 - g), glow = K.glow * (1 - 0.4 * g) * fair * (P ? 1 + 1.9 * nt * P.n : 1), tone = K.tone * (1 - 0.3 * g) * fair;
-      const wetK = P && glow > 0 && nt > 0 && foc > 0 ? 2.0 * nt * (1 - g) * fair * (1 - 0.4 * deck) * Math.sqrt(P.n) : 0; STREAK.value = 0; if (GLI && stage.fog) for (const m of stage.fog.group.children) m.material.uniforms.uSd.value = 1;   // (the lights in the water: how strong)
+      const wetK = P && !(M3D.land && M3D.land.VALLEY && camera.position.x > M3D.land.VEGAS_X) && glow > 0 && nt > 0 && foc > 0 ? 2.0 * nt * (1 - g) * fair * (1 - 0.4 * deck) * Math.sqrt(P.n) : 0; STREAK.value = 0; if (GLI && stage.fog) for (const m of stage.fog.group.children) m.material.uniforms.uSd.value = 1;   // (the lights in the water: how strong; none over the valley of Las Vegas, js/map3d/land.js VALLEY, whose floor lies at the water's height)
       if (!on || !live()) { last = false; plain(scene, camera); return; }
       const sharp = !!wantSharp && !sharpNo, light = sharp ? null : lightSize || null;
       try {   // (whatever goes wrong in the stage's own passes leaves the stage out, not the map: the frame is then drawn as before)

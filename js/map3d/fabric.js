@@ -119,7 +119,7 @@
   }
   function make(env) {
     const { HOODS, BB, HT, proj } = env, INFO = env.INFO || {}, SUBD = env.SUBD || {}, REGS = env.REGS || {};
-    const hAt = env.hAt || (i => HT[i]);
+    const hAt = env.hAt || (i => HT[i]), byAt = env.stood ? (i, x, z) => { const y = hAt(i, x, z), q = env.stood(x, z, y); return q == null ? y : q; } : hAt;   // (byAt: for the records' buildings, on a beach its surface, js/map3d/coast.js stood)
     const cores = CORES.map(c => { const p = proj([c[0], c[1]]); return [p[0], p[1], c[2], c[3]]; }), strip = env.strip || [];
     // how tall things stand at a point: 0 at the edge of town, 1 in the middle of downtown
     function core(x, z) {
@@ -174,9 +174,11 @@
       const inRow = (q, x, z, r, f = 0.1) => { const dx = x - q[0], dz = z - q[1], a = dx * q[2] - dz * q[3], b = dx * q[3] + dz * q[2]; return Math.abs(b) < q[5] + r && a > -q[4] - r && a < q[4] + f + r; };
       // the terrace round (x, z), its front turned to (c, -s): false where the ground is too steep across it
       function put(P, x, z, turn, dp, w, n, kind, rise, tint, l, r, vary = 0, extra = 0) {   // (l, r: the ground at its two ends, where it is known)
-        const c = Math.cos(turn), s = Math.sin(turn), i = P.i; if (l === undefined) { l = hAt(i, x - s * w / 2, z - c * w / 2); r = hAt(i, x + s * w / 2, z + c * w / 2); }
-        const f = (hAt(i, x + c * dp / 2, z - s * dp / 2) - hAt(i, x - c * dp / 2, z + s * dp / 2)) / 2;
-        if (Math.abs(f) > Math.max(rise * 0.72, 0.05) || (kind > 2 && kind < 6 && (Math.abs(f) > rise * 0.3 || Math.abs(r - l) > rise * 0.7))) return false;
+        const c = Math.cos(turn), s = Math.sin(turn), i = P.i; let gAt = proved ? byAt : hAt, f = 0;
+        for (;;) { if (l === undefined) { l = gAt(i, x - s * w / 2, z - c * w / 2); r = gAt(i, x + s * w / 2, z + c * w / 2); }
+          f = (gAt(i, x + c * dp / 2, z - s * dp / 2) - gAt(i, x - c * dp / 2, z + s * dp / 2)) / 2;
+          if (!(Math.abs(f) > Math.max(rise * 0.72, 0.05) || (kind > 2 && kind < 6 && (Math.abs(f) > rise * 0.3 || Math.abs(r - l) > rise * 0.7)))) break;
+          if (gAt === hAt) return false; gAt = hAt; l = undefined; }   // (too steep on the beach's surface: on the place's own height, as elsewhere)
         out.push(x, (l + r) / 2, z, turn, dp, rise, w, (r - l) / w, i, n - 1 + 8 * kind + 128 * vary + Math.floor(clamp(tint, 0, 0.999) * 1020) / 1024, 0, f, extra); return true;
       }
       // a house's own ground: its four corners on the place. A corner may stand a few metres out on the rounded edge of the place's top, hardly lower there: a street between
@@ -205,12 +207,12 @@
       // a terrace of n houses, all of them where nothing is in the way; else its halves, down to a house at a time. sure: that nothing real, no park and no road is near is known already
       function stand(P, x, z, turn, dp, wd, n, kind, rise, tint, vary, road, sure, extra = 0) {
         const c = Math.cos(turn), s = Math.sin(turn), off = proved ? offRoad(x, z, c, s, dp, wd) : null; if (off) [x, z, dp, wd] = off;
-        const l = hAt(P.i, x - s * wd / 2, z - c * wd / 2), h = hAt(P.i, x + s * wd / 2, z + c * wd / 2), one = n < 2 || (isFlat(kind) && wd < 0.15), hit = !proved && into(x, z, c, s, dp / 2, wd / 2);   // (flats are one building, but where a long one is stopped by something a part of it stands)
+        const gAt = proved ? byAt : hAt, l = gAt(P.i, x - s * wd / 2, z - c * wd / 2), h = gAt(P.i, x + s * wd / 2, z + c * wd / 2), one = n < 2 || (isFlat(kind) && wd < 0.15), hit = !proved && into(x, z, c, s, dp / 2, wd / 2);   // (flats are one building, but where a long one is stopped by something a part of it stands)
         if (!sure) { const m = Math.ceil(wd / 0.16), r = Math.hypot(dp, wd / m) / 2, half = Math.hypot(dp, wd) / 2; sure = half < 0.24 && free(P, x, z, half, road && !proved ? 0.02 : half); if (!sure) { sure = true; for (let q = 0; q < m && sure; q++) { const u = ((q + 0.5) / m - 0.5) * wd; sure = free(P, x + u * s, z + u * c, r, road ? 0.02 : r); } }
           if (!sure && one) sure = apart(P, x, z, c, s, dp, wd, road);
           if (sure && proved && env.road && (half >= 0.24 || !calm(x, z)) && way(x, z, half)) for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (way(x + u * dp / 2 * c + v * wd / 2 * s, z - u * dp / 2 * s + v * wd / 2 * c, -0.034)) { sure = false; break; } }   // (nor a corner or the middle of a wall on a freeway itself: as real.js settle has it)
         const on = !sure || hit ? null : (proved && within(P, x, z, c, s, dp, wd)) || room(P, x, z, c, s, dp, wd) || bridge(P, x, z, c, s, dp, wd) ? P : one && (proved ? everywhere() : places()).find(q => q !== P && room(q, x, z, c, s, dp, wd)) || null;
-        if (on && (one || isFlat(kind) || Math.abs(hAt(on.i, x, z) - (l + h) / 2) < 0.016) && put(on, x, z, turn, dp, wd, n, kind, rise, tint, on === P ? l : undefined, h, vary, extra)) { if (proved) return; const q = [x, z, c, s, dp / 2, wd / 2]; cellsOf(x, z, Math.hypot(dp, wd) / 2, k => { const l = stood.get(k); if (l) l.push(q); else stood.set(k, [q]); }); return; }
+        if (on && (one || isFlat(kind) || Math.abs(gAt(on.i, x, z) - (l + h) / 2) < 0.016) && put(on, x, z, turn, dp, wd, n, kind, rise, tint, on === P ? l : undefined, h, vary, extra)) { if (proved) return; const q = [x, z, c, s, dp / 2, wd / 2]; cellsOf(x, z, Math.hypot(dp, wd) / 2, k => { const l = stood.get(k); if (l) l.push(q); else stood.set(k, [q]); }); return; }
         if (one) { if (on && kind !== 3 && !isFlat(kind) && vary < 24 && tint < 0.7 && extra < 32) tree(on, x, z, 0.05 + tint * 0.03, tint, true); return; }   // (a break on the slope)
         const a = n >> 1, w = wd / n; stand(P, x - (n - a) * w / 2 * s, z - (n - a) * w / 2 * c, turn, dp, a * w, a, kind, rise, tint, vary, road, sure, extra & ~2); stand(P, x + a * w / 2 * s, z + a * w / 2 * c, turn, dp, (n - a) * w, n - a, kind, rise, isFlat(kind) ? tint : (tint + 0.37) % 1, vary, road, sure, extra & ~1);
       }

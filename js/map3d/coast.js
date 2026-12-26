@@ -22,6 +22,7 @@
   const M3D = window.M3D, land = M3D && M3D.land; if (!land) return;
   const Geom = window.Geom, K = 1 / land.UNIT_M, LT = land.LAND_TOP, BEV = land.BEV, WTR = land.WATER, now = () => performance.now();   // (WTR: the waterfront at its real height, js/map3d/land.js: what was set against a shore 33 m high has its own number for one of 3 to 6)
   const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);   // ?m3d-glitch=old: the torn banks of the islands and the cliffs, the marina's pointed jetty as they were
+  const GR2 = !/[?&]m3d-ground2=old(?:&|$)/.test(location.search);   // ?m3d-ground2=old: the creases round Yerba Buena Island, Alcatraz's pale strip and the buildings by the beaches off their ground, as they were
   const G = 2;                                    // the grid the shore is filed on, and the cells water over a block is cut in, in map units
   const CH = 8;                                   // a square of detail
   const O = 0.000137;                             // the grids' origin: off the round numbers a point of the data may sit on
@@ -73,6 +74,13 @@
   const DARKS = [[-122.5085, 37.7862, -122.5035, 37.7900], [-122.5160, 37.8215, -122.5020, 37.8275], [-122.4925, 37.8245, -122.4870, 37.8290], [-122.5400, 37.8240, -122.5320, 37.8345], [-122.5545, 37.8390, -122.5490, 37.8425]];
   // Shores of dumped rock by hand, at the waterfront's real height (lon, lat boxes): Hunters Point and India Basin but for the shipyard's docks, the airport's fill: a low bank of rock, no upright wall
   const RIPRAP = [[-122.3920, 37.7272, -122.3625, 37.7405], [-122.3920, 37.7060, -122.3672, 37.7272], [-122.4080, 37.5950, -122.3500, 37.6550]];
+  // Five real buildings of the City's records right by the water, on ground the beach's surface has far lower than the hill's (map units: middle, turn, depth, width): four at the west end
+  // of Crissy Field, one on the cove between Treasure Island and Yerba Buena. The sand is levelled under each and it stands on that (?m3d-ground2=old: left out, as they would have stood 4 to 7 m over the sand)
+  const PADS = [[399.1759, 824.8529, -0.5415, 0.1751, 0.063], [399.3718, 824.9789, -0.5415, 0.1016, 0.049], [399.4081, 824.9186, -0.5415, 0.1016, 0.049], [399.5676, 825.0932, 0.3835, 0.1751, 0.0701], [466.8658, 821.7404, -0.6811, 0.1016, 0.056]];
+  const PADY = 0.0126;   // (the least height of such a level: 1.8 m)
+  // how far outside such a building's plan a point is (map units; below 0 in it)
+  const padD = (q, x, z) => { const c = Math.cos(q[2]), s = Math.sin(q[2]), dx = x - q[0], dz = z - q[1]; return Math.max(Math.abs(dx * c - dz * s) - q[3] / 2, Math.abs(dx * s + dz * c) - q[4] / 2); };
+  const BARE = [428.2, 811.6, 430.4, 812.2];   // Alcatraz's corner where the rock's own face stands behind the block's wall (?m3d-ground2=old: the wall left standing)
   const CRAGGY = [[-122.3740, 37.8035, -122.3580, 37.8165], [-122.4520, 37.8450, -122.4080, 37.8760]];   // bare rock from the water up: Yerba Buena Island, Angel Island
   // Two small docks of the data's at the foot of Sausalito's bank, under a point of land the map has high over the water: left out there, where they showed as loose plates (lon, lat box)
   const LOOSE = [-122.4787, 37.8560, -122.4779, 37.8569];
@@ -372,8 +380,15 @@
     // (bare: also the working waterfront's yards, the marshes and the low piers, where no made-up house or tree stands)
     const onLow = (x, z) => { const d = PL && inList('deck', x, z); return !!d && !!d.low; };
     // (bare 2: asked for a box of the City's records, a real building: it may stand on a beach's margin, and on its sand, where that surface lies within 2 m of the ground it is stood on; ?m3d-parkbits=old: on none of either, as a made-up house)
-    const flush = (x, z) => { const q = C.sand && C.sand(x, z), g = q && groundBy(x, z); return !!g && g[1] >= 0 && Math.abs(q.y - g[0]) < 0.014; };
+    const flush = (x, z) => { const q = C.sand && C.sand(x, z), g = q && groundBy(x, z); return !!g && g[1] >= 0 && (Math.abs(q.y - g[0]) < 0.014 || (GR2 && PADS.some(p => padD(p, x, z) < 0.06))); };
     C.wet = (x, z, r, bare) => { if (!C.asked) return false; if (wet1(x, z) || (bare && (inYard(x, z) || inList('soft', x, z) || onLow(x, z) || (covered(x, z) && zoneAt(x, z) !== 5 && !(bare === 2 && flush(x, z)))))) return true; if (!(r > 0)) return false; return wet1(x + r, z) || wet1(x - r, z) || wet1(x, z + r) || wet1(x, z - r); };
+    // The ground something by a shore stands on, as it is drawn there; y: that ground as the place's own height has it (as it was, away from every shore, and with ?m3d-ground2=old). On a beach its surface. For a tree of
+    // the parks (h: how tall) also the rounded lip round a place's top, where that lies lower than the hill it was read from; null for one more than two thirds buried in a lip or in the bank of rock hung from it
+    const LIPW = 0.144 + BEV, byShore = new Map(), shoreBy = (x, z) => { const a = Math.floor(x * 2), b = Math.floor(z * 2), k = sk(a, b); let v = byShore.get(k); if (v === undefined) byShore.set(k, v = C.touches(a / 2 - 0.35, b / 2 - 0.35, a / 2 + 0.85, b / 2 + 0.85)); return v; };
+    if (GR2) C.stood = (x, z, y, h) => { if (!C.asked) return y; const q = C.sand && C.sand(x, z); if (q) return q.y; if (!h || !inSf(x, z) || !shoreBy(x, z)) return y; const o = env.hoodAt(x, z); if (o >= 0 && TP[o] && inTopAt(o, x, z)) return y;
+      const N = new Map(); for (let a = ci(x - 0.5); a <= ci(x + 0.5); a++) for (let b = ci(z - 0.5); b <= ci(z + 0.5); b++) { const l = TI.get(sk(a, b)); if (l) for (let e = 0; e < l.length; e += 5) { const ax = l[e + 1], az = l[e + 2], ux = l[e + 3] - ax, uz = l[e + 4] - az, t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1), 0, 1), px = ax + ux * t, pz = az + uz * t, d = Math.hypot(x - px, z - pz); if (d > 0.5) continue; const w = N.get(l[e]); if (!w || d < w[0]) N.set(l[e], [d, px, pz]); } }
+      let up = null, r1 = -1; for (const [i, [d, px, pz]] of N) { const r = env.hAt(i, px, pz); if (r > r1) r1 = r; if (d <= LIPW) { const v = r + (M3D.relief.lipEnd(px, pz, r, env.hAt(i, x, z)) - r) * d / LIPW; if (up === null || v > up) up = v; } }
+      return r1 - y > 0.67 * h ? null : up !== null && up < y ? up : y; };
     // does a box of the map hold any shore or water (what was made there before the questions could be asked is made again)
     C.touches = (x0, z0, x1, z1) => { if (hasShore && x0 < xE && nSeg(Math.max(x0, xW), z0, x1, z1) > 0) return true; for (let i = Math.floor(x0 / FG); i <= Math.floor(x1 / FG); i++) for (let j = Math.floor(z0 / FG); j <= Math.floor(z1 / FG); j++) for (const key of BEACH ? ['water', 'deck', 'beach'] : ['water', 'deck']) for (const r of files[key].get(sk(i, j)) || []) { const b = r.box; if (b[0] < x1 && b[2] > x0 && b[1] < z1 && b[3] > z0) return true; } return false; };
     // real land (no lake) or a pier's deck: a real building may stand there; y: the ground there
@@ -408,8 +423,8 @@
     // the real land's ground at a point: null water; { i: -1 } low; { i, y, top } built up to place i's ground (top: under its block)
     const RC = new Map(), LOWQ = { i: -1 }, SFC = Geom.proj([-122.44, 37.76]), NEAR_R = 150;   // (land is built up only within about 21 km of the city; further off, the prototype's low land)
     const inSf = (x, z) => x > 366 && x < 468 && z > 796 && z < 900;
-    // (STEEP: where the ground falls off right beside a place's edge, Alcatraz and Fort Point: UPV, the built-up land's points there, put level with that edge once its close relief is made, meet)
-    const STEEP = GLI && WTR ? [[426, 807, 434, 815], [394, 820, 398.5, 826]] : [], steep3 = (x, z) => STEEP.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3]), UPV = [];
+    // (STEEP: where the ground falls off right beside a place's edge, Alcatraz, Fort Point and Yerba Buena Island: UPV, the built-up land's points there, put level with that edge once its close relief is made, meet)
+    const STEEP = GLI && WTR ? [[426, 807, 434, 815], [394, 820, 398.5, 826]].concat(GR2 ? [[...Geom.proj([CRAGGY[0][0], CRAGGY[0][3]]), ...Geom.proj([CRAGGY[0][2], CRAGGY[0][1]])]] : []) : [], steep3 = (x, z) => STEEP.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3]), UPV = [];
     // (rimY: Alcatraz's parade ground ends at the top of a cliff: its height carried out to the shore, whose rock makes the drop. The ground's own fell 20 m in the 25 m between them, a curled strip of lawn)
     const rimY = (i, x, z) => { const y = env.hAt(i, x, z), k = Math.min(1, Math.max(0, Math.min(x - 428.7, 431.9 - x, z - 811.2, 813.4 - z)) / 0.3); if (!GLI || !WTR || !(k > 0)) return y; let bd = 0.36, nx = 0, nz = 0;
       for (let a = ci(x - 0.6); a <= ci(x + 0.6); a++) for (let b = ci(z - 0.6); b <= ci(z + 0.6); b++) { const m = TI.get(sk(a, b)); if (m) for (let q = 0; q < m.length; q += 5) { if (m[q] !== i) continue; const ax = m[q + 1], az = m[q + 2], ux = m[q + 3] - ax, uz = m[q + 4] - az, t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1), 0, 1), px = ax + ux * t, pz = az + uz * t, e = (x - px) ** 2 + (z - pz) ** 2; if (e < bd) { bd = e; nx = px; nz = pz; } } }
@@ -543,6 +558,10 @@
       if (late()) { yield; rest(); } if (G1.some(g => g > 0)) for (let q = 0; q < 2; q++) { const T = H.slice(); for (let k = nx + 1; k < N - nx - 1; k++) { if (!(k & 4095) && late()) { yield; rest(); } if (act[k] !== 1 || f[k] >= 0 || !(G1[k] > 0 || G1[k - 1] > 0 || G1[k + 1] > 0 || G1[k - nx] > 0 || G1[k + nx] > 0)) continue; let a = 0, n = 0; for (const o of [0, 0, -1, 1, -nx, nx]) if (H[k + o] > -0.5) { a += T[k + o]; n++; } H[k] = Math.max(0.001, a / n); } }
       // (plain sand in squares of two, plain: 1 at such a square's corner; the points between its corners put on the lines between them, so it meets its neighbours without a gap)
       const plain = new Uint8Array(N); for (let j = 0; j + 2 < nz; j += 2) { if (late()) { yield; rest(); } for (let i = 0; i + 2 < nx; i += 2) { const k = j * nx + i, c2 = k + 2, d2 = k + 2 * nx, e2 = d2 + 2; let ok = true; for (let y = 0; y < 3 && ok; y++) for (let x = 0; x < 3; x++) { const q = k + y * nx + x; if (act[q] !== 1 || f[q] > -1.05 * s || G1[q] > 0 || (WTR && pl[q] !== pl[k])) { ok = false; break; } } if (!ok) continue; const L = [[k + 1, k, c2], [k + nx, k, d2], [c2 + nx, c2, e2], [d2 + 1, d2, e2]], M4 = (H[k] + H[c2] + H[d2] + H[e2]) / 4; if (Math.abs(H[k + nx + 1] - M4) > 0.006 || L.some(([m, a, b]) => Math.abs(H[m] - (H[a] + H[b]) / 2) > 0.006)) continue; plain[k] = 1; for (const [m, a, b] of L) { H[m] = (H[a] + H[b]) / 2; if (WTR) lw[m] = (lw[a] + lw[b]) / 2; } H[k + nx + 1] = (H[k] + H[e2]) / 2; } }   // (lw too: a place lifted, the sand opened in slits along such a square's sides)
+      // (the sand levelled under the buildings of PADS, and out to 40 m let go to its own height; it rises whole with its place there, as they do)
+      if (GR2) for (const p of PADS) { if (p[0] < x0 || p[0] > x0 + nx * s || p[1] < z0 || p[1] > z0 + nz * s) continue; const l = [], i0 = Math.max(0, Math.floor((p[0] - 0.6 - x0) / s)), i1 = Math.min(nx - 1, Math.ceil((p[0] + 0.6 - x0) / s)), j0 = Math.max(0, Math.floor((p[1] - 0.6 - z0) / s)), j1 = Math.min(nz - 1, Math.ceil((p[1] + 0.6 - z0) / s)); let a = 0, n = 0;
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * nx + i, d = padD(p, x0 + i * s, z0 + j * s); if (act[k] !== 1 || H[k] < -0.5 || d > 0.4) continue; l.push(k, d); if (d < 0.06) { a += H[k]; n++; } }
+        const y = Math.max(PADY, n ? a / n : 0); for (let q = 0; q < l.length; q += 2) { const k = l[q], m = 1 - ss(0.115, 0.28, l[q + 1]); H[k] += (y - H[k]) * m; if (pl[k] >= 0) lw[k] += (1 - lw[k]) * (1 - ss(0.115, 0.4, l[q + 1])); } }
       // (ed: at the edge of what is cut out, ground beside it: the ground's own height)
       const ed = new Uint8Array(N);
       if (late()) { yield; rest(); } for (let j = 1; j + 1 < nz; j++) { if (late()) { yield; rest(); } for (let i = 1; i + 1 < nx; i++) { const k = j * nx + i; if ((zone[k] === 2 || zone[k] === 5) && gy[k] >= 0 && [k, k - 1, k - nx, k - nx - 1].some(c => !cell[c] && act[c] === 1 && act[c + 1] === 1 && act[c + nx] === 1 && act[c + nx + 1] === 1)) { H[k] = gy[k] + 0.0003; ed[k] = 1; } } }
@@ -558,7 +577,7 @@
           for (let t = 0; t < T.length; t += 4) { const a = T[t], b = T[t + 1], c = T[t + 2], d = T[t + 3]; if (Math.abs(Q[a] - x) > 1.2 || Math.abs(Q[a + 2] - z) > 1.2) continue; const u = ((x - Q[a]) * (Q[c + 2] - Q[a + 2]) - (Q[c] - Q[a]) * (z - Q[a + 2])) / d, v2 = ((Q[b] - Q[a]) * (z - Q[a + 2]) - (x - Q[a]) * (Q[b + 2] - Q[a + 2])) / d;
             if (u >= 0 && v2 >= 0 && u + v2 <= 1) { up = Math.max(up == null ? -1 : up, Q[a + 1] * (1 - u - v2) + Q[b + 1] * u + Q[c + 1] * v2); continue; } if (up != null) continue;
             for (const [e, g] of [[a, b], [b, c], [c, a]]) { const ux = Q[g] - Q[e], uz = Q[g + 2] - Q[e + 2], m = clamp(((x - Q[e]) * ux + (z - Q[e + 2]) * uz) / (ux * ux + uz * uz || 1), 0, 1), dd = (x - Q[e] - ux * m) ** 2 + (z - Q[e + 2] - uz * m) ** 2; if (dd < bd) { bd = dd; ey = Q[e + 1] + (Q[g + 1] - Q[e + 1]) * m; } } }
-          if (up != null) pos[k + 1] = up - (l[q + 1] ? 0.03 : 0.006); else if (bd < 0.0625) pos[k + 1] += (ey - 0.002 - pos[k + 1]) * (1 - ss(0, 0.25, Math.sqrt(bd))) * ss(0.01, 0.12, Math.sqrt(shoreD2(x, z))); } } }
+          if (up != null) pos[k + 1] = up - (l[q + 1] || (GR2 && x > 434) ? 0.03 : 0.006); else if (bd < 0.0625) pos[k + 1] += (ey - 0.002 - pos[k + 1]) * (1 - ss(0, 0.25, Math.sqrt(bd))) * ss(0.01, 0.12, Math.sqrt(shoreD2(x, z))); } } }
     const footOf = (x, z) => x > 372.8 && x < 374.1 && z > 848.3 && z < 849.32;   // (the foot of the cliff under the road by the Cliff House: rock all along, in the cliff's own brown)
     function* sheet({ x0, z0, s, nx, nz, N, near, oc, cx, cz, OUT, pad, MG, list, act, f, u, ins, sb, ls, ld, gy, pl, H, G1, lw, kd, bk, zone, cell, plain, ed, hand }) {
       let w = 0, tq = now(); const late = () => now() - tq > 1.5, rest = () => { tq = now(); }, X = k => x0 + (k % nx) * s, Z = k => z0 + Math.floor(k / nx) * s;
@@ -1339,6 +1358,9 @@
           if (V3.some(k => mset.has(sk(ci(Pq[k * 3]), ci(Pq[k * 3 + 2]))))) continue;   // (cut with the water already)
           const near = k => { const x = Pq[k * 3], z = Pq[k * 3 + 2]; for (let q = 0; q < F3.length; q += 6) { const ox = F3[q + 4], oz = F3[q + 5], o = (x - F3[q]) * ox + (z - F3[q + 1]) * oz; if (o > -0.0005 && o < 0.012 && Nr[k * 3] * ox + Nr[k * 3 + 2] * oz > 0.5 && segD2(x, z, F3[q], F3[q + 1], F3[q + 2], F3[q + 3]) < 1.44e-4) return true; } return false; };
           if (V3.every(near)) rem[name].push(t); } }
+      // (the south-west corner of Alcatraz: the block's own wall stood 2 m in front of the rock there, a pale green strip along the water under it: out, the rock shows)
+      if (GR2 && WTR && bb[0] < BARE[2] && bb[2] > BARE[0] && bb[1] < BARE[3] && bb[3] > BARE[1]) for (const [name, M] of meshes) { const rg = M.range(i); if (!rg) continue; const I = M.idx, Q = M.pos, Kd = M.kind, had = new Set(rem[name]);
+        for (let t = rg[0]; t + 2 < rg[1]; t += 3) { if (!(t % 6000)) yield; const V3 = [I[t], I[t + 1], I[t + 2]]; if (V3[0] !== V3[1] && !had.has(t) && V3.every(k => Kd[k] >= 2 && inB(BARE, Q[k * 3], Q[k * 3 + 2]))) rem[name].push(t); } }
     }
     return C;
   }

@@ -161,9 +161,9 @@
     // twice the crown's radius (the buildings' heights are drawn HX times, js/map3d/land.js: a tree is not, so it does not read as a pole)
     const M = K;   // metres to map units
     const av = env.avoid || [];
-    function stand(x, z) { // the ground under a tree and the place it stands on (-1: the quiet land), or null where nothing may stand
+    function stand(x, z, h) { // the ground under a tree and the place it stands on (-1: the quiet land), or null where nothing may stand
       const i = env.hoodAt(x, z);
-      if (i >= 0) { if (!env.inTop(i, x, z)) return null; return [env.hAt(i, x, z), i]; }
+      if (i >= 0) { if (!env.inTop(i, x, z)) return null; const y = env.stood ? env.stood(x, z, env.hAt(i, x, z), h) : env.hAt(i, x, z); return y == null ? null : [y, i]; }   // (stood: by a shore the ground as it is drawn, h how tall the tree is; none buried in a bank, js/map3d/coast.js)
       if (env.landAt && env.landAt(x, z)) return [env.landY(x, z), -1];
       return null;
     }
@@ -174,7 +174,7 @@
       const own = (x, z) => x >= x0 && x < x1 && z >= z0 && z < z1; avc = av.filter(a => a[0] + a[2] + 1 > x0 && a[0] - a[2] - 1 < x1 && a[1] + a[2] + 1 > z0 && a[1] - a[2] - 1 < z1);   // (the landmarks that can reach into this chunk)
       const put = (p, x, z, rm, hk, tint) => { // a tree of crown radius rm metres in park p, if it may stand there: in p, on land, clear of what is built
         const r = rm * M; tested++; if (!own(x, z) || !inP(p, x, z) || (p.lake && nearD2(p, x, z, p.lake - r) > (p.lake - r) * (p.lake - r))) return false; const inner = at(x, z, true); if (inner && inner !== p && inner.ha < p.ha) return false;   // (a smaller park inside this one plants its own)
-        if (!clear(x, z, r)) return false; const g = stand(x, z); if (!g || (p.huge && g[1] >= 0 && town(p, g[1]))) return false;
+        if (!clear(x, z, r)) return false; const g = stand(x, z, r * hk); if (!g || (p.huge && g[1] >= 0 && town(p, g[1]))) return false;
         if (env.over && g[0] + r * hk > env.over(x, z, r)) return false;   // (under a raised deck: none taller than its underside)
         T.push(x, g[0], z, r, hk, g[1], tint, p.kind); return true;
       };

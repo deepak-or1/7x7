@@ -24,6 +24,12 @@
   const KH = 0.068, KP = 0.7, M0 = 15;    // height above TOP0 = KH * ((metres + M0)^KP - M0^KP): 10 m 0.15, 100 m 1.1, Twin Peaks (281 m) 2.5, Mount Tam 5.3
   const MARGIN = 5;                       // the fine grid fades into the coarse one over this many units inside its edge
   const SF = 0.4, SC = 1.6;               // a fine place's lattice, and the spacing of its far mesh (every fourth point)
+  // the bare hills of Yerba Buena, Alcatraz and Kirby Cove: a block's rounded lip there goes down two thirds as steeply as the slope it ends on, never under that slope. Level, it stood out 30 m from a hillside that falls as far
+  // as it is wide, and the fold where the two met drew a dark crease all along the foot of the slope. (Of Alcatraz the west only: at its south-east the land beside the block is held level with its edge, js/map3d/coast.js rimY, and a lip going down cut a fold in that lawn) (?m3d-ground2=old: level, as it was)
+  const LIPS = /[?&]m3d-ground2=old(?:&|$)/.test(location.search) || !G.regions.sf ? [] : [[-122.3740, 37.8035, -122.3580, 37.8165], [-122.4280, 37.8235, -122.42157, 37.8300], [-122.4940, 37.8230, -122.4830, 37.8330]].map(b => { const p = Geom.proj([b[0], b[3]]), q = Geom.proj([b[2], b[1]]); return [p[0], p[1], q[0], q[1]]; });
+  const lipOn = (x, z) => LIPS.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3]), eased = (y, h) => h < y ? y + (h - y) * 0.7 : y;
+  // the height of the lip's outer end, y the top's edge it hangs from at (x, z), h the ground there (js/map3d/coast.js: what stands on it)
+  const lipEnd = (x, z, y, h) => { const e = y - BEV * (land.WATER ? Math.min(0.18, y * 2.4) : 0.18); return lipOn(x, z) ? eased(e, h) : e; };
   const NK = 1.5;                         // how much of a slope the light sees (1: all of it): softer, so a shaded slope keeps its place's colour
   const OX = 0.137, OZ = 0.071;           // the lattices' common origin: off the hundredths the outlines are written in
   // the first metres held down (land.js WATER): ground really 0 to 5 m above the sea is drawn 3 to 7 m above it, FLAT_K of its old rise. From there up the ground runs along its old
@@ -251,13 +257,14 @@
         let ox = nm[a][0] + (nm[b][0] - nm[a][0]) * tt, oz = nm[a][1] + (nm[b][1] - nm[a][1]) * tt; const ol = Math.hypot(ox, oz) || 1; ox /= ol; oz /= ol;
         // the outline's own point under this rim point, and from it each row's
         const pa = r[a], pb = r[b], qa = mi[a], qb = mi[b], na = nm[a], nb2 = nm[b];
+        const on2 = L.S <= SF && lipOn(x, z);   // (the wall under such a lip starts below its end)
         ring3[q] = [x, y, z]; rid[0][q] = S.v(x, y, z, nx, ny, nz, tid, 1, rows[0][4]);
         for (let k = 1; k < NR; k++) {
           const row = rows[k], // Carry the existing lip across the narrow subdivision cuts, following the slope.
           d = row[0] - .144 * (1 - row[3]), drop = row[1] < 0 ? row[1] : row[1]*(land.WATER ? Math.min(.18, y * 2.4) : .18),
           co = row[1] < 0 ? 1 : row[2]*.085, up = row[1] < 0 ? 0 : 1, xa = pa[0] - na[0] * d * qa, za = pa[1] - na[1] * d * qa, xb = pb[0] - nb2[0] * d * qb, zb = pb[1] - nb2[1] * d * qb;
           const px = xa + (xb - xa) * tt, pz = za + (zb - za) * tt, on = row[1] >= 0 && TWIN && L.S <= SF && TWIN.seam(x, z) ? hL(L, px, pz) - drop - (L.tw ? 0 : 0.004) : NaN;   // (beside the road round Twin Peaks the lip runs on with the slope: two blocks' lips lie on one ground, the hill's own a hair on top)
-          const yy = on === on ? on : drop === -1 ? land.WATER ? Math.min(y * 0.5, LAND_TOP + 0.16) : Math.min(y - BEV - 0.02, LAND_TOP + 0.16) : drop === -2 ? FLOOR : y - drop, ax = ox * co + nx * up, ay = ny * up, az = oz * co + nz * up, al = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
+          const yy = on === on ? on : drop === -1 ? land.WATER ? Math.min(y * 0.5, LAND_TOP + 0.16, on2 ? S.pos[rid[k - 1][q] * 3 + 1] - 0.02 : 1e9) : Math.min(y - BEV - 0.02, LAND_TOP + 0.16) : drop === -2 ? FLOOR : drop > 0 && on2 ? eased(y - drop, hL(L, px, pz)) : y - drop, ax = ox * co + nx * up, ay = ny * up, az = oz * co + nz * up, al = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
           rid[k][q] = S.v(px, yy, pz, ax / al, ay / al, az / al, tid, row[5], row[4]);
         }
       }
@@ -376,5 +383,5 @@
     return { heightAt, has, h, max, min, fine, fineList, step: i => USE[i].S, ray, buildTiles, buildFine, drape, fill, coarse, lattices: LAT };
   }
 
-  M3D.relief = { make, tess, curve, KH, KP, M0 };
+  M3D.relief = { make, tess, curve, KH, KP, M0, lipEnd };
 })();

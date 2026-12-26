@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-27 ground leftovers';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-27 las vegas edges';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -887,7 +887,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
             const away = icons.filter(ic => ic.x > 2500);   // (the Strip's)
             rb.gen = RB.make(M3D.buildingData, { inTop: (x, z) => { const i = hoodAt(x, z); if (i >= 0 && inPolys(tiles[i].tops, x, z)) return i; const u = csUp(x, z); return u >= 0 ? u : csLand(x, z, i) ? HOODS.length : -1; }, inTopOf: (i, x, z) => i < HOODS.length ? inPolys(tiles[i].tops, x, z) || csUp(x, z) === i : csLand(x, z, hoodAt(x, z)), clear: b => away.every(ic => RB.clear(ic, b)), nearTop: (i, x, z, d) => i < HOODS.length && nearPolys(tiles[i].tops, x, z, d), by: (x, z, d) => { let m = -1; HOODS.forEach((q, j) => { const b = BB[j]; if (x > b[0] - d && x < b[2] + d && z > b[1] - d && z < b[3] + d) { const e = polysOff(tiles[j].tops, x, z); if (e < d) { d = e; m = j; } } }); return m; },
               at: (x, z) => { const i = hoodAt(x, z); if (i >= 0 && inPolys(tiles[i].tops, x, z)) return i; const u = csUp(x, z); return u >= 0 ? u : i >= 0 ? -2 - i : -1; }, shown: () => !!(cs && cs.shown), low: csDry, inland: (x, z, r) => { if (cs && cs.shown) return true; if (hoodAt(x, z) < 0) return false; let n = 0; for (let k = 0; k < 16 && n < 2; k++) if (hoodAt(x + r * Math.cos(k * Math.PI / 8), z + r * Math.sin(k * Math.PI / 8)) < 0) n++; return n < 2; },   // (inland: with no coast on screen, only well inside the places' own outlines; one point of the ring may fall in a seam between two of them)
-              lift: liftOf, hAt: (i, x, z) => i < HOODS.length ? hAt(i, x, z) : csY(x, z), boxes, named: LMKEEP && ((x, z) => (hoodAt(x, z) >= 0 && !csWet(x, z, 0)) || csDry(x, z)),   // (a real building on a place's built-up waterfront: that place's, rising with it as its ground does; on other real land beyond every block, a pier's shed: on that low land or deck, under the texel after the places': the land's colour, never lifted; csPaint)
+              lift: liftOf, hAt: (i, x, z) => i < HOODS.length ? hAt(i, x, z) : land.VALLEY && x > land.VEGAS_X ? land.LOW_V : csY(x, z), valley: (x, z) => land.VALLEY && x > land.VEGAS_X, boxes, named: LMKEEP && ((x, z) => (hoodAt(x, z) >= 0 && !csWet(x, z, 0)) || csDry(x, z)),   // (a real building on a place's built-up waterfront: that place's, rising with it as its ground does; on other real land beyond every block, a pier's shed: on that low land or deck, under the texel after the places': the land's colour, never lifted; csPaint)
               get look() { return LOOK.v; }, road: (x, z, r) => rdNear(x, z, r) || (r > 0 && csWet(x, z, 0)), pier: csPier, pierPlace: HOODS.length }); rb.gl = RB.gl(THREE, fabU, LOOK.v); if (pk) { pk.chunks.clear(); pk.key = ''; }   // (trees made before: again, clear of them)
             for (const id in M3D.lmPlan || {}) { const j = icons.findIndex(ic => ic.id === id), ic = icons[j]; if (ic) M3D.lmPlan[id].forEach((q, i) => { const r = q.map((v, k) => (k % 2 ? ic.z : ic.x) + v / land.UNIT_M); if (i) boxes.push(r); else boxes[j] = r; }); }   // (M3D.lmPlan, icons-sf.js: a model that stands on its own real outlines, turned to the streets, clears just those: rectangles in metres from its point, in place of its square plan; asked of when a building is first settled, later than this)
             rb.tallU = Object.assign({}, fabU, { uGrow: { value: 0 }, uFocus: { value: new THREE.Vector4(0, 0, 1e6, 2e6) } }); rb.tallGl = RB.gl(THREE, rb.tallU, LOOK.v); // the tall ones: their own rise (from the city-wide view), everywhere in sight
@@ -1118,11 +1118,13 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (any) { if (A.aW.addUpdateRange) A.aW.addUpdateRange(0, w.length); A.aW.needsUpdate = true; needs = true; kick(); } }   // (all of it, said outright: a chunk folded in the same frame, rdFold, names its own part, and only the parts named are sent)
     function nearShow(o, on) { if (o.near) for (const m of o.near.ms) { m.visible = on; m.castShadow = Q.fabShadow; } }
     function nearDrop(o) { const n = o.near; o.near = null; if (n) for (const m of n.ms) { m.removeFromParent(); m.geometry.dispose(); } }
+    // the ball a shape of real buildings is left out by when it is off the screen: round the shape itself, with room to grow and rise in; the Strip's by its buildings (c.ball: js/map3d/real.js)
+    function rbBall(g, c, tall) { if (c.ball) { if (tall) g.boundingSphere.radius += (c.y1 - c.y0) * 1.7; return; } g.computeBoundingSphere(); g.boundingSphere.radius += (c.y1 - c.y0) * 1.7 + LIFT + 1; }
     function nearMake(o) {
       const tall = o.gi != null; if (!o.m || !(tall ? rb.tall.includes(o) : rb.chunks.get(o.ix * 65536 + o.iz) === o)) return;   // (gone, or made again, since it was asked for)
       const n = o.near || (o.near = { ms: [], q: 0, parts: tall ? 1 : 4, wait: 0, on: false }); if (n.q >= n.parts) return;
       const c = tall ? rb.gen.tall(o.gi, true) : rb.gen.chunk(o.ix, o.iz, n.q); n.q++; if (!c) return;
-      const m = (tall ? rb.tallGl : rb.gl).mesh(c, o.slot), g = m.geometry; g.computeBoundingSphere(); g.boundingSphere.radius += (c.y1 - c.y0) * 1.7 + LIFT + 1; m.visible = false;
+      const m = (tall ? rb.tallGl : rb.gl).mesh(c, o.slot), g = m.geometry; rbBall(g, c, tall); m.visible = false;
       const nB = CAP || EVa ? bytesOf([m]) : 0; n.ms.push(m); n.wait++; addLater([m], () => o.near === n && n.wait-- > 0, nB); if (EVa) evMade('near', [m], false, nB);
     }
     function rbDrop(k, ch) { nearDrop(ch); if (ch.m) { landG.remove(ch.m); ch.m.geometry.dispose(); placeData[(TW + ch.slot) * 4] = 0; rb.slots.push(ch.slot); rb.live--; rb.n -= ch.n; rb.tris -= ch.tris; } rb.chunks.delete(k); }
@@ -1146,12 +1148,12 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (!end) rb.tallTimer = 0; if (dead || !rb.gen || !rb.tallGl || (!end && byFrame()) || (end && !rb.tallGo)) return; const t0 = now(), budget = moving ? 2.5 : 6; let made = false;
       try {
         while (rb.redo && (end ? now() < end : now() - t0 < budget) && !(CAP && made)) { const t = rb.tall.find(q => q.redo); if (!t) { rb.redo = false; break; } t.redo = false;   // (a group made before the coast's questions could be asked, or before it gave up, on a square that holds shore: made again, swapped in for the old one in the frame it joins, at the height it has grown to)
-          const c = rb.gen.tall(t.gi), tg = c && { m: rb.tallGl.mesh(c, t.slot), slot: t.slot, g: t.g, n: c.count, tris: c.idx.length / 3, wait: false, gi: t.gi }; if (tg) { const g = tg.m.geometry; tg.box = tallBox(g); g.computeBoundingSphere(); g.boundingSphere.radius += (c.y1 - c.y0) * 1.7 + LIFT + 1; tg.m.visible = t.m.visible; }
+          const c = rb.gen.tall(t.gi), tg = c && { m: rb.tallGl.mesh(c, t.slot), slot: t.slot, g: t.g, n: c.count, tris: c.idx.length / 3, wait: false, gi: t.gi }; if (tg) { const g = tg.m.geometry; tg.box = tallBox(g); rbBall(g, c, true); tg.m.visible = t.m.visible; }
           addLater(tg ? [tg.m] : [], () => { const j = rb.tall.indexOf(t); if (j < 0) return false; nearDrop(t); t.m.removeFromParent(); t.m.geometry.dispose(); if (!tg) { rb.tall.splice(j, 1); placeData[(TW + t.slot) * 4] = 0; rb.slots.push(t.slot); placeTex.needsUpdate = true; } else { rb.tall[j] = tg; if (t.redo) { tg.redo = rb.redo = true; } } shadowDirty = true; return true; }, tg && (CAP || EVa) ? bytesOf([tg.m]) : 0); made = true; }
         while (rb.tallNext < rb.gen.tallCount && (end ? now() < end : now() - t0 < budget) && rb.slots.length && !(CAP && made)) { // (with the cap: one group a turn)
           const c = rb.gen.tall(rb.tallNext++); if (!c) continue;
           const slot = rb.slots.pop(), m = rb.tallGl.mesh(c, slot), g = m.geometry; placeData[(TW + slot) * 4] = 0; placeTex.needsUpdate = true;
-          g.computeBoundingSphere(); g.boundingSphere.radius += (c.y1 - c.y0) * 1.7 + LIFT + 1; m.visible = false; // (it grows from its ground as far as the landmarks do: uRise)
+          rbBall(g, c, true); m.visible = false; // (it grows from its ground as far as the landmarks do: uRise)
           const tg = { m, slot, g: 0, n: c.count, tris: c.idx.length / 3, wait: CAP, gi: rb.tallNext - 1, box: tallBox(g) }, nB = CAP || EVa ? bytesOf([m]) : 0; addLater([m], () => rb.tall.includes(tg) && !(tg.wait = false), nB); rb.tall.push(tg); made = true; if (EVa) evMade('tall', [m], false, nB);
         }
       } catch (e) { rbGiveUp(e); return; }
@@ -1766,7 +1768,9 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         if (fab.gl && key !== fab.key) { fab.key = key; const q = []; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const d = Math.hypot((i + 0.5) * CS - fx, (j + 0.5) * CS - fz), kk = i * 65536 + j; if (d > R1 + CS * 0.7 || fab.chunks.has(kk) || !fabLand(i, j)) continue; q.push({ k: kk, ix: i, iz: j, d }); } q.sort((a, b) => a.d - b.d); fab.queue = q; }
         if (fab.queue.length && !fab.timer && !byFrame()) fab.timer = pumpT(fabPump);
         if (rb.gen) { const a0 = Math.floor((fx - R1) / RCS), a1 = Math.floor((fx + R1) / RCS), b0 = Math.floor((fz - R1) / RCS), b1 = Math.floor((fz + R1) / RCS), rk = [a0, a1, b0, b1].join(',');
-          if (rk !== rb.key) { rb.key = rk; const q = []; for (let i = a0; i <= a1; i++) for (let j = b0; j <= b1; j++) { const d = Math.hypot((i + 0.5) * RCS - fx, (j + 0.5) * RCS - fz), kk = i * 65536 + j; if (d > R1 + RCS * 0.7 || rb.chunks.has(kk) || !rb.gen.has(i, j)) continue; q.push({ k: kk, ix: i, iz: j, d }); } q.sort((a, b) => a.d - b.d); rb.queue = q; }
+          if (rk !== rb.key) { rb.key = rk; const q = []; for (let i = a0; i <= a1; i++) for (let j = b0; j <= b1; j++) { const d = Math.hypot((i + 0.5) * RCS - fx, (j + 0.5) * RCS - fz), kk = i * 65536 + j; if (d > R1 + RCS * 0.7 || rb.chunks.has(kk) || !rb.gen.has(i, j)) continue; q.push({ k: kk, ix: i, iz: j, d }); }
+            for (const [kk, out] of rb.gen.wide) { const i = kk >> 16, j = kk & 65535, d = Math.hypot((i + 0.5) * RCS - fx, (j + 0.5) * RCS - fz); if (d < R1 + RCS * 0.7 + out && !rb.chunks.has(kk) && !q.some(o => o.k === kk)) q.push({ k: kk, ix: i, iz: j, d }); }   // (some of the Strip's, whose buildings reach out of their square)
+            q.sort((a, b) => a.d - b.d); rb.queue = q; }
           if (rb.queue.length && !rb.timer && !byFrame()) rb.timer = pumpT(rbPump); }
       }
       const f = U.uFocus.value;
@@ -1794,7 +1798,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       for (const ch of rb.chunks.values()) { // the real buildings: the same rise; a lighter picture keeps the tallest half, then quarter, of each chunk
         if (!ch.m) continue;
         if (ch.g < 1 && tgt > 0 && !ch.wait) { ch.g = RM.matches ? 1 : Math.min(1, ch.g + dt / 450); placeData[(TW + ch.slot) * 4] = 1 - Math.pow(1 - ch.g, 3); placeTex.needsUpdate = true; anim = true; shadowDirty = true; }
-        const vis = tgt > 0 && rbDist(ch, f) < R1 + RCS, near = vis && rbNear(ch, [ch.ix * RCS, ch.iz * RCS, (ch.ix + 1) * RCS, (ch.iz + 1) * RCS], c);
+        const vis = tgt > 0 && rbDist(ch, f) < R1 + RCS + (rb.gen && rb.gen.wide.get(ch.ix * 65536 + ch.iz) || 0), near = vis && rbNear(ch, [ch.ix * RCS, ch.iz * RCS, (ch.ix + 1) * RCS, (ch.iz + 1) * RCS], c);
         if (!vis && ch.near) nearDrop(ch); nearShow(ch, near); ch.m.visible = vis && !near; ch.m.castShadow = Q.fabShadow; ch.m.geometry.setDrawRange(0, Q.fab >= 1 ? Infinity : Q.fab >= 0.5 ? ch.half : ch.quarter);
       }
       // the tall real buildings: from the city-wide view inwards (they rise between these distances), everywhere they are, each group grown in when it is new

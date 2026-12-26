@@ -36,7 +36,7 @@
   // and around an away area, as far as its camera can see: desert, with no coast to draw
   const FAR_LAND = (() => { const p = new Path2D(), a = proj([-121.3, 42.5]), b = proj([-114, 34.5]); p.rect(a[0], a[1], b[0] - a[0], b[1] - a[1]); AREAS.slice(1).forEach(({ r }) => { const m = Math.max(r[2] - r[0], r[3] - r[1]) * 3.2; p.rect(r[0] - m, r[1] - m, r[2] - r[0] + 2 * m, r[3] - r[1] + 2 * m); }); return p; })();
   const WATER = Geom.pathOf((G.water || []).flat().map(r => r.map(proj))); // straits, bays and river mouths inside the county filler
-  const OUTLINE = new Path2D(); G.outline.flat().forEach(l => l.forEach((p, k) => { const q = proj(p); if (k) OUTLINE.lineTo(q[0], q[1]); else OUTLINE.moveTo(q[0], q[1]); })); // shore polylines: open, never closed
+  const SHORE = G.outline.flat().filter(l => l.length > 1).map(l => { const q = l.map(proj); return { p: Float64Array.from(q.flat()), box: Geom.bboxOf([q]) }; }); // shore polylines, each with its box: open, never closed
   const REGION_BB = Object.assign({ all: [0, 0, NX, NY] }, G.regions);
   // landing frames the bay core (SF plus the inner ring of places), not the whole nine counties; zooming out still shows all of it
   const CORE = ['Novato', 'Richmond', 'Oakland', 'Hayward', 'San Mateo', 'Pacifica', 'Bolinas'], CORE_I = HOODS.map((h, i) => BB[i] && (h.region === 'sf' || CORE.includes(h.name)) ? i : -1).filter(i => i >= 0);
@@ -228,12 +228,12 @@
       if (mode === 'fly' && fly) { stepFly(t); busy = true; }
       else if (mode === 'smooth') { const a = 1 - Math.exp(-dt / 90); let d = 0; for (const p of ['x', 'y', 'w']) { const dd = goal[p] - cam[p]; d += Math.abs(dd) / cam.w; cam[p] += dd * a; } if (d < 0.0005) { Object.assign(cam, goal); mode = 'still'; } else busy = true; }
       else if (mode === 'inertia') { const f = Math.exp(-dt / 320); panBy(vel.x * dt, vel.y * dt); vel.x *= f; vel.y *= f; if (Math.hypot(vel.x, vel.y) < 0.02) mode = 'still'; else busy = true; }
-      if (colAnim) { const a = 1 - Math.exp(-dt / 140); let left = false; for (let i = 0; i < HOODS.length; i++) { const c = colNow[i], g = colTo[i]; for (let j = 0; j < 3; j++) { const d = g[j] - c[j]; if (Math.abs(d) > 1) { c[j] += d * a; left = true; } else c[j] = g[j]; } } colAnim = left; busy = busy || left; }
+      if (colAnim) { const a = 1 - Math.exp(-dt / 140); let left = false; for (let i = 0; i < HOODS.length; i++) { const c = colNow[i], g = colTo[i]; for (let j = 0; j < 3; j++) { const d = g[j] - c[j]; if (Math.abs(d) > 1) { c[j] += d * a; left = true; } else c[j] = g[j]; } } colAnim = left; soft = true; busy = busy || left; }
       const t0 = now();
       const anim = draw(dt);
       const cost = now() - t0; frameCost = frameCost * .8 + cost * .2;
       if (busy) lite = frameCost > 13; else lite = false;
-      if (busy || anim || me) raf = requestAnimationFrame(frame); else if (lite) { lite = false; raf = requestAnimationFrame(frame); }
+      if (busy || anim || (me && !(o.covered && o.covered()))) raf = requestAnimationFrame(frame); else if (lite) { lite = false; raf = requestAnimationFrame(frame); }
       if (busy && o.onMove) o.onMove();
     }
     // fade a value toward a target; returns true while still moving
@@ -247,6 +247,9 @@
     const tc = document.createElement('canvas'), tctx = tc.getContext('2d', { alpha: false });
     const cache = { valid: false, k: 0, x: 0, y: 0, mw: 0, mh: 0, t: 0, cost: 4 };
     let dirty = true; // something other than the camera changed (colors, selection, region, filters)
+    let soft = false; // a fade the terrain draws (the region fade, the colours) has moved since it was drawn: drawn again no more often than a zoom is (minGap), and frames are asked for until its end has been
+    const drawnA = new Float64Array(HOODS.length).fill(-1); // each place's o.alphaFor in the terrain as drawn (-1: not in it)
+    const alphaMoved = () => !!o.alphaFor && drawnA.some((a, i) => a >= 0 && o.alphaFor(i) !== a); // the app's filters, bookmarks, stamps or explored places now dim another set of places
     function subFactor(i) { if (quiz) return 0; const px = hoodPx(i); let f = smooth(px, 300, 560); if (i === sel) f = Math.max(f, px > (isPhone() ? 110 : 150) ? 1 : 0); return subsOf(i) ? f : 0; }
     let stipKey = '', stipPat = null;
     function stipplePattern(cd) {
@@ -254,6 +257,21 @@
       const t = document.createElement('canvas'), px = Math.max(1, Math.round(5 * cd)); t.width = t.height = px;
       const g = t.getContext('2d'); g.fillStyle = P.dot; g.beginPath(); g.arc(px / 2, px / 2, Math.max(.5, .75 * cd), 0, Math.PI * 2); g.fill();
       stipKey = key; stipPat = tctx.createPattern(t, 'repeat'); return stipPat;
+    }
+    // the shorelines near a box (map units) as one path: a point nearer than tol to the last one kept is skipped, and so is a segment
+    // wholly off one side of the box, so the whole coast costs about what shows of it
+    function shore(x0, y0, x1, y1, tol) {
+      const path = new Path2D();
+      for (const { p, box } of SHORE) {
+        if (box[2] < x0 || box[0] > x1 || box[3] < y0 || box[1] > y1) continue;
+        let ax = p[0], ay = p[1], open = false;
+        for (let i = 2, n = p.length; i < n; i += 2) {
+          const x = p[i], y = p[i + 1]; if (i < n - 2 && (x - ax) * (x - ax) + (y - ay) * (y - ay) < tol * tol) continue; // (a line's last point always stays)
+          if ((ax < x0 && x < x0) || (ax > x1 && x > x1) || (ay < y0 && y < y0) || (ay > y1 && y > y1)) open = false; else { if (!open) path.moveTo(ax, ay); path.lineTo(x, y); open = true; }
+          ax = x; ay = y;
+        }
+      }
+      return path;
     }
     function renderTerrain(k) {
       // slow devices get a lower-resolution terrain bitmap (labels stay crisp: they are drawn live)
@@ -269,12 +287,13 @@
       // stipple on the land outside the places: a fixed 5 px screen pitch whatever the zoom, like a printed atlas
       c.save(); const stip = new Path2D(); stip.addPath(FAR_LAND); stip.addPath(OTHER); c.clip(stip); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = stipplePattern(cd); c.fillRect(0, 0, tc.width, tc.height); c.restore();
       c.setTransform(k * cd, 0, 0, k * cd, -x * k * cd, -y * k * cd); c.fillStyle = P.water; c.fill(WATER); tick('t-other');
-      c.strokeStyle = P.coast; for (const [wpx, a] of [[14, .05], [8, .08], [3, .16]]) { c.globalAlpha = a; c.lineWidth = wpx / k; c.stroke(OUTLINE); } c.globalAlpha = 1; tick('t-halo');
-      const vis = [], subF = [], x1 = x + (W + 2 * mw) / k, y1 = y + (H + 2 * mh) / k, gold = hex2rgb(P.star);
+      const x1 = x + (W + 2 * mw) / k, y1 = y + (H + 2 * mh) / k, off = 10 / k;
+      c.strokeStyle = P.coast; for (const [wpx, a, tol] of [[14, .05, 2], [8, .08, 1], [3, .16, .5]]) { c.globalAlpha = a; c.lineWidth = wpx / k; c.stroke(shore(x - off, y - off, x1 + off, y1 + off, tol / k)); } c.globalAlpha = 1; tick('t-halo'); // tol (px): the wider and fainter the stroke, the coarser its line may be
+      const vis = [], subF = [], gold = hex2rgb(P.star); drawnA.fill(-1);
       for (let i = 0; i < HOODS.length; i++) { const bb = BB[i]; if (bb[2] < x || bb[0] > x1 || bb[3] < y || bb[1] > y1) continue; vis.push(i); subF[i] = subFactor(i); }
       for (const i of vis) {
         const far = region !== 'all' && HOODS[i].region !== region && i !== sel;
-        const a = (o.alphaFor ? o.alphaFor(i) : 1) * (far ? lerp(1, .32, farA[0]) : 1);
+        const a = (drawnA[i] = o.alphaFor ? o.alphaFor(i) : 1) * (far ? lerp(1, .32, farA[0]) : 1);
         c.globalAlpha = a; c.fillStyle = rgbStr(colNow[i]); c.fill(PATH[i]);
         if (subF[i] > 0.01) { const cells = subsOf(i), base = colNow[i], white = [255, 255, 255], black = [20, 30, 40]; c.globalAlpha = a * subF[i]; clipTo(c, i, () => cells.forEach((cell, j) => { const m = j % 3; c.fillStyle = rgbStr(cell.star ? mix(base, .12, gold) : m === 0 ? mix(base, .09, white) : m === 1 ? base : mix(base, .07, black)); c.fill(cell.path); })); }
       }
@@ -292,7 +311,7 @@
         c.strokeStyle = col; c.lineWidth = 2.6 / k; c.stroke(b.towers); c.lineWidth = 1.4 / k; c.stroke(b.cable); c.lineWidth = 1.6 / k; c.stroke(b.humps);
         c.globalAlpha = .55; c.lineWidth = .8 / k; c.stroke(b.hang); c.globalAlpha = 1;
       }
-      tick('t-bridges'); Object.assign(cache, { valid: true, k, x, y, mw, mh, cd, t: now() }); dirty = false;
+      tick('t-bridges'); Object.assign(cache, { valid: true, k, x, y, mw, mh, cd, t: now() }); dirty = soft = false;
     }
     // ---- prints: past k 16 a spot with a photo shows its first photo as a small print (a white edge, a soft shadow, a tilt from its
     // id) in place of its dot. o.spotPhoto(id, inView) gives { d, n }: d the photo as a data URL js/photos.js already checked ('' while
@@ -699,17 +718,17 @@
     }
     function draw(dt) {
       const k = kNow(), I = insets(); let anim = false; pt0 = performance.now(); prof.frames = (prof.frames || 0) + 1;
-      // the region fade follows the camera: a hand pan or zoom cross-fades it out, the next fly brings it back (the fills live in the terrain bitmap, so each step re-renders it)
+      // the region fade follows the camera: a hand pan or zoom cross-fades it out, the next fly brings it back (the fills live in the terrain bitmap, so it is re-rendered as the fade goes: soft)
       const farOn = !userMoved || quiz, far0 = farA[0]; // the quiz keeps it: the fade is the only sign of which places are in play
       if (region === 'all') farA[0] = farOn ? 1 : 0; // nothing is faded at the whole Bay: no fade to animate, no terrain redraws for it
-      else { anim = fade(farA, 0, farOn ? 1 : 0, dt, 160) || anim; if (farA[0] !== far0) dirty = true; }
+      else { anim = fade(farA, 0, farOn ? 1 : 0, dt, 160) || anim; if (farA[0] !== far0) soft = true; }
       // terrain: reuse, scale, or re-render
       const drift = cache.valid ? Math.abs(k / cache.k - 1) : 1;
       const inside = cache.valid && cam.x >= cache.x && cam.y >= cache.y && cam.x + W / k <= cache.x + (W + 2 * cache.mw) / cache.k && cam.y + H / k <= cache.y + (H + 2 * cache.mh) / cache.k;
       const minGap = clamp(cache.cost * 2.2, 32, 400), sinceT = now() - cache.t;
-      const need = !cache.valid || dirty || colAnim || !inside || drift > 0.25 || (drift > 0.004 && sinceT >= minGap) || (drift > 0.0005 && mode === 'still' && sinceT >= 40);
+      const need = !cache.valid || dirty || (soft && sinceT >= minGap) || !inside || drift > 0.25 || (drift > 0.004 && sinceT >= minGap) || (drift > 0.0005 && mode === 'still' && sinceT >= 40);
       const t0 = now();
-      if (need) { renderTerrain(k); anim = anim || colAnim; }
+      if (need) renderTerrain(k); else if (soft || (drift > 0.0005 && mode === 'still')) anim = true; // still to be drawn: a fade's step (its last one too), or the settled scale after a render less than 40 ms ago
       const s = k / cache.k, bw = tc.width / cache.cd * s, bh = tc.height / cache.cd * s;
       let ox = (cache.x - cam.x) * k, oy = (cache.y - cam.y) * k, tx = 0, ty = 0;
       if (s === 1 && cache.cd === dpr) { // a 1:1 blit lands on the device grid, or it resamples soft; the remainder shifts the live strokes with it
@@ -1099,8 +1118,8 @@
       jumpTo(v) { area = areaOfView(v); Object.assign(cam, clampCam(v)); Object.assign(goal, cam); fly = null; mode = 'still'; kick(); },
       get area() { return area.id; }, areaAt: (x, y) => areaAt(x, y).id, areas: AREAS,
       zoom(f) { zoomAt(W / 2, H / 2, f); },
-      setColors(colors, animate) { colors.forEach((c, i) => { const rgb = hex2rgb(cssColor(c)); colTo[i] = rgb; if (!animate) colNow[i] = rgb.slice(); }); colAnim = !!animate; dirty = true; kick(); },
-      setState(s) { if (s.region !== undefined) region = s.region; if (s.sel !== undefined) sel = s.sel; if (s.selSub !== undefined) selSub = s.selSub; if (s.quiz !== undefined) { quiz = s.quiz; press = -1; } dirty = true; kick(); },
+      setColors(colors, animate) { let moved = !!animate || colAnim; colors.forEach((c, i) => { const rgb = hex2rgb(cssColor(c)); colTo[i] = rgb; if (!animate) { moved = moved || rgb.some((v, j) => v !== colNow[i][j]); colNow[i] = rgb.slice(); } }); colAnim = !!animate; if (moved || alphaMoved()) dirty = true; kick(); }, // the same colours again (go() asks on every screen under the Explored lens): the terrain stands
+      setState(s) { const r0 = region, s0 = sel, q0 = !!quiz; if (s.region !== undefined) region = s.region; if (s.sel !== undefined) sel = s.sel; if (s.selSub !== undefined) selSub = s.selSub; if (s.quiz !== undefined) { quiz = s.quiz; press = -1; } if (region !== r0 || sel !== s0 || !!quiz !== q0 || alphaMoved()) dirty = true; kick(); }, // only what renderTerrain reads (the section, like every outline, is drawn live): opening a list leaves the terrain as it is
       setHover(i, sub, spot) { if (i === hover && sub === hoverSub && spot === hoverSpot) return; hover = i; hoverSub = sub; hoverSpot = spot; kick(); },
       pop(i) { markAnim[i] = now(); kick(); },
       popSpot(id) { if (RM.matches) return; const t = now(); for (const k in spotPop) if (t - spotPop[k].at > 3000) delete spotPop[k]; spotPop[id] = { at: t, t0: 0 }; kick(); }, // its clock starts the first time its dot is drawn (within 3 s)

@@ -26,7 +26,7 @@ MOST = 6                  # and the most of them on one building
 NEAR = 1.                 # the third rule: the drawn roof is this near the scan's, metres, cell by cell
 GAIN, SHARE = 1., .6      # the second rule: the drawn roof is this much nearer the scan than the height the map had, in metres and as a share of what that is off
 COURT = 60                # the smallest court in the middle of a building that is left open, square metres (and at least 5 m deep)
-SUM = {'sf-core': 3439256213, 'oakland': 3665655916}   # the sums (measure.py sum_of) of each area's outlines HAND was written for: its numbers are places in those lists
+SUM = {'sf-core': 3439256213, 'oakland': 3665655916, 'vegas': 3049007630}   # the sums (measure.py sum_of) of each area's outlines HAND was written for: its numbers are places in those lists
 
 # Roofs of a few clear shapes the rules cannot find (domes, crossed gables, spires), read by hand off the scan's own cells: outline -> (where the walls stop, its parts, each [what it stands on (0 the
 # walls), its eave, its middle along and across the longest wall in metres from the outline's own, half its size each way (a round's: its radius, twice), the kind of its top, how far that rises]).
@@ -60,12 +60,17 @@ HAND = {'sf-core': {
     177: (14.6, [[0, 25.2, [-12, -3.7, 12, -3.7, 12, 7, -12, 7]], [1, 27.2, 2, 4.6, 5, 1.8, 0, 0]]),    # the lower building behind it, part of its outline, and its own two levels
     313: (72.9, [[0, 78.6, [-1.5, 2, -5, 2, -5, -6, 2, -6, 2, -18, 14.5, -17.5, 14, 22.5, -.5, 22.5, -.5, 20, -1.5, 20]], [1, 81.7, 2, -2.5, 6, 3.5, 0, 0]]),    # its own roofs, less the crane that built it
     7: (12.3, []), 128: (15.5, []), 145: (7.2, []), 203: (4.8, []), 204: (4.8, []),    # a roof garden (Kaiser Center), a garden and three courts: what stood on them were trees, and the edges of the walls round them
+}, 'vegas': {   # (its domes, spires and towers of many levels stand under models of their own, js/map3d/icons-lv2.js)
+    413: (19.1, [[0, 25.4, -15.5, 6.3, 3, 5, 0, 0]]), 813: (5.3, []),    # two garages whose top decks are ramps, 2 m from end to end: flat, or they would be given a pitched roof
 }}
 
 # what the scan has over a low roof and an air photo shows to be a tree beside it: an outline's place, then the heights of the parts left out
 TREES = {'oakland': {
     427: (19.8, 29), 433: (9.8, 13.1), 519: (9.1, 10.2, 12.5), 520: (6.9, 8.1, 13.2), 543: (10.1,), 569: (11.9,), 586: (15.8,), 598: (12.4,), 632: (10.7,), 671: (10.9,), 911: (10.7,), 926: (15.6,), 1057: (16.1,), 1108: (9,), 1140: (10.3, 11.4),
     1159: (14.7,), 1166: (15.5, 17), 1285: (11.4,), 1286: (13,), 1294: (15.8,), 1296: (15.2,), 1312: (16.1,), 1418: (10.6,), 1461: (12,), 2490: (15.9,), 2861: (13.9, 14.1), 2864: (16.7,), 2952: (15.8,), 3009: (9.2, 16.6, 20.4), 3156: (8.5,),
+}, 'vegas': {   # (649: a sign on a frame along its edge, not a tree)
+    524: (11.5,), 559: (9, 14.2), 560: (10,), 561: (12, 13), 565: (14.4,), 589: (14.8,), 611: (12,), 615: (11.3, 14.9), 621: (10.6, 13.5), 649: (15,), 663: (13.5,), 668: (8.7, 9), 669: (8.8,), 675: (10.7, 11), 682: (9.1,), 707: (10.9,), 721: (7.4,), 743: (10.5,),
+    793: (9.2, 10), 838: (9.5, 13.1), 935: (8.5,), 970: (10.8,), 974: (10.3,), 977: (7.4,), 978: (7.3,), 979: (6.9,), 980: (7,), 992: (10.4,), 1016: (7.6,), 1038: (5.2,), 1054: (6,), 1097: (6.2,), 1134: (6.2,), 1140: (9.6,), 1178: (10.4,), 1200: (6.3, 6.8, 7.4), 1267: (5.9,), 1299: (5.9,), 1389: (12.3,), 1390: (8.7,),
 }}
 
 
@@ -87,7 +92,7 @@ def ground_grid(data, S):
     for f, (x, y) in zip(F, P):   # (where two work units have a cell: the later one's, as in measure.py)
         with np.load(f'{data}/cells/{f}.npz', allow_pickle=False) as z: g = z['gnd']
         j, i = round((y - y0) * 2), round((x - x0) * 2); q = M[j:j + n, i:i + n]; q[:] = np.where(q == NONE, g, q)
-    for j in range(0, H, 250): g = M[j * 4:(j + 250) * 4].astype(float); g[g == NONE] = np.nan; G[j:j + 250] = np.nanmedian(g.reshape(-1, 4, W, 4).transpose(0, 2, 1, 3).reshape(-1, W, 16), -1) / 100 - 50
+    for j in range(0, H, 250): g = M[j * 4:(j + 250) * 4].astype(float); g[g == NONE] = np.nan; G[j:j + 250] = np.nanmedian(g.reshape(-1, 4, W, 4).transpose(0, 2, 1, 3).reshape(-1, W, 16), -1) / 100 + S['low']
     return G, x0 + (np.arange(G.shape[1]) + .5) * 2, y0 + (np.arange(G.shape[0]) + .5) * 2
 
 

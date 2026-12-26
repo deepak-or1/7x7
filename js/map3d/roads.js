@@ -33,6 +33,9 @@
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sstep = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, fall = t => 1 - sstep(t);
   const WX = 1.24, VEX = M3D.hx(), SV = VEX / 2.5, CS = 16, SEG = 0.5, SEGR = 1.2, FTOL = 0.12, FTOLR = 0.015;          // widths and heights as drawn; a chunk's side; the most between two stations of a line (and of a raised one away from its ends, where it runs level); how far a ribbon may leave its line in plan (FTOLR: a line whose corners are rounded, plan 1)
   const LIFT = 0.022, DT = 0.05 * SV, PH = 0.03 * SV, PT = 0.014, CLW = 0.007, ELW = 0.011, SKIRT = 0.07; // the roadway above the ground; a deck's thickness, its wall's height and thickness (SV: drawn for VEX 2.5); half the centre line, the edge line; how far a bed's side goes down
+  // portals whose block would stand in real buildings beside them, by place [lon, lat]: how deep the headwall is at its full width (else all of it, 0.16), and how far the rest of the block reaches to the houses' side, the right of the way in. Broadway Tunnel's west one: the houses on the
+  // south side of the street over it (js/map3d/real.js astride; ?m3d-edge=old: the block as it was)
+  const SLIM = /[?&]m3d-edge=old(?:&|$)/.test(location.search) ? [] : [[-122.41647, 37.79659, 0.025, 0.028]];
   const SPAN = 0.5, TUN = 0.6, COVER = 0.11 * SV, WIDE = 0.062, BANK = 0.4;  // between piers; the shortest tunnel that gets portals (shorter: drawn as road); headroom at a portal; the half width from which a deck stands on bents; the length of the bank behind a portal that has no hill right behind it
   const LEVEL = l => (8 + 6.5 * (Math.max(1, l) - 1)) * VEX * K;   // the roadway of a raised stretch above the ground, by its layer, at the buildings' scale: 8 m over a road below, 6.5 m more a level
   const RUN = 150 * K, GRADE = 0.065 * VEX, PMIN = DT + 0.07 * SV, EN = 0.06;   // the shortest run of raised stretches that stands raised without crossing a road; the steepest a roadway climbs (6.5 %), as drawn; the least height for a pier (lower: a bank); how near its ends a crossing does not count (a ramp that merges)
@@ -651,8 +654,9 @@
             continue;
           }
           M.box(BED, p[0] + tx * 0.095, p[2] + tz * 0.095, y - 0.3 * fv, y + 0.3 * fv, 0.09, hw + 0.07, tx, tz, true, false); M.quad(DARK, [fx - bx, y - 0.17 * fv, fz - bz, fx + bx, y - 0.17 * fv, fz + bz, fx + bx, y + 0.2 * fv, fz + bz, fx - bx, y + 0.2 * fv, fz - bz], -tx, 0, -tz); continue; }
-        const ln = ex.ln, k = ex.k, y = yAt(ln, k), sg = k ? 1 : -1, tx = ln.TX[k] * sg, tz = ln.TZ[k] * sg, x = ln.X[k], z = ln.Z[k], hw = ln.hw; M.place(ln.HD[k]);
-        M.box(BED, x + tx * 0.085, z + tz * 0.085, y - 0.12, y + COVER + 0.07 * SV, 0.08, hw + 0.055, tx, tz, true, false);
+        const ln = ex.ln, k = ex.k, y = yAt(ln, k), sg = k ? 1 : -1, tx = ln.TX[k] * sg, tz = ln.TZ[k] * sg, x = ln.X[k], z = ln.Z[k], hw = ln.hw, slim = SLIM.find(q => { const p = Geom.proj([q[0], q[1]]); return Math.hypot(p[0] - x, p[1] - z) < 0.1; }), dp = slim ? slim[2] : 0.16; M.place(ln.HD[k]);
+        M.box(BED, x + tx * (0.005 + dp / 2), z + tz * (0.005 + dp / 2), y - 0.12, y + COVER + 0.07 * SV, dp / 2, hw + 0.055, tx, tz, true, false);
+        if (slim) { const m = (0.165 + 0.005 + dp) / 2, w = (hw + 0.055 + slim[3]) / 2, s = (hw + 0.055 - slim[3]) / 2; M.box(BED, x + tx * m + tz * s, z + tz * m - tx * s, y - 0.12, y + COVER + 0.07 * SV, (0.16 - dp) / 2, w, tx, tz, true, false); }   // (and the rest of it, as far as it went, cut back beside the houses)
         const bx = tz * (hw - 0.004), bz = -tx * (hw - 0.004), fx = x + tx * 0.003, fz = z + tz * 0.003; M.quad(DARK, [fx - bx, y - 0.01, fz - bz, fx + bx, y - 0.01, fz + bz, fx + bx, y + COVER, fz + bz, fx - bx, y + COVER, fz - bz], -tx, 0, -tz);
         // (where no hill stands right behind it, as on a gentle slope: Caldecott's mouths on the hills' top: a low bank of earth behind the headwall, from its top
         // down to the ground BANK further in, its sides spreading as it goes, in the tone of the roads' own banks, so the portal opens into something)

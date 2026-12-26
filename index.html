@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="referrer" content="strict-origin-when-cross-origin"><!-- the page URL carries the private ?log= key: other hosts (map tiles, fonts) get the origin only -->
+<meta name="referrer" content="strict-origin-when-cross-origin"><!-- the page URL carries the private ?log= key: other hosts (map tiles, search) get the origin only -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Seven by Seven</title>
 <meta name="description" content="A trail map of San Francisco and the Bay Area: walk every neighborhood, log every place.">
@@ -38,9 +38,8 @@
 // that first colour: a dark band over the light map.
 (function () { var s = {}; try { s = JSON.parse(localStorage.getItem('sbs-prefs-v3') || localStorage.getItem('sbs-prefs-v2') || '{}') || {}; } catch (e) {} try { var t = s.theme; if (t !== 'light' && t !== 'dark') t = t !== 'os' && window.Sky ? (Sky.state(location.hash.length > 1 ? location.hash.slice(1) : s.area).dark ? 'dark' : 'light') : ''; if (t) { document.documentElement.setAttribute('data-theme', t); var c = t === 'dark' ? '#1f2733' : '#e3dccb', ms = document.querySelectorAll('meta[name="theme-color"]'); for (var i = 0; i < ms.length; i++) ms[i].setAttribute('content', c); } } catch (e) {} })();
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="preload" href="vendor/fonts/bricolage-grotesque-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/figtree-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -94,7 +93,7 @@
 <script src="data/landmarks.js"></script>
 <script src="js/glyph.js"></script>
 <script src="js/geom.js"></script>
-<script src="js/map.js?v=shield1"></script>
+<script src="js/map.js?v=smooth1"></script>
 <script src="js/map3d.js"></script>
 <script data-map3d>
 // The 3D map (beta) is asked for by ?map=3d in the address (?map=2d refuses it), else by the setting kept with the prefs. Only then
@@ -106,14 +105,14 @@
   window.SBS_MAP3D = want;
   if (want) {
     document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'preload', as: 'image', href: 'js/map3d/bank.png' }));
-    document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js" integrity="sha512-vnmn/Qqn6aG0POAc9mIGzjq0IybrvxJXYDafNvp9JSnDGxeF3pbkSqLvf+YGd5ku63pT7sa/jxHn7/d0mU8+tA==" crossorigin="anonymous" referrerpolicy="no-referrer"><\/script><script src="js/map3d/land.js"><\/script><script src="js/map3d/terrain.js"><\/script><script src="js/map3d/relief.js"><\/script><script src="js/map3d/models.js"><\/script><script src="js/map3d/avenues.js"><\/script><script src="js/map3d/garden.js"><\/script><script src="js/map3d/rowdata.js"><\/script><script src="js/map3d/grove.js"><\/script><script src="js/map3d/paint.js"><\/script><script src="js/map3d/fabric.js"><\/script><script src="js/map3d/buildings.js"><\/script><script src="js/map3d/era.js"><\/script><script src="js/map3d/roof.js"><\/script><script src="js/map3d/scan.js"><\/script><script src="js/map3d/real.js"><\/script><script src="js/map3d/heroes.js"><\/script><script src="js/map3d/air.js"><\/script><script src="js/map3d/roads.js"><\/script><script src="js/map3d/street.js"><\/script><script src="js/map3d/logroads.js"><\/script><script src="js/map3d/icons-sf.js"><\/script><script src="js/map3d/icons-away.js"><\/script><script src="js/map3d/icons-lv2.js"><\/script><script src="js/map3d/blocks.js"><\/script><script src="js/map3d/post.js"><\/script>');
+    document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js" integrity="sha512-vnmn/Qqn6aG0POAc9mIGzjq0IybrvxJXYDafNvp9JSnDGxeF3pbkSqLvf+YGd5ku63pT7sa/jxHn7/d0mU8+tA==" crossorigin="anonymous" referrerpolicy="no-referrer"><\/script><script src="js/map3d/land.js"><\/script><script src="js/map3d/terrain.js"><\/script><script src="js/map3d/relief.js"><\/script><script src="js/map3d/models.js"><\/script><script src="js/map3d/avenues.js"><\/script><script src="js/map3d/garden.js"><\/script><script src="js/map3d/rowdata.js"><\/script><script src="js/map3d/grove.js"><\/script><script src="js/map3d/paint.js"><\/script><script src="js/map3d/fabric.js"><\/script><script src="js/map3d/buildings.js"><\/script><script src="js/map3d/era.js"><\/script><script src="js/map3d/roof.js"><\/script><script src="js/map3d/scan.js"><\/script><script src="js/map3d/real.js"><\/script><script src="js/map3d/heroes.js"><\/script><script src="js/map3d/air.js"><\/script><script src="js/map3d/roads.js"><\/script><script src="js/map3d/street.js"><\/script><script src="js/map3d/logroads.js"><\/script><script src="js/map3d/icons-sf.js"><\/script><script src="js/map3d/icons-squares.js"><\/script><script src="js/map3d/icons-away.js"><\/script><script src="js/map3d/icons-lv2.js"><\/script><script src="js/map3d/blocks.js"><\/script><script src="js/map3d/post.js"><\/script>');
   }
   // the speed test and the frame readout (js/map3d/bench.js) with ?m3d-bench=1 or ?m3d-stats=1, wherever the 3D map is asked for (with ?map=3d also when it
   // failed earlier this session: the test then says so)
   if (/[?&]m3d-(bench|stats)=1(?:&|$)/.test(location.search) && (want || (m && m[1] === '3d'))) document.write('<script src="js/map3d/bench.js"><\/script>');
 })();
 </script>
-<script src="js/sheet.js?v=search2"></script>
+<script src="js/sheet.js?v=smooth1"></script>
 <script src="js/places.js?v=search2"></script>
 <script src="js/link.js"></script>
 <script src="js/sync-config.js"></script>
@@ -126,7 +125,7 @@
 <script src="js/roads.js?v=shield1"></script>
 <script src="js/fromphotos.js?v=shield1"></script>
 <script src="js/streetmap.js"></script>
-<script src="js/lookback.js?v=year2"></script>
+<script src="js/lookback.js?v=recap6"></script>
 <script src="js/share.js?v=house1"></script>
 <script src="js/motion.js"></script>
 <script src="js/pick.js"></script>
@@ -134,6 +133,6 @@
 <script src="js/trash.js?v=undo3"></script>
 <script src="js/push.js"></script>
 <script src="js/offline.js"></script>
-<script src="js/app.js?v=house1"></script>
+<script src="js/app.js?v=smooth1"></script>
 </body>
 </html>

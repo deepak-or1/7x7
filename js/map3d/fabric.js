@@ -66,7 +66,7 @@
   // with bays, cornices and gables; 1 the stucco of the 1920s to 1940s over a garage, a flat pale roof; 2 a house of that time in its own garden; 3 a shed; 4 a container, 5 a truck (in a yard); 8 Edwardians; 9 the
   // plain boxes of the 1950s; 10 the 1960s to 2009; 11 since 2010; 6, 7, 12 to 15 flats, one building of `houses` bays, of the time of 0, 1, 8, 9, 10, 11.
   // EXTRA: the ends that stand on a corner (1 the first, 2 the last) + 4 * what is cut out of each house (1 a light well in its side, 2 a wing behind, 3 both) + 16 where clay tiles belong + 32 * GROUNDS: 1 the
-  // Presidio's and Fort Mason's (pale walls, some brick, red gabled roofs), 2 plain houses of an estate (a low dark gable), each one building with its gable to its front and rows of windows on every side
+  // Presidio's and Fort Mason's (pale walls, some brick, red gabled roofs), 2 plain houses of an estate (a low dark gable), each one building with its gable to its front and rows of windows on every side; CIVIC and more: a park's public building, its look over CIVIC (tools/rows3d.js cleared)
   const RMAX = 8, RHW = [0.053, 0.055, 0.066], RKH = Math.pow(HXS / 0.5, HE), RRISE = [0.112, 0.082, 0.080].map(h => h * RKH);
   const RM = 142.75, HV = 0.14, DV = [0, 0.16, 0.3], WV = 0.2, TREES = 0.62, isFlat = k => k === 6 || k === 7 || k > 11;   // (RM: metres in a map unit; DV 1: only shallower than the row's depth, 2 both ways)
   // the places whose rows are Victorians and Edwardians, and the hills with houses set wider; the rest of the city's houses are the stucco kind
@@ -79,6 +79,9 @@
   // the street trees: metres of front to each. The old Victorian streets have the most, the Sunset's and the Outer Mission's few
   const AVENUE = { 'Haight Ashbury': 19, 'Castro/Upper Market': 20, 'Noe Valley': 22, 'Western Addition': 22, 'Mission': 23, 'Pacific Heights': 23, 'Presidio Heights': 24, 'Russian Hill': 26, 'Nob Hill': 28, 'North Beach': 32, 'Potrero Hill': 30, 'Bernal Heights': 34, 'Glen Park': 34, 'Inner Richmond': 36, 'Marina': 38, 'Seacliff': 34, 'West of Twin Peaks': 34, 'Twin Peaks': 40, 'Diamond Heights': 34, 'Inner Sunset': 40, 'South of Market': 40, 'Outer Richmond': 60, 'Outer Sunset': 75, 'Parkside': 70, 'Treasure Island/YBI': 40 };
   const ROW_HILL = ['Twin Peaks', 'Diamond Heights', 'West of Twin Peaks', 'Seacliff'];
+  // The records' boxes that are no house (js/map3d/rowdata.js clear, held, ladies, civic; tools/rows3d.js cleared): a park's sheds and a landmark's own walls are left out here, so nothing else on the map knows of them either, but that trees
+  // still keep off the landmark's; a park's real public buildings are drawn plain (civic). The Painted Ladies' block goes only while its model stands (js/map3d/icons-sf.js postcardblock). ?m3d-sffix=old: all of them stand, as houses
+  const ROW_CLEAR = !/[?&]m3d-sffix=old(?:&|$)/.test(location.search), LADIES = !/[?&](?:m3d-ladies=old|m3d-scale=big)(?:&|$)/.test(location.search), CIVIC = 96;
   // rowdata.js read, a chunk at a time, when it is asked for: rowRuns(ix, iz), its boxes { x, z: the middle of the front line, turn: the way the front faces, w: along the street, dp, h: metres high, n: houses,
   // kind: 0 homes, 1 a wider building, 2 a small one behind another, 3 industry, 4 a large building, 5 one that stands on no street, in grounds of its own, age: tools/rows3d.js ageOf, hs: how far heights spread (HV
   // steps), ds: whether depths do, cut: what is cut out of it (1 a light well, 2 a wing behind, 3 both), corner: the ends that stand on a corner (1, 2), lane: where no tree is planted (1 before it, 2 behind it, 3 both), more: the building before it goes on in it }. What can not be read ends the chunk there
@@ -138,7 +141,7 @@
       const deg = sf ? (TURN[h.name] != null ? TURN[h.name] : 9) : away ? 0 : [0, 0, 12, -20, 33, 45, -8, 24][Math.floor(R() * 8)], a = deg * Math.PI / 180; P.a = a; P.c = Math.cos(a); P.s = Math.sin(a);
       const city = sf || away, dense = tags.includes('dense') || info.vibe === 'buzz', leafy = info.vibe === 'green' || tags.includes('parks'), hilly = info.vibe === 'hills';
       // the block (bw across its two rows of lots, bh along them), the street, the lots and what stands on them
-      if (away) Object.assign(P, { bw: 1.8, bh: 2.5, st: 0.4, dp: 0.6, lw0: 0.55, lw1: 1.15, h0: 0.1, h1: 0.26, roof: 0, keep: 0.84, gap: 0.1, green: 0.75, big: 0.22 });
+      if (away) Object.assign(P, { bw: 1.8, bh: 2.5, st: 0.4, dp: 0.6, lw0: 0.55, lw1: 1.15, h0: 0.1, h1: 0.26, roof: 0, keep: 0.84, gap: 0.1, green: 0.75, big: 0.22 }, window.M3D.lvFix ? { yard: 0.42, tr: 0.5 } : null);
       else if (city && dense) Object.assign(P, { bw: 1.3, bh: 2.3, st: 0.3, dp: 0.44, lw0: 0.34, lw1: 0.7, h0: 0.17, h1: 0.34, roof: 0, keep: 0.94, gap: 0.02, green: 0.12, big: 0.1 });
       else if (city) Object.assign(P, { bw: 1.22, bh: 2.3, st: 0.3, dp: 0.36, lw0: 0.3, lw1: 0.52, h0: 0.11, h1: 0.18, roof: 0.4, keep: 0.93, gap: 0.03, green: leafy ? 0.5 : hilly ? 0.35 : 0.22, big: 0.04 });
       else if (dense) Object.assign(P, { bw: 1.9, bh: 3.0, st: 0.42, dp: 0.56, lw0: 0.5, lw1: 1.0, h0: 0.14, h1: 0.3, roof: 0, keep: 0.8, gap: 0.08, green: 0.3, big: 0.12 });
@@ -219,6 +222,7 @@
       const UP = 1.25 * RKH / RM, HOMES = [0, 8, 1, 9, 10, 11, 2], FLATS = [6, 12, 7, 13, 14, 15, 7];   // (heights as every building of the map is drawn: 1.25 times life by default, land.js HX)
       const boxed = ([a, b, c, d]) => { const p = proj([a, d]), q = proj([c, b]); return [p[0], p[1], q[0], q[1]]; }, IN = (q, x, z) => x > q[0] && x < q[2] && z > q[1] && z < q[3], housing = HOUSING.map(boxed), post = boxed(POST);
       let last = 0; function real(r, P, R) {
+        if (r.civic >= 0) { const c = Math.cos(r.turn), s = Math.sin(r.turn), along = r.w >= r.dp; stand(P, r.x - r.dp / 2 * c, r.z + r.dp / 2 * s, along ? r.turn + Math.PI / 2 : r.turn, along ? r.w : r.dp, along ? r.dp : r.w, 1, 2, r.h * UP, (r.civic + 0.5) / 9, 0, true, false, CIVIC + r.civic); return; }   // (its ridge along its longer side; every piece of one building in the same paint)
         const { x, z, turn, w, dp } = r, name = HOODS[P.i].name, X = x - dp / 2 * Math.cos(turn), Z = z + dp / 2 * Math.sin(turn), big = r.kind === 1 || r.kind === 4, grounds = r.kind === 5 || name === 'Presidio', estate = r.kind < 2 && housing.some(q => IN(q, x, z)); let tint = r.more ? (R(), last) : R(); last = tint;   // (more: the building before goes on in it, in the same paint)
         const look = estate ? (r.h < 13.5 && Math.min(w, dp) < 0.14 ? 2 : 0) : !grounds ? 0 : name === 'Presidio' || (name === 'Marina' && x > 425) ? (r.h < 17 ? 1 : 0) : r.h < 13.5 && Math.min(w, dp) < 0.14 && ESTATES.includes(name) ? 2 : 0, extra = r.corner + 4 * r.cut + (TILED.includes(name) ? 16 : 0) + 32 * look;
         if (look === 1) { const L = Math.max(w, dp) * RM, brick = L > 40 && L < 52 && r.h > 11.5 && IN(post, x, z); tint = (Math.floor(tint * 36) + 1 + (brick ? 0.58 : tint * 36 % 1 < 0.6 ? 0.1 + tint * 36 % 1 * 0.6 : 0.72 + (tint * 36 % 1 - 0.6) * 0.6) - 0.626) / 39.2 * 1024 / 1020 + 0.0005; }   // (its paint, as the shader reads it from the number: rgP, the fourth of them brick)
@@ -232,7 +236,7 @@
       // industrial ground: a row's length in sheds, side by side, with containers and a truck in the yard behind where there is one
       function sheds({ x, z, turn, w, dp, h, lane, box: box0 }, P, R) {   // (lane: a street right behind it: nothing put down there)
         const c = Math.cos(turn), s = Math.sin(turn), n = Math.max(1, Math.round(w / 0.26)), l = w / n;
-        const box = (u, a, ln, wd, kind, tint) => { const X = x + u * s + a * c, Z = z + u * c - a * s; if (yard.some(q => Math.hypot(q[0] - X, q[1] - Z) < (q[2] === box0 ? 0.03 : 0.1)) || !clear(X, Z, ln * 0.6, box0)) return;
+        const box = (u, a, ln, wd, kind, tint) => { const X = x + u * s + a * c, Z = z + u * c - a * s; if (yard.some(q => Math.hypot(q[0] - X, q[1] - Z) < (q[2] === box0 ? 0.03 : 0.1)) || !clear(X, Z, ln * 0.6, box0) || (ROW_CLEAR && env.park && env.park(X, Z, 0, P.i))) return;
           if (!near.some(q => { const dx = X - q[0], dz = Z - q[1]; if (q[2] * c + q[3] * s > -0.7 || dx * dx + dz * dz > (q[6] + 0.8) * (q[6] + 0.8)) return false; const a = q[4] + dx * q[2] - dz * q[3]; return Math.abs(dx * q[3] + dz * q[2]) < q[5] && a < 0 && a > -0.6; })) return;   // (with another row's back beyond it: no street between)
            if (apart(P, X, Z, c, s, ln, wd) && room(P, X, Z, c, s, ln, wd) && put(P, X, Z, turn, ln, wd, 1, kind, (kind === 5 ? 0.026 : 0.022) * RKH, tint)) yard.push([X, Z, box0]); };
         for (let k = 0; k < n; k++) { const u = (k + 0.5) * l - w / 2, r3 = R(), tint = R(), wd = l - (n > 1 ? 0.012 : 0), X = x + u * s - dp / 2 * c, Z = z + u * c + dp / 2 * s, high = clamp(h * UP * (0.94 + 0.12 * r3), 0.03 * RKH, 0.2 * RKH); let ok = !proved && room(P, X, Z, c, s, dp, wd); const p1 = Math.ceil(dp / 0.09), q1 = Math.ceil(wd / 0.09);
@@ -245,11 +249,13 @@
     // a box of the records in plan [x, z, cos, sin, half depth, half width, half its diagonal]; those of a chunk that stand within EDGE of its sides, kept once it has been read: the chunk beside it asks for them; and whether one that
     // stands in grounds of its own is within r of a point (the parks' trees ask, js/map3d/parks.js)
     const boxOf = r => { const c = Math.cos(r.turn), s = Math.sin(r.turn); return [r.x - c * r.dp / 2, r.z + s * r.dp / 2, c, s, r.dp / 2, r.w / 2, Math.hypot(r.dp, r.w) / 2]; }, EDGE = 0.6, rims = new Map(), parkAt = new Map();
-    const runsOf = (ix, iz) => { const l = rowRuns(ix, iz), k = ix * 65536 + iz; for (const r of l) r.box = boxOf(r); if (!rims.has(k)) { rims.set(k, l.map(r => r.box).filter(b => b[0] < ix * CS + EDGE || b[0] > (ix + 1) * CS - EDGE || b[1] < iz * CS + EDGE || b[1] > (iz + 1) * CS - EDGE)); } return l; };
+    const RD = window.M3D.rowData || {}, listOf = (name, k) => ROW_CLEAR && (RD[name] || {})[k] || [], heldAt = new Map();
+    const runsOf = (ix, iz) => { const k = ix * 65536 + iz, held = listOf('held', k), none = new Set([...listOf('clear', k), ...held, ...(LADIES ? listOf('ladies', k) : [])]), plain = listOf('civic', k), all = rowRuns(ix, iz); for (let i = 0; i < plain.length; i += 2) if (all[plain[i]]) all[plain[i]].civic = plain[i + 1];
+      if (held.length && !heldAt.has(k)) heldAt.set(k, held.filter(i => all[i]).map(i => boxOf(all[i]))); const l = none.size ? all.filter((r, i) => !none.has(i)) : all; for (const r of l) r.box = boxOf(r); if (!rims.has(k)) { rims.set(k, l.map(r => r.box).filter(b => b[0] < ix * CS + EDGE || b[0] > (ix + 1) * CS - EDGE || b[1] < iz * CS + EDGE || b[1] > (iz + 1) * CS - EDGE)); } return l; };
     const rim = (ix, iz) => { const k = ix * 65536 + iz; if (!rims.has(k)) runsOf(ix, iz); return rims.get(k); };
     function stands(x, z, r) { if (!env.rows || !rowsIn()) return false; const e = r + EDGE, a0 = Math.floor((x - e) / CS), a1 = Math.floor((x + e) / CS), b0 = Math.floor((z - e) / CS), b1 = Math.floor((z + e) / CS); for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) if (standsOf(a, b, x, z, r)) return true; return false; }   // (by a chunk's side also those the next chunk holds: a house may reach over it)
     function standsOf(ix, iz, x, z, r) { const k = ix * 65536 + iz; let G = parkAt.get(k);
-      if (!G) { G = new Map(); parkAt.set(k, G); for (const q of runsOf(ix, iz)) { const b = q.box, R = Math.hypot(b[4], b[5]); for (let i = Math.floor(b[0] - R); i <= b[0] + R; i++) for (let j = Math.floor(b[1] - R); j <= b[1] + R; j++) { const e = i * 65536 + j; if (G.has(e)) G.get(e).push(b); else G.set(e, [b]); } } }
+      if (!G) { G = new Map(); parkAt.set(k, G); for (const b of runsOf(ix, iz).map(q => q.box).concat(heldAt.get(k) || [])) { const R = Math.hypot(b[4], b[5]); for (let i = Math.floor(b[0] - R); i <= b[0] + R; i++) for (let j = Math.floor(b[1] - R); j <= b[1] + R; j++) { const e = i * 65536 + j; if (G.has(e)) G.get(e).push(b); else G.set(e, [b]); } } }
       for (let i = Math.floor(x - r); i <= x + r; i++) for (let j = Math.floor(z - r); j <= z + r; j++) for (const b of G.get(i * 65536 + j) || []) { const dx = x - b[0], dz = z - b[1]; if (Math.abs(dx * b[2] - dz * b[3]) < b[4] + r && Math.abs(dx * b[3] + dz * b[2]) < b[5] + r) return true; } return false; }
 
     const rowKind = (name, P, v) => ROW_V.includes(name) ? 0 : ROW_HILL.includes(name) ? 2 : ROW_MIX.includes(name) ? (v < 0.55 ? 0 : 1) : 1;
@@ -493,7 +499,7 @@
             // the yards down the middle of the block: a few trees (the painted look's G: a few more, js/map3d/paint.js GT)
             if (!tall) for (let b = -ih / 2 + 0.2; b < ih / 2 - 0.2; b += 0.42) { const r1 = R(), r2 = R(), r3 = R(); if (r1 > (GT ? Math.min(0.85, P.green * GT.yard + GT.add) : P.green)) continue; const lu = rows ? b : (r2 - 0.5) * 0.08, lv = rows ? (r2 - 0.5) * 0.08 : b; tree(P, P.ox + (uc + lu) * c + (vc + lv) * s, P.oz - (uc + lu) * s + (vc + lv) * c, (0.1 + r3 * 0.07) * (P.yard || 1), r3, true); }
             if (GT && !tall && GT.street > 0) for (const side of [-1, 1]) for (let b = -ih / 2 + 0.15; b < ih / 2 - 0.1; b += 0.36) { const r1 = R(), r2 = R(), r3 = R(); if (r1 > GT.street * (0.4 + P.green)) continue;   // (G: street trees just off the block's long edges, in the street)
-              const a2 = side * (iw / 2 + P.st * 0.32), lu = rows ? b + (r2 - 0.5) * 0.1 : a2, lv = rows ? a2 : b + (r2 - 0.5) * 0.1; tree(P, P.ox + (uc + lu) * c + (vc + lv) * s, P.oz - (uc + lu) * s + (vc + lv) * c, 0.07 + r3 * 0.05, r3, true); }
+              const a2 = side * (iw / 2 + P.st * 0.32), lu = rows ? b + (r2 - 0.5) * 0.1 : a2, lv = rows ? a2 : b + (r2 - 0.5) * 0.1; tree(P, P.ox + (uc + lu) * c + (vc + lv) * s, P.oz - (uc + lu) * s + (vc + lv) * c, (0.07 + r3 * 0.05) * (P.tr || 1), r3, true); }
           }
           if (env.lanes && P.bay && hs) env.lanes.mark(P,gi,gj,(B.length-firstHouse)/NB);
         }
@@ -512,7 +518,7 @@
         yield; RW.known(runs, edge); yield; let w8 = 0;
         for (const r of runs) { if (++w8 > 40) { w8 = 0; yield; } const { x, z, turn, w, dp } = r, c = Math.cos(turn), s = Math.sin(turn), at = RW.where(r.box[0], r.box[1]), find = a => { const X = r.box[0] - a * c, Z = r.box[1] + a * s; return everywhere().find(q => X > BB[q.i][0] - 1 && X < BB[q.i][2] + 1 && Z > BB[q.i][1] - 1 && Z < BB[q.i][3] + 1 && env.inTop(q.i, X, Z)); }, P = at >= 0 ? plan(at, hs) : find(0) || find(0.1) || find(0.2) || find(-0.25) || everywhere().find(q => [0.15, 0.3].some(d => env.inTop(q.i, r.box[0], r.box[1] - d))); if (!P) continue;   // (its place: where its houses stand, else behind them, else across the street, else north of it: the City's south line runs through the blocks)
           const name = HOODS[P.i].name, R = rng(mix32(P.seed, Math.round(x * 50), Math.round(z * 50)));
-          if (r.kind === 3 && name !== 'Presidio') { if (!kerbs) RW.sheds(r, P, R); continue; } if (kerbs) R(); else RW.real(r, P, R); if (r.kind === 2 || P.kind !== 'built') continue;
+          if (r.kind === 3 && name !== 'Presidio' && !(r.civic >= 0)) { if (!kerbs) RW.sheds(r, P, R); continue; } if (kerbs) R(); else RW.real(r, P, R); if (r.kind === 2 || r.civic >= 0 || P.kind !== 'built') continue;
           // (a street tree stands on the pavement, between the kerb and the front, small enough to keep off the roof, one every so many metres of the front (AVENUE) but for a gap here and there; a yard's as large as its ground has room for)
           const green = ROW_HILL.includes(name) ? 1.2 : ['Bernal Heights', 'Castro/Upper Market', 'Noe Valley', 'Glen Park', 'Lakeshore', 'Haight Ashbury'].includes(name) ? 1 : PAVED.includes(name) ? 0.5 : 0.9;
           if (r.kind !== 5 && !(r.lane & 1)) { const n = Math.floor(w * RM / (AVENUE[name] || 60) + R()); for (let k = 0; k < n; k++) { const tint = R(), seed = R(), u = ((k + 0.5 + (R() - 0.5) * 0.4) / n - 0.5) * w, X = x + 0.0135 * c + u * s, Z = z - 0.0135 * s + u * c; if (RW.clear(X, Z, 0.004, r.box, 0)) tree(P, X, Z, 0.0265 + 0.009 * seed, tint, true, 0.02, ST); } }
@@ -872,8 +878,8 @@ float drop = abs(ff) + abs(sl) * hw * 0.5 + 0.09, side = rowSide(sd, j);
 #define ROWH(q) (rise * (1.0 + nk * hv * (rowN(sd, q, 5.0) - 0.5)))
 #define ROWD(q) (dp * (1.0 + nk * dv * (dc < 1.5 ? -rowN(sd, q, 11.0) : rowN(sd, q, 11.0) - 0.5)))
 #define ROWC(q) ((0.5 * (rowEdge(sd, q, cnt, wv) + rowEdge(sd, q + 1.0, cnt, wv)) / cnt - 0.5) * W)
-float ex = aX, grd = step(31.5, ex), end = rowEnd(ex, j, cnt), tur = abs(end) * rowTurret(sd, lk) * step(0.02, nk);
-float gab = (grd > 0.5 ? 1.0 : rowGable(sd, j, lk) * (1.0 - tur)) * nk * (1.0 - one), pitch = ks < 0.5 ? 0.92 : 0.42, rid = gab * hw * 0.5 * pitch;
+float ex = aX, grd = step(31.5, ex),${ROW_CLEAR ? ' civ = step(95.5, ex), hip = step(98.5, ex),' : ''} end = rowEnd(ex, j, cnt), tur = abs(end) * rowTurret(sd, lk) * step(0.02, nk);
+float gab = (grd > 0.5 ? ${ROW_CLEAR ? '1.0 - civ + hip' : '1.0'} : rowGable(sd, j, lk) * (1.0 - tur)) * nk * (1.0 - one), pitch = ks < 0.5 ? 0.92 : 0.42, rid = gab * hw * 0.5 * pitch;
 float cj = ROWC(j), z = cj + position.z * hw, H = ROWH(j), dj = ROWD(j), bx = mix(dp * 0.5 - dj, dp * 0.5, position.x + 0.5);
 float gz = sl * mix(z, cj, nk);
 float bay = max(rowBay(sd, j, lk) * (1.0 - grd), tur), tile = rowTile(sd, j, lk, ex), corn = (1.0 - rowGable(sd, j, lk) * (1.0 - one) * (1.0 - tur)) * (ks < 0.5 ? 1.0 : tile) * nk, pH = corn * 0.006 * ${K}, bo = (ks < 0.5 ? 0.0135 : 0.0085) * bay * nk;
@@ -886,8 +892,8 @@ else if (part < 3.5 && tur > 0.5) { if (normal.x > 0.0) { z = cj + (position.z >
   else { bool sx = position.x > 0.0, lo = position.z < -0.1; float a = min(0.022, hw * 0.5), b = 0.0125, hat = mix(0.004, 0.030 * ${K}, step(0.45, fract(sd * 97.0)) * step(lk, 0.5)); vec2 q = lo ? (sx ? vec2(-a) : end > 0.0 ? vec2(-a, b) : vec2(b, -a)) : sx ? (end > 0.0 ? vec2(b, -a) : vec2(-a, b)) : vec2(-0.5 * (a - b));
     if (hat < 0.005) { a = min(0.021, hw * 0.48); q = lo == (sx == end > 0.0) ? (lo ? vec2(0.0, -a) : vec2(-0.0065, 0.0105)) : lo ? vec2(-a, 0.0) : vec2(0.0105, -0.0065); }   // (flat: what the bay's three faces stand round, no more)
     hv1 = gz + H; rp = vec3(dp * 0.5 + q.x * nk, gz + H + pH + (!lo && !sx ? hat : 0.001) * nk, cj + (0.5 * hw + q.y * nk) * end); rn = hat > 0.005 ? normalize(vec3(q.x * 40.0, 0.8, q.y * 40.0 * end)) : vec3(0.0, 1.0, 0.0); kd = 11.0; rx = hat > 0.005 ? 1.0 : 0.0; } }
-else if (part < 3.5) { float r0 = 1.0 - 2.0 * abs(position.z); rp.y = gz + H + r0 * rid; rn = normalize(vec3(0.0, 1.0, normal.x * gab * pitch)); kd = 0.0; }
-else if (part < 4.5) { rp.y = gz + H + (1.0 - 2.0 * abs(position.z)) * rid; rn = vec3(normal.x, 0.0, 0.0); hv0 = gz + ff * normal.x; hv1 = gz + H; kd = normal.x > 0.0 ? 4.0 : 2.0; }
+else if (part < 3.5) { float r0 = 1.0 - 2.0 * abs(position.z); rp.y = gz + H + r0 * rid; rn = normalize(vec3(0.0, 1.0, normal.x * gab * pitch)); kd = 0.0;${ROW_CLEAR ? ' rp.x = rx = bx - r0 * hip * sign(position.x) * min(hw * 0.5, dp * 0.45);' : ''} }
+else if (part < 4.5) { rp.y = gz + H + (1.0 - 2.0 * abs(position.z)) * rid; rn = vec3(normal.x, 0.0, 0.0); hv0 = gz + ff * normal.x; hv1 = gz + H; kd = normal.x > 0.0 ? 4.0 : 2.0;${ROW_CLEAR ? ' if (civ > 0.5) { rp.x = rx = bx - (1.0 - 2.0 * abs(position.z)) * hip * normal.x * min(hw * 0.5, dp * 0.45); rn = normalize(vec3(normal.x * pitch, 1.0, 0.0)); kd = 0.0; }' : ''} }   // (a public building's: hipped, its ends sloping as its sides do)
 else if (part < 5.5 && tur > 0.5) { float s1 = position.z * end, a = min(0.021, hw * 0.48), zc = cj + 0.5 * end * hw; vec2 q = normal.x > 0.5 ? (s1 > 0.0 ? vec2(-0.0065, 0.0105) : vec2(0.0105, -0.0065)) : s1 > 0.0 ? vec2(-a, 0.0) : vec2(0.0, -a);   // (the round bay of a corner: three faces from the front round to the side)
   hv0 = gz + ff; hv1 = gz + H; rp = vec3(dp * 0.5 + q.x * nk, mix(gz - drop, hv1 + pH, position.y), zc + q.y * end * nk);
   rn = normal.y == 0.0 ? normalize(vec3(1.0, 0.0, end)) : normal.y * end > 0.0 ? normalize(vec3(0.42, 0.0, end)) : normalize(vec3(1.0, 0.0, end * 0.42)); kd = normal.y == 0.0 ? 5.0 : 6.0; ax = j + 0.5 + side * (0.17 + (normal.y == 0.0 ? position.z * 0.095 : normal.y * mix(0.215, 0.095, normal.x))); }
@@ -936,7 +942,9 @@ const vec3 rrT[3] = ${pal(['#a25440', '#8f4837', '#b0664e'])};
 const vec3 rrI[5] = ${pal(['#d9dbd8', '#bfc5c7', '#eceae2', '#a7b0b4', '#bcb2a2'])};
 const vec3 rgP[6] = ${pal(['#f7f3e8', '#f3ecd8', '#fbf8f0', '#b8654a', '#eee3c8', '#f5f0e2'])};
 const vec3 rgE[6] = ${pal(['#ecd9b4', '#d9b98c', '#c4d0c2', '#e8c7a4', '#b9c8d2', '#f0e6cf'])};
-const vec3 rwI[6] = ${pal(['#d6cfbf', '#a9b7bb', '#e6decc', '#8fa3a8', '#c5a886', '#b9beb8'])};
+${ROW_CLEAR ? `const vec3 rcW[3] = ${pal(['#e2d6bd', '#efe3c8', '#d6cdbd'])};
+const vec3 rcR[3] = ${pal(['#b9b8b0', '#7f858a', '#9a5a48'])};
+` : ''}const vec3 rwI[6] = ${pal(['#d6cfbf', '#a9b7bb', '#e6decc', '#8fa3a8', '#c5a886', '#b9beb8'])};
 const vec3 rwC[6] = ${pal(['#b4493a', '#3b6d95', '#3f8768', '#d8822c', '#8b9398', '#e0d9cb'])};
 #define FLH(h, k) clamp(floor(((h) - ((k) < 0.5 ? 1.3 : 0.0)) / 3.15 + 0.5), 1.0, 7.0)
 float rwB(vec2 p, vec2 c, vec2 h, vec2 a) { vec2 q = 1.0 - smoothstep(h - a, h + a, abs(p - c)); return q.x * q.y; }`)
@@ -946,7 +954,7 @@ float rwB(vec2 p, vec2 c, vec2 h, vec2 a) { vec2 q = 1.0 - smoothstep(h - a, h +
     }; return mat; };
     const FRAG = `
 float rwLit = 0.0, rwSl = 0.0;
-{ float kd = floor(vRow.z + 0.5), sd = vRs.x, cnt = vRs.y, ks = vRs.z, lk = floor(vRs.w * 0.5 + 0.01), one = vRs.w - 2.0 * lk, hw = vRg.z, H = vRow.w, dp = vRg.y, S = 1.0 - m3dS.x, ex = vRh.w, grd = step(31.5, ex);
+{ float kd = floor(vRow.z + 0.5), sd = vRs.x, cnt = vRs.y, ks = vRs.z, lk = floor(vRs.w * 0.5 + 0.01), one = vRs.w - 2.0 * lk, hw = vRg.z, H = vRow.w, dp = vRg.y, S = 1.0 - m3dS.x, ex = vRh.w, grd = step(31.5, ex);${ROW_CLEAR ? ' bool civ = ex > 95.5; float hip = step(98.5, ex);' : ''}
   float j = clamp(floor(vRow.x), 0.0, cnt - 1.0), uh = vRow.x - j - 0.5;
 #ifdef ROW_FAR
   if (vRh.z > 0.01) { float q = floor(vRow.x + 0.5); j = clamp(vRow.x < rowEdge(sd, q, cnt, vRh.z) ? q - 1.0 : q, 0.0, cnt - 1.0); float l = rowEdge(sd, j, cnt, vRh.z), w = rowEdge(sd, j + 1.0, cnt, vRh.z) - l; uh = (vRow.x - l) / w - 0.5; hw *= w; }   // (the houses' own widths, painted on)
@@ -954,17 +962,17 @@ float rwLit = 0.0, rwSl = 0.0;
   float u = uh * rowSide(sd, j), v = vRow.y, jc = one > 0.5 ? 0.0 : j, hm = vRh.x * (one > 0.5 ? 1.0 : 1.0 + vRh.y * (rowN(sd, j, 5.0) - 0.5));   // (u over the front: the bay's side is +, the door's -)
   float fA = fwidth(vRow.x), fX = fwidth(vRg.x), fD = fwidth(vRg.w); vec2 fw = vec2(fA, fwidth(v)) * 0.6 + 1e-4;
   float a1 = rowN(sd, jc, 6.0), a2 = rowN(sd, jc, 7.0), a3 = rowN(sd, jc, 8.0), a4 = rowN(sd, jc, 9.0);
-  vec3 coat = ex > 63.5 ? rgE[int(a1 * 5.99)] : ex > 31.5 ? rgP[int(a1 * 5.99)] : lk < 0.5 ? rwV[int(a1 * 11.99)] : lk > 10.5 ? rwM[int(a1 * 7.99)] : lk > 9.5 ? rwN[int(a1 * 7.99)] : lk > 8.5 ? rwP[int(a1 * 6.99)] : lk > 7.5 ? rwE[int(a1 * 10.99)] : ks < 1.5 ? rwS[int(a1 * 10.99)] : ks < 2.5 ? rwH[int(a1 * 7.99)] : ks < 3.5 ? rwI[int(sd * 5.99)] : ks < 4.5 ? rwC[int(sd * 5.99)] : ${lin('#e9e6dd')};
+  vec3 coat = ${ROW_CLEAR ? 'civ ? rcW[int(mod(ex, 3.0) + 0.5)] : ' : ''}ex > 63.5 ? rgE[int(a1 * 5.99)] : ex > 31.5 ? rgP[int(a1 * 5.99)] : lk < 0.5 ? rwV[int(a1 * 11.99)] : lk > 10.5 ? rwM[int(a1 * 7.99)] : lk > 9.5 ? rwN[int(a1 * 7.99)] : lk > 8.5 ? rwP[int(a1 * 6.99)] : lk > 7.5 ? rwE[int(a1 * 10.99)] : ks < 1.5 ? rwS[int(a1 * 10.99)] : ks < 2.5 ? rwH[int(a1 * 7.99)] : ks < 3.5 ? rwI[int(sd * 5.99)] : ks < 4.5 ? rwC[int(sd * 5.99)] : ${lin('#e9e6dd')};
   coat *= 0.93 + 0.12 * a2;
   vec3 night = vec3(0.30, 0.34, 0.50), ivory = ks < 0.5 ? ${lin('#f6ecd8')} : ${lin('#f7f1e4')};
   vec3 wall = mix(mix(coat * night, vPl, 0.5), mix(coat, vPl, 0.07), S); if (lk > 10.5) ivory = vec3(0.13, 0.14, 0.155); ivory = mix(mix(ivory * night, wall, 0.4), ivory, S);   // (since 2010: dark frames)
   vec3 c = wall;
   if (kd < 0.5) {   // a roof, from above
-    float gb = grd > 0.5 ? 1.0 : ks > 2.5 || one > 0.5 ? 0.0 : rowGable(sd, j, lk) * (1.0 - abs(rowEnd(ex, j, cnt)) * rowTurret(sd, lk)), un = one > 0.5 ? j : 0.0, b1 = fract(a1 + un * 0.618), b2 = fract(a2 + un * 0.382), b3 = fract(a3 + un * 0.471), b4 = fract(a4 + un * 0.293);   // (b1 to b4: this house's own, or this bay's of a building of flats)
+    float gb = grd > 0.5 ? ${ROW_CLEAR ? '(civ ? hip : 1.0)' : '1.0'} : ks > 2.5 || one > 0.5 ? 0.0 : rowGable(sd, j, lk) * (1.0 - abs(rowEnd(ex, j, cnt)) * rowTurret(sd, lk)), un = one > 0.5 ? j : 0.0, b1 = fract(a1 + un * 0.618), b2 = fract(a2 + un * 0.382), b3 = fract(a3 + un * 0.471), b4 = fract(a4 + un * 0.293);   // (b1 to b4: this house's own, or this bay's of a building of flats)
 #ifdef ROW_FAR
     if (gb > 0.5) rwSl = (uh > 0.0 ? 0.55 : -0.55) * (ks < 0.5 ? 1.0 : 0.6);   // (the two slopes, lit as they lie: the box is flat)
 #endif
-    vec3 r = ex > 63.5 ? rrG[int(a3 * 6.99)] : grd > 0.5 ? mix(${lin('#b3533a')}, ${lin('#9c4a38')}, a3) : ks < 0.5 ? (gb > 0.5 ? rrG[int(a3 * 6.99)] : rrV[int(a3 * 9.99)]) : ks < 1.5 ? rrS[int(a3 * 8.99)] : ks < 2.5 ? (gb > 0.5 ? rrG[int(a3 * 6.99)] : rrS[int(a3 * 8.99)]) : ks < 3.5 ? rrI[int(sd * 4.99)] : coat;
+    vec3 r = ${ROW_CLEAR ? 'civ ? rcR[hip < 0.5 ? 0 : ex > 101.5 ? 2 : 1] : ' : ''}ex > 63.5 ? rrG[int(a3 * 6.99)] : grd > 0.5 ? mix(${lin('#b3533a')}, ${lin('#9c4a38')}, a3) : ks < 0.5 ? (gb > 0.5 ? rrG[int(a3 * 6.99)] : rrV[int(a3 * 9.99)]) : ks < 1.5 ? rrS[int(a3 * 8.99)] : ks < 2.5 ? (gb > 0.5 ? rrG[int(a3 * 6.99)] : rrS[int(a3 * 8.99)]) : ks < 3.5 ? rrI[int(sd * 4.99)] : coat;
     float red = one > 0.5 ? 0.0 : rowRed(sd, j, lk, ex); if (red > 0.5) r = rrT[int(a3 * 2.99)];
     r = mix(mix(r * night, vPl, 0.45), mix(r, vPl, 0.05), S) * (0.95 + 0.1 * a4);
     if (ks < 2.5) {
@@ -1022,10 +1030,10 @@ float rwLit = 0.0, rwSl = 0.0;
     vec3 dcol = vec3(0.0); float dr = 0.0;
     float FL = ks < 0.5 ? clamp(floor((hm - 1.3) / 3.2 + 0.5), 1.0, 7.0) : clamp(floor(hm / 3.1 + 0.5), 1.0, 7.0),   // (floors of a real house's height)
       b0 = ks < 0.5 ? 0.13 : 0.0, fy = (v - b0) / (0.93 - b0) * FL, fi = floor(fy), ft = fy - fi, afy = fw.y * FL / (0.93 - b0);
-    if (grd > 0.5 && kd != 4.0) {   // a building in its own grounds: rows of sash windows on every side, a door in the long ones, a porch's line between the floors
-      float L = kd > 2.5 ? dp : hw, q = kd > 2.5 ? vRg.w / dp : uh, aq = (kd > 2.5 ? fD : fA * hw) / L * 0.6 + 1e-4, n = clamp(floor(L / 0.024), 2.0, 24.0), odd = mod(n, 2.0), gx = q * n - 0.5 * (1.0 - odd), gi = floor(gx + 0.5), wx = (gx - gi) / n, in0 = step(0.0, fi) * step(fi, FL - 0.5) * step(abs(gi + 0.5 * (1.0 - odd)), n * 0.5 - 0.4);
+    ${ROW_CLEAR ? 'if (civ) { FL = clamp(floor(hm / 4.6 + 0.5), 1.0, 4.0); fy = v / 0.93 * FL; fi = floor(fy); ft = fy - fi; afy = fw.y * FL / 0.93; } ' : ''}if (grd > 0.5 && kd != 4.0) {   // a building in its own grounds: rows of sash windows on every side, a door in the long ones, a porch's line between the floors
+      float L = kd > 2.5 ? dp : hw, q = kd > 2.5 ? vRg.w / dp : uh, aq = (kd > 2.5 ? fD : fA * hw) / L * 0.6 + 1e-4, n = ${ROW_CLEAR ? 'civ ? clamp(floor(L / 0.044), 2.0, 16.0) : ' : ''}clamp(floor(L / 0.024), 2.0, 24.0), odd = mod(n, 2.0), gx = q * n - 0.5 * (1.0 - odd), gi = floor(gx + 0.5), wx = (gx - gi) / n, in0 = step(0.0, fi) * step(fi, FL - 0.5) * step(abs(gi + 0.5 * (1.0 - odd)), n * 0.5 - 0.4);
       det *= 1.0 - smoothstep(0.15, 0.45, aq * n); m = rwB(vec2(wx, ft), vec2(0.0, 0.5), vec2(0.25 / n, 0.30), vec2(aq, afy)) * in0; pane = rwB(vec2(wx, ft), vec2(0.0, 0.5), vec2(0.17 / n, 0.24), vec2(aq, afy)) * in0; glow = m; room = gi * 3.0 + fi;
-      if (kd > 2.5 && fi < 0.5 && mod(gi + floor(sd * 7.0), 4.0) < 0.5) { dr = rwB(vec2(wx, ft), vec2(0.0, 0.36), vec2(0.2 / n, 0.38), vec2(aq, afy)) * in0; dcol = ex > 63.5 ? ${lin('#5b6f7c')} : ${lin('#4d5a4c')}; pane *= 1.0 - dr; }
+      if (kd > 2.5 && fi < 0.5 && ${ROW_CLEAR ? '(civ ? abs(gi) : mod(gi + floor(sd * 7.0), 4.0))' : 'mod(gi + floor(sd * 7.0), 4.0)'} < 0.5) { dr = rwB(vec2(wx, ft), vec2(0.0, 0.36), vec2(0.2 / n, 0.38), vec2(aq, afy)) * in0; dcol = ex > 63.5 ? ${lin('#5b6f7c')} : ${lin('#4d5a4c')}; pane *= 1.0 - dr; }
       m = max(m, max(smoothstep(0.93 - fw.y, 0.93 + fw.y, v), ex > 63.5 ? 0.0 : 0.8 * step(0.5, fi) * (1.0 - smoothstep(0.05, 0.05 + afy * 1.5, ft)))); if (ex < 63.5) c *= 1.0 - 0.07 * det * step(0.5, fract(v * 30.0)) * (1.0 - smoothstep(0.010, 0.022, fw.y));
     } else if (kd == 4.0) {   // the gable over the front: shingles, a vent, a board along its edge
       float sp = (H > 0.0 ? (v - 1.0) * H : 0.0) / (0.5 * hw * (ks < 0.5 ? 0.92 : 0.42)), edge = 1.0 - 2.0 * abs(u) - sp; c *= 0.93; c *= 1.0 - 0.12 * det * step(0.5, fract(v * 34.0)); c = mix(c, ivory, det * (1.0 - smoothstep(0.16, 0.16 + fw.x * 3.0, edge)));
@@ -1127,9 +1135,11 @@ float rwLit = 0.0, rwSl = 0.0;
   // Each block only owns one channel at each endpoint, so generation order
   // does not matter and a replacement chunk can remove an old street.
   function streets(THREE, rowsOn) {   // (rowsOn: the narrow streets are painted narrow, as the rows along them stand: js/map3d/rowdata.js)
+    // BORES: the two bores of the Broadway Tunnel between its portals (js/map3d/roads.js): painted, they made one roadway of twice the width with Broadway beside them on the hill, where houses stand (?m3d-edge=old: painted, as it was)
+    const BORES = /[?&]m3d-edge=old(?:&|$)/.test(location.search) ? '' : '4694-62-585,4700-62-585';
     const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);   // ?m3d-glitch=old: the lots' blotches, Yerba Buena's wide roads and the smeared edges as they were
     const ISLE_Z = Math.round(window.Geom.proj([-122.3690, 37.8142])[1] * 100) / 100;   // (south of it, on Treasure Island's place, is Yerba Buena Island: its roads are lanes on a hillside, not the flat island's avenues)
-    const lean = rowsOn && rowsIn() ? [window.M3D.rowData.narrow || '', window.M3D.rowData.isles || ''].join('.').replace(/\.$/, '') : '';
+    const lean = [...(rowsOn && rowsIn() ? [window.M3D.rowData.narrow || '', window.M3D.rowData.isles || ''] : ['', '']), BORES].join('.').replace(/\.+$/, '');
     const names = city ? city.names : VICT.concat(ROWS), stride = 32, width = stride * 5;
     const pixels = new Uint8Array(width * stride * Math.ceil(names.length/5) * 4);
     const mask = new THREE.DataTexture(pixels, width, pixels.length / (4*width));

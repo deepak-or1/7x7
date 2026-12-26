@@ -27,6 +27,8 @@
   const WET = /Refuge|Wildlife Area|Marsh/;
   // the textures: [name, west, south, east, north (degrees), width, height in pixels]; the first that holds a point is read there
   const BOXES = [['sf', -122.530, 37.700, -122.350, 37.836, 1536, 1536], ['vegas', -115.215, 36.040, -115.090, 36.190, 512, 768], ['near', -122.580, 37.660, -122.080, 38.000, 1024, 1024], ['bay', null, null, null, null, 768, 1024]];
+  const LVF = !!M3D.lvFix;                        // the corrected Strip (js/map3d/icons-lv2.js): its golf courses a deep green with a sharper edge, no lawn or trees on the festival ground, which is bare gravel (?m3d-lvfix=old as before)
+  if (LVF) BOXES[1].splice(5, 2, 1024, 1536);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
   const mix32 = (a, b, c) => { let h = (a ^ Math.imul(b | 0, 0x9E3779B1) ^ Math.imul(c | 0, 0x85EBCA77)) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D); h ^= h >>> 12; h = Math.imul(h, 0x297A2D39); h ^= h >>> 15; return h >>> 0; };
   function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -62,7 +64,7 @@
         const kind = uv(), name = names[uv()] || '', ha = uv() / 10, np = uv(); if (!(np >= 3 && np <= 5000) || kind > 5) throw new Error('a park shape is not whole');
         const p = new Float32Array(np * 2); let x = px + sv(), y = py + sv(); px = x; py = y;
         for (let k = 0; k < np; k++) { if (k) { x += sv(); y += sv(); } if (!(Math.abs(x) < 1e6 && Math.abs(y) < 1e6)) throw new Error('a park shape lies off the map'); const q = Geom.proj([o[0] + x * kx, o[1] + y / 111320]); p[k * 2] = q[0]; p[k * 2 + 1] = q[1]; }
-        out.push({ kind, name, ha, p, n: np, area: area.name });
+        out.push({ kind, name, ha, p, n: np, area: area.name, bare: LVF && name === 'Las Vegas Festival Grounds', deep: LVF && area.name === 'vegas' && kind === 3 });
       }
     } catch (e) { console.warn('3D map, the parks of ' + area.name + ' after ' + (out.length - t0) + ' shapes left out: ' + (e && e.message || e)); i = n; }
     return (done = i >= n); };
@@ -83,6 +85,8 @@
     parks.forEach((p, k) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let q = 0; q < p.n; q++) { const x = p.p[q * 2], z = p.p[q * 2 + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } Object.assign(p, { x0, z0, x1, z1, seed: mix32(k, p.n, Math.round(p.ha * 10)), huge: p.kind === 1 && p.ha >= HUGE, wet: p.kind === 1 && p.ha >= HUGE && WET.test(p.name), lake0: p.area === 'bay' && LAKES[p.name] ? LAKES[p.name] * K : 0 }); Object.defineProperty(p, 'lake', { get() { return env.noLake ? 0 : p.lake0; } }); });   // (env.noLake: the real coast draws the real lake, js/map3d/coast.js; read when painted and planted, so the lake comes back should the coast give up)
     for (let k = parks.length - 1; k >= 0; k--) { const p = parks[k]; if (!(p.x1 - p.x0 < 400 && p.z1 - p.z0 < 400)) { console.warn('3D map, a park shape left out: ' + p.name); parks.splice(k, 1); } }
     parks.sort((a, b) => b.ha - a.ha); parks.forEach((p, k) => { p.id = k; });
+    // the city's squares that are models of their own (M3D.sqGreen, js/map3d/icons-squares.js; none with ?m3d-squares=old): their parks' own trees left out (set), no green laid under one that is paved
+    const SQ = M3D.sqGreen; if (SQ) for (const p of parks) if (SQ.parks.includes(p.name) && SQ.at.some(q => q[0] > p.x0 && q[0] < p.x1 && q[1] > p.z0 && q[1] < p.z1)) { p.set = true; p.paved = SQ.paved.includes(p.name); }
     // two grids: the parks up to 16 units across on cells of CELL, the larger ones (the reserves of the bay) on cells of 16
     const grid = new Map(), wide = new Map(), gk = (i, j) => i * 8192 + j;
     for (const p of parks) { const big = Math.max(p.x1 - p.x0, p.z1 - p.z0) > 16, C = big ? 16 : CELL, G = big ? wide : grid; for (let i = Math.floor(p.x0 / C); i <= Math.floor(p.x1 / C); i++) for (let j = Math.floor(p.z0 / C); j <= Math.floor(p.z1 / C); j++) { const k = gk(i, j); let l = G.get(k); if (!l) G.set(k, l = []); l.push(p); } }
@@ -101,6 +105,7 @@
       for (const l of near(x, z)) if (l) for (const p of l) { if (p.huge || x + r < p.x0 || x - r > p.x1 || z + r < p.z0 || z - r > p.z1) continue; if (nearD2(p, x, z, r) < r * r) return true; } return false;
     }
     const chunks = new Set(); for (const p of parks) { if (p.huge && !env.landAt) continue; for (let i = Math.floor(p.x0 / CS); i <= Math.floor(p.x1 / CS); i++) for (let j = Math.floor(p.z0 / CS); j <= Math.floor(p.z1 / CS); j++) chunks.add(i * 65536 + j); }
+    if (SQ) for (const t of SQ.trees) chunks.add(Math.floor(t[0] / CS) * 65536 + Math.floor(t[1] / CS));
 
     // ---- the ground: the textures (canvas, box in map units); a pixel's red is park and lawn, green the deeper green of reserves and
     // of the woods inside a park, blue the paler greens of golf and of gardens; a cemetery is green and blue (its grey green) ----
@@ -111,7 +116,7 @@
         let x0, z0, x1, z1;
         if (w == null) { x0 = Infinity; z0 = Infinity; x1 = -Infinity; z1 = -Infinity; for (const p of parks) if (p.area === 'bay') { x0 = Math.min(x0, p.x0); z0 = Math.min(z0, p.z0); x1 = Math.max(x1, p.x1); z1 = Math.max(z1, p.z1); } if (!(x1 > x0)) continue; }
         else { const a = Geom.proj([w, n]), b = Geom.proj([e, s]); x0 = a[0]; z0 = a[1]; x1 = b[0]; z1 = b[1]; }
-        out.push({ name, box: [x0, z0, x1, z1], w: env.lean ? Math.min(pw, 1024) : pw, h: env.lean ? Math.min(ph, 1024) : ph });   // (lean: a touch screen's, San Francisco's 1024 square, not 1536)
+        const f = env.lean ? Math.min(1, 1024 / Math.max(pw, ph)) : 1; out.push({ name, box: [x0, z0, x1, z1], w: Math.round(pw * f), h: Math.round(ph * f), soft: LVF && name === 'vegas' });   // (lean: a touch screen's, San Francisco's 1024 square, not 1536; both sides by one factor, so a pixel stays square, as the woods are laid; soft: paint)
       }
       return out;
     }
@@ -122,21 +127,24 @@
       canvas.width = b.w; canvas.height = b.h; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#000'; c.fillRect(0, 0, b.w, b.h); c.setTransform(sx, 0, 0, sz, -x0 * sx, -z0 * sz);
       const px = 1 / sx;   // a pixel in map units
       // the woods: in a park or a garden of the city (from 3 hectares), where the trees stand thick (grove, as the trees use it), the ground
-      // is the deeper green: worked out in plain numbers on a grid of half the texture's resolution, then laid over the parks in one draw
-      const ww = b.w >> 1, wh = b.h >> 1, wk = ww / (x1 - x0), wd = px < 0.2 ? new Uint8ClampedArray(ww * wh * 4) : null;
+      // is the deeper green: worked out in plain numbers on a grid of half the texture's resolution, then laid over the parks in one draw (wz: the Strip's rows by its own height, for its pixels are a hundredth less tall than wide; the others as they were)
+      const ww = b.w >> 1, wh = b.h >> 1, wk = ww / (x1 - x0), wz = b.soft ? wh / (z1 - z0) : wk, wd = px < 0.2 ? new Uint8ClampedArray(ww * wh * 4) : null;
       const job = (function* () { // (a park a step; a park's woods a row of them a step)
         for (const p of parks) {
-          if (p.x1 < x0 || p.x0 > x1 || p.z1 < z0 || p.z0 > z1 || (p.x1 - p.x0) < px * 0.6 && (p.z1 - p.z0) < px * 0.6) continue;
-          const k = COL[p.kind] || COL[0]; c.fillStyle = `rgb(${k[0] * 255 | 0},${k[1] * 255 | 0},${k[2] * 255 | 0})`; c.beginPath();
+          if (p.paved || p.x1 < x0 || p.x0 > x1 || p.z1 < z0 || p.z0 > z1 || (p.x1 - p.x0) < px * 0.6 && (p.z1 - p.z0) < px * 0.6) continue;
+          if (p.bare) { yield; continue; }
+          const k = p.deep ? [0.5, 0.5, 0] : COL[p.kind] || COL[0]; c.fillStyle = `rgb(${k[0] * 255 | 0},${k[1] * 255 | 0},${k[2] * 255 | 0})`; c.beginPath();
           for (let q = 0; q < p.n; q++) { if (q) c.lineTo(p.p[q * 2], p.p[q * 2 + 1]); else c.moveTo(p.p[0], p.p[1]); } c.closePath(); c.fill();
           if (p.lake) { c.save(); c.clip(); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = c.fillStyle = `rgb(${k[0] * 255 | 0},${k[1] * 255 | 0},${k[2] * 255 | 0})`; c.lineWidth = p.lake * 2; c.lineJoin = 'round'; c.stroke(); c.restore(); }   // the lake: the shape in water, its rim in park
-          else if (wd && (p.kind === 0 || p.kind === 2) && p.ha >= 3) { const cut = woodCut(p), i0 = Math.max(0, Math.floor((p.x0 - x0) * wk)), i1 = Math.min(ww - 1, Math.ceil((p.x1 - x0) * wk)), j0 = Math.max(0, Math.floor((p.z0 - z0) * wk)), j1 = Math.min(wh - 1, Math.ceil((p.z1 - z0) * wk));
-            for (let j = j0; j <= j1; j++) { const z = z0 + (j + 0.5) / wk; for (let i = i0; i <= i1; i++) { const x = x0 + (i + 0.5) / wk, g = grove(x, z, p.seed); if (g < cut || !inP(p, x, z) || at(x, z, true) !== p) continue; const q = (j * ww + i) * 4; wd[q + 1] = Math.max(wd[q + 1], clamp((g - cut) / 0.12, 0, 1) * 140); wd[q + 3] = 255; } yield; } }
+          else if (wd && (p.kind === 0 || p.kind === 2) && p.ha >= 3) { const cut = woodCut(p), i0 = Math.max(0, Math.floor((p.x0 - x0) * wk)), i1 = Math.min(ww - 1, Math.ceil((p.x1 - x0) * wk)), j0 = Math.max(0, Math.floor((p.z0 - z0) * wz)), j1 = Math.min(wh - 1, Math.ceil((p.z1 - z0) * wz));
+            for (let j = j0; j <= j1; j++) { const z = z0 + (j + 0.5) / wz; for (let i = i0; i <= i1; i++) { const x = x0 + (i + 0.5) / wk, g = grove(x, z, p.seed); if (g < cut || !inP(p, x, z) || at(x, z, true) !== p) continue; const q = (j * ww + i) * 4; wd[q + 1] = Math.max(wd[q + 1], clamp((g - cut) / 0.12, 0, 1) * 140); wd[q + 3] = 255; } yield; } }
           yield;
         }
         if (wd) { const wc = document.createElement('canvas'); wc.width = ww; wc.height = wh; wc.getContext('2d').putImageData(new ImageData(wd, ww, wh), 0, 0); yield;
           const ky = b.h / wh; for (let y0 = 0; y0 < wh; y0 += 64) { const y1 = Math.min(wh, y0 + 64), s0 = Math.max(0, y0 - 1), s1 = Math.min(wh, y1 + 1);   // (a band of rows a step, drawn from a row more each side, clipped to the band: the same soft edges as one draw)
             c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.beginPath(); c.rect(0, y0 * ky, b.w, (y1 - y0) * ky); c.clip(); c.globalCompositeOperation = 'lighter'; c.imageSmoothingEnabled = true; c.drawImage(wc, 0, s0, ww, s1 - s0, 0, s0 * ky, b.w, (s1 - s0) * ky); c.restore(); yield; } }
+        if (b.soft) { const tc = document.createElement('canvas'); tc.width = b.w; tc.height = b.h; const t = tc.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0);   // (the Strip's: every edge spread evenly over the pixels beside it, 1 2 1 along and across, so that the ground's shader can find a clean line in it at any distance, js/map3d.js)
+          for (const [to, from, dx, dy] of [[t, canvas, 1, 0], [c, tc, 0, 1]]) { to.globalCompositeOperation = 'copy'; to.globalAlpha = 0.5; to.drawImage(from, 0, 0); to.globalCompositeOperation = 'lighter'; to.globalAlpha = 0.25; to.drawImage(from, dx, dy); to.drawImage(from, -dx, -dy); yield; } }
       })();
       return ms => { const t0 = performance.now(); while (performance.now() - t0 < ms) if (job.next().done) return true; return false; };
     }
@@ -167,8 +175,8 @@
       };
       const l = new Set(); for (const [G, C] of [[grid, CELL], [wide, 16]]) for (let i = Math.floor(x0 / C); i <= Math.floor((x1 - 1e-6) / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor((z1 - 1e-6) / C); j++) for (const p of G.get(gk(i, j)) || []) l.add(p);
       for (const p of l) {
-        if (p.x1 < x0 || p.x0 > x1 || p.z1 < z0 || p.z0 > z1) continue; yield; w = 0;   // (a park a step)
-        const k = p.kind, s = p.seed, cut = woodCut(p);
+        if (p.set || p.x1 < x0 || p.x0 > x1 || p.z1 < z0 || p.z0 > z1) continue; yield; w = 0;   // (a park a step)
+        if (p.bare) continue; const k = p.kind, s = p.seed, cut = woodCut(p);
         if (k === 3) { // golf: a few trees along the roughs, in short lines (the noise's ridges), the fairways clear
           const st = 0.17; for (let gx = Math.floor(Math.max(x0, p.x0) / st); gx * st < Math.min(x1, p.x1); gx++) for (let gz = Math.floor(Math.max(z0, p.z0) / st); gz * st < Math.min(z1, p.z1); gz++) {
             if (++w > 63) { w = 0; yield; } const R = rng(mix32(s, gx, gz)), x = (gx + 0.2 + R() * 0.6) * st, z = (gz + 0.2 + R() * 0.6) * st, g = noise(x * 2.2, z * 2.2, s); if (Math.abs(g - 0.5) > 0.045 || R() > 0.55) continue; put(p, x, z, 5 + R() * 3, 2 + R() * 0.6, R()); }
@@ -202,6 +210,8 @@
             if (++w > 63) { w = 0; yield; } const R = rng(mix32(s ^ 0x1234, gx, gz)); if (R() > (p.ha >= 20 ? 0.05 : 0.16)) continue; const x = (gx + R()) * ls, z = (gz + R()) * ls; if (grove(x, z, s) >= cut) continue; put(p, x, z, 6 + R() * 3, 1.8 + R() * 0.5, R()); }
         }
       }
+      // the squares' own trees, each where its square has it, on its paving
+      if (SQ) for (const [x, z, r, hk, tint] of SQ.trees) if (own(x, z)) { const g = stand(x, z); if (g) T.push(x, M3D.sqTop(x, z, g[0]), z, r * M, hk, g[1], tint, 0); }
       // the groves first (a crown of 12 m radius or more), then the single trees: a chunk far from the middle of the view draws its groves only (nb of them)
       const big = [], small = []; for (let q = 0; q < T.length; q += NT) (T[q + 3] >= 12 * M ? big : small).push(...T.slice(q, q + NT));
       return { ix, iz, t: new Float32Array(big.concat(small)), n: T.length / NT, nb: big.length / NT, tested };

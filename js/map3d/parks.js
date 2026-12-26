@@ -163,7 +163,7 @@
     const av = env.avoid || [];
     function stand(x, z, h) { // the ground under a tree and the place it stands on (-1: the quiet land), or null where nothing may stand
       const i = env.hoodAt(x, z);
-      if (env.drawn) { if (i >= 0 ? !env.inTop(i, x, z) : !(env.landAt && env.landAt(x, z))) return null; const y = env.drawn(x, z); if (y != null) return [y, i]; }   // (San Francisco's, on the ground as it is drawn, whatever place's lip or shore that is: none is buried, so none is left out; js/map3d.js drawn)
+      if (env.drawn) { if (i >= 0 ? !env.inTop(i, x, z) : !(env.landAt && env.landAt(x, z))) return null; const y = env.drawn(x, z); if (y != null && y > (i >= 0 ? env.hAt(i, x, z) : env.landY(x, z)) - env.drawn.DEEP) return [y, i]; }   // (San Francisco's, on the ground as it is drawn, whatever place's lip or shore that is: none is buried, so none is left out; js/map3d.js drawn)
       if (i >= 0) { if (!env.inTop(i, x, z)) return null; const y = env.stood ? env.stood(x, z, env.hAt(i, x, z), h) : env.hAt(i, x, z); return y == null ? null : [y, i]; }   // (stood: by a shore the ground as it is drawn, h how tall the tree is; none buried in a bank, js/map3d/coast.js)
       if (env.landAt && env.landAt(x, z)) return [env.landY(x, z), -1];
       return null;

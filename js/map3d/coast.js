@@ -415,6 +415,8 @@
     // the low pier's deck a point stands on: its height (js/map3d/real.js draws the pier sheds and their fronts there); null: none; undefined: no low piers now (another ?m3d-pier or -sink), so no sheds or fronts either
     C.pier = (x, z) => { if (!C.asked || !PL) return undefined; const d = inList('deck', x, z); return d && d.low ? { y: pierY(d, x, z) } : null; };
     C.reach = () => hasShore ? [xW, zN, xE - 1, zS] : null;
+    // how far over a place's ground the paving drawn by hand (PATCH) lies at a point, 0: none there (for a parking lot on it, js/map3d/lots.js)
+    const PAVE = (PL ? PATCH : []).map(l => { const o = l.find(q => !q.length), p = Float32Array.from(l.filter(q => q.length).flatMap(q => Geom.proj(q))); return { p, box: boxOf(p), up: o ? o.up || o : 0.016 }; }); C.pavedUp = (x, z) => { let u = 0; if (C.asked) for (const { p, box: b, up } of PAVE) if (up > u && x > b[0] && x < b[2] && z > b[1] && z < b[3] && pip(p, x, z)) u = up; return u; };
     C.lake = (x, z) => { const r = C.asked && inList('water', x, z); return r && r.ring ? r.ring.lv : null; };   // the level of a lake the coast sets below its banks at a point, or null
     // the ground the coast built at a point: the place whose land is built up there (beyond its block), -2 a pier's deck, -1 neither
     C.up = (x, z) => { if (!C.asked) return -1; if (onDeck(x, z)) return -2; const q = raised(x, z); return q && q.i >= 0 && !q.top ? q.i : -1; };

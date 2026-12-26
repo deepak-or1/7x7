@@ -71,7 +71,14 @@
     ['sf-core', -122.406526, 37.785389, 3, 4], ['sf-core', -122.407458, 37.784359, 3, 4],   // two ways down into Powell Street station, the second in Market Street's roadway
     ['sf-core', -122.404161, 37.792065, 154, 12],   // the west bays of 555 California Street, 7 m by 26, which its model stands for
     ['sf-core', -122.414225, 37.778888, 54, 4], ['sf-core', -122.401725, 37.782227, 12, 4],   // each wholly inside a taller outline that is drawn
-  ].concat(BIG ? MATE : []);
+  ].concat(BIG ? MATE : [], FIRSTS.vegas ? [] : [['vegas', -115.1730013, 36.1198356, 3, 4]]);   // (the Strip's: a sign by the road, a wall 24 m by 4 and 58 m high of lamps and lettering, no building: as a block of flats it stood in front of Treasure Island. One of the lower outlines, FIRSTS)
+  // and the letters of the football stadium's name and its sponsor's mark, twice, 28 outlines of one height round the stadium's roof (69 m in the data): no maker's mark is drawn on this map, they stand nowhere (level). Told by that height and by lying this near the middle of the roof
+  // (88 to 118 m off it), not by their place in the list; make warns when there are not so many
+  const SIGN = { at: Geom.proj([-115.18325, 36.0907]), h: 67, r: 200 * K, n: 28 };
+  // the roof of that stadium (its walls' facing says which outline it is, js/map3d/scan.js): a cushion of clear plastic with silver dots on it, pale silver grey, ribbed along its length: the way that runs (from north, clockwise), its top in metres and how much lower it is 100 m off
+  // the middle, as the scan has it (0.4 m off it in the mean), and how far apart the ribs are drawn (in life a third of that)
+  const BOWL = { way: 25 * Math.PI / 180, top: 60.6, fall: 6.85, rib: 14 };
+  const bowled = b => LVE && b.strip && faced(b) === 'dark glass';
   const BAY = 0.05;                               // a bay of a wall, in map units (about 7 m): every wall is given a whole number of them, so windows and shopfronts end at its corners
   const NV = 3, NB = 4, NW = 4;                   // numbers per vertex as made: position; aB [the ground it grows from, place, tint, the chunk's slot]; aW [along the wall, above the ground, 1 wall / 0 roof, the building's height]
   // as sent to the GPU (pack: 44 bytes a vertex, not 56): position (3 floats); normal (4 signed bytes, the last unused); aG [ground, tint] and aV [along, above,
@@ -272,7 +279,7 @@
 
   // The roofs' real colours (js/map3d/roof.js: one of 13 tones an outline, by number from 1; tools/roof3d makes it, and its names are the tones' there). What is drawn is the
   // map's own version of each: the white of a membrane held to a warm ivory, or the sun bleaches the town, and the greys given a hue, so a street of them is calm and not grey.
-  const ROOFC = ['#dbd3c5', '#d6c3a4', '#b2b6b2', '#8fb2c4', '#8c979f', '#5f6f7d', '#47505f', '#35507c', '#b39a7a', '#96897d', '#865c4a', '#b5583c', '#6f9a78'];
+  const ROOFC = ['#dbd3c5', '#d6c3a4', '#b2b6b2', '#8fb2c4', '#8c979f', '#5f6f7d', '#47505f', '#35507c', '#b39a7a', '#96897d', '#865c4a', '#b5583c', '#6f9a78'].concat(LVE ? ['#b7c3cf'] : []);   // (the last: the stadium's, BOWL; in no data)
   //                 white      cream      gravel     blue-grey  mid grey   dark grey  tar        solar      tan        taupe      brown      red tile   green
 
   // env: { inTop(x, z): the place whose block's top holds the point, or -1; inTopOf(i, x, z); hAt(i, x, z): the ground of place i
@@ -284,7 +291,7 @@
   // named(x, z): is the point on land; given, a named building (js/map3d/heroes.js) stands in a landmark's plan and at its block's edge (settle; optional) }
   function make(data, env) {
     M3D.real.whole = {}; if (!data || !Array.isArray(data.areas) || !data.areas.length) throw new Error('the building data is not there');
-    const chunks = new Map(), grid = new Map(), dens = new Map(), groups = [], talls = [], wholes = [], full = {}, ck = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let total = 0, scans = false, named = false, late = 0, lows = 0;   // (late: the outlines after an area's first, the lower ones of Oakland and the Strip, are numbered apart, each area's from a number of its own (32768 for the first such area, 65536 for the next: lows, mine), so every other building keeps its number and with it its look; scans: whether the laser scan's list is one of these outlines, and used, in any area; named: in San Francisco's core, where the named buildings are)
+    const chunks = new Map(), grid = new Map(), dens = new Map(), groups = [], talls = [], wholes = [], full = {}, ck = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let total = 0, scans = false, named = false, late = 0, lows = 0, signs = 0;   // (late: the outlines after an area's first, the lower ones of Oakland and the Strip, are numbered apart, each area's from a number of its own (32768 for the first such area, 65536 for the next: lows, mine), so every other building keeps its number and with it its look; scans: whether the laser scan's list is one of these outlines, and used, in any area; named: in San Francisco's core, where the named buildings are)
     // an area that cannot be read is left out, the others stand; an outline that is not a building's (its box wider than a chunk, or
     // not near its area at all: a corrupt step) is left out, the rest of its area stands
     let areas = 0;
@@ -304,16 +311,17 @@
         for (let k = 0, j = n - 1; k < n; j = k++) ar += p[j * 2] * p[k * 2 + 1] - p[k * 2] * p[j * 2 + 1];
         if (ar < 0) { for (let k = 0; k < n >> 1; k++) { const j = n - 1 - k, tx = p[k * 2], tz = p[k * 2 + 1]; p[k * 2] = p[j * 2]; p[k * 2 + 1] = p[j * 2 + 1]; p[j * 2] = tx; p[j * 2 + 1] = tz; } ar = -ar; }   // the solid on the left, as land.js winds its rings
         if (!(ar > 1e-5) || !(b.h > 0)) continue;
-        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: (((a.first && li >= a.first ? (late++, mine++) : total++) * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, tint0: 0, own: null, age: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0, strip: a.name === 'vegas', sign: a.name === 'vegas' && li >= 168 && li <= 196 && b.h === 67, h0: b.h, body: 0, plain: 0, drawn: 0, real: null, scan: sd && sd[li] || null, kin: tallOf, late: a.first > 0 && li >= a.first }; if (rec.scan) { const S = rec.scan; for (const m of S.m) { const P = m[2]; if (back && !m[5]) { const q = []; for (let k = 0; k < P.length; k += 2) q.push([P[k] * kx + o[0], P[k + 1] / 111320 + o[1]]); const r = back(q), courts = loops(P).length; if (r !== q && (courts < 2 || loops(r.flat()).length === courts)) { P.length = 0; for (const [x, y] of r) P.push((x - o[0]) / kx, (y - o[1]) * 111320); } } for (let k = 0; k < P.length; k += 2) { const q = Geom.proj([o[0] + P[k] * kx, o[1] + P[k + 1] / 111320]); P[k] = q[0]; P[k + 1] = q[1]; } if (areaOf(P) < 0) { const q = []; for (let k = P.length - 2; k >= 0; k -= 2) q.push(P[k], P[k + 1]); m[2] = q; }
+        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: (((a.first && li >= a.first ? (late++, mine++) : total++) * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, tint0: 0, own: null, age: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0, strip: a.name === 'vegas', sign: a.name === 'vegas' && b.h === SIGN.h && Math.hypot(cx / n - SIGN.at[0], cz / n - SIGN.at[1]) < SIGN.r, h0: b.h, body: 0, plain: 0, drawn: 0, real: null, scan: sd && sd[li] || null, kin: tallOf, late: a.first > 0 && li >= a.first }; if (rec.scan) { const S = rec.scan; for (const m of S.m) { const P = m[2]; if (back && !m[5]) { const q = []; for (let k = 0; k < P.length; k += 2) q.push([P[k] * kx + o[0], P[k + 1] / 111320 + o[1]]); const r = back(q), courts = loops(P).length; if (r !== q && (courts < 2 || loops(r.flat()).length === courts)) { P.length = 0; for (const [x, y] of r) P.push((x - o[0]) / kx, (y - o[1]) * 111320); } } for (let k = 0; k < P.length; k += 2) { const q = Geom.proj([o[0] + P[k] * kx, o[1] + P[k + 1] / 111320]); P[k] = q[0]; P[k + 1] = q[1]; } if (areaOf(P) < 0) { const q = []; for (let k = P.length - 2; k >= 0; k -= 2) q.push(P[k], P[k + 1]); m[2] = q; }
           if (m[5]) { laid(m[2], p, n, null, true); continue; } m.at = flush(m[2], p, n); if (m[4]) { const o = S.m[m[4] - 1][2]; flush(m[2], o, o.length / 2, m.at); } if (m[2].length !== 8) m[3] = false; }
           if (S.w) S.w = S.w.map(w => { const q = Geom.proj([o[0] + w.x * kx, o[1] + w.y / 111320]); return winged(w, S.a, q[0], q[1], Array.from(p)); }); } rec.tint0 = rec.tint;   // ('AA': no record)
         const row = l => { const q = l.find(q => q[2] === b.h && q[3] === n && Math.hypot(q[0] - rec.cx, q[1] - rec.cz) < 0.02); if (q) q[4]++; return !!q; };   // (within 3 m)
-        rec.sf = sf; if (row(gone)) rec.gone = true; rec.left = row(left); rec.mate = row(mate) && !BIG;
+        if (rec.sign) signs++; rec.sf = sf; if (row(gone)) rec.gone = true; rec.left = row(left); rec.mate = row(mate) && !BIG;
         const key = Math.floor(rec.cx / CS) * 65536 + Math.floor(rec.cz / CS); if (b.h >= TALL) { rec.key = key; tallOf.push(rec); } else { let l = chunks.get(key); if (!l) chunks.set(key, l = []); l.push(rec); }
         for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const g = i * 8192 + j; let q = grid.get(g); if (!q) grid.set(g, q = []); q.push(rec); }
         if (core) { const g = ck(rec.cx, rec.cz); dens.set(g, (dens.get(g) || 0) + 1); }
       }
       { const lost = [...gone, ...left, ...mate].filter(q => !q[4]); if (lost.length) console.warn('3D map, the real buildings: no outline of ' + a.name + ' matches ' + [...new Set(lost.map(q => q[5].slice(1).join(' ')))].join('; ') + ' (GONE, LEFT, MATE in js/map3d/real.js)'); }   // (js/map3d/buildings.js made again and one of them changed: tools/real-rows-test.cjs)
+      if (LVE && a.name === 'vegas' && signs !== SIGN.n) console.warn('3D map, the real buildings: ' + signs + ' outlines of vegas are taken for the sign on the stadium, not ' + SIGN.n + ' (SIGN in js/map3d/real.js)');
       // the area's tall buildings, by chunk, in groups of about fifty (each group one shape: tall below)
       talls.push(tallOf);
     }
@@ -377,29 +385,42 @@
     // an outline of the Strip that is on no one block: its blocks and the valley's floor between and round them lie level (js/map3d/land.js VALLEY), so it stands whole, as in life: with the block i that holds its middle, else the
     // one that holds the most of its plan (points about a tenth of its width apart), rising with that or with a second one it reaches over, its walls going on down as it does (b.two, b.edge 2: as astride's); off them all, on the floor (the
     // place after the last: the land's colour, never lifted). Never through a landmark's model: a tall one is asked of the model too here, as only its box was before
-    // (b.sign: not buildings but the letters of a stadium's name and its sponsor's mark, twice, 28 outlines in js/map3d/buildings.js of 67 m beside the bowl's 69: no maker's mark is drawn on this map)
+    // (b.sign: SIGN; b.left: LEFT)
     function level(b, i) {
-      if (b.sign) return;
+      if (b.sign || b.left) return;
       if (b.open === undefined) b.open = !env.clear || env.clear(b); if (!b.open) return;
       const st = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 10, held = new Map(), tell = (x, z) => { const t = env.inTop(x, z); if (t >= 0 && t < env.pierPlace) held.set(t, (held.get(t) || 0) + 1); };
       for (let x = b.x0 + st / 2; x < b.x1; x += st) for (let z = b.z0 + st / 2; z < b.z1; z += st) if (inRing(b.p, b.n, x, z)) tell(x, z); for (let k = 0; k < b.n; k++) tell(b.p[k * 2], b.p[k * 2 + 1]);
       const by = [...held].sort((u, v) => v[1] - u[1]).map(q => q[0]); if (i < 0) i = by.length ? by[0] : env.pierPlace; const j = by.find(t => t !== i); b.place = i; b.edge = i === env.pierPlace ? 0 : 2; b.two = j === undefined ? -1 : j; b.lvl = true;
     }
-    // the ball that holds a list of the Strip's buildings, for what is off the screen to be left out by: [x, y, z, radius]; by where they stand, not by their square of the map, which some reach out of (put, below). null: by the square, as everywhere else. (What a selected place's rise adds: half a unit is twice that. The tall ones, which grow as the landmarks do, are given their room in js/map3d.js: rbBall)
+    // the ball that holds a list of the Strip's buildings, for what is off the screen to be left out by: [x, y, z, radius]; by where they stand, not by their square of the map, which some reach out of (put, below). null: by the square, as everywhere else. (The room they grow and rise in: js/map3d.js rbBall)
     const room = l => l.reduce((r, b) => [Math.min(r[0], b.x0), Math.min(r[1], b.z0), Math.max(r[2], b.x1), Math.max(r[3], b.z1)], [Infinity, Infinity, -Infinity, -Infinity]);
-    const ball = (l, y0, y1) => { if (!LVE || !l[0].strip || !isFinite(y0)) return null; const r = room(l); return [(r[0] + r[2]) / 2, (y0 + y1) / 2, (r[1] + r[3]) / 2, Math.hypot((r[2] - r[0]) / 2, (r[3] - r[1]) / 2, (y1 - y0) / 2) + 0.5]; };
-    // The Strip's shapes, once, when the first is asked for: a building that level (above) has let in goes into the piece of the map (a square's quarter, for the tall ones a group of theirs) that holds others and grows least by it, the more so the more corners
-    // stand in it already (all of it is drawn when any of it is on the screen), so there is no shape, and no draw call, more for them (b.quad)
+    const ball = (l, y0, y1) => { if (!LVE || !l[0].strip || !isFinite(y0)) return null; const r = room(l); return [(r[0] + r[2]) / 2, (y0 + y1) / 2, (r[1] + r[3]) / 2, Math.hypot((r[2] - r[0]) / 2, (r[3] - r[1]) / 2, (y1 - y0) / 2)]; };
+    // The Strip's shapes, once, before the first is made: a building that level (above) has let in goes into the piece of the map (a square's quarter, for the tall ones a group of theirs) that holds others and grows least by it, the more so the more corners
+    // stand in it already (all of it is drawn when any of it is on the screen), so there is no shape, and no draw call, more for them (b.quad). Each of the
+    // 1,400 outlines is placed for it, which is too much for one turn: in steps, the tall ones by themselves (the view of the whole map asks for those, and someone who never leaves the Bay needs no more), then, when a square of the Strip is asked for, the rest and the bare ground round
+    // them (bare, below). ready(ix, iz, until), tallReady(g, until): the steps for that square or group, until that moment: 0 more to do, 1 all done before, 2 done now (the squares' reach, wide, is known: the list of them is asked for again)
     const quarter = (b, ix, iz) => b.quad !== undefined ? b.quad : (b.cx >= (ix + 0.5) * CS ? 1 : 0) + (b.cz >= (iz + 0.5) * CS ? 2 : 0);
     const wide = new Map();   // (a square of the map whose buildings reach out of it, and how far: it is made and shown from that much further off)
-    let filed = false; function file() { filed = true; const set = b => { if (b.gone) return false; if (b.place === undefined) settle(b); return b.place >= 0; }, of = l => l.length && l[0].strip;
-      const both = (r, b) => [Math.min(r[0], b[0]), Math.min(r[1], b[1]), Math.max(r[2], b[2]), Math.max(r[3], b[3])], size = r => Math.hypot(r[2] - r[0], r[3] - r[1]) / 2;
-      const heft = l => l.reduce((n, b) => n + b.n, 0);
-      const put = (T, b) => { let to = null, m = Infinity; for (const t of T) { const g = (size(both(t.r, [b.x0, b.z0, b.x1, b.z1])) - size(t.r)) * (60 + t.w); if (g < m) { m = g; to = t; } } to.r = both(to.r, [b.x0, b.z0, b.x1, b.z1]); to.w += b.n; return to; };
-      const parts = [], fresh = []; for (const [k, l] of chunks) { if (!of(l)) continue; const Q = [[], [], [], []]; for (const b of l) if (set(b)) { if (b.lvl) fresh.push([k, b]); else Q[quarter(b, k >> 16, k & 65535)].push(b); }
-        Q.forEach((v, q) => { if (v.length) parts.push({ k, q, r: room(v), w: heft(v) }); }); }
+    const set = b => { if (b.gone) return false; if (b.place === undefined) settle(b); return b.place >= 0; }, onStrip = l => l.length > 0 && !!l[0].strip, heft = l => l.reduce((n, b) => n + b.n, 0), size = r => Math.hypot(r[2] - r[0], r[3] - r[1]) / 2;
+    const both = (r, b) => [Math.min(r[0], b[0]), Math.min(r[1], b[1]), Math.max(r[2], b[2]), Math.max(r[3], b[3])];
+    const put = (T, b) => { let to = null, m = Infinity; for (const t of T) { const g = (size(both(t.r, [b.x0, b.z0, b.x1, b.z1])) - size(t.r)) * (60 + t.w); if (g < m) { m = g; to = t; } } to.r = both(to.r, [b.x0, b.z0, b.x1, b.z1]); to.w += b.n; return to; };
+    function* fileTall() { const high = groups.filter(onStrip), T = [];
+      for (const g of high) { const l = []; for (const b of g) { if (set(b) && !b.lvl) l.push(b); yield; } if (l.length) T.push({ g, l, r: room(l), w: heft(l) }); }
+      if (T.length) for (const g of high) for (const b of g.filter(b => b.lvl)) { g.splice(g.indexOf(b), 1); put(T, b).g.push(b); } }
+    function* fileLow() { while (!file('tall', 0)) yield; const parts = [], fresh = [];
+      for (const [k, l] of [...chunks]) { if (!onStrip(l)) continue; const Q = [[], [], [], []]; for (const b of l) { if (set(b)) { if (b.lvl) fresh.push([k, b]); else Q[quarter(b, k >> 16, k & 65535)].push(b); } yield; } Q.forEach((v, q) => { if (v.length) parts.push({ k, q, r: room(v), w: heft(v) }); }); }
       if (parts.length) for (const [k, b] of fresh) { const t = put(parts, b), l = chunks.get(k); b.quad = t.q; if (t.k !== k) { l.splice(l.indexOf(b), 1); chunks.get(t.k).push(b); const out = Math.hypot(b.cx - ((t.k >> 16) + 0.5) * CS, b.cz - ((t.k & 65535) + 0.5) * CS) - CS * 0.7; if (out > (wide.get(t.k) || 0)) wide.set(t.k, out); } }
-      const high = groups.filter(of), T = high.map(g => ({ g, l: g.filter(b => set(b) && !b.lvl) })).filter(t => t.l.length); for (const t of T) { t.r = room(t.l); t.w = heft(t.l); } if (T.length) for (const g of high) for (const b of g.filter(b => b.lvl)) { g.splice(g.indexOf(b), 1); put(T, b).g.push(b); } }
+      yield* clearing(fresh.map(q => q[1]).concat(...groups.filter(onStrip).map(l => l.filter(b => b.lvl)))); }
+    const jobs = {}, filed = { tall: !LVE, low: !LVE }, file = (k, until) => { if (filed[k]) return 1; const job = jobs[k] || (jobs[k] = k === 'tall' ? fileTall() : fileLow()); while (!job.next().done) if (performance.now() >= until) return 0; filed[k] = true; return 2; };
+    const ready = (ix, iz, until) => onStrip(chunks.get(ix * 65536 + iz) || []) ? file('low', until) : 1, tallReady = (g, until) => onStrip(groups[g] || []) ? file('tall', until) : 1;
+    // the ground round the buildings that level let in, for the city painted on the valley's floor (js/map3d/paint.js LVCITY), whose made-up houses and streets keep clear of them: how far each point is from the nearest wall, 0 inside, 255 for BARE or more, a byte to every 8 m
+    // (bare: { x0, z0, w, h, cell, far, data }, null until it is worked out: js/map3d.js lvBare)
+    let bare = null; function* clearing(l) { if (!l.length) return; const cell = 8 * K, far = 64 * K, r = room(l), x0 = r[0] - far - cell, z0 = r[1] - far - cell, w = Math.ceil((r[2] + far + cell - x0) / cell) + 1, h = Math.ceil((r[3] + far + cell - z0) / cell) + 1; if (!(w * h < 4e6)) return; const data = new Uint8Array(w * h).fill(255);
+      for (const b of l) for (let j = Math.floor((b.z0 - far - z0) / cell); j <= (b.z1 + far - z0) / cell; j++) { const z = z0 + (j + 0.5) * cell; for (let i = Math.floor((b.x0 - far - x0) / cell); i <= (b.x1 + far - x0) / cell; i++) { const x = x0 + (i + 0.5) * cell, q = j * w + i; if (!data[q]) continue; let m = far * far;
+          for (let k = 0, e = b.n - 1; k < b.n; e = k++) { const ax = b.p[e * 2], az = b.p[e * 2 + 1], dx = b.p[k * 2] - ax, dz = b.p[k * 2 + 1] - az, l2 = dx * dx + dz * dz; let t = l2 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax + dx * t - x, ez = az + dz * t - z, d = ex * ex + ez * ez; if (d < m) m = d; }
+          const v = inRing(b.p, b.n, x, z) ? 0 : Math.round(Math.sqrt(m) / far * 255); if (v < data[q]) data[q] = v; } yield; }
+      bare = { x0, z0, w, h, cell, far, data }; }
     // an outline of San Francisco whose middle is on no block's top, or with fewer than seven in ten of its corners on it: it stands between two blocks, or on the edge of one. It stands with the block whose top holds the
     // most of its plan (points about a tenth of its width apart), or, where none holds any, the nearest within BESIDE (45 m); and its walls go down past the ground, to the floor of the groove between
     // the blocks, and as far again as a block rises when it is selected (b.edge 2: skirt, in shape), so no part of it hangs over the groove. Where it reaches over a second block too, rounded edge and all, it rises with
@@ -435,19 +456,19 @@
         if (inRing(a.p, a.n, o.cx, o.cz) || inRing(o.p, o.n, a.cx, a.cz) || ((a.base > 0 || o.base > 0 || (a.h0 >= 25 && Math.abs(a.h0 - o.h0) < 1)) && touch(a, o))) { seen.add(o); set.push(o); if (o.tint0 < m) m = o.tint0; } } }
       if (b.late) { let f = null; for (const o of set) if (!o.late) { kin(o); if (!f || o.own < f.own) f = o; } if (f) { for (const o of set) if (o.late) { o.own = f.own; o.age = f.age; o.low0 = f.low0; o.top1 = f.top1; } return f.own; } }
       let e = 0; if (EON) for (const o of set) if (o.rec) e = Math.max(e, A64.indexOf(o.rec[0]) >> 3); let l0 = 0, t1 = 0; for (const o of set) { l0 = Math.max(l0, o.h0 || 0); t1 = Math.max(t1, o.h); } for (const o of set) { o.own = m; o.age = e; o.low0 = l0; o.top1 = t1; } return m; }
-    const has = (ix, iz) => { if (LVE && !filed && env.valley && env.valley((ix + 0.5) * CS, (iz + 0.5) * CS)) file(); return chunks.has(ix * 65536 + iz); };
+    const has = (ix, iz) => chunks.has(ix * 65536 + iz);
     // one chunk's buildings (the ones under TALL) as one shape, the tallest first (a lighter picture draws the first part of it):
     // null when it has none. tall(g): the same for a group of the tall buildings (tallCount of them). Their near form (with what only shows close in):
     // tall(g, true), and a chunk a quarter of its square at a time, chunk(ix, iz, 0 to 3), as the whole of a dense one takes four times as long to make as from afar
-    const chunk = (ix, iz, q) => { let l = chunks.get(ix * 65536 + iz); if (q != null && l) { l = l.filter(b => quarter(b, ix, iz) === q); if (!l.length) l = null; } return shape(l, ix, iz, q != null && DT); };
-    const tall = (g, near) => { if (LVE && !filed && groups[g] && groups[g].length && groups[g][0].strip) file(); const l = groups[g]; return l && l.length ? shape(l, Math.floor(l[0].cx / CS), Math.floor(l[0].cz / CS), near && DT) : null; };
+    const chunk = (ix, iz, q) => { ready(ix, iz, Infinity); let l = chunks.get(ix * 65536 + iz); if (q != null && l) { l = l.filter(b => quarter(b, ix, iz) === q); if (!l.length) l = null; } return shape(l, ix, iz, q != null && DT); };
+    const tall = (g, near) => { tallReady(g, Infinity); const l = groups[g]; return l && l.length ? shape(l, Math.floor(l[0].cx / CS), Math.floor(l[0].cz / CS), near && DT) : null; };
     function shape(list, ix, iz, near) {
       if (!list) return null;
       const keep = []; for (const b of list) { if (b.gone) continue; if (b.place === undefined) settle(b); if (b.place >= 0) keep.push(b); } if (!keep.length) return null;
       keep.sort((a, b) => b.h - a.h); if (EON || GON) for (const b of keep) if (b.era < 0) { if (EON) dated(b, kin); else b.era = 0;
         if (!b.era && b.hero == null && b.h0 != null && b.h !== b.h0) { const k = wallOf(b, b.h0); if (k !== wallOf(b, b.h)) b.kind = k; }   // (no record: the kind of wall its number gave it at the outline's old height, whatever height the scan gives it)
         if (GON && b.hero == null && glassy(b)) { b.kind = 4 + glassOf(b, kin(b)); b.tone = 0; } b.code = 4 * b.tone + 32 * b.rows + 2048 * b.kind; }   // (sent beside a vertex's kind of face: its tone, rows of windows and kind of wall, 0: as its number says; 5 and up: a glass face of that kind of glass, js/map3d/paint.js GTY)
-      for (const b of keep) b.rcode = RON ? 32 * (b.hero == null && b.roofC > 0 && b.roofC <= ROOFC.length ? b.roofC : 0) + 2048 * b.kind : b.code;   // (a roof has no rows of windows: its tone is sent in their place. A named building keeps its own roof)
+      for (const b of keep) b.rcode = RON ? 32 * (b.hero == null && b.roofC > 0 && b.roofC <= ROOFC.length ? b.roofC : bowled(b) ? ROOFC.length : 0) + 2048 * b.kind : b.code;   // (a roof has no rows of windows: its tone is sent in their place. A named building keeps its own roof)
       const pos = [], nor = [], aB = [], aW = [], aC = [], idx = [], tri = [], cuts = []; let nv = 0, y0 = Infinity, y1 = -Infinity, cm = 0;   // (cm: the middle of the building being made, mid above)
       let mark = 0;  // (sent with the place, 256 times it: 1 and up, the place after the one before that, which the building rises with too, b.two; 255: it stands only beside a model at its true size, b.mate)
       let ON = -1;   // (ON: a pier front's own place, the ground it stands on, which it rises with; -1: the building's, wharf)
@@ -691,7 +712,16 @@
           const PW = Math.min(0.0095, span * 0.05), PH = b.h < 9 ? 0.005 : 0.0065 + 0.005 * ((b.tint * 311.3) % 1);
           const r1 = (b.tint * 91.7) % 1, r2 = (b.tint * 517.3) % 1, r3 = (b.tint * 2731.1) % 1, RL = SON > 1 ? b.real : null, tower = !RL && star && b.h >= 40 && span > 0.12 && r0 > 0.05;
           const ledge = y => { if (near && b.era === 1 && b.h >= 9 && b.area > 0.005 && n <= 40) cornice(0.0055 + Math.min(0.0055, b.h * 0.00009), y - Math.min(0.017, 0.007 + b.h * 0.00016) * SV, y); };   // (y: the top of the parapet, its cap and the ledge one surface)
-          if (RL && RL.g && (RL.g[0] === 2 ? hipped(RL.g) : (gabled(RL.g), true))) street();
+          // the stadium's bowl (BOWL): a dark foot, black glass, a silver band round the top of it, and the roof, one curve in strips along its length; the line of shade by the edge of every roof, asked for at each rib, draws them
+          const bowl = () => { const ux = Math.sin(BOWL.way), uz = -Math.cos(BOWL.way), S = K * V, fall = BOWL.fall / (100 * K) ** 2, yOf = (x, z) => gc + (BOWL.top - fall * ((x - Cx) ** 2 + (z - Cz) ** 2)) * S, y1 = Math.min(gc + 9 * S, top), bd = 3.2 * S; let acc = Math.floor(b.tint * 180) * BAY;
+            for (let k = 0; k < n; k++) { const c = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], cx = p[c * 2], cz = p[c * 2 + 1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz); if (l < 1e-6) continue; const lu = Math.round(l / BAY) * BAY, ya = yOf(ax, az), yc = yOf(cx, cz);
+              face([[ax, bot, az], [cx, bot, cz], [cx, y1, cz], [ax, y1, az]], dz, 0, -dx, 4); face([[ax, ya - bd, az], [cx, yc - bd, cz], [cx, yc + 0.15 * S, cz], [ax, ya + 0.15 * S, az]], dz, 0, -dx, 22);
+              const v = [[ax, y1, az, acc], [cx, y1, cz, acc + lu], [cx, yc - bd, cz, acc + lu], [ax, ya - bd, az, acc]].map(q => vert(q[0], q[1], q[2], dz / l, 0, -dx / l, g, b, q[3], q[1] - gc, 1, hh)); idx.push(v[0], v[2], v[1], v[0], v[3], v[2]); acc += lu; }
+            const cut = (l, nx, nz, w) => { let lo = Infinity, hi = -Infinity; for (let k = 0; k < n; k++) { const d = (p[k * 2] - Cx) * nx + (p[k * 2 + 1] - Cz) * nz; if (d < lo) lo = d; if (d > hi) hi = d; } const out = []; for (let i = Math.floor(lo / w) + 1; i * w < hi; i++) { const h = l.map(q => halves(q, Cx + nx * i * w, Cz + nz * i * w, nx, nz)); for (const q of h) out.push(...q[1]); l = [].concat(...h.map(q => q[0])); } return out.concat(l); };
+            const w = BOWL.rib * K; for (const q of cut(cut([Array.from(p.subarray(0, n * 2))], -uz, ux, w / 2), ux, uz, 36 * K)) { const m = q.length / 2, base = nv; for (let k = 0; k < m; k++) { const x = q[k * 2], z = q[k * 2 + 1], s = 2 * fall * S, l = Math.hypot(1, s * (x - Cx), s * (z - Cz)), a = ((z - Cz) * ux - (x - Cx) * uz) / w; vert(x, yOf(x, z), z, s * (x - Cx) / l, 1 / l, s * (z - Cz) / l, g, b, 0.015 + Math.abs(a - Math.round(a)) * w, yOf(x, z) - gc, 0, hh); }
+              tri.length = 0; ears(q, m, tri); for (let k = 0; k < tri.length; k += 3) idx.push(base + tri[k], base + tri[k + 2], base + tri[k + 1]); } };
+          if (bowled(b)) bowl();
+          else if (RL && RL.g && (RL.g[0] === 2 ? hipped(RL.g) : (gabled(RL.g), true))) street();
           else if (b.roof === 1 || b.roof === 2 || b.roof === 3 || b.roof === 4 || b.roof === 6 || b.roof === 7) {
             // a roof that rises to the middle, as it was (no edge to draw on it)
             walls(1, bot, top - bot, 1); ledge(top);
@@ -746,7 +776,7 @@
     function top(x, z, r) { let m = 0; for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) { const l = grid.get(i * 8192 + j); if (l) for (const b of l) { const h = b.drawn || b.h; if (h > m && Math.hypot(b.cx - x, b.cz - z) < r && !inRing(b.p, b.n, x, z)) m = h; } } return m; }
     // the outlines that stand in a box [x0, z0, x1, z1], a ring of [x, z] each (js/map3d/lots.js: what a parking lot is cut to)
     function within(q) { const out = new Set(); for (let i = Math.floor(q[0] / CELL); i <= Math.floor(q[2] / CELL); i++) for (let j = Math.floor(q[1] / CELL); j <= Math.floor(q[3] / CELL); j++) for (const b of grid.get(i * 8192 + j) || []) { if (b.gone || b.x1 < q[0] || b.x0 > q[2] || b.z1 < q[1] || b.z0 > q[3]) continue; if (b.place === undefined) settle(b); if (b.place >= 0) out.add(b); } return [...out].map(b => Array.from({ length: b.n }, (_, k) => [b.p[k * 2], b.p[k * 2 + 1]])); }
-    M3D.real.whole = full; return { chunk, has, solid, within, dense, planted, paved, total: total + late, CS, wide, tall, tallCount: groups.length, TALL, resettle, top };
+    M3D.real.whole = full; return { chunk, has, solid, within, dense, planted, paved, total: total + late, CS, wide, ready, tallReady, get bare() { return bare; }, tall, tallCount: groups.length, TALL, resettle, top };
   }
 
   // ---- drawing ----
@@ -998,5 +1028,5 @@ if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(0.075, 0.058), wi
     return true;
   }
   // whole: the areas that stand with every building they have, by name (make says; js/map3d/street.js: downtown Oakland's streets were read off the gaps between them)
-  M3D.real = { whole: {}, make, gl, pack, capOf, onto, gaps, slopes, under, stops, clear, scanFull, CS, V, SV, TALL_M: TALL, DETAIL: DT, EDGE: ASTR };
+  M3D.real = { whole: {}, make, gl, EDGES: LVE, pack, capOf, onto, gaps, slopes, under, stops, clear, scanFull, CS, V, SV, TALL_M: TALL, DETAIL: DT, EDGE: ASTR };
 })();

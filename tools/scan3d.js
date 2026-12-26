@@ -58,7 +58,7 @@ const AREAS = { 'sf-core': { sum: 3439256213,
   },
   under: { 379: 20.7 },   // (a hand under the roof of 376, which it stands half in: level with it the two would flicker. Of what stands inside a larger outline, 781 needs none: it is low and mostly beside the tower it leans on)
   park: {},
-  take: [336, 363, 372, 802, 1380, 915, 916, 985, 988, 989, 998, 1011, 1047, 1060, 1071, 1141, 1157, 1292, 1295, 1316, 1317, 1323, 1324, 1331, 1334, 1345, 1346, 1347, 1367],   // (336: the west tower of a pair, as its twin 333; 363: the Wells Fargo Tower, a pyramid on 66 m of walls; 372: the twin of 368; 802: a wall of a sign, 58 m; all three across the edge of a block: js/map3d/real.js level; 1380: flats round a court; from 915 on small houses and two shelters, by the same measure as Oakland's)
+  take: [336, 363, 372, 802, 1380, 915, 916, 985, 988, 989, 998, 1011, 1047, 1060, 1071, 1141, 1157, 1292, 1295, 1316, 1317, 1323, 1324, 1331, 1334, 1345, 1346, 1347, 1367],   // (336: the west tower of a pair, as its twin 333; 363: the Wells Fargo Tower, a pyramid on 66 m of walls; 372: the twin of 368; 802: a wall of a sign, 58 m, which is not drawn: js/map3d/real.js LEFT; the first three across the edge of a block: level there; 1380: flats round a court; from 915 on small houses and two shelters, by the same measure as Oakland's)
   walls: { 181: 'dark glass' },   // (the bowl of Allegiant Stadium, black glass; its number gave it gold)
 } };
 

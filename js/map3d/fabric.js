@@ -533,10 +533,13 @@
       // in a seeded random order, so the first half of a chunk is an even half of it (a lighter fabric draws a part of each chunk)
       const shuffle = (A, n) => { const R = rng(mix32(77, ix, iz)), m = A.length / n, tmp = new Array(n); for (let i = m - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); if (i === j) continue; for (let k = 0; k < n; k++) tmp[k] = A[i * n + k]; for (let k = 0; k < n; k++) { A[i * n + k] = A[j * n + k]; A[j * n + k] = tmp[k]; } } return new Float32Array(A); };
       const join = (a, b) => { if (!b.length) return a; const l = new Float32Array(a.length + b.length); l.set(a); l.set(b, a.length); return l; };   // (the street trees last: from far off they are too small to draw)
+      const isles = env.isles ? env.isles(ix, iz) : []; if (T.length) for (const t of isles) T.push(...t, 0);   // (the trees of the parking lots' islands, js/map3d/lots.js: only where trees are drawn already, no mesh for them alone)
       if (W.length) yield; const mine = W.length ? [] : T, others = []; if (W.length) for (let q = 0; q < T.length; q += NT) { const l = env.HOODS[T[q + 4]].region === 'sf' ? mine : others; for (let k = 0; k < NT; k++) l.push(T[q + k]); }   // (others: by the county line a chunk with rows has trees of the towns next door too, which stay the trees they are everywhere else)
-      const made = { ix, iz, b: shuffle(B, NB), nb: B.length / NB, t: join(shuffle(mine, NT), shuffle(ST, NT)), nt: (mine.length + ST.length) / NT, ny: mine.length / NT, o: shuffle(others, NT), no: others.length / NT, bays, r: shuffle(W, NR), nr: W.length / NR }; return made;
+      const made = { ix, iz, b: shuffle(B, NB), nb: B.length / NB, t: join(shuffle(mine, NT), shuffle(ST, NT)), nt: (mine.length + ST.length) / NT, ny: mine.length / NT, o: shuffle(others, NT), no: others.length / NT, bays, r: shuffle(W, NR), nr: W.length / NR, ln: isles.length }; return made;
     }
-    return { chunk, making, plan, core, stands, kerbs };
+    // (homes: those houses in a box [x0, z0, x1, z1], a ring of [x, z] each, for the parking lots, js/map3d/lots.js)
+    function homes(q) { const out = []; if (!env.rows || !rowsIn()) return out; for (let i = Math.floor((q[0] - EDGE) / CS); i <= Math.floor((q[2] + EDGE) / CS); i++) for (let j = Math.floor((q[1] - EDGE) / CS); j <= Math.floor((q[3] + EDGE) / CS); j++) for (const b of runsOf(i, j).map(r => r.box).concat(heldAt.get(i * 65536 + j) || [])) { const [x, z, c, s, a, w, R] = b; if (x + R > q[0] && x - R < q[2] && z + R > q[1] && z - R < q[3]) out.push([[-a, -w], [a, -w], [a, w], [-a, w]].map(([u, v]) => [x + u * c + v * s, z - u * s + v * c])); } return out; }
+    return { chunk, making, plan, core, stands, homes, kerbs };
   }
 
   // ---- drawing ----

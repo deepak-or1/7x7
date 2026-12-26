@@ -71,6 +71,9 @@
     // (the Marriott Marquis: its pale stone, the mirror glass of its caps and of the strips down its walls. Last, so that no other material's number moves)
     mp: [1.0, 0.92, 0.8, 0], mj: [0.36, 0.62, 0.82, 3, 'pale', [0.2, 0.42, 0.58]],
   };
+  // ?m3d-sffix=old: Embarcadero Center in its close pale ribs and the Maritime Museum at Aquatic Park as the brick outline it was. ec: pale concrete with rows of dark square windows set deep in it, 5, the waffle's with its glass dark in any light, js/map3d/paint.js TOWER (the last two numbers: metres to a window across the wall and up it: begin below); mu: the museum's white, its windows in ribbons
+  // (at the list's end: a material's number is its place in it)
+  const FIX = !/[?&]m3d-sffix=old(?:&|$)/.test(location.search); if (FIX) Object.assign(MAT, { ec: [0.9, 0.885, 0.85, 5, null, null, [5.2, 4.2]], mu: [1.14, 1.14, 1.12, 2] });
   const GTY = M3D.paint && M3D.paint.GTY, MI = {}, PAL = []; Object.keys(MAT).forEach((k, i) => { MI[k] = i; const m = MAT[k], t = GTY && m[4] ? GTY.findIndex(g => g.name === m[4]) + 1 : 0, c = t ? m[5] || GTY[t - 1].c : m; PAL.push(c[0], c[1], c[2], t ? 3 + 8 * t : m[3]); });   // (the kind of glass above the kind of wall, in eights)
   if (!GTY) Object.assign(MI, { fm: MI.gs, ml: MI.gb, av: MI.gs, ob: MI.gl, fd: MI.gz, of: MI.gd, fo: MI.tq, mw: MI.gt, be: MI.sv });   // (as it was, to the pixel: a material's number shares a float with the building's own, so another number moves the clouds in its glass)
   const NM = PAL.length / 4, U = { value: new Float32Array(PAL) };
@@ -108,9 +111,9 @@
 
   // ---- one building being made (B). Lengths given to B are metres; heights are metres above the ground at the outline's middle; rings are in map units.
   // One building at a time: b, real.js's record of the outline, and what real.js hands over with it (put below), are set by begin ----
-  let b, vert, idx, ears, g, gc, sc, ring, u0, bot, px;
+  let b, vert, idx, ears, g, gc, sc, ring, u0, bot, px, bw = BW;   // (bw: this building's bay; its own where its material has one, MAT's last two numbers: then its walls are told to the look in whole bays and whole floors of the waffle's)
   const Y = m => gc + m * sc;
-  function begin(rec, v, ix, er, gr, gm, s, H) { b = rec; vert = v; idx = ix; ears = er; g = gr; gc = gm; sc = s; ring = []; for (let k = 0; k < b.n; k++) ring.push([b.p[k * 2], b.p[k * 2 + 1]]); u0 = Math.floor(b.tint * 180) * BW; bot = (g - 0.02 - gc) / sc; px = []; B.ring = ring; B.H = H; B.bot = bot; return B; }
+  function begin(rec, v, ix, er, gr, gm, s, H) { const W = !Array.isArray(rec.hero) && MAT[rec.hero.m] && MAT[rec.hero.m][6], wf = W ? ST / 2 / W[1] : 1; bw = W ? W[0] * K : BW; b = rec; vert = W ? (x, y, z, nx, ny, nz, gr, q, u, h, kind, hh) => kind === 1 ? v(x, y, z, nx, ny, nz, gr, q, u / bw, h * wf, kind, hh * wf) : v(x, y, z, nx, ny, nz, gr, q, u, h, kind, hh) : v; idx = ix; ears = er; g = gr; gc = gm; sc = s; ring = []; for (let k = 0; k < b.n; k++) ring.push([b.p[k * 2], b.p[k * 2 + 1]]); u0 = Math.floor(b.tint * 180) * bw; bot = (g - 0.02 - gc) / sc; px = []; B.ring = ring; B.H = H; B.bot = bot; return B; }
   // a material's number, and what real.js's vert() reads of a building for it: the place, and the tint with the number in its whole part
   const M = mat => { const m = MI[mat]; if (m == null) throw new Error('no material ' + mat); return px[m] || (px[m] = { place: b.place, tint: m + 1.25 + b.tint * 0.5 + 256 * litOf(b, mat) }); };   // (and 256 for each step of a lit top's number: LIT)
   // a flat face of four corners (x, y, z each, in turn round it), turned towards (wx, wy, wz); q: M(material); ua, ub: along the wall at the first and the second corner
@@ -126,7 +129,7 @@
     let i0 = -1, ip = -1; for (let k = 0; k < pts.length; k++) { const i = vert(pts[k][0], pts[k][1], pts[k][2], nx, ny, nz, g, q, us ? us[k] : 0, pts[k][1] - gc, kind, hh); if (k === 0) i0 = i; else if (k > 1) { if (back) idx.push(i0, i, ip); else idx.push(i0, ip, i); } ip = i; } }
   // the lengths of a ring's sides as the look's windows are counted along them: whole bays to a side; round a drum of many short sides, whole bays to the round
   function bays(r) { const n = r.length, L = []; let sum = 0; for (let k = 0; k < n; k++) { const c = r[(k + 1) % n], l = Math.hypot(c[0] - r[k][0], c[1] - r[k][1]); L.push(l); sum += l; }
-    if (n > 8 && sum / n < BW * 1.1) { const f = Math.max(1, Math.round(sum / BW)) * BW / (sum || 1); return L.map(l => l * f); } return L.map(l => (l > BW * 0.4 ? Math.max(1, Math.round(l / BW)) : 0) * BW); }
+    if (n > 8 && sum / n < BW * 1.1) { const f = Math.max(1, Math.round(sum / bw)) * bw / (sum || 1); return L.map(l => l * f); } return L.map(l => (l > bw * 0.4 ? Math.max(1, Math.round(l / bw)) : 0) * bw); }
   // walls from ring r at m0 up to m1 (a number, or a height for each point); o: { top: the ring they rise to (as many points), or s: r drawn in by this
   // share about c; kind: 1 with windows (the default), 2 bare; hh: the height its cornice is drawn at }
   function wall(r, m0, m1, mat, o) { o = o || {}; const t = o.top || (o.s != null ? scl(r, o.s, o.c) : r), n = r.length, LB = bays(r), f0 = typeof m0 === 'function' ? m0 : null, f1 = typeof m1 === 'function' ? m1 : null, q = M(mat), kind = o.kind || 1; let acc = u0, hh = o.hh;
@@ -193,7 +196,7 @@
     ring.forEach((a, k) => { const c = ring[(k + 1) % ring.length], dx = c[0] - a[0], dz = c[1] - a[1]; for (const [t0, t1, on] of T0 > S.body && open_ ? open_[k] : [[0, 1, T0 > S.body]]) { const w = [a[0] + dx * t0, a[1] + dz * t0, dx * (t1 - t0), dz * (t1 - t0), u + LB[k] * t0, LB[k] * (t1 - t0), on ? T0 : S.body]; tops.push(w); if (on) rail(w, S.body, T0, S.body); } u += LB[k]; });
     const up4 = (ax, az, cx, cz, y0, y1, q, kind, hh, ua, ub) => { const l = Math.hypot(cx - ax, cz - az) || 1; if (y1 > y0 + 1e-3) quad(ax, Y(y0), az, cx, Y(y0), cz, cx, Y(y1), cz, ax, Y(y1), az, (cz - az) / l, 0, (ax - cx) / l, q, kind, hh, ua, ub); };
     const sides = (q, y0, hi, put) => { let acc = u0; const n = q.length, made = []; for (let k = 0; k < n; k++) { const a = q[k], c = q[(k + 1) % n], dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz); if (l < 1e-6 || q.some((v, j) => v[0] === c[0] && v[1] === c[1] && q[(j + 1) % n][0] === a[0] && q[(j + 1) % n][1] === a[1])) continue;   // (none along the cut to a court)
-        for (const [t0, t1, s0, s1, lo, on] of M3D.real.onto(tops, a[0], a[1], c[0], c[1], y0)) { const ua = s0 == null ? acc : s0, ub = s0 == null ? acc += Math.round(l * (t1 - t0) / BW) * BW : s1, w = [a[0] + dx * t0, a[1] + dz * t0, dx * (t1 - t0), dz * (t1 - t0), ua, ub - ua, Math.max(lo, hi)]; made.push(...put(w[0], w[1], w[0] + w[2], w[1] + w[3], lo, ua, ub, t0, t1, w, on && on[2][7]) || [w]); } }
+        for (const [t0, t1, s0, s1, lo, on] of M3D.real.onto(tops, a[0], a[1], c[0], c[1], y0)) { const ua = s0 == null ? acc : s0, ub = s0 == null ? acc += Math.round(l * (t1 - t0) / bw) * bw : s1, w = [a[0] + dx * t0, a[1] + dz * t0, dx * (t1 - t0), dz * (t1 - t0), ua, ub - ua, Math.max(lo, hi)]; made.push(...put(w[0], w[1], w[0] + w[2], w[1] + w[3], lo, ua, ub, t0, t1, w, on && on[2][7]) || [w]); } }
       tops.push(...made); };
     const own = (q, y0, y1, up, kids) => { const p = M(o.m); sides(q, y0, y1 + up, (ax, az, cx, cz, lo, ua, ub, t0, t1, w, under) => { let cut = null; up4(ax, az, cx, cz, lo, y1, p, o.bl ? 2 : 1, H * sc, ua, ub); if (y1 + up > Math.max(lo, y1)) { const gp = kids && kids.length && M3D.real.gaps([ax, az, cx, cz], 2, kids); if (!gp) rail(w, Math.max(lo, y1), y1 + up, y1);
         else cut = gp[0].map(([s0, s1, on]) => { const v = [w[0] + w[2] * s0, w[1] + w[3] * s0, w[2] * (s1 - s0), w[3] * (s1 - s0), ua + (ub - ua) * s0, (ub - ua) * (s1 - s0), on ? w[6] : Math.max(lo, y1)]; if (on) rail(v, Math.max(lo, y1), y1 + up, y1); return v; }); }
@@ -541,12 +544,13 @@
   const T101 = [-122.39798, 37.79289], T201 = [-122.392046, 37.791294];
   const TABLE = [
     ['181 Fremont', K(6788), ['f181']],
+    ...(FIX ? [['the Maritime Museum, Aquatic Park', K(7038), { m: 'mu' }]] : []),
     ['Millennium Tower', K(5948), ['mill', { m: 'ml' }], [[K(5949), { m: 'ml' }]]],
     ['One Rincon Hill', KS(6646, 6647), ['slant', { m: 'gd', d: 0.09 }]],
-    ['One Embarcadero Center', KS(5855-5859), { m: 'cc' }],
-    ['Two Embarcadero Center', KS(5849-5851), { m: 'cc' }],
-    ['Three Embarcadero Center', KS(5852-5854), { m: 'cc' }],
-    ['Four Embarcadero Center', KS(6842-6846), { m: 'cc', H: 174 }],   // (the data: 144 m; in life 571 ft)
+    ['One Embarcadero Center', KS(5855-5859), { m: FIX ? 'ec' : 'cc' }],
+    ['Two Embarcadero Center', KS(5849-5851), { m: FIX ? 'ec' : 'cc' }],
+    ['Three Embarcadero Center', KS(5852-5854), { m: FIX ? 'ec' : 'cc' }],
+    ['Four Embarcadero Center', KS(6842-6846), { m: FIX ? 'ec' : 'cc', H: 174 }],   // (the data: 144 m; in life 571 ft)
     ['Hyatt Regency', KS(5819-5823, 5825-5837), { m: 'cb' }, [[K(5824), ['hyatt']]]],
     ['101 California', K(6933), ['drum', { m: 'gv' }], [[K(6931), { m: 'gv' }], [K(6932), ['lean', { m: 'gs', to: T101, h0: 6, h1: 22 }]]]],
     ['345 California Center', KS(6822, 6825-6827), { m: 'pk' }, [[KS(6821, 6823), ['spire', { tip: 212 }]]]],   // (the spires' points: 212 m, 695 ft, in life)

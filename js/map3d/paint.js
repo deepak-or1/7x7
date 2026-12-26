@@ -206,7 +206,7 @@ ${PO ? 'vec3 m3dPop(vec3 m, float k, float lo) { float y = dot(m, vec3(0.3, 0.59
 uniform vec4 m3dS; uniform vec3 m3dP[${P_.length}];   // (the sky: the state, and its colours and numbers, after())
 ${PDEF}
 float m3dTwn = 0.0;   // (the town: how much a fragment is a tower's, set in js/map3d/real.js's walls, read by the shade and the haze below)
-float m3dSoft(float x) { x = clamp(x, 0.0, 1.0); return 1.0 - (1.0 - x) * (1.0 - x); }
+${window.M3D.sqGreen ? 'float m3dLawn = 0.0;   // (1 on a lawn of the city\'s squares, js/map3d/icons-squares.js, set in js/map3d.js builtMat: grass, not leaves)\n' : ''}float m3dSoft(float x) { x = clamp(x, 0.0, 1.0); return 1.0 - (1.0 - x) * (1.0 - x); }
 uniform sampler2D m3dBrush;
 // how much a town a point is, for the night's light on the ground and the water (NM): San Francisco from its downtown out, Oakland and Berkeley, a little everywhere else
 float m3dBr(vec2 p) { vec2 i = floor(p), f = fract(p); return texture2D(m3dBrush, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 128.0).r; }   // (one soft value a unit of p, no texel edges)
@@ -247,7 +247,7 @@ vec3 m3dWash(vec3 c, vec3 vp) {
   // A little grass and reflected sky in the sunlit ground between buildings.
   float field=smoothstep(.31,.52,c.r)*(1.-smoothstep(.08,.23,abs(c.r-c.g)))*smoothstep(.052,.17,c.g-c.b);
   c=mix(c,c*mix(vec3(.79,.935,.87),vec3(1.01,1.04,.91),t),field*.76*(1.-m3dS.x));
-  float mx = max(c.r, max(c.g, c.b)), gk = clamp((c.g - max(c.r, c.b * 1.3)) / max(mx, 0.001) * 5.0, 0.0, 1.0);
+  float mx = max(c.r, max(c.g, c.b)), gk = clamp((c.g - max(c.r, c.b * 1.3)) / max(mx, 0.001) * 5.0, 0.0, 1.0)${window.M3D.sqGreen ? ' * (1.0 - 0.74 * m3dLawn)' : ''};
   // Cool leaf clusters in the shade, with broken yellow-green edges.
   if (gk > 0.05 && cameraPosition.y < 100.0 && m3dG.y > 0.5) {
     vec2 p = vec2(wp.x*0.78-wp.z*0.63, wp.x*0.63+wp.z*0.78-wp.y*0.65);
@@ -279,7 +279,7 @@ ${CLOUDG('m3dG')}${!SK.heaps ? '\n' + CLOUDB('m3dB') : ''}`;
 // G: far off, on green ground facing up, loose clusters of trees as dabs (where the fabric's own trees are not made), at a size that follows the
 // distance in steps (cross-faded, as the wash), so a dab is always some pixels across and nothing shimmers
 vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
-  float d = length(vp), mx = max(c.r, max(c.g, c.b)), gk = clamp((c.g - max(c.r, c.b * 1.3)) / max(mx, 0.001) * 5.0, 0.0, 1.0) * smoothstep(0.75, 0.95, dot(n, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)) * smoothstep(14.0, 40.0, d) * (1.0 - smoothstep(150.0, 300.0, d));   // (none in the far overview, where the land's own colour reads best)
+  float d = length(vp), mx = max(c.r, max(c.g, c.b)), gk = clamp((c.g - max(c.r, c.b * 1.3)) / max(mx, 0.001) * 5.0, 0.0, 1.0) * smoothstep(0.75, 0.95, dot(n, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)) * smoothstep(14.0, 40.0, d) * (1.0 - smoothstep(150.0, 300.0, d))${window.M3D.sqGreen ? ' * (1.0 - m3dLawn)' : ''};   // (none in the far overview, where the land's own colour reads best)
   if (gk < 0.01) return c; vec3 wp = m3dWorld(vp); float ls = log2(max(d, 2.0)), fl = floor(ls), s0 = exp2(fl) * 0.006;
   float cl = smoothstep(0.42, 0.6, m3dN(wp.xz / 9.0 + 11.0)), t = mix(smoothstep(0.6, 0.72, m3dN(wp.xz / s0 + 4.0)), smoothstep(0.6, 0.72, m3dN(wp.xz / (s0 * 2.0) + 4.0)), ls - fl);
   return mix(c, c * ${tint([0.62, 0.74, 0.7], 1)}, t * cl * gk * ${qn('gfar', 0.75).toFixed(3)}); }`;
@@ -744,6 +744,9 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
         float belt2 = step(.6,hh)*(1.-glass)*m3dBox(y, hb+rh*floor(rows*.8)-.008, hb+rh*floor(rows*.8)+.008, fyy);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb*1.16,m3dTrim(v),(v<.45?.38:.62)*(1.-glass)*(1.-.75*m3dOwn)), seeC*max(corn,belt2)); diffuseColor.rgb *= 1.-.34*under*seeC;
       }
+      // (5: Embarcadero Center, tools/heroes3d.src.js ec: the waffle's square windows, their glass near black under the shade of its head, so that no sun washes it out)
+      if (st > 4.5) { vec2 ec = vec2(vWin.x, y/.04133), ea = fwidth(ec), ef = fract(ec); float en = 1.-smoothstep(.3,.9,max(ea.x,ea.y)), eg = m3dBox(ef.x,.16,.84,ea.x)*m3dBox(ef.y,.16,.84,ea.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.050,.075,.105),vec3(.018,.028,.045),smoothstep(.45,.8,ef.y)*en), day*wall*step(.01,y)*eg*mix(.55,.93,en)); }
       ${GD.form > 0 ? 'diffuseColor.rgb = mix(diffuseColor.rgb,m3dForm(diffuseColor.rgb,m3dNw,m3dSl,y,yf),max(wall,.6*m3dOwn));' : ''}
       float clean = 0.;   // (the soft groups of panes gone from every wall)
       diffuseColor.rgb *= 1. - clean * ((.275-.115*glass)*${(1 + 0.5 * HK.glass).toFixed(3)}*windows*vec3(1.,.83,.59)+(.14-.063*glass)*rib);
@@ -793,12 +796,13 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
   // already gives off light are left out unless named there. A landmark not in the list takes ANY, or on the Strip FLOOD_LV
   const FLOOD = !/[?&]m3d-flood=0(?:&|$)/.test(location.search), WHITE = !/[?&]m3d-white=old(?:&|$)/.test(location.search);
   const FA = '#ffbe78', FG = '#ffb347', FW = '#ffe6c8', FM = '#eef1ff', FC = '#cfe0ff', ANY = [FW, 0.3, 0.45];   // amber, gold, warm white, moon white, cool white
+  const NOL = s => Object.fromEntries(s.split(' ').map(q => ['sq' + q, 0]));   // (of a city square's materials, those with no light of their own)
   const FLOODS = {
     // San Francisco, the famous ones
     coit: [FM, 0.5, 0.2, { white: [FM, 0.9, 0.55, 0.18] }],                                 // white, from the roof of its base up the whole shaft
     pyramid: ['#fff0dc', 0.2, 0.75, { twAlu: [FW, 1.3, 9], whiteShade: [FW, 0.5, 1] }],               // its lights are in the spire: the cap bright, the faces below it only faintly
     ferry: [FA, 0.75, 0.5, { white: ['#ffd29a', 0.85, 0.7], glassRoof: ['#ffcf8a', 0.3, 9] }], // the arcade and the clock tower, warm
-    palace: ['#ffc676', 0.92, 0.55, { dome: [FA, 1.1, 3], ochreShade: [FG, 0.45, 1.5] }],        // amber: the rotunda and the walk behind it
+    palace: ['#ffc676', 0.92, 0.55, { dome: [FA, 1.1, 3], ochreShade: [FG, 0.45, 1.5], pfDome: ['#ffdcae', 0.8, 3], pfShade: [FG, 0.45, 1.5] }],        // amber: the rotunda and the walk behind it
     cityhall: ['#ffdfb2', 0.62, 0.3],                                                      // its walls, under the dome's own light and never over it
     eiffel: [FG, 1, 9, { bronze: ['#ffcc66', 2.1, 2], bronzeShade: ['#ffd98a', 2.6, 9] }],   // the whole tower gold
     gracecathedral: [FW, 0.62, 0.6], legion: ['#ffe0b4', 0.62, 0.9], stmarys: [FM, 0.6, 0.7], conservatory: [FW, 0.3, 0.9, { cfPink: 0, cfPurple: 0 }],
@@ -808,6 +812,12 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     peacepagoda: [FW, 0.6, 0.7], dragongate: ['#ffcf8a', 0.6, 1], ghirardelli: [FA, 0.45, 0.6], pier39: [FA, 0.4, 0.7, { p3Pile: 0, p3Under: 0, p3Edge: 0 }], cliffhouse: [FW, 0.42, 0.8],
     fortpoint: [FA, 0.45, 0.8], windmill: [FA, 0.5, 0.8, { cfPink: 0, sfR1: 0, sfR3: 0 }], balclutha: [FW, 0.34, 0.5], wharfsign: [FW, 0.4, 1], cupidsspan: ['#ffd9c0', 0.6, 1], cablecar: [FW, 0.3, 1],
     teagarden: [FA, 0.34, 0.8], lombard: [FA, 0.2, 1], haightashbury: [FA, 0.3, 0.7], rainbowflag: [FW, 0.5, 2], gantry: [FC, 0.2, 0.8],
+    // the city's squares (js/map3d/icons-squares.js): the monument, the church, the flags and the pavilion; all else on them has the lamps' own light only, as the streets round them have
+    unionsquare: ['#ffe2b4', 0.7, 0.9, { sqBronze: ['#ffe6b8', 0.9, 1.2], sqWhite: ['#ffe2b4', 0.22, 1], ...NOL('Stone StoneS Dark Gran GranB GranD Step Red Cream Maroon Blue Orange Teal Steel Gold') }],
+    washingtonsquare: ['#ffd9a0', 0.42, 0.9, { sqTrim: ['#ffe2b0', 0.3, 0.9], ...NOL('Stone StoneS Step Bronze White Dark Gran GranB GranD Steel Door') }],
+    civiccenterplaza: [FA, 0.25, 1, NOL('Dark Gran GranD Sand Stone Teal Orange CourtB Steel Door Gold')],
+    dolorespark: [FA, 0.2, 0.6, NOL('Sand CourtB CourtG CourtO Line Teal Orange Ballast Rail Gran GranB GranD Dark TileD Red Blue RugR RugC RugB RugY RugP RugW RugT Door')],
+    portsmouthsquare: [FA, 0.45, 1, { sqTile: [FA, 0.3, 1], ...NOL('Gran GranB GranD Step Stone StoneS Dark Teal Orange Blue Door Bronze') }],
     davidsoncross: 0, bison: 0, tunneltops: 0,                                              // dark in life: the cross on its hill, the paddock, the park
     salesforce: [FC, 0.3, 0.12], ca555: [FA, 0.4, 0.12], sutro: [FW, 0.2, 0.3],             // towers: their feet only, so their crowns and red lamps lead
     // the rest of the bay
@@ -818,9 +828,12 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     bellagio: ['#ffd69a', 0.36, 0.45], caesars: ['#fff0dc', 0.5, 0.6], venetian: ['#ffd9a0', 0.5, 0.5], paris: ['#ffd08a', 0.45, 0.5], nyny: [FW, 0.4, 0.6, { lvNyGreen: [FW, 0.4, 0.6], lvRoofGreen: [FW, 0.5, 0.6] }], excalibur: ['#ffe0f0', 0.42, 0.7],
   }, FLOOD_LV = ['#ffcf98', 0.3, 0.3], FLOOD_OUT = /lawn|turf|meadow|field|green|hedge|tree|trunk|rock|path|glass|sheen|sky$|^dark$|roof|terra|mansard|tar|lamp|clock|lagoon|neon|led$|sph\d|road|boulevard|podium|pool|water|lake/i,
     LVO = /[?&]m3d-vegas=old(?:&|$)/.test(location.search), FLOOD_OUTLV = /^lv(PalmA|PalmB|Leaf|LeafB|Bush|Spray|Soil|Walk|Kerb|Dark|BoardRed)$/;   // (the newer Strip's planting, paving, spray and dark steel, by their whole names: js/map3d/icons-lv2.js; ?m3d-vegas=old as before)
+  const LVF = !LVO && !/[?&]m3d-lvfix=old(?:&|$)/.test(location.search);   // (the small corrections of the Strip: js/map3d/icons-lv2.js FIX)
+  if (LVF) { Object.assign(FLOODS.eiffel[3], { lvEiffel: ['#ffc27a', 0.6, 3], lvEiffelDk: ['#ffb868', 0.5, 3] }); FLOODS.nyny[3].lvStatue = ['#d2ffe8', 1.3, 0.3, 0.06]; FLOODS.bellagio[3] = { lvCupola: ['#fff0d2', 0.22, 0.5, 0.9] }; }
   if (!LVO) Object.assign(FLOODS, { planethw: ['#ffc060', 0.5, 0.6], linq: ['#ffd070', 0.42, 0.7], flamingo: ['#ff8ac8', 0.42, 0.9], horseshoe: ['#7a9cff', 0.4, 1], circus: ['#ffc8a0', 0.4, 0.6], parkmgm: ['#ffe6c0', 0.42, 0.7], sahara: ['#ffe0c0', 0.4, 0.7], fashionshow: ['#c8b8ff', 0.4, 1], mirage: ['#ffe2b8', 0.26, 0.3], tmobile: ['#ffd0a0', 0.4, 0.8], strathotel: ['#ffcf88', 0.42, 0.8] });
-  if (window.M3D.land && window.M3D.land.EB) FLOODS.portcranes = ['#ffd08c', 0.62, 0.9];   // (the port's cranes stand in the yard's own warm light)
-  // the light of landmark id, for its geometry g (names, mat: its materials; day: their day colours, linear; lin: hex to linear): four numbers a corner, or null where it has none
+  if (LVF) FLOODS.mgm = FLOOD_LV.concat([{ lvLion: ['#ffd692', 1.2, 0.3, 0.1], lvLionDk: ['#ffc878', 1, 0.3, 0.1], lvLionStone: ['#ffe2b0', 0.6, 0.3] }]);
+if (window.M3D.land && window.M3D.land.EB) FLOODS.portcranes = ['#ffd08c', 0.62, 0.9];   // (the port's cranes stand in the yard's own warm light)
+// the light of landmark id, for its geometry g (names, mat: its materials; day: their day colours, linear; lin: hex to linear): four numbers a corner, or null where it has none
   function light(id, g, names, mat, day, lin, away) {
     const F = FLOODS[id] === undefined ? (away ? FLOOD_LV : ANY) : FLOODS[id]; if (!FLOOD || !F) return null;
     const P = g.attributes.position.array, N = g.attributes.normal.array, G = g.attributes.glow.array, n = mat.length, A = new Int16Array(n * 4), h = Math.max(1e-6, g.boundingBox.max.y), W = 32767 / 32, more = F[3] || {};
@@ -1179,7 +1192,7 @@ void lvFace(float k, vec2 c, vec3 N, vec3 V, vec3 L, float wy, float gl, inout v
   else if (k > 16.5) {   // the Sphere's skin: its own colours on a lattice of triangles, in rows of round lamps (they melt together with the distance)
     float t1 = lvB(fract((c.x + c.y) * 0.5), 0.0, 0.07, (w.x + w.y) * 0.5), t2 = lvB(fract((c.x - c.y) * 0.5), 0.0, 0.07, (w.x + w.y) * 0.5), rw = lvB(f.y, 0.0, 0.10, w.y), lat = clamp(max(max(t1, t2), 0.7 * rw), 0.0, 1.0);
     vec2 d2 = abs(fract(c * vec2(5.0, 5.0)) - 0.5); float dt = mix(1.0 - smoothstep(0.20, 0.42, length(d2)), 0.55, smoothstep(0.12, 0.45, max(w.x, w.y) * 5.0)); vec3 p = base;
-    col = mix(p * 0.62, vec3(0.16, 0.18, 0.22), 0.45 * lat + 0.10); em += p * (0.62 + 0.70 * dt) * (1.0 - 0.45 * lat) * (0.42 * day + 1.15 * night); }
+    col = mix(p * 0.62, vec3(0.16, 0.18, 0.22), 0.45 * lat + 0.10); em += p * (0.62 + 0.70 * dt) * (1.0 - 0.45 * lat) * (0.42 * day + 1.15 * night);${LVF ? ' em += day * col * (0.34 + 0.62 * clamp(0.5 + 0.6 * dot(N, normalize(L)), 0.0, 1.0)); col *= 0.04;' : ''} }   // (a lit screen shows no shadow that falls on it: its light is its own, with a soft form; ?m3d-lvfix=old as before)
   else if (k > 15.5) {   // glass under level lines: pale ones on bronze and on silver, green ones on the green (which glow by night)
     float ln = lvB(f.y, 0.0, 0.17, w.y), mu = lvB(f.x, 0.0, 0.08, w.x), gr = step(max(base.r, base.b) * 1.2, base.g), wm = smoothstep(0.015, 0.09, base.r - base.b); vec4 g = m3dGlass(N, V, L, vec2(c.x * 0.045, y), 2.0, 0.55, w.y * 0.035, base);
     col = base * mix(0.55, 1.12, yf) * (1.0 + 0.16 * (m3dH(id) - 0.5) * n); col = mix(col, g.rgb, g.a * 0.46 * (0.35 + 0.65 * day)); col *= 1.0 - 0.22 * mu;
@@ -1259,8 +1272,31 @@ void main(){ float night = m3dS.x, day = 1.0 - night, gold = smoothstep(0.0, 0.3
   }
 
 
+  // the open top of Twin Peaks (js/map3d/relief.js twin), in js/map3d.js's ground shader after its parks and hills: dry gold grass with green scrub in the hollows and on the shaded
+  // flanks, bare reddish rock and worn earth on the two tops, only where the ground is the park (parkZone); and the
+  // ground inside the viewpoint's loop, which the parks' map leaves out, as the park round it (th). Under a lens, a filter or the quiz the hill takes the place's colour as the other parks do (gd: the calmer
+  // ground is on, whose uGdK tells it; else uPkKeep). t: the tops and the viewpoint; plain numbers, no texture. TWINF: its noise
+  const TWINF = `float twH(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 9137.31); }
+float twN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(twH(i), twH(i + vec2(1., 0.)), f.x), mix(twH(i + vec2(0., 1.)), twH(i + vec2(1., 1.)), f.x), f.y); }
+`;
+  const TWIN = (t, gd) => { const v = q => `vec2(${q[0].toFixed(3)}, ${q[1].toFixed(3)})`; return `  { vec2 tq = hill.xz - ${v(t.o)}; float th = uPkK * smoothstep(-.27, -.21, tq.x) * (1. - smoothstep(.57, .63, tq.x)) * smoothstep(-1.46, -1.40, tq.y) * (1. - smoothstep(-.54, -.48, tq.y)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(uPkLawn, gPlc, uPkKeep), th * (1. - parkZone)); parkZone = max(parkZone, th);
+    float px = length(fwidth(tq)), tk = ${gd ? 'uGdK' : 'clamp((.5 - uPkKeep) / .22, 0., 1.)'} * parkZone * (1. - smoothstep(1.9, 2.1, abs(tq.x))) * smoothstep(-3.0, -2.8, tq.y) * (1. - smoothstep(3.7, 3.9, tq.y));
+    if (tk > .001) { float fine = 1. - smoothstep(.012, .05, px), day = 1. - m3dS.x;
+      float n1 = twN(tq * 2.3 + 7.), n2 = twN(tq * 6.7 + 3.), n3 = twN(tq * 21.), n4 = twN(tq * vec2(70., 52.));
+      float d1 = length(hill.xz - ${v(t.c[0])}), d2 = length(hill.xz - ${v(t.c[1])}), dt = min(d1, d2), sun = clamp(.55 + hillN.z * .72 - hillN.x * .62, 0., 1.);
+      vec3 g = mix(vec3(.335, .285, .108), vec3(.52, .44, .205), n1 * .6 + n3 * .4 * fine + .2 * (1. - fine));
+      float scrub = smoothstep(.50, .66, n2 * .62 + n1 * .30 + .20 * smoothstep(.3, 1.1, dt) - .30 * sun + .16 + (n3 - .5) * .24 * fine);
+      g = mix(g, mix(vec3(.105, .150, .045), vec3(.215, .235, .075), n3), scrub * .84);
+      g *= 1. + (n4 - .5) * .34 * fine + (twN(tq * vec2(300., 170.)) - .5) * .42 * (1. - smoothstep(.002, .008, px));
+      float rock = (1. - smoothstep(.10, .36, dt + (n2 - .5) * .22)) * smoothstep(.40, .62, n3 * .6 + n2 * .4 + .12);
+      g = mix(g, mix(vec3(.33, .215, .135), vec3(.50, .37, .245), n4), rock * .6);
+      g *= mix(vec3(1.56, 1.64, 1.22), vec3(1.05, 1.01, .94), smoothstep(.0, .75, sun)) * mix(1., .93, m3dS.y);
+      vec3 ng = dot(g, vec3(.3, .55, .15)) * vec3(.17, .37, .23);
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(ng, g, day), tk); } }
+`; };
+
   window.M3D.paint = {
-    live: false, PO, state: SS, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
+    TWIN, TWINF, live: false, PO, state: SS, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
     TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, SAND, SURF, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, PIER0: PON ? PIER0 : 0, LVFACE, lvSetting,
     WATER: WATER_R, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,

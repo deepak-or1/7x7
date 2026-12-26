@@ -246,9 +246,9 @@ ${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.
         if (ao > 0 || foc > 0) { run(blur5, T.h1, T.h2, 1, 0); run(blur5, T.h2, T.h1, 0, 1); }
         if (foc > 0) { run(blur5, T.h1, T.q2, 2, 0); run(blur5, T.q2, T.q1, 0, 1); }
       }
-      if (P) {   // (the haze behind the near towers, the edges' light, the lights in the water)
+      if (P) {   // (the haze behind the near towers, the edges' light, the lights in the water; no such haze over Las Vegas, x > 2500: its sky's blue made a pale glow round every tower against the tan ground, ?m3d-lvfix=old as before)
         const O = out.uniforms, f = scene.fog && scene.fog.color, q = PT.PO.sun; let w = 0;
-        if (f) { if (nt > 0.5) O.uHz.value.set(0.20, 0.21, 0.40, 0); else O.uHz.value.set(f.r, f.g, f.b, 0); O.uHz.value.w = glow > 0 ? 0.42 * Math.sqrt(P.k) * (1 - g) * (1 - 0.35 * nt) * (1 - 0.45 * deck) : 0; }
+        if (f) { if (nt > 0.5) O.uHz.value.set(0.20, 0.21, 0.40, 0); else O.uHz.value.set(f.r, f.g, f.b, 0); O.uHz.value.w = glow > 0 && !(M3D.lvFix && camera.matrixWorld.elements[12] > 2500) ? 0.42 * Math.sqrt(P.k) * (1 - g) * (1 - 0.35 * nt) * (1 - 0.45 * deck) : 0; }
         if (q && ink > 0 && q.k > 0) { w = 1.15 * q.k * fair; const A = q.az * Math.PI / 180, E = q.el * Math.PI / 180; sv.set(Math.sin(A) * Math.cos(E), Math.sin(E), -Math.cos(A) * Math.cos(E)).transformDirection(camera.matrixWorldInverse); const m = Math.hypot(sv.x, sv.y) || 1; inkM.uniforms.uSun.value.set(sv.x / m, sv.y / m, Math.max(0, -sv.z), 1); } else inkM.uniforms.uSun.value.w = 0;
         O.uRim.value.set(q ? q.c[0] : 0, q ? q.c[1] : 0, q ? q.c[2] : 0, w); O.uV.value.copy(camera.matrixWorld);
         O.uW.value.set(glow > 0 && nt > 0 && foc > 0 ? 2.0 * nt * (1 - g) * fair * (1 - 0.4 * deck) * Math.sqrt(P.n) : 0, 0.012 + fd * 0.0006); }

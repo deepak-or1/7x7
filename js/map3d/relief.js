@@ -25,8 +25,8 @@
   const MARGIN = 5;                       // the fine grid fades into the coarse one over this many units inside its edge
   const SF = 0.4, SC = 1.6;               // a fine place's lattice, and the spacing of its far mesh (every fourth point)
   // the bare hills of Yerba Buena, Alcatraz and Kirby Cove: a block's rounded lip there goes down two thirds as steeply as the slope it ends on, never under that slope. Level, it stood out 30 m from a hillside that falls as far
-  // as it is wide, and the fold where the two met drew a dark crease all along the foot of the slope (?m3d-ground2=old: level, as it was)
-  const LIPS = /[?&]m3d-ground2=old(?:&|$)/.test(location.search) || !G.regions.sf ? [] : [[-122.3740, 37.8035, -122.3580, 37.8165], [-122.4280, 37.8235, -122.4180, 37.8300], [-122.4940, 37.8230, -122.4830, 37.8330]].map(b => { const p = Geom.proj([b[0], b[3]]), q = Geom.proj([b[2], b[1]]); return [p[0], p[1], q[0], q[1]]; });
+  // as it is wide, and the fold where the two met drew a dark crease all along the foot of the slope. (Of Alcatraz the west only: at its south-east the land beside the block is held level with its edge, js/map3d/coast.js rimY, and a lip going down cut a fold in that lawn) (?m3d-ground2=old: level, as it was)
+  const LIPS = /[?&]m3d-ground2=old(?:&|$)/.test(location.search) || !G.regions.sf ? [] : [[-122.3740, 37.8035, -122.3580, 37.8165], [-122.4280, 37.8235, -122.42157, 37.8300], [-122.4940, 37.8230, -122.4830, 37.8330]].map(b => { const p = Geom.proj([b[0], b[3]]), q = Geom.proj([b[2], b[1]]); return [p[0], p[1], q[0], q[1]]; });
   const lipOn = (x, z) => LIPS.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3]), eased = (y, h) => h < y ? y + (h - y) * 0.7 : y;
   // the height of the lip's outer end, y the top's edge it hangs from at (x, z), h the ground there (js/map3d/coast.js: what stands on it)
   const lipEnd = (x, z, y, h) => { const e = y - BEV * (land.WATER ? Math.min(0.18, y * 2.4) : 0.18); return lipOn(x, z) ? eased(e, h) : e; };

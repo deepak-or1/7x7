@@ -351,7 +351,7 @@ function fineArea(area, elements) {
       const P = i ? p.pts : p.pts.slice().reverse(), Q = j ? q.pts.slice().reverse() : q.pts, first = !p.oneway || i ? p : q; let pts = P.concat(Q.slice(1)); if (p.oneway && !i) pts = pts.reverse();
       gone.add(q); const far = nodes.get(j ? q.a : q.b); p.sign = first.sign || (first === p ? q : p).sign; p.name = p.name || q.name; p.pts = pts; p.a = key(pts[0]); p.b = key(pts[pts.length - 1]);
       // (the two ends' records moved to the joined line)
-      far.ends.forEach(r => { if (r[0] === q && r[1] === (j ? 0 : 1)) { r[0] = p; r[1] = -1; } }); const own = nodes.get(i ? p.a : p.b); n.ends = [];
+      far.ends.forEach(r => { if (r[0] === q && r[1] === (j ? 0 : 1)) { r[0] = p; r[1] = -1; } }); const own = nodes.get(p.oneway && !i ? p.b : p.a); n.ends = [];   // (own: the first line's other end, at the joined line's start unless a one-way line was turned round)
       for (const m of [far, own]) m.ends.forEach(r => { if (r[0] === p) r[1] = m.k === p.a && !(m.k === p.b && r[1] === 1) ? 0 : 1; }); }
     E = E.filter(e => !gone.has(e)); index(); }
   E.forEach(e => { e.m = e.pts.map(toM); });

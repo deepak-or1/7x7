@@ -789,7 +789,8 @@
     const skin = (u, v, w) => { b.tri(0, u.p, v.p, w.p, u.n, v.n, w.n, u.u, v.u, w.u, 170.5); b.mat.splice(-3, 3, u.m, v.m, w.m); };
     for (let i = 0; i < NE; i++) for (let j = 0; j < NA; j++) { const p = at[i][j], q = at[i][j + 1], r = at[i + 1][j + 1], s = at[i + 1][j]; skin(p, s, q); if (i < NE - 1) skin(q, s, r); }
     b.cyl('lvAriaTrim', 0, -8, 0, 92, 92, 9.2, 40); b.cyl('glassDark', 0, 1.2, 0, 80, 80, 7.4, 40, { win: [60, 1], glow: 1.4 }); b.cyl('white', 0, 8.6, 0, 84, 84, 1.8, 40); b.cyl('lvAriaTrim', 0, 10.4, 0, 76, 73.5, 3.4, 40, { cap: false });
-    for (let i = 0; i < 4; i++) b.box('lvAriaTrim', -94 - i * 2.2, -8, 0, 5, 44, 8 - i * 1.7); b.light([0, cy, 0], 'sphere', 5);
+    for (let i = 0; i < 4; i++) b.box('lvAriaTrim', -94 - i * 2.2, -8, 0, 5, 44, (M3.land.VALLEY ? 7 : 8) - i * 1.7);   // (these steps lie in the ground, the first of them at its very height, where the two flickered: over the valley's floor a metre under it)
+    b.light([0, cy, 0], 'sphere', 5);
     const n0 = b.pos.length / 3; for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2 + 0.1; if (Math.abs(Math.cos(a) + 1) < 0.08) continue; b.rod('lvPalmTrunk', [Math.cos(a) * 88, 1, Math.sin(a) * 88], [Math.cos(a) * 88, 5, Math.sin(a) * 88], 0.4, 0.4, 4, { cap: false, cap0: false }); b.lathe(i % 2 ? 'lvLeaf' : 'lvLeafB', Math.cos(a) * 88, Math.sin(a) * 88, [[1, 3.6], [3, 6], [2.4, 8.6], [0, 10]], 6, { cap: false }); }
     M3.lmSmall = M3.lmSmall || {}; M3.lmSmall.sphere = [n0, 110];
   };

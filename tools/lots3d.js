@@ -102,14 +102,15 @@ function lay(l, P, [half, deep]) {
 }
 
 (async () => {
-  const elements = [], seen = new Set(); let asked = 0, read = 0;
+  const elements = [], seen = new Set(), fresh = []; let asked = 0, read = 0;
   for (const [name, box] of ASK) { const file = path.join(RAW, 'overpass', name), there = fs.existsSync(file); let buf; if (there) buf = fs.readFileSync(file); else { asked++; buf = await post(QUERY(box)); }
     if (buf.length > MAX) throw new Error('answer over size limit'); const j = JSON.parse(buf.toString('utf8')); if (!j || !Array.isArray(j.elements)) throw new Error('answer has no elements list'); if (/error|timed out|out of memory/i.test(str(j.remark))) throw new Error('server remark: ' + j.remark.slice(0, 200));
     if (j.elements.filter(e => e && e.tags && e.tags.amenity === 'parking').length < 40) throw new Error('too few lots: not a whole answer'); read += buf.length; for (const e of j.elements) { const k = e && e.type + e.id; if (!seen.has(k)) { seen.add(k); elements.push(e); } }
-    if (!there) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.part', buf); fs.renameSync(file + '.part', file); } }
+    if (!there) fresh.push([file, buf]); }
   const boxed = p => { const X = p.map(q => q[0]), Y = p.map(q => q[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }, tagsOf = e => e && e.tags && typeof e.tags === 'object' ? e.tags : {};
   const ups = []; if (BAY) for (const e of elements) { const t = tagsOf(e), rail = !!t.railway; if (e.type !== 'way' || !t.bridge || t.bridge === 'no' || !(rail || t.highway) || t.highway === 'service') continue; const p = line(e.geometry); if (p) ups.push({ p, b: boxed(p), half: rail ? 5 : Math.min(8, Math.max(1, parseInt(t.lanes, 10) || 2)) * 1.85 + 2 }); }
   const count = { all: 0, kind: 0, broken: 0, small: 0, off: 0, deck: 0, kept: 0, twice: 0, under: {} }, L = lots(elements, count, ups); if (L.length < 40) throw new Error(`only ${L.length} lots: not a whole answer`);
+  for (const [file, buf] of fresh) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.part', buf); fs.renameSync(file + '.part', file); }
   const ways = []; for (const e of elements) { const t = tagsOf(e); if (t.highway !== 'service' || (str(t.tunnel) && t.tunnel !== 'no') || (str(t.layer) && +t.layer !== 0) || (str(t.bridge) && t.bridge !== 'no') || t.indoor === 'yes') continue; const g = line(e.geometry); if (!g) continue; const p = simplify(g, 0.5); ways.push({ p, b: boxed(p), aisle: t.service === 'parking_aisle' }); }
 
   // ---------- packing: per lot: how many rings, each its count and its points; a stall's depth in decimetres; how many rows, each the step to its aisle-side corner, to its far end along the aisle and its count of stalls. Counts are unsigned varints,

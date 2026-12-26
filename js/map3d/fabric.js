@@ -259,8 +259,9 @@
       if (held.length && !heldAt.has(k)) heldAt.set(k, held.filter(i => all[i]).map(i => boxOf(all[i]))); const l = none.size ? all.filter((r, i) => !none.has(i)) : all; for (const r of l) r.box = boxOf(r); if (!rims.has(k)) { rims.set(k, l.map(r => r.box).filter(b => b[0] < ix * CS + EDGE || b[0] > (ix + 1) * CS - EDGE || b[1] < iz * CS + EDGE || b[1] > (iz + 1) * CS - EDGE)); } return l; };
     const rim = (ix, iz) => { const k = ix * 65536 + iz; if (!rims.has(k)) runsOf(ix, iz); return rims.get(k); };
     function stands(x, z, r) { if (!env.rows || !rowsIn()) return false; const e = r + EDGE, a0 = Math.floor((x - e) / CS), a1 = Math.floor((x + e) / CS), b0 = Math.floor((z - e) / CS), b1 = Math.floor((z + e) / CS); for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) if (standsOf(a, b, x, z, r)) return true; return false; }   // (by a chunk's side also those the next chunk holds: a house may reach over it)
-    function standsOf(ix, iz, x, z, r) { const k = ix * 65536 + iz; let G = parkAt.get(k);
-      if (!G) { G = new Map(); parkAt.set(k, G); for (const b of runsOf(ix, iz).map(q => q.box).concat(heldAt.get(k) || [])) { const R = Math.hypot(b[4], b[5]); for (let i = Math.floor(b[0] - R); i <= b[0] + R; i++) for (let j = Math.floor(b[1] - R); j <= b[1] + R; j++) { const e = i * 65536 + j; if (G.has(e)) G.get(e).push(b); else G.set(e, [b]); } } }
+    function filed(ix, iz) { const k = ix * 65536 + iz; let G = parkAt.get(k);
+      if (!G) { G = new Map(); parkAt.set(k, G); for (const b of runsOf(ix, iz).map(q => q.box).concat(heldAt.get(k) || [])) { const R = Math.hypot(b[4], b[5]); for (let i = Math.floor(b[0] - R); i <= b[0] + R; i++) for (let j = Math.floor(b[1] - R); j <= b[1] + R; j++) { const e = i * 65536 + j; if (G.has(e)) G.get(e).push(b); else G.set(e, [b]); } } } return G; }   // (a chunk's boxes by the unit squares they reach, kept)
+    function standsOf(ix, iz, x, z, r) { const G = filed(ix, iz);
       for (let i = Math.floor(x - r); i <= x + r; i++) for (let j = Math.floor(z - r); j <= z + r; j++) for (const b of G.get(i * 65536 + j) || []) { const dx = x - b[0], dz = z - b[1]; if (Math.abs(dx * b[2] - dz * b[3]) < b[4] + r && Math.abs(dx * b[3] + dz * b[2]) < b[5] + r) return true; } return false; }
 
     const rowKind = (name, P, v) => ROW_V.includes(name) ? 0 : ROW_HILL.includes(name) ? 2 : ROW_MIX.includes(name) ? (v < 0.55 ? 0 : 1) : 1;
@@ -537,8 +538,9 @@
       if (W.length) yield; const mine = W.length ? [] : T, others = []; if (W.length) for (let q = 0; q < T.length; q += NT) { const l = env.HOODS[T[q + 4]].region === 'sf' ? mine : others; for (let k = 0; k < NT; k++) l.push(T[q + k]); }   // (others: by the county line a chunk with rows has trees of the towns next door too, which stay the trees they are everywhere else)
       const made = { ix, iz, b: shuffle(B, NB), nb: B.length / NB, t: join(shuffle(mine, NT), shuffle(ST, NT)), nt: (mine.length + ST.length) / NT, ny: mine.length / NT, o: shuffle(others, NT), no: others.length / NT, bays, r: shuffle(W, NR), nr: W.length / NR, ln: isles.length }; return made;
     }
-    // (homes: those houses in a box [x0, z0, x1, z1], a ring of [x, z] each, for the parking lots, js/map3d/lots.js)
-    function homes(q) { const out = []; if (!env.rows || !rowsIn()) return out; for (let i = Math.floor((q[0] - EDGE) / CS); i <= Math.floor((q[2] + EDGE) / CS); i++) for (let j = Math.floor((q[1] - EDGE) / CS); j <= Math.floor((q[3] + EDGE) / CS); j++) for (const b of runsOf(i, j).map(r => r.box).concat(heldAt.get(i * 65536 + j) || [])) { const [x, z, c, s, a, w, R] = b; if (x + R > q[0] && x - R < q[2] && z + R > q[1] && z - R < q[3]) out.push([[-a, -w], [a, -w], [a, w], [-a, w]].map(([u, v]) => [x + u * c + v * s, z - u * s + v * c])); } return out; }
+    // (homes: those houses in a box [x0, z0, x1, z1], a ring of [x, z] each, for the parking lots, js/map3d/lots.js: a generator, a chunk's houses a step)
+    function* homes(q) { const out = new Set(), e = 0.05; if (env.rows && rowsIn()) for (let i = Math.floor((q[0] - EDGE) / CS); i <= Math.floor((q[2] + EDGE) / CS); i++) for (let j = Math.floor((q[1] - EDGE) / CS); j <= Math.floor((q[3] + EDGE) / CS); j++) { const G = filed(i, j); yield; for (let x = Math.floor(q[0] - e); x <= q[2] + e; x++) for (let z = Math.floor(q[1] - e); z <= q[3] + e; z++) for (const b of G.get(x * 65536 + z) || []) if (b[0] + b[6] > q[0] && b[0] - b[6] < q[2] && b[1] + b[6] > q[1] && b[1] - b[6] < q[3]) out.add(b); }
+      return [...out].map(([x, z, c, s, a, w]) => [[-a, -w], [a, -w], [a, w], [-a, w]].map(([u, v]) => [x + u * c + v * s, z - u * s + v * c])); }
     return { chunk, making, plan, core, stands, homes, kerbs };
   }
 
@@ -1377,5 +1379,5 @@ ${GLI?`      // a place without yards (PAVED: the Financial District, downtown, 
     const head = MARKS ? 'uniform sampler2D uMarks; uniform sampler2D uKind; uniform float uMarksOn; ' : '';
     return { U, update, ask:(x,z,redraw)=>loadCity(x,z,redraw,true), prepare, bind, mark, shader, near, head, paved, big, whenMarks, marksOff, marks: MARKS };
   }
-  window.M3D.fabric = { streets, make, gl, rowRuns, rowThin, CS, NB, NT, HOUSE };
+  window.M3D.fabric = { streets, make, gl, rowRuns, rowThin, CS, NB, NT, NR, HOUSE };
 })();

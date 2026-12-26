@@ -580,12 +580,38 @@ window.Lookback = (() => {
   const wday = d => dayOf(d, { weekday: 'short', month: 'short', day: 'numeric' }); // 'Sat, Dec 5'
   const dayWhere = d => plural(d.es.length, 'spot') + (d.hoods.length > 2 ? ` across ${d.hoods.length} neighborhoods` : d.hoods.length ? ' in ' + d.hoods.join(' and ') : ''); // '4 spots in Mission and Noe Valley'
   const newer = (a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
+  // within a star level the kinds, then the neighborhoods, take turns: of the spots left, the one whose kind has come least so far, then
+  // whose neighborhood has, then the best ranked (so the first of a level is always its best, and six favorites are not six cafes)
+  function turns(list) {
+    const out = [], kinds = new Map(), hoods = new Map(), n = (m, k) => m.get(k) || 0;
+    for (let i = 0, j; i < list.length; i = j) {
+      for (j = i; j < list.length && list[j].rating === list[i].rating;) j++;
+      const tier = list.slice(i, j);
+      for (let first = 1; tier.length; first = 0) { let b = 0; if (!first) for (let k = 1; k < tier.length; k++) { const a = tier[b], c = tier[k], d = n(kinds, c.kind) - n(kinds, a.kind) || n(hoods, c.hood) - n(hoods, a.hood); if (d < 0) b = k; } const e = tier.splice(b, 1)[0]; out.push(e); kinds.set(e.kind, n(kinds, e.kind) + 1); hoods.set(e.hood, n(hoods, e.hood) + 1); }
+    }
+    return out;
+  }
+  // The order of a period's rated spots, kept from the first time it is asked for until the recap is opened again (openRecap) or the
+  // log says something else of them (of: what the order was made from, photos apart): the page, the story and the picture of one
+  // visit name the same spots, and a photo list that lands while the page is open moves nothing on it
+  const pin = new Map(); // period -> { key, ids }
+  function pinned(p, list, of) {
+    const key = p + '|' + JSON.stringify(list.map(of).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    const was = pin.get(p); if (was && was.key === key) { const at = new Map(was.ids.map((id, i) => [id, i])); return list.slice().sort((a, b) => at.get(a.id) - at.get(b.id)); }
+    pin.set(p, { key, ids: list.map(e => e.id) }); return list;
+  }
   // everything the page, the story and the picture say about a period, beside stats()
   function recap(p) {
     const s = stats(p), yr = p.length === 4, vis = s.ents.filter(e => e.t === 'spot'), end = p + (yr ? '-12-31' : '-31');
     const days = [...new Set(s.ents.map(e => e.date))].sort(), byDay = new Map(), cnt = new Map();
     for (const e of vis) { if (!byDay.has(e.date)) byDay.set(e.date, []); byDay.get(e.date).push(e); const o = cnt.get(e.id); if (o) o.n++; else cnt.set(e.id, { e, n: 1 }); } // newest first: e is a spot's latest visit in the period
-    const uniq = [...cnt.values()].map(o => o.e), rated = uniq.filter(e => e.rating > 0).sort((a, b) => b.rating - a.rating || newer(a, b) || a.name.localeCompare(b.name)), five = rated.filter(e => e.rating === 5).length;
+    // the best spots of the period, for the page, the story and the picture. Stars first; five levels leave many spots level, and among
+    // those what was done says more than what came last: the spot gone back to more in the period, then one with a note, then one with
+    // more photos from the period (of the photo lists known so far), and only then the latest visit. turns() then lets the kinds and
+    // the neighborhoods of a star level take turns, and pinned() keeps the order still for as long as this recap is open
+    const noted = e => { const sp = own(A.state.spots, e.id); return sp && str(sp.note).trim() ? 1 : 0; }, shot = e => { const l = photosOn() && known.get(e.owner); return l ? l.filter(x => x.t && (photoDay(x) || '').startsWith(p)).length : 0; };
+    const uniq = [...cnt.values()].map(o => o.e), sc = new Map(uniq.map(e => [e, [cnt.get(e.id).n, noted(e), shot(e)]]));
+    const rated = pinned(p, turns(uniq.filter(e => e.rating > 0).sort((a, b) => { const x = sc.get(a), y = sc.get(b); return b.rating - a.rating || y[0] - x[0] || y[1] - x[1] || y[2] - x[2] || newer(a, b) || a.name.localeCompare(b.name); })), e => [e.id, e.rating, sc.get(e)[0], sc.get(e)[1]]), five = rated.filter(e => e.rating === 5).length;
     // the mix: the kinds of the period's new spots (of the spots visited, in a period with no new one)
     const fresh = vis.filter(e => e.n === 0), kinds = new Map(); for (const e of fresh.length ? fresh : uniq) kinds.set(e.kind, (kinds.get(e.kind) || 0) + 1);
     const mixed = [...kinds].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), nmix = mixed.reduce((t, x) => t + x[1], 0); let line = '';
@@ -720,7 +746,7 @@ window.Lookback = (() => {
   let tlY = 0; // where the timeline was scrolled to when a recap opened
   // from the timeline, or the year card on the first screen (then Back goes to the timeline's top); a month opened from its year's page keeps that page to go back to
   function openRecap(p) {
-    const up = A.state.view === 'recap' && period && period.length === 4 && p.length === 7 && p.startsWith(period);
+    const up = A.state.view === 'recap' && period && period.length === 4 && p.length === 7 && p.startsWith(period); pin.clear(); // a recap opened: its best spots are ranked afresh
     if (up) upTo = { p: period, y: A.panel.scrollTop }; else { upTo = null; tlY = A.state.view === 'timeline' ? A.panel.scrollTop : 0; }
     period = p; A.go(A.state.loc, { view: 'recap', fly: false, replace: true, sheet: A.isPhone() ? 'full' : undefined }); A.panel.scrollTop = 0;
   }
@@ -742,9 +768,9 @@ window.Lookback = (() => {
   const reduced = () => window.Motion ? Motion.reduced() : matchMedia('(prefers-reduced-motion: reduce)').matches;
   // the two of you: only when the year's new spots carry exactly two names. For each: the new spots they added, the average rating of
   // the rated ones among them (the log keeps one rating a spot, not one a person: these are "Sam's finds", not Sam's ratings), the
-  // new neighborhoods that carry their name as the one who explored them, and their best-rated find (one with a photo first, then the latest)
+  // new neighborhoods that carry their name as the one who explored them, and their best-rated find (one with a photo first, then the better placed among the period's best)
   function duoOf(R) {
-    const who = new Map(), pick = (e, b) => !b || e.rating > b.rating || (e.rating === b.rating && hasPhoto(e) >= hasPhoto(b));
+    const at = new Map(R.rated.map((e, i) => [e.id, i])), who = new Map(), pick = (e, b) => !b || e.rating > b.rating || (e.rating === b.rating && (hasPhoto(e) - hasPhoto(b) || at.get(b.id) - at.get(e.id)) > 0); // of equal stars: one with a photo, then the better placed among the period's best (rated)
     const low = s => str(s).toLowerCase(); // one person, however the name was typed (the app compares names without case)
     for (const { e } of R.stops) { if (e.n || !e.by) continue; let o = who.get(low(e.by)); if (!o) who.set(low(e.by), o = { name: e.by, spots: 0, rated: 0, sum: 0, hoods: 0, best: null }); o.spots++; if (e.rating > 0) { o.rated++; o.sum += e.rating; if (pick(e, o.best)) o.best = e; } }
     if (who.size !== 2) return null;
@@ -1028,7 +1054,7 @@ window.Lookback = (() => {
     spaced(g, 0);
     // under a rule: the first two records, then the top spot (a third record with no rated spot)
     g.strokeStyle = L.line2; g.lineWidth = 2; g.beginPath(); g.moveTo(X, 1066); g.lineTo(Rt, 1066); g.stroke();
-    const top = R.rated[0], cols = R.recs.slice(0, top ? 2 : 3).map(r => [r.k, r.v, r.d]); if (top) cols.push(['Top of the list', top.name, stars(top.rating), 1]);
+    const top = R.rated[0], cols = R.recs.filter(r => !(top && r.k === 'The regular' && r.loc && r.loc.spot === top.id)).slice(0, top ? 2 : 3).map(r => [r.k, r.v, r.d]); if (top) cols.push(['Top of the list', top.name, stars(top.rating), 1]); // (the regular is often the top spot too: it is named once)
     if (!cols.length) { if (R.s.visits) cols.push(['Visits', String(R.s.visits), 'to ' + plural(R.uniq.length, 'spot')]); if (R.s.places) cols.push(['Places walked', String(R.s.places), '']); } // a thin period with no record: its plain counts, not an empty band
     const gap = 28, cw = (Rt - X - gap * 2) / 3;
     cols.forEach(([k, v, d, st2], i) => {

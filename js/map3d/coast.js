@@ -371,7 +371,9 @@
     const wet1 = (x, z) => inWater(x, z) || (reach(x, z) && !landQ(x, z) && !onDeck(x, z));
     // (bare: also the working waterfront's yards, the marshes and the low piers, where no made-up house or tree stands)
     const onLow = (x, z) => { const d = PL && inList('deck', x, z); return !!d && !!d.low; };
-    C.wet = (x, z, r, bare) => { if (!C.asked) return false; if (wet1(x, z) || (bare && (inYard(x, z) || inList('soft', x, z) || onLow(x, z) || (covered(x, z) && zoneAt(x, z) !== 5)))) return true; if (!(r > 0)) return false; return wet1(x + r, z) || wet1(x - r, z) || wet1(x, z + r) || wet1(x, z - r); };
+    // (bare 2: asked for a box of the City's records, a real building: it may stand on a beach's margin, and on its sand, where that surface lies within 2 m of the ground it is stood on; ?m3d-parkbits=old: on none of either, as a made-up house)
+    const flush = (x, z) => { const q = C.sand && C.sand(x, z), g = q && groundBy(x, z); return !!g && g[1] >= 0 && Math.abs(q.y - g[0]) < 0.014; };
+    C.wet = (x, z, r, bare) => { if (!C.asked) return false; if (wet1(x, z) || (bare && (inYard(x, z) || inList('soft', x, z) || onLow(x, z) || (covered(x, z) && zoneAt(x, z) !== 5 && !(bare === 2 && flush(x, z)))))) return true; if (!(r > 0)) return false; return wet1(x + r, z) || wet1(x - r, z) || wet1(x, z + r) || wet1(x, z - r); };
     // does a box of the map hold any shore or water (what was made there before the questions could be asked is made again)
     C.touches = (x0, z0, x1, z1) => { if (hasShore && x0 < xE && nSeg(Math.max(x0, xW), z0, x1, z1) > 0) return true; for (let i = Math.floor(x0 / FG); i <= Math.floor(x1 / FG); i++) for (let j = Math.floor(z0 / FG); j <= Math.floor(z1 / FG); j++) for (const key of BEACH ? ['water', 'deck', 'beach'] : ['water', 'deck']) for (const r of files[key].get(sk(i, j)) || []) { const b = r.box; if (b[0] < x1 && b[2] > x0 && b[1] < z1 && b[3] > z0) return true; } return false; };
     // real land (no lake) or a pier's deck: a real building may stand there; y: the ground there

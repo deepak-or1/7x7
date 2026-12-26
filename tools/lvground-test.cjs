@@ -45,3 +45,21 @@ test('the file in the repository is whole: drives, gardens, no middle of a drive
   const lots = lotRings(w.M3D.lotData).map(l => l.map(g => g.map(([x, y]) => w.Geom.proj([O[0] + x / KX, O[1] + y / KY])))), pip = (g, x, z) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) { const a = g[i], b = g[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
   let n = 0, inn = 0; for (const q of r.ways) for (let i = 1; i < q.p.length; i++) { const x = (q.p[i][0] + q.p[i - 1][0]) / 2, z = (q.p[i][1] + q.p[i - 1][1]) / 2; n++; if (lots.some(l => pip(l[0], x, z) && !l.slice(1).some(h => pip(h, x, z)))) inn++; } assert.ok(inn < n * .02, `${inn} of ${n} in a car park`);
 });
+
+// the drawing with a three.js that only takes down what it is given: every shader made, every render target and whether it was let go
+function drawn() {
+  const w = map(), shaders = [], targets = [], any = () => class { constructor(...a) { this.a = a; this.children = []; } setAttribute() {} setIndex() {} setUsage() {} add() {} removeFromParent() {} dispose() {} set() {} };
+  const THREE = new Proxy({ Mesh: class { constructor(geometry, material) { Object.assign(this, { geometry, material }); } removeFromParent() {} }, ShaderMaterial: class { constructor(o) { shaders.push(o.vertexShader + o.fragmentShader); } dispose() {} }, MeshStandardMaterial: class { constructor() { const m = this; shaders.push(() => { const s = { uniforms: {}, vertexShader: '#include <common>', fragmentShader: '#include <common>' }; m.onBeforeCompile(s); return s.vertexShader + s.fragmentShader; }); } dispose() {} },
+    WebGLRenderTarget: class { constructor(width, height) { Object.assign(this, { width, height, live: true }); targets.push(this); } dispose() { this.live = false; } } }, { get: (t, k) => t[k] || (t[k] = any()) });
+  const renderer = { capabilities: { isWebGL2: true, maxTextureSize: 4096, getMaxAnisotropy: () => 1 }, compile() {}, getRenderTarget: () => null, getClearColor: c => c, getClearAlpha: () => 0, setClearColor() {}, setRenderTarget() {}, render() {}, readRenderTargetPixels() {} };
+  return { gl: w.M3D.lvGround.gl(THREE, renderer, {}, false), shaders: shaders.map(s => typeof s === 'function' ? s() : s), live: () => targets.filter(t => t.live).length };
+}
+
+test('each of its four shaders is known for the ground\'s own by the map\'s shader error handler', () => {
+  const m = /if \(\/(\S+)\/\.test\(src\)\) gnFail\(/.exec(fs.readFileSync(path.join(root, 'js/map3d.js'), 'utf8')); assert.ok(m, 'the handler asks for the ground'); const { shaders } = drawn(); assert.equal(shaders.length, 4); for (const s of shaders) assert.match(s, new RegExp(m[1]));
+});
+
+test('a bake left off half way leaves no picture behind: the next one, or dispose, lets it go', () => {
+  const d = drawn(), L = new Float32Array(6), F = new Float32Array(12), b = () => d.gl.bake(100, 200, L, F), whole = g => { while (!g.next().done); };
+  whole(b()); assert.equal(d.live(), 1); const half = b(); half.next(); half.next(); assert.equal(d.live(), 2); whole(b()); assert.equal(d.live(), 1); const last = b(); last.next(); last.next(); d.gl.dispose(); assert.equal(d.live(), 0);
+});

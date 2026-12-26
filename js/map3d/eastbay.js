@@ -204,7 +204,8 @@
   // gl: the materials, and what makes a mesh of a set (solid) or of a sheet (flat); one of made's two halves as js/map3d.js draws it: { meshes, view, ... } (half). A shader here is known by ebLift (js/map3d.js onShaderError)
   function gl(THREE, U) {
     const HEAD = 'uniform sampler2D uPlace; uniform float uTexW;\nfloat ebLift(float h) { return h < 0.0 ? 0.0 : texture2D(uPlace, vec2((floor(h + 0.5) + 0.5) / uTexW, 0.25)).a; }\n', f = v => v.toFixed(4);
-    const solid = new THREE.MeshStandardMaterial({ metalness: 0, roughness: .78 }); solid.defines = Object.assign({}, solid.defines, { PAINT_BUILDING: 1 }); solid.customProgramCacheKey = () => 'm3d-eastbay';
+    const solid = new THREE.MeshStandardMaterial({ metalness: 0, roughness: .78 }); solid.defines = Object.assign({}, solid.defines, { PAINT_BUILDING: 1 }, (window.M3D.paint || {}).AC === 1 ? { PAINT_PORT: 1 } : {});   // (PAINT_PORT: cranes, ships and boats keep out of the far air, js/map3d/paint.js FV.air)
+    solid.customProgramCacheKey = () => 'm3d-eastbay';
     solid.onBeforeCompile = s => { Object.assign(s.uniforms, U);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aCol; attribute vec4 aQ; attribute vec2 aLt; varying vec4 vEc; varying vec3 vEq; varying vec3 vEl;\n' + HEAD).replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.y += ebLift(aLt.y); vEc = aCol * 2.0; vEq = aQ.xyz * 0.5; vEl = vec3(aLt.x / 32767.0, aQ.w, abs(normal.y));');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>

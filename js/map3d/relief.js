@@ -282,6 +282,28 @@
   // the pits that lie in a piece: M3D.pits, a list of { id, ring }, the ring in map units, solid on its left as every outline (js/map3d/icons-squares.js: the Music Concourse; none with ?m3d-parkbits=old)
   const pitsIn = rings => (M3D.pits || []).filter(q => q.ring.every(([x, z]) => { let c = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; }));
 
+  // ---- triangles to stand things on: filed by square (GQ across) over a box, so that the highest of them over a point is found at once (patch; js/map3d.js drawn) ----
+  // add: a triangle's three corners [x, y, z]; one steeper than 85 degrees is a wall, and nothing stands on it. at: the height there, -Infinity where none lies
+  const GQ = 0.25, WALL = 155;
+  function patch(x0, z0, x1, z1) {
+    const nx = Math.max(1, Math.ceil((x1 - x0) / GQ)), nz = Math.max(1, Math.ceil((z1 - z0) / GQ)), head = new Int32Array(nx * nz).fill(-1), high = new Float32Array(nx * nz).fill(-Infinity), T = [], next = [], of = [], cell = (v, n) => v < 0 ? 0 : v >= n ? n - 1 : v | 0;
+    return {
+      add(ax, ay, az, bx, by, bz, cx, cy, cz) {
+        const lx = Math.min(ax, bx, cx), hx = Math.max(ax, bx, cx), lz = Math.min(az, bz, cz), hz = Math.max(az, bz, cz); if (hx < x0 || lx > x1 || hz < z0 || lz > z1) return;
+        const ux = bx - ax, uz = bz - az, vx = cx - ax, vz = cz - az, d = ux * vz - vx * uz; if (Math.abs(d) < 1e-9) return;
+        const gx = ((by - ay) * vz - (cy - ay) * uz) / d, gz = (ux * (cy - ay) - vx * (by - ay)) / d; if (gx * gx + gz * gz > WALL) return;
+        const t = T.length, hy = Math.max(ay, by, cy); T.push(ax, az, ay, gx, gz, vz / d, vx / d, ux / d, uz / d);
+        for (let i = cell((lx - x0) / GQ, nx), i1 = cell((hx - x0) / GQ, nx); i <= i1; i++) for (let j = cell((lz - z0) / GQ, nz), j1 = cell((hz - z0) / GQ, nz); j <= j1; j++) { const k = i * nz + j; next.push(head[k]); of.push(t); head[k] = of.length - 1; if (hy > high[k]) high[k] = hy; }
+      },
+      at(x, z) {
+        let m = -Infinity; if (x < x0 || x > x1 || z < z0 || z > z1) return m;
+        for (let q = head[cell((x - x0) / GQ, nx) * nz + cell((z - z0) / GQ, nz)]; q >= 0; q = next[q]) { const t = of[q], dx = x - T[t], dz = z - T[t + 1], u = dx * T[t + 5] - dz * T[t + 6], v = dz * T[t + 7] - dx * T[t + 8]; if (u > -1e-5 && v > -1e-5 && u + v < 1.00001) { const y = T[t + 2] + dx * T[t + 3] + dz * T[t + 4]; if (y > m) m = y; } }
+        return m;
+      },
+      any(ax, az, bx, bz, y = -Infinity) { if (bx < x0 || ax > x1 || bz < z0 || az > z1) return false; for (let i = cell((ax - x0) / GQ, nx), i1 = cell((bx - x0) / GQ, nx); i <= i1; i++) for (let j = cell((az - z0) / GQ, nz), j1 = cell((bz - z0) / GQ, nz); j <= j1; j++) if (high[i * nz + j] > y) return true; return false; }   // (whether anything that reaches over y is filed in the squares a box touches)
+    };
+  }
+
   // ---- the relief of the map: every place's lattice, and the meshes made from them ----
   // TD: js/map3d/terrain.js's data. BB: each place's box in map units (the flat map's). Throws when the grids are not whole.
   function make(TD, BB) {
@@ -343,6 +365,21 @@
       for (let v = out.v0; v < S.n; v++) if (S.kind[v] === KIND.top && S.pos[v * 3 + 1] > hi) hi = S.pos[v * 3 + 1]; if (hi > -Infinity) max[i] = hi;
       out.v1 = S.n; out.i1 = S.idx.length; return out;
     }
+    // place i's piece as it is drawn: a run of a mesh's index, a to b, over pos. Its ground is the lattice's own triangles only in whole cells (marked, and there it is hL): in a cell its outline cuts, it is cut another way,
+    // as much as 5 m off the lattice's; and over its edge, and over the next place's, lies a lip that is level however the ground slopes. Those are filed (patch). Returns { at(x, z): the height drawn there, -Infinity where none of it lies; any(box): whether any of it there is filed, not the lattice's own; cells(box): how much of the box the lattice's own covers, 2 all, 1 some, 0 none }
+    function laid(i, far, pos, idx, a, b) {
+      const L0 = far && FAR[i] || USE[i], L = L0.whole || L0, S = L.S, mark = new Uint8Array(L.nx * L.nz), bb = BB[i], P = patch(bb[0] - 0.4, bb[1] - 0.4, bb[2] + 0.4, bb[3] + 0.4), e = S * 0.003;
+      for (let t = a; t < b; t += 3) {
+        const p = idx[t] * 3, q = idx[t + 1] * 3, r = idx[t + 2] * 3; if (p === q || q === r) continue;
+        const ax = pos[p], az = pos[p + 2], bx = pos[q], bz = pos[q + 2], cx = pos[r], cz = pos[r + 2], lx = Math.min(ax, bx, cx), lz = Math.min(az, bz, cz), hx = Math.max(ax, bx, cx), hz = Math.max(az, bz, cz);
+        if (Math.abs(hx - lx - S) < e && Math.abs(hz - lz - S) < e) {   // (half a cell, cut from its south-west corner to its north-east as hL has it: without its corner by (1, 1), or without that by (0, 0))
+          const fi = (lx - L.x0) / S, fj = (lz - L.z0) / S, i0 = Math.round(fi), j0 = Math.round(fj), n = (x, z) => (Math.abs(ax - x) < e && Math.abs(az - z) < e) || (Math.abs(bx - x) < e && Math.abs(bz - z) < e) || (Math.abs(cx - x) < e && Math.abs(cz - z) < e);
+          if (Math.abs(fi - i0) < 0.01 && Math.abs(fj - j0) < 0.01 && n(hx, lz) && n(lx, hz) && (n(lx, lz) || n(hx, hz))) { mark[j0 * L.nx + i0] |= n(lx, lz) ? 1 : 2; continue; } }
+        P.add(ax, pos[p + 1], az, bx, pos[q + 1], bz, cx, pos[r + 1], cz);
+      }
+      const cells = (ax, az, bx, bz) => { let n = 0, m = 0; for (let i = Math.floor((ax - L.x0) / S), i1 = Math.floor((bx - L.x0) / S); i <= i1; i++) for (let j = Math.floor((az - L.z0) / S), j1 = Math.floor((bz - L.z0) / S); j <= j1; j++) { n++; const v = i >= 0 && j >= 0 && i < L.nx && j < L.nz ? mark[j * L.nx + i] : 0; if (v === 3) m += 1; else if (v) m += 0.5; } return m === n ? 2 : m ? 1 : 0; };
+      return { any: P.any, cells, at: (x, z) => { const m = P.at(x, z), fx = (x - L.x0) / S, fz = (z - L.z0) / S, i0 = Math.floor(fx), j0 = Math.floor(fz); return i0 >= 0 && j0 >= 0 && i0 < L.nx && j0 < L.nz && mark[j0 * L.nx + i0] & (fx - i0 + fz - j0 <= 1 ? 1 : 2) ? Math.max(m, hL(L, x, z)) : m; } };
+    }
     // lines laid on a place's ground: segs [ax, az, bx, bz, ...] cut wherever they cross a line or a diagonal of its lattice, so
     // each piece lies in one triangle. Returns { segs, hs: the height at each end }
     function drape(i, segs) {
@@ -380,8 +417,8 @@
     // the full meshes failed as they were made: the places with a far mesh keep it, and from here on their ground is read from it
     // (and their highest point is the far lattice's own)
     function coarse() { for (const i of fineList) { const F = FAR[i]; USE[i] = F; let hi = -Infinity; for (let k = 0; k < F.H.length; k++) if (F.H[k] > hi) hi = F.H[k]; max[i] = hi; } }
-    return { heightAt, has, h, max, min, fine, fineList, step: i => USE[i].S, ray, buildTiles, buildFine, drape, fill, coarse, lattices: LAT };
+    return { heightAt, has, h, max, min, fine, fineList, step: i => USE[i].S, ray, buildTiles, buildFine, laid, drape, fill, coarse, lattices: LAT };
   }
 
-  M3D.relief = { make, tess, curve, KH, KP, M0, lipEnd };
+  M3D.relief = { make, tess, curve, KH, KP, M0, lipEnd, patch };
 })();

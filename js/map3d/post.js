@@ -16,6 +16,10 @@
 //     how much farther off a thing lies than what stands round it (that distance rides in the glow's alpha, which its blur carries anyway);
 //   the lit front in the water by night: a point of the water shows the lights of what stands above it on the screen, drawn down in columns
 //     and broken by ripples that lie still on the water, so each column has the place and the colour of the towers over it.
+// With no halo (?m3d-aura=mix the default, a or b, js/map3d/paint.js AU; ?m3d-aura=old none of this, no line of a shader changed) nothing here is laid along an outline or
+//   round it but the ink: no light along the edges (an edge that stands out at us is still not inked), no haze behind a near tower, the glow only as the lamps come on (by
+//   day its passes are not drawn at all), and what is soft with distance goes sharp within a few pixels of a nearer thing that is not, or the soft picture carried
+//   that thing's own colour out past its edge: a pale fringe round a pale tower.
 // Each dial is a strength (1 as designed, 0 off, up to 2). Every zoom keeps what reads at it and loses what would be noise there:
 //   close in (a street, a few blocks): all five as designed;
 //   a district or the city from its edge: the ink has faded with distance (none on anything more than 40 map units off: thousands
@@ -107,7 +111,7 @@ void main() {
   // between opposite readings. uInk: the ring in pixels, the picture's scale (see uT below; a sharp frame's: the light one's). It fades with distance
   // (the pop, P: with it, in green, the light along a tower's edges: on an outline where it looks towards the sun, all round where the sun stands behind, and on a fold that stands out at us, which is
   // then lit and not inked. uSun: the sun's way on the screen, how far it stands behind, 1 with any)
-  const FS_INK = P => `
+  const FS_INK = (P, A) => `
 uniform vec2 uPx, uInk;${P ? ' uniform vec4 uSun;' : ''} varying vec2 vUv;${DEPTH}
 float far(vec2 uv, float iz) { return smoothstep(0.035, 0.09, zAt(uv) * iz - 1.0); }
 void main() {
@@ -120,7 +124,9 @@ void main() {
     float back = 1.0 - min(min(zl, zr), min(zd, zu)) * iz;
     vec3 P = pAt(vUv, z0), a = normalize(P - pAt(vUv - ox, zl)), b = normalize(pAt(vUv + ox, zr) - P), e = normalize(P - pAt(vUv - oy, zd)), f = normalize(pAt(vUv + oy, zu) - P);
     float fold = max(1.0 - dot(a, b), 1.0 - dot(e, f));
-${P ? `    if (uSun.w > 0.0) { float fade = 1.0 - smoothstep(9.0, 46.0, z0 / uInk.y), ur = far(vUv + dg, iz), dl = far(vUv - dg, iz), dr = far(vUv + dg * vec2(1.0, -1.0), iz), ul = far(vUv + dg * vec2(-1.0, 1.0), iz);
+${P && A ? `    { float ah = 1.0 - dot(a, b), av = 1.0 - dot(e, f), near = 1.0 - smoothstep(0.02, 0.06, max(max(zl, zr), max(zd, zu)) * iz - 1.0); vec3 m = ah > av ? 0.5 * (pAt(vUv - ox, zl) + pAt(vUv + ox, zr)) : 0.5 * (pAt(vUv - oy, zd) + pAt(vUv + oy, zu));
+      cv = step(length(P), length(m)) * smoothstep(0.25, 0.7, fold) * near; }
+` : P ? `    if (uSun.w > 0.0) { float fade = 1.0 - smoothstep(9.0, 46.0, z0 / uInk.y), ur = far(vUv + dg, iz), dl = far(vUv - dg, iz), dr = far(vUv + dg * vec2(1.0, -1.0), iz), ul = far(vUv + dg * vec2(-1.0, 1.0), iz);
       vec2 g = vec2(far(vUv + ox, iz) - far(vUv - ox, iz), far(vUv + oy, iz) - far(vUv - oy, iz)) + 0.7071 * vec2(ur - dl + dr - ul, ur - dl - dr + ul); float gl = length(g);
       if (gl > 0.05) rim = min(1.0, gl / 2.0) * clamp(max(0.0, dot(g / gl, uSun.xy)) + 0.45 * uSun.z * smoothstep(-0.5, 0.3, g.y / gl), 0.0, 1.0);
       float ah = 1.0 - dot(a, b), av = 1.0 - dot(e, f), near = 1.0 - smoothstep(0.02, 0.06, max(max(zl, zr), max(zd, zu)) * iz - 1.0); vec3 m = ah > av ? 0.5 * (pAt(vUv - ox, zl) + pAt(vUv + ox, zr)) : 0.5 * (pAt(vUv - oy, zd) + pAt(vUv + oy, zu));
@@ -135,7 +141,7 @@ ${P ? `    if (uSun.w > 0.0) { float fade = 1.0 - smoothstep(9.0, 46.0, z0 / uIn
   // is given only as much as the haze leaves of the thing itself: what the haze has taken is neither outlined nor shaded, and under
   // the bank (drawn without depths: where it lies cannot be told here) both go by its strength
   // (the pop, P: uRim: the edge light's colour, how strong; uHz: the haze's, how much; uW: how strong the lights stand in the water, the height under which a point is water; uV: from the camera's frame to the world)
-  const FS_OUT = P => `
+  const FS_OUT = (P, A) => `
 uniform sampler2D tC, tH, tQ, tG, tE, tK; uniform vec2 uPx; uniform vec4 uK, uT; uniform vec3 uF;${P ? `
 uniform vec4 uRim, uHz; uniform vec2 uW; uniform mat4 uV;${M3D.land && M3D.land.EB ? ' uniform vec4 uEb;' : ''}
 float wh(vec2 p) { vec2 i = floor(p), f = p - i; i = mod(i, 289.0); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + vec2(1.0, 1.0), vec2(12.9898, 78.233)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }` : ''}
@@ -144,20 +150,20 @@ void main() {
   vec3 c = texture2D(tC, vUv).rgb; float d0 = texture2D(tD, vUv).x, scene = d0 < 0.99999 ? 1.0 : 0.0, z0 = zOf(d0), clear = (1.0 - smoothstep(uF.x, uF.y, z0)) * uF.z;
   if (uK.y > 0.0) {   // (the ink, read a little wide so its line is as smooth as the picture's own edges)
     vec2 o = uPx * 0.75; float ink = 0.25 * (texture2D(tK, vUv + o).r + texture2D(tK, vUv - o).r + texture2D(tK, vUv + o * vec2(1.0, -1.0)).r + texture2D(tK, vUv + o * vec2(-1.0, 1.0)).r);
-${P ? `    float rm = min(0.92, 0.25 * (texture2D(tK, vUv + o).g + texture2D(tK, vUv - o).g + texture2D(tK, vUv + o * vec2(1.0, -1.0)).g + texture2D(tK, vUv + o * vec2(-1.0, 1.0)).g) * uRim.w * clear); ink *= 1.0 - rm;
-` : ''}    c *= 1.0 - 0.6 * uK.y * ink * clear * (1.0 - vec3(0.22, 0.2, 0.34));${P ? ' c = mix(c, max(c, uRim.rgb), rm);' : ''}
+${P && !A ? `    float rm = min(0.92, 0.25 * (texture2D(tK, vUv + o).g + texture2D(tK, vUv - o).g + texture2D(tK, vUv + o * vec2(1.0, -1.0)).g + texture2D(tK, vUv + o * vec2(-1.0, 1.0)).g) * uRim.w * clear); ink *= 1.0 - rm;
+` : ''}    c *= 1.0 - 0.6 * uK.y * ink * clear * (1.0 - vec3(0.22, 0.2, 0.34));${P && !A ? ' c = mix(c, max(c, uRim.rgb), rm);' : ''}
   }
   vec4 h = texture2D(tH, vUv);
   if (uK.z > 0.0) {
     // (how far out of focus, in doublings of the distance; never more than gently, so a far skyline is soft but whole and the nearest
     // house is still a house: two blurs of the picture, about 2.5 and 5 pixels of a phone's screen wide, one faded into the next)
-    float lg = log2(z0 / uT.y), t = 2.0 * (lg > 0.0 ? 0.55 * smoothstep(0.7, 3.0, lg) : 0.65 * smoothstep(0.7, 2.6, -lg)) * scene * uK.z;
+    float ${A ? 'zq = z0; if (z0 > uT.y * 1.6 && scene > 0.5) { vec2 r = uPx * uT.z * 8.0, s = uPx * uT.z * 4.5; float n1 = min(min(zAt(vUv + s), zAt(vUv - s)), min(zAt(vUv + s * vec2(1.0, -1.0)), zAt(vUv + s * vec2(-1.0, 1.0)))), n2 = min(min(zAt(vUv + vec2(r.x, 0.0)), zAt(vUv - vec2(r.x, 0.0))), min(zAt(vUv + vec2(0.0, r.y)), zAt(vUv - vec2(0.0, r.y))));\n      zq = max(uT.y, min(min(z0, n1), sqrt(z0 * min(z0, max(uT.y, n2))))); }   // (as soft as the nearest thing within the blur\'s reach, half way to it in the outer part of that reach, so the ground goes from soft to sharp in two steps. The reach is a fixed number of a light frame\'s pixels, uT.z, as the blur itself is: not a share of the screen\'s height)\n    float lg = log2(zq / uT.y)' : 'lg = log2(z0 / uT.y)'}, t = 2.0 * (lg > 0.0 ? 0.55 * smoothstep(0.7, 3.0, lg) : 0.65 * smoothstep(0.7, 2.6, -lg)) * scene * uK.z;
     c = t < 1.0 ? mix(c, h.rgb, t) : mix(h.rgb, texture2D(tQ, vUv).rgb, t - 1.0);
   }
   c *= 1.0 - 0.7 * uK.x * h.a * scene * clear * (1.0 - vec3(0.40, 0.36, 0.60));
   if (uK.w > 0.0) c += uK.w * (0.12 * texture2D(tG, vUv).rgb + 0.10 * texture2D(tE, vUv).rgb);
-${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.25 + 0.375, 0.0, 1.0), nb = 0.45 * texture2D(tG, vUv).a + 0.55 * texture2D(tE, vUv).a; c += clamp((uHz.rgb - c) * uHz.w * smoothstep(0.004, 0.085, lz - nb) * (1.0 - 0.85 * smoothstep(1.6, 2.8, z0 / uT.y)) * uF.z, -0.13, 0.13); }
-  if (uW.x > 0.0) { vec3 P = (uV * vec4(pAt(vUv, z0), 1.0)).xyz; float wet = scene > 0.5 ? (1.0 - smoothstep(uW.y, uW.y * 1.6, abs(P.y))) * (1.0 - smoothstep(0.15, 0.4, fwidth(P.y) / max(z0 * uCam.w * uPx.y * 2.0, 1e-5))) : 0.0;   // (flat and at the water's height: not the foot of a pier)
+${P ? `${A ? '' : `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.25 + 0.375, 0.0, 1.0), nb = 0.45 * texture2D(tG, vUv).a + 0.55 * texture2D(tE, vUv).a; c += clamp((uHz.rgb - c) * uHz.w * smoothstep(0.004, 0.085, lz - nb) * (1.0 - 0.85 * smoothstep(1.6, 2.8, z0 / uT.y)) * uF.z, -0.13, 0.13); }
+`}  if (uW.x > 0.0) { vec3 P = (uV * vec4(pAt(vUv, z0), 1.0)).xyz; float wet = scene > 0.5 ? (1.0 - smoothstep(uW.y, uW.y * 1.6, abs(P.y))) * (1.0 - smoothstep(0.15, 0.4, fwidth(P.y) / max(z0 * uCam.w * uPx.y * 2.0, 1e-5))) : 0.0;   // (flat and at the water's height: not the foot of a pier)
     if (wet > 0.0) {   // (the lights in the water: the softened picture, less the night's own blue and nothing of the sky, read at six heights over the point, each band of ripples at a height a little of its own, so a window is drawn out and not repeated)
       float far = max(length(P.xz - uV[3].xz), 0.01), px = z0 * uCam.w * uPx.y * 2.0 * uT.z * far / max(abs(uV[3].y), 0.01), fine = 1.0 - smoothstep(0.012, 0.045, px);   // (px: how much of the water a pixel covers, away from us, a light frame's pixel in a sharp one too, so the ripples are the same at rest as moving; they even out before one is under a pixel)
       vec2 q = vec2(dot(P.xz, vec2(0.64, 0.77)), dot(P.xz, vec2(0.77, -0.64)));   // (the waves run along the city's front on the bay, fixed to the water: long that way, short across)
@@ -187,7 +193,7 @@ ${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.
   function make(THREE, renderer, o) {
     if (!K.on || !renderer.capabilities.isWebGL2) return null;
     const aa = !o || o.aa !== false, own = !!o && !!o.own, SHARP_AA = 2, sz = new THREE.Vector2(), V2 = (x, y) => new THREE.Vector2(x, y);
-    const PT = M3D.paint, P = PT && PT.live && PT.PO || null;   // (the pop's numbers, null: none)
+    const PT = M3D.paint, P = PT && PT.live && PT.PO || null, AU = PT && PT.live && PT.AU || 0;   // (the pop's numbers, null: none; AU: no halo, js/map3d/paint.js)
     let ok = true, tried = false, T = null, TL = null, TS = null, TP = null, plainNo = false, plainTried = false, sharpNo = false, sharpTried = false, last = false, frames = 0, np = 0;
     const tri = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), null); tri.frustumCulled = false;
     const quad = new THREE.Scene(), cam = new THREE.Camera(); quad.add(tri); quad.matrixAutoUpdate = false; quad.matrixWorldAutoUpdate = false;
@@ -195,9 +201,9 @@ ${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.
     const mat = (fs, u) => new THREE.ShaderMaterial({ uniforms: Object.assign({ tD: U.D, uCam: U.cam }, u), vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
     const half = mat(FS_HALF, { tC: { value: null }, uPx: { value: V2(1, 1) }, uR: { value: new THREE.Vector3(0.07, 0.28, 1) }, uAo: { value: new THREE.Vector4() } });
     const blur = mat(FS_BLUR, { tC: { value: null }, uDir: { value: V2(0, 0) } }), blur5 = mat(FS_BLUR5, { tC: { value: null }, uDir: { value: V2(0, 0) } });
-    const inkM = mat(FS_INK(P), { uPx: { value: V2(1, 1) }, uInk: { value: V2(2, 1) } });
+    const inkM = mat(FS_INK(P, AU), { uPx: { value: V2(1, 1) }, uInk: { value: V2(2, 1) } });
     const bright = mat(FS_BRIGHT(P), { tC: { value: null }, uMid: { value: 0 }, uPx: { value: V2(1, 1) } });
-    const out = mat(FS_OUT(P), { tC: { value: null }, tH: { value: null }, tQ: { value: null }, tG: { value: null }, tE: { value: null }, tK: { value: null }, uPx: { value: V2(1, 1) }, uK: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector3(1e9, 2e9, 1) } });
+    const out = mat(FS_OUT(P, AU), { tC: { value: null }, tH: { value: null }, tQ: { value: null }, tG: { value: null }, tE: { value: null }, tK: { value: null }, uPx: { value: V2(1, 1) }, uK: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector3(1e9, 2e9, 1) } });
     if (P) { const V4 = () => ({ value: new THREE.Vector4() }); bright.uniforms.uFd = { value: 1 }; inkM.uniforms.uSun = V4(); Object.assign(out.uniforms, { uRim: V4(), uHz: V4(), uW: { value: V2(0, 0.02) }, uV: { value: new THREE.Matrix4() } }); if (M3D.land && M3D.land.EB) out.uniforms.uEb = { value: M3D.land.EB.on }; }
     const copy = mat('uniform sampler2D tC; varying vec2 vUv;\nvoid main() { gl_FragColor = vec4(texture2D(tC, vUv).rgb, 1.0); }', { tC: { value: null } });   // a finished picture onto the canvas (a light frame: enlarged)
     const sv = new THREE.Vector3(), mats = [half, blur, blur5, bright, inkM, out, copy];
@@ -232,7 +238,7 @@ ${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.
       const hi = Math.min(1, Math.max(0, (camera.position.y - 60) / 140)), g = hi * hi * (3 - 2 * hi), fd = Math.max(0.05, focus || 1);   // (g: 0 close in, 1 at the wide overview)
       const fair = 1 - Math.min(1, Math.max(0, bank || 0));   // (under the fog bank the glow and the tone go with the shade and the ink: fog is pale all over, so the glow would spread over the whole picture and the tone warm it, and a foggy city is to stay the cool grey it was)
       const nt = P ? PT.state.x : 0, deck = P ? PT.state.y : 0;   // (the pop: how much of a night it is, how much of a deck of cloud)
-      const ao = K.ao * (P ? 1.25 : 1) * (1 - 0.4 * g), foc = K.focus * (1 - g), glow = K.glow * (1 - 0.4 * g) * fair * (P ? 1 + 1.9 * nt * P.n : 1), tone = K.tone * (1 - 0.3 * g) * fair;
+      const ao = K.ao * (P ? 1.25 : 1) * (1 - 0.4 * g), foc = K.focus * (1 - g), glow = K.glow * (1 - 0.4 * g) * fair * (P ? 1 + 1.9 * nt * P.n : 1) * (AU ? Math.min(1, 2 * PT.state.x) : 1), tone = K.tone * (1 - 0.3 * g) * fair;
       if (!on || !live()) { last = false; plain(scene, camera); return; }
       const sharp = !!wantSharp && !sharpNo, light = sharp ? null : lightSize || null;
       try {   // (whatever goes wrong in the stage's own passes leaves the stage out, not the map: the frame is then drawn as before)
@@ -248,8 +254,8 @@ ${P ? `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.
       }
       if (P) {   // (the haze behind the near towers, the edges' light, the lights in the water; no such haze over Las Vegas, x > 2500: its sky's blue made a pale glow round every tower against the tan ground, ?m3d-lvfix=old as before)
         const O = out.uniforms, f = scene.fog && scene.fog.color, q = PT.PO.sun; let w = 0;
-        if (f) { if (nt > 0.5) O.uHz.value.set(0.20, 0.21, 0.40, 0); else O.uHz.value.set(f.r, f.g, f.b, 0); O.uHz.value.w = glow > 0 && !(M3D.lvFix && camera.matrixWorld.elements[12] > 2500) ? 0.42 * Math.sqrt(P.k) * (1 - g) * (1 - 0.35 * nt) * (1 - 0.45 * deck) : 0; }
-        if (q && ink > 0 && q.k > 0) { w = 1.15 * q.k * fair; const A = q.az * Math.PI / 180, E = q.el * Math.PI / 180; sv.set(Math.sin(A) * Math.cos(E), Math.sin(E), -Math.cos(A) * Math.cos(E)).transformDirection(camera.matrixWorldInverse); const m = Math.hypot(sv.x, sv.y) || 1; inkM.uniforms.uSun.value.set(sv.x / m, sv.y / m, Math.max(0, -sv.z), 1); } else inkM.uniforms.uSun.value.w = 0;
+        if (f) { if (nt > 0.5) O.uHz.value.set(0.20, 0.21, 0.40, 0); else O.uHz.value.set(f.r, f.g, f.b, 0); O.uHz.value.w = glow > 0 && !AU && !(M3D.lvFix && camera.matrixWorld.elements[12] > 2500) ? 0.42 * Math.sqrt(P.k) * (1 - g) * (1 - 0.35 * nt) * (1 - 0.45 * deck) : 0; }
+        if (q && !AU && ink > 0 && q.k > 0) { w = 1.15 * q.k * fair; const A = q.az * Math.PI / 180, E = q.el * Math.PI / 180; sv.set(Math.sin(A) * Math.cos(E), Math.sin(E), -Math.cos(A) * Math.cos(E)).transformDirection(camera.matrixWorldInverse); const m = Math.hypot(sv.x, sv.y) || 1; inkM.uniforms.uSun.value.set(sv.x / m, sv.y / m, Math.max(0, -sv.z), 1); } else inkM.uniforms.uSun.value.w = 0;
         O.uRim.value.set(q ? q.c[0] : 0, q ? q.c[1] : 0, q ? q.c[2] : 0, w); O.uV.value.copy(camera.matrixWorld);
         O.uW.value.set(!(M3D.land && M3D.land.VALLEY && camera.position.x > M3D.land.VEGAS_X) && glow > 0 && nt > 0 && foc > 0 ? 2.0 * nt * (1 - g) * fair * (1 - 0.4 * deck) * Math.sqrt(P.n) : 0, 0.012 + fd * 0.0006); }
       if (ink > 0) { inkM.uniforms.uPx.value.set(1 / T.w, 1 / T.h); inkM.uniforms.uInk.value.set(Math.max(1, Math.round(2 * k)), kl); pass(inkM, T.k); }   // (the ring a whole number of pixels: its readings fall on the middles of pixels)

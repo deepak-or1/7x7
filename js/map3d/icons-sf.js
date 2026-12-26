@@ -91,8 +91,8 @@
     calacademy: { ttPath: M.ttPath, caLawn: ['#8fa869', '#36503a'], caMeadow: ['#aab27a', '#46583a'], caMoss: ['#749067', '#2b4635'], caLine: ['#8d8a72', '#3b423a'], caFrame: ['#f1efe6', '#8f97a0'], caSolar: ['#2f4a6b', '#182740'], caGlass: ['#7fb0bd', '#4d6a78'], caGlassW: ['#94bcc2', '#ffcf90'], caPort: ['#6d9fb6', '#7d9fb0'], caPortW: ['#86b4c6', '#ffdfa8'], caInside: ['#5d8290', '#33434e'], caStone: ['#d9cdb4', '#68624f'], caStoneL: ['#ece3cf', '#7f7866'] },
   };
 
-  // (the de Young's copper as it is now: a dull brown that is only beginning to green, its roof of the same)
-  if (PB) Object.assign(L4.deyoung, { dyBrown: ['#75655a', '#443630'], dyRust: ['#80695a', '#4e3e35'], dyGreen: ['#706d5e', '#3d3f38'], dyEdge: ['#927c6b', '#574639'], dyRoof: ['#786a5e', '#3b332d'], dyRoofG: ['#746c5c', '#38362f'], dyRoofB: ['#7f6f61', '#40372f'], dyLawn: ['#93a96f', '#2f4636'], dyPale: ['#d8cfbf', '#5a5662'], dyPaleS: ['#aaa090', '#3e3c48'] });
+  // (the de Young's copper as it is now, by written accounts: umber when it was new, by about 2015 a mulberry violet with hints of turquoise: a dull dark brown with a violet cast, one plate in some few greened)
+  if (PB) Object.assign(L4.deyoung, { dyDark: ['#514a4d', '#322b2f'], dyBrown: ['#645c5d', '#3f363a'], dyRust: ['#6d6263', '#483d41'], dyGreen: ['#5f6f6c', '#374644'], dyEdge: ['#7b7072', '#50454a'], dyRoof: ['#676061', '#383236'], dyRoofG: ['#636766', '#363c3c'], dyRoofB: ['#6d6567', '#3c3539'], dyDot: ['#958789', '#53474c'], dyLawn: ['#93a96f', '#2f4636'], dyPale: ['#d8cfbf', '#5a5662'], dyPaleS: ['#aaa090', '#3e3c48'] });
 
   // ---------- Golden Gate Park and the ocean edge ----------
   X.push({ id: 'windmill', lon: -122.5085, lat: 37.7707, ex: 5.5, ry: 45, label: 'Dutch Windmill', mats: mats('sfLawn', 'sfHedge', 'sfR1', 'sfR3', 'dwShingle', 'dwCap', 'cfPink', 'ttPath'),
@@ -133,10 +133,12 @@
     } });
 
   // The Murphy Windmill in the park's south-west corner (1908, restored 2011), the larger of the two: 29 m to the top of its cap, sails 34.7 m across. The City's outline of it is an eight-sided ring 25 m across, 10 m up, one corner
-  // 5 degrees south of east: the gallery on its concrete base. The tower in it, the dark copper dome and the sails, set as the Dutch Windmill's are, are from general knowledge of it
+  // 5 degrees south of east: the gallery on its base. Written sources give the pink concrete of the base, the slates of the tower and the copper of
+  // the cap (still brown: it was made new in 2011); the shapes of the three and the sails, set as the Dutch Windmill's are, are from general knowledge of it. It stands in a clearing: no tree of the park between it and the ocean's road, nor south of it, and those behind it stand back (lmBare)
   if (PB) {
     window.M3D.lmTrue.murphywindmill = [RD / 5.5, RD / 5.5];
-    X.push({ id: 'murphywindmill', lon: -122.508696, lat: 37.764991, ex: 5.5, ry: 20, label: 'Murphy Windmill', mats: { muWall: ['#e6dcc8', '#6b6674'], muWallD: ['#bfb29c', '#4d4a58'], muShingle: ['#6f5847', '#443631'], muShingleD: ['#614c3d', '#3a2d29'], muCopper: ['#75503f', '#48342d'], muCopperD: ['#5b3f33', '#37292a'], muTrim: ['#f4ecdc', '#8b8790'], muSpar: ['#57402f', '#2e2520'], muPath: ['#d9ccb2', '#4d4857'] },
+    { const land = window.M3D.land, o = land.proj([-122.508696, 37.764991]), U = land.UNIT_M; window.M3D.lmBare = Object.assign(window.M3D.lmBare || {}, { murphywindmill: { tops: [[0, 0, 46], [-50, 6, 44], [-100, 6, 40], [-50, 62, 42], [-100, 62, 40], [4, 56, 42], [40, 50, 34]].map(([e, z, r]) => [o[0] + e / U, o[1] + z / U, r / U]), way: [], boxes: [] } }); }   // (metres east and south of it, and across)
+    X.push({ id: 'murphywindmill', lon: -122.508696, lat: 37.764991, ex: 5.5, ry: 20, label: 'Murphy Windmill', mats: { muWall: ['#d3b2ad', '#6b5a66'], muWallD: ['#b1918e', '#51434f'], muShingle: ['#737a83', '#3f4452'], muShingleD: ['#646b75', '#353a48'], muCopper: ['#75503f', '#48342d'], muCopperD: ['#5b3f33', '#37292a'], muTrim: ['#f4ecdc', '#8b8790'], muSpar: ['#57402f', '#2e2520'], muPath: ['#d9ccb2', '#4d4857'] },
       build(b) {
         const PH = 25 * D2R, oct = (r, y) => b.circ(0, y, 0, r, 8, PH), eight = (m, r0, y0, r1, y1, o) => b.loft(m, [oct(r0, y0), oct(r1, y1)], Object.assign({ flat: true }, o)), TW = [[7.6, 9.4], [5.2, 23.6]], rAt = y => lerp(TW[0][0], TW[1][0], (y - TW[0][1]) / (TW[1][1] - TW[0][1])), HUB = 26.2, F = -8.9, R = 17.35;
         const sail = (k, fn) => { const a = Math.PI / 4 + k * Math.PI / 2, dy = Math.sin(a), dz = Math.cos(a); fn((r, o, d = 0) => [F + d, HUB + dy * r + dz * o, dz * r - dy * o]); }, cap = n => b.loft('muCopper', [[6.0, 5.7, 24.2], [6.1, 5.7, 25.4], [5.4, 5.0, 27.4], [3.7, 3.3, 28.9], [1.3, 1.1, 29.5], [0.25, 0.2, 30.1]].map(([rx, rz, y]) => se(0, y, 0, rx, rz, n, 2.3)));
@@ -150,7 +152,7 @@
         const face = (i, r, fn) => b.place(0, 0, 0, -(i + 0.5) * 45 - 25 + 90, 1, () => fn(r * Math.cos(Math.PI / 8)));   // (a face of the eight, its way out along z)
         for (let i = 0; i < 8; i++) face(i, 11.2, d => { if (i === 0) { b.box('muTrim', 0, 1.2, d, 4.2, 0.8, 5); b.box('muSpar', 0, 1.2, d + 0.12, 3, 0.8, 4.2); return; } for (const x of [-2.2, 2.2]) { b.box('muTrim', x, 2.6, d, 2.1, 0.7, 4); b.box('dark', x, 2.95, d + 0.1, 1.4, 0.7, 3.2, { win: [1, 2], glow: 1.2 }); } });
         eight('muTrim', 11.3, 8.6, 12.7, 9.5, { cap0: true }); eight('muSpar', 12.8, 9.5, 12.8, 9.9);
-        // the tower in shingles, a broad skirt at its foot, a board down each corner, windows on four faces in three rows
+        // the tower in slates, a broad skirt at its foot, a board down each corner, windows on four faces in three rows
         eight('muShingleD', 8.5, 9.9, 7.5, 11.2, { cap: false }); for (let i = 0; i < 4; i++) { const y0 = lerp(10.8, 23.8, i / 4), y1 = lerp(10.8, 23.8, (i + 1) / 4); eight(i % 2 ? 'muShingleD' : 'muShingle', rAt(y0), y0, rAt(y1), y1, { cap: false }); }
         for (let i = 0; i < 4; i++) face(i * 2, 1, () => { for (const y of [12.4, 16.6, 20.4]) { const z = rAt(y + 1.2) * Math.cos(Math.PI / 8); b.box('muTrim', 0, y, z - 0.4, 1.9, 0.9, 2.7); b.box('dark', 0, y + 0.35, z - 0.25, 1.2, 0.9, 2, { win: [1, 1], glow: 1.3 }); } });
         // the cap: a pale kerb, a dome of dark copper drawn up to a point, its dormer on the windshaft
@@ -166,13 +168,15 @@
         b.light([-9.6, HUB, 0], 'warm', 1); for (const a of [0.6, 2.7, 4.8]) b.light([Math.cos(a) * 13.4, 3.4, Math.sin(a) * 13.4], 'warm', 0.8);
       } });
 
+    { const L = X[X.length - 1], build = L.build; L.build = b => { try { build(b); } catch (e) { delete window.M3D.lmBare.murphywindmill; throw e; } }; }   // (one that cannot be built: the park's trees stand there again)
+
     // ---------- McLaren Park: the blue water tower and the two tanks ----------
-    // The tower on its hill over the Excelsior: in the City's outlines a drum 11 m across with a ring 14.5 m across round its head, both 23.1 m up; and 750 m south-east of it the two reservoirs, which are no basins but covered steel drums, each 40 m
-    // across and 13 m high, side by side on their bench. The blue, the ladder, the ribs under the ring, the tanks' pale green and their stairs are from general knowledge of them. At their true size, heights as every building's (HX)
+    // The tower on its hill over the Excelsior: in the City's outlines a drum 11 m across with a ring 14.5 m across round its head, both 23.1 m up (written sources, which call its blue Tiffany's and give 1956 for it, say 80 feet: 24.4 m to its top); and 750 m south-east of it the two reservoirs, which are no basins but covered steel drums, each 40 m
+    // across and 13 m high, side by side on their bench. The ladder, the ribs under the ring, the tanks' pale green and their stairs are from general knowledge of them. At their true size, heights as every building's (HX)
     const ringOf = (b, m, r0, r1, y0, y1, n) => b.loft(m, [b.circ(0, y0, 0, r0, n), b.circ(0, y1, 0, r1, n)], { cap0: true, cap: true });
-    X.push({ id: 'mclarentower', lon: -122.424212, lat: 37.723149, ex: 1, ry: 0, label: '', flat: true, lids: [], mats: { mtBlue: ['#6fa9cf', '#33506e'], mtBlueD: ['#5689b2', '#273e58'], mtBlueL: ['#8dbfdd', '#46688a'], mtBase: ['#c9c0b0', '#4a4756'], mtRail: ['#dfe6ea', '#6c7488'], mtDark: ['#33414e', '#171d29'] },
+    X.push({ id: 'mclarentower', lon: -122.424212, lat: 37.723149, ex: 1, ry: 0, label: '', flat: true, lids: [], mats: { mtBlue: ['#8ac2cb', '#3a5c67'], mtBlueD: ['#6fa8b2', '#2b4852'], mtBlueL: ['#9accdb', '#4f7680'], mtBase: ['#c9c0b0', '#4a4756'], mtRail: ['#dfe6ea', '#6c7488'], mtDark: ['#33414e', '#171d29'] },
       build(b) {
-        const H = 23.1 * HX, C = O => Object.assign({ cap: false }, O), drum = n => { b.lathe('mtBlue', 0, 0, [[5.5, -14], [5.5, H - 1.2]], n, C()); b.lathe('mtBlueL', 0, 0, [[5.5, H - 0.6], [3.4, H + 0.7], [0, H + 1.3]], n, C()); };
+        const H = 23.4 * HX, C = O => Object.assign({ cap: false }, O), drum = n => { b.lathe('mtBlue', 0, 0, [[5.5, -14], [5.5, H - 1.2]], n, C()); b.lathe('mtBlueL', 0, 0, [[5.5, H - 0.6], [3.4, H + 0.75], [0, H + 1.25]], n, C()); };   // (24.4 m to the top of its lid)
         drum(8); ringOf(b, 'mtBlueD', 6.2, 7.25, H - 3.2, H - 0.4, 8); const far = b.pos.length / 3;
         drum(24); b.lathe('mtBase', 0, 0, [[6.3, -14], [6.3, 0.7], [5.4, 1]], 20, C());
         for (const y of [0.25, 0.5, 0.75]) b.lathe('mtBlueD', 0, 0, [[5.5, H * y - 0.25], [5.66, H * y - 0.12], [5.66, H * y + 0.12], [5.5, H * y + 0.25]], 24, C());
@@ -1519,9 +1523,9 @@
     // court and planted courts cut into it like slits, its roof carried far out over the café terrace at the south-west end; at the north-east corner the tower, 44 m, whose floors slew round as they
     // rise (each floor's plan is OpenStreetMap's) to a glass lookout. The block's outline and courts are from memory of the building, set by the tower's foot, the concourse and the tea garden's fence
     build(b) {
-      // (what it stands on, for the buildings of the City's records round it (js/map3d.js lmRows): its block, its café's roof and its front walk, cut into strips; the small buildings beside and behind it are not it and stand)
+      // (what it stands on, for the buildings of the City's records round it (js/map3d.js lmRows): its block, its café's roof and its front walk, cut into strips; the small buildings beside and behind it are not it and stand; the two this model draws itself give way to it: ?m3d-sffix=old, where the records' would stand too)
       { const c = Math.cos(41.9 * D2R), s = Math.sin(41.9 * D2R), P = [[-67, -40], [67, -40], [67, 47], [-67, 47], [-87, 35], [-80, 1], [-67, -10]].map(([x, z]) => [x * c + z * s, z * c - x * s]), x0 = Math.min(...P.map(p => p[0])), x1 = Math.max(...P.map(p => p[0])), n = 14;
-        window.M3D.lmRows = Object.assign(window.M3D.lmRows || {}, { deyoung: Array.from({ length: n }, (_, i) => { const a = lerp(x0, x1, i / n), b = lerp(x0, x1, (i + 1) / n), Z = []; P.forEach((p, k) => { const q = P[(k + 1) % P.length]; if (p[0] >= a && p[0] <= b) Z.push(p[1]); for (const x of [a, b]) if ((p[0] - x) * (q[0] - x) < 0) Z.push(lerp(p[1], q[1], (x - p[0]) / (q[0] - p[0]))); }); return [a, Math.min(...Z), b, Math.max(...Z)]; }) }); }
+        window.M3D.lmRows = Object.assign(window.M3D.lmRows || {}, { deyoung: Array.from({ length: n }, (_, i) => { const a = lerp(x0, x1, i / n), b = lerp(x0, x1, (i + 1) / n), Z = []; P.forEach((p, k) => { const q = P[(k + 1) % P.length]; if (p[0] >= a && p[0] <= b) Z.push(p[1]); for (const x of [a, b]) if ((p[0] - x) * (q[0] - x) < 0) Z.push(lerp(p[1], q[1], (x - p[0]) / (q[0] - p[0]))); }); return [a, Math.min(...Z), b, Math.max(...Z)]; }) }); if (PB) for (const [x, z, r] of [[-20.7, -56.6, 4], [-91.6, -21.7, 4.5]]) { const X = x * c + z * s, Z = z * c - x * s; window.M3D.lmRows.deyoung.push([X - r, Z - r, X + r, Z + r]); } }
       const H = 11.2, Q = L4.quad, noise = (u, v) => Math.sin(u * 0.13 + v * 0.31) + Math.sin(u * 0.047 - v * 0.6 + 1.7) + 0.8 * Math.sin(u * 0.29 + 4.1), skin = ['dyDark', 'dyBrown', 'dyBrown', 'dyRust', 'dyGreen'], G = L4.ground([-122.46865, 37.771486], 41.9), late = [];
       const OUT = PB ? [[-67, 40], [67, 40], [67, -6.6], [29, -6.5], [-3.5, -12], [-4, -13], [67, -13.1], [67, -40], [-67, -40], [-67, -18.2], [-27.4, -18.2], [-12.3, -13], [-12.6, -12], [-62, -12], [-67, -14.8]] : [[-67, 40], [67, 40], [67, 4], [27, 5], [25, 0.5], [67, -5], [67, -40], [-67, -40], [-67, -29], [-16, -31], [-17, -26.5], [-67, -20.5]];
       const FERN = PB ? [[-62, 5.1], [-30.9, 10.6], [-62, 16.3]] : [[-47, -8], [30, -20], [31, -15], [-46, 0]], COURT = PB ? [[13.4, 5.2], [28.4, 2.6], [50.9, 10.3], [28.9, 18.9], [13.4, 15.8]] : [[-6, 11], [12, 9], [15, 27], [-3, 29]];   // (its courts are the City's outline's: a wedge cut in from each end, a planted triangle and the entrance court; ?m3d-parkbits=old: from memory)

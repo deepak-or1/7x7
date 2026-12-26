@@ -143,7 +143,7 @@ ${P && A ? `    { float ah = 1.0 - dot(a, b), av = 1.0 - dot(e, f), near = 1.0 -
   // (the pop, P: uRim: the edge light's colour, how strong; uHz: the haze's, how much; uW: how strong the lights stand in the water, the height under which a point is water; uV: from the camera's frame to the world)
   const FS_OUT = (P, A) => `
 uniform sampler2D tC, tH, tQ, tG, tE, tK; uniform vec2 uPx; uniform vec4 uK, uT; uniform vec3 uF;${P ? `
-uniform vec4 uRim, uHz; uniform vec2 uW; uniform mat4 uV;${M3D.land && M3D.land.EB ? ' uniform vec4 uEb;' : ''}
+uniform vec4 uRim, uHz; uniform vec2 uW; uniform mat4 uV;${M3D.tunnels ? '\n' + M3D.tunnels.HOLE : ''}${M3D.land && M3D.land.EB ? ' uniform vec4 uEb;' : ''}
 float wh(vec2 p) { vec2 i = floor(p), f = p - i; i = mod(i, 289.0); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + vec2(1.0, 1.0), vec2(12.9898, 78.233)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }` : ''}
 varying vec2 vUv;${DEPTH}
 void main() {
@@ -163,7 +163,7 @@ ${P && !A ? `    float rm = min(0.92, 0.25 * (texture2D(tK, vUv + o).g + texture
   c *= 1.0 - 0.7 * uK.x * h.a * scene * clear * (1.0 - vec3(0.40, 0.36, 0.60));
   if (uK.w > 0.0) c += uK.w * (0.12 * texture2D(tG, vUv).rgb + 0.10 * texture2D(tE, vUv).rgb);
 ${P ? `${A ? '' : `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.25 + 0.375, 0.0, 1.0), nb = 0.45 * texture2D(tG, vUv).a + 0.55 * texture2D(tE, vUv).a; c += clamp((uHz.rgb - c) * uHz.w * smoothstep(0.004, 0.085, lz - nb) * (1.0 - 0.85 * smoothstep(1.6, 2.8, z0 / uT.y)) * uF.z, -0.13, 0.13); }
-`}  if (uW.x > 0.0) { vec3 P = (uV * vec4(pAt(vUv, z0), 1.0)).xyz; float wet = scene > 0.5 ? (1.0 - smoothstep(uW.y, uW.y * 1.6, abs(P.y))) * (1.0 - smoothstep(0.15, 0.4, fwidth(P.y) / max(z0 * uCam.w * uPx.y * 2.0, 1e-5))) : 0.0;   // (flat and at the water's height: not the foot of a pier)
+`}  if (uW.x > 0.0) { vec3 P = (uV * vec4(pAt(vUv, z0), 1.0)).xyz; float wet = scene > 0.5 ? (1.0 - smoothstep(uW.y, uW.y * 1.6, abs(P.y))) * (1.0 - smoothstep(0.15, 0.4, fwidth(P.y) / max(z0 * uCam.w * uPx.y * 2.0, 1e-5))) : 0.0;   // (flat and at the water's height: not the foot of a pier)${M3D.tunnels ? '\n    if (wet > 0.0 && tnHole(P)) wet = 0.0;   // (nor a road that goes down through that height into a tube: js/map3d/tunnels.js)' : ''}
     if (wet > 0.0) {   // (the lights in the water: the softened picture, less the night's own blue and nothing of the sky, read at six heights over the point, each band of ripples at a height a little of its own, so a window is drawn out and not repeated)
       float far = max(length(P.xz - uV[3].xz), 0.01), px = z0 * uCam.w * uPx.y * 2.0 * uT.z * far / max(abs(uV[3].y), 0.01), fine = 1.0 - smoothstep(0.012, 0.045, px);   // (px: how much of the water a pixel covers, away from us, a light frame's pixel in a sharp one too, so the ripples are the same at rest as moving; they even out before one is under a pixel)
       vec2 q = vec2(dot(P.xz, vec2(0.64, 0.77)), dot(P.xz, vec2(0.77, -0.64)));   // (the waves run along the city's front on the bay, fixed to the water: long that way, short across)
@@ -204,7 +204,7 @@ ${P ? `${A ? '' : `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 
     const inkM = mat(FS_INK(P, AU), { uPx: { value: V2(1, 1) }, uInk: { value: V2(2, 1) } });
     const bright = mat(FS_BRIGHT(P), { tC: { value: null }, uMid: { value: 0 }, uPx: { value: V2(1, 1) } });
     const out = mat(FS_OUT(P, AU), { tC: { value: null }, tH: { value: null }, tQ: { value: null }, tG: { value: null }, tE: { value: null }, tK: { value: null }, uPx: { value: V2(1, 1) }, uK: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector3(1e9, 2e9, 1) } });
-    if (P) { const V4 = () => ({ value: new THREE.Vector4() }); bright.uniforms.uFd = { value: 1 }; inkM.uniforms.uSun = V4(); Object.assign(out.uniforms, { uRim: V4(), uHz: V4(), uW: { value: V2(0, 0.02) }, uV: { value: new THREE.Matrix4() } }); if (M3D.land && M3D.land.EB) out.uniforms.uEb = { value: M3D.land.EB.on }; }
+    if (P) { const V4 = () => ({ value: new THREE.Vector4() }); bright.uniforms.uFd = { value: 1 }; inkM.uniforms.uSun = V4(); Object.assign(out.uniforms, { uRim: V4(), uHz: V4(), uW: { value: V2(0, 0.02) }, uV: { value: new THREE.Matrix4() } }, M3D.tunnels && M3D.tunnels.holes()); if (M3D.land && M3D.land.EB) out.uniforms.uEb = { value: M3D.land.EB.on }; }
     const copy = mat('uniform sampler2D tC; varying vec2 vUv;\nvoid main() { gl_FragColor = vec4(texture2D(tC, vUv).rgb, 1.0); }', { tC: { value: null } });   // a finished picture onto the canvas (a light frame: enlarged)
     const sv = new THREE.Vector3(), mats = [half, blur, blur5, bright, inkM, out, copy];
     const target = (w, h, main, n = 4) => { const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: !!main, stencilBuffer: false, generateMipmaps: false, samples: main && aa ? n : 0 });

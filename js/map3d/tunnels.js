@@ -4,14 +4,15 @@
 // stretch of lit road inside.
 //   cut(ctx), site(ctx)   two steps of the roads' plan (js/map3d/roads.js plan): where each mouth stands and how deep, the roads that run up to
 //                  it let down into the ground (their own heights, so their lanes, cars and lamps go with them), what nothing else may stand on
-//   build(m)       one mouth as a mesh, made only near the camera; own streets (STREET below: Broadway, Stockton Street, Geary) are drawn whole
+//   build(m)       one mouth as a mesh, made only near the camera; own streets (STREET below: Broadway, Stockton Street, Geary) are drawn whole, the Posey and Webster Street tubes as four mouths, each by itself
 //   bench(...)     where the data lets a road into a hill that is really open to the sky (the Golden Gate Bridge's north end: BENCH), a cutting between slopes
 //                  in place of a tunnel; country(env): the open country round two tunnels whose mouths stand outside every place, where the map's own ground is flat: the
 //                  valley east of the Caldecott, and San Pedro Mountain at Devil's Slide down to the sea. Heights on a grid ({ at, turf, sites }), which js/map3d/roads.js
 //                  draws as land (open); woods: the trees on it (js/map3d/parks.js)
+//   ways(gp)       the streets those four come up to, for the roads' plan (js/map3d/roads.js stubs)
 //   along, way     is a point on a street that dives under another, or on the way to one (js/map3d/street.js: its own lines there are not painted twice;
 //                  js/map3d/fabric.js: the painted ground shows there, not the plain ribbon)
-//   manager(env)   which mouths stand now (js/map3d.js calls step each frame), and the holes they need in the ground
+//   manager(env)   which mouths stand now (js/map3d.js calls step each frame), and the holes they need in the ground (and in the water, which runs on under the land by the estuary: a tube's road lies lower; HOLE and holes: the same for js/map3d/post.js)
 //   hole(mat), material(...)   the ground's shaders with those holes left out; the mouths' own material: built things' (js/map3d.js builtMat),
 //                  with cast concrete, stone, tile and lanes drawn from the surface's own metres, and the inside lit by its lamps by day and by night
 //   streets(bytes), hash()     San Francisco's centrelines (js/map3d/garden-worker.js) hold the tunnels as streets on the hill: taken out, so that
@@ -45,6 +46,9 @@
     rainbow: { shape: 'arch', h: 7.4, spring: 2.8, head: 2.6, side: 1.4, mid: 2.6, wing: 4, mat: 'tnPale', kind: 1, rail: 'solid', rings: [[0.3, 0.4]], lamp: 'warm', bows: true },
     rock: { shape: 'arch', h: 7.0, spring: 2.8, head: 3.2, side: 1.4, mid: 3, wing: 6, mat: 'tnRock', kind: 4, rail: 'none', rings: [[0.5, 0.8]], lamp: 'white', hill: true, fans: true, signals: true },
     under: { shape: 'rect', h: 4.7, rc: 0.25, head: 1.2, side: 0.6, mid: 0.8, wing: 0.9, mat: 'tnConc', kind: 1, rail: 'bars', rings: [[0.25, 0.3]], lamp: 'white', lane: 3.1 },
+    // the two tubes under the estuary: Posey's end in Oakland, 1928, with its ventilation building over it; the other three plain concrete. (len: how far in the lit bore is drawn: it is under the shore there, not under the water)
+    posey: { shape: 'arch', h: 5.6, spring: 3.4, head: 2.0, side: 1.0, mid: 1, wing: 3.0, mat: 'tnPale', kind: 1, rail: 'solid', rings: [[0.4, 0.5], [0.35, 0.45]], lamp: 'warm', lane: 3.3, day: 0.12, block: true, len: 0.5 },
+    tube: { shape: 'rect', h: 5.0, rc: 0.9, head: 1.7, side: 0.9, mid: 1, wing: 2.4, mat: 'tnConc', kind: 1, rail: 'solid', rings: [[0.4, 0.5], [0.3, 0.45]], lamp: 'warm', lane: 3.3, day: 0.12, plain: true, len: 0.42 },
   };
   // the tunnels known by name: a mouth of the data within `r` metres of a point is of that kind
   const NAMED = [
@@ -65,7 +69,18 @@
     { id: 'stockton', style: 'stockton', a: [-122.4071, 37.7904], b: [-122.4077, 37.7931], ends: [[-0.105, 0.5, 0.012, 0.03], [1.9, 0.18, 0.008, 0.004]], bores: [[2, 0]] },
     { id: 'geary-masonic', style: 'under', a: [-122.4457, 37.78253], b: [-122.44757, 37.78242], ends: [[0, 0.62, 0.008, -0.04, 0.6, 0.72], [1.12, 0.6, 0.002, 0.03, 0.95, 0.62]], bores: [[2, -1], [2, 1]], ribbon: 1, gup: 0.075 },
     { id: 'geary-fillmore', style: 'under', a: [-122.4328, 37.78438], b: [-122.43308, 37.78434], ends: [[-0.012, 0.86, 0.004, 0.022], [0.152, 0.84, 0.004, -0.012]], bores: [[2, -1], [2, 1]], ribbon: 1, through: true },
+    // the Posey and Webster Street tubes, Oakland to Alameda, one way each (OpenStreetMap ways 22272045, 25966237; 1.0 and 1.1 km): each mouth by itself, a: its face, b: a point further in. out: the street it comes up to, from the
+    // cutting's end on, laid as a road by js/map3d/roads.js (stubs): under the freeway on the Oakland side, and in Alameda the two run together as Webster Street
+    { id: 'posey-oakland', style: 'posey', a: [-122.27200, 37.79587], b: [-122.27249, 37.79502], ends: [[0, 0.66, 0, 0]], bores: [[2, -1]], out: [[-122.27100, 37.79758], [-122.26996, 37.79937]] },
+    { id: 'webster-oakland', style: 'tube', a: [-122.27357, 37.79624], b: [-122.27508, 37.79383], ends: [[0, 0.66, 0, 0]], bores: [[2, 1]], out: [[-122.27232, 37.79823], [-122.27120, 37.80002]] },
+    { id: 'posey-alameda', style: 'tube', a: [-122.27661, 37.78786], b: [-122.27654, 37.78826], ends: [[0, 0.66, 0, 0]], bores: [[2, 1]], out: [[-122.27684, 37.7864], [-122.27702, 37.7855], [-122.27711, 37.7846], [-122.27708, 37.7837], [-122.27702, 37.7828]] },
+    { id: 'webster-alameda', style: 'tube', a: [-122.27804, 37.78848], b: [-122.27739, 37.78977], ends: [[0, 0.66, 0, 0]], bores: [[2, -1]], out: [[-122.27868, 37.78715], [-122.27872, 37.7865], [-122.27832, 37.7858], [-122.27776, 37.7852], [-122.27746, 37.7845], [-122.27739, 37.7837], [-122.27733, 37.7828]] },
   ];
+  // the streets that lead to those: [{ x, z: from the cutting's end out, in: the traffic runs towards the tube }]
+  const ways = gp => STREET.filter(sd => sd.out).map(sd => { sd.line = [proj(sd.a), proj(sd.b)]; const M = own(sd, 0, gp), p = M.P(M.D - 0.004), q = M.P(M.D + 0.12), W = [M.P(M.D - 0.2), p, q, ...sd.out.map(proj)], P = [p]; W.push(W[W.length - 1].map((v, i) => 2 * v - W[W.length - 2][i]));
+    // (a smooth line through its points, evenly paced)
+    for (let i = 1; i < W.length - 2; i++) { const [a, b, c, d] = W.slice(i - 1, i + 3), T = (u, v) => Math.sqrt(Math.hypot(u[0] - v[0], u[1] - v[1])) || 1e-6, t1 = T(a, b), t2 = t1 + T(b, c), t3 = t2 + T(c, d), n = Math.max(1, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 0.07));
+      for (let j = 1; j <= n; j++) { const t = lerp(t1, t2, j / n), mix = (u, v, x, y) => u.map((e, k) => ((y - t) * e + (t - x) * v[k]) / (y - x)), A1 = mix(a, b, 0, t1), A2 = mix(b, c, t1, t2), A3 = mix(c, d, t2, t3); P.push(mix(mix(A1, A2, 0, t2), mix(A2, A3, t1, t3), t1, t2)); } } return { id: sd.id, x: P.map(e => e[0]), z: P.map(e => e[1]), in: sd.bores[0][1] > 0, lanes: sd.bores[0][0] }; });
   // San Francisco's centrelines (js/map3d/garden-worker.js) that run in a tunnel or its cutting: the piece's number alone, left out; or with the shares of the way along it between
   // which it is still a street, in thousandths; or with a new start, a new end (both as the pieces hold them) and class. Broadway's two bores, Stockton's one, Geary's middle lanes under Masonic Avenue and Fillmore Street
   const LINES = [4692, 4693, 4698, 4699, [4694, 775, 1000], [4700, 775, 1000], [21389, 0, 610], 21390, 21391, [21392, 800, 1000], 10187, 9794, 9803,
@@ -206,6 +221,7 @@
   const along = (x, z, dx, dz) => STREET.some(sd => { if (!sd.ribbon || !sd.line) return false; const [a, b] = sd.line, l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], s = (x - a[0]) * t[0] + (z - a[1]) * t[1], w = Math.abs((x - a[0]) * t[1] - (z - a[1]) * t[0]), [p, q] = sd.ends, m = Math.hypot(dx, dz) || 1; if (Math.abs(dx * t[0] + dz * t[1]) < 0.85 * m || w > 0.24) return false; const e0 = p[0] - (p[5] || p[4] || p[1]), e1 = q[0] + (q[5] || q[4] || q[1]); return s > e0 && s < e1 && (sd.style === 'under' || s < p[0] || s > q[0]); });
   // is this point on the way to a street's tunnel: there its ribbon always gives way to the painted ground (js/map3d/fabric.js big), so the street and the cutting's floor are one surface
   const way2 = (x, z) => STREET.some(sd => { if (!sd.ribbon) return false; const [a, b] = sd.line || (sd.line = [proj(sd.a), proj(sd.b)]), l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], s = (x - a[0]) * t[0] + (z - a[1]) * t[1]; return s > -6 && s < l + 6 && Math.abs((x - a[0]) * t[1] - (z - a[1]) * t[0]) < 0.22; });
+  const st0 = sd => STYLE[sd.style];
   const reach = (sd, e, gp) => Math.max(own(sd, e, gp).D + 0.02, sd.ends[e][4] || 0);
 
   // a road brought down to the heights y(k) where it stands over them (no deck and no pier there)
@@ -240,7 +256,7 @@
         b.y = b.path[0][2]; }
       M.y = Math.min(...M.bores.map(b => b.y)); }
     ms.push(...yerba(ctx)); ms.push(...yield* benched(ctx, live));
-    for (const sd of STREET) for (const e of [0, 1]) { yield* pause(); const M = own(sd, e, gp); for (const b of M.bores) { b.path = []; for (let d = 0; d <= M.D + 0.021; d += 0.05) { const p = M.P(d), y = M.yd(d) + LIFT * 0.4; b.path.push([p[0] + M.r[0] * b.l, p[1] + M.r[1] * b.l, y, d]); } b.y = b.path[0][2]; } M.y = M.bores[0].y; ms.push(M); }
+    for (const sd of STREET) for (const e of sd.ends.keys()) { yield* pause(); const M = own(sd, e, gp); for (const b of M.bores) { b.path = []; for (let d = 0; d <= M.D + 0.021; d += 0.05) { const p = M.P(d), y = M.yd(d) + LIFT * 0.4; b.path.push([p[0] + M.r[0] * b.l, p[1] + M.r[1] * b.l, y, d]); } b.y = b.path[0][2]; } M.y = M.bores[0].y; if (st0(sd).block) for (const q of [0.04, 0.1, 0.16]) for (const l of [-0.05, 0.05]) { const p = at(M, q, l); disc(p[0], p[1], 0.075); } ms.push(M); }
     // the cutting: its two edges out from the face, for as far as the ground stands over the road
     for (const M of ms) { yield* pause(); if (M.bench) { M.hood = hood(M.O[0], M.O[1]); for (const c of M.cut) { const h = Math.hypot(c.L[0] - c.R[0], c.L[1] - c.R[1]) / 2 + 0.03; disc((c.L[0] + c.R[0]) / 2, (c.L[1] + c.R[1]) / 2, h); } continue; } M.hood = hood(...at(M, 0.02, 0)); if (M.hood < 0) M.hood = hood(...at(M, -0.05, 0)); if (!M.cut) edges(M, gp); M.wL = M.wR = 1;
       for (let i = 0; i < M.cut.length; i++) { const c = M.cut[i], x = (c.L[0] + c.R[0]) / 2, z = (c.L[1] + c.R[1]) / 2, h = Math.hypot(c.L[0] - c.R[0], c.L[1] - c.R[1]) / 2 + 0.012; disc(x, z, h); if (i && Math.abs(c.d - M.cut[i - 1].d) > h) { const p = M.cut[i - 1]; disc((x + (p.L[0] + p.R[0]) / 2) / 2, (z + (p.L[1] + p.R[1]) / 2) / 2, h); } } }
@@ -314,7 +330,7 @@
     const lift = (p, v) => [p[0], p[1] + v, p[2]];
     // a length of roadway through four points, two at the distance s0 and two at s1; l: how far across from the bore's middle each of its two edges is. It carries the freeways' own coordinates (js/map3d/roads.js FW), so its asphalt,
     // lines and lamplight are theirs: `lanes` lanes, dr: 1 away from us, -1 towards us, 0 both ways, wide: how wide the lanes lie as drawn
-    const way = (P, l, s0, s1, lanes, dr, wide, o = {}) => { const W = lanes * 3.6 * K, k = W / wide, x = v => W / 2 + (dr < 0 ? -v : v) * k, z = v => dr < 0 ? -v : v; B.quad(P[0], P[1], P[2], P[3], UP, own0 ? 'tnStreet' : 'fwRoad', Object.assign({ ln: [[x(l[0]), z(s0), W, dr ? 1 : 2], [x(l[1]), z(s0), W, dr ? 1 : 2], [x(l[1]), z(s1), W, dr ? 1 : 2], [x(l[0]), z(s1), W, dr ? 1 : 2]], sd: [1, 1, dr ? 1 : 0] }, o)); };
+    const way = (P, l, s0, s1, lanes, dr, wide, o = {}) => { const W = lanes * 3.6 * K, k = W / wide, x = v => W / 2 + (dr < 0 ? -v : v) * k, z = v => dr < 0 ? -v : v; B.quad(P[0], P[1], P[2], P[3], UP, own0 && !st.len ? 'tnStreet' : 'fwRoad', Object.assign({ ln: [[x(l[0]), z(s0), W, dr ? 1 : 2], [x(l[1]), z(s0), W, dr ? 1 : 2], [x(l[1]), z(s1), W, dr ? 1 : 2], [x(l[0]), z(s1), W, dr ? 1 : 2]], sd: [1, 1, dr ? 1 : 0] }, o)); };
     const own0 = M.own && !M.double, laneW = b => own0 ? b.lanes * st.lane * A : M.double ? b.hw * 1.86 : b.lanes * 3.6 * K;
     // the outline of an opening w wide each way, from its left foot over the crown to the right: { l, h, n: the way out of it, u: along it }; grown by `by`
     const outline = (w, by = 0) => { const out = [], h = st.h * V, put = (l, y, nl, nh) => out.push({ l: l + nl * by, h: y + nh * by, nl, nh });
@@ -359,7 +375,7 @@
         for (const sd of [-1, 1]) for (let h = 0; h < 4; h++) { const a = st.spring * V / 4, e = sd * (b.w + rs), f = sd * (b.w + rs + (h % 2 ? 1.0 : 1.35) * A); box(-pr * (h % 2 ? 0.7 : 1.25), 0.001, b.l + Math.min(e, f), b.l + Math.max(e, f), h * a, (h + 1) * a, h % 2 ? 'tnStone' : 'tnTrim', { skip: 'b', g: -0.1 }); }
         const kh = crown + rs; B.quad(at(-pr * 2.4, -0.42 * A, kh - 0.15 * V), at(-pr * 2.4, 0.42 * A, kh - 0.15 * V), at(-pr * 2.4, 0.62 * A, kh + 1.6 * V), at(-pr * 2.4, -0.62 * A, kh + 1.6 * V), OUT, 'tnTrim', {}); for (const e of [-1, 1]) B.quad(at(-pr * 2.4, e * 0.42 * A, kh - 0.15 * V), at(0, e * 0.42 * A, kh - 0.15 * V), at(0, e * 0.62 * A, kh + 1.6 * V), at(-pr * 2.4, e * 0.62 * A, kh + 1.6 * V), e < 0 ? LF : RT, 'tnTrim', { a: 0.85 }); B.quad(at(-pr * 2.4, -0.62 * A, kh + 1.6 * V), at(-pr * 2.4, 0.62 * A, kh + 1.6 * V), at(0, 0.62 * A, kh + 1.6 * V), at(0, -0.62 * A, kh + 1.6 * V), UP, 'tnTrim', {}); }
       else proud(rs + (st.shape === 'arch' ? 0.75 : 0.4) * A, rs, 'tnTrim', { g: -0.12 });
-      const s0 = s; let L = M.through ? M.through / 2 : 1.15; if (!M.through) for (let q = Math.max(0.1, sm); q <= 1.15; q += 0.05) { let g = Infinity; for (const l of [b.l - b.w, b.l, b.l + b.w]) g = Math.min(g, G(q, l)); if (g < crown + 0.006 && !M.lid) { L = Math.max(sc < 0 ? 0.32 : 0.16, q - 0.06); break; } } if (M.lid) L = 0.9;
+      const s0 = s; let L = M.through ? M.through / 2 : 1.15; if (!M.through) for (let q = Math.max(0.1, sm); q <= 1.15; q += 0.05) { let g = Infinity; for (const l of [b.l - b.w, b.l, b.l + b.w]) g = Math.min(g, G(q, l)); if (g < crown + 0.006 && !M.lid) { L = Math.max(sc < 0 ? 0.32 : 0.16, q - 0.06); break; } } if (M.lid) L = 0.9; if (st.len) L = Math.min(L, st.len);
       const seg = 0.045, n = Math.max(3, Math.ceil((L - s0) / seg)), O = outline(b.w, 0), day = q => Math.exp(-Math.max(0, q) / 0.05), lampP = 0.075;
       // (by the way in, daylight; further on the lamps', a pool under each pair, falling off to dark; h: how high up the wall)
       const inside = q => sstep((q - s0) / 0.03 + 0.25), lit = (q, h) => { const p = 0.5 + 0.5 * Math.cos((q - s0) / lampP * Math.PI * 2), far = M.through ? 1 : Math.pow(clamp(1 - (q - s0) / (L - s0), 0, 1), 0.7); return (0.5 * day(q - s0) + (0.56 + 0.44 * p * clamp(h / crown, 0.3, 1)) * (0.12 + 0.88 * far)) * (M.through ? 1 : sstep((L - q) / 0.12)); };
@@ -398,7 +414,7 @@
       if (!M.open && !M.own) return; const cap = st.rail === 'solid' ? 0.95 : st.rail === 'none' ? 0.35 : 0.3, wt = 0.42 * A, N = C.length, yw = (c, v = 0) => c.y - y0 - (M.own ? 0.0045 : 0.012) + (v ? tip(c.d, v) : 0), sp = d => -0.55 * Math.exp(-d / 0.09), W = (p, h) => [p[0], y0 + h, p[1]];
       const ou = M.double ? 1 : -1;   // (a station's u is the way in, but on Yerba Buena the way out)
       for (let i = 1; i < N; i++) { const a = C[i - 1], c = C[i];
-        B.quad(W(a.L, yw(a, -hf)), W(a.R, yw(a, hf)), W(c.R, yw(c, hf)), W(c.L, yw(c, -hf)), UP, own0 ? 'tnStreet' : 'tnFloor', { a: 0.95, g: [sp(a.d), sp(a.d), sp(c.d), sp(c.d)] });
+        B.quad(W(a.L, yw(a, -hf)), W(a.R, yw(a, hf)), W(c.R, yw(c, hf)), W(c.L, yw(c, -hf)), UP, own0 ? st.len ? 'fwRoad' : 'tnStreet' : 'tnFloor', { a: 0.95, g: [sp(a.d), sp(a.d), sp(c.d), sp(c.d)] });
         if (i === N - 1) B.quad(W(c.L, yw(c, -hf)), W(c.R, yw(c, hf)), W(c.R, Math.max(yw(c, hf), (M.own ? c.gr : Math.min(c.gr, c.yr - 0.004)) - y0)), W(c.L, Math.max(yw(c, -hf), (M.own ? c.gl : Math.min(c.gl, c.yl - 0.004)) - y0)), [-ou * c.u[0], 0, -ou * c.u[1]], 'tnTrim', {});
         // (where the road goes on over lower ground: the floor's end, faced down to it)
         if (i === N - 1) for (let j = 0; j < 6; j++) { const at2 = e => [lerp(c.L[0], c.R[0], e), lerp(c.L[1], c.R[1], e)], p = at2(j / 6), q = at2((j + 1) / 6), g = e => gp(e[0] + ou * c.u[0] * 0.01, e[1] + ou * c.u[1] * 0.01) - y0 - 0.2,   // (well under it: the ground is drawn coarser than it is read)
@@ -426,7 +442,8 @@
       const e = (q, v, r, h = 0, d = 0) => [q[0] + r[0] * v, q[2] + h + tip(d, v), q[1] + r[1] * v];
       // (a street's lines, painted on the one surface of the cutting's floor and on up the street: gold on the side of the oncoming traffic, white dashes between the lanes, white along the walls)
       const paint = (b, X, a, c, g, edge) => { const f = (l, w, d0, d1, name) => B.quad(X(d0, l - w), X(d0, l + w), X(d1, l + w), X(d1, l - w), UP, name, { g }), w = 0.075 * A, gold = b.dir < 0 ? 1 : -1, m = b.hw - 0.3 * A; f(gold * m, w, a, c, 'tnGold'); if (edge) f(-gold * m, w, a, c, 'tnLine'); const PD = 0.105, ON = 0.036; for (let k = Math.floor(a / PD); k * PD < c; k++) { const d0 = Math.max(a, k * PD + 0.03), d1 = Math.min(c, k * PD + 0.03 + ON); if (d1 > d0) for (let i = 1; i < b.lanes; i++) f(-b.hw + 2 * b.hw * i / b.lanes, w, d0, d1, 'tnLine'); } };
-      if (M.own && !M.double) for (const b of B0) { for (let i = 1; i < N; i++) { const a = C[i - 1], c = C[i], qa = pathAt(b.path, a.d), qc = pathAt(b.path, c.d); paint(b, (d, l) => { const u = (d - a.d) / (c.d - a.d), p = e(qa, l, a.r, 0.0006, a.d), q = e(qc, l, c.r, 0.0006, c.d); return p.map((v, k) => lerp(v, q[k], u)); }, a.d, c.d, sp(a.d), true);
+      if (M.own && !M.double) for (const b of B0) { for (let i = 1; i < N; i++) { const a = C[i - 1], c = C[i], qa = pathAt(b.path, a.d), qc = pathAt(b.path, c.d); if (st.len) way([e(qa, -b.hw, a.r, 0.0006, a.d), e(qa, b.hw, a.r, 0.0006, a.d), e(qc, b.hw, c.r, 0.0006, c.d), e(qc, -b.hw, c.r, 0.0006, c.d)], [-b.hw, b.hw], -a.d, -c.d, b.lanes, b.dir, 2 * b.hw, { g: [sp(a.d), sp(a.d), sp(c.d), sp(c.d)] });   // (a tube's: the freeways' asphalt and paint, as the street it comes up to)
+        else paint(b, (d, l) => { const u = (d - a.d) / (c.d - a.d), p = e(qa, l, a.r, 0.0006, a.d), q = e(qc, l, c.r, 0.0006, c.d); return p.map((v, k) => lerp(v, q[k], u)); }, a.d, c.d, sp(a.d), true);
         if (M.walk) for (const sd of [-1, 1]) { const h = 0.16 * V; B.quad(e(qa, sd * b.hw, a.r, h, a.d), e(qa, sd * b.w, a.r, h, a.d), e(qc, sd * b.w, c.r, h, c.d), e(qc, sd * b.hw, c.r, h, c.d), UP, 'tnTrim', { a: 0.86, g: [sp(a.d), sp(a.d), sp(c.d), sp(c.d)] }); B.quad(e(qa, sd * b.hw, a.r), e(qc, sd * b.hw, c.r), e(qc, sd * b.hw, c.r, h, c.d), e(qa, sd * b.hw, a.r, h, a.d), [-sd * a.r[0], 0, -sd * a.r[1]], 'tnTrim', { a: 0.7 }); } }
         for (let ln = 0; ln < b.lanes; ln++) for (let d = 0.04 + R() * 0.15; d < M.D - 0.03; d += 0.16 + R() * 0.3) { const q = pathAt(b.path, d), q2 = pathAt(b.path, d + 0.02), pitch = (q2[2] - q[2]) / 0.02, f = [-q[3], -q[4]], v = -b.hw + (ln + 0.5) * 2 * b.hw / b.lanes, dir = b.dir || (ln < b.lanes / 2 ? -1 : 1), rr = right([q[3], q[4]]); car((u, w, h) => [q[0] + q[3] * u + rr[0] * (v + w), q[2] - pitch * u + h, q[1] + q[4] * u + rr[1] * (v + w)], [f[0], 0, f[1]], [-f[0], 0, -f[1]], [rr[0], 0, rr[1]], dir, 1, 0); } }
       // (Broadway: on up the street as its own roadway, to where the street's painted lanes begin)
@@ -476,6 +493,20 @@
         // the stairs up each side, from the walk below to the street on top
         if (M.end === 0) for (const sd of [-1, 1]) { const N = 11, hT = Tc - 0.1 * V, w0 = 0.5 * A, w1 = 2.4 * A, d0 = 0.16; const lw = sd < 0 ? lA : lB; for (let i = 0; i < N; i++) { const s0 = lerp(-d0, -0.004, i / N), s1 = lerp(-d0, -0.004, (i + 1) / N), g = Math.min(G(s0, lw + sd * w1), G(s1, lw + sd * w0)), h = lerp(Math.max(0, G(-d0, lw + sd * w1)), hT, (i + 1) / N); if (h <= g + 0.001) continue; box(s0, s1, lw + Math.min(sd * w0, sd * w1), lw + Math.max(sd * w0, sd * w1), g - 0.03, h, i % 2 ? 'tnStone' : 'tnTrim', { skip: 'b' }); post(F((s0 + s1) / 2, lw + sd * w1, h), 0.1 * A, 1.0 * V, 'tnRail'); if (i) bar(F(lerp(-d0, -0.004, (i - 0.5) / N), lw + sd * w1, lerp(0, hT, i / N) + 1.0 * V), F((s0 + s1) / 2, lw + sd * w1, h + 1.0 * V), 0.1 * A, 0.1 * V, 'tnRail', { noEnds: true }); } } }
       if (M.style === 'broadway') { line(crown + rs + 0.55 * V, 0.16, 0.2); for (const l of [inA + 0.1 * A, inB - 0.1 * A]) pil(l, 1.1 * A, 0.3 * A, foot(l), Tc + 0.3 * V, { cap: true }); if (nB > 1) { const l = (B0[0].l + B0[1].l) / 2; pil(l, 1.0 * A, 0.42 * A, -0.02, Tc + 0.2 * V, { cap: true }); } ['BROADWAY', 'TUNNEL'].forEach((t, i) => { const b = B0[i]; if (b) letters(t, b.l, crown + rs + 0.95 * V, t.length * 0.78 * A, 1.0 * V); }); }
+      if (st.plain) { line(crown + rs + 0.5 * V, 0.16, 0.18); for (const l of [inA - 0.5 * A, inB + 0.5 * A]) pil(l, 1.1 * A, 0.34 * A, foot(l), Tc + 0.35 * V, { cap: true }); }
+      if (st.block) { // Posey's ventilation building: a block of pale concrete in three steps over the mouth, fluted piers between tall grilles all round
+        const mid = B0[0].l, W = 11 * A, s0 = 0.004, s1 = s0 + 24 * K, g0 = Math.min(...[s0, s1].flatMap(q => [-W, 0, W].map(l => G(q, mid + l)))) - 0.03, gT = Math.max(Tc, G(s0, mid)), h1 = gT + 11 * V, h2 = h1 + 3.2 * V, h3 = h2 + 1.5 * V, C1 = { k: 1 }, sM = (s0 + s1) / 2;
+        const tier = (a, w, y0, y1) => { box(s0 + a, s1 - a, mid - w, mid + w, y0, y1, 'tnPale', C1); box(s0 + a - 0.25 * K, s1 - a + 0.25 * K, mid - w - 0.25 * A, mid + w + 0.25 * A, y1, y1 + 0.45 * V, 'tnTrim', { d: true }); };
+        tier(0, W, g0, h1); tier(2.2 * K, W - 2.6 * A, h1, h2); tier(5 * K, W - 5.6 * A, h2, h3);
+        for (let i = 0; i < 3; i++) box(sM - 1.6 * K, sM + 1.6 * K, mid + (i - 1) * 2.7 * A - 0.9 * A, mid + (i - 1) * 2.7 * A + 0.9 * A, h3 + 0.45 * V, h3 + 0.75 * V, 'tnShade', {});
+        const lo = gT + 1.6 * V, hi = h1 - 1.6 * V, n = 6, bay = 2 * W / n, m = 7, dy = (s1 - s0) / m, e = 0.0012;
+        for (const f of [0, 1]) { const q0 = f ? s1 : s0 - e, q1 = f ? s1 + e : s0, d0 = f ? s1 : s0 - 0.7 * K, d1 = f ? s1 + 0.7 * K : s0, y0 = f ? G(s1, mid) + 1.2 * V : lo;
+          for (let i = 0; i < n; i++) { const l = mid - W + (i + 0.5) * bay; box(q0, q1, l - bay * 0.27, l + bay * 0.27, y0, hi, 'tnGlass', { g: -0.5, d: true }); for (const k of [-0.09, 0.09]) box(f ? q1 : q0 - 0.12 * K, f ? q1 + 0.12 * K : q0, l + k * bay - 0.1 * A, l + k * bay + 0.1 * A, y0, hi, 'tnTrim', {}); }
+          for (let i = 0; i <= n; i++) { const l = mid - W + i * bay, w = (i === 0 || i === n ? 0.62 : 0.42) * A; box(d0, d1, l - w, l + w, f ? g0 : gT + 0.3 * V, h1 + (i === 0 || i === n ? 1.1 : 0.75) * V, 'tnPale', { k: 1, d: true }); box(f ? d1 : d0 - 0.2 * K, f ? d1 + 0.2 * K : d0, l - w * 0.35, l + w * 0.35, f ? g0 : gT + 0.6 * V, h1 + 0.3 * V, 'tnTrim', { d: true }); } }
+        for (const sd of [-1, 1]) { const at = (o, w) => sd < 0 ? [mid - W - o - w, mid - W - o] : [mid + W + o, mid + W + o + w];
+          for (let i = 0; i < m; i++) { const q = s0 + (i + 0.5) * dy; box(q - dy * 0.27, q + dy * 0.27, ...at(0, e), G(q, mid + sd * W) + 1.2 * V, hi, 'tnGlass', { g: -0.5, d: true }); for (const k of [-0.09, 0.09]) box(q + k * dy - 0.1 * K, q + k * dy + 0.1 * K, ...at(e, 0.12 * A), G(q, mid + sd * W) + 1.2 * V, hi, 'tnTrim', {}); }
+          for (let i = 1; i < m; i++) { const q = s0 + i * dy; box(q - 0.45 * K, q + 0.45 * K, ...at(0, 0.7 * A), g0, h1 + 0.75 * V, 'tnPale', C1); box(q - 0.16 * K, q + 0.16 * K, ...at(0.7 * A, 0.2 * A), g0, h1 + 0.3 * V, 'tnTrim', {}); } }
+        letters('POSEY TUBE', mid, crown + rs + 0.7 * V, 7.6 * A, 0.95 * V); }
       if (st.house && nB > 1) { // the ventilation building across the two older bores, its tall windows lit at night
         const mid = (B0[0].l + B0[nB - 1].l) / 2, w = Math.min(15 * A, (l1 - l0) * 0.36), h0 = Math.min(G(0.02, mid), Tc) - 0.02, h1 = Tc + 6.5 * V, d = 0.07; box(0.004, d, mid - w, mid + w, h0, h1, 'tnPale', { k: 1 }); box(0.012, d - 0.008, mid - w * 0.62, mid + w * 0.62, h1, h1 + 2.4 * V, 'tnPale', { k: 1 }); box(0.002, d + 0.002, mid - w - 0.2 * A, mid + w + 0.2 * A, h1, h1 + 0.4 * V, 'tnTrim', { d: true }); box(0.01, d - 0.006, mid - w * 0.62 - 0.2 * A, mid + w * 0.62 + 0.2 * A, h1 + 2.4 * V, h1 + 2.8 * V, 'tnTrim', { d: true });
         for (let i = 0; i < 9; i++) { const l = mid + (i - 4) / 4.5 * w; box(0.0032, 0.0041, l - w * 0.055, l + w * 0.055, Tc + 1.4 * V, h1 - 1.0 * V, 'tnGlass', { skip: 'b', g: -0.6 }); if (i < 8) box(-0.001, 0.004, l + w * 0.09, l + w * 0.135, Tc + 0.4 * V, h1 - 0.2 * V, 'tnTrim', { skip: 'b' }); } }
@@ -587,6 +618,7 @@ bool tnHole(vec3 w) { if (uTnB.w < 0.5 || distance(w.xz, uTnB.xy) > uTnB.z) retu
     m.onBeforeCompile = function (s, r) { f.call(m, s, r); if (s.uniforms.uTn) return; if (!U.uTn.value) blank(); s.uniforms.uTn = U.uTn; s.uniforms.uTnB = U.uTnB;
   s.fragmentShader = s.fragmentShader.replace(/void main\(\)\s*\{/, HOLE + 'void main() {\nif (tnHole(' + at + ')) discard;'); };
   }
+  const holes = () => { if (!U.uTn.value) blank(); return { uTn: U.uTn, uTnB: U.uTnB }; };   // (for the frame's last pass, js/map3d/post.js, with HOLE)
   function blank() { const T3 = window.THREE, t = new T3.DataTexture(new Float32Array(TW * TH0 * 4), TW, TH0, T3.RGBAFormat, T3.FloatType); t.needsUpdate = true; U.uTn.value = t; U.uTnB.value = new T3.Vector4(0, 0, 0, 0); }
   const SURF = `
 float tnH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -626,8 +658,10 @@ void tnSurf(float k, vec2 u, float night, float g, inout vec3 c) { vec2 w = max(
     const R0 = 15, R1 = 20, on = new Map();
     function rows() { const d = U.uTn.value.image.data; let n = 0, x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const [M, o] of on) { const l = M.cut && (M.open || M.own) ? holesOf(M) : []; for (const h of l) { if (!h || n >= TH0) continue; const S = h.S.slice(0, TW - 2); let cx = 0, cz = 0, r = 0; for (const s of S) { cx += (s[0] + s[2]) / 2 / S.length; cz += (s[1] + s[3]) / 2 / S.length; } for (const s of S) r = Math.max(r, Math.hypot(s[0] - cx, s[1] - cz), Math.hypot(s[2] - cx, s[3] - cz)); const p = n * TW * 4; d.set([cx, cz, r + 0.01, S.length, h.y, 0, 0, 0], p); S.forEach((s, i) => d.set(s, p + 8 + i * 4)); x0 = Math.min(x0, cx - r); x1 = Math.max(x1, cx + r); z0 = Math.min(z0, cz - r); z1 = Math.max(z1, cz + r); n++; } }
       U.uTn.value.needsUpdate = true; U.uTnB.value.set((x0 + x1) / 2, (z0 + z1) / 2, n ? Math.hypot(x1 - x0, z1 - z0) / 2 + 0.05 : 0, n); }
-    const holesOf = M => { if (!M.bench) return [holeOf(M)]; const S = M.cut.map(c => [...c.L, ...c.R]), l = []; for (let i = 0; i < S.length - 1; i += TW - 3) l.push({ S: S.slice(i, i + TW - 2), y: 1e3 }); return l; };
-    const holeOf = M => { const S = M.cut.map(c => [...c.L, ...c.R]), f = M.cut[0], e = 0.004; S.unshift([f.L[0] + M.t[0] * e, f.L[1] + M.t[1] * e, f.R[0] + M.t[0] * e, f.R[1] + M.t[1] * e]); return { S, y: 1e3 }; };
+    const holesOf = M => { if (!M.bench) return STYLE[M.style].len ? [holeOf(M), underOf(M)] : [holeOf(M)]; const S = M.cut.map(c => [...c.L, ...c.R]), l = []; for (let i = 0; i < S.length - 1; i += TW - 3) l.push({ S: S.slice(i, i + TW - 2), y: 1e3 }); return l; };
+    // (a tube's lit bore lies lower than the water, which runs on under the land: the water left out of it, the land over it whole)
+    const underOf = M => { const w = M.bores[0].w + 0.004, st = STYLE[M.style]; return { S: [0, 0.5, 1].map(q => [...at(M, q * (st.len + 0.03), -w), ...at(M, q * (st.len + 0.03), w)]), y: Math.min(M.y + st.h * V, land.lowAt(M.O[0]) - 0.004) }; };
+    const holeOf = M => { const o = STYLE[M.style].len ? 0.2 * A : 0, S = M.cut.map(c => [c.L[0] - c.r[0] * o, c.L[1] - c.r[1] * o, c.R[0] + c.r[0] * o, c.R[1] + c.r[1] * o]), f = M.cut[0], e = 0.004; S.unshift([f.L[0] + M.t[0] * e, f.L[1] + M.t[1] * e, f.R[0] + M.t[0] * e, f.R[1] + M.t[1] * e]); return { S, y: 1e3 }; };
     return { on, step(show, x, z) {
       let ch = false; for (const [M, o] of on) if (!show || Math.hypot(M.O[0] - x, M.O[1] - z) > R1) { env.drop(o); on.delete(M); ch = true; }
       if (show) { let best = null, bd = R0; for (const M of env.mouths) { if (on.has(M)) continue; const d = Math.hypot(M.O[0] - x, M.O[1] - z); if (d < bd) { bd = d; best = M; } } if (best) { const v = build(best, env); const o = v.tris ? env.add(v, best) : {}; if (o.mesh && (best.hood >= 0 || best.grass)) { const l = []; for (let i = 0; i < v.mat.length; i++) if (v.mat[i] === ID.tnTurf) l.push(i); if (l.length) o.turf = l; } on.set(best, o); ch = true; } }
@@ -644,5 +678,5 @@ void tnSurf(float k, vec2 u, float night, float g, inout vec3 c) { vec2 w = max(
     tnTin: ['#9aa1a4', '#9aa1a4'], tnGreen: ['#6f8f4e', '#2c4640'], tnGlass: ['#3c5560', '#e0b878'], tnCarW: ['#e8e6df', '#e8e6df'], tnCarR: ['#a93226', '#a93226'], tnCarB: ['#2f4f78', '#2f4f78'], tnCarY: ['#d99a2b', '#d99a2b'], tnRed: ['#ff4a30', '#ff4a30'],
     tnTurf: ['#86b04a', '#24463f'], tnEarth: ['#c0ab83', '#3f455c'], tnLeaf: ['#2f5e35', '#152f2c'], tnLeafL: ['#567f38', '#21403a'], tnBark: ['#8a5f3c', '#3a3440'],
   } });
-  const T = M3D.tunnels = { STYLE, STREET, NAMED, cut, site, level, bench, build, manager, hole, material, streets, hash, open, along, way: way2, country, woods, U, all: [] };
+  const T = M3D.tunnels = { STYLE, STREET, NAMED, cut, site, level, bench, build, manager, hole, HOLE, holes, material, streets, hash, open, along, ways, way: way2, country, woods, U, all: [] };
 })();

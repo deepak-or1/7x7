@@ -61,9 +61,12 @@
   // sky controls, each on unless its dial says otherwise: paper (?m3d-pgpaper=0 the green overview back), town (?m3d-pgtown=0 the
   // towers as before), heaps (?m3d-pgheaps=1 round one's separate heaps; the big bank by default)
   const SK = { paper: qn('gpaper', 1) > 0, town: qn('gtown', 1) > 0, heaps: qn('gheaps', 0) > 0 };
+  // ---- the Las Vegas valley (js/map3d/land.js VALLEY; ?m3d-valley=old none of it) ----
+  // dst: x 1 while the map is over Las Vegas (desert, below): the ground's far haze and the sky follow it. m3dDust: the haze of the desert, a pale warm dust, over the ground and the freeways, in place of the bay's blue
+  const LVV = !/[?&]m3d-(?:valley=old|vegas=old|look=0|parks=off|ground=old)(?:&|$)/.test(location.search), LVB = !/[?&]m3d-valley=a(?:&|$)/.test(location.search), LVWASH = 0.635;   // (LVWASH: how much of a place's own colour b's ground takes at most, far off)
   // the sky's two shared uniforms, as SH: m3dS (x night, y the cloud deck, z rain, w fog, each 0 to 1) and m3dP, the state's colours and
   // numbers (linear), one vec3 each, named in the shaders by P_ below; set by after() each time the look is made
-  const SS = { x: 0, y: 0, z: 0, w: 0 }, P_ = ['inD', 'inW', 'inS', 'w0', 'w1', 'w2', 'w3', 'hz', 'sm', 'zn', 'cr', 'bc', 'bd', 'ft', 'fa', 'vt', 'k1', 'k2', 'gc', 'c0', 'c1', 'c2', 'c3', 'rim', 'warm', 'dk0', 'dk1', 'k3', 'tw', 'tg', 'fsh', 'mD', 'mW', 'mS'].concat(PO ? ['pf'] : []), PC = new Float32Array(P_.length * 3);
+  const SS = { x: 0, y: 0, z: 0, w: 0 }, P_ = ['inD', 'inW', 'inS', 'w0', 'w1', 'w2', 'w3', 'hz', 'sm', 'zn', 'cr', 'bc', 'bd', 'ft', 'fa', 'vt', 'k1', 'k2', 'gc', 'c0', 'c1', 'c2', 'c3', 'rim', 'warm', 'dk0', 'dk1', 'k3', 'tw', 'tg', 'fsh', 'mD', 'mW', 'mS'].concat(PO ? ['pf'] : [], LVV ? ['dst'] : []), PC = new Float32Array(P_.length * 3);
   const PDEF = P_.map((n, i) => `#define m3d_${n} m3dP[${i}]`).join('\n');
   const rgb = h => { h = h.replace('#', ''); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
   const toLin = c => { c /= 255; return c < 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
@@ -226,7 +229,10 @@ float m3dBr(vec2 p) { vec2 i = floor(p), f = fract(p); return texture2D(m3dBrush
 float m3dTownK(vec2 p) { vec2 a = (p - vec2(440.0, 845.0)) / vec2(17.0, 20.0), b = (p - vec2(522.0, 806.0)) / vec2(16.0, 30.0); return clamp(0.3 + 0.78 * exp(-dot(a, a)) + 0.6 * exp(-dot(b, b)), 0.0, 1.0); }
 // where the streets are bright, 0 to about 1.5: large patches of a town's busy and quiet parts, blocks within them, and close enough to see them the lamps' own pools
 float m3dPool(vec2 p, float d) { float a = m3dBr(p / 3.1), b = m3dBr(p / 0.95 + 17.0), c = m3dBr(p / 0.3 + 41.0); return smoothstep(0.22, 0.78, a * 0.55 + b * 0.45) * 1.1 * mix(1.0, 0.45 + 1.1 * smoothstep(0.3, 0.8, c), 1.0 - smoothstep(40.0, 110.0, d)) + 0.12; }
-vec3 m3dWorld(vec3 vp) { return cameraPosition + (vec4(vp, 0.0) * viewMatrix).xyz; }
+vec3 m3dWorld(vec3 vp) { return cameraPosition + (vec4(vp, 0.0) * viewMatrix).xyz; }${LVV ? `
+vec3 m3dDust(vec3 c, float d) { float night = m3dS.x, gold = smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - night), dull = clamp(m3dS.y + m3dS.w, 0.0, 1.0);
+  vec3 hz = pow(max(m3d_hz, 0.0), vec3(0.4545)), air = mix(mix(mix(vec3(0.70, 0.58, 0.46), m3d_hz, 0.25), vec3(0.86, 0.55, 0.42), 0.62 * gold), hz, dull); air = mix(air, vec3(0.060, 0.052, 0.090), night * (1.0 - 0.5 * dull));
+  float k = max(0.62 * smoothstep(12.0, 230.0, d), dull * smoothstep(20.0, 120.0, d) * 0.92); return mix(c, air, k); }` : ''}
 ${GK.cloud ? `uniform vec4 m3dG;
 float m3dCloud(vec3 vp) { if (m3d_k1.y < 0.001 || cameraPosition.y > 400.0) return 1.0; vec3 wp = m3dWorld(vp); vec2 q = wp.xz + 5.3 * 16.0 - m3dG.x * vec2(0.1, 0.04); float d = length(vp); vec2 tile = q / ${qn('gcsize', 8.5).toFixed(1)}; float n = mix(0.65 * texture2D(m3dBrush,tile/128.0).r + 0.35 * texture2D(m3dBrush,(tile * 2.03 + 7.1)/128.0).r, texture2D(m3dBrush,q/5888.0).r, smoothstep(40.0, 160.0, d)); return 1.0 - ${qn('gcdark', 0.42).toFixed(3)} * m3d_k1.y${SK.paper ? ' * (1.0 - smoothstep(120.0, 400.0, cameraPosition.y))' : ''} * smoothstep(0.5, 0.68, n) * smoothstep(4.0, 26.0, length(vp)); }   // (G: two or three large soft patches in a view, drifting very slowly with the ambient motion; in the far overview they grow, as E's, so they stay few; with the sky's paper, gone from high up, so the paper stays even)` : `float m3dCloud(vec3 vp) { vec3 wp = m3dWorld(vp); return 1.0 - ${qn('cloud', 0.4).toFixed(3)} * smoothstep(0.55, 0.66, m3dF(wp.xz / 46.0 + 5.3)) * smoothstep(22.0, 70.0, length(vp)); }`}
 #ifdef PAINT_FOLIAGE
@@ -250,7 +256,7 @@ vec3 m3dWash(vec3 c, vec3 vp) {
 #else
 vec3 m3dWash(vec3 c, vec3 vp) {
   vec3 wp = m3dWorld(vp);
-  if (wp.x > 2500.0) { float dk = 1.0 - smoothstep(0.03, 0.09, distance(normalize(c + 0.0001), normalize(${v3(COL.land)}))); c = mix(c, ${v3(hold('#dfc48f', HK.sat))} * (dot(c, vec3(0.3, 0.59, 0.11)) / ${(()=>{const q=rgb(COL.land).map(toLin);return (q[0]*.3+q[1]*.59+q[2]*.11).toFixed(4)})()}) , dk); }   // (Las Vegas: the land's own green there is desert)
+${LVV ? '#ifndef PAINT_TERRAIN\n' : ''}  if (wp.x > 2500.0) { float dk = 1.0 - smoothstep(0.03, 0.09, distance(normalize(c + 0.0001), normalize(${v3(COL.land)}))); c = mix(c, ${v3(hold('#dfc48f', HK.sat))} * (dot(c, vec3(0.3, 0.59, 0.11)) / ${(()=>{const q=rgb(COL.land).map(toLin);return (q[0]*.3+q[1]*.59+q[2]*.11).toFixed(4)})()}) , dk); }   // (Las Vegas: the land's own green there is desert)${LVV ? '\n#endif' : ''}
 #if defined(PAINT_TERRAIN) || defined(PAINT_BUILDING)
   // Keep the flecks on foliage off the ground and facades.
   return c;
@@ -417,7 +423,7 @@ ${MIX && PO && AF ? `    #if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
 `;
     sub('fog_fragment', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `{ float f = fogFactor${GK.water ? ' * \n#ifdef M3D_WATER\n' + qn('gwfog', 1.02).toFixed(3) + '\n#else\n1.0\n#endif\n' : ''}, fs = mix(f, (smoothstep(0.08, 0.16, f) + smoothstep(0.36, 0.46, f) + smoothstep(0.66, 0.78, f)) / 3.0, ${qn('step', 0.12).toFixed(3)});
 		${HK.grade > 0 ? `{ vec3 m3dGc = clamp(gl_FragColor.rgb, 0.0, 1.0), m3dGs = m3dGc * m3dGc * (3.0 - 2.0 * m3dGc); m3dGs = mix(vec3(dot(m3dGs, vec3(0.3, 0.59, 0.11))), m3dGs, 1.06); gl_FragColor.rgb = mix(gl_FragColor.rgb, m3dGs, ${HK.grade.toFixed(3)} * m3d_k1.y * (1.0 - smoothstep(60.0, 200.0, cameraPosition.y))); }   // (the grade: by plain day, close in, what is near is given a little more contrast, its lights lighter and its shade deeper, before the haze is laid over it, so the near stands off the far; none from high up, where the places' colours lead; ?m3d-phgrade=0 without)
-		` : ''}${PO ? POPB : ''}		vec3 c0 = gl_FragColor.rgb, far = mix(vec3(dot(c0, vec3(0.3, 0.59, 0.11))), c0, 0.12) * m3d_ft + m3d_fa;   // (the far land a soft blue-green, its places' colours left behind; the sky: the state's, after())
+		` : ''}${LVV ? 'vec3 lv0 = gl_FragColor.rgb;\n' : ''}${PO ? POPB : ''}		vec3 c0 = gl_FragColor.rgb, far = mix(vec3(dot(c0, vec3(0.3, 0.59, 0.11))), c0, 0.12) * m3d_ft + m3d_fa;   // (the far land a soft blue-green, its places' colours left behind; the sky: the state's, after())
 		gl_FragColor.rgb = mix(mix(c0, far, smoothstep(0.0, 0.42, fs)), fogColor, smoothstep(0.4, 1.0, fs));
 		// Ease the distant shore into the same light as the low sky.
     #ifdef STANDARD
@@ -429,11 +435,45 @@ ${MIX && PO && AF ? `    #if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
       gl_FragColor.rgb=mix(gl_FragColor.rgb,haze,m3d_k3.x*smoothstep(.03,.96,fs));
     }
     #endif
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, m3dTwn * m3d_tw.z * (1.-.55*m3dS.x) * smoothstep(fogNear * 0.08, fogNear * 0.6, vFogDepth));${distanceTint}   // (the town: a little more of the haze between the near and the far rows of towers, so the skyline reads in layers)\n }`);   // (G: the sea's haze a little further off than the land's: the far sea a hazy blue up to the horizon, not a pale band)
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, m3dTwn * m3d_tw.z * (1.-.55*m3dS.x) * smoothstep(fogNear * 0.08, fogNear * 0.6, vFogDepth));${distanceTint}${LVV ? `
+#if defined(PAINT_TERRAIN) || defined(PAINT_FOLIAGE) || defined(M3D_DUST)
+    if (m3d_dst.x > 0.5) {
+#ifdef M3D_LVROAD
+    lv0 = mix(lv0, vec3(dot(lv0, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.95, 0.87), smoothstep(-0.10, -0.03, lv0.b - lv0.r) * (1.0 - m3dS.x));   // (the freeway's deck: asphalt, not slate blue; its paint stays)
+#endif
+    gl_FragColor.rgb = m3dDust(lv0, vFogDepth);
+#ifdef M3D_LVSHEET
+    { float dl = clamp(m3dS.y + m3dS.w, 0.0, 1.0), R = length((uPkCam * vec4(-vViewPosition, 1.0)).xz - vec2(4894.0, 2106.0)); vec3 sk = mix(mix(vec3(0.88, 0.79, 0.66), vec3(1.0, 0.50, 0.19), smoothstep(0.0, 0.65, m3d_k3.y)), vec3(0.24, 0.135, 0.125), m3dS.x);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(max(mix(sk, m3d_hz, dl), 0.0), vec3(0.4545)), smoothstep(270.0, 330.0, R)); }   // (behind the mountains: the sky's own foot, LVSKY, so no plain shows over a ridge)
+#endif
+#ifdef M3D_LVFLOOR
+    { float nt = m3dS.x, gd = smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - nt), R = length((uPkCam * vec4(-vViewPosition, 1.0)).xz - vec2(4894.0, 2128.0)); vec3 a2 = mix(mix(m3d_hz, vec3(0.50, 0.62, 0.78), 0.45 * (1.0 - nt) * (1.0 - gd)), vec3(0.92, 0.50, 0.38), 0.5 * gd); a2 = pow(max(a2, 0.0), vec3(0.4545));
+      float dl = clamp(m3dS.y + m3dS.w, 0.0, 1.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, a2, max(mix(0.34, 0.60, max(gd, nt)) * smoothstep(66.0, 112.0, R) * smoothstep(50.0, 130.0, vFogDepth), dl * smoothstep(66.0, 112.0, R) * smoothstep(40.0, 120.0, vFogDepth) * 0.92) * mix(1.0, 0.55, nt)); }   // (at the mountains' feet: the haze of lvSetting, so floor and slope meet in one tone)
+#endif
+    }   // (the ground and the freeways of Las Vegas: the desert's haze)
+#elif defined(STANDARD) && !defined(M3D_WATER)
+    if (m3d_dst.x > 0.5) { float lk = exp(-max(m3dWorld(-vViewPosition).y - 0.07, 0.0) / 0.40) * smoothstep(9.0, 34.0, vFogDepth); vec3 lw = vec3(0.3, 0.59, 0.11), ld = m3dDust(mix(max(lv0, 0.0), mix(vec3(0.72, 0.62, 0.50), vec3(0.80, 0.52, 0.40), smoothstep(0.0, 0.32, m3d_k3.y)) * mix(1.0, 0.0, m3dS.x) + vec3(0.075, 0.060, 0.085) * m3dS.x, 0.30 + 0.25 * smoothstep(20.0, 60.0, vFogDepth)), vFogDepth); gl_FragColor.rgb = mix(gl_FragColor.rgb, ld * clamp(dot(gl_FragColor.rgb, lw) / max(dot(ld, lw), 0.02), 1.0, 1.6), 0.85 * lk); }   // (the low buildings some way off, and the feet of the towers: the valley's warm dust, not the bay's blue air, so they sit in the desert, and no darker than that air left them; the towers stand clear of it)
+#endif
+` : ''}   // (the town: a little more of the haze between the near and the far rows of towers, so the skyline reads in layers)\n }`);   // (G: the sea's haze a little further off than the land's: the far sea a hazy blue up to the horizon, not a pale band)
     if (miss.length) throw new Error('3D map, the painted look: no place for it in ' + miss.join(', '));
   }
 
 
+  const LVSKY = `    float clearK = (1.0-m3dS.y)*(1.0-0.85*m3dS.w), night = m3dS.x, dusk = smoothstep(0.0,0.65,m3d_k3.y) * (1.0-night), bearing = atan(d.x, -d.z)*57.29578 + 41.826, at = bearing + 30.0 + uT * 0.012, ev = (el + .55) / mix(.50,1.,gFit);   // (ev: the height in the picture's own measure, as the bank's)
+    vec3 day = mix(vec3(.88,.79,.66),vec3(.47,.69,.84),smoothstep(-.2,2.6,ev)); day = mix(day,vec3(.075,.34,.75),smoothstep(1.7,4.9,ev)); day = mix(day,vec3(.018,.12,.43),smoothstep(4.4,9.0,ev));
+    vec3 eve = mix(vec3(1.,.50,.19),vec3(.93,.36,.25),smoothstep(.2,3.2,ev)); eve = mix(eve,vec3(.42,.21,.40),smoothstep(2.6,5.6,ev)); eve = mix(eve,vec3(.085,.11,.33),smoothstep(4.8,9.5,ev));
+    vec3 nt = mix(vec3(.24,.135,.125),vec3(.075,.070,.165),smoothstep(-.6,2.6,el)); nt = mix(nt,vec3(.012,.022,.095),smoothstep(1.8,7.0,el)); nt = mix(nt,vec3(.003,.008,.052),smoothstep(6.0,12.0,el));   // (by night the city's own glow, low and warm)
+    c = mix(c,mix(mix(day,eve,dusk),nt,night),clearK*(0.95-night*.25));
+    vec3 lit = mix(mix(vec3(1.,.985,.94),vec3(1.,.72,.40),dusk),vec3(.115,.125,.235),night), body = mix(mix(vec3(.80,.86,.94),vec3(.93,.40,.27),dusk),vec3(.050,.058,.150),night), foot = mix(mix(vec3(.55,.66,.84),vec3(.50,.24,.35),dusk),vec3(.022,.030,.100),night);
+    vec2 orb = vec2(bearing-mix(1.83,95.72,night),el-mix(3.53,3.14,night)); float rad = length(orb), r = mix(.60,.427,night), disk = 1.-smoothstep(r-px,r+px,rad), cut = smoothstep(.398-px,.398+px,length(orb-vec2(.175,.144)));
+    c += mix(vec3(.83,.32,.07),vec3(.15,.252,.53),night)*exp(-rad*1.26)*clearK*(night+dusk); c = mix(c,vec3(1.,.93,.73),disk*clearK*(dusk+night*cut));
+    float h1 = clamp((ev - 1.2) / 9.5, 0.0, 1.0), wx = fract((at + 17.0) / 90.0), wv = 0.10 + 0.86 * h1, wisp = mix(texture2D(uBank,vec2(wx, wv)).b, texture2D(uBank,vec2(wx + 0.47, wv)).b, smoothstep(0.36,0.47,abs(wx - 0.5))) * smoothstep(1.2,3.0,ev) * (1.0 - smoothstep(8.5,11.0,ev));
+    c = mix(c,mix(body,lit,0.7),wisp*clearK*(0.74-0.36*night));
+    // the small clouds: the bank's own loose ones, from over its heaps (whose tops are left out by their bearings)
+    float u = mod(at * 0.83333 + 6.0, 60.0), v = 4.6 + (ev - 3.0) * 0.86, clear = smoothstep(1.0,2.0,abs(u-27.6)-3.2) * smoothstep(1.0,2.0,abs(u-52.0)-3.0) * step(4.55,v) * step(v,7.6);
+    vec3 puff = texture2D(uBank,vec2(u / 60.0, v * .1)).rgb; float l = puff.g / max(.01,puff.r), a = puff.r * clear * clearK; vec3 pc = mix(foot,body,smoothstep(.24,.46,l)); pc = mix(pc,lit,smoothstep(.46,.66,l)); pc += vec3(.6,.27,.08)*exp(-rad*.5)*dusk;
+    c = mix(c,mix(pc,c,0.12),a);
+`;
   // The cloud bank packs coverage, lighting and wisps into a single repeating texture.
   function skyR(THREE) {
     const bank = new THREE.TextureLoader().load('js/map3d/bank.png');
@@ -475,7 +515,9 @@ void main(){ vec3 d = normalize(vDir); float e = max(d.y, 0.0);
     float dn = m3dG.y > 0.5 ? n2(vec2(A / 9.0, el / 3.2) + vec2(uT * 0.002, 0.0), 40.0) * 0.6 + n2(vec2(A / 3.6, el / 1.4) + 7.0, 100.0) * 0.4 : 0.5, t1 = smoothstep(0.4, 0.46, dn), t2 = smoothstep(0.6, 0.66, dn);
     vec3 dc = mix(mix(m3d_dk0, mix(m3d_dk0, m3d_dk1, 0.55), t1), m3d_dk1, t2);
     c = mix(c, mix(uHorizon, dc, smoothstep(E0, E0 + 4.0 * hz, el)), m3dS.y * smoothstep(E0 - 0.5, E0 + 0.4, el)); }
-  if (el > -0.8 && el < 10.0) {
+${LVV ? `  if (m3d_dst.x > 0.5) {   // the desert's sky: a hard deep blue over a warm dusty horizon, long high wisps and a few small high clouds, from the same painted bank; none of the bay's heaps
+${LVSKY}  }
+  else ` : '  '}if (el > -0.8 && el < 10.0) {
     float clearK = (1.0-m3dS.y)*(1.0-0.85*m3dS.w), night=m3dS.x;
     float dusk = smoothstep(0.0,0.65,m3d_k3.y) * (1.0-night);
     float bearing = atan(d.x, -d.z)*57.29578 + 41.826;
@@ -524,7 +566,7 @@ void main(){ vec3 d = normalize(vDir); float e = max(d.y, 0.0);
   }
   // Tint the space between the cloud base and the distant ridges.
   float haze = (1.-m3dS.x)*(1.-m3dS.y)*(1.-m3dS.w);
-  vec3 air = mix(uHorizon,vec3(.94,.86,.67),haze*.093*(1.-smoothstep(-.35,.7,el))*smoothstep(-1.7,-.35,el));
+  vec3 air = mix(uHorizon,vec3(.94,.86,.67),haze*.093*(1.-smoothstep(-.35,.7,el))*smoothstep(-1.7,-.35,el));${LVV ? ' if (m3d_dst.x > 0.5) air = mix(c, uHorizon, clamp(m3dS.y + m3dS.w, 0.0, 1.0));' : ''}
   c = mix(air,c,smoothstep(-.65,.82,el));
   // Layer the far shoreline under a reflected band of city light.
   float late=m3d_k3.x;
@@ -1097,7 +1139,9 @@ ${rows ? `    float sf = step(0.0, gYd), gn = g3 * 0.5 + g1 * 0.5;   // (sf: San
     float gk = 0.94 * (1.0 - smoothstep(3.3, 5.3, log(gd + 1.0)));${rows ? `
     gk = max(gk, 0.94 * yard * sf * (1.0 - smoothstep(4.5, 6.2, log(gd + 1.0))));   // (the yards hold out to where the whole city is in view)` : ''}`}
     gc *= mix(oy / max(dot(gc, vec3(0.3, 0.59, 0.11)), 1e-4), 1.0, day);   // (by night only the hue is its own: as dark as the place's was)
-    diffuseColor.rgb = mix(own, gc, gk * uGdK * gOwn * top);
+${LVV ? `    if (lv > 0.5) { gk = 1.0${LVB ? ` - ${LVWASH.toFixed(3)} * smoothstep(2.9, 4.3, log(gd + 1.0))` : ''}; vec3 g0 = mix(sand, vec3(0.475, 0.41, 0.33), smoothstep(0.35, 0.7, gw)); g0 = mix(g0, vec3(0.17, 0.187, 0.205), 0.15 * ${v === 'a' ? '0.0' : 'lot'} * (1.0 - smoothstep(14.0, 40.0, gd))) * (0.90 + 0.22 * g2);${LVB ? ' own *= mix(1.0, dot(g0, vec3(0.3, 0.59, 0.11)) / 0.46, 0.7 * uGdK);' : ''} gc = mix(g0 * vec3(0.105, 0.105, 0.16), g0, day);   // (Las Vegas: the desert's tan from far off too, not the places' colours; a lens or a filter still shows those, uGdK; ?m3d-valley=b: a faint wash of them from afar)
+      float fe = vColor.a > 0.9795 && vColor.a < 0.987 ? (vColor.a - 0.981) / 0.004 : vColor.a > 0.5003 && vColor.a < 0.5016 ? (vColor.a - 0.5004) / 0.001 : -1.0; if (fe > -0.5) gk = 0.5 - 0.5 * clamp(fe, 0.0, 1.0); }   // (a place selected, pointed at or picked, js/map3d.js paintTile: half its own colour on its top, all of it on its edge and walls)
+` : ''}    diffuseColor.rgb = mix(own, gc, gk * uGdK * gOwn * top);
   }
 #endif
 `;
@@ -1240,6 +1284,75 @@ void lvFace(float k, vec2 c, vec3 N, vec3 V, vec3 L, float wy, float gl, inout v
     em += (h2 > 0.84 ? vec3(0.80, 0.88, 1.0) : vec3(1.0, 0.60, 0.24)) * (win * lv * gl * night * 0.80); }
     col = mix(col, m3dForm(col, N, L, y, clamp(yf * 1.3, 0.0, 1.0)), k < 7.5 || k > 13.5 ? 0.45 : 1.0); if (k > 7.5 && k < 13.5) em += base * day * mix(0.10, 0.03, smoothstep(0.0, 0.5, s)); }
 }`;
+  // the city on the valley's floor (js/map3d/icons-lv2.js lvFloor; js/map3d.js lvFloorMat): the valley's real mile grid of big streets, so Tropicana, Flamingo and Sahara run on where the Strip's own stop; half way
+  // between them the lesser ones; in each quarter mile rows of houses or larger pale roofs with their yards, trees, lots and shade; the airport's apron; and out by the mountains the open desert. Every edge is averaged over the
+  // ground a pixel covers, along the grid's two ways each for itself, and what is finer than that goes over to its mean and to a loose fleck of roofs and trees a few pixels wide: no stripes and no patchwork from afar
+  const LVCITY = `
+uniform vec2 uLvE[32]; uniform vec2 uLvZ; uniform float uLvQ;   // (uLvQ: the map's quality level, js/map3d.js qSet: from 1 the units, the cars and the trees go, from 2 the roofs' shade and half the fleck, from 3 the blocks themselves)
+float lvOut(vec2 w) { float t = clamp((w.y - uLvZ.x) / (uLvZ.y - uLvZ.x), 0.0, 1.0) * 31.0; int i = int(min(floor(t), 30.0)); vec2 e;
+#if __VERSION__ >= 300
+  e = mix(uLvE[i], uLvE[i + 1], t - float(i));
+#else
+  for (int k = 0; k < 31; k++) if (k == i) e = mix(uLvE[k], uLvE[k + 1], t - float(i));
+#endif
+  vec2 d = vec2(max(e.x - w.x, w.x - e.y), max(uLvZ.x - w.y, w.y - uLvZ.y)); return max(d.x, d.y); }   // (how far out from the Strip's places)
+float lvCov(float x, float w, float px) { return clamp((w - abs(x)) / max(px, 1e-4) + 0.5, 0.0, 1.0) * min(1.0, 2.0 * w / max(px, 1e-4)); }
+float lvBox(vec2 q, vec2 h, vec2 px) { return lvCov(q.x, h.x, px.x) * lvCov(q.y, h.y, px.y); }
+vec3 lvCity(vec2 w, float vd, inout vec3 em) {
+  vec2 px = max(fwidth(w), vec2(1e-4)); float pm = max(px.x, px.y), pg = sqrt(px.x * px.y), night = m3dS.x;
+  float g1 = m3dBr(w / 3.7 + 3.0), g2 = m3dBr(w / 1.27 + 21.0), g3 = m3dBr(w / 0.41 + 47.0), b1 = m3dN(w / 31.0 + 5.0), b2 = m3dN(w / 9.0 + 2.0);
+  vec3 sand = mix(vec3(0.58, 0.515, 0.43), vec3(0.475, 0.41, 0.33), smoothstep(0.35, 0.7, g1 * 0.45 + g2 * 0.4 + g3 * 0.15)) * (0.90 + 0.22 * g2);
+  vec3 wild = mix(vec3(0.56, 0.45, 0.33), vec3(0.47, 0.37, 0.27), b2) * (0.94 + 0.12 * g1);
+  vec2 rr = (w - vec2(4890.0, 2118.0)) / vec2(w.x > 4890.0 ? 78.0 : 104.0, w.y > 2118.0 ? 118.0 : 112.0); float edge = length(rr) + 0.30 * (b1 - 0.5) + 0.12 * (b2 - 0.5), town = 1.0 - smoothstep(0.78, 0.96, edge);
+  vec2 air = abs(w - vec2(4908.5, 2155.5)) - vec2(10.2, 7.0); float port = 1.0 - smoothstep(-0.05, 0.05 + pm, max(max(air.x, air.y), 0.72 * (air.x + air.y) + 2.2) + 1.6 * (b2 - 0.5));
+  vec3 c = wild;
+  if (town > 0.0) {
+    vec2 mile = vec2(10.9, 11.0), g = (w - vec2(4880.3, 2140.1)) / mile, hf = (fract(g * 2.0 + 0.5) - 0.5) * mile * 0.5, mf = (fract(g + 0.5) - 0.5) * mile; if (abs(g.x - 1.0) < 0.25) mf.x = hf.x = 2.6;   // (the Strip itself runs there)
+   
+    float farK = 1.0 - smoothstep(0.5, 2.6, pm), big = max(lvCov(mf.x, 0.13, px.x), lvCov(mf.y, 0.13, px.y)), mid = max(lvCov(hf.x, 0.075, px.x), lvCov(hf.y, 0.075, px.y)), rim = max(lvCov(mf.x, 0.20, px.x), lvCov(mf.y, 0.20, px.y));
+    vec2 q = floor(g * 4.0), l = (fract(g * 4.0) - 0.5) * mile * 0.25; float t = m3dH(q + 3.0), t2 = m3dH(q + 71.0), near = min(abs(mf.x), abs(mf.y)), core = 1.0 - smoothstep(9.0, 22.0, abs(w.x - 4893.0));
+    float homes = step(t, mix(0.80, 0.34, core)) * step(0.62, near), bare = step(0.965 - 0.05 * core, t);
+    // the two kinds of block: how large a lot is, how large its roof, and the street between
+    vec2 o = t2 < 0.5 ? l : l.yx, po = t2 < 0.5 ? px : px.yx, lot = homes > 0.5 ? vec2(0.128, 0.17) : vec2(0.68, 0.68), id; float st = 0.0, out0 = lvOut(w), k1 = uLvQ > 2.5 ? 0.0 : 1.0 - smoothstep(0.30, 0.85, max(po.x / lot.x, po.y / lot.y));
+    vec3 mean = homes > 0.5 ? vec3(0.47, 0.385, 0.29) : vec3(0.485, 0.42, 0.345), blk = mean;
+    if (k1 > 0.0) {   // (where a pixel is wider than a lot, only the mean: nothing of this is worked out)
+    if (homes > 0.5) { float r = (o.y + 1.3625) / 0.4542, k = fract(r) * 0.4542; st = max(lvCov(k - 0.2271, 0.0, po.y), lvCov(k, 0.036, po.y)); st = max(st, lvCov(k - 0.4542, 0.036, po.y)); o.y = (k - 0.2271); id = vec2(floor(o.x / lot.x), floor(r) * 2.0 + step(0.0, o.y)); o.y = abs(o.y) - 0.10; o.x = (fract(o.x / lot.x) - 0.5) * lot.x; }
+    else { id = floor(l / lot + 0.5); o = l - id * lot; po = px; }
+    id += q * 17.0; float h1 = m3dH(id), kp = smoothstep(-0.05, 0.05 + pm, out0 - 0.12 - 1.5 * m3dH(id + 53.0)), h3 = m3dH(id + 37.0), h4 = m3dH(id + 91.0); vec2 hs = homes > 0.5 ? vec2(0.044 + 0.008 * h3, 0.050 + 0.012 * h4) : vec2(0.13 + 0.14 * h3, 0.12 + 0.15 * h4) * step(0.14, h1);
+    vec3 roof = homes > 0.5 ? (h1 < 0.38 ? vec3(0.50, 0.335, 0.235) : h1 < 0.68 ? vec3(0.56, 0.46, 0.35) : h1 < 0.86 ? vec3(0.42, 0.37, 0.32) : vec3(0.66, 0.60, 0.52)) : (h1 < 0.60 ? vec3(0.72, 0.68, 0.60) : h1 < 0.80 ? vec3(0.62, 0.55, 0.45) : vec3(0.50, 0.46, 0.41));
+    vec3 yard = homes > 0.5 ? mix(vec3(0.50, 0.43, 0.33), vec3(0.42, 0.39, 0.27), h4) : mix(vec3(0.265, 0.255, 0.24), sand * 0.86, smoothstep(0.45, 0.75, h4));
+    if (homes < 0.5 && pm < 0.045 && uLvQ < 0.5) { float dk = 1.0 - smoothstep(0.012, 0.045, pm);   // (close by: the units on the large roofs and their parapets, the cars in the yards)
+      float ed = min(hs.x - abs(o.x), hs.y - abs(o.y)); roof = mix(roof, roof * 1.16, dk * lvCov(ed - 0.005, 0.005, pm)); vec2 uc = o / 0.075, ui = floor(uc); float uh = m3dH(ui + id * 3.0); vec2 up = (fract(uc) - 0.5) * 0.075; if (uh > 0.74 && ed > 0.03) { vec2 us = vec2(0.012 + 0.010 * fract(uh * 31.0), 0.010); roof = mix(roof, roof * 0.55, dk * lvBox(up - vec2(0.005, -0.008), us, px)); roof = mix(roof, vec3(0.60, 0.60, 0.58), dk * lvBox(up, us, px)); }
+      vec2 cc = o / vec2(0.024, 0.070), ci = floor(cc), cp = (fract(cc) - 0.5) * vec2(0.024, 0.070); float ch = m3dH(ci + id * 7.0); if (h4 < 0.62 && ch > 0.45) yard = mix(yard, ch > 0.80 ? vec3(0.70, 0.70, 0.68) : ch > 0.66 ? vec3(0.13, 0.14, 0.17) : ch > 0.58 ? vec3(0.42, 0.10, 0.08) : vec3(0.36, 0.38, 0.41), dk * lvBox(cp, vec2(0.0075, 0.016), px)); }
+    vec2 sh = (t2 < 0.5 || homes < 0.5 ? vec2(0.55, -0.83) : vec2(-0.83, 0.55)) * (homes > 0.5 ? 0.024 : 0.050); float rf = lvBox(o, hs, po), sd = uLvQ > 1.5 ? 0.0 : lvBox(o - sh, hs, po) * (1.0 - rf) * (1.0 - night);
+    blk = mix(yard, yard * vec3(0.52, 0.53, 0.62), 0.85 * sd); blk = mix(blk, roof * (homes > 0.5 ? 0.90 + 0.20 * step(0.0, o.y) : 1.0), rf);
+    // the trees: a dusty crown and its shade in some of the lots
+    if (pm < 0.10 && uLvQ < 0.5) { vec2 tc = w / 0.105, ti = floor(tc); float th = m3dH(ti + 7.0); vec2 tp = (tc - ti - 0.3 - 0.4 * vec2(th, m3dH(ti + 19.0))) * 0.105; float tr = 0.017 + 0.016 * fract(th * 13.0), on = step(1.0 - (homes > 0.5 ? 0.34 : 0.16), th) * (1.0 - smoothstep(0.03, 0.10, pm)) * (1.0 - 0.8 * rf);
+      blk = mix(blk, blk * 0.55, on * (1.0 - smoothstep(-0.006, 0.006 + pm, length(tp - vec2(0.012, -0.018)) - tr)) * (1.0 - night)); blk = mix(blk, mix(vec3(0.20, 0.235, 0.115), vec3(0.31, 0.32, 0.17), smoothstep(-0.02, 0.02, tp.y - tp.x)), on * (1.0 - smoothstep(-0.004, 0.004 + pm, length(tp) - tr))); }
+    blk = mix(blk, vec3(0.285, 0.27, 0.25), 0.88 * st); blk = mix(mean, mix(sand, blk, kp), k1);
+    }
+    blk = mix(blk, sand, max(bare, (1.0 - smoothstep(0.1, 1.6, out0)) * (1.0 - k1))); c = mix(blk, sand, 0.10);
+    // the fleck: pale roofs and dark trees a few pixels wide, at a size that follows the pixel's in steps, each going over into the next
+    float fk = smoothstep(0.3, 1.8, out0) * (1.0 - k1 * 0.92) * (1.0 - 0.75 * smoothstep(60.0, 190.0, vd));
+    if (fk > 0.0) { float ls = log2(max(pg, 0.012) * 7.0), fl = floor(ls), s0 = exp2(fl), n1, n2; if (uLvQ > 1.5) { s0 *= 1.5; n1 = m3dN(w / s0 + 9.0); n2 = m3dN(w / (s0 * 1.3) + 57.0); } else { n1 = mix(m3dN(w / s0 + 9.0), m3dN(w / (2.0 * s0) + 9.0), ls - fl); n2 = mix(m3dN(w / (s0 * 1.3) + 57.0), m3dN(w / (s0 * 2.6) + 57.0), ls - fl); }
+      c = mix(c, vec3(0.75, 0.66, 0.555), 0.60 * fk * smoothstep(0.60, 0.80, n1)); c = mix(c, vec3(0.30, 0.268, 0.185), 0.55 * fk * smoothstep(0.58, 0.80, n2)); }
+    float thin = smoothstep(0.2, 2.2, out0); c *= mix(1.0, 0.93 + 0.14 * b2, thin); mid *= smoothstep(0.3, 1.2, out0);
+    c = mix(c, sand * 0.95, 0.55 * rim * farK * (1.0 - big)); float road = max(big, mid * 0.9) * farK; c = mix(c, vec3(0.215, 0.205, 0.19), 0.90 * road); c = mix(c, vec3(0.62, 0.58, 0.48), 0.6 * max(lvCov(mf.x, 0.008, px.x), lvCov(mf.y, 0.008, px.y)) * farK);
+    if (port > 0.0) {
+    vec3 ap = mix(vec3(0.53, 0.50, 0.45), vec3(0.47, 0.44, 0.39), g1) * (0.95 + 0.1 * g3); float rw = max(lvBox(w - vec2(4908.2, 2158.6), vec2(9.3, 0.17), px), lvBox(w - vec2(4908.2, 2160.8), vec2(9.0, 0.17), px)); vec2 v = w - vec2(4900.6, 2153.6); v.x += v.y * 0.13; rw = max(rw, max(lvBox(v, vec2(0.15, 4.4), px), lvBox(v - vec2(1.6, 0.0), vec2(0.15, 4.4), px)));
+    float tw = max(max(lvBox(w - vec2(4908.2, 2157.5), vec2(9.0, 0.08), px), lvBox(w - vec2(4908.2, 2159.7), vec2(9.0, 0.08), px)), lvBox(v - vec2(0.8, 0.0), vec2(0.08, 4.2), px)), ck = max(lvBox(w - vec2(4905.2, 2153.0), vec2(2.7, 1.9), px), lvBox(w - vec2(4912.6, 2151.2), vec2(2.6, 1.3), px)), tb = max(max(lvBox(w - vec2(4903.8, 2151.9), vec2(1.1, 0.32), px), lvBox(w - vec2(4912.6, 2150.7), vec2(1.9, 0.30), px)), max(lvBox(w - vec2(4906.1, 2153.4), vec2(1.2, 0.16), px), lvBox(w - vec2(4906.1, 2153.4), vec2(0.16, 1.1), px)));
+    vec2 ws = w - vec2(0.09, -0.13); float ts = max(max(lvBox(ws - vec2(4903.8, 2151.9), vec2(1.1, 0.32), px), lvBox(ws - vec2(4912.6, 2150.7), vec2(1.9, 0.30), px)), max(lvBox(ws - vec2(4906.1, 2153.4), vec2(1.2, 0.16), px), lvBox(ws - vec2(4906.1, 2153.4), vec2(0.16, 1.1), px)));
+    ap = mix(ap, vec3(0.38, 0.365, 0.34), 0.85 * max(ck, tw)); ap = mix(ap, ap * 0.5, ts * (1.0 - night)); ap = mix(ap, vec3(0.60, 0.565, 0.50), tb); ap = mix(ap, vec3(0.22, 0.215, 0.21), 0.88 * rw); c = mix(c, ap, port);
+    }
+    // by night: the big streets' lamps in a line, the small ones' and the porches as loose warm points, thinner far out
+    if (night > 0.0) { float pool = 0.45 + 0.75 * m3dBr(w / 0.55 + 7.0), pt; { float ls = log2(max(pg, 0.012) * 5.0), fl = floor(ls), s0 = exp2(fl); vec2 a = floor(w / s0), b = floor(w / (2.0 * s0)); float ra = length(fract(w / s0) - 0.5), rb = length(fract(w / (2.0 * s0)) - 0.5); pt = mix(step(0.80, m3dH(a + 5.0)) * (1.0 - smoothstep(0.08, 0.50, ra)), step(0.80, m3dH(b + 5.0)) * (1.0 - smoothstep(0.08, 0.50, rb)), ls - fl); }
+      float wm = m3dH(floor(w / 0.7)); vec3 lamp = mix(vec3(1.0, 0.50, 0.17), vec3(1.0, 0.76, 0.46), step(0.72, wm));
+      em += night * town * (1.0 - 0.75 * port) * (lamp * pt * (0.42 - 0.20 * bare) * (0.55 + 0.45 * b2) + vec3(1.0, 0.50, 0.17) * (0.24 * big * pool * farK + 0.09 * mid * pool * farK + 0.018)); }
+    c = mix(wild, c, town);
+  }
+  c *= mix(vec3(1.0), vec3(0.93, 1.0, 1.13), smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - night)); c = mix(c, c * vec3(0.105, 0.105, 0.16), night); return c;
+}
+`;
   // the setting of the Las Vegas Strip: the valley floor round it, tan desert under a mile grid of streets and roofs, and the mountains that ring it (their shape: js/map3d/icons-lv2.js
   // lvSetting). One mesh, one draw, no shadow; a: how much of it covers what lies under it (0 beside the Strip, so its own ground and shadows show), hill: 1 on a mountain, up: how far up
   // it. It takes the state's own colours (m3dS, m3dP), so golden hour, night, cloud and fog need nothing more
@@ -1333,7 +1446,7 @@ float twN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); 
 
   window.M3D.paint = {
     TWIN, TWINF, live: false, PO, AU, AC, AF, state: SS, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
-    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, SAND, SURF, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, PIER0: PON ? PIER0 : 0, LVFACE, lvSetting,
+    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, SAND, SURF, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, LVCITY: LVV ? LVCITY : '', desert: LVV ? on => { PC[P_.indexOf('dst') * 3] = on ? 1 : 0; } : null, PIER0: PON ? PIER0 : 0, LVFACE, lvSetting,
     WATER: WATER_R, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,
     frame(t, quality, land, mid) { SH.x = t; SH.y = quality > 0 ? 0 : 1; SH.z = land || 0; SH.w = mid || 0; }

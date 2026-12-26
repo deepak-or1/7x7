@@ -1,5 +1,5 @@
 // The city squares of San Francisco for the 3D map (beta), each as the real place: Union Square, Washington Square with the church of Saints Peter and Paul, Civic Center Plaza, Dolores Park and
-// Portsmouth Square. Each is an entry pushed onto window.M3D.extra, as the landmarks of icons-sf.js are, at its true size on the ground as drawn (flat: it keeps its size at every distance).
+// Portsmouth Square; and the Music Concourse in Golden Gate Park. Each is an entry pushed onto window.M3D.extra, as the landmarks of icons-sf.js are, at its true size on the ground as drawn (flat: it keeps its size at every distance).
 // ?m3d-squares=old: nothing of this file: Union Square, Washington Square, Civic Center Plaza and Dolores Park the plain lawns with trees round them that they were, Portsmouth Square bare ground, as it was.
 // A square's frame: u runs east along its streets, v south, metres from its point (at), turned ry degrees; heights are metres as drawn over the ground at that point. What stands up is built
 // inside up(), which draws its heights as the buildings' are (land.js HX). What the rest of the map needs of a square:
@@ -346,6 +346,68 @@
       LAMPS.forEach(([u, v], i) => { const y = u < 0 ? f(u, v) : g(u, v); k.lamp(u, v, y, 4.8, i % 2 ? 0.5 : 0.35); }); k.up(-11.5, f(-11.5, 20), 20, 0, () => { b.box('sqStone', 0, 0, 0, 1.6, 1.6, 1.2); b.lathe('sqBronze', 0, 0, [[0.6, 1.2], [0.4, 2.8], [0.45, 3.4], [0.2, 3.7], [0.26, 4], [0, 4.4]], 7, O); b.beam('sqBronze', [0.2, 3.4, 0], [0.5, 4.9, 0], 0.18); }); k.feet.push([-11.5, 20, 1]);
       for (const v of [-34, -26, 22, 28]) k.bench(5.5, v, g(5.5, v), 90);
     } });
+
+  // ---------- the Music Concourse in Golden Gate Park ----------
+  // Between the de Young and the Academy of Sciences: the oval garden, lower than the drives round it, of pollarded plane trees in rows on gravel, a walk down its middle with three fountains, and at its south-west end the Spreckels Temple of
+  // Music (1900). u runs north-east along it, v south-east, as the two museums stand. The Temple's plan is the City's outline: 50 m across, its middle 20 m wide with a block of 18 m behind it, its two wings 5 m deep; the middle 21 m high and the
+  // wings about 11 are from general knowledge (the City's one height for all of it, the middle one, is 12.4 m), and so are the arch, the coffered niche, the columns and the garden. The ground as drawn has no hollow here: the garden lies on it inside a low bank.
+  // ?m3d-parkbits=old: the plain lawn it was, the Temple a public building with a hipped red roof
+  if (!/[?&]m3d-parkbits=old(?:&|$)/.test(location.search)) {
+    Object.assign(M, { sqTemple: ['#e9dcc2', '#77717f'], sqTempleS: ['#cdbb9a', '#5b566a'], sqTempleL: ['#f3ead6', '#8b8490'], sqNiche: ['#dcc9a4', '#a98662'], sqCoffer: ['#b89f78', '#7a5f4a'], sqGravel: ['#d9c8a8', '#403d39'], sqWalk: ['#e2dacb', '#57524a'], sqPoolW: ['#7dbccb', '#2a4a60'], sqSpray: ['#eef7f8', '#8d9db0'] });
+    const AT = [-122.467441, 37.770662], CU = -4, RU = 104, RV = 50, BU = -132.4, BV = -1.1, oval = (f, n = 48) => Array.from({ length: n }, (_, i) => { const a = i / n * TAU, C = Math.cos(a), S = Math.sin(a), e = 2 / 2.5; return [CU + Math.sign(C) * Math.pow(Math.abs(C), e) * (RU + f), Math.sign(S) * Math.pow(Math.abs(S), e) * (RV + f)]; }), inside = (u, v, f) => Math.pow(Math.abs(u - CU) / (RU + f), 2.5) + Math.pow(Math.abs(v) / (RV + f), 2.5) < 1;
+    // (the City's own box for the Temple gives way to it: js/map3d/fabric.js)
+    const q = land.proj(AT), c = Math.cos(41.9 * D2R), s = Math.sin(41.9 * D2R), X0 = q[0] + (BU * c + BV * s) / U, Z0 = q[1] + (BV * c - BU * s) / U, e = 20 / U; (M3D.lmBare = M3D.lmBare || {}).musicconcourse = { tops: [], way: [], boxes: [[X0 - e, Z0 - e, X0 + e, Z0 + e]] };
+    // the Temple, its middle at (0, 0), its front to +u; near: with all its parts
+    const temple = (k, near) => { const b = k.b, F = 6.4, R = 7.2, SP = 9.4, W = 9.9, T = 21, n = near ? 14 : 6, arch = Array.from({ length: n + 1 }, (_, i) => { const a = Math.PI * (1 - i / n); return [Math.cos(a) * R, SP + Math.sin(a) * R]; }), OUT = [400, 0, 0], quad = (m, p, o, lit = 0) => k.face(m, p, o, lit);
+      k.up(BU, Math.max(k.h(BU + 6, BV), k.h(BU - 6, BV), k.h(BU, BV - 20), k.h(BU, BV + 20)), BV, 0, () => {
+        // the stage and the ground floor under the whole of it
+        b.box('sqTempleS', 0, -8, 0, 13.4, 20.4, 9.4); b.box('sqTempleS', -10.4, -8, 0, 7.4, 18.2, 9); b.box('sqTemple', 10, -8, 0, 8, 25, 9.3);
+        // the middle: its sides, back and top, and the front with the great arch cut in it
+        quad('sqTemple', [[F, 1.3, -W], [-F, 1.3, -W], [-F, T, -W], [F, T, -W]], [0, 0, -400]); quad('sqTemple', [[F, 1.3, W], [-F, 1.3, W], [-F, T, W], [F, T, W]], [0, 0, 400]); quad('sqTemple', [[-F, 1.3, -W], [-F, 1.3, W], [-F, T, W], [-F, T, -W]], [-400, 0, 0]); quad('sqTempleL', [[-F, T, -W], [F, T, -W], [F, T, W], [-F, T, W]], [0, 400, 0]);
+        for (const z of [-1, 1]) quad('sqTemple', [[F, 1.3, z * R], [F, 1.3, z * W], [F, T, z * W], [F, T, z * R]], OUT); for (let i = 0; i < n; i++) { const [z0, y0] = arch[i], [z1, y1] = arch[i + 1]; quad('sqTemple', [[F, y0, z0], [F, y1, z1], [F, T, z1], [F, T, z0]], OUT); }
+        // the niche: a half round wall under a quarter of a sphere, coffered in rows, softly lit at night
+        const m = near ? 12 : 6, rows = near ? 5 : 2, P = (a, t, r = R) => [F - Math.sin(a) * Math.cos(t) * r, SP + Math.sin(t) * r, Math.cos(a) * Math.cos(t) * r];
+        for (let i = 0; i < m; i++) { const a = i / m * Math.PI, d = (i + 1) / m * Math.PI, mid = (a + d) / 2, o = [Math.sin(mid) * 400, 0, -Math.cos(mid) * 400]; quad('sqNiche', [[F - Math.sin(a) * R, 1.3, Math.cos(a) * R], [F - Math.sin(d) * R, 1.3, Math.cos(d) * R], P(d, 0), P(a, 0)], o, 0.32);
+          for (let j = 0; j < rows; j++) { const t0 = j / rows * Math.PI / 2, t1 = (j + 1) / rows * Math.PI / 2, tm = (t0 + t1) / 2, w = [Math.sin(mid) * Math.cos(tm) * 400, -Math.sin(tm) * 400, -Math.cos(mid) * Math.cos(tm) * 400]; quad(near ? 'sqTempleL' : 'sqCoffer', [P(a, t0), P(d, t0), P(d, t1), P(a, t1)], w, 0.34); if (near && j < rows - 1) { const g = 0.17, A = lerp(a, d, g), D = lerp(a, d, 1 - g), S = lerp(t0, t1, g), E = lerp(t0, t1, 1 - g), r = R - 0.1; quad('sqCoffer', [P(A, S, r), P(D, S, r), P(D, E, r), P(A, E, r)], w, 0.2); } } }
+        // the block behind and the two wings
+        b.box('sqTempleS', -10.3, 0.9, 0, 7.4, 18, 11.6);
+        for (const z of [-1, 1]) { b.box('sqTempleS', -0.1, -8, z * 17.5, 5.6, 15.6, 9.2); b.box('sqTemple', -0.1, 8.6, z * 17.5, 5.6, 15.6, 2); b.box('sqTempleL', -0.1, 10.6, z * 17.5, 6.1, 16.1, 0.45); b.box('sqTemple', -0.1, 1.2, z * 23.7, 5, 3, 7.4); if (!near) { b.box('sqTempleS', -0.1, 1.2, z * 16, 3, 12, 7.4); continue; }
+          for (const x of [-2.1, 1.9]) for (let i = 0; i < 5; i++) { const w = z * (10.9 + i * 2.7); b.cyl('sqTempleL', x, 1.2, w, 0.62, 0.52, 6.6, 8, O); b.box('sqTempleL', x, 7.8, w, 1.4, 1.4, 0.8); } }
+        if (!near) return;
+        // steps up to the stage, the mouldings of the middle, the ring round the arch, its columns in pairs under a cornice, the panel over it
+        for (let i = 0; i < 3; i++) b.box('sqTempleL', 14.3 + i * 0.75, -8, 0, 0.75, 14, 8.9 - i * 0.42);
+        for (const [y, h, g] of [[17.6, 0.5, 0.35], [19.9, 0.45, 0.5], [20.7, 0.5, 0.75]]) b.box('sqTempleL', 0, y, 0, 2 * (F + g), 2 * (W + g), h); b.box('sqTemple', 0, 21.2, 0, 2 * F, 2 * W - 5, 1.1); b.box('sqTempleL', 0, 22.3, 0, 2 * F + 0.5, 2 * W - 4.6, 0.3);
+        for (let i = 0; i < n; i++) { const [z0, y0] = arch[i], [z1, y1] = arch[i + 1], g = (z, y, r) => [z * r / R, SP + (y - SP) * r / R], A = g(z0, y0, R + 0.9), D = g(z1, y1, R + 0.9); quad(i % 2 ? 'sqTempleL' : 'sqTempleS', [[F + 0.22, y0, z0], [F + 0.22, y1, z1], [F + 0.22, D[1], D[0]], [F + 0.22, A[1], A[0]]], OUT); }
+        for (const z of [-1, 1]) { for (const w of [8.0, 9.5]) { b.box('sqTempleS', F + 0.9, 1.3, z * w, 1.3, 1.3, 1.5); b.cyl('sqTempleL', F + 0.9, 2.8, z * w, 0.52, 0.44, 8.4, 8, O); b.box('sqTempleL', F + 0.9, 11.2, z * w, 1.25, 1.25, 0.7); } b.box('sqTemple', F + 0.8, 11.9, z * 8.75, 1.9, 3.1, 1.1); b.box('sqTempleL', F + 0.85, 13, z * 8.75, 2.3, 3.5, 0.4);
+          k.face('sqTempleS', [[F + 0.12, 14.4, z * 9.3], [F + 0.12, 16.8, z * 9.3], [F + 0.12, 16.8, z * 7.6], [F + 0.12, 15.6, z * 7.6]], OUT); }
+        b.box('sqTempleS', F + 0.05, 18.4, 0, 0.3, 9, 1.2); b.lathe('sqTempleL', F + 0.6, 0, [[0.2, 16.3], [0.8, 16.9], [0.7, 18], [0, 18.3]], 6, O);
+        for (const z of [-1, 1]) for (let i = 0; i < 9; i++) for (const x of [-2.8, 2.6]) b.box('sqTempleL', x, 11.05, z * (10.6 + i * 1.7), 0.3, 0.55, 1); for (const z of [-1, 1]) { for (const x of [-2.8, 2.6]) b.box('sqTempleL', x, 12.05, z * 17.4, 0.45, 15.4, 0.25); b.box('sqDoor', 1.1, 1.3, z * 5.4, 0.3, 1.5, 3.2, { ry: z * 45 }); }
+        b.light([9, 6, 0], 'warm', 1.3); for (const z of [-1, 1]) b.light([0, 5, z * 17], 'warm', 0.8); }); };
+    const FOUNT = [[CU, 0, 7.2], [CU - 52, 0, 4.8], [CU + 52, 0, 4.8]], TREES = []; for (const v of [10.5, 19.5, 28.5, 37.5]) for (const z of [-1, 1]) for (let i = 0; i < 19; i++) { const u = CU - 90 + i * 10; if (!inside(u, v, -8) || Math.abs(u - CU) < 7 || FOUNT.some(f => Math.hypot(u - f[0], v - f[1]) < f[2] + 4) || (u < CU - 78 && v < 24)) continue; TREES.push([u, v * z]); }
+    site({ id: 'musicconcourse', at: AT, ry: 41.9, label: '', park: 'Music Concourse', box: [-148, 112, -76, 79], reach: [-148, 112, -58, 58], cell: 17,
+      far: { cell: 60, px: 60, build(k) { const b = k.b; k.lay('sqGravel', oval(0, 16), 0.3, 0); for (const v of [-1, 1]) for (const [u0, u1] of [[-74, -8], [0, 66]]) k.up(lerp(u0, u1, 0.5), k.h(lerp(u0, u1, 0.5), v * 24), v * 24, 0, () => b.box('sqTreeA', 0, 1.6, 0, u1 - u0, 30, 4)); temple(k, false); } },
+      build(k) {
+        const b = k.b, LAMPS = []; for (const u of [-78, -34, 26, 70]) for (const v of [-5.6, 5.6]) LAMPS.push([CU + u, v]); for (const u of [-60, 0, 60]) for (const v of [-43, 43]) LAMPS.push([CU + u, v]);
+        k.warm = (u, v) => { let w = 0; for (const [x, z] of LAMPS) w = Math.max(w, Math.exp(-((x - u) ** 2 + (z - v) ** 2) / 110)); w = Math.max(w, 0.9 * Math.exp(-((u - BU - 16) ** 2 / 130 + (v - BV) ** 2 / 220))); return w < 0.04 ? 0 : w; };
+        // the gravel, the walks on it: down the middle, across, and out to the two museums; a forecourt before the Temple
+        k.lay('sqGravel', oval(0), 0, 0.45); k.lay('sqWalk', rect(BU + 15, CU - 92, -17, 15), 0.1, 0.6); k.lay('sqWalk', rect(CU - 92, CU + 101, -4.4, 4.4), 0.14, 0.6); k.lay('sqWalk', rect(-3.5, 7.5, -74, 0), 0.18, 0.5); k.lay('sqWalk', rect(-3.5, 7.5, 0, 52), 0.18, 0.5); k.lay('sqWalk', [[-3.5, 52], [7.5, 52], [33, 76], [19, 76]], 0.18, 0.5);
+        // the low bank round it: grass up from the gravel and down again outside, a pale kerb on its crest; open where the walks go through and before the Temple
+        { const n = 72, I = oval(0, n), C1 = oval(4.6, n), C2 = oval(5.8, n), E = oval(11.5, n), H = 1.7, open = i => { const p = C1[i % n]; return (Math.abs(p[1]) < 9 && p[0] > 0) || (p[0] < CU - 88 && Math.abs(p[1] + 1) < 20) || (p[0] > -8 && p[0] < 12); }, at = (p, d) => [p[0], k.h(p[0], p[1]) + d, p[1]], N = (p, s) => { const a = Math.atan2(p[1] / RV, (p[0] - CU) / RU), l = Math.hypot(1, 0.36); return [Math.cos(a) * s * 0.36 / l, 1 / l, Math.sin(a) * s * 0.36 / l]; }, turn = q => [q[0] * c + q[2] * s, q[1], q[2] * c - q[0] * s];
+          for (let i = 0; i < n; i++) { const j = (i + 1) % n, oi = open(i), oj = open(j); if (oi && oj) continue; const hi = oi ? 0.05 : H, hj = oj ? 0.05 : H, strip = (m, A, B, a0, a1, b0, b1, g) => { const Q = [at(A[i], a0), at(A[j], a1), at(B[j], b1), at(B[i], b0)], w = Q.map(q => turn(N([q[0], q[2]], g))); for (const t of [[0, 1, 2], [0, 2, 3]]) k.tri(m, t.map(e => Q[e]), t.map(e => w[e]), null); }; strip('sqLawnB', I, C1, 0.05, 0.05, hi, hj, -1); strip('sqStone', C1, C2, hi, hj, hi, hj, 0); strip('sqLawn', C2, E, hi, hj, -0.3, -0.3, 1); } }
+        // the plane trees, cut back to their knuckles each winter: a short pale trunk, four thick arms, a low crown
+        TREES.forEach(([u, v], i) => { const r = 3.1 + (i * 7 % 5) * 0.12, h = 6 + (i * 3 % 4) * 0.2; k.feet.push([u, v, 0.6]); k.up(u, k.h(u, v), v, (i * 47) % 360, () => { b.cyl('sqTrunk', 0, -0.4, 0, 0.42, 0.34, 3, 4, O); b.loft(i % 3 ? 'sqTreeA' : 'sqTreeP', [k.disc(r * 0.6, 6, 2.5), k.disc(r, 6, 3.7), k.disc(r * 0.92, 6, h - 1.2)], O); b.loft(i % 4 ? 'sqTreeP' : 'sqTreeB', [k.disc(r * 0.92, 6, h - 1.2), k.disc(r * 0.45, 6, h)]); }); });
+        // the fountains: a round stone rim, water, a pedestal; the middle one the largest
+        for (const [u, v, r] of FOUNT) { k.feet.push([u, v, r + 0.6]); k.up(u, k.h(u, v), v, 0, () => { b.lathe('sqStone', 0, 0, [[r + 0.5, -0.5], [r + 0.5, 0.8], [r - 0.1, 0.8], [r - 0.1, 0.4]], 18, O); b.cyl('sqPoolW', 0, 0.2, 0, r - 0.05, r - 0.05, 0.35, 18); b.lathe('sqStoneS', 0, 0, [[1.1, 0.4], [0.7, 1.4], [0.6, 2.2], [r * 0.32, 2.7], [r * 0.32, 2.95], [0.3, 2.95]], 10, O); b.lathe('sqSpray', 0, 0, [[0.16, 2.9], [0.34, 3.9], [0, 4.7]], 6, O); }); }
+        temple(k, true); k.blocks.push([BU - 14.5, BU + 15, BV - 26, BV + 26]);
+        k.small = b.pos.length / 3;
+        // lamps, benches along the walk and before the stage
+        LAMPS.forEach(([u, v], i) => { k.feet.push([u, v, 0.4]); k.lamp(u, v, k.h(u, v), 4.6, i % 2 ? 0.5 : 0); });
+        for (const g of [-1, 1]) for (let i = 0; i < 12; i++) { const u = CU - 74 + i * 13.4; if (Math.abs(u - CU) < 10 || FOUNT.some(f => Math.abs(u - f[0]) < f[2])) continue; k.bench(u, g * 5.6, k.h(u, g * 5.6), g > 0 ? 180 : 0); }
+        for (let r = 0; r < 4; r++) for (let i = -3; i <= 3; i++) { if (!i) continue; const a = i * 0.13, d = 27 + r * 3.2, u = BU + Math.cos(a) * d, v = BV + Math.sin(a) * d; k.bench(u, v, k.h(u, v), -90 - a / D2R); }
+      } });
+    // (one that cannot be built: the City's box stands there again)
+    const L = X[X.length - 1], build = L.build; L.build = b => { try { build(b); } catch (err) { delete M3D.lmBare.musicconcourse; throw err; } };
+  }
 
   // ---------- what the parks (js/map3d/parks.js) ask of the squares that stand: the parks they take the place of, and the squares' trees, drawn with the parks': [x, z, crown radius in metres, height over radius, tint]; the tint's number says whether it is a round tree or a fir (js/map3d/grove.js) ----------
   Object.defineProperty(M3D, 'sqGreen', { configurable: true, get() { const L = sites.filter(k => !k.failed), T = [], R = rng(1234);

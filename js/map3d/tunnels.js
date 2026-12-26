@@ -25,7 +25,7 @@
   const M3D = window.M3D, land = M3D && M3D.land; if (!land) return;
   if (/[?&]m3d-roads=(old|off|flat)(?:&|$)/.test(location.search)) return;
   const K = 1 / land.UNIT_M, V = M3D.hx() * K, A = 1.24 * K, LIFT = 0.022, proj = land.proj;   // a metre along, up, and across as drawn; the roadway over its ground (js/map3d/roads.js)
-  const SHEET = 0.02;   // (Las Vegas outside its blocks: the desert is one flat sheet, this much under the height its roads lie on, js/map3d.js)
+  const SHEET = land.VALLEY ? 0 : 0.02;   // (Las Vegas outside its blocks: the desert is one flat sheet, this much under the height its roads lie on, js/map3d.js; the valley's floor is at that height itself, land.LOW_V)
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sstep = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
   const DMAX = 1.3, GUP = 0.095, GDN = 0.35;   // how far out a road may be let down; its climb out of the ground, at most; how steeply the ground may fall away from a mouth without the mouth going deeper
 
@@ -615,7 +615,7 @@ bool tnHole(vec3 w) { if (uTnB.w < 0.5 || distance(w.xz, uTnB.xy) > uTnB.z) retu
   // (at: where the shader has the point's place in the world, for a material that is not one of three.js's own)
   function hole(m, at = '(cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz)') {
     const f = m.onBeforeCompile, k = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey') ? m.customProgramCacheKey : () => f.toString(); m.customProgramCacheKey = () => k.call(m) + '|tn';
-    m.onBeforeCompile = function (s, r) { f.call(m, s, r); if (s.uniforms.uTn) return; if (!U.uTn.value) blank(); s.uniforms.uTn = U.uTn; s.uniforms.uTnB = U.uTnB;
+    m.onBeforeCompile = function (s, r) { f.call(m, s, r); if (!U.uTn.value) blank(); s.uniforms.uTn = U.uTn; s.uniforms.uTnB = U.uTnB; if (s.fragmentShader.includes('tnHole')) return;   // (told by its text: a ShaderMaterial keeps its uniforms from one program to the next)
   s.fragmentShader = s.fragmentShader.replace(/void main\(\)\s*\{/, HOLE + 'void main() {\nif (tnHole(' + at + ')) discard;'); };
   }
   const holes = () => { if (!U.uTn.value) blank(); return { uTn: U.uTn, uTnB: U.uTnB }; };   // (for the frame's last pass, js/map3d/post.js, with HOLE)

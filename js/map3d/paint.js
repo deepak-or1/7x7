@@ -50,7 +50,7 @@
   const SK = { paper: qn('gpaper', 1) > 0, town: qn('gtown', 1) > 0, heaps: qn('gheaps', 0) > 0 };
   // ---- the Las Vegas valley (js/map3d/land.js VALLEY; ?m3d-valley=old none of it) ----
   // dst: x 1 while the map is over Las Vegas (desert, below): the ground's far haze and the sky follow it. m3dDust: the haze of the desert, a pale warm dust, over the ground and the freeways, in place of the bay's blue
-  const LVV = !/[?&]m3d-(?:valley=old|vegas=old|look=0|parks=off|ground=old)(?:&|$)/.test(location.search), LVB = /[?&]m3d-valley=b(?:&|$)/.test(location.search), LVWASH = 0.635;   // (LVWASH: how much of a place's own colour b's ground takes at most, far off)
+  const LVV = !/[?&]m3d-(?:valley=old|vegas=old|look=0|parks=off|ground=old)(?:&|$)/.test(location.search), LVB = !/[?&]m3d-valley=a(?:&|$)/.test(location.search), LVWASH = 0.635;   // (LVWASH: how much of a place's own colour b's ground takes at most, far off)
   // the sky's two shared uniforms, as SH: m3dS (x night, y the cloud deck, z rain, w fog, each 0 to 1) and m3dP, the state's colours and
   // numbers (linear), one vec3 each, named in the shaders by P_ below; set by after() each time the look is made
   const SS = { x: 0, y: 0, z: 0, w: 0 }, P_ = ['inD', 'inW', 'inS', 'w0', 'w1', 'w2', 'w3', 'hz', 'sm', 'zn', 'cr', 'bc', 'bd', 'ft', 'fa', 'vt', 'k1', 'k2', 'gc', 'c0', 'c1', 'c2', 'c3', 'rim', 'warm', 'dk0', 'dk1', 'k3', 'tw', 'tg', 'fsh', 'mD', 'mW', 'mS'].concat(PO ? ['pf'] : [], LVV ? ['dst'] : []), PC = new Float32Array(P_.length * 3);

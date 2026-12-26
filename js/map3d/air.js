@@ -6,6 +6,7 @@
 // World frame: x = map x, z = map y (south), y = up. Needs THREE. Defines window.M3D.air.
 (function () {
   'use strict';
+  const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);   // ?m3d-glitch=old: the fog's sheets with their folds in white lines and their hard cuts, as they were
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
   const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -71,11 +72,11 @@ void main(){ vec3 d = normalize(vDir); float e = max(d.y, 0.0);
     const U = { uT: { value: 0 }, uD: { value: 100 }, uWave: { value: 0.1 }, uGlint: { value: 0.2 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uNoise: { value: flatNoise(THREE) } };
     const PT = window.M3D.paint && window.M3D.paint.live ? window.M3D.paint : null;   // the painted look; null: everything as it is
     mat.customProgramCacheKey = () => 'm3d-water' + (PT ? '-p' : '');
-    mat.onBeforeCompile = s => { for (const k in U) s.uniforms[k] = U[k];
+    mat.onBeforeCompile = s => { for (const k in U) s.uniforms[k] = U[k]; if (PT && PT.FREE) s.uniforms.uStk = window.M3D.post && window.M3D.post.streak || { value: 0 };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vWp; uniform float uT; uniform float uD; uniform float uWave; uniform float uGlint; uniform vec3 uSun; uniform vec3 uSunC; uniform sampler2D uNoise;
-vec2 m3dRipple(vec2 p, float s) { p = vec2(p.x * 0.8 + p.y * 0.6, (p.y * 0.8 - p.x * 0.6) * 2.3); return (texture2D(uNoise, p / s + uT * vec2(0.004, 0.016)).rg - 0.5) + (texture2D(uNoise, p.yx / (s * 0.63) - uT * vec2(0.012, 0.003)).rg - 0.5); } // long ripples, lying across the wind`)
+${PT && PT.FREE || ''}vec2 m3dRipple(vec2 p, float s) { p = vec2(p.x * 0.8 + p.y * 0.6, (p.y * 0.8 - p.x * 0.6) * 2.3); return (texture2D(uNoise, p / s + uT * vec2(0.004, 0.016)).rg - 0.5) + (texture2D(uNoise, p.yx / (s * 0.63) - uT * vec2(0.012, 0.003)).rg - 0.5); } // long ripples, lying across the wind`)
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
 
 ${PT ? "" : `
@@ -147,26 +148,33 @@ void main(){ float a = vE.x, line = 0.8 + 0.07 * sin(uT * 0.8 + vE.y * 1.7) + 0.
     const near = (i, j) => { for (let b = Math.max(0, j - 2); b <= Math.min(nz, j + 2); b++) for (let a = Math.max(0, i - 2); a <= Math.min(nx, i + 2); a++) if (M[b * n1 + a] > 3) return true; return false; };
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) if (near(i, j)) Hh[j * n1 + i] = heightAt(box[0] + i * cell, box[1] + j * cell);
     { const O = new Float32Array(Hh.length); for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { let m = 0; for (let b = Math.max(0, j - 1); b <= Math.min(nz, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(nx, i + 1); a++) m = Math.max(m, Hh[b * n1 + a]); O[j * n1 + i] = m; } Hh = O; } // the highest ground near by: a sheet does not cut into a wall at a shore, it spills over it
-    for (let pass = 0; pass < 1; pass++) { const O = new Float32Array(Hh.length); for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { let s = 0, c = 0; for (let b = Math.max(0, j - 1); b <= Math.min(nz, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(nx, i + 1); a++) { s += Hh[b * n1 + a]; c++; } O[j * n1 + i] = s / c; } Hh = O; }
+    for (let pass = 0; pass < (GLI ? 6 : 1); pass++) { const O = new Float32Array(Hh.length); for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { let s = 0, c = 0; for (let b = Math.max(0, j - 1); b <= Math.min(nz, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(nx, i + 1); a++) { s += Hh[b * n1 + a]; c++; } O[j * n1 + i] = s / c; } Hh = O; }
     const P = new Float32Array(n1 * (nz + 1) * 3), I = [];
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const k = j * n1 + i; P[k * 3] = box[0] + i * cell; P[k * 3 + 1] = Hh[k]; P[k * 3 + 2] = box[1] + j * cell; }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * n1 + i, b = a + 1, c = a + n1, d = c + 1; if (M[a] > 3 || M[b] > 3 || M[c] > 3 || M[d] > 3) I.push(a, c, b, b, c, d); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1)); g.computeBoundingSphere();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1)); g.computeBoundingSphere(); if (GLI) g.computeVertexNormals();
     const U = { uT: { value: 0 }, uK: { value: 1 }, uCol: { value: new THREE.Color(1, 1, 1) }, uMask: { value: mask }, uNoise: { value: noise }, uHaze: { value: new THREE.Vector2(100, 1000) }, uBox: { value: new THREE.Vector4(box[0], box[1], 1 / (box[2] - box[0]), 1 / (box[3] - box[1])) } };
     const group = new THREE.Group();
     offsets.forEach((y, k) => {
       const PT = window.M3D.paint && window.M3D.paint.live && window.M3D.paint.FOG ? window.M3D.paint : null;   // the painted look's fog colour; null: as it is
-      const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({ uOff: { value: new THREE.Vector2(k * 0.37, k * 0.61) }, uA: { value: 1 - k * 0.14 } }, U, PT ? PT.FOGU : {}), transparent: true, depthWrite: false, side: THREE.DoubleSide,
-        vertexShader: 'varying vec3 vWp;\nvoid main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-        fragmentShader: `${PT ? PT.FOGH : ''}uniform float uT; uniform float uK; uniform float uA; uniform vec3 uCol; uniform sampler2D uMask; uniform sampler2D uNoise; uniform vec2 uOff; uniform vec2 uHaze; uniform vec4 uBox; varying vec3 vWp;
+      const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({ uOff: { value: new THREE.Vector2(k * 0.37, k * 0.61) }, uA: { value: 1 - k * 0.14 } }, GLI ? { uSd: { value: 1 } } : {}, U, PT ? PT.FOGU : {}), transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        vertexShader: 'varying vec3 vWp;' + (GLI ? ' varying vec3 vNw;' : '') + '\nvoid main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWp = w.xyz;' + (GLI ? ' vNw = normal;' : '') + ' gl_Position = projectionMatrix * viewMatrix * w; }',
+        fragmentShader: `${GLI ? 'varying vec3 vNw; uniform float uSd; ' : ''}${PT ? PT.FOGH : ''}uniform float uT; uniform float uK; uniform float uA; uniform vec3 uCol; uniform sampler2D uMask; uniform sampler2D uNoise; uniform vec2 uOff; uniform vec2 uHaze; uniform vec4 uBox; varying vec3 vWp;
 void main(){ vec2 p = vWp.xz; float m = texture2D(uMask, (p - uBox.xy) * uBox.zw).r; if (m < 0.01) discard;
   float n = texture2D(uNoise, p * 0.0125 + uOff - uT * vec2(0.0105, 0.003)).b * 0.62 + texture2D(uNoise, p * 0.034 + uOff.yx - uT * vec2(0.021, 0.011)).a * 0.38;   // in off the ocean, eastwards: under a map unit a second
   float a = smoothstep(0.46, 0.92, m * (0.14 + n * 1.36)) * uK * uA * (1.0 - smoothstep(uHaze.x, uHaze.y, distance(cameraPosition, vWp)));
-  ${PT ? PT.FOG : 'gl_FragColor = vec4(uCol, a);'}
+${GLI ? `  { vec3 v = normalize(cameraPosition - vWp); float e = dot(normalize(vNw), v) / (v.y < 0.0 ? min(v.y, -0.02) : max(v.y, 0.02)); a *= smoothstep(-0.05, 0.40, e) * uSd; }   // (a sheet's far slope, turned edge on or away behind a hill, folded over itself into a thin white line: it fades out there; uSd: so does the whole sheet while the camera goes through it, js/map3d/post.js fogSeen)
+` : ''}  ${PT ? PT.FOG : 'gl_FragColor = vec4(uCol, a);'}
   #include <colorspace_fragment>
 }` });
       const mesh = new THREE.Mesh(g, mat); mesh.position.y = y; mesh.renderOrder = 6 + k; group.add(mesh);
     });
+    if (GLI) {   // (what js/map3d/post.js needs to fade the cut of each sheet through a tree or a tower: the sheets' height as a picture, and how high each lies over it)
+      const ht = new THREE.DataTexture(Hh, n1, nz + 1, THREE.RedFormat, THREE.FloatType); ht.needsUpdate = true;
+      const tiles = [], Q = 8; for (let b = 0; b < nz; b += Q) for (let a = 0; a < nx; a += Q) { let lo = Infinity, hi = -Infinity, on = false; for (let j = b; j <= Math.min(nz, b + Q); j++) for (let i = a; i <= Math.min(nx, a + Q); i++) { const k = j * n1 + i; if (M[k] > 3) on = true; lo = Math.min(lo, Hh[k]); hi = Math.max(hi, Hh[k]); }
+        if (on) tiles.push([box[0] + a * cell, box[1] + b * cell, box[0] + Math.min(nx, a + Q) * cell, box[1] + Math.min(nz, b + Q) * cell, lo, hi]); }   // (its squares that hold fog: whether any is in the view)
+      return { group, U, ht, hb: new THREE.Vector4(box[0], box[1], 1 / cell, 1 / cell), offsets, tiles };
+    }
     return { group, U };
   }
   // where the fog lies, painted small and soft: places: [{ polys: [[ring, ...], ...] in map units, k: 0 to 1 }], spots: [[x, z, rx, rz, k]]

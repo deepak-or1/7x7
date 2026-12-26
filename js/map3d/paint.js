@@ -15,6 +15,19 @@
   // without it, no line of a shader changed. k: how far light and shade are pushed (value alone: a colour's strength is held to what soft has, so strong is deeper and brighter and no more coloured);
   // n: the night's lamps and their glow; ink, tone: the last stage's line and contrast (js/map3d/post.js); cap: how strong a blue a building may show before the last stage's contrast (which adds about a tenth), (max - min) / max
   const PO = (() => { const m = /[?&]m3d-pop=([a-z0-9]*)/.exec(location.search), v = m ? m[1] : ''; return v === '0' ? null : v === 'soft' ? { k: 1, n: 1, ink: 1, tone: 1, cap: 0.84 } : { k: 1.6, n: 1.45, ink: 1.25, tone: 1.35, cap: 0.80 }; })();
+  // No pale edge, veil or spill round a building (?m3d-aura=mix, the default; a; b; old: the picture before it, no line of a shader changed). What drew one: the mist the pop laid on the rows behind
+  // the near towers (POPB below, 0.85 of the way to the haze's colour at their feet), a second breath of it, the light along the edges and by day the glow (js/map3d/post.js). a: the rows behind stand
+  // back by their lights a little lower and cooler, and nothing is made paler. b: they keep all their contrast. Both: the edges have their ink alone, the glow is the night's, and pale glass shows no white
+  // sky. San Francisco's towers seen by day from across the water also have back the depth of colour they had, by FV: from, to: the camera's distance to what it looks at, in map units; out0, out1: how far out
+  // over the bay it stands from the waterfront at the Ferry Building (towards the north-east), so no view from the land has it; x0, x1: how far east, so not Oakland's; sat, low: how much colour, and (a alone) how much lower the lights.
+  // a alone, by day: far buildings stand in the same air as the hills under them (distanceTint below, which gives them less than half of it otherwise), by their depth from the camera and never more than the hills have: air0, air1:
+  // from how far to how far, in map units of 143 m (3 to 6.1 km); own: from where the lower lights of a leave it to this air; air, gold: how much of the ground's share, by day and at the golden hour; pale: how far its blue goes to the horizon's own haze; dark, light: how
+  // far the darks come up to lo (less so at the golden hour) and the lights down to hi, all colours of a building moved alike, so a hue stays and only light and shade draw together
+  // mix stands between a and b, by its own numbers over a's (the line under FV): low: the lights behind lower by half of a's at most; cool: the share of a's cooler tint on those rows; air0, air1: the far air starts later (3.9 km) and
+  // is full only at the farthest hills (7.1 km); air, gold, dark, light: about half of a's effect on light and shade; keep: how much of the colour that air would wash out of a house is left in it (0 as a, 1 all of it)
+  const AU = (() => { const m = /[?&]m3d-aura=([a-z0-9]*)/.exec(location.search), v = m ? m[1] : ''; return v === 'old' ? 0 : v === 'b' ? 2 : v === 'a' ? 1 : 3; })(), MIX = AU === 3, FV = { from: 15, to: 22, out0: 6, out1: 13, x0: 465, x1: 480, sat: 0.62, low: 0.16, air0: 21, air1: 43, own: 28, air: 0.76, gold: 0.92, dark: 0.80, light: 0.68, lo: 0.47, hi: 0.555, pale: 0.5 };
+  if (MIX) Object.assign(FV, { low: 0.08, cool: 0.5, air0: 27, air1: 50, own: 34, air: 0.60, gold: 0.70, dark: 0.42, light: 0.38, keep: 0.7 });
+  const AC = /[?&]m3d-look=0(?:&|$)/.test(location.search) ? 0 : AU, AF = AC === 1 || AC === 3;   // (AF: a and mix, which have the lower lights and the far air; the plain buildings of ?m3d-look=0 lose what was laid round them and nothing of their colour changes: AC, AU's part in colour, is 0 there)
   // The plain day's sun, lower and from the south-west (222 degrees round, 40 up), so every building shows a lit side and a shaded
   // one and throws a long shadow across its street; with it a softer shadow edge (r, against 2.5), a wider bias so the grazing light
   // does not stripe the walls (nb), a little less sun, which now meets the walls nearly square on (i), and a good deal more of the sky's
@@ -28,6 +41,7 @@
   // violet, and the warm light thrown back from the street (the bounce, in chunks()) had too little green to balance the sky's blue, so the two made purple. Both now
   // have their green: a white wall in shade is a cool grey-blue, about as bright as before. The night keeps its own
   const TN = !/[?&]m3d-tint=old(?:&|$)/.test(location.search);
+  const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);   // ?m3d-glitch=old: the ground, the water, the fog and the shell of St. Mary's with their faults, as they were (js/map3d.js, coast.js, fabric.js, roads.js and models.js have the rest)
   const DT = !/[?&]m3d-detail=0(?:&|$)/.test(location.search);   // ?m3d-detail=0: the roofs' colours and the street's band as they were, without shopfronts (js/map3d/real.js has the rest)
   const EBL = window.M3D.land && window.M3D.land.EB || null;   // (Lake Merritt's own water; ?m3d-eastbay=old: null, and nothing below changes)
   // The shared uniform (m3dG, in every standard material: x the ambient motion's seconds, y 1 at the governor's best level, 0 below it, where
@@ -366,13 +380,23 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
 #ifdef PAINT_BUILDING
 			{ float mx = max(pc.r, max(pc.g, pc.b)), sa = (mx - min(pc.r, min(pc.g, pc.b))) / max(mx, 1e-3), hb = smoothstep(0.02, 0.16, pc.b - max(pc.r, pc.g * 0.92)); if (sa > ${PO.cap.toFixed(2)}) pc = mix(pc, mix(vec3(dot(pc, vec3(0.3, 0.59, 0.11))), pc, ${PO.cap.toFixed(2)} / sa), hb * (1.0 - m3dS.x)); }
 #endif
-			float pf = 0.5;
+${!AU ? `			float pf = 0.5;
 #ifdef STANDARD
 			pf = exp(-max(m3dWorld(-vViewPosition).y, 0.0) / 0.9);
 #endif
 			vec3 pm = mix(mix(fogColor, vec3(0.62, 0.80, 0.93), 0.45 * m3d_k1.y * (1.0 - smoothstep(0.0, 0.32, m3d_k3.y))), vec3(0.20, 0.20, 0.38), m3dS.x);
 			pc = mix(pc, mix(vec3(dot(pc, vec3(0.3, 0.59, 0.11))), pc, 0.75), 0.6 * pb * pk * (1.0 - m3dS.x));
-			gl_FragColor.rgb = mix(pc, pm, clamp(pb * pk * ${Math.sqrt(PO.k).toFixed(3)} * (0.10 + 0.62 * pf) * (1.0 - 0.35 * m3dS.x), 0.0, 0.85)); }
+			gl_FragColor.rgb = mix(pc, pm, clamp(pb * pk * ${Math.sqrt(PO.k).toFixed(3)} * (0.10 + 0.62 * pf) * (1.0 - 0.35 * m3dS.x), 0.0, 0.85)); }` : !AC ? `			gl_FragColor.rgb = pc; }` : `			float lw = 0.0;
+${AF ? `			{ float y0 = dot(pc, vec3(0.3, 0.59, 0.11)), fb = clamp(pb * pk * ${(1.265 * Math.sqrt(PO.k)).toFixed(3)}, 0.0, 1.0); vec3 cl = pc * mix(vec3(0.95, 1.0, 1.05), vec3(0.97, 1.0, 1.04), m3dS.x); cl *= y0 / max(dot(cl, vec3(0.3, 0.59, 0.11)), 1e-3); pc = mix(pc, cl, fb${MIX ? ' * ' + FV.cool.toFixed(2) : ''}); lw = fb * smoothstep(0.25, 0.85, y0); }   // (never lighter than it was)
+` : ''}#ifdef PAINT_BUILDING
+			{ float fv = m3dTwn * smoothstep(${FV.from.toFixed(1)}, ${FV.to.toFixed(1)}, fogNear * m3d_pf.x + fogFar * m3d_pf.y) * smoothstep(${FV.out0.toFixed(1)}, ${FV.out1.toFixed(1)}, dot(cameraPosition.xz - vec2(447.0, 835.0), vec2(0.77, -0.64))) * (1.0 - smoothstep(${FV.x0.toFixed(1)}, ${FV.x1.toFixed(1)}, m3dWorld(-vViewPosition).x)) * pk * m3d_k1.y * (1.0 - smoothstep(0.05, 0.40, m3d_k3.y)), y1 = dot(pc, vec3(0.3, 0.59, 0.11)), mx = max(pc.r, max(pc.g, pc.b)), sa = (mx - min(pc.r, min(pc.g, pc.b))) / max(mx, 1e-3);
+				pc = clamp(vec3(y1) + (pc - y1) * (1.0 + ${FV.sat.toFixed(2)} * fv * (1.0 - 0.9 * smoothstep(1.05, 1.9, pr)) * (1.0 - smoothstep(0.35, 0.80, sa))), 0.0, 1.0);${AF ? ' lw = max(lw, fv * smoothstep(0.30, 0.80, y1));' : ''} }
+#endif
+${AF ? `#if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
+			lw *= 1.0 - smoothstep(${FV.own.toFixed(1)}, ${FV.air1.toFixed(1)}, vFogDepth) * smoothstep(0.95, 1.73, 7.0 * vFogDepth / fogFar) * (1.0 - m3dS.x) * (1.0 - 0.83 * m3dS.w);   // (what the far air has, below, is not darkened too)
+#endif
+` : ''}			pc *= 1.0 - ${FV.low.toFixed(2)} * lw;   // (lw: the two reasons for a lower light, the greater of them and not both, so never more than FV.low in all)
+			gl_FragColor.rgb = pc; }`}
 #endif
 `;
     const distanceTint = `
@@ -380,11 +404,22 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
     float air = smoothstep(.95, 1.73, 7.0*vFogDepth/fogFar)
       * (1.-smoothstep(.10,.48,fs)) * (1.-smoothstep(310.,820.,fogFar))
       * (1.-m3dS.x) * (1.-.83*m3dS.w);
-    #if !defined(PAINT_TERRAIN) && !defined(PAINT_FOLIAGE)
+    ${PO && AF ? `#if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
+      // (fa: the far air, FV above; not a bridge, a crane or a landmark, white against the water)
+      float fa = smoothstep(${FV.air0.toFixed(1)}, ${FV.air1.toFixed(1)}, vFogDepth), yf = dot(gl_FragColor.rgb, vec3(.3, .59, .11));
+      gl_FragColor.rgb = clamp(gl_FragColor.rgb + (max(${FV.lo.toFixed(3)} - yf, 0.0) * ${FV.dark.toFixed(3)} * (1.0 - 0.4 * smoothstep(0.0, 0.5, m3d_k3.y)) - max(yf - ${FV.hi.toFixed(3)}, 0.0) * ${FV.light.toFixed(3)} * fa) * fa * air, 0.0, 1.0); air *= mix(.43, mix(${FV.air.toFixed(3)}, ${FV.gold.toFixed(3)}, smoothstep(0.0, 0.5, m3d_k3.y)), fa);
+    #elif !defined(PAINT_TERRAIN) && !defined(PAINT_FOLIAGE)` : '#if !defined(PAINT_TERRAIN) && !defined(PAINT_FOLIAGE)'}
       air *= .43;
     #endif
-    vec3 airTint = mix(vec3(.49,.73,.87), ${PO ? 'vec3(.90,.72,.62)' : 'vec3(.86,.66,.76)'}, m3d_k3.y);${PO ? '   // (the pop: the golden hour\'s far air a warm sand, not a rose, which turned the far glass lilac)' : ''}
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, airTint, air * .47);
+    vec3 airTint = mix(vec3(.49,.73,.87), ${PO ? 'vec3(.90,.72,.62)' : 'vec3(.86,.66,.76)'}, m3d_k3.y);${PO ? '   // (the pop: the golden hour\'s far air a warm sand, not a rose, which turned the far glass lilac)' : ''}${PO && AF ? `
+    #if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
+      airTint = mix(airTint, fogColor, ${FV.pale.toFixed(3)} * fa);
+    #endif` : ''}
+${MIX && PO && AF ? `    #if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
+      // (mix: the far air draws a house's light and dark together and leaves it most of its colour, FV.keep)
+      gl_FragColor.rgb = clamp(gl_FragColor.rgb + (gl_FragColor.rgb - dot(gl_FragColor.rgb, vec3(.3, .59, .11))) * ${FV.keep.toFixed(2)} * fa * air * .47 / max(1.0 - air * .47, .1), 0.0, 1.0);
+    #endif
+` : ''}    gl_FragColor.rgb = mix(gl_FragColor.rgb, airTint, air * .47);
 #endif
 `;
     sub('fog_fragment', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `{ float f = fogFactor${GK.water ? ' * \n#ifdef M3D_WATER\n' + qn('gwfog', 1.02).toFixed(3) + '\n#else\n1.0\n#endif\n' : ''}, fs = mix(f, (smoothstep(0.08, 0.16, f) + smoothstep(0.36, 0.46, f) + smoothstep(0.66, 0.78, f)) / 3.0, ${qn('step', 0.12).toFixed(3)});
@@ -613,7 +648,7 @@ ${SK.town ? `  if (!top) { vec3 tc = mix(${v3('#eee0c6')}, ${v3('#e2dccf')}, fra
   float bn = m3dV(vec2(p.x * 1.1 + id * 23.0, 3.0)), iy = 0.86 / max(top, 0.5), bl = 0.46 + 0.30 * id + 0.55 * min(iy, 0.6) * (bn - 0.5), bt = bl + iy * (0.115 * max(a.x * (0.35 + 0.65 * ar.x), a.y * (0.35 + 0.65 * ar.y)) + (fine ? 0.032 * a.z : 0.0)), fe = 0.006 + 1.2 * fz * iy;
   float cl = (1.0 - smoothstep(bt - fe, bt + fe, e)) * smoothstep(bl - 0.26 * min(1.0, 1.4 * iy), bl + 0.03, e);
   vec3 cc = mix(m3d_c1 * 0.92, m3d_c0, smoothstep(bl - 0.06, bt - 0.02, e)); cc = mix(cc, mix(vec3(0.36, 0.34, 0.33), vec3(0.88, 0.62, 0.38), sw), 0.9 * gk); cc = mix(cc, ow * dot(cc, W3), 0.52 * tk);
-  sk = mix(sk, cc * min(1.0, 0.45 + 2.4 * oy), 0.62 * cl * mix(1.0, 0.25, night) * (0.2 + 0.8 * open) * (1.0 - 0.4 * gk));
+  ${AC ? 'float pg = smoothstep(0.24, 0.44, oy) * day * open * (1.0 - gk); cl *= mix(1.0, smoothstep(bl - 0.10, bl + 0.01, e), pg); cc = mix(cc, min(cc, sk * 1.36 + 0.03), pg);\n  ' : ''}sk = mix(sk, cc * min(1.0, 0.45 + 2.4 * oy), 0.62 * cl * mix(1.0, 0.25, night) * (0.2 + 0.8 * open) * (1.0 - 0.4 * gk));
   // (a flat sky: deep glass with one bright band across it, the clear strip between the roofs and the deck)
   float dz = (e - 0.36 - 0.28 * id) / 0.17; sk = mix(sk, mix(vec3(0.085, 0.16, 0.25), vec3(0.16, 0.25, 0.35), smoothstep(0.3, 1.0, e)) + vec3(0.36, 0.44, 0.48) * exp(-dz * dz) + vec3(0.05, 0.06, 0.07) * m3dS.w, 0.9 * dull * day);
   sk = mix(sk, ow * dot(sk, W3), tk * dull * day);
@@ -627,10 +662,10 @@ ${SK.town ? `  if (!top) { vec3 tc = mix(${v3('#eee0c6')}, ${v3('#e2dccf')}, fra
   sk *= 1.0 - 0.22 * m3dS.y * day;
   if (fine) { float q = (p.x + 0.55 * p.y + id * 3.0) / 1.7, qf = fract(q), qe = 0.004 + fz, bar = smoothstep(0.30 - qe, 0.30 + qe, qf) * (1.0 - smoothstep(0.46 - qe, 0.46 + qe, qf)) + smoothstep(0.50 - qe, 0.50 + qe, qf) * (1.0 - smoothstep(0.535 - qe, 0.535 + qe, qf));
     sk += mix(vec3(0.62, 0.82, 0.95), vec3(0.95, 0.72, 0.46), gk) * bar * day * open * smoothstep(0.16, 0.6, yf) * mix(0.075, 0.17, sw) * min(1.0, 0.3 + 3.0 * oy) * (1.0 - smoothstep(0.02, 0.08, fz)); }
-  sk += mix(m3d_hz, vec3(0.85, 0.66, 0.46), gk) * 0.30 * pow(1.0 - nv, 3.0) * day * open * min(1.0, 0.4 + 2.0 * oy);
+  sk += mix(m3d_hz, vec3(0.85, 0.66, 0.46), gk) * 0.30 * pow(1.0 - nv, 3.0) * day * open * min(1.0, 0.4 + 2.0 * oy)${AC ? ' * (1.0 - 0.8 * pg)' : ''};
   // the sun in it: a tall soft streak; then the whole held by its brightest part, so a bright gold stays gold
   float g = pow(max(dot(rh, lh), 0.0), 14.0) * exp(-6.0 * (yf - 0.70) * (yf - 0.70)) * m3d_k1.z * day;
-  sk = sk + mix(vec3(1.0, 0.92, 0.74), vec3(1.0, 0.62, 0.28), m3d_k3.y) * g * 0.26; sk *= min(1.0, (0.62 + 0.14 * g) / max(sk.r, max(sk.g, sk.b)));
+  sk = sk + mix(vec3(1.0, 0.92, 0.74), vec3(1.0, 0.62, 0.28), m3d_k3.y) * g * 0.26; sk *= min(1.0, (${AC ? 'mix(0.62, 0.42 + 0.17 * cl, pg)' : '0.62'} + 0.14 * g) / max(sk.r, max(sk.g, sk.b)));${AC ? '\n  sk = mix(sk, dot(sk, W3) * vec3(0.64, 0.69, 0.75), smoothstep(0.24, 0.44, oy) * gk * open * (1.0 - smoothstep(0.35, 0.60, nv)));   // (a pale tower at the golden hour: a side of it seen nearly edge on shows the slate of the sides next to it, not the gold, or its outline had a peach line of a pixel or two)' : ''}
   return vec4(sk, min(0.96, M3DRF * 1.22 * (0.86 + 0.35 * pow(1.0 - nv, 2.0))) * mix(1.0, 0.45, night) * (1.0 - 0.15 * dull + 0.1 * gk)); }
 `;
   const GLASS = `${GTY ? `
@@ -966,6 +1001,28 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
   // again, m3d_w0..w3; the sky it shows, m3d_hz, sm, zn, the twilight band and the bank's tone), the swell rougher in rain (m3d_k2.x), the glitter by the
   // state (m3d_k1.z: none under a deck); from high up its colours eased most of the way to main's own (m3d_mD, mW, mS), so the places lead (m3d_k2.z); by night the city's
   // glow on the water near the shore, in soft broken streaks running towards the camera (m3d_k2.y, m3d_gc)
+  // FREE: a tiling texture without its rows: two readings at offsets of their own, which one leading picked by a slow noise, so no patch comes back at an even step
+  // STK: the lamps' light on the water by night, in short level strokes: each has a place of its own on the water (one in each square of a grid, anywhere in it; two seen from above, where it is no taller for being flat), where it stays as the view turns, and lies
+  // level on the screen from every side; about five times as long as it is tall, and a few pixels tall at any distance (two sizes at once, one going as the other comes: no step). p: the point; rt: the
+  // camera's right, on the water; pa: how much water a pixel covers, away from the camera; fc: the sine of the look down. Back: how much of a stroke the point is in, a number of the stroke's own, and
+  // how far the point is from the stroke's middle, right and up, in pixels: the whole stroke takes one light (js/map3d/post.js)
+  const DAB = GLI ? `vec4 m3dStk(vec2 p, vec2 rt, float pa, float fc) {
+  float B = 0.6 * min(1.0, 1.0 / (8.0 * fc)), l = log2(max(5.6 * pa / (2.0 * B), 0.016) * 64.0), i = floor(l), f = smoothstep(0.0, 1.0, l - i), up = smoothstep(0.35, 0.6, fc); vec4 o = vec4(0.0, 0.5, 0.0, 0.0); vec2 r = vec2(0.8 * rt.x + 0.6 * rt.y, 0.8 * rt.y - 0.6 * rt.x), u = vec2(r.y, -r.x); p = vec2(0.8 * p.x + 0.6 * p.y, 0.8 * p.y - 0.6 * p.x);
+  for (int j = 0; j < 16; j++) { float t = float(j), y2 = floor(t / 8.0), n = mod(floor(t / 4.0), 2.0), m = mod(t, 4.0); if (y2 > 0.5 && up <= 0.0) break; float s = exp2(i + n) / 64.0; vec2 q = p / s + 0.37 * (i + n) + 0.5 * y2, c = floor(q - 0.5) + vec2(mod(m, 2.0), floor(m * 0.5)), k = mod(c + 41.0 * (i + n) + 113.0 * y2, 289.0);
+    vec4 h = fract(k.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099)); h += dot(h, h.wzxy + 33.33); h = fract((h.xxyz + h.yzzw) * h.zywx); vec2 d = q - c - 0.5 - 0.8 * (h.xy - 0.5);
+    float A = 0.6 * (0.35 + 0.65 * h.z) * min(1.0, fc / 0.13), b = B * (0.5 + 0.2 * h.z + 0.3 * h.w), x = dot(d, r), y = dot(d, u) - 0.3 * b * sin(3.0 * x / A + 6.3 * h.z), v = (b * (1.0 - x * x / (A * A)) - abs(y)) * s / pa;
+    float g = clamp(v + 0.5, 0.0, 1.0) * (n < 0.5 ? 1.0 - f : f) * (y2 > 0.5 ? up : 1.0); if (g > o.x) o = vec4(g, h.w, x * s / (pa * fc), y * s / pa); }
+  return o; }
+` : '';
+  const FREE = GLI ? `uniform float uStk;
+#if __VERSION__ >= 300
+#define m3dTG(t, u, x, y) textureGrad(t, u, x, y)
+#else
+#define m3dTG(t, u, x, y) texture2D(t, u)
+#endif
+vec4 m3dFree(sampler2D t, vec2 u, vec2 v, float ph) { float k = m3dBr(u * vec2(1.9, 1.3) + ph) * 7.0, i = floor(k); vec2 dx = dFdx(u), dy = dFdy(u); vec4 a = m3dTG(t, u + v + sin(vec2(3.0, 7.0) * i + ph), dx, dy), b = m3dTG(t, u + v + sin(vec2(3.0, 7.0) * (i + 1.0) + ph), dx, dy); return mix(a, b, smoothstep(0.3, 0.7, k - i)); }
+vec2 m3dWf(sampler2D t, vec2 p, float s, vec2 v, float px) { return (m3dFree(t, p / s, v, 5.0).rg - 0.5) * (1.0 - smoothstep(0.012, 0.045, px / s)); }
+` : '';
   const WATER_R = `#define M3D_WATER
 { vec3 gV = cameraPosition - vWp; float gD = length(gV); gV /= gD;
   vec3 c0 = diffuseColor.rgb, dW = m3d_inW - m3d_inD, sW = m3d_inS - m3d_inW;
@@ -982,7 +1039,7 @@ vec3 m3dTrim(float v) { return v < .45 ? vec3(.80,.68,.50) : v < .68 ? vec3(.50,
   vec2 gp = vWp.xz, gq = vec2(gp.x * 0.8 + gp.y * 0.6, gp.y * 0.8 - gp.x * 0.6); float px = length(fwidth(gp)) + 1e-6, calm = 1.0 - 0.55 * sn, gt = m3dG.x, fk = 0.0;
   vec2 sl = vec2(0.0), fs = vec2(0.0);
   if (m3dG.y > 0.5) {
-    vec2 w2 = m3dWv(uNoise, gq.yx * vec2(1.0, 1.8) + 3.1, 2.1, -gt * vec2(0.006, 0.0018), px * 1.8), w3 = m3dWv(uNoise, gp * 1.3 + 7.7, 0.45, gt * vec2(0.01, 0.024), px * 1.3);
+    vec2 w2 = ${GLI ? 'm3dWf' : 'm3dWv'}(uNoise, gq.yx * vec2(1.0, 1.8) + 3.1, 2.1, -gt * vec2(0.006, 0.0018), px * 1.8), w3 = m3dWv(uNoise, gp * 1.3 + 7.7, 0.45, gt * vec2(0.01, 0.024), px * 1.3);
     sl = m3dWv(uNoise, gq * vec2(1.0, 2.6) + 1.7, 34.0, gt * vec2(0.0003, 0.001), px * 2.6) * 0.6 + m3dWv(uNoise, gq * vec2(1.0, 2.2), 9.0, gt * vec2(0.0012, 0.004), px * 2.2) * 0.7 + w2 * 0.8 + w3 * 0.9;
     fs = sl * 1.6 + w2 * 2.4 + w3 * 3.2;
     fk = 1.0 - smoothstep(0.012, 0.045, px * 1.3 / 0.45);
@@ -1002,12 +1059,13 @@ ${EBL ? '  sk = mix(sk, dot(sk, vec3(.3, .59, .11)) * vec3(.30, .92, .66), .9 * 
     vec2 eye = normalize(gV.xz + vec2(0.00001)), across = vec2(-eye.y,eye.x);
     float face = clamp(gV.y / max(length(gV.xz),0.1),0.025,2.0);
     // short brush marks, fixed to the water so the scene stays coherent as the camera turns
-    vec2 brush = texture2D(uNoise, vec2(dot(gp,vec2(0.75,-0.66))*0.62,dot(gp,vec2(0.66,0.75))*2.4) + sl*0.48 + gt * vec2(0.006,0.028)).ba;
+    ${GLI ? `vec2 brush = m3dFree(uNoise, vec2(dot(gp,vec2(0.75,-0.66))*0.62,dot(gp,vec2(0.66,0.75))*2.4) + sl*0.48, gt * vec2(0.006,0.028), 1.0).ba;` : `vec2 brush = texture2D(uNoise, vec2(dot(gp,vec2(0.75,-0.66))*0.62,dot(gp,vec2(0.66,0.75))*2.4) + sl*0.48 + gt * vec2(0.006,0.028)).ba;`}
     float ripple = dot(sl,eye) + (brush.x-0.5)*0.17;
     float coast = (1.0 - smoothstep(0.065,0.24,px)) * (1.0-sand) * (1.0-smoothstep(18.0,65.0,cameraPosition.y));
     // Spread reflected light into short strokes and leave broad patches of open water.
     float sheen = smoothstep(.021,.072,ripple)*smoothstep(.33,.63,brush.y);
-    // Reuse the water's own short brush strokes, so the reflections stay put during a pan.
+${GLI ? `    float sheen0 = sheen, gust = smoothstep(.30,.66,m3dBr(gp/vec2(5.3,3.9)+9.)*.55+m3dBr(gp/vec2(1.9,1.4)+29.)*.45); sheen *= .25+.9*gust;   // (gusts: broad uneven patches of broken water, calm ones between)
+` : ''}    // Reuse the water's own short brush strokes, so the reflections stay put during a pan.
     if (m3d_k2.y>.001) {
       float shoal=smoothstep(.035,.40,sn);
       vec3 pools=texture2D(uNoise,gp*.035+.21).rgb;
@@ -1015,10 +1073,10 @@ ${EBL ? '  sk = mix(sk, dot(sk, vec3(.3, .59, .11)) * vec3(.30, .92, .66), .9 * 
       float flecks=smoothstep(.50,.79,brush.y+.49*ripple)*smoothstep(.38,.82,brush.x);
       float glimmer=(.09+.91*shoal)*(.055+.945*reflection)*coast*m3d_k2.y;
       vec3 tint=mix(vec3(.055,.167,.31),m3d_gc,smoothstep(.22,.59,sn));${EBL ? ' tint = mix(tint, vec3(.50, .27, .07), .85 * lkM);' : ''}
-      totalEmissiveRadiance+=tint*glimmer*(.068*sheen+.39*flecks)*(.53+.47*pools.b);
+      totalEmissiveRadiance+=tint*glimmer*${GLI ? 'mix(.068*sheen0+.39*flecks, .014+.015*smoothstep(.25,.6,brush.y), uStk)' : '(.068*sheen+.39*flecks)'}*(.53+.47*pools.b);${GLI ? '   // (uStk: how much the last stage lays the lamps\' own light in the water this frame, js/map3d/post.js, each under its lamp: then only the shore\'s glow is left here, faint and plain; else as it was)' : ''}
     }
     totalEmissiveRadiance += vec3(.12,.33,.39)*sheen*coast*.29*m3d_k1.z*(1.-m3dS.x);
-    float gl = smoothstep(0.058,0.098,ripple) * (0.2 + 0.8 * smoothstep(0.4,0.73,brush.y));
+    float gl = smoothstep(0.058,0.098,ripple) * (0.2 + 0.8 * smoothstep(0.4,0.73,brush.y))${GLI ? ' * (.2+.9*gust)' : ''};
     totalEmissiveRadiance += vec3(1.0,0.96,0.81) * gl * coast * 0.39 * m3d_k1.z * (1.0-m3dS.x);
     vec2 sunRay=vec2(-.641,-.768);
     float track=abs(dot(across,sunRay)+(brush.y-.5)*.018+sl.x*.20);
@@ -1096,12 +1154,14 @@ ${v === 'a' ? `    vec3 gc = mix(pave, sand, lv) * (0.72 + 0.56 * gw);
     float yd = gYd >= 0.0 ? gYd : 0.3 * (1.0 - town), mid = mix(gYd >= 0.0 ? 0.42 : 1.0, smoothstep(0.18, 0.262, gSt + 0.03 * (g3 - 0.5)${rows ? ' + 0.055 * smoothstep(2.9, 4.0, log(gd + 1.0)) * step(0.65, gYd)' : ''}), uGdS);
     float yard = mid * smoothstep(0.62 - yd, 0.86 - yd, 0.2 + 0.6 * gw), lot = mid, open = smoothstep(0.235, 0.28, gSt) * step(gSt, 1.0) * step(0.0, gYd) * uGdS * (1.0 - 1.1 * yd);   // (open: as far from a street as a block goes, where the streets are surveyed; mid: about the share of a block, until they are there)
     yard *= 1.0 - lv; lot *= (1.0 - yard) * max(0.85 * open, smoothstep(0.44, 0.60, g2 * 0.6 + g1 * 0.4)) * mix(1.0, 0.7, lv);
-    vec3 gc = mix(pave, mix(sand, vec3(0.475, 0.41, 0.33), smoothstep(0.35, 0.7, gw)), lv);
+${GLI ? `    float lw = clamp(fwidth(gSt), 0.002, 0.03), lk = gPv * smoothstep(0.163 - lw, 0.163 + lw, gSt);   // (a paved place's lot, gPv: js/map3d/fabric.js near: one even sheet of asphalt from the sidewalk's edge in, not a patch by chance)
+    yard *= 1.0 - gPv; lot = mix(lot, 1.15 * lk, gPv);
+` : ''}    vec3 gc = mix(pave, mix(sand, vec3(0.475, 0.41, 0.33), smoothstep(0.35, 0.7, gw)), lv);
     gc = mix(gc, vec3(0.17, 0.187, 0.205), 0.8 * lot);
 ${rows ? `    float sf = step(0.0, gYd), gn = g3 * 0.5 + g1 * 0.5;   // (sf: San Francisco's places, where the rows stand)
     gc = mix(gc, mix(mix(vec3(0.28, 0.245, 0.16), vec3(0.185, 0.215, 0.085), sf), mix(vec3(0.12, 0.25, 0.10), vec3(0.070, 0.205, 0.066), sf), smoothstep(0.30 - 0.10 * sf, 0.52 - 0.06 * sf, gn)), yard * (0.92 + 0.03 * sf));` : `    gc = mix(gc, mix(vec3(0.28, 0.245, 0.16), vec3(0.12, 0.25, 0.10), smoothstep(0.30, 0.52, g3 * 0.5 + g1 * 0.5)), yard * 0.92);`}
-    gc *= 0.90 + 0.22 * g2;
-    gc *= mix(vec3(1.0), hue, mix(mix(0.23, 0.12, max(lot, yard)), 0.15, lv) + 0.34 * ${rows ? '(1.0 - 0.85 * yard * sf) * ' : ''}smoothstep(2.95, 4.0, log(gd + 1.0)));   // (the tint first, a few streets off, then the colour itself)
+    gc *= ${GLI ? 'mix(0.90 + 0.22 * g2, 1.0, 0.8 * gPv)' : '0.90 + 0.22 * g2'};
+    gc *= mix(vec3(1.0), hue, ${GLI ? '(1.0 - 0.6 * gPv) * ' : ''}mix(mix(0.23, 0.12, max(lot, yard)), 0.15, lv) + 0.34 * ${rows ? '(1.0 - 0.85 * yard * sf) * ' : ''}smoothstep(2.95, 4.0, log(gd + 1.0)));   // (the tint first, a few streets off, then the colour itself)
     float gk = 0.94 * (1.0 - smoothstep(3.3, 5.3, log(gd + 1.0)));${rows ? `
     gk = max(gk, 0.94 * yard * sf * (1.0 - smoothstep(4.5, 6.2, log(gd + 1.0))));   // (the yards hold out to where the whole city is in view)` : ''}`}
     gc *= mix(oy / max(dot(gc, vec3(0.3, 0.59, 0.11)), 1e-4), 1.0, day);   // (by night only the hue is its own: as dark as the place's was)
@@ -1411,9 +1471,9 @@ float twN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); 
 `; };
 
   window.M3D.paint = {
-    TWIN, TWINF, live: false, PO, state: SS, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
+    TWIN, TWINF, live: false, PO, AU, AC, AF, state: SS, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
     TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, SAND, SURF, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, LVCITY: LVV ? LVCITY : '', desert: LVV ? on => { PC[P_.indexOf('dst') * 3] = on ? 1 : 0; } : null, PIER0: PON ? PIER0 : 0, LVFACE, lvSetting,
-    WATER: WATER_R, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
+    WATER: WATER_R, FREE, DAB, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,
     frame(t, quality, land, mid) { SH.x = t; SH.y = quality > 0 ? 0 : 1; SH.z = land || 0; SH.w = mid || 0; }
   };

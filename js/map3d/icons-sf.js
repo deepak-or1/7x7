@@ -31,6 +31,7 @@
   const FIX = !/[?&]m3d-sffix=old(?:&|$)/.test(location.search);   // ?m3d-sffix=old: the colours of the Conservatory, 555 California, the Castro Theatre and Mission Dolores, Haight and Ashbury's ground, Chase Center's name on the bands over its screen too, and City Hall's and the Conservatory's lamps as they were
   const PB = !/[?&]m3d-parkbits=old(?:&|$)/.test(location.search);   // ?m3d-parkbits=old: no Murphy Windmill, no tanks and no water tower in McLaren Park, no radio station on Twin Peaks, the de Young's roof and courts as they were (the Music Concourse: js/map3d/icons-squares.js)
   const D2R = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t;
+  const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);   // ?m3d-glitch=old: Saint Mary's shells in flat facets, as they were
   // the colours this file adds: [paper, night]
   const M = {
     sfGold: ['#d6b25c', '#a3833f'], sfDome: ['#c2cbc6', '#56626e'], sfLawn: ['#aac190', '#3d5142'], sfTurf: ['#90b27b', '#3a5a3e'], sfSeat: ['#5f7a74', '#28383b'],
@@ -375,7 +376,11 @@
         for (const [bp, tp] of [[[S, 0], [a, 0]], [[S, S / 2], [(a + e) / 2, e / 2]], [[S, S], [e, e]], [[S / 2, S], [e / 2, (a + e) / 2]]]) { base.push(R(bp)); top.push(R(tp)); }
       }
       const rings = [0, 0.25, 0.5, 0.72, 0.88, 1].map(t => base.map((p, i) => [lerp(p[0], top[i][0], t), lerp(y0, y1, t), lerp(p[1], top[i][1], t)]));
-      b.loft('white', rings, { flat: true });
+      const n0 = b.nor.length; b.loft('white', rings, { flat: true });
+      // each shell one smooth surface, creased only where two meet (at the corners and the windows): its own normal at each point, not one a facet, which the light drew as squares of cream, white and lilac
+      if (GLI) { const P = (j, v, t) => { const i = j & ~1, q = (i + 2) % 16, f = r => r.map(p => lerp(p[i][0], p[q][0], v)).concat(r.map(p => lerp(p[i][1], p[q][1], v))), [bx, tx, bz, tz] = f([base, top]); return b.X([lerp(bx, tx, t), lerp(y0, y1, t), lerp(bz, tz, t)]); }, TS = [0, 0.25, 0.5, 0.72, 0.88, 1], D3 = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+        for (let f = 0; f < 160; f++) { const i = Math.floor(f / 32), j = Math.floor(f / 2) % 16, v0 = (j & 1) / 2, C = [[v0, TS[i]], [v0 + 0.5, TS[i]], [v0 + 0.5, TS[i + 1]], [v0, TS[i + 1]]].map(([v, t]) => { const o = P(j, v, t), a = D3(P(j, v + 0.01, t), P(j, v - 0.01, t)), c = D3(P(j, v, t + 0.01), P(j, v, t - 0.01)), n = [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]], l = Math.hypot(...n) || 1; return [o, n.map(q => q / l)]; });
+          for (let e = 0; e < 3; e++) { const k = n0 + f * 9 + e * 3, x = b.pos[k], y = b.pos[k + 1], z = b.pos[k + 2]; let m = null, bd = Infinity; for (const c of C) { const d = Math.hypot(c[0][0] - x, c[0][1] - y, c[0][2] - z); if (d < bd) { bd = d; m = c[1]; } } const g = m[0] * b.nor[k] + m[1] * b.nor[k + 1] + m[2] * b.nor[k + 2] < 0 ? -1 : 1; for (let w = 0; w < 3; w++) b.nor[k + w] = m[w] * g; } } }
       for (let k = 0; k < 4; k++) { const c = Math.round(Math.cos(k * Math.PI / 2)), s = Math.round(Math.sin(k * Math.PI / 2)); b.beam('sfRose', [c * (S + 0.4), y0, s * (S + 0.4)], [c * (a + 0.5), y1 + 0.4, s * (a + 0.5)], 2.4, 0.8, { lit: 0.9 }); }
       b.box('metal', 0, y1, 0, 1.4, 1.4, 16); b.box('metal', 0, y1 + 10, 0, 7, 1.2, 1.2);
     } });

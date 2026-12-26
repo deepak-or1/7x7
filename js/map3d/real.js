@@ -235,6 +235,7 @@
   //   since     over GLASSM metres glass that shows the sky; lower, windows in a wall
   // Which glass a glass wall is: glassOf below.
   const frac = v => v - Math.floor(v), A64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', GLASSM = 25;
+  const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);
   // Before any record: the few faced by hand (faced, of js/map3d/scan.js). Stone: of before 1930, punched windows, a pale grey stone, all pieces of a building one number; pale glass: glassOf
   const faced = b => b.hero == null && b.scan && b.scan.wall || '';
   function dated(b, own) { b.era = 0; const c = b.rec, by = faced(b); if (by === 'pale glass') { b.era = 5; b.tone = 4; b.kind = 4; return; }
@@ -242,12 +243,13 @@
     if (!c || b.hero != null) return;   // (a named building keeps its own look)
     let fl = A64.indexOf(c[1]); if (b.real && fl > 1 && !(b.h / fl > 2.3 && b.h / fl < 7)) fl = 0; const eu = A64.indexOf(c[0]), e = GTY ? eu >> 3 : Math.min(4, eu >> 3), use = eu & 7, home = use === 3 || use === 4; if (fl > 1) b.rows = fl - 1;   // (the street's floor is the shopfronts'; floors that do not fit the height the scan gives are not its own)
     if (!e) return; const h = b.strip && b.real && b.h0 < GLASSM ? Math.min(b.h, GLASSM - 1) : b.h, q = frac((e > 3 && GTY && h >= GLASSM ? own(b) : b.tint) * 913.7);   // (own: the building's number, one for all its pieces: kin below. h: on the Strip what stood lower than GLASSM until the scan are garages, halls and casinos, none of them of glass)
+    const home1 = GLI && use === 3 && e > 3 && b.h0 != null && b.cx > 366 && b.cx < 468 && b.cz > 796 && b.cz < 900 && (own(b), b.low0 < GLASSM && b.top1 >= GLASSM) && (qo => qo < (e === 4 ? 0.3 : b.top1 > 40 ? 0.85 : 0.25))(GTY ? frac(own(b) * 913.7) : q);   // (San Francisco's homes none of whose pieces has an own height of GLASSM, but one of which the scan's top lifts over it, and to glass: windows in a wall, all of its pieces alike. A seven-storey block by Union Square stood in bright blue glass)
     let st = 0, s0 = 0, s1 = 0.6, v0 = 0, v1 = 1, pa = 1, c0 = 0, c1 = 1, tone = 1, blue = false;   // (st: the kind of wall, 0 windows, 1 ribs, 2 bands, 3 glass; s: the seed, 0 brick to 0.6 warm stone, above that a cool sheen; v: under 0.25 wide windows, over 0.55 pairs; pa: up to 0.78 the creams, 1 the pastels too; c: the crown; blue: the glass's own colour teal to navy)
     if (e === 1) { s0 = use === 5 ? 0 : h > 40 ? 0.26 : use === 3 ? 0.08 : 0.18; if (use === 5) { s1 = 0.3; v1 = 0.3; } else v0 = 0.25; if (use !== 3) pa = 0.78; if (h < 150) c1 = 0.62; }
     else if (e === 2) { tone = 2; s0 = 0.36; if (use !== 3) { pa = 0.78; if (q < 0.34) st = 2; } if (st === 0) v1 = 0.55; c1 = 0.62; }
     else if (e === 3) { tone = 3; pa = 0.78; s0 = 0.36; if (home) st = q < 0.6 ? 2 : 0; else st = q < 0.34 ? 1 : q < 0.65 || h < 60 ? 2 : 3; if (h >= 150) c0 = 0.6; c1 = 0.62; if (st === 3) { tone = 6; s0 = 0; s1 = 0.7; blue = true; } }
-    else if (e === 4 && GTY && h >= GLASSM) { st = home ? (q < 0.3 ? 3 : q < 0.72 ? 0 : q < 0.9 ? 2 : 1) : q < 0.35 ? 3 : q < 0.75 ? 0 : q < 0.9 ? 2 : 1; if (st === 3) s1 = 0.75; else { tone = 3; pa = 0.78; s0 = 0.36; if (st === 0) v1 = 0.55; } if (h >= 90) c0 = h >= 150 ? 0.6 : 0.3; }
-    else { st = h < GLASSM ? (home ? (q < 0.55 ? 0 : 2) : q < 0.3 ? 1 : q < 0.45 ? 0 : 2) : use === 3 ? (h > 40 ? (q < 0.85 ? 3 : 2) : q < 0.25 ? 3 : q < 0.65 ? 2 : 0) : use === 4 ? (q < 0.6 ? 3 : q < 0.85 ? 2 : 0) : q < 0.9 ? 3 : 1;
+    else if (e === 4 && GTY && h >= GLASSM) { st = home1 ? 0 : home ? (q < 0.3 ? 3 : q < 0.72 ? 0 : q < 0.9 ? 2 : 1) : q < 0.35 ? 3 : q < 0.75 ? 0 : q < 0.9 ? 2 : 1; if (st === 3) s1 = 0.75; else { tone = 3; pa = 0.78; s0 = 0.36; if (st === 0) v1 = 0.55; } if (h >= 90) c0 = h >= 150 ? 0.6 : 0.3; }
+    else { st = home1 ? 0 : h < GLASSM ? (home ? (q < 0.55 ? 0 : 2) : q < 0.3 ? 1 : q < 0.45 ? 0 : 2) : use === 3 ? (h > 40 ? (q < 0.85 ? 3 : 2) : q < 0.25 ? 3 : q < 0.65 ? 2 : 0) : use === 4 ? (q < 0.6 ? 3 : q < 0.85 ? 2 : 0) : q < 0.9 ? 3 : 1;
       if (st === 3) { tone = 4; s1 = 0.75; blue = frac(b.tint * 377.1) < 0.8; } else { tone = 5; s0 = 0.4; if (st === 0) v1 = 0.55; } if (h >= 90) c0 = h >= 150 ? 0.6 : 0.3; }
     b.era = e; b.tone = tone; b.kind = st + 1;
     for (let k = 0, t = b.tint; k < 6000; k++, t = frac(t + 0.6180339887498949)) { const sd = frac(t * 15.37), v = frac(sd * 7.3), cr = frac(t * 91.7); if (sd < s0 || sd > s1 || v < v0 || v > v1 || (blue && frac(sd * 13.7) > 0.62) || frac(t * 43.1) > pa || cr < c0 || cr > c1) continue; b.tint = t; return; } }
@@ -403,8 +405,8 @@
       for (let k = 0; k < set.length && set.length < 200; k++) { const a = set[k]; for (let i = Math.floor((a.x0 - RT) / CELL); i <= Math.floor((a.x1 + RT) / CELL); i++) for (let j = Math.floor((a.z0 - RT) / CELL); j <= Math.floor((a.z1 + RT) / CELL); j++) for (const o of grid.get(i * 8192 + j) || []) {
         if (seen.has(o) || o.hero != null || (o.late && !b.late) || o.x0 > a.x1 + RT || o.x1 < a.x0 - RT || o.z0 > a.z1 + RT || o.z1 < a.z0 - RT) continue;
         if (inRing(a.p, a.n, o.cx, o.cz) || inRing(o.p, o.n, a.cx, a.cz) || ((a.base > 0 || o.base > 0 || (a.h0 >= 25 && Math.abs(a.h0 - o.h0) < 1)) && touch(a, o))) { seen.add(o); set.push(o); if (o.tint0 < m) m = o.tint0; } } }
-      if (b.late) { let f = null; for (const o of set) if (!o.late) { kin(o); if (!f || o.own < f.own) f = o; } if (f) { for (const o of set) if (o.late) { o.own = f.own; o.age = f.age; } return f.own; } }
-      let e = 0; if (EON) for (const o of set) if (o.rec) e = Math.max(e, A64.indexOf(o.rec[0]) >> 3); for (const o of set) { o.own = m; o.age = e; } return m; }
+      if (b.late) { let f = null; for (const o of set) if (!o.late) { kin(o); if (!f || o.own < f.own) f = o; } if (f) { for (const o of set) if (o.late) { o.own = f.own; o.age = f.age; o.low0 = f.low0; o.top1 = f.top1; } return f.own; } }
+      let e = 0; if (EON) for (const o of set) if (o.rec) e = Math.max(e, A64.indexOf(o.rec[0]) >> 3); let l0 = 0, t1 = 0; for (const o of set) { l0 = Math.max(l0, o.h0 || 0); t1 = Math.max(t1, o.h); } for (const o of set) { o.own = m; o.age = e; o.low0 = l0; o.top1 = t1; } return m; }
     const has = (ix, iz) => chunks.has(ix * 65536 + iz);
     // one chunk's buildings (the ones under TALL) as one shape, the tallest first (a lighter picture draws the first part of it):
     // null when it has none. tall(g): the same for a group of the tall buildings (tallCount of them). Their near form (with what only shows close in):

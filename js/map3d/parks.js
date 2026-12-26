@@ -110,6 +110,10 @@
     // ---- the ground: the textures (canvas, box in map units); a pixel's red is park and lawn, green the deeper green of reserves and
     // of the woods inside a park, blue the paler greens of golf and of gardens; a cemetery is green and blue (its grey green) ----
     const COL = [[1, 0, 0], [0, 1, 0], [0.45, 0, 0.55], [0, 0, 1], [0, 0.5, 0.5], [0.8, 0, 0.2]];  // by kind: park, reserve, garden, golf, cemetery, recreation
+    // San Francisco's open country, city parks all by the data's word: hills, bluffs and woods, not mown squares. A tenth of their red is sent as blue, by which the ground's paint
+    // (js/map3d.js, wild) knows them, and draws no kerb round them. By name; the two pieces of Twin Peaks have none
+    const GLI = typeof location === 'undefined' || !/[?&]m3d-glitch=old(?:&|$)/.test(location.search), WILD = /^(Presidio of San Francisco|Lands End|Glen Canyon Park|Mount Davidson Park|Bernal Heights Park|Bayview Park|Corona Heights Park|John McLaren Park|Buena Vista Park|Golden Gate Heights Park|Sunset Dunes|Heron's Head Park|Yosemite Slough|Pier 94 Wetlands|Sutro Heights Park|Pine Lake Park|Mountain Lake Park)$/, TWIN = Geom.proj([-122.4475, 37.7533]);
+    const wild = p => GLI && p.kind === 0 && (p.name ? WILD.test(p.name) : Math.hypot((p.x0 + p.x1) / 2 - TWIN[0], (p.z0 + p.z1) / 2 - TWIN[1]) < 3);
     function boxes() {
       const out = [];
       for (const [name, w, s, e, n, pw, ph] of BOXES) {
@@ -133,7 +137,7 @@
         for (const p of parks) {
           if (p.paved || p.x1 < x0 || p.x0 > x1 || p.z1 < z0 || p.z0 > z1 || (p.x1 - p.x0) < px * 0.6 && (p.z1 - p.z0) < px * 0.6) continue;
           if (p.bare) { yield; continue; }
-          const k = p.deep ? [0.5, 0.5, 0] : COL[p.kind] || COL[0]; c.fillStyle = `rgb(${k[0] * 255 | 0},${k[1] * 255 | 0},${k[2] * 255 | 0})`; c.beginPath();
+          const k = wild(p) ? [0.9, 0, 0.1] : p.deep ? [0.5, 0.5, 0] : COL[p.kind] || COL[0]; c.fillStyle = `rgb(${k[0] * 255 | 0},${k[1] * 255 | 0},${k[2] * 255 | 0})`; c.beginPath();
           for (let q = 0; q < p.n; q++) { if (q) c.lineTo(p.p[q * 2], p.p[q * 2 + 1]); else c.moveTo(p.p[0], p.p[1]); } c.closePath(); c.fill();
           if (p.lake) { c.save(); c.clip(); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = c.fillStyle = `rgb(${k[0] * 255 | 0},${k[1] * 255 | 0},${k[2] * 255 | 0})`; c.lineWidth = p.lake * 2; c.lineJoin = 'round'; c.stroke(); c.restore(); }   // the lake: the shape in water, its rim in park
           else if (wd && (p.kind === 0 || p.kind === 2) && p.ha >= 3) { const cut = woodCut(p), i0 = Math.max(0, Math.floor((p.x0 - x0) * wk)), i1 = Math.min(ww - 1, Math.ceil((p.x1 - x0) * wk)), j0 = Math.max(0, Math.floor((p.z0 - z0) * wz)), j1 = Math.min(wh - 1, Math.ceil((p.z1 - z0) * wz));

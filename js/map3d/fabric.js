@@ -1140,6 +1140,8 @@ float rwLit = 0.0, rwSl = 0.0;
   function streets(THREE, rowsOn) {   // (rowsOn: the narrow streets are painted narrow, as the rows along them stand: js/map3d/rowdata.js)
     // BORES: the two bores of the Broadway Tunnel between its portals (js/map3d/roads.js): painted, they made one roadway of twice the width with Broadway beside them on the hill, where houses stand (?m3d-edge=old: painted, as it was)
     const BORES = /[?&]m3d-edge=old(?:&|$)/.test(location.search) ? '' : '4694-62-585,4700-62-585';
+    const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);   // ?m3d-glitch=old: the lots' blotches, Yerba Buena's wide roads and the smeared edges as they were
+    const ISLE_Z = Math.round(window.Geom.proj([-122.3690, 37.8142])[1] * 100) / 100;   // (south of it, on Treasure Island's place, is Yerba Buena Island: its roads are lanes on a hillside, not the flat island's avenues)
     const lean = [...(rowsOn && rowsIn() ? [window.M3D.rowData.narrow || '', window.M3D.rowData.isles || ''] : ['', '']), BORES].join('.').replace(/\.+$/, '');
     const names = city ? city.names : VICT.concat(ROWS), stride = 32, width = stride * 5;
     const pixels = new Uint8Array(width * stride * Math.ceil(names.length/5) * 4);
@@ -1276,7 +1278,7 @@ float rwLit = 0.0, rwSl = 0.0;
 ${FULL?'':'          dash*=1.-step(.04,min(min(kd,1.-kd),abs(kd-.627)));   // (a street that winds has none)\n'}          float thin=sound*(1.-smoothstep(${FULL?'.007,.026':'.005,.011'},wx));
           vec3 pale=mix(vec3(.74,.71,.62),vec3(.27,.31,.41),m3dS.x), gold=mix(vec3(.76,.53,.19),vec3(.34,.29,.22),m3dS.x);
           float white=mix(mid*dash,side*dash,big), yellow=mid*run*big;
-${FULL?`          // the crossing's bars: one on the middle, evenly out to the kerbs
+${GLI?'          if (isle>.5) { white=0.; yellow=mid*sound; thin=1.-smoothstep(.009,.020,wx); }   // (a lane on the island: one yellow line down its middle)\n':''}${FULL?`          // the crossing's bars: one on the middle, evenly out to the kerbs
           float cross=clamp((mk.g-.133)/wg+.5,0.,1.)*clamp((.24-mk.g)/wg+.5,0.,1.)*step(slG,5.);
           float out1=mix(.0495,.0825,wide); cross*=1.-smoothstep(out1-.5*wx,out1+.5*wx,a);
           float bp=.0165, bk=.5, b0=(s+.5*wx)/bp+.5*bk, b1=(s-.5*wx)/bp+.5*bk;
@@ -1289,10 +1291,10 @@ ${FULL?`          // the crossing's bars: one on the middle, evenly out to the k
     if (uCoreK>.001 && top>.6 && all(greaterThan(cityUV,vec2(0.))) && all(lessThan(cityUV,vec2(1.)))) {
       float border=min(min(cityUV.x,1.-cityUV.x),min(cityUV.y,1.-cityUV.y));
       float d=texture2D(uPaving,cityUV).r/3.;
-      float strength=(1.-smoothstep(.14,.31,d))*(1.-parkZone)*smoothstep(.0,.04,border)*uCoreK;
+      float strength=${GLI?'max(1.-smoothstep(.215-clamp(fwidth(d),.004,.05),.215+clamp(fwidth(d),.004,.05),d),gPv)':'(1.-smoothstep(.14,.31,d))'}*(1.-parkZone)*smoothstep(.0,.04,border)*uCoreK;
       float focus=1.-smoothstep(${far?'14.,46.':'8.,26.'},length(vViewPosition));
       float walk=1.-smoothstep(.008,.051,d);
-      vec3 road=mix(vec3(.194,.229,.266),vec3(.058,.07,.127),m3dS.x);
+${GLI?'      { float lw=clamp(fwidth(gSt),.002,.03); lw=gPv*smoothstep(.163-lw,.163+lw,gSt); walk=mix(walk,.42,lw); d=mix(d,.1,lw); }   // (inside a block one even tone up to the walls: uPaving knows no lot, only how far the buildings are, and its rim was a blur in the middle of each)\n':''}      vec3 road=mix(vec3(.194,.229,.266),vec3(.058,.07,.127),m3dS.x);
       vec3 paving=mix(vec3(.39,.36,.326),vec3(.15,.18,.27),m3dS.x);
       vec3 pigment=mix(road,paving,walk);
       pigment=mix(mix(vec3(.268,.279,.286),vec3(.064,.08,.133),m3dS.x),pigment,.22+.78*focus);
@@ -1301,7 +1303,7 @@ ${FULL?`          // the crossing's bars: one on the middle, evenly out to the k
     }
     // Work in street coordinates on the same ground that carries the houses.
     if(uLaneK>.001 && abs(vBlock.z)>.1 && top>.6) {
-      float d, occupied=1.;${MARKS?' vec4 paint=vec4(0.);':''}
+      float d, occupied=1.;${GLI?' float isle=vBlock.z<-1.5 && vBlock.w>.28 && vBlock.w<.32 && hill.z>'+ISLE_Z.toFixed(2)+' ? 1. : 0.;':''}${MARKS?' vec4 paint=vec4(0.);':''}
       if (vBlock.z<0.) {
         vec2 uvAve=(hill.xz-vec2(${city?city.left:0}.,${city?city.top:0}.))*vec2(${city?city.scale/city.width:1.1},${city?city.scale/city.height:1.1});
         d=texture2D(uAvenues,uvAve).r*.19*(vBlock.z< -1.5 ? 1.105 : 1.)*1.5;
@@ -1318,7 +1320,7 @@ ${MARKS?PAINT:''}      } else {
         d=min(dx,dz)-.25*pow(max(.064-abs(dx-dz),0.),2.)/.064;
         occupied=p.x>0. ? (p.y>0. ? b.r : b.a) : (p.y>0. ? b.g : b.b);
       }
-      float aa=clamp(.52*fwidth(d),.002,.04);
+${GLI?'      d*=1.+1.3*isle;\n':''}      float aa=clamp(.52*fwidth(d),.002,.04);
       float pavement=1.-smoothstep(.157-aa,.157+aa,d);
       float lane=1.-smoothstep(.093-aa,.093+aa,d);
       float curb=1.-smoothstep(.005,.005+aa,abs(d-.099));
@@ -1333,24 +1335,33 @@ ${MARKS?PAINT:''}      } else {
       }
       vec3 pigment=mix(walk,street,lane);
       pigment*=1.+(.19*curb-.23*shade)*(1.-smoothstep(.006,.028,aa));
-${MARKS?'      pigment=mix(pigment,paint.rgb,paint.a*lane*(1.-smoothstep(.074,.084,d)));\n':''}      // Let the paint pick up the changing light on the ground.
+${GLI?'      pigment=mix(pigment,mix(vec3(.62,.47,.16),vec3(.26,.21,.14),m3dS.x),isle*(1.-smoothstep(.016,.016+aa,d))*(1.-smoothstep(.02,.04,aa)));   // (a yellow line down the middle of an island road: the road paint, PAINT, has only the city\'s streets)\n':''}${MARKS?'      pigment=mix(pigment,paint.rgb,paint.a*lane*(1.-smoothstep(.074,.084,d)));\n':''}      // Let the paint pick up the changing light on the ground.
       pigment*=mix(1.,clamp(dot(diffuseColor.rgb,vec3(.61,1.19,.22)),.70,1.16),.28*(1.-m3dS.x));
       pigment*=1.-.17*smoothstep(.128,.161,d)*step(.092,d);
       // Lower the contrast of curbs as whole blocks come into view.
       float close=1.-smoothstep(6.,15.,length(vViewPosition));
       pigment=mix(mix(${rowsOn?'vec3(.215,.235,.252)':'vec3(.278,.296,.297)'},vec3(.12,.16,.26),m3dS.x),pigment,.32+.68*close);
-      float yard=smoothstep(.151,.19,d)*(1.-smoothstep(.20,vBlock.z<0.?.28:.49,d));
+      float yard=smoothstep(.151,.19,d)*(1.-smoothstep(.20,vBlock.z<0.?.28:.49,d))${GLI?'*(1.-gPv)':''};
       diffuseColor.rgb*=1.-yard*vec3(.16,.14,.083)*visibility*occupied;
       float coverage=pavement;
       diffuseColor.rgb=mix(diffuseColor.rgb,pigment,coverage*visibility*.94);
     }`;
     // The ground's paint (js/map3d/paint.js GROUND) asks for the street before the streets are drawn: gSt, the distance from the middle of the
     // nearest one (9: not known, also until the streets are there: uGdS, js/map3d.js gdStep), and gYd, how much of the blocks is yards (bind; -1: not known: the waterfront, and everywhere outside San Francisco).
-    const near = `float gSt=9., gYd=-1.;
+    const near = `float gSt=9., gYd=-1.;${GLI?' float gPv=0.;':''}
 ${city ? `    { vec2 uvS=(m3dWorld(-vViewPosition).xz-vec2(${city.left}.,${city.top}.))*vec2(${city.scale/city.width},${city.scale/city.height}); bool own=vBlock.z<-.1;
       float s=texture2D(uAvenues,uvS).r*.19*(vBlock.z>-1.5 && own ? 1. : 1.105)*1.5;
       if (own) gYd=vBlock.w;
-      if (uGdS>0. && (own || (uvS.x>0. && uvS.y>0. && uvS.x<1. && uvS.y<1.))) gSt=s; }
+${GLI?`      // a place without yards (PAVED: the Financial District, downtown, Chinatown, the blocks South of Market and Mission Bay's lots, Bayview's sheds) is paved to the middle of its blocks, with no guess at a yard on a lot with nothing on it (gPv: a paved place's
+      // lot); every other place keeps its green yards, but for the plaza of Saint Mary's Cathedral, paving in life, the bare lots across the streets from it, and the south of Mission Bay, down to Mariposa Street, which the map counts to Potrero Hill. inner: the waterfront beside them, which belongs to no place
+      { vec2 tz=m3dWorld(-vViewPosition).xz; float inner=smoothstep(424.,425.5,tz.x)*(1.-smoothstep(457.,459.,tz.x))*smoothstep(819.,820.5,tz.y)*(1.-smoothstep(859.5,861.,tz.y));
+        if (own) { gPv=(1.-smoothstep(.04,.25,gYd))*uGdS; if ((tz.x>426. && tz.x<429.4 && tz.y>843.05 && tz.y<844.8) || (tz.x>427.1 && tz.x<428.3 && tz.y>844.7 && tz.y<845.5) || (tz.x>446.2 && tz.y<859.35 && tz.y>855.)) { gPv=uGdS; gYd=0.; } } else { gPv=inner*uGdS;   // (and its quays and piers, but for a deck of boards, as Pier 7's, told by its warm colour)
+#if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+        gPv*=1.-smoothstep(.12,.17,vColor.r-vColor.b);
+#endif
+        }
+        if (own && vBlock.w>.28 && vBlock.w<.32 && tz.y>${ISLE_Z.toFixed(2)}) s*=2.3; }   // (Yerba Buena's roads, narrow: as in shader)
+`:''}      if (uGdS>0. && (own || (uvS.x>0. && uvS.y>0. && uvS.x<1. && uvS.y<1.))) gSt=s; }
 `:''}`;
     const paved = name => !!(MARKS && city && (city.lots[name] || (avenues && avenues.names.includes(name))) && !(city.open||[]).includes(name));   // (a place whose ground paints its own streets)
     // big(x,z): the road paint has a big street there (null until the worker has answered: whenMarks calls back then); marksOff: the ground's

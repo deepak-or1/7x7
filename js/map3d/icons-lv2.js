@@ -72,7 +72,7 @@
   for (let i = 0; i < 48; i++) { const u = i / 48 * RING.length, a = RING[Math.floor(u)], c = RING[(Math.floor(u) + 1) % RING.length], f = u % 1; MATS['sph' + i] = [0, 1].map(k => { const p = hx3(a[k]), q = hx3(c[k]); return '#' + p.map((v, j) => Math.round(v + (q[j] - v) * f).toString(16).padStart(2, '0')).join(''); }); }
   M3.lmTrue = M3.lmTrue || {};
   let B = null, OM = [0, 0], F = 0; // the builder in use, the model's origin in the table's metres, metres to the map's own (the projection at the Strip)
-  // Heights by the laser scan of July 2022 (js/map3d/scan.js, tools/scan), where a model stood more than a tenth off it: HT(the roof the scan has, metres above the ground beside it, the height before, d), d how far the deck lies under the top of the wall round it
+  // Heights by the laser scan of July 2022 (js/map3d/scan.js, tools/scan), where a model stood off it: HT(the roof the scan has, metres above the ground beside it, the height before, d), d how far the deck lies under the top of the wall round it
   // (crownOf and tower 2, a wide low hall 1.6, a flat top 0). real.js draws the scan's metres as they are and a model's F times, so the scan's are divided by F: a roof here stands level with a measured one of the same height. ?m3d-scan=off, or no scan of the Strip in js/map3d/scan.js: the heights before
   const SC = !OLD && !/[?&]m3d-scan=off(?:&|$)/.test(location.search) && !!(M3.scanData && Array.isArray(M3.scanData.areas) && M3.scanData.areas.some(a => a && a.name === 'vegas')), HT = (m, was, d = 0) => SC ? m / F + d : was;
   const mx = (lon, lat) => [(lon - REF[0]) * KX, -(lat - REF[1]) * KY];
@@ -531,7 +531,7 @@
   // New York-New York: the towers on their own outlines, each in its own stone or glass: the Empire State (grey limestone, 161 m), the Chrysler (white under its steel crown), the pink one with the broken
   // gable, the green and the blue glass of the fifties, brick and brownstone; round their feet a row of small town houses; the Statue of Liberty in her pool; the red coaster round it all
   NEW.nyny = () => {
-    pr('lvPodium', R(54), -20, 15, { win: false, units: false }); pr('lvNyBrown', R(68), -20, HT(31.4, 9), SC ? { face: [8, 4.6, 5], top: false } : { win: false }); if (SC) crownOf(R(68), 31.4 / F + 1, 'lvNyBrown');
+    pr('lvPodium', R(54), -20, 15, { win: false, units: false }); pr('lvNyBrown', R(68), -20, HT(31.4, 9, 1), SC ? { face: [8, 4.6, 5], top: false } : { win: false }); if (SC) crownOf(R(68), 31.4 / F + 1, 'lvNyBrown');
     const st = (w, h) => ({ face: [8, w, h] }), pier = (w, h) => ({ face: [11, w, h] }), gl = (w, h) => ({ face: [7, w, h] });
     // (each tower's colour as in a photograph from the footbridge at Tropicana: green-blue glass at the south-west, the pale Empire State, brick, pink, green glass, white and blue, tan, brown, the white Chrysler)
     const T = { 55: ['lvNyPale', 161, pier(4.4, 5)], 56: ['lvNyTeal', HT(83, 90, 2), gl(4.4, 4.8)], 57: ['lvNyBrick', HT(99.6, 112, 2), st(4.4, 4.8)], 59: ['lvNyGreen', HT(62, 74, 2), gl(4.2, 5)], 60: ['lvNyPink', HT(116.5, 128), pier(4.6, 5)], 61: ['lvNyBlue', HT(96.9, 112, 2), pier(3.6, 40)], 62: ['lvNyBrown', HT(94.5, 102, 2), pier(3.4, 5)], 63: ['lvNyGrey', HT(97, 112, 2), st(4.6, 5)], 64: ['lvNyTan', HT(113.9, 128, -1.9), st(4.6, 5)], 65: ['lvWhite', 122, pier(4, 5)], 66: ['lvWhite', 90, pier(3.6, 40)], 67: ['lvWhite', 154, pier(4, 5)] };
@@ -640,7 +640,7 @@
   // behind; the casino, the convention centre, the beach with its wave pool and palms
   NEW.mandalay = () => {
     const wing = (j, H, k, dk) => { const r = R(j); pr('lvPodium', r, -20, 12, { win: false, top: false }); pr('lvBayGold', r, 12, H * 0.80, { face: [14, 8.2, 3.9], glow: 0.9, top: false }); pr('lvBayGold', r, H * 0.80, H - 9, { face: [7, 4.1, 3.9], glow: 0.7, top: false }); pr(k, inset(r, -0.5), H - 9, H, { win: false, top: false }); if (SC) { deep(inset(r, -0.5), H, dk / F, k); plant(r, dk / F + 2, 1); } else { crownOf(inset(r, -0.5), H, k); plant(r, H, 4); } return r; };
-    const r = wing(10, HT(144.6, 146), 'lvBayBand', 134.2), d = wing(97, HT(149, 148), 'lvBayGold', 146.1); pr('lvNeonGold', inset(r, -0.65), 136.2, 137, { lit: 0.5, top: false });
+    const HB = HT(144.6, 146), r = wing(10, HB, 'lvBayBand', 134.2), d = wing(97, HT(149, 148), 'lvBayGold', 146.1); pr('lvNeonGold', inset(r, -0.65), SC ? HB - 9.8 : 136.2, SC ? HB - 9 : 137, { lit: 0.5, top: false });
     for (const [x, z] of [[-376, 2046], [-385, 2064], [-424, 1966], [-480, 2064]]) nameOn('MANDALAY BAY', 'lvBayName', r, x, z, 139, 5, { lit: 0.35, d: 1.1, w: 1.0 });
     for (const j of [73, 164, 71, 72, 11, 40]) low(j, { 73: 18, 164: HT(12.7, 15, 1.6), 71: 29, 72: HT(10.8, 29, 1.6), 11: HT(18.3, 16, 1.6), 40: HT(15.2, 26, 1.6) }[j], (r, a, b) => pr(j === 40 ? 'lvGray' : 'lvPodium', r, a, b, { win: false, hall: true }));
     if (FIX) { // (the beach in the hollow between the wings: sand up to the walls, the wave pool with its lines of surf running in to the shallow end, the winding river and the round pools, palms, rows of parasols, the stage)
@@ -1007,7 +1007,7 @@
   NEW.sahara = () => {
     low(357, 15); low(397, 26, (r, a, b) => pr('lvGray', r, a, b, { win: false, hall: true }));
     const T = (r, h, min, dk) => { skin(r, -20, h - 6, l => l > min ? ['lvSahWhite', [8, 4.6, 5.4], 1.1] : ['lvSahGrey', null]); pr('lvSahDark', inset(r, -0.4), h - 6, h, { win: false, top: false }); if (dk) deep(inset(r, -0.4), h, dk, 'lvSahDark'); else { crownOf(inset(r, -0.4), h, 'lvSahDark'); plant(r, h, 3.4); } }, S = (x, z, sx, sz, ry) => { const q = M0(x, z); return box(q[0], q[1], sx, sz, ry); };
-    const a = R(381); T(a, HT(77.4, 77), 30, HT(70.9, 0)); { const q = M0(1240.5, -3609); pr('lvSahGrey', box(q[0], q[1], 1.8, 9, 0), 15, 71, { face: BAND(4.5, 5.4), glow: 1 }); } let NM = [[a, 1240, -3609, 72.4, 4]];
+    const a = R(381), HS = HT(77.4, 77); T(a, HS, 30, HT(70.9, 0)); { const q = M0(1240.5, -3609); pr('lvSahGrey', box(q[0], q[1], 1.8, 9, 0), 15, SC ? HS - 6 : 71, { face: BAND(4.5, 5.4), glow: 1 }); } let NM = [[a, 1240, -3609, SC ? HS - 4.6 : 72.4, 4]];
     if (SC) { // (its other two towers as the scan has them, on the outline's own corners where it has any: the T at the south-east, its lifts over the crossing, and the lower one behind the pool)
       const ring = l => ccw(l.map(p => M0(p[0], p[1]))), te = ring([[1264, -3592], [1334, -3587], [1332, -3570], [1308, -3571], [1306, -3509], [1289, -3508], [1291, -3572], [1263, -3574]]), sw = ring([[1226, -3564.5], [1272, -3562.5], [1272, -3545], [1226, -3547]]), ht = HT(72.7, 0, 2), hs = HT(40.6, 0, 2);
       T(te, ht, 20); T(sw, hs, 30); { const q = M0(1301, -3576), l = M0(1238, -3556); pr('lvSahWhite', box(q[0], q[1], 14, 13, 3), ht - 2, HT(78.2, 0), { win: false }); pr('lvSahWhite', box(l[0], l[1], 9, 9, 3), hs - 2, HT(45.7, 0), { win: false }); }

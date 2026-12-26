@@ -440,7 +440,11 @@ ${MIX && PO && AF ? `    #if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
 #if defined(PAINT_TERRAIN) || defined(PAINT_FOLIAGE) || defined(M3D_DUST)
     if (m3d_dst.x > 0.5) {
 #ifdef M3D_LVROAD
+#ifdef M3D_FWROAD
+    if (fwK > 0 && fwK < 7) lv0 = mix(lv0, vec3(dot(lv0, vec3(0.3, 0.59, 0.11))) * mix(vec3(1.0, 0.95, 0.87), vec3(1.10, 0.89, 1.32), m3dS.x), smoothstep(-0.10, -0.03, lv0.b - lv0.r));   // (the freeways of js/map3d/roads.js: their roadway and concrete, not their cars and signs; by night too, in the valley's own dusk and not the Bay's blue)
+#else
     lv0 = mix(lv0, vec3(dot(lv0, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.95, 0.87), smoothstep(-0.10, -0.03, lv0.b - lv0.r) * (1.0 - m3dS.x));   // (the freeway's deck: asphalt, not slate blue; its paint stays)
+#endif
 #endif
     gl_FragColor.rgb = m3dDust(lv0, vFogDepth);
 #ifdef M3D_LVSHEET
@@ -1329,6 +1333,10 @@ vec3 lvCity(vec2 w, float vd, inout vec3 em) {
   float g1 = m3dBr(w / 3.7 + 3.0), g2 = m3dBr(w / 1.27 + 21.0), g3 = m3dBr(w / 0.41 + 47.0), b1 = m3dN(w / 31.0 + 5.0), b2 = m3dN(w / 9.0 + 2.0);
   vec3 sand = mix(vec3(0.58, 0.515, 0.43), vec3(0.475, 0.41, 0.33), smoothstep(0.35, 0.7, g1 * 0.45 + g2 * 0.4 + g3 * 0.15)) * (0.90 + 0.22 * g2);
   vec3 wild = mix(vec3(0.56, 0.45, 0.33), vec3(0.47, 0.37, 0.27), b2) * (0.94 + 0.12 * g1);
+
+#ifdef M3D_LVBANK
+  em += night * vec3(1.0, 0.50, 0.17) * 0.018; sand *= mix(vec3(1.0), vec3(0.93, 1.0, 1.13), smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - night)); return mix(sand, sand * vec3(0.105, 0.105, 0.16), night);   // (a road's bank there, js/map3d.js rdEarth: the floor's bare sand)
+#endif
   vec2 rr = (w - vec2(4890.0, 2118.0)) / vec2(w.x > 4890.0 ? 78.0 : 104.0, w.y > 2118.0 ? 118.0 : 112.0); float edge = length(rr) + 0.30 * (b1 - 0.5) + 0.12 * (b2 - 0.5), town = 1.0 - smoothstep(0.78, 0.96, edge);
   vec2 air = abs(w - vec2(4908.5, 2155.5)) - vec2(10.2, 7.0); float port = 1.0 - smoothstep(-0.05, 0.05 + pm, max(max(air.x, air.y), 0.72 * (air.x + air.y) + 2.2) + 1.6 * (b2 - 0.5));
   vec3 c = wild;

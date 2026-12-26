@@ -80,6 +80,7 @@
     return out;
     function finish() {
     if (!parks.length) throw new Error('no park could be read');
+    for (const w of (M3D.tunnels && M3D.tunnels.woods) || []) parks.push({ kind: w.kind, name: w.name, ha: w.ha, p: Float32Array.from(w.at, v => v / 10), n: w.at.length / 2, area: 'bay', cut: w.cut });   // (the open country round two road tunnels, js/map3d/tunnels.js; none under ?m3d-roads=old)
     // each park's box, its seed, its kind of trees; the largest first (a smaller one painted over a larger is the one that holds there); one whose box is wider than
     // about 400 units (57 km: no park is) left out, a corrupt shape
     parks.forEach((p, k) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let q = 0; q < p.n; q++) { const x = p.p[q * 2], z = p.p[q * 2 + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } Object.assign(p, { x0, z0, x1, z1, seed: mix32(k, p.n, Math.round(p.ha * 10)), huge: p.kind === 1 && p.ha >= HUGE, wet: p.kind === 1 && p.ha >= HUGE && WET.test(p.name), lake0: p.area === 'bay' && LAKES[p.name] ? LAKES[p.name] * K : 0 }); Object.defineProperty(p, 'lake', { get() { return env.noLake ? 0 : p.lake0; } }); });   // (env.noLake: the real coast draws the real lake, js/map3d/coast.js; read when painted and planted, so the lake comes back should the coast give up)
@@ -153,7 +154,7 @@
       return ms => { const t0 = performance.now(); while (performance.now() - t0 < ms) if (job.next().done) return true; return false; };
     }
     // how much of a park is woods: GG Park and the Presidio are mostly trees; a square in town is lawn under a few
-    const woodCut = p => p.kind === 1 ? 0.3 : p.ha >= 100 ? 0.38 : p.ha >= 20 ? 0.5 : p.ha >= 5 ? 0.6 : 0.72;
+    const woodCut = p => p.cut ? p.cut : p.kind === 1 ? 0.3 : p.ha >= 100 ? 0.38 : p.ha >= 20 ? 0.5 : p.ha >= 5 ? 0.6 : 0.72;
 
     // ---- the trees of a chunk: [x, y, z, r, h/r, place, tint, kind] each ----
     // sizes in metres, as the real trees: a city tree's crown 8 to 14 m across; a grove of them, one shape, 30 to 60 m; heights about

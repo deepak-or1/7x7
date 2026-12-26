@@ -19,8 +19,11 @@
   // the near towers (POPB below, 0.85 of the way to the haze's colour at their feet), a second breath of it, the light along the edges and by day the glow (js/map3d/post.js). a: the rows behind stand
   // back by their lights a little lower and cooler, and nothing is made paler. b: they keep all their contrast. Both: the edges have their ink alone, the glow is the night's, and pale glass shows no white
   // sky. San Francisco's towers seen by day from across the water also have back the depth of colour they had, by FV: from, to: the camera's distance to what it looks at, in map units; out0, out1: how far out
-  // over the bay it stands from the waterfront at the Ferry Building (towards the north-east), so no view from the land has it; x0, x1: how far east, so not Oakland's; sat, low: how much colour, and (a alone) how much lower the lights
-  const AU = (() => { const m = /[?&]m3d-aura=([a-z0-9]*)/.exec(location.search), v = m ? m[1] : ''; return v === 'old' ? 0 : v === 'b' ? 2 : 1; })(), FV = { from: 15, to: 22, out0: 6, out1: 13, x0: 465, x1: 480, sat: 0.62, low: 0.16, air: 0.72 };
+  // over the bay it stands from the waterfront at the Ferry Building (towards the north-east), so no view from the land has it; x0, x1: how far east, so not Oakland's; sat, low: how much colour, and (a alone) how much lower the lights.
+  // a alone, by day: far buildings stand in the same air as the hills under them (distanceTint below, which gives them less than half of it otherwise), by their depth from the camera and never more than the hills have: air0, air1:
+  // from how far to how far, in map units of 143 m (3 to 6.1 km); own: from where the lower lights of a leave it to this air; air, gold: how much of the ground's share, by day and at the golden hour; pale: how far its blue goes to the horizon's own haze; dark, light: how
+  // far the darks come up to lo (less so at the golden hour) and the lights down to hi, all colours of a building moved alike, so a hue stays and only light and shade draw together
+  const AU = (() => { const m = /[?&]m3d-aura=([a-z0-9]*)/.exec(location.search), v = m ? m[1] : ''; return v === 'old' ? 0 : v === 'b' ? 2 : 1; })(), FV = { from: 15, to: 22, out0: 6, out1: 13, x0: 465, x1: 480, sat: 0.62, low: 0.16, air0: 21, air1: 43, own: 28, air: 0.76, gold: 0.92, dark: 0.80, light: 0.68, lo: 0.47, hi: 0.555, pale: 0.5 };
   const AC = /[?&]m3d-look=0(?:&|$)/.test(location.search) ? 0 : AU;   // (the plain buildings of ?m3d-look=0 lose what was laid round them and nothing of their colour changes: AC, AU's part in colour, is 0 there)
   // The plain day's sun, lower and from the south-west (222 degrees round, 40 up), so every building shows a lit side and a shaded
   // one and throws a long shadow across its street; with it a softer shadow edge (r, against 2.5), a wider bias so the grazing light
@@ -379,11 +382,11 @@ ${AC === 1 ? `			{ float y0 = dot(pc, vec3(0.3, 0.59, 0.11)), fb = clamp(pb * pk
 			{ float fv = m3dTwn * smoothstep(${FV.from.toFixed(1)}, ${FV.to.toFixed(1)}, fogNear * m3d_pf.x + fogFar * m3d_pf.y) * smoothstep(${FV.out0.toFixed(1)}, ${FV.out1.toFixed(1)}, dot(cameraPosition.xz - vec2(447.0, 835.0), vec2(0.77, -0.64))) * (1.0 - smoothstep(${FV.x0.toFixed(1)}, ${FV.x1.toFixed(1)}, m3dWorld(-vViewPosition).x)) * pk * m3d_k1.y * (1.0 - smoothstep(0.05, 0.40, m3d_k3.y)), y1 = dot(pc, vec3(0.3, 0.59, 0.11)), mx = max(pc.r, max(pc.g, pc.b)), sa = (mx - min(pc.r, min(pc.g, pc.b))) / max(mx, 1e-3);
 				pc = clamp(vec3(y1) + (pc - y1) * (1.0 + ${FV.sat.toFixed(2)} * fv * (1.0 - 0.9 * smoothstep(1.05, 1.9, pr)) * (1.0 - smoothstep(0.35, 0.80, sa))), 0.0, 1.0);${AC === 1 ? ' lw = max(lw, fv * smoothstep(0.30, 0.80, y1));' : ''} }
 #endif
-			pc *= 1.0 - ${FV.low.toFixed(2)} * lw;   // (lw: the two reasons for a lower light, the greater of them and not both, so never more than FV.low in all)
 ${AC === 1 ? `#if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
-			pc = mix(pc, mix(vec3(0.520, 0.490, 0.510), vec3(0.64, 0.535, 0.475), smoothstep(0.0, 0.32, m3d_k3.y)), ${FV.air.toFixed(2)} * min(smoothstep(29.0, 48.0, vFogDepth), smoothstep(1.2, 1.9, pr)) * pk * (1.0 - m3dS.x) * (1.0 - 0.8 * m3dS.w));   // (the air: what is far, 4 to 7 km off and well behind what is looked at, sits back in a middle grey, a warm one at the golden hour, by its distance alone, the same for every building; not a bridge, a crane or a landmark, white against the water)
+			lw *= 1.0 - smoothstep(${FV.own.toFixed(1)}, ${FV.air1.toFixed(1)}, vFogDepth) * smoothstep(0.95, 1.73, 7.0 * vFogDepth / fogFar) * (1.0 - m3dS.x) * (1.0 - 0.83 * m3dS.w);   // (what the far air has, below, is not darkened too)
 #endif
-` : ''}			gl_FragColor.rgb = pc; }`}
+` : ''}			pc *= 1.0 - ${FV.low.toFixed(2)} * lw;   // (lw: the two reasons for a lower light, the greater of them and not both, so never more than FV.low in all)
+			gl_FragColor.rgb = pc; }`}
 #endif
 `;
     const distanceTint = `
@@ -391,10 +394,17 @@ ${AC === 1 ? `#if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
     float air = smoothstep(.95, 1.73, 7.0*vFogDepth/fogFar)
       * (1.-smoothstep(.10,.48,fs)) * (1.-smoothstep(310.,820.,fogFar))
       * (1.-m3dS.x) * (1.-.83*m3dS.w);
-    #if !defined(PAINT_TERRAIN) && !defined(PAINT_FOLIAGE)
+    ${PO && AC === 1 ? `#if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
+      // (fa: the far air, FV above; not a bridge, a crane or a landmark, white against the water)
+      float fa = smoothstep(${FV.air0.toFixed(1)}, ${FV.air1.toFixed(1)}, vFogDepth), yf = dot(gl_FragColor.rgb, vec3(.3, .59, .11));
+      gl_FragColor.rgb = clamp(gl_FragColor.rgb + (max(${FV.lo.toFixed(3)} - yf, 0.0) * ${FV.dark.toFixed(3)} * (1.0 - 0.4 * smoothstep(0.0, 0.5, m3d_k3.y)) - max(yf - ${FV.hi.toFixed(3)}, 0.0) * ${FV.light.toFixed(3)} * fa) * fa * air, 0.0, 1.0); air *= mix(.43, mix(${FV.air.toFixed(3)}, ${FV.gold.toFixed(3)}, smoothstep(0.0, 0.5, m3d_k3.y)), fa);
+    #elif !defined(PAINT_TERRAIN) && !defined(PAINT_FOLIAGE)` : '#if !defined(PAINT_TERRAIN) && !defined(PAINT_FOLIAGE)'}
       air *= .43;
     #endif
-    vec3 airTint = mix(vec3(.49,.73,.87), ${PO ? 'vec3(.90,.72,.62)' : 'vec3(.86,.66,.76)'}, m3d_k3.y);${PO ? '   // (the pop: the golden hour\'s far air a warm sand, not a rose, which turned the far glass lilac)' : ''}
+    vec3 airTint = mix(vec3(.49,.73,.87), ${PO ? 'vec3(.90,.72,.62)' : 'vec3(.86,.66,.76)'}, m3d_k3.y);${PO ? '   // (the pop: the golden hour\'s far air a warm sand, not a rose, which turned the far glass lilac)' : ''}${PO && AC === 1 ? `
+    #if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
+      airTint = mix(airTint, fogColor, ${FV.pale.toFixed(3)} * fa);
+    #endif` : ''}
     gl_FragColor.rgb = mix(gl_FragColor.rgb, airTint, air * .47);
 #endif
 `;

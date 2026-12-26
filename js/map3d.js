@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-27 no halo';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-25 las vegas welcome sign';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -389,8 +389,9 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-27 no halo';   // the build
     let lastV = null, lastC = null, lastK = -1;
     const camFor = v => { if (!v) return camNow(); if (v !== lastV || lastK !== camV) { lastV = v; lastK = camV; const s = stateOf(v); lastC = camOf(s, areaObj(s.cx, s.cz)); } return lastC; }; // a view's camera, kept while the same view is asked about
     const maxW = (a = area) => Math.max(a.r[2] - a.r[0], (a.r[3] - a.r[1]) * W / H) * 2.2;
-    const minW = () => Math.max(U * 0.012 / ZOOM, D_MIN * 2 * W / (F * H));
-    function limit(s, a = area) { s.w = clamp(s.w, minW(), maxW(a)); const h = s.w * H / W; s.cx = clamp(s.cx, a.r[0] - s.w * .05, a.r[2] + s.w * .05); s.cz = clamp(s.cz, a.r[1] - h * .05, a.r[3] + h * .05); return s; }
+    const SIGN = M3D.lvSign && { ...M3D.lvSign, p: proj(M3D.lvSign.at) };   // (js/map3d/icons-lv2.js: the Welcome sign, small and all in its letters: the camera may come closer to it than elsewhere, less so the further the view's middle is from it, so a pan away from it eases back out)
+    const minW = (s = cur) => Math.max(U * 0.012 / ZOOM, D_MIN * 2 * W / (F * H)) * (SIGN ? lerp(SIGN.w, 1, smooth(Math.hypot(s.cx - SIGN.p[0], s.cz - SIGN.p[1]), SIGN.r[0], SIGN.r[1])) : 1);
+    function limit(s, a = area) { s.w = clamp(s.w, minW(s), maxW(a)); const h = s.w * H / W; s.cx = clamp(s.cx, a.r[0] - s.w * .05, a.r[2] + s.w * .05); s.cz = clamp(s.cz, a.r[1] - h * .05, a.r[3] + h * .05); return s; }
     function sync() { cam.x = cur.cx - cur.w / 2; cam.y = cur.cz - cur.w * H / W / 2; cam.w = cur.w; }
 
     // ---- what stands where ----
@@ -560,7 +561,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-27 no halo';   // the build
       limit(b);
     }
     function zoomAt(sx, sy, factor, step) { // step: one step of zoom, not a wheel's stream of them
-      zoomState(goal, sx, sy, clamp(goal.w * factor, minW(), maxW()));
+      zoomState(goal, sx, sy, clamp(goal.w * factor, minW(goal), maxW()));
       if (mode !== 'smooth') { fly = null; mode = 'smooth'; softT = NAV && step && !RM.matches ? now() : 0; }
       userMoved = true; kick();
     }
@@ -1985,7 +1986,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       const c = C, L = LK;
       camera.position.set(c.px, c.py, c.pz); camera.up.set(0, 1, 0); camera.lookAt(cur.cx, focusY(), cur.cz);
       camera.near = Math.max(0.2, c.d * 0.05); camera.far = c.d * 14 + 600; camera.aspect = W / H; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
-      { const low = smooth(c.ph, 1.05, 1.45); scene.fog.near = c.d * lerp(L.fog[0], L.fog[2] || 0.75, low); scene.fog.far = c.d * lerp(L.fog[1], L.fog[3] || 3.4, low); } // a low view looks a long way: the haze comes nearer, and the far land fades into it
+      { const low = smooth(c.ph, 1.05, 1.45), fd = SIGN ? Math.max(c.d, dOf(minW({ cx: 0, cz: 0 }))) : c.d; /* (by the Welcome sign, closer than the camera comes elsewhere, the haze stays as it is at the usual closest: the hotels behind it keep their colours) */ scene.fog.near = fd * lerp(L.fog[0], L.fog[2] || 0.75, low); scene.fog.far = fd * lerp(L.fog[1], L.fog[3] || 3.4, low); } // a low view looks a long way: the haze comes nearer, and the far land fades into it
       // the air: the sky behind a tilted view, the water's ripples (gentler from far off), the wash, the fog, what moves
       if (sky) { sky.set(c, W, H); if (sky.U.uT) sky.U.uT.value = ambT; }
       { const nm = dark && !quiz ? PT.NM.at(c.d) : [0, 0], tw = (dark && skyS ? lerp(0.5, 1, clamp(skyS.tw, 0, 1)) : 1) * nLens; nMid = nm[1] * tw; PT.frame(ambT, Q.level, nm[0] * tw, nMid); if (POST) POST.mid = nMid; lightMat.uniforms.uMid.value = nMid; }   // (the night's middle distances, js/map3d/paint.js NM; half as deep while dusk or dawn still holds light, and none under a lens or a filter, whose colours are the data: nLens)
@@ -2004,7 +2005,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       for (const ic of icons) { // a model a few pixels tall is not drawn at all (nor its shadow): with some seventy of them that is most of them, most of the time
         const y = ic.y + (ic.hood >= 0 ? liftV[ic.hood] : 0), zc = (ic.x - c.px) * c.fx + (y * vex - c.py) * c.fy + (ic.z - c.pz) * c.fz; if (!ic.flat) { if (ic.amid === undefined && rb.gen && rb.gen.top) ic.amid = !!LIFE[ic.id] || rb.gen.top(ic.x, ic.z, LM_AMID) >= RB.TALL_M; const b = ic.amid && rb.gen ? lmT : lmB; ic.sh = lerp(ic.tk, lmScale, b); ic.sv = lmScale * lerp(ic.tv, 1, b); ic.pxN = b !== lmB && zc > 0 ? ic.h * lmScale * lerp(ic.tv, 1, lmB) * c.g / zc : 0; }   // (amid: real towers stand round it, so it is at its true size, in proportion with them, from a place's own view in: lmT; it is named as from its size before, pxN)   // (not shrunk to the clearing the houses keep at mid zoom: it hid landmarks and their names; follow-up)
         ic.px = zc > 0 ? (ic.flat ? Math.max(ic.h, ic.r) : ic.h * ic.sv) * c.g / zc : 0;   // (a flat one, a park: by its width; it keeps its size and its heights stretch as the land's do, so the road that runs in under it still meets it)
-        ic.side = ic.px; ic.held = false; if (!ic.flat && lmB < 1 && zc > 0) { const sd = Math.max(ic.h * ic.sv, 2 * ic.r * ic.sh) * c.g / zc, F = LM_MIN * (1 - lmB) * (1 - smooth(Math.hypot(ic.x - cur.cx, ic.z - cur.cz), LM_NEAR, LM_NEAR * 2)); ic.side = sd; if (sd < F && sd > 0) { const f = LIFE[ic.id] ? 1 : Math.min(F / sd, lmScale / Math.max(ic.sh, ic.sv)); if (f > 1 || LIFE[ic.id]) { ic.sh *= f; ic.sv *= f; ic.px *= f; ic.side = sd * f; ic.held = true; } } }   // (held: the floor holds it, and it is named: drawOverlay)   // (close in, never smaller on screen than LM_MIN pixels on its largest side, nor larger than from afar: true size is the rule, the floor keeps a small one findable)
+        ic.side = ic.px; ic.held = false; if (!ic.flat && lmB < 1 && zc > 0) { const sd = Math.max(ic.h * ic.sv, 2 * ic.r * ic.sh) * c.g / zc, F = (SIGN && !SIGN.floor && ic.id === 'welcome' ? 0 : LM_MIN) * (1 - lmB) * (1 - smooth(Math.hypot(ic.x - cur.cx, ic.z - cur.cz), LM_NEAR, LM_NEAR * 2)); ic.side = sd; if (sd < F && sd > 0) { const f = LIFE[ic.id] ? 1 : Math.min(F / sd, lmScale / Math.max(ic.sh, ic.sv)); if (f > 1 || LIFE[ic.id]) { ic.sh *= f; ic.sv *= f; ic.px *= f; ic.side = sd * f; ic.held = true; } } }   // (held: the floor holds it, and it is named: drawOverlay)   // (close in, never smaller on screen than LM_MIN pixels on its largest side, nor larger than from afar: true size is the rule, the floor keeps a small one findable)
         if (ic.id === 'sentinel' && RB && RB.EDGE) { const k = 1 - smooth(ic.sh / ic.tk, 1.01, 1.13); if (k !== fabU.uMate.value) { fabU.uMate.value = k; if (moving) lmShade = true; else shadowDirty = true; } }   // (the real building on its south wall stands while this one is at its true size, and goes into the ground as it is held larger or grows from afar)
         const wide = LIFE[ic.id] && zc > 0 ? 2 * ic.r * ic.sh * c.g / zc * (1 - lmT) : 0, vis = show && Math.max(ic.px, wide) >= (ic.mesh.visible ? 4 : 5.5); if (ic.mesh.visible !== vis) { ic.mesh.visible = vis; if (moving) lmShade = true; else shadowDirty = true; }
         const few = (M3D.lmSmall || {})[ic.id], fn = few && (few.length ? few[0] : few), fr = few && few[2] || 0, afar = fr > 0 && ic.px < few[3], n0 = afar ? 0 : fr, cnt = afar ? fr : few && ic.px < (few.length ? few[1] : 40) ? fn - n0 : Infinity, gm = ic.mesh.geometry; if (vis && (gm.drawRange.count !== cnt || gm.drawRange.start !== n0)) { gm.setDrawRange(n0, cnt); if (moving) lmShade = true; else shadowDirty = true; }   // (M3D.lmSmall: how many of a model's vertices are drawn from afar, and under how many pixels of height: its small parts, last in it, only close in. With two more numbers, a city square: its first so many vertices are its far form, drawn alone under so many pixels and not at all above)

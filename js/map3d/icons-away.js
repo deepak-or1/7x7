@@ -24,6 +24,8 @@
     awCream: ['#f0e3c2', '#7d735c'], awRoofRed: ['#ad6653', '#5c372e'], awArena: ['#bba283', '#6b5a47'], awTrunk: ['#a3907a', '#51473c'], awSeat: ['#7f9e86', '#3a5444'],
     awDomeGlass: ['#86b0cc', '#5c9fd2'], awField: ['#a2c77f', '#40683a'], awSeatG: ['#6c8c7a', '#2e4a3d'], awSky: ['#bcd8ea', '#7cc0ee'],
   };
+  const EB = window.M3D && window.M3D.land && window.M3D.land.EB, EBQ = EB && !/[?&]m3d-coast=off(?:&|$)/.test(location.search);   // (null with ?m3d-eastbay=old: the Tribune Tower and the port's cranes as they were. EBQ: null without the real coast too, where the cranes keep their old heading and the boxes at their feet)
+  if (EB) Object.assign(MATS, { awTribBrick: ['#7c5442', '#553629'], awTribStone: ['#efe3c8', '#9a8a72'], awTribCopper: ['#648588', '#42625f'], awTribGlass: ['#33424f', '#1b2230'], awTribGlassLit: ['#46586a', '#ffc27a'], awTribLed: ['#fbf3df', '#ff5a3c'], awTribGlassClock: ['#26323a', '#ffe9b8'], awTribClockHand: ['#f4ead2', '#3a2c22'] });
   // add(entry, build): the entry's build gets the builder and the entry (for at() below)
   function add(e, build) { e.mats = MATS; e.build = b => build(b, e); X.push(e); }
   // the local metres (x east, z south) of a real position, from an entry's own origin: a part placed there stands where it really is
@@ -66,8 +68,40 @@
     b.light([0, 65, 0], 'warm', 1.4); b.light([0, 95, 0], 'red', 0.9);
   });
 
+  // The Tribune Tower, Oakland, 1923: brown brick with three pairs of windows to a side, a corbelled cream cornice, TRIBUNE in letters over it on every side, a cream stage with the clocks and a steep green
+  // copper roof; at its foot the older wing of six floors
+  function tribune(b) {
+    const H = (i, j, k) => { const h = Math.sin(i * 12.9898 + j * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); }, S4 = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+    // a flat piece on a side of a tower: (dx, dz) which side, d how far out, from a0 to a1 along it (as read from outside, left to right), y0 to y1; [cx, cz] the tower's middle
+    const pane = (mat, [dx, dz], d, a0, a1, y0, y1, o = {}, cx = 0, cz = 0) => { const P = (a, y) => [cx + dx * d + dz * a, y, cz + dz * d - dx * a]; face(b, mat, [P(a0, y0), P(a1, y0), P(a1, y1), P(a0, y1)], [cx + dx * 200, (y0 + y1) / 2, cz + dz * 200], o); };
+    const lit = (k, i, j) => H(k, i, j) < 0.3;
+    // the wing: big windows, a pale cornice
+    b.box('awTribBrick', 2, -20, 15, 22, 24, 53); b.box('awTribStone', 2, 32.4, 15, 23.4, 25.4, 1.8); b.box('awTribStone', 2, 5.6, 15, 22.5, 24.5, 0.8);
+    S4.forEach((n, k) => { const w = n[0] ? 24 : 22, d = (n[0] ? 22 : 24) / 2 + 0.12, c = 5; for (let i = 0; i < c; i++) for (let f = 0; f < 5; f++) { const a = -w / 2 + (i + 0.5) * w / c, y = 7.4 + f * 5; pane(lit(k, i, f + 20) ? 'awTribGlassLit' : 'awTribGlass', n, d, a - 1.45, a + 1.45, y, y + 3.4, lit(k, i, f + 20) ? { lit: 0.42 } : {}, 2, 15); } });
+    // the shaft
+    b.box('awTribBrick', 0, -20, 0, 16, 16, 80);
+    S4.forEach((n, k) => { for (let i = 0; i < 3; i++) for (let f = 0; f < 14; f++) { const y = 7 + f * 3.75; if (y < 34 && n[1] === 1) continue; const on = lit(k + 5, i, f), m = on ? 'awTribGlassLit' : 'awTribGlass', a = (i - 1) * 4.7; for (const e of [-0.85, 0.85]) pane(m, n, 8.1, a + e - 0.68, a + e + 0.68, y, y + 2.35, on ? { lit: 0.42 } : {}); } });
+    // the cornice, on brackets
+    b.box('awTribStone', 0, 58.6, 0, 16.6, 16.6, 0.8); b.frustum('awTribStone', 0, 60, 0, 16.4, 16.4, 19, 19, 2.6); b.box('awTribStone', 0, 62.6, 0, 19.4, 19.4, 1);
+    for (const n of S4) for (let i = 0; i < 6; i++) { const a = -7 + i * 2.8, x = n[0] * 8.6 + n[1] * a, z = n[1] * 8.6 - n[0] * a; b.box('awTribStone', x, 57.8, z, n[0] ? 1.3 : 0.9, n[0] ? 0.9 : 1.3, 3.4); }
+    // the letters, on brick: strokes on a grid four wide and six high
+    b.box('awTribBrick', 0, 63.6, 0, 16.4, 16.4, 7.2); b.box('awTribStone', 0, 70.8, 0, 17, 17, 0.9);
+    const F = { T: '0646 2620', R: '00063645443303 2340', I: '2026', B: '00063645443303 3342413000', U: '060110304146', N: '00064046', E: '46060040 0333' }, W = { I: 0.7 }, vv = 0.84, wd = 0.5, word = [...'TRIBUNE'], gap = 0.72, tot = word.reduce((t, c) => t + (W[c] || 1.55), 0) + gap * 6;
+    for (const n of S4) { let a = -tot / 2; for (const c of word) { const w = W[c] || 1.55, kx = c === 'I' ? 0 : w / 4; for (const st of F[c].split(' ')) for (let q = 0; q + 3 < st.length; q += 2) { const ax = a + (c === 'I' ? w / 2 : st[q] * kx), ay = 64.9 + st[q + 1] * vv, bx = a + (c === 'I' ? w / 2 : st[q + 2] * kx), by = 64.9 + st[q + 3] * vv, l = Math.hypot(bx - ax, by - ay) || 1, ex = (bx - ax) / l * wd / 2, ey = (by - ay) / l * wd / 2, P = (x, y) => [n[0] * 8.5 + n[1] * x, y, n[1] * 8.5 - n[0] * x];
+        face(b, 'awTribLed', [P(ax - ex - ey, ay - ey + ex), P(ax - ex + ey, ay - ey - ex), P(bx + ex + ey, by + ey - ex), P(bx + ex - ey, by + ey + ex)], [n[0] * 200, 67, n[1] * 200], { lit: 0.9 }); } a += w + gap; } }
+    // the clocks: dark faces with pale hands, on the cream stage, a pier at each corner with a small green point
+    b.box('awTribStone', 0, 71.7, 0, 13.6, 13.6, 7.6); b.box('awTribStone', 0, 79.3, 0, 15, 15, 0.9);
+    for (const [dx, dz] of S4) { b.rod('awTribStone', [dx * 6.7, 75.5, dz * 6.7], [dx * 7.05, 75.5, dz * 7.05], 3.3, 3.3, 14); b.rod('awTribGlassClock', [dx * 7, 75.5, dz * 7], [dx * 7.2, 75.5, dz * 7.2], 2.8, 2.8, 14, { lit: 0.7 }); pane('awTribClockHand', [dx, dz], 7.32, -0.22, 0.22, 75.4, 77.7); pane('awTribClockHand', [dx, dz], 7.32, -0.2, 1.7, 75.25, 75.7); }
+    for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { b.box('awTribStone', dx * 6.6, 71.7, dz * 6.6, 2.2, 2.2, 9.6); b.frustum('awTribCopper', dx * 6.6, 81.3, dz * 6.6, 2.2, 2.2, 0.2, 0.2, 2.8); }
+    // the roof: steep, its foot a little flared, a dormer on each side, a small lantern and the flagpole
+    b.frustum('awTribCopper', 0, 80.2, 0, 14, 14, 11.6, 11.6, 2); b.frustum('awTribCopper', 0, 82.2, 0, 11.6, 11.6, 4.6, 4.6, 10.4); b.box('awTribStone', 0, 92.6, 0, 4, 4, 1.8); b.frustum('awTribCopper', 0, 94.4, 0, 5, 5, 0.4, 0.4, 2.8); b.rod('metal', [0, 97, 0], [0, 105, 0], 0.22, 0.12, 4);
+    for (const [dx, dz] of S4) { b.box('awTribStone', dx * 4.7, 82.6, dz * 4.7, dx ? 2.6 : 2.2, dz ? 2.6 : 2.2, 2.6); pane('awTribGlassLit', [dx, dz], 6.08, -0.65, 0.65, 83, 84.8, { lit: 0.5 }); b.frustum('awTribCopper', dx * 4.7, 85.2, dz * 4.7, dx ? 2.8 : 2.8, 2.8, 0.3, 0.3, 1.5); }
+    b.light([0, 93.6, 0], 'warm', 0.7);
+  }
+
   // the Tribune Tower, Oakland, 93 m: a salmon brick shaft, clock faces and red neon, a green copper chateau roof with corner turrets
   add({ id: 'tribune', lon: OLD ? -122.268 : -122.27087, lat: OLD ? 37.8039 : 37.80315, ex: 4.0, ry: OLD ? 0 : -25, label: 'Tribune Tower' }, b => {
+    if (EB) return tribune(b);
     b.box('awBrick', 2, -20, 15, 22, 24, 50, { win: [4, 5], glow: 0.8 });
     b.box('awBrick', 0, -20, 0, 16, 16, 87, { win: [3, 14], glow: 0.8 }); b.box('stone', 0, 67, 0, 17.4, 17.4, 2); b.box('awBrick', 0, 69, 0, 15, 15, 7);
     for (const [dx, dz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { b.rod('clock', [dx * 7.3, 72.5, dz * 7.3], [dx * 7.9, 72.5, dz * 7.9], 2.6, 2.6, 10, { lit: 1.5 }); b.box('red', dx * 8.3, 62, dz * 8.3, dz ? 9 : 0.6, dx ? 9 : 0.6, 2.4, { lit: 1.2 }); }
@@ -78,7 +112,7 @@
   });
 
   // the Port of Oakland cranes, 85 m: white container cranes on four legs, their booms raised over the water like giraffes, boxes stacked behind
-  add({ id: 'portcranes', lon: -122.3199, lat: 37.8116, ex: 2.5, ry: 45, label: 'Port of Oakland cranes' }, b => {
+  add({ id: 'portcranes', lon: -122.3199, lat: 37.8116, ex: 2.5, ry: EBQ ? 50 : 45, label: 'Port of Oakland cranes' }, b => {
     for (const cx of [-48, 0, 48]) {
       for (const [lx, lz] of [[-9, -15], [9, -15], [-9, 15], [9, 15]]) b.beam('white', [cx + lx, -10, lz], [cx + lx, 47, lz], 2.4);
       for (const lx of [-9, 9]) b.beam('white', [cx + lx, 45, -15], [cx + lx, 45, 15], 2.4, 3.2);
@@ -88,7 +122,7 @@
       for (const lx of [-4, 4]) { b.beam('metal', [cx + lx, 86, 2], [cx + lx, 51.5, -80], 0.7); b.beam('metal', [cx + lx, 86, 2], [cx + lx, 51.5, 30], 0.7); }
       b.box('white', cx, 51.6, 24, 11, 14, 7); b.box('dark', cx, 38, -20, 5, 6, 6); b.light([cx, 88, 2], 'red', 1.1);
     }
-    [['p0', -60], ['red', -36], ['p3', -12], ['p6', 12], ['p2', 36], ['p5', 60]].forEach(([m, x], i) => b.box(m, x, -10, 50 + (i % 2) * 14, 16, 12, 10 + (i % 3) * 3));
+    if (!EBQ) [['p0', -60], ['red', -36], ['p3', -12], ['p6', 12], ['p2', 36], ['p5', 60]].forEach(([m, x], i) => b.box(m, x, -10, 50 + (i % 2) * 14, 16, 12, 10 + (i % 3) * 3));
   });
 
   // the Oakland California Temple, 52 m: white granite on a terrace, a tall central spire and four corner spires

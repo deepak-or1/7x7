@@ -75,6 +75,7 @@
 
   // ---------- four landmarks made again: the Sentinel Building, the de Young and the Academy of Sciences here, the Marriott Marquis in js/map3d/heroes.js ----------
   // ?m3d-lm4=old: all four as they were. What the three here share, and their colours [paper, night]; a name that ends in W is lit by night
+  const LM5_OLD = /[?&]m3d-lm5=old(?:&|$)/.test(location.search);   // ?m3d-lm5=old: Grace Cathedral and the Legion of Honor as they were, below; as they are now: js/map3d/icons-lm5.js
   const LM4_OLD = /[?&]m3d-lm4=old(?:&|$)/.test(location.search), clampF = (v, a, c) => Math.min(c, Math.max(a, v)), clampI = clampF;
   const UV4 = [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]], L4 = {
     // a flat face of four corners, turned towards out; lit: how strongly it glows by night
@@ -301,7 +302,7 @@
     } });
 
   // ---------- Nob Hill, Civic Center, Japantown ----------
-  X.push({ id: 'gracecathedral', lon: -122.413, lat: 37.7919, ex: 3.2, ry: 9, label: 'Grace Cathedral', mats: mats('sfRose'),
+  if (LM5_OLD) X.push({ id: 'gracecathedral', lon: -122.413, lat: 37.7919, ex: 3.2, ry: 9, label: 'Grace Cathedral', mats: mats('sfRose'),
     // Grace Cathedral, towers 53 m: a long French Gothic nave and transept, the twin square towers of the east front with the rose window, a slim flèche over the crossing
     build(b) {
       b.box('stone', -4, -20, 0, 80, 16, 46, { win: [14, 1], glow: 0.9 });
@@ -1639,7 +1640,7 @@
       for (const [x, z, r, h] of [[-16, 10, 3.4, 7], [-14, -16, 3, 8], [4, -12, 3.6, 6.5], [26, -6, 3.2, 7.5], [27, 17, 3, 6]]) tree(b, x, z, r, h, 0.4);
     } });
 
-  X.push({ id: 'legion', lon: -122.5008, lat: 37.7845, ex: 2.9, ry: 0, label: 'Legion of Honor',
+  if (LM5_OLD) X.push({ id: 'legion', lon: -122.5008, lat: 37.7845, ex: 2.9, ry: 0, label: 'Legion of Honor',
     // the Legion of Honor: a white Beaux-Arts palace round the open Court of Honor, the six-column portico at its head, deep Ionic colonnades in shadow down both sides of the court, the triumphal-arch gateway with its attic and paired columns on the east, and the glass pyramid in the court
     build(b) {
       b.box('white', -32, -20, 0, 24, 76, 40, { win: [10, 2], glow: 0.6 });

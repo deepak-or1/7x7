@@ -303,6 +303,7 @@
     } });
 
   // ---------- Nob Hill, Civic Center, Japantown ----------
+  // (Grace Cathedral here, and the Legion of Honor below, as they were: js/map3d/icons-lm5.js has the newer model of each (M3D.lmOver), and these stand with ?m3d-lm5=old, or where that file or its model fails)
   X.push({ id: 'gracecathedral', lon: -122.413, lat: 37.7919, ex: 3.2, ry: 9, label: 'Grace Cathedral', mats: mats('sfRose'),
     // Grace Cathedral, towers 53 m: a long French Gothic nave and transept, the twin square towers of the east front with the rose window, a slim flèche over the crossing
     build(b) {

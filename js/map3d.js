@@ -1003,6 +1003,9 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       while (lipQ < L.length) { if (now() - t0 >= LIP_MS) return true; const i = L[lipQ], f = tiles[i].fine, n = lipUp(fineS, i, near); if (n < 0) return true; lipQ++; if (!n) continue; lipN++;
         for (let v = f.v0; v < f.v1; v++) fineBaseY[v] = fineS.pos[v * 3 + 1]; for (const [a, b] of [[finePos, fineS.pos], [g.normal, fineS.nor]]) for (let k = f.v0 * 3; k < f.v1 * 3; k++) a.array[k] = b[k]; if (liftV[i]) setLift(i, liftV[i]); return true; }
       if (lipN) { lipN = 0; finePos.needsUpdate = g.normal.needsUpdate = true; paintAll = true; shadowDirty = true; } return false; }
+    // lipEnd: the roads failed with a place's shelves half laid (rdFail): the rest of that place's at once, so that no shelf's side lies open, and into the mesh if that is the one drawn (the work holds its own near, and what it throws leaves the place as far as it got)
+    function lipEnd() { if (!lipG) return; const i = lipI, f = tiles[i].fine; try { let r; do r = lipG.next(); while (!r.done); } catch (e) { } lipG = null; lipI = -1; if (!fineMesh || !RL || !f) return; const g = fineMesh.geometry.attributes;
+      for (let v = f.v0; v < f.v1; v++) fineBaseY[v] = fineS.pos[v * 3 + 1]; for (const [a, b] of [[finePos, fineS.pos], [g.normal, fineS.nor]]) for (let k = f.v0 * 3; k < f.v1 * 3; k++) a.array[k] = b[k]; if (liftV[i]) setLift(i, liftV[i]); finePos.needsUpdate = g.normal.needsUpdate = true; paintAll = true; shadowDirty = true; }
     // the rim of a block as it lies, as segments for a ribbon and the height at each end
     // (what of it runs over the real water, where the coast has cut a slip or a cove out of the block, left out)
     function dryRim(segs, hs) { if (!cs || !cs.shown) return; const C = cs.C; if (C.cutRim) { try { return C.cutRim(segs, hs); } catch (e) {} } let n = 0; for (let q = 0; q < hs.length; q += 2) { const a = q * 2, x = (segs[a] + segs[a + 2]) / 2, z = (segs[a + 1] + segs[a + 3]) / 2; let w = false; try { w = C.sunk(x, z) || C.wet(x, z, 0); } catch (e) {} if (w) continue; for (let e = 0; e < 4; e++) segs[n * 2 + e] = segs[a + e]; hs[n] = hs[q]; hs[n + 1] = hs[q + 1]; n += 2; } segs.length = n * 2; hs.length = n; }
@@ -1732,7 +1735,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       document.head.appendChild(s); setTimeout(() => { if (rd.busy) { rd.busy = false; rd.late = true; needs = true; kick(); } }, FWR ? 6000 : 4000);
     }
     // the roads cannot be made: none of them, the rest as it is
-    function rdFail(e) { const stood = SEAT && !!(rd.net && rd.net.ready && rd.net.earthAt);
+    function rdFail(e) { lipEnd(); const stood = SEAT && !!(rd.net && rd.net.ready && rd.net.earthAt);
       console.warn('3D map, the roads left out: ' + (e && e.stack || e)); for (const k of [...rd.chunks.keys()]) rdDrop(k);
       for (const f of rd.far) { landG.remove(f.mesh); f.mesh.geometry.dispose(); const i = built.indexOf(f.b); if (i >= 0) built.splice(i, 1); }
       for (const l of rd.lamps) if (l) { l.pts.removeFromParent(); l.pts.geometry.dispose(); const i = lightSets.indexOf(l.pts); if (i >= 0) lightSets.splice(i, 1); }

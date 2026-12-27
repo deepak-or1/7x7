@@ -79,13 +79,15 @@
   // the middle, as the scan has it (0.4 m off it in the mean), and how far apart the ribs are drawn (in life a third of that)
   const BOWL = { way: 25 * Math.PI / 180, top: 60.6, fall: 6.85, rib: 14 };
   const bowled = b => LVE && b.strip && faced(b) === 'dark glass';
+  // San Francisco's walls on a slope: where the ground falls away under one, its windows go on down it, storey by storey, and its street floor stands on the ground there, over a plinth (sloped and LOWF, below). ?m3d-sffix3=old: a blank band under the lowest windows, as it was
+  const FIX3 = !/[?&]m3d-sffix3=old(?:&|$)/.test(location.search), DN = 0.25;   // (DN: the ground under a wall's corner is sent in steps of this many metres)
   const BAY = 0.05;                               // a bay of a wall, in map units (about 7 m): every wall is given a whole number of them, so windows and shopfronts end at its corners
   const NV = 3, NB = 4, NW = 4;                   // numbers per vertex as made: position; aB [the ground it grows from, place, tint, the chunk's slot]; aW [along the wall, above the ground, 1 wall / 0 roof, the building's height]
-  // as sent to the GPU (pack: 44 bytes a vertex, not 56): position (3 floats); normal (4 signed bytes, the last unused); aG [ground, tint] and aV [along, above,
+  // as sent to the GPU (pack: 44 bytes a vertex, not 56): position (3 floats); normal (4 signed bytes, the last how far the ground lies under the building's own there, in steps of DN: sloped, below); aG [ground, tint] and aV [along, above,
   // height] (floats, as made: a building's tint picks its walls, so it stays exact); aI [place, slot, 1 wall / 0 roof / 2 bare, the building's middle] (16-bit whole numbers; the middle: mid below)
-  function pack(pos, nor, aB, aW, nv, aC) {
+  function pack(pos, nor, aB, aW, nv, aC, dn) {
     const N = new Int8Array(nv * 4), G = new Float32Array(nv * 2), Vv = new Float32Array(nv * 3), I = new Uint16Array(nv * 4);
-    for (let i = 0; i < nv; i++) { N[i * 4] = Math.round(nor[i * 3] * 127); N[i * 4 + 1] = Math.round(nor[i * 3 + 1] * 127); N[i * 4 + 2] = Math.round(nor[i * 3 + 2] * 127);
+    for (let i = 0; i < nv; i++) { N[i * 4] = Math.round(nor[i * 3] * 127); N[i * 4 + 1] = Math.round(nor[i * 3 + 1] * 127); N[i * 4 + 2] = Math.round(nor[i * 3 + 2] * 127); if (dn && dn[i]) N[i * 4 + 3] = dn[i];
       G[i * 2] = aB[i * 4]; G[i * 2 + 1] = aB[i * 4 + 2]; Vv[i * 3] = aW[i * 4]; Vv[i * 3 + 1] = aW[i * 4 + 1]; Vv[i * 3 + 2] = aW[i * 4 + 3]; I[i * 4] = aB[i * 4 + 1]; I[i * 4 + 1] = aB[i * 4 + 3]; I[i * 4 + 2] = aW[i * 4 + 2]; if (aC) I[i * 4 + 3] = aC[i]; }
     return { pos: pos instanceof Float32Array ? pos : new Float32Array(pos), nor: N, aG: G, aV: Vv, aI: I };
   }
@@ -469,7 +471,7 @@
         if (!b.era && b.hero == null && b.h0 != null && b.h !== b.h0) { const k = wallOf(b, b.h0); if (k !== wallOf(b, b.h)) b.kind = k; }   // (no record: the kind of wall its number gave it at the outline's old height, whatever height the scan gives it)
         if (GON && b.hero == null && glassy(b)) { b.kind = 4 + glassOf(b, kin(b)); b.tone = 0; } b.code = 4 * b.tone + 32 * b.rows + 2048 * b.kind; }   // (sent beside a vertex's kind of face: its tone, rows of windows and kind of wall, 0: as its number says; 5 and up: a glass face of that kind of glass, js/map3d/paint.js GTY)
       for (const b of keep) b.rcode = RON ? 32 * (b.hero == null && b.roofC > 0 && b.roofC <= ROOFC.length ? b.roofC : bowled(b) ? ROOFC.length : 0) + 2048 * b.kind : b.code;   // (a roof has no rows of windows: its tone is sent in their place. A named building keeps its own roof)
-      const pos = [], nor = [], aB = [], aW = [], aC = [], idx = [], tri = [], cuts = []; let nv = 0, y0 = Infinity, y1 = -Infinity, cm = 0;   // (cm: the middle of the building being made, mid above)
+      const pos = [], nor = [], aB = [], aW = [], aC = [], idx = [], tri = [], cuts = [], dns = []; let nv = 0, y0 = Infinity, y1 = -Infinity, cm = 0;   // (cm: the middle of the building being made, mid above)
       let mark = 0;  // (sent with the place, 256 times it: 1 and up, the place after the one before that, which the building rises with too, b.two; 255: it stands only beside a model at its true size, b.mate)
       let ON = -1;   // (ON: a pier front's own place, the ground it stands on, which it rises with; -1: the building's, wharf)
       const vert = (x, y, z, nx, ny, nz, g, b, u, v, wall, bh) => { pos.push(x, y, z); nor.push(nx, ny, nz); aB.push(g, ON >= 0 ? ON : b.place + mark, b.tint, 0); aW.push(u, v / SV, wall === 0 ? b.rcode : b.code && wall < 3 ? wall + b.code : wall, bh / SV); aC.push(cm); if (y < y0) y0 = y; if (y > y1) y1 = y; return nv++; };
@@ -479,8 +481,14 @@
         for (let v = v0; v < v1; v++) if (pos[v * 3 + 1] === bot) { const y = soil(pos[v * 3], pos[v * 3 + 2]) - 0.02; pos[v * 3 + 1] = y; aW[v * 4 + 1] = (y - gc) / SV; }
         for (let k = 0; k < n; k++) { const j = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], cx = p[j * 2], cz = p[j * 2 + 1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz); if (l < 1e-6) continue; const T = [on(ax, az), on(ax + dx / 2, az + dz / 2), on(cx, cz)], firm = T.every(t => t >= 0 && t < env.pierPlace); if (firm && !(b.two >= 0) && T.every(t => t === b.place)) continue;
           const ya = soil(ax, az) - 0.02, yc = soil(cx, cz) - 0.02, y = firm ? Math.min(ya, yc) - up - 0.03 : land.FLOOR - up - 0.02, q = [[ax, y, az], [cx, y, cz], [cx, yc, cz], [ax, ya, az]].map(q => vert(q[0], q[1], q[2], dz / l, 0, -dx / l, g, b, c, q[1] - gc, 3, hh)); idx.push(q[0], q[2], q[1], q[0], q[3], q[2]); } y0 = low; };   // (y0, y1: how tall the piece's buildings stand, which js/map3d.js leaves room for round it as they grow. Nothing grows downwards: with the foundations in it, pieces wholly off the screen were drawn)
+      // how far the ground lies under a wall, by its corners, in steps of DN: from the building's own ground, that at its middle (gc), down to the ground as it is drawn at the corner (no lower than its foot goes: lo). Said for all the corners of its walls (sloped), so it runs evenly along each.
+      // falls: that of the building being made, null where none lies far enough under it. sunk: how far down the street floor of a wall stands at the middle of a bay, from its two ends' and the bay's share of the way: as the shader has it (m3dSh, below), for what is built on that floor
+      let falls = null; const fallsOf = (gc, lo, own) => { const seen = new Map(); return (x, z) => { const k = x + ',' + z; let d = seen.get(k); if (d === undefined) { const q = env.drawn(x, z), y = q == null || q < lo ? own(x, z) : q; seen.set(k, d = Math.min(127, Math.max(0, Math.round((gc - Math.max(y, lo)) / (K * V * DN))))); } return d; }; };
+      const sloped = v0 => { for (let v = v0; v < nv; v++) if (aW[v * 4 + 2] % 4 === 1 && Math.abs(nor[v * 3 + 1]) < 0.1) { const d = falls(pos[v * 3], pos[v * 3 + 2]); if (d) dns[v] = d; } };
+      const sunk = (b, hh, d0, d1, t) => { const h = hh / SV, hb = h > 0.9 ? 0.13 : h > 0.3 ? 0.105 : 0.088, l = Math.max(0.05, Math.min(0.08, (h - 0.024 - hb) / (b.rows || Math.max(1, Math.floor((h - 0.024 - hb) / 0.058 + 0.5))))); return l * Math.floor((d0 + (d1 - d0) * t) * DN * K * V / SV / l + 0.4) * SV; };
       keep.forEach((b, bi) => {
-        const p = b.p, n = b.n, i = b.place, gc = env.hAt(i, b.cx, b.cz), soil = (x, z) => { const t = env.inTop(x, z); return env.hAt(t >= 0 && t < env.pierPlace ? t : i, x, z); }; let g = gc; mark = b.mate ? 65280 : b.edge === 2 && b.two >= 0 ? 256 * (b.two + 1) : 0; cm = mid(b.cx, b.cz); for (let k = 0; k < n; k++) { const q = b.edge === 2 ? soil(p[k * 2], p[k * 2 + 1]) : env.hAt(i, p[k * 2], p[k * 2 + 1]); if (q < g) g = q; } const g0 = g, yl = y0; if (env.drawn && b.edge !== 2) { const lo = g - 5 * K; for (let k = 0; k < n; k++) { const j = (k + 1) % n; for (const t of [0, 0.5]) { const q = env.drawn(p[k * 2] + (p[j * 2] - p[k * 2]) * t, p[k * 2 + 1] + (p[j * 2 + 1] - p[k * 2 + 1]) * t); if (q != null && q < g && q > lo) g = q; } } }   /* (its foot down to the ground as it is drawn, js/map3d.js drawn, by the corners and the middles of its walls; not to what lies more than 5 m under its own ground, the water by a quay or the foot of a cliff it stands over; and one between two blocks has a foot of its own, skirt) */ const dn = g0 - g; if (b.edge === 1) g -= EDGE;
+        const p = b.p, n = b.n, i = b.place, gc = env.hAt(i, b.cx, b.cz), soil = (x, z) => { const t = env.inTop(x, z); return env.hAt(t >= 0 && t < env.pierPlace ? t : i, x, z); }; let g = gc; mark = b.mate ? 65280 : b.edge === 2 && b.two >= 0 ? 256 * (b.two + 1) : 0; cm = mid(b.cx, b.cz); for (let k = 0; k < n; k++) { const q = b.edge === 2 ? soil(p[k * 2], p[k * 2 + 1]) : env.hAt(i, p[k * 2], p[k * 2 + 1]); if (q < g) g = q; } const g0 = g, yl = y0; falls = null; if (env.drawn && b.edge !== 2) { const lo = g - 5 * K; for (let k = 0; k < n; k++) { const j = (k + 1) % n; for (const t of [0, 0.5]) { const q = env.drawn(p[k * 2] + (p[j * 2] - p[k * 2]) * t, p[k * 2 + 1] + (p[j * 2 + 1] - p[k * 2 + 1]) * t); if (q != null && q < g && q > lo) g = q; } } }   /* (its foot down to the ground as it is drawn, js/map3d.js drawn, by the corners and the middles of its walls; not to what lies more than 5 m under its own ground, the water by a quay or the foot of a cliff it stands over; and one between two blocks has a foot of its own, skirt) */ const dn = g0 - g; if (b.edge === 1) g -= EDGE;
+        if (FIX3 && env.drawn && !b.wharf && !(b.base > 0 && b.base < b.h) && gc - g0 + dn > 1.5 * K * V && env.drawn(b.cx, b.cz) != null) falls = fallsOf(gc, g0 - dn, soil);
         // on a slope it stands on the lowest ground under its outline and is as tall above the ground at its middle as on the flat; a part that starts above the ground (base) hangs from there
         let hh, top, bot; const u0 = b.tint * 9, stand = () => { hh = b.h * K * V; top = gc + (b.body || b.h) * K * V; bot = b.base > 0 && b.base < b.h ? gc + b.base * K * V : g - 0.02; }; stand(); const nv0 = nv;
         const ring = (q, s, y, lift, hh) => { // walls up from a ring (q scaled by s about the middle) from y to y + lift, and a flat lid on them
@@ -699,11 +707,11 @@
           // the street: over some shops' windows an awning, over a tall building's door a canopy; only on walls that look on open ground
           const street = () => { if (!near || hh / SV < 0.13 || bot > gc) return; const hb = (hh / SV > 0.9 ? 0.13 : hh / SV > 0.3 ? 0.105 : 0.088) * SV, shop = (b.tint * 29.3) % 1 < 0.66, pick = 16 + Math.floor(((b.tint * 53.9) % 1) * 6); let left = 8, door = b.h >= 38;
             const o = []; for (let k = 0; k < n; k++) { const c = (k + 1) % n; o.push([Math.hypot(p[c * 2] - p[k * 2], p[c * 2 + 1] - p[k * 2 + 1]), k]); } o.sort((u, v) => v[0] - u[0]);
-            for (const [l, k] of o.slice(0, 6)) { const m = Math.round(l / BAY); if (m < 1) break; const c = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], ex = (p[c * 2] - ax) / l, ez = (p[c * 2 + 1] - az) / l, nx = ez, nz = -ex, qx = ax + ex * l / 2 + nx * 0.035, qz = az + ez * l / 2 + nz * 0.035; if (solid(qx, qz, 0)) continue; const w = l / m;
-              const P = (e, o, y) => [ax + ex * e + nx * o, y, az + ez * e + nz * o], y1 = gc + hb * 0.8;
-              if (door) { door = false; const e0 = l / 2 - 0.035, e1 = l / 2 + 0.035, y = gc + hb * 0.74, d = 0.022, t = 0.006, u = 17 + pick % 4; if (l > 0.1) { face([P(e0, 0, y + t), P(e1, 0, y + t), P(e1, d, y + t), P(e0, d, y + t)], 0, 1, 0, 0); face([P(e0, d, y), P(e1, d, y), P(e1, d, y + t), P(e0, d, y + t)], nx, 0, nz, u); face([P(e0, 0, y), P(e0, d, y), P(e0, d, y + t), P(e0, 0, y + t)], -ex, 0, -ez, u); face([P(e1, 0, y), P(e1, d, y), P(e1, d, y + t), P(e1, 0, y + t)], ex, 0, ez, u); } continue; }
+            for (const [l, k] of o.slice(0, 6)) { const m = Math.round(l / BAY); if (m < 1) break; const c = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], ex = (p[c * 2] - ax) / l, ez = (p[c * 2 + 1] - az) / l, nx = ez, nz = -ex, qx = ax + ex * l / 2 + nx * 0.035, qz = az + ez * l / 2 + nz * 0.035; if (solid(qx, qz, 0)) continue; const w = l / m, D0 = falls ? falls(ax, az) : 0, D1 = falls ? falls(p[c * 2], p[c * 2 + 1]) : 0, dw = t => D0 || D1 ? sunk(b, hh, D0, D1, t) : 0;
+              const P = (e, o, y) => [ax + ex * e + nx * o, y, az + ez * e + nz * o];
+              if (door) { door = false; const e0 = l / 2 - 0.035, e1 = l / 2 + 0.035, y = gc + hb * 0.74 - dw((Math.floor(m / 2) + 0.5) / m), d = 0.022, t = 0.006, u = 17 + pick % 4; if (l > 0.1) { face([P(e0, 0, y + t), P(e1, 0, y + t), P(e1, d, y + t), P(e0, d, y + t)], 0, 1, 0, 0); face([P(e0, d, y), P(e1, d, y), P(e1, d, y + t), P(e0, d, y + t)], nx, 0, nz, u); face([P(e0, 0, y), P(e0, d, y), P(e0, d, y + t), P(e0, 0, y + t)], -ex, 0, -ez, u); face([P(e1, 0, y), P(e1, d, y), P(e1, d, y + t), P(e1, 0, y + t)], ex, 0, ez, u); } continue; }
               if (!shop || b.h >= 90) continue;
-              for (let i = 0; i < m && left > 0; i++) { if (((i * 0.618 + b.tint * 77.7 + k * 0.31) % 1) > 0.55) continue; left--; const e0 = (i + 0.12) * w, e1 = (i + 0.88) * w, d = 0.015, y2 = y1 - 0.011, y3 = y2 - 0.005;
+              for (let i = 0; i < m && left > 0; i++) { if (((i * 0.618 + b.tint * 77.7 + k * 0.31) % 1) > 0.55) continue; left--; const e0 = (i + 0.12) * w, e1 = (i + 0.88) * w, d = 0.015, y1 = gc + hb * 0.8 - dw((i + 0.5) / m), y2 = y1 - 0.011, y3 = y2 - 0.005;
                 face([P(e0, 0.0005, y1), P(e1, 0.0005, y1), P(e1, d, y2), P(e0, d, y2)], nx, 1, nz, pick, ACR); face([P(e0, d, y2), P(e1, d, y2), P(e1, d, y3), P(e0, d, y3)], nx, 0, nz, pick, ACR);
                 face([P(e0, 0, y1), P(e0, d, y2), P(e0, 0, y2)], -ex, 0, -ez, pick); face([P(e1, 0, y1), P(e1, d, y2), P(e1, 0, y2)], ex, 0, ez, pick); } } };
           // (the kind of wall, as the shader works it out)
@@ -764,11 +772,12 @@
         if (env.look && env.look !== '0') { const m = [pos.length, nor.length, aB.length, aW.length, idx.length, nv, y0, y1], back = () => { pos.length = m[0]; nor.length = m[1]; aB.length = m[2]; aW.length = m[3]; aC.length = m[5]; idx.length = m[4]; nv = m[5]; y0 = m[6]; y1 = m[7]; };
           try { if (b.wharf) { try { wharf(); } catch (e) { back(); b.wharf = null; styled(); } } else if (!(b.hero != null && M3D.heroes.put(b, vert, idx, ears, g, gc, K * V))) outline(); } catch (e) { back(); if (b.hero === null) try { outline(); } catch (e2) { back(); plain(); } else plain(); } } // (a building the new roof fails on stands as the plain one; a named one whose shape fails, as the look makes any outline: heroes.js put)
         else plain();
+        if (falls) sloped(nv0);
         if (b.edge === 2 && !(b.base > 0 && b.base < b.h)) skirt(b, bot, gc, soil, nv0, vert, g, hh);
         if (dn && y0 < yl && !(b.base > 0 && b.base < b.h)) y0 = Math.min(yl, y0 + dn);   // (how far its foot was taken down is left out of the piece's height, as skirt's is)
         if (bi + 1 === Math.ceil(keep.length * 0.25)) cuts[0] = idx.length; if (bi + 1 === Math.ceil(keep.length * 0.5)) cuts[1] = idx.length;
       });
-      return Object.assign(pack(pos, nor, aB, aW, nv, aC), { ix, iz, count: keep.length, n: nv, idx: nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), quarter: cuts[0] || idx.length, half: cuts[1] || idx.length, y0, y1, ball: ball(keep, y0, y1) });   // (ball: the space they stand in, below)
+      return Object.assign(pack(pos, nor, aB, aW, nv, aC, dns), { ix, iz, count: keep.length, n: nv, idx: nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), quarter: cuts[0] || idx.length, half: cuts[1] || idx.length, y0, y1, ball: ball(keep, y0, y1) });   // (ball: the space they stand in, below)
     }
     // every outline placed again when next made (the roads' list came late: the outlines placed before did not keep clear of them)
     const resettle = () => { for (const l of chunks.values()) for (const b of l) b.place = undefined; for (const l of groups) for (const b of l) b.place = undefined; };
@@ -840,10 +849,19 @@ if (top && eR > 0.5) { vec3 rc = ${ROOFC.slice(0, -1).map((h, i) => `eR < ${i + 
     // Oakland City Hall by night: floodlit from the ground and brightest on its clock tower, as San Francisco's is (js/map3d/paint.js FLOODS); told by its place: the eight
     // pieces it is made of are the only buildings whose middles lie in a small box there, and the vertex shader sends their height as a negative number (vWin.w). Its brighter side is the east one, whichever way the map is turned
     const OHM = m => fl(m * K * V / SV), OHALL = land.EB ? `\nif (vWin.w < 0.0 && uWin.r + uWin.g + uWin.b > 0.0) { float oY = vWin.y; totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .80, .28) * (.72 + 1.0 * exp(-oY / ${OHM(16)}) + 1.5 * smoothstep(${OHM(56)}, ${OHM(76)}, oY)) * (m3dKd < .5 ? .3 : 1.) * (.72 + .28 * clamp(.5 + .9 * (normalize(vNormal) * mat3(viewMatrix)).x, 0., 1.)); }` : '';
+    // the walls on a slope (FIX3). m3dDn: how far the ground here lies under the building's own, in the heights y is in; m3dSh: how far the wall's street floor stands down from where it would, whole storeys of m3dRl, asked at the middle of a bay, so it steps down between two bays; the
+    // storeys it leaves above it have windows as the rest. LOW: the painted look's walls with that in them, their foot's shade with it (a third entry that is true: a line that ?m3d-form=0 leaves out)
+    const DNY = (127 * DN * K * V / SV).toFixed(6), low = (s, l) => { if (!FIX3) return s; for (const [a, b, off] of l) { if (!off && !s.includes(a)) console.warn('3D map, the walls on a slope: not found in the shader: ' + a.slice(0, 40)); s = s.split(a).join(b); } return s; };
+    const LOWF = !FIX3 ? '' : `
+float m3dDn = m3dKd > 0.5 && m3dKd < 1.5 ? vDn : 0.0, m3dRl = 0.058, m3dRu = 0.058, m3dSh = 0.0;
+{ vec2 ax = vec2(dFdx(vWin.x), dFdy(vWin.x)), ad = vec2(dFdx(vDn), dFdy(vDn)); if (m3dDn > 0.0) { float hh = m3dHh, hb = hh > .9 ? .13+.05*m3dOwn : hh > .3 ? .105 : .088, rh = (hh-.024-hb)/(m3dRw > .5 ? m3dRw : max(1.,floor((hh-.024-hb)/.058+.5))); m3dRl = clamp(rh, 0.05, 0.08); m3dRu = max(rh, .008);
+  float at = m3dDn + dot(ad, ax) / max(dot(ax, ax), 1e-12) * ((floor(vWin.x / 0.05) + 0.5) * 0.05 - vWin.x); m3dSh = m3dRl * floor(max(at, 0.0) / m3dRl + 0.4); } }`;
+    const TOWER = PT && low(PT.TOWER, [['0.095, y)', '0.095, y + m3dDn)'], ['(y-hb)/rh)', '(y-hb)/(y < hb && m3dDn > 0. ? m3dRl : rh))'], ['smoothstep(hb-.002,hb+.002,y)', 'smoothstep(hb-m3dSh-.002,hb-m3dSh+.002,y)'], ['m3dNw,m3dSl,y,yf)', 'm3dNw,m3dSl,y+m3dDn,yf)', !(PT.GD && PT.GD.form > 0)], ['smoothstep(.043,.06,y)', 'smoothstep(.043,.06,y+m3dSh)'], ['step(.01,y)*eg', 'step(.01+min(.016,m3dDn),y+m3dDn)*eg'],
+      ['by = fwidth(y)+1e-5;', 'by = fwidth(vWin.y)+1e-5; y += m3dSh; if (m3dDn > .02 && hh < .1301) diffuseColor.rgb *= 1.-.34*day*(1.-smoothstep(-by,by,y));']]);
     const styled = s => { if (EON || GON) s.uniforms.uEraL = U.uHeroL;   // (a lens, the quiz or a selection recolouring the places takes most of the tone back; under a name of its own, as heroes.js declares uHeroL here only while it is on)
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nuniform vec3 uPale; uniform float uRoofK; uniform float uWallK; uniform vec3 uGlass;' + (EON || GON ? ' uniform float uEraL;' : '') + '\nvarying vec4 vFab; varying vec4 vWin;')
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nuniform vec3 uPale; uniform float uRoofK; uniform float uWallK; uniform vec3 uGlass;' + (EON || GON ? ' uniform float uEraL;' : '') + '\nvarying vec4 vFab; varying vec4 vWin;' + (FIX3 ? ' attribute float aDn; varying float vDn;' : ''))
         .replace('#include <begin_vertex>', POS + `
-${LIT ? 'float m3dLt = floor(aB.z / 256.0); ' : ''}bool top = aW.z < 0.5; float ft = aB.z${LIT ? ' - 256.0 * m3dLt' : ''}, tall = smoothstep(0.3, 1.7, aW.w), r1 = fract(ft * 13.37);
+${LIT ? 'float m3dLt = floor(aB.z / 256.0); ' : ''}${FIX3 ? `vDn = aDn * ${DNY}; ` : ''}bool top = aW.z < 0.5; float ft = aB.z${LIT ? ' - 256.0 * m3dLt' : ''}, tall = smoothstep(0.3, 1.7, aW.w), r1 = fract(ft * 13.37);
 // the kind of wall, by building: 3 a glass face (the taller the likelier), 1 vertical ribs, 2 horizontal bands, 0 punched windows
 float pg = ${LK.G > 0 ? '0.03 + 0.47 * tall' : '0.0'}, pr = 0.12 + 0.16 * tall, st = r1 < pg ? 3.0 : r1 < pg + pr ? 1.0 : r1 < pg + pr + 0.27 ? 2.0 : 0.0;${GON ? ' float gT = 0.0; { float eK = floor(aI.z / 2048.0); if (eK > 0.5) { st = min(eK - 1.0, 3.0); gT = max(eK - 4.0, 0.0); } }   // (gT: the kind of glass)' : EON ? ' { float eK = floor(aI.z / 2048.0); if (eK > 0.5) st = eK - 1.0; }' : ''}
 vec3 fc = mix(fpl.rgb, uPale, top ? uRoofK + (0.82 - uRoofK) * 0.7 * tall : uWallK + (0.86 - uWallK) * 0.72 * tall) * (0.9 + 0.2 * fract(ft * 7.31));
@@ -853,10 +871,10 @@ if (!top) fc *= 0.84 + 0.16 * smoothstep(0.0, ${fl(14.85 * K * V / SV)}, aW.y);$
 float own = aB.z >= 1.0 ? 32.0 : 0.0;   // (a named building's, told apart: read back as m3dOwn)
 vFab = vec4(fc, ft${LIT ? ' + 2.0 * m3dLt' : ''}); vWin = vec4(aW.x, aW.y, aW.z + 4.0 * st + own${EON || RON ? ' + 64.0 * eR' : ''}${GON ? ' + (top ? 0.0 : 4096.0 * gT)' : ''}, aW.w${land.EB ? ' * (m3dMid.x > 521.31 && m3dMid.x < 521.7 && m3dMid.y > 827.25 && m3dMid.y < 827.62 ? -1.0 : 1.0)' : ''});   // (two varyings, not three: the face's kind, the walls' kind and a wall's rows or a roof's tone, and the kind of glass (m3dTy), in z, the height in w, the tint with the colour; read back as m3dKd, m3dSt, m3dHh, m3dFt)`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec4 vFab; varying vec4 vWin; uniform vec3 uWin; uniform float uHeroL;
+varying vec4 vFab; varying vec4 vWin; uniform vec3 uWin; uniform float uHeroL;${FIX3 ? ' varying float vDn;' : ''}
 // how much of a cell's stretch a to b a pixel covers (f: where in the cell, w: the cell's share of a pixel): soft at its ends, and its plain average once the cell is too small to draw
 float m3dBox(float f, float a, float b, float w) { float e = min(w, 0.3) + 0.0001; return mix(b - a, smoothstep(a - e, a + e, f) * (1.0 - smoothstep(b - e, b + e, f)), 1.0 - clamp(w * 1.7 - 0.2, 0.0, 1.0)); }${PT ? '\n' + PT.PAINTF + PT.GLASS : ''}`)
-        .replace('#include <color_fragment>', `float ${EON || RON || GON ? (GON ? 'm3dTy = floor((vWin.z + 0.5) / 4096.0), m3dRw = floor((vWin.z - 4096.0 * m3dTy + 0.5) / 64.0), m3dVz = vWin.z - 4096.0 * m3dTy - 64.0 * m3dRw,' : 'm3dRw = floor((vWin.z + 0.5) / 64.0), m3dVz = vWin.z - 64.0 * m3dRw,') + ' m3dOwn = step(31.5, m3dVz), m3dZ = m3dVz - 32.0 * m3dOwn' : 'm3dRw = 0.0, m3dOwn = step(31.5, vWin.z), m3dZ = vWin.z - 32.0 * m3dOwn'}, m3dRt = ${RON ? 'm3dRw' : '0.0'}, m3dSt = floor((m3dZ + 0.5) / 4.0), m3dKd = m3dZ - 4.0 * m3dSt, m3dHh = ${land.EB ? 'abs(vWin.w)' : 'vWin.w'}, m3dTall = smoothstep(0.3, 1.7, m3dHh), ${LIT ? 'm3dLt = floor(vFab.w * 0.5), m3dFt = vFab.w - 2.0 * m3dLt' : 'm3dFt = vFab.w'};
+        .replace('#include <color_fragment>', `float ${EON || RON || GON ? (GON ? 'm3dTy = floor((vWin.z + 0.5) / 4096.0), m3dRw = floor((vWin.z - 4096.0 * m3dTy + 0.5) / 64.0), m3dVz = vWin.z - 4096.0 * m3dTy - 64.0 * m3dRw,' : 'm3dRw = floor((vWin.z + 0.5) / 64.0), m3dVz = vWin.z - 64.0 * m3dRw,') + ' m3dOwn = step(31.5, m3dVz), m3dZ = m3dVz - 32.0 * m3dOwn' : 'm3dRw = 0.0, m3dOwn = step(31.5, vWin.z), m3dZ = vWin.z - 32.0 * m3dOwn'}, m3dRt = ${RON ? 'm3dRw' : '0.0'}, m3dSt = floor((m3dZ + 0.5) / 4.0), m3dKd = m3dZ - 4.0 * m3dSt, m3dHh = ${land.EB ? 'abs(vWin.w)' : 'vWin.w'}, m3dTall = smoothstep(0.3, 1.7, m3dHh), ${LIT ? 'm3dLt = floor(vFab.w * 0.5), m3dFt = vFab.w - 2.0 * m3dLt' : 'm3dFt = vFab.w'};${LOWF}
 diffuseColor.rgb = vFab.rgb;
 { float st = m3dSt, hh = m3dHh, y = vWin.y, fy = fwidth(y) + 0.00001;
   if (m3dS.x < .5) {
@@ -864,11 +882,11 @@ diffuseColor.rgb = vFab.rgb;
     float d = vWin.x, e = fwidth(d) + 0.00001, see = 1.0 - clamp(e / 0.011 - 0.5, 0.0, 1.0), cop = 1.0 - smoothstep(0.011 - e, 0.011 + e, d), ln = (1.0 - cop) * (1.0 - smoothstep(0.019 - e, 0.019 + e, d));
     diffuseColor.rgb *= 1.0 + see * (0.18 * cop - 0.32 * ln - 0.035 * (1.0 - cop) * (1.0 - ln));
   }${LK.K > 0 ? ` else if (m3dKd < 1.5 && st > 3.5) { // a waffle: in each bay of each storey a square of blue-grey glass set deep in a thick frame of stone, the frame's shadow over its top; no band, no cornice
-    vec2 wc = vec2(vWin.x, y / ${WY}), fw = vec2(fwidth(wc.x), fwidth(wc.y)), wf = fract(wc); float wv = step(0.01, y) * (1.0 - clamp(max(fw.x, fw.y) * 1.7 - 0.9, 0.0, 1.0));
+    vec2 wc = vec2(vWin.x, y / ${WY}), fw = vec2(fwidth(wc.x), fwidth(wc.y)), wf = fract(wc); float wv = step(0.01, ${FIX3 ? 'y + m3dDn' : 'y'}) * (1.0 - clamp(max(fw.x, fw.y) * 1.7 - 0.9, 0.0, 1.0));
     if (wv > 0.0) { float gx = m3dBox(wf.x, 0.15, 0.85, fw.x), gw = gx * m3dBox(wf.y, ${wh(-0.5)}, ${wh(0.5)}, fw.y), sh = gx * m3dBox(wf.y, ${wh(0.2)}, ${wh(0.5)}, fw.y);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.3, 0.44), 0.8 * gw * wv) * (1.0 - 0.3 * sh * wv); }
   }` : ''} else if (m3dKd < 1.5) { // a wall: the street's band, the cornice, and between them the windows of its kind
-    float big = step(0.2, hh), base = big * (1.0 - smoothstep(0.062 - fy, 0.062 + fy, y)), belt = big * (1.0 - base) * (1.0 - smoothstep(0.072 - fy, 0.072 + fy, y)), crown = smoothstep(hh - 0.022 - fy, hh - 0.022 + fy, y), mid = (1.0 - base) * (1.0 - belt) * (1.0 - crown);
+    float big = step(0.2, hh), base = big * (1.0 - smoothstep(0.062 - fy, 0.062 + fy, ${FIX3 ? 'y + m3dSh' : 'y'})), belt = big * (1.0 - base) * (1.0 - smoothstep(0.072 - fy, 0.072 + fy, ${FIX3 ? 'y + m3dSh' : 'y'})), crown = smoothstep(hh - 0.022 - fy, hh - 0.022 + fy, y), mid = (1.0 - base) * (1.0 - belt) * (1.0 - crown);
     float seeY = 1.0 - clamp(fy / 0.012 - 0.6, 0.0, 1.0);
     diffuseColor.rgb *= 1.0 + seeY * (0.05 * belt - 0.1 * base + (st > 2.5 ? -0.06 : 0.045) * crown * step(0.12, hh));
 ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2(vWin.x / cw, y / 0.058), fw = vec2(fwidth(wc.x), fwidth(wc.y)); float wv = mid * (1.0 - clamp(max(fw.x, fw.y) * 1.7 - 0.9, 0.0, 1.0))${PT ? ' * 0.0' : ''};
@@ -880,7 +898,7 @@ ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2
     else dk = 0.1 * m3dBox(wf.x, 0.06, 0.94, fw.x) * m3dBox(wf.y, 0.07, 0.93, fw.y) - 0.07;   // glass: the frame lighter than the panes
     float wk = ${fl(LK.K)} * (st > 2.5 ? 1.0 : 0.45 + 0.55 * max(m3dTall, step(0.2, hh) * 0.6));   // (fainter on a small building)
     diffuseColor.rgb *= 1.0 - vec3(1.28,1.13,.85) * wk * dk * wv; }` : `    { float fl = y / 0.058, fw = fwidth(fl); diffuseColor.rgb *= 1.0 - 0.085 * smoothstep(0.36, 0.5, abs(fract(fl) - 0.5)) * (1.0 - clamp(fw * 1.7 - 0.2, 0.0, 1.0)) * (0.3 + 0.7 * m3dTall) * mid; }`}
-  }${PT ? '\n  ' + PT.TOWER : ''}
+  }${PT ? '\n  ' + TOWER : ''}
   } else {
     m3dTwn=smoothstep(.28,1.48,hh);
     float id=fract(m3dFt*11.71), rnd=fract(m3dFt*37.43);
@@ -926,26 +944,27 @@ ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2
       totalEmissiveRadiance+=moon*reflection*(glaze*.58+.07+.14*narrow)*(.24+.76*tower)*(1.-fin*.68);
       totalEmissiveRadiance+=mix(vec3(.055,.059,.10),vec3(.066,.154,.197),glaze)*cornice*${PO ? '.62' : '(.26+.74*id)'}*tower*moon;
       // Reflected shop light and a handful of towers with illuminated cornices.
-      float base=1.-smoothstep(.01,.165,y);
+      float base=1.-smoothstep(.01,.165,${FIX3 ? 'y + m3dDn' : 'y'});
       vec3 lamp=vec3(.171,.061,.014);
       totalEmissiveRadiance+=lamp*base*(.19+.81*block)*(.72+.28*side);
 ${PO ? `// (the pop: no top is lit by chance, only those lit in life, below; the street's lamps climb the foot of every wall)
-      totalEmissiveRadiance+=vec3(1.,.44,.13)*(${(0.20 * PO.n).toFixed(3)}*exp(-${land.WATER ? 'max(y,0.)' : 'y'}/.13)*(.55+.45*block))*step(.13,hh)*moon;` : `float peak=step(.71,block)*tower;
+      totalEmissiveRadiance+=vec3(1.,.44,.13)*(${(0.20 * PO.n).toFixed(3)}*exp(-${land.WATER ? FIX3 ? 'max(y+m3dDn,0.)' : 'max(y,0.)' : 'y'}/.13)*(.55+.45*block))*step(.13,hh)*moon;` : `float peak=step(.71,block)*tower;
       float halo=smoothstep(.79,1.04,yf);
       totalEmissiveRadiance+=peak*mix(vec3(.43,.199,.064),vec3(.133,.296,.35),glaze)*(.245*halo+rail*clear*1.47)*(.43+.57*side);`}
     }
   }${PT ? '\n  ' + PT.PROP : ''} }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = ${LK.K > 0 ? 'm3dSt' : '0.0'}, hh = m3dHh, y = vWin.y, cw = ${PT ? '0.05' : 'm3dOwn < 0.5 || (st > 0.5 && st < 1.5) ? 0.05 : 0.075'};${EON ? ' float m3dHb = hh > .9 ? .13 : hh > .3 ? .105 : .088;' : ''}
-  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WY}) : vec2(vWin.x / cw, ${EON ? 'm3dRw > .5 ? (y - m3dHb) / max(.008, (hh - .024 - m3dHb) / m3dRw) : y / 0.058' : 'y / 0.058'}), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi;
+if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = ${LK.K > 0 ? 'm3dSt' : '0.0'}, hh = m3dHh, y = vWin.y, cw = ${PT ? '0.05' : 'm3dOwn < 0.5 || (st > 0.5 && st < 1.5) ? 0.05 : 0.075'};${EON ? ' float m3dHb = hh > .9 ? .13 : hh > .3 ? .105 : .088;' : ''}${FIX3 ? `
+  float m3dHd = hh > .9 ? .13+.05*m3dOwn : hh > .3 ? .105 : .088; bool m3dLo = m3dDn > 0. && st < 3.5;   // (m3dLo: a wall the ground falls away under is lit in the rows the day paints on it: m3dRu, and under the lowest, in the storeys the slope adds, m3dRl)` : ''}
+  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WY}) : vec2(vWin.x / cw, ${EON ? 'm3dRw > .5 ? (y - m3dHb) / max(.008, (hh - .024 - m3dHb) / m3dRw) : y / 0.058' : 'y / 0.058'}), wa = fwidth(wc)${FIX3 ? '; if (m3dLo) { float m3dRy = y < m3dHd ? m3dRl : m3dRu; wc.y = (y - m3dHd) / m3dRy; wa.y = fwidth(y) / m3dRy; } vec2' : ','} wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi;
   // each kind lit in its own way: single windows; vertical ribs; runs of three bays along a floor; a glass face, a little more of it lit, cooler; the waffle's squares, one by one
   if (st > 3.5) { lo = vec2(0.2, ${wh(-0.4)}); hi = vec2(0.8, ${wh(0.4)}); }
   else if (st > 2.5) { lo = vec2(0.14, 0.28); hi = vec2(0.86, 0.74); hk = vec2(floor(wi.x / 2.0), wi.y); }
   else if (st > 1.5) { lo = vec2(0.1, 0.36); hi = vec2(0.9, 0.7); hk = vec2(floor(wi.x / 3.0), wi.y); }
   else if (st > 0.5) { lo = vec2(0.21, 0.23); hi = vec2(0.79, 0.74); hk = vec2(floor(wi.x/2.),wi.y); }
-  float mid = step(0.2, hh) > 0.5 ? step(0.074, y) * step(y, hh - 0.022) : 1.0;${EON ? ' if (m3dRw > .5) mid *= step(m3dHb, y) * step(y, hh - .024);   // (the rows of the records: only where the day has them, over the street\'s band and under the parapet)' : ''}
+  float mid = step(0.2, hh) > 0.5 ? step(0.074, ${FIX3 ? 'y + m3dSh' : 'y'}) * step(y, hh - 0.022) : 1.0;${EON ? ' if (m3dRw > .5) mid *= step(m3dHb, y' + (FIX3 ? ' + m3dSh' : '') + ') * step(y, hh - .024);   // (the rows of the records: only where the day has them, over the street\'s band and under the parapet)' : ''}${FIX3 ? '\n  if (m3dLo) mid = step(m3dHd, y + m3dSh) * step(y, hh - .024);' : ''}
 
-  float fw = max(fwidth(wc.x),fwidth(wc.y));
+  float fw = max(wa.x,wa.y);
   float panes = 1.-smoothstep(.21,.84,fw);
   float id = fract(m3dFt*17.41), palette=fract(m3dFt*6.17);
   float office=smoothstep(.28,1.22,hh);
@@ -956,7 +975,7 @@ if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = $
   float room=fract(sin(dot(hk+floor(m3dFt*64.),vec2(12.9898,78.233)))*43758.5453);
   float occ=${PO ? 'mix(.13,.56,id*id)+.06*glass' : 'mix(.107,.346,id)+.053*glass'};
   float on=step(1.-occ+.49*(.54-row),room);
-  float mask=m3dBox(wf.x,lo.x,hi.x,fwidth(wc.x)*.6)*m3dBox(wf.y,lo.y,hi.y,fwidth(wc.y)*.64);
+  float mask=m3dBox(wf.x,lo.x,hi.x,wa.x*.6)*m3dBox(wf.y,lo.y,hi.y,wa.y*.64);
   float cool=smoothstep(.44,.94,palette+.14*row)*(.14+.86*office);
   vec3 light=mix(vec3(1.,.538,.179),vec3(.476,.74,1.),cool);
   float brightness=(.20+.96*row)*(.46+.86*fract(11.31*room));
@@ -971,14 +990,14 @@ if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = $
   float local=on*brightness*mask*mid;
   // Recess the dark windows below the reflected sky. Fade mullions before they alias.
   float reveal=panes*mid*(.28+.72*office);
-  float band=m3dBox(wf.y,.18,.82,fwidth(wc.y)*.55);
+  float band=m3dBox(wf.y,.18,.82,wa.y*.55);
   float d=clamp(reveal*(mask*.45+band*.115),0.,.86);
   diffuseColor.rgb*=1.-d;
   totalEmissiveRadiance*=1.-.61*d;
   totalEmissiveRadiance+=light*mix(distant,local,panes)*1.35;
   // the street's band glows a little, in runs of shopfronts
   if (${DT ? 'm3dOwn < 0.5 || st < 3.5' : 'false'}) { float sx = vWin.x / 0.05, si = floor(sx), hb = hh > .9 ? .13 + .05 * m3dOwn : hh > .3 ? .105 : .088, sh = fract(sin(si * 12.7 + floor(m3dFt * 97.) * 3.1) * 4375.85);   // (the shopfronts js/map3d/paint.js draws by day, some lit)
-    totalEmissiveRadiance += mix(vec3(1., .52, .17), vec3(1., .72, .42), sh) * .62 * step(.13, hh) * step(.3, sh) * m3dBox(sx - si, .14, .86, fwidth(sx)) * m3dBox(y / hb, .13, .66, fwidth(y / hb)); }
+    totalEmissiveRadiance += mix(vec3(1., .52, .17), vec3(1., .72, .42), sh) * .62 * step(.13, hh) * step(.3, sh) * m3dBox(sx - si, .14, .86, fwidth(sx)) * m3dBox(${FIX3 ? '(y + m3dSh)' : 'y'} / hb, .13, .66, fwidth(y / hb)); }
   else { float sb = vWin.x / 0.22, sf = fract(sb); totalEmissiveRadiance += uWin * .38 * step(0.2, hh) * step(0.012, y) * step(y, 0.05) * step(0.12, sf) * step(sf, 0.88) * step(0.45, fract(sin(floor(sb) * 91.7 + m3dFt * 40.0) * 4375.85)) * (1.0 - clamp(fwidth(sb) * 3.0 - 0.3, 0.0, 1.0)); } }
 if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 2.5 && floor(vWin.x / 2. + .05) == 10.) totalEmissiveRadiance += vec3(1., .66, .3) * .5;${LIT ? '\n' + LIT : ''}${OHALL}`);
     };
@@ -1007,7 +1026,7 @@ if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(0.075, 0.058), wi
     // a chunk's mesh, growing with its slot in the texture
     function mesh(c, slot) {
       for (let i = 0; i < c.n; i++) c.aI[i * 4 + 1] = slot;
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(c.pos, NV)); g.setAttribute('normal', new THREE.BufferAttribute(c.nor, 4, true)); g.setAttribute('aG', new THREE.BufferAttribute(c.aG, 2)); g.setAttribute('aV', new THREE.BufferAttribute(c.aV, 3)); g.setAttribute('aI', new THREE.BufferAttribute(c.aI, 4)); g.setIndex(new THREE.BufferAttribute(c.idx, 1));
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(c.pos, NV)); if (FIX3) { const q = new THREE.InterleavedBuffer(c.nor, 4); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(q, 3, 0, true)); g.setAttribute('aDn', new THREE.InterleavedBufferAttribute(q, 1, 3, true)); } else g.setAttribute('normal', new THREE.BufferAttribute(c.nor, 4, true)); g.setAttribute('aG', new THREE.BufferAttribute(c.aG, 2)); g.setAttribute('aV', new THREE.BufferAttribute(c.aV, 3)); g.setAttribute('aI', new THREE.BufferAttribute(c.aI, 4)); g.setIndex(new THREE.BufferAttribute(c.idx, 1));
       const up = isFinite(c.y0) ? (c.y1 - c.y0) / 2 : 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3((c.ix + 0.5) * CS, isFinite(c.y0) ? (c.y0 + c.y1) / 2 : 0, (c.iz + 0.5) * CS), CS * 0.75 + 2 + up + 1); if (c.ball) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(c.ball[0], c.ball[1], c.ball[2]), c.ball[3]);
       const m = new THREE.Mesh(g, mat); m.customDepthMaterial = depth; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; return m;
     }

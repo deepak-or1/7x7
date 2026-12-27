@@ -70,6 +70,8 @@
   const RMAX = 8, RHW = [0.053, 0.055, 0.066], RKH = Math.pow(HXS / 0.5, HE), RRISE = [0.112, 0.082, 0.080].map(h => h * RKH);
   // (San Francisco's rows on a slope: a split row keeps its houses' colours, rows are split as far as it helps, and what foundation is left is a garage storey: set and BASE, below. ?m3d-sffix3=old: as they were)
   const FIX3 = !/[?&]m3d-sffix3=old(?:&|$)/.test(location.search);
+  // (a row whose middle and corners lie as they should, but not the ground between them: looked at all round too, and given its garage storey: foot, below. ?m3d-ground3=old: as it was)
+  const G3 = !/[?&]m3d-ground3=old(?:&|$)/.test(location.search);
   const RM = 142.75, HV = 0.14, DV = [0, 0.16, 0.3], WV = 0.2, TREES = 0.62, isFlat = k => k === 6 || k === 7 || k > 11;   // (RM: metres in a map unit; DV 1: only shallower than the row's depth, 2 both ways)
   // the places whose rows are Victorians and Edwardians, and the hills with houses set wider; the rest of the city's houses are the stucco kind
   const ROW_V = ['Haight Ashbury', 'Castro/Upper Market', 'Noe Valley', 'Mission', 'Western Addition', 'Pacific Heights', 'Presidio Heights', 'Russian Hill', 'Nob Hill', 'North Beach', 'Potrero Hill', 'South of Market', 'Chinatown', 'Downtown/Civic Center', 'Financial District'];
@@ -127,10 +129,10 @@
     // How a house or a terrace lies on it: [the height at its middle, how it rises along the terrace, how much higher it is at its front than at its middle, the most any point of its foot is off that], a plane laid through nine points of the foot, fifteen of a
     // long one, and set at the middle of the highest and the lowest of them, or where its middle is no more than SEAT_M off, or no more than SEAT_F of foundation shows (its walls go on down behind that, however far: gl). y, k, f: as it was reckoned from the
     // grid; it stays so where its middle is within SEAT_0 and no point more than SEAT_S off. lim: how steep a house may stand front to back
-    const SEAT_0 = 0.3 / RM, SEAT_S = 1 / RM, SEAT_M = 0.8 / RM, SEAT_F = 1.5 / RM, seatE = new Float64Array(15);
-    const seat = (i, x, z, c, s, dp, w, y, k, f, lim) => { const D = env.drawn, o = D.near(x, z); if (!o) return null; const nb = w > 0.16 ? 5 : 3, A = dp * 0.49, B = w * 0.49, e = w > 0.24 || dp > 0.24 ? Math.max(w, dp) / 2 - 0.1 : 0, ex = w > dp ? s * e : c * e, ez = w > dp ? c * e : -s * e, flat = o.plain && (!e || (D.plain(x + ex, z + ez) && D.plain(x - ex, z - ez)));
+    const SEAT_0 = 0.3 / RM, SEAT_S = 1 / RM, SEAT_M = 0.8 / RM, SEAT_F = 1.5 / RM, SEAT_Q = 0.1 / RM, seatE = new Float64Array(15); let shows = Infinity;   // (shows: of a row seat leaves as it was, the most foundation at its middle and its four corners: foot)
+    const seat = (i, x, z, c, s, dp, w, y, k, f, lim) => { const D = env.drawn, o = D.near(x, z); shows = Infinity; if (!o) return null; const nb = w > 0.16 ? 5 : 3, A = dp * 0.49, B = w * 0.49, e = w > 0.24 || dp > 0.24 ? Math.max(w, dp) / 2 - 0.1 : 0, ex = w > dp ? s * e : c * e, ez = w > dp ? c * e : -s * e, flat = o.plain && (!e || (D.plain(x + ex, z + ez) && D.plain(x - ex, z - ez)));
       const at = flat ? (X, Z) => hAt(i, X, Z) : e || o.split ? D : (X, Z) => D.on(o, X, Z), mid = at(x, z); if (mid == null || mid < y - D.DEEP) return null;   // (nor down a crack between two places' pieces: js/map3d.js drawn)
-      if (Math.abs(mid - y) <= SEAT_0) { let p = 0; for (; p < 4; p++) { const a = p & 1 ? A : -A, b = p & 2 ? B : -B, g = at(x + a * c + b * s, z - a * s + b * c); if (g == null) return null; if (Math.abs(g - y - k * b - (p & 1 ? f : -f) * 0.98) > SEAT_S) break; } if (p === 4) return null; }   // (most of them: its middle and its four corners lie as they should)
+      if (Math.abs(mid - y) <= SEAT_0) { let p = 0, m = y - mid; for (; p < 4; p++) { const a = p & 1 ? A : -A, b = p & 2 ? B : -B, g = at(x + a * c + b * s, z - a * s + b * c); if (g == null) return null; const e = g - y - k * b - (p & 1 ? f : -f) * 0.98; if (Math.abs(e) > SEAT_S) break; if (-e > m) m = -e; } if (p === 4) { shows = m; return null; } }   // (most of them: its middle and its four corners lie as they should)
       let n = 0, sa = 0, sb = 0, bb = 0; for (let p = -1; p < 2; p++) for (let q = 0; q < nb; q++) { const a = p * A, b = (q * 2 / (nb - 1) - 1) * B, g = at(x + a * c + b * s, z - a * s + b * c); if (g == null) return null; seatE[n++] = g; sa += p * g; sb += b * g; bb += b * b; }
       const lie = (K, F) => { let lo = Infinity, hi = -Infinity; for (let p = -1, m = 0; p < 2; p++) for (let q = 0; q < nb; q++, m++) { const e = seatE[m] - K * (q * 2 / (nb - 1) - 1) * B - F * p * 0.98; if (e < lo) lo = e; if (e > hi) hi = e; }
         const Y = clamp(Math.min((lo + hi) / 2, lo + SEAT_F), mid - SEAT_M, mid + SEAT_M); return [Y, K, F, Math.max(hi - Y, Y - lo)]; };
@@ -142,6 +144,11 @@
         for (let e = 0; e < 4; e++) if (p * (e & 1 ? 1 : -1) >= 0 && o * (e & 2 ? 1 : -1) >= 0 && d > sitE[e]) sitE[e] = d; }
       const dn = up > SEAT_F && mid != null ? Math.min(up - SEAT_F, Math.max(0, q[0] - mid + SEAT_M), dug > 2 * SEAT_F ? 1 : Math.max(0, SEAT_F - dug)) : 0;
       return [q[0] - dn, q[1], q[2], Math.max(q[3], up - dn), up - dn, sitE.reduce((m, d, e) => m + clamp(Math.round((d - dn) / BASE_S), 0, 7) * (1 << (3 * e)), 0)]; };
+    // (G3) a row that seat leaves as it was: the most foundation that shows at those sixteen points, and its corners' number, as sit has them. Asked only where seat's own five points show more than SEAT_Q: of the city's 61,000 such rows five stand on more than SEAT_F, the least of them with 0.26 m there
+    const foot = (x, z, c, s, dp, w, y, k, f) => { let up = 0; sitE.fill(0);
+      for (let p = -2; p < 3; p++) for (let o = -2; o < 3; o++) { if (Math.abs(p) < 2 && Math.abs(o) < 2) continue; const a = p * dp / 4, b = o * w / 4, g = env.drawn(x + a * c + b * s, z - a * s + b * c); if (g == null) continue; const d = y + k * b + f * p / 2 - g; if (d > env.drawn.DEEP) continue; if (d > up) up = d;
+        for (let e = 0; e < 4; e++) if (p * (e & 1 ? 1 : -1) >= 0 && o * (e & 2 ? 1 : -1) >= 0 && d > sitE[e]) sitE[e] = d; }
+      return [up, sitE.reduce((m, d, e) => m + clamp(Math.round(d / BASE_S), 0, 7) * (1 << (3 * e)), 0)]; };
     const cores = CORES.map(c => { const p = proj([c[0], c[1]]); return [p[0], p[1], c[2], c[3]]; }), strip = env.strip || [];
     // how tall things stand at a point: 0 at the edge of town, 1 in the middle of downtown
     function core(x, z) {
@@ -216,7 +223,7 @@
               if (!along || less < q[4] - 0.3 / RM) { if (along <= across) { set3(x - u * s, z - u * c, a * h, a, y - u * k, k, f, extra & ~2, d, va, j0); set3(x + v * s, z + v * c, (n - a) * h, n - a, y + v * k, k, f, extra & ~1, d, va, one ? 0 : j0 + a); }
                 else { const dc = va >> 3 & 3; set3(X, Z, w, n, y + f / 2, k, f / 2, extra & ~12, d / 2, dc < 3 ? va - 8 * dc : va, j0); set3(XB, ZB, w, n, y - f / 2, k, f / 2, extra & ~3, d / 2, va, j0); } return; }
               if (bad) base = q[5]; }
-            if (q) { y = q[0]; k = q[1]; f = q[2]; } }
+            if (q) { y = q[0]; k = q[1]; f = q[2]; } else if (G3 && shows > SEAT_Q) { const u = foot(x, z, c, s, d, w, y, k, f); if (u[0] > SEAT_F) base = u[1]; } }
           out.push(x, y, z, turn, d, rise, w, k, i, n - 1 + 8 * kind + 128 * va + Math.floor(clamp(tint, 0, 0.999) * 1020) / 1024, 0, f, extra + 256 * j0 + 2048 * base); };
         if (FIX3) set3(x, z, w, n, (l + r) / 2, (r - l) / w, f, extra, dp, vary, 0); else set(x, z, w, n, (l + r) / 2, (r - l) / w, f, tint, extra); return true;
       }

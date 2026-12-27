@@ -18,6 +18,7 @@
 (function () {
   'use strict';
   const M3D = window.M3D = window.M3D || {}, Geom = window.Geom; if (!Geom || !Geom.UNIT_M) return;
+  const PARK = !/[?&]m3d-sfpark=old(?:&|$)/.test(location.search);   // (js/map3d/sfpark.js: Salesforce Park)
   const LM4_OLD = /[?&]m3d-lm4=old(?:&|$)/.test(location.search);   // ?m3d-lm4=old: the Marriott Marquis as it was (with the three landmarks made again beside it, js/map3d/icons-sf.js)
   const ON = !/[?&]m3d-heroes=off(?:&|$)/.test(location.search), K = 1 / Geom.UNIT_M, UP = [0, 1, 0];
   // the materials: [red, green, blue as shares of the look's pale (1: as pale as the palest tower; the hour's light and the night
@@ -281,8 +282,11 @@
       // the Art Deco top: a stout corner block with a low point on every step, a pale coping, and tall piers up the middle of the front
       const pin = (rr, m, w, h) => { for (const p of rr) { const q = B.ngon(p, w, 4, 0.785); B.block(q, m - 7, m + h, 0, 15, 'pb'); B.wall(scl(q, 0.72), m + h, m + h + w, 'pb', { s: 0.3, kind: 2 }); B.lid(scl(q, 0.22), m + h + w, 'pb', { plain: 1 }); } }; pin(B.box(f, 0, 8, 11, 6), H * 0.89, 1.9, 0.5); pin(B.box(f, 0, 8, 8.1, 4.6), H * 0.97, 1.6, 0.5); pin(B.box(f, 0, 8, 4.7, 3.2), H, 1.4, 0.7);
       B.skirt(scl(r, 1.012), H * 0.74 - 1.4, H * 0.74 + 1.2, 15, 'pb'); for (let i = -3; i <= 3; i++) B.pier(B.at(f, i * 3.6, 0), [-f.w[0], -f.w[1]], 1.1, 0.8, B.bot, H * (0.74 + 0.02 * (3 - Math.abs(i))) + 2, 'pb', 15); },
-    // the Salesforce Transit Center: the white skin round its sides, the park on its roof and the park's trees
-    deck(B, r, H) { const f = B.fr(r, cen(r)), n = Math.floor(f.l / 26); B.wall(r, 4, H, 'wh', { kind: 2 }); B.lid(r, H, 'gn');
+    // the Salesforce Transit Center: the white skin round its sides, the park on its roof and the park's trees. With js/map3d/sfpark.js, which lays the park and its screen over it, only a body a hand smaller all round, under a few low
+    // trees that stand inside the park's own groves: what is left of the park where that is not drawn (from far off, while the buildings rise). ?m3d-sfpark=old: as it was
+    deck(B, r, H) { const f = B.fr(r, cen(r)), n = Math.floor(f.l / 26); if (PARK) { const q = inset(r, 1.5 * K), c = cen(r), a = 44.904 * Math.PI / 180, g = { m: c, u: [Math.cos(a), -Math.sin(a)], w: [Math.sin(a), Math.cos(a)] }; B.wall(q, 5.2, H - 1.5, 'wh', { kind: 2 }); B.lid(q, H - 1.5, 'gn');
+        for (const [u, v] of [[-144, -8], [-106, -14], [-51, -9], [-19, -12], [5, -10], [26, -8], [12, 9], [37, 11], [61, -8], [61, 10], [88, 11], [113, -8], [114, 9], [156, -8], [155, 11], [189, -9], [189, 11], [209, -17], [209, 17]]) B.wall(B.ngon(B.at(g, u, v), 2.2, 5, u), H - 1.5, H + 3.5, 'tg', { s: 0.1, kind: 2 }); return; }
+      B.wall(r, 4, H, 'wh', { kind: 2 }); B.lid(r, H, 'gn');
       for (let i = 0; i < n; i++) { const q = B.ngon(B.at(f, (i + 0.5 - n / 2) * 26, i & 1 ? 9 : -9), 5, 5, i); B.wall(q, H, H + 5, 'tg', { s: 0.1, kind: 2 }); } },
     // One Maritime Plaza: the dark slab and the crossed braces outside its long sides
     xbrace(B, r, H) { B.skin({ m: 'gz' }); const n = r.length, P = (q, m) => [q[0], B.Y(m), q[1]];
@@ -584,6 +588,7 @@
     ['201 Spear', K(6697), ['spear', { on: 8.5 }], [[K(6698), 0], [K(6699), ['spear', { terr: 1, to: T201, H: 21 }]]]],   // (the tower, the strip at its south-east end, drawn with it, and the low wing: the data's 16 m, in life about five storeys)
     // lower, or not asked for by name
     ['Salesforce Transit Center', K(6805), ['deck']],
+    ...(PARK ? [['what stands on the park over the Transit Center (js/map3d/sfpark.js has its own)', KS(6794, 6797, 6799, 6802, 6803), 0]] : []),
     ['One Maritime Plaza', K(5817), ['xbrace'], [[K(5818), 0]]],
     ['388 Market', K(6930), { m: 'rg' }],
     ['One Bush Plaza', K(6027), { m: 'ob' }],

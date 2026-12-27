@@ -106,7 +106,8 @@
   }
   // the old telephone exchange of 1909, 743 Washington Street, a bank since: one low storey behind red columns, and over it a pagoda's roof in three tiers of green tiles with a red band between each two, its front to the north. js/map3d/buildings.js has no
   // outline for it: it stands in the 7.6 m that the two beside it leave free (37.79507, -122.40626), 6.8 m wide at its eaves and lower than both, on the ground at its middle, its walls going on down as theirs do
-  function exchange(near) { const u = 1.55 + Q0[0], v = -162.7 + Q0[1], n = near ? 4 : 2; up(u, G(u, v), v, 0, () => {
+  const EX = [1.55 + Q0[0], -162.7 + Q0[1]]; if (FULL && !/[?&]m3d-small=old(?:&|$)/.test(location.search)) M3D.noAwning = (x, z) => { const [u, v] = uv(x, z); return Math.abs(u - EX[0]) < 3.6 && Math.abs(v - EX[1]) < 5.4; };   // (one on the side wall of the building east of it ran into its eaves: js/map3d/real.js leaves that one out; ?m3d-small=old: it hangs there)
+  function exchange(near) { const [u, v] = EX, n = near ? 4 : 2; up(u, G(u, v), v, 0, () => {
     b.box('ctCream', 0, -5, 0, 6, 9.2, 9, O); roof(3.4, 5.2, 2.2, 3.6, 3.9, 1.2, 0.9, n, near); b.box('ctRed', 0, 4.7, 0, 4.3, 7.1, 2, { win: [3, 1], glow: 0.9, cap: false }); roof(2.75, 4.2, 1.6, 2.6, 6.5, 1.1, 0.85, n, near);
     b.box('ctRed', 0, 7.2, 0, 3.1, 5.1, 2, { win: [3, 1], glow: 0.9, cap: false }); roof(2.1, 3.2, 1.4, 0.001, 9, 1.9, 1, n, near); ridge(1.4, 10.9); if (!near) return;
     for (const [w, d, y] of [[3.4, 5.2, 3.9], [2.75, 4.2, 6.5], [2.1, 3.2, 9]]) b.box('ctRed', 0, y - 0.6, 0, w * 2 - 0.7, d * 2 - 0.7, 0.45, O);   // (the red under each eave)

@@ -243,13 +243,16 @@
   }
   // A road lies level across, on the highest ground under it, and is not cut to the slope: under one the lip stands higher, never over the level one. Under a big street it is a shelf, from the street's upper side to its lower: its end goes to the upper, and the wall's first row, under
   // it, to the lower (no triangle more); under a motorway, whose lanes lie side by side at heights of their own, only its end is raised, to HIGHER over the highest ground within half a roadway. Known only once the roads are planned (js/map3d.js lipsUp).
-  // lips: as addPiece lists them (a column: the vertices of one point of the rim, the top's edge first); near: js/map3d/roads.js, whose roads reach SIDE past their edges
-  const ROADW = 0.13, LANES = 0.08, SIDE = 0.035, UNDER = 1 / land.UNIT_M, HIGHER = 5 / land.UNIT_M;
-  function shelves(S, L, lips, near) {
-    let n = 0; const put = (v, x, y, z, up) => { S.pos[v * 3] = x; S.pos[v * 3 + 1] = y; S.pos[v * 3 + 2] = z; if (up) for (let c = 0; c < 3; c++) S.nor[v * 3 + c] = up[c]; };
+  // lips: as addPiece lists them (a column: the vertices of one point of the rim, the top's edge first); near: js/map3d/roads.js, whose roads reach SIDE past their edges. A generator, for one place's took 35 ms on a slow phone: it
+  // stops before every column, so that whoever runs it can go on in the next turn (js/map3d.js lipUp), and says true where what comes next may be long: near works out the earth under the roads there, a square of EARTH a side, when it is first asked in it. Its value: how many columns it changed
+  const ROADW = 0.13, LANES = 0.08, SIDE = 0.035, UNDER = 1 / land.UNIT_M, HIGHER = 5 / land.UNIT_M, EARTH = 3.2, WARM = !/[?&]m3d-small=old(?:&|$)/.test(location.search); let FIRST = WARM ? [[465.6, 353.6], [312, 222.4], [344, 222.4]] : [];   // (FIRST: three small squares of that earth, by ramps on the edge of it, asked for before any other (not with ?m3d-small=old, nor the asking ahead below: the work as it was): a browser is slow at what it does for the first time, and a big square as the first was 12 ms on a slow phone, twice what it is as the fourth)
+  function* shelves(S, L, lips, near) {
+    let n = 0, sq = ''; const fresh = (x, z) => { const k = Math.floor(x / EARTH) + ',' + Math.floor(z / EARTH), f = k !== sq; sq = k; return f; };
+    const put = (v, x, y, z, up) => { S.pos[v * 3] = x; S.pos[v * 3 + 1] = y; S.pos[v * 3 + 2] = z; if (up) for (let c = 0; c < 3; c++) S.nor[v * 3 + c] = up[c]; };
+    for (const [x, z] of FIRST) { yield true; near(x, z, 0); } FIRST = [];
     for (const { v, nr, m, nb, hang } of lips) { const on = new Set(), at = q => v + (q + m) % m * nr;   // (at(q): the first vertex of a rim point's column, its top's edge)
       for (let k = 0; k < hang.length; k += 9) {
-        const q = hang[k], x = hang[k + 1], z = hang[k + 2], y = hang[k + 3], ox = hang[k + 4], oz = hang[k + 5], end = hang[k + 6], h = hang[k + 7], top = hang[k + 8]; if (!near(x + ox * end / 2, z + oz * end / 2, end / 2)) continue;
+        const q = hang[k], x = hang[k + 1], z = hang[k + 2], y = hang[k + 3], ox = hang[k + 4], oz = hang[k + 5], end = hang[k + 6], h = hang[k + 7], top = hang[k + 8]; if (WARM) for (const t of [0, end + ROADW]) if (fresh(x + ox * t, z + oz * t)) { yield true; near(x + ox * t, z + oz * t, 0); } yield false; if (!near(x + ox * end / 2, z + oz * end / 2, end / 2)) continue;
         const g = t => hL(L, x + ox * t, z + oz * t), street = t => near(x + ox * t, z + oz * t, -SIDE) && !near(x + ox * t, z + oz * t, 0, true); let a = NaN, b = NaN;
         for (let t = 0; t < end + ROADW; t += 0.02) if (street(t)) { if (a !== a) a = t; b = t; } else if (b === b) break;
         if (!(a <= end)) { if (!near(x + ox * end, z + oz * end, 0, true)) continue; const to = Math.min(top - TUCK, Math.max(g(end), g(end - ROADW / 2), g(end + ROADW / 2)) + HIGHER); if (to > h) { S.pos[(at(q) + nb) * 3 + 1] = to; n++; } continue; }

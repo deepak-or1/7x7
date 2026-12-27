@@ -139,8 +139,8 @@
   }
   // the outlines and the scan's roofs of an area, for make; and whether the scan's roofs are drawn (in full: not with ?m3d-scan=heights), for a landmark's model that has two shapes (555 California: js/map3d/icons-sf.js),
   // which is made before make is called: what was read for that is kept until make asks for it (ahead)
-  let ahead = null, fits;
-  const outlines = a => { const l = ahead && ahead.a === a ? ahead.list : unpack(a); if (a.count != null && l.read !== a.count) throw new Error('the building data is cut short: ' + l.read + ' of ' + a.count); if (FIRSTS[a.name] && a.first > 0 && a.first < l.length) { l.all = l.length; l.length = a.first; } return l; };   // (all: how many there are, where the list is cut to the first)
+  let ahead = null, fits; const kept = new Map();   // (kept: the lists makeWay read, for make, which comes after it)
+  const outlines = a => { if (kept.has(a)) { const l = kept.get(a); kept.delete(a); return l; } const l = ahead && ahead.a === a ? ahead.list : unpack(a); if (a.count != null && l.read !== a.count) throw new Error('the building data is cut short: ' + l.read + ' of ' + a.count); if (FIRSTS[a.name] && a.first > 0 && a.first < l.length) { l.all = l.length; l.length = a.first; } return l; };   // (all: how many there are, where the list is cut to the first)
   const roofed = (a, l) => { if (ahead && ahead.a === a) { const s = ahead.s; ahead = null; return s; } if (!SON) return null; try { return scanned(a, l); } catch (e) { console.warn('3D map, the roofs by the laser scan left out: ' + (e && e.message || e)); return null; } };
   const scanFull = () => { if (fits === undefined) { fits = false; if (SON > 1) try { const a = M3D.buildingData.areas.find(q => q.name === 'sf-core'), list = outlines(a), s = roofed(a, list); ahead = { a, list, s }; fits = !!s; } catch (e) { /* (the area cannot be read: make says so) */ } } return fits; };
   // a roof that rises to the middle, by the number the data has for its kind: drawn as it was, from the main roof up, whatever parts the scan has on it (unless the scan has a gable there)
@@ -1077,6 +1077,47 @@ if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(0.075, 0.058), wi
       for (let e = n - 1, f = 0; f < n; e = f++) { if (inRing(p, b.n, r[f * 2], r[f * 2 + 1])) return false; for (let j = b.n - 1, k = 0; k < b.n; j = k++) if (cross(p[j * 2], p[j * 2 + 1], p[k * 2], p[k * 2 + 1], r[e * 2], r[e * 2 + 1], r[f * 2], r[f * 2 + 1])) return false; } }
     return true;
   }
+  // A real building goes before a made-up street (?m3d-okback=old: as it was, the street first). Where a freeway's ramp ends, js/map3d/roads.js lays a street that is in no data (its stubs: some 250 m each way, thinning out), and those
+  // ran through the blocks of downtown Oakland: every building one touched was left out (settle, below: env.road), a tower of 102 m by 12th Street and a block of Chinatown among them. makeWay ends such a street short of the buildings, in the roads'
+  // own plan (js/map3d.js calls it just before js/map3d/tunnels.js cut, with what that is given): all that asks where a road is then finds none there, and the street's surface, what keeps off it and the building agree. A road of the data is never touched.
+  // What is left of a street is each piece that a ramp still comes to, thinning out before the building; the rest is left out, and a ramp with no street left thins out itself, as one does that never had any (ref2).
+  // ctx: { L: the roads' lines, nodes, net, cutLine, drop1, late, pause }; env: { boxes(): the landmarks' plans, clear(b): is an outline of the Strip's lower ones clear of its models, keep: make is still to come }
+  const CLEAR = 1.5 * K, BAND = 0.035, MIDDLE = 0.04;   // (how far a wall stays from the roadway's edge; the margin round a roadway in js/map3d/roads.js near; how near that a building's middle may be, settle)
+  function* makeWay(data, ctx, env) {
+    const { L, nodes, net, cutLine, drop1, late, pause } = ctx, made = L.filter(l => !l.dead && l.stub & 3), stat = net.gaveWay = { streets: 0, cut: 0, gone: 0, by: 0 }; if (!made.length || !data || !Array.isArray(data.areas)) return;
+    const R = made.map(l => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; const r = l.hw + BAND + MIDDLE; for (let k = 0; k < l.n; k++) { x0 = Math.min(x0, l.X[k] - r); x1 = Math.max(x1, l.X[k] + r); z0 = Math.min(z0, l.Z[k] - r); z1 = Math.max(z1, l.Z[k] + r); } return { l, x0, z0, x1, z1, by: [] }; });
+    // the outlines beside each such street that would stand there but for it: not one that is no building (GONE), nor one in a landmark's plan (settle's own rules). San Francisco's core has no made-up street
+    for (const a of data.areas) {
+      if (a.name === 'sf-core' || !a.origin) continue; let list; try { list = outlines(a); } catch (e) { continue; } if (env.keep) kept.set(a, list); yield* pause();   // (make says what is wrong with a list)
+      const o = a.origin, kx = 1 / (111320 * Math.cos(o[1] * Math.PI / 180)), at = (x, y) => Geom.proj([o[0] + x * kx, o[1] + y / 111320]), gone = GONE.filter(q => q[0] === a.name).map(q => [...Geom.proj([q[1], q[2]]), q[3], q[4]]); let li = -1;
+      for (const b of list) { li++; if (!(b.h > 0)) continue; if (late()) yield* pause(); let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity; for (let k = 0; k < b.pts.length; k += 2) { u0 = Math.min(u0, b.pts[k]); u1 = Math.max(u1, b.pts[k]); v0 = Math.min(v0, b.pts[k + 1]); v1 = Math.max(v1, b.pts[k + 1]); }
+        const [x0, z1] = at(u0, v0), [x1, z0] = at(u1, v1), hit = R.filter(r => x0 < r.x1 && x1 > r.x0 && z0 < r.z1 && z1 > r.z0); if (!hit.length) continue;
+        const low = a.first > 0 && li >= a.first, strip = a.name === 'vegas'; let ring = []; for (let k = 0; k < b.pts.length; k += 2) ring.push([o[0] + b.pts[k] * kx, o[1] + b.pts[k + 1] / 111320]); if (strip && low && M3D.lvBack) ring = M3D.lvBack(ring);   // (as make has it)
+        const n = ring.length, p = new Float32Array(n * 2); let cx = 0, cz = 0; ring.forEach((q, k) => { const [x, z] = Geom.proj(q); p[k * 2] = x; p[k * 2 + 1] = z; cx += x / n; cz += z / n; });
+        const q = { p, n, cx, cz, x0, z0, x1, z1 }; if (gone.some(g => g[2] === b.h && g[3] === n && Math.hypot(g[0] - cx, g[1] - cz) < 0.02)) continue;
+        if (strip && low ? !env.clear(q) : env.boxes().some(e => { const mx = (e[0] + e[2]) / 2, mz = (e[1] + e[3]) / 2; return (cx > e[0] && cx < e[2] && cz > e[1] && cz < e[3]) || (mx > x0 && mx < x1 && mz > z0 && mz < z1 && inRing(p, n, mx, mz)); })) continue;
+        for (const r of hit) r.by.push(q); } }
+    const wall = (b, x, z) => { if (inRing(b.p, b.n, x, z)) return 0; let m = Infinity; for (let k = 0, j = b.n - 1; k < b.n; j = k++) { const ax = b.p[j * 2], az = b.p[j * 2 + 1], dx = b.p[k * 2] - ax, dz = b.p[k * 2 + 1] - az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; m = Math.min(m, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return m; };
+    const off = l => { l.dead = true; drop1(nodes[l.n0], l.i); drop1(nodes[l.n1], l.i); net.metres -= l.len / K; }, thin = d => Math.min(1.5, Math.max(0.05, d * 0.85));   // (thin: over how much of it a street thins out, by how far its end is from its ramp, as js/map3d/roads.js stubs has it)
+    for (const { l, by } of R) {
+      if (!by.length) continue; if (late()) yield* pause();
+      // the points along it, some 2 m apart, and those too near a building: the roadway in its walls, or so near that settle would leave it out (its middle in the band, or a fifth of its plan)
+      const N = Math.ceil(l.len / 0.014), P = []; for (let q = 0, k = 0; q <= N; q++) { const s = l.len * q / N; while (k < l.n - 2 && l.S[k + 1] < s) k++; const t = Math.min(1, (s - l.S[k]) / (l.S[k + 1] - l.S[k] || 1)); P.push([l.X[k] + (l.X[k + 1] - l.X[k]) * t, l.Z[k] + (l.Z[k + 1] - l.Z[k]) * t, k, t, s, false]); }
+      const nearest = (x, z) => { let m = Infinity, w = 0; for (let q = 0; q <= N; q++) { const d = Math.hypot(P[q][0] - x, P[q][1] - z); if (d < m) { m = d; w = q; } } return [m, w]; }; let any = false;
+      for (const b of by) { if (late()) yield* pause(); const m = l.hw + BAND + MIDDLE + 0.002, Q = P.filter(p => p[0] > b.x0 - m && p[0] < b.x1 + m && p[1] > b.z0 - m && p[1] < b.z1 + m), st = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 10, w2 = (l.hw + BAND) ** 2; if (!Q.length) continue; let n = 0, on = 0;
+        for (let x = b.x0 + st / 2; x < b.x1; x += st) for (let z = b.z0 + st / 2; z < b.z1; z += st) if (inRing(b.p, b.n, x, z)) { n++; if (Q.some(p => (p[0] - x) * (p[0] - x) + (p[1] - z) * (p[1] - z) < w2)) on++; }
+        const r = l.hw + (on >= n * 0.18 ? BAND + 0.002 : CLEAR); let hit = false; for (const p of Q) { if (Math.hypot(p[0] - b.cx, p[1] - b.cz) < m || wall(b, p[0], p[1]) < r) p[5] = hit = any = true; } if (hit) stat.by++; }
+      if (!any) continue; stat.streets++;
+      // where its ramps come to it: at its own end, or across it (e: the ramp; w: half its width, which the street has to span)
+      const J = []; for (const e of L) { if (e.dead || e.stub || !e.ref2 || e.ref2 !== l.ref) continue; const a = nearest(e.X[0], e.Z[0]), b = nearest(e.X[e.n - 1], e.Z[e.n - 1]), [d, q] = a[0] < b[0] ? a : b; if (d < l.hw + 0.06) J.push({ e, q, w: (q === 0 && !(l.stub & 1)) || (q === N && !(l.stub & 2)) ? 0 : e.hw }); }
+      if (l.tube) J.push({ e: null, q: l.stub & 1 ? N : 0, w: 0 });
+      // the clear runs of it that a ramp comes to, each 40 m or longer
+      const runs = []; for (let q = 0; q <= N; q++) { if (P[q][5]) continue; const a = q; while (q < N && !P[q + 1][5]) q++; const js = J.filter(j => !j.on && P[j.q][4] - j.w >= P[a][4] - 1e-6 && P[j.q][4] + j.w <= P[q][4] + 1e-6); if (js.length && P[q][4] - P[a][4] > 0.28) { js.forEach(j => { j.on = true; }); runs.push({ a, b: q, js }); } }
+      const cs = []; for (const r of runs) { if (r.a > 0) cs.push(r.a); if (r.b < N) cs.push(r.b); } let ps = null; if (runs.length) { ps = cutLine(l, cs.map(q => [P[q][2], Math.min(1 - 1e-6, Math.max(1e-6, P[q][3]))])); if (!ps) continue; stat.cut++; } else { off(l); stat.gone++; }
+      if (ps) { let i = 0, q = 0; for (const r of runs) { if (r.a > q) off(ps[i++]); const p = ps[i++], s = r.js.map(j => P[j.q][4]), t = l.thin || [1.5, 1.5]; p.thin = [r.a > 0 ? thin(Math.min(...s) - P[r.a][4]) : t[0], r.b < N ? thin(P[r.b][4] - Math.max(...s)) : t[1]]; p.stub = (r.a > 0 ? 1 : l.stub & 1) | (r.b < N ? 2 : l.stub & 2); p.src = Object.assign({}, p.src, { stub: p.stub, thin: p.thin }); q = r.b; } while (i < ps.length) off(ps[i++]); }
+      for (const j of J) if (!j.on && j.e) { j.e.ref2 = ''; j.e.src = Object.assign({}, j.e.src, { ref2: '' }); }
+    }
+  }
   // whole: the areas that stand with every building they have, by name (make says; js/map3d/street.js: downtown Oakland's streets were read off the gaps between them)
-  M3D.real = { whole: {}, make, gl, EDGES: LVE, pack, capOf, onto, gaps, slopes, under, stops, clear, scanFull, rings, CS, V, SV, TALL_M: TALL, DETAIL: DT, EDGE: ASTR };
+  M3D.real = { whole: {}, make, gl, EDGES: LVE, pack, capOf, onto, gaps, slopes, under, stops, clear, makeWay, scanFull, rings, CS, V, SV, TALL_M: TALL, DETAIL: DT, EDGE: ASTR };
 })();

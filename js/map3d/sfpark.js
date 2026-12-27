@@ -4,12 +4,13 @@
 // the gondola up from the square at Mission and Fremont streets, the line of small fountains beside the north path, lamps, a few people, the columns and the lit ceiling over the streets that pass under it.
 // Where things stand and how high: measured for this file in the laser scan of April 2023 (U.S. Geological Survey, 3D Elevation Program, public domain; tools/scan, half-metre cells): the roof's edge, the swell of the screen, the trees, the path, the hills, the
 // domes, the pavilions, the bridges and the gondola's two ends. By hand: the kinds and colours of the trees and beds, the lamps, the fountains, the people, the columns, what the pavilions are made of.
-// It lies on the real building (js/map3d/heroes.js, deck), so it is drawn only while that stands, whole and risen (js/map3d.js townUp); that leaves off what this stands in place of.
+// It lies on the real building (js/map3d/heroes.js, deck), so it is drawn only while that stands, whole and risen, and as much taller from afar as that is (js/map3d.js townUp, M3D.lmTown roof); that leaves off what this stands in place of,
+// and is itself again, roof and all, where this file is missing or its model fails. Nothing is made where the park can never show: without the real or the named buildings (?m3d-real=off, ?m3d-heroes=off), or with the plain ones (?m3d-look=0).
 // One model at its true size on the ground as drawn, as Chinatown is (js/map3d/chinatown.js): one draw call by day and one more for its lights by night; it clears no trees, people or buildings.
 (() => {
   'use strict';
   const M3D = window.M3D, land = M3D && M3D.land, WHICH = (m => m ? m[1] : 'b')(/[?&]m3d-sfpark=(a|b|old)(?:&|$)/.exec(location.search));
-  if (!land || WHICH === 'old') return;
+  if (!land || WHICH === 'old' || !M3D.real || !(M3D.heroes && M3D.heroes.on) || /[?&]m3d-(?:real=off|look=0)(?:&|$)/.test(location.search)) return;
   const DENSE = WHICH === 'b', X = M3D.extra = M3D.extra || [], U = land.UNIT_M, HX = M3D.hx(), D2R = Math.PI / 180, TAU = Math.PI * 2, O = { cap: false };
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
   // the colours: [paper, night]
@@ -59,7 +60,7 @@
   const box = (m, u0, u1, v0, v1, y0, y1, o = O) => b.box(m, (u0 + u1) / 2, y0, (v0 + v1) / 2, u1 - u0, v1 - v0, y1 - y0, o), slab = (m, ring, y0, y1, top = m) => { wall(m, ring, y0, y1); flat(top, ring, y1); };
   // a smooth line through points, closed; and the line beside it, d to its right
   const curve = (P, step) => { const n = P.length, r = []; for (let i = 0; i < n; i++) { const [a, c, e, f] = [P[(i + n - 1) % n], P[i], P[(i + 1) % n], P[(i + 2) % n]], m = Math.max(1, Math.round(Math.hypot(e[0] - c[0], e[1] - c[1]) / step)); for (let q = 0; q < m; q++) { const t = q / m, h = k => 0.5 * (2 * c[k] + (e[k] - a[k]) * t + (2 * a[k] - 5 * c[k] + 4 * e[k] - f[k]) * t * t + (3 * c[k] - a[k] - 3 * e[k] + f[k]) * t * t * t); r.push([h(0), h(1)]); } } return r; };
-  const beside = (L, d) => L.map((q, i) => { const n = L.length, a = L[(i + n - 1) % n], c = L[(i + 1) % n], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [q[0] - (c[1] - a[1]) / l * d, q[1] + (c[0] - a[0]) / l * d]; });
+  const by = (L, i, d) => { const n = L.length, q = L[i], a = L[(i + n - 1) % n], c = L[(i + 1) % n], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [q[0] - (c[1] - a[1]) / l * d, q[1] + (c[0] - a[0]) / l * d]; }, beside = (L, d) => L.map((q, i) => by(L, i, d));   // (by: the one point of it beside the line's point i)
   const ribbon = (m, A, B, y, round = true) => sheet(m, [A, B].map(l => l.map(q => [q[0], y, q[1]])), () => [0, 400, 0], { round });
 
   // ---- what grows ----
@@ -71,17 +72,17 @@
   function gather(reach) { const l = trees.filter(t => !t[3]).sort((p, q) => q[2] - p[2]), out = [], used = new Set(); l.forEach((t, i) => { if (used.has(i)) return; const g = []; l.forEach((q, j) => { if (!used.has(j) && Math.hypot(q[0] - t[0], q[1] - t[1]) < reach) { used.add(j); g.push(q); } }); out.push([g.reduce((s, q) => s + q[0], 0) / g.length, g.reduce((s, q) => s + q[1], 0) / g.length, t[2], g.length]); }); return out; }
 
   // ---- the roof and its screen ----
-  function shell(near) { const L = edge(near ? 3.25 : 6.5), rows = near ? [0, 0.3, 0.68, 1] : [0, 1], up = (l, y) => l.map(q => [q[0], y, q[1]]);
-    sheet('spScreen', rows.map(t => up(L.map(q => skin(q, Math.pow(t, 0.8))), lerp(SB, ST, t))), q => { const c = clamp(q[0], -205, 203); return [(q[0] - c) * 40, 0, (q[2] - 0.75) * 40]; }, { round: true, calm: 0.55, lit: i => lerp(0.42, 0.12, i / (rows.length - 1)), sh: (i, j) => 0.84 + 0.2 * L[j].b * (0.4 + 0.6 * rows[i]) });
+  function* shell(near) { const L = edge(near ? 3.25 : 6.5), rows = near ? [0, 0.3, 0.68, 1] : [0, 1], up = (l, y) => l.map(q => [q[0], y, q[1]]);
+    sheet('spScreen', rows.map(t => up(L.map(q => skin(q, Math.pow(t, 0.8))), lerp(SB, ST, t))), q => { const c = clamp(q[0], -205, 203); return [(q[0] - c) * 40, 0, (q[2] - 0.75) * 40]; }, { round: true, calm: 0.55, lit: i => lerp(0.42, 0.12, i / (rows.length - 1)), sh: (i, j) => 0.84 + 0.2 * L[j].b * (0.4 + 0.6 * rows[i]) }); yield;
     // over it the dark slot between the screen and the roof, which closes where the roof swells too, then the roof's white edge
     const R = L.map(rim); sheet('spGap', [up(L.map(e => skin(e, 1)), ST), up(R, ST + 0.6)], () => [0, 400, 0], { round: true });
     sheet('spFascia', [up(R, ST + 0.4), up(R, RF + 0.75)], q => { const c = clamp(q[0], -205, 203); return [(q[0] - c) * 40, 0, (q[2] - 0.75) * 40]; }, { round: true }); sheet('spFascia', [up(R, RF + 0.75), up(L.map(q => off(q, 2.8 * q.r - 0.6)), RF + 0.75)], () => [0, 400, 0], { round: true });
-    flat(DENSE ? 'spBed' : 'spLawn', R, RF); flat('spSoffit', L.map(q => skin(q, 0)), SB, true); if (!near) return;
+    flat(DENSE ? 'spBed' : 'spLawn', R, RF); flat('spSoffit', L.map(q => skin(q, 0)), SB, true); yield; if (!near) return;
     // the seams of the screen's panels, a pair of long petals to each swell, and its holes, larger towards the middle of a petal
     const at = (i, t) => { const n = L.length, a = L[Math.floor(i + n) % n], c = L[(Math.floor(i + n) + 1) % n], f = i - Math.floor(i), P = skin(a, Math.pow(t, 0.8)), Q = skin(c, Math.pow(t, 0.8)), e = 0.12; return [lerp(P[0], Q[0], f) + a.n[0] * e, lerp(SB, ST, t), lerp(P[1], Q[1], f) + a.n[1] * e]; }, look = i => { const n = L[Math.floor(i + L.length) % L.length].n; return [n[0] * 400, 0, n[1] * 400]; };
-    L.forEach((q, i) => { const top = q.b > 0.97 || (q.b > 0.02 && q.b >= L[(i + 1) % L.length].b && q.b > L[(i + L.length - 1) % L.length].b); if (!top) return;
+    for (let i = 0; i < L.length; i++) { const q = L[i], top = q.b > 0.97 || (q.b > 0.02 && q.b >= L[(i + 1) % L.length].b && q.b > L[(i + L.length - 1) % L.length].b); if (!top) continue;
       for (const s of [-1, 1]) for (let k = 0; k < 6; k++) { const f = t => s * 4 * Math.pow(t, 1.7), a = k / 6, c = (k + 1) / 6; face('spScreenD', [at(i + f(a), a), at(i + f(a) + 0.13, a), at(i + f(c) + 0.13, c), at(i + f(c), c)], look(i)); }
-      for (let k = 1; k < 8; k++) for (let j = -3; j <= 3; j++) { const t = k / 8.4, w = 4 * Math.pow(t, 1.7); if (Math.abs(j) * 0.95 > w + 2.2 - t) continue; const g = i + j * 0.95 + (k % 2) * 0.47, r = 0.09 + 0.07 * hash(i + j, k) , e = 0.024 * r / 0.12; face('spScreenD', [at(g - r, t), at(g, t - e), at(g + r, t), at(g, t + e)], look(i)); } }); }
+      for (let k = 1; k < 8; k++) for (let j = -3; j <= 3; j++) { const t = k / 8.4, w = 4 * Math.pow(t, 1.7); if (Math.abs(j) * 0.95 > w + 2.2 - t) continue; const g = i + j * 0.95 + (k % 2) * 0.47, r = 0.09 + 0.07 * hash(i + j, k) , e = 0.024 * r / 0.12; face('spScreenD', [at(g - r, t), at(g, t - e), at(g + r, t), at(g, t + e)], look(i)); } yield; } }
 
   // ---- what stands on the roof ----
   // a glass dome on its stone rim, white ribs over it
@@ -126,29 +127,29 @@
 
   // ---- the planting ----
   const KINDS = ['spTreeA', 'spTreeB', 'spTreeC', 'spTreeD', 'spTreeB', 'spTreeA'];
-  function planting(near, L) { const ring = t => Math.abs(Math.hypot((t[0] + 83.6) / 11.4, (t[1] - 0.6) / 8) - 1) < 0.3 || Math.abs(Math.hypot((t[0] - 142) / 12.4, (t[1] - 0.3) / 8) - 1) < 0.3;   // (the tall slim ones close round two of the domes)
-    const one = (t, i, big) => { const [u, v, h, own] = t, s = hash(u * 3, v * 7), slim = ring(t), cone = !slim && !own && h > 6.5 && (Math.sin(u * 0.055) + s) > 1.1, m = slim ? (s > 0.5 ? 'spTreeD' : 'spTreeB') : cone ? 'spTreeC' : own ? (s > 0.55 ? 'spTreeS' : 'spTreeD') : s > 0.93 ? 'spTreeF' : s > 0.88 ? 'spTreeY' : s > 0.8 ? 'spTreeS' : KINDS[Math.floor(s * 41) % 6];
+  function* planting(near, L) { const ring = t => Math.abs(Math.hypot((t[0] + 83.6) / 11.4, (t[1] - 0.6) / 8) - 1) < 0.3 || Math.abs(Math.hypot((t[0] - 142) / 12.4, (t[1] - 0.3) / 8) - 1) < 0.3;   // (the tall slim ones close round two of the domes)
+    const one = (t, big) => { const [u, v, h, own] = t, s = hash(u * 3, v * 7), slim = ring(t), cone = !slim && !own && h > 6.5 && (Math.sin(u * 0.055) + s) > 1.1, m = slim ? (s > 0.5 ? 'spTreeD' : 'spTreeB') : cone ? 'spTreeC' : own ? (s > 0.55 ? 'spTreeS' : 'spTreeD') : s > 0.93 ? 'spTreeF' : s > 0.88 ? 'spTreeY' : s > 0.8 ? 'spTreeS' : KINDS[Math.floor(s * 41) % 6];
       tree(m, u, v, RF, Math.max(1.6, h), big ? big : slim ? 1.5 : cone ? 1 + h * 0.15 : 0.95 + h * 0.17, cone ? 1 : slim ? 2 : 0, near ? h > 4 ? 6 : 5 : 5, near && (h > 3 || own)); };
-    if (!near) { for (const t of gather(8.5)) one([t[0], t[1], t[2], 0], 0, 2.2 + Math.sqrt(t[3]) * 0.9); return; }
-    if (!DENSE) { for (const t of gather(6.6)) one([t[0], t[1], t[2], 0], 0, ring(t) ? 1.9 : 1.7 + t[2] * 0.13 + Math.sqrt(t[3]) * 0.55); trees.filter((t, i) => t[3] && i % 2).forEach((t, i) => one(t, i)); }
-    else trees.forEach((t, i) => one(t, i));
+    if (!near) { for (const t of gather(8.5)) { one([t[0], t[1], t[2], 0], 2.2 + Math.sqrt(t[3]) * 0.9); yield; } return; }
+    if (!DENSE) for (const t of gather(6.6)) { one([t[0], t[1], t[2], 0], ring(t) ? 1.9 : 1.7 + t[2] * 0.13 + Math.sqrt(t[3]) * 0.55); yield; }
+    for (const t of DENSE ? trees : trees.filter((t, i) => t[3] && i % 2)) { one(t); yield; }
     // the beds along the two edges: by default a new kind of ground each few metres, thick with shrubs and flowers; the calmer version a clump at each swell of the roof
-    const E = edge(3.25), side = L.length && beside(L, -3.1), near2 = q => side.reduce((r, p) => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); return d < r[1] ? [p, d] : r; }, [q, Infinity])[0], BED = ['spBedS', 'spBedD', 'spBedG', 'spBedD', 'spBedR', 'spBedS', 'spBedD'], SH = ['spTreeS', 'spTreeB', 'spShrubY', 'spTreeA', 'spShrubR', 'spShrubL', 'spTreeD', 'spTreeC'];
+    const E = edge(3.25), side = beside(L, -3.1), near2 = q => { let r = q, d = Infinity; for (const p of side) { const x = p[0] - q[0], y = p[1] - q[1], e = x * x + y * y; if (e < d) { d = e; r = p; } } return r; }, rims = E.map(q => off(q, 2.8 * q.r - 0.7)), ends = rims.map(near2), BED = ['spBedS', 'spBedD', 'spBedG', 'spBedD', 'spBedR', 'spBedS', 'spBedD'], SH = ['spTreeS', 'spTreeB', 'spShrubY', 'spTreeA', 'spShrubR', 'spShrubL', 'spTreeD', 'spTreeC'];
     const link = q => (q.p[1] < -20 && q.p[0] > 28 && q.p[0] < 71) || (q.p[1] > 20 && q.p[0] > 141.5 && q.p[0] < 155) || (q.p[1] < -20 && q.p[0] > 98.5 && q.p[0] < 105.5);
-    E.forEach((q, i) => { if (link(q)) return; const o = off(q, 2.8 * q.r - 0.7), n = near2(o), k = Math.floor(i / 4); if (DENSE) { const e = E[(i + 1) % E.length], o1 = off(e, 2.8 * e.r - 0.7), n1 = near2(o1); face(BED[k % 7], [o, o1, n1, n].map(p => [p[0], RF + 0.12, p[1]]), [0, 400, 0]);
+    yield; for (let i = 0; i < E.length; i++) { if (link(E[i])) continue; const o = rims[i], n = ends[i], k = Math.floor(i / 4); if (DENSE) { const j = (i + 1) % E.length, o1 = rims[j], n1 = ends[j]; face(BED[k % 7], [o, o1, n1, n].map(p => [p[0], RF + 0.12, p[1]]), [0, 400, 0]);
         const d = Math.hypot(o[0] - n[0], o[1] - n[1]), m = Math.max(1, Math.min(3, Math.round(d / 1.9))); for (let j = 0; j < m; j++) for (const f of [0, 0.5]) { const s = hash(i + f, j), t = (j + 0.35 + s * 0.3) / m, a = [lerp(o[0], o1[0], f), lerp(o[1], o1[1], f)], c = [lerp(n[0], n1[0], f), lerp(n[1], n1[1], f)]; if (s < 0.12) continue; shrub(SH[(k * 3 + (s > 0.7 ? 1 : 0) + (s > 0.9 ? 3 : 0)) % 8], lerp(a[0], c[0], t), lerp(a[1], c[1], t), RF + 0.1, 0.6 + s * 0.65); } }
-      else if (i % 4 === 0) for (let j = 0; j < 3; j++) { const s = hash(i, j); shrub(SH[[0, 1, 3, 6][(k + j) % 4]], lerp(o[0], n[0], 0.25 + 0.2 * j) + (s - 0.5) * 3, lerp(o[1], n[1], 0.25 + 0.2 * j), RF + 0.1, 0.9 + s * 0.7, 6); } }); }
+      else if (i % 4 === 0) for (let j = 0; j < 3; j++) { const s = hash(i, j); shrub(SH[[0, 1, 3, 6][(k + j) % 4]], lerp(o[0], n[0], 0.25 + 0.2 * j) + (s - 0.5) * 3, lerp(o[1], n[1], 0.25 + 0.2 * j), RF + 0.1, 0.9 + s * 0.7, 6); } yield; } }
 
   // ---- close in: lamps, fountains, seats, tables, people ----
-  function small(L) { const y = RF + 0.3, lamps = []; let run = 0; L.forEach((q, i) => { const p = L[(i + 1) % L.length]; run += Math.hypot(p[0] - q[0], p[1] - q[1]); if (run > 12.5) { run = 0; lamps.push(i); } }); const inn = beside(L, 2.9), out = beside(L, -2.9);
-    lamps.forEach((i, k) => { const [u, v] = (k % 2 ? inn : out)[i]; b.cyl('spDark', u, y - 0.3, v, 0.12, 0.08, 4.3, 4, O); b.lathe('spGlow', u, v, [[0.1, y + 3.9], [0.36, y + 4.15], [0.36, y + 4.55], [0, y + 4.8]], 5, { cap: false, lit: 1.3 }); b.light([u, y + 4.2, v], 'warm', 0.3); });
+  function small(L) { const y = RF + 0.3, lamps = []; let run = 0; L.forEach((q, i) => { const p = L[(i + 1) % L.length]; run += Math.hypot(p[0] - q[0], p[1] - q[1]); if (run > 12.5) { run = 0; lamps.push(i); } });
+    lamps.forEach((i, k) => { const [u, v] = by(L, i, k % 2 ? 2.9 : -2.9); b.cyl('spDark', u, y - 0.3, v, 0.12, 0.08, 4.3, 4, O); b.lathe('spGlow', u, v, [[0.1, y + 3.9], [0.36, y + 4.15], [0.36, y + 4.55], [0, y + 4.8]], 5, { cap: false, lit: 1.3 }); b.light([u, y + 4.2, v], 'warm', 0.3); });
     // the small fountains, a line of jets along the north path that rise as the buses pass below
-    L.forEach((q, i) => { if (q[1] > -8 || q[0] < -140 || q[0] > 186 || i % 2 || Math.abs(q[0] - 47) < 10) return; const [u, v] = beside(L, -2.6)[i], h = 0.7 + 0.9 * (0.5 + 0.5 * Math.sin(q[0] * 0.16)); b.lathe('spWater', u, v, [[0.3, y - 0.1], [0.12, y + h * 0.7], [0.2, y + h], [0, y + h + 0.25]], 4, { cap: false, lit: 0.25 }); });
-    const seat = (u, v, ry) => b.box('spWood', u, y - 0.1, v, 2.6, 0.7, 0.5, { ry }); L.forEach((q, i) => { if (i % 11 !== 5) return; const p = L[(i + 1) % L.length], w = beside(L, 1.85)[i]; seat(w[0], w[1], -Math.atan2(p[1] - q[1], p[0] - q[0]) / D2R); });
+    L.forEach((q, i) => { if (q[1] > -8 || q[0] < -140 || q[0] > 186 || i % 2 || Math.abs(q[0] - 47) < 10) return; const [u, v] = by(L, i, -2.6), h = 0.7 + 0.9 * (0.5 + 0.5 * Math.sin(q[0] * 0.16)); b.lathe('spWater', u, v, [[0.3, y - 0.1], [0.12, y + h * 0.7], [0.2, y + h], [0, y + h + 0.25]], 4, { cap: false, lit: 0.25 }); });
+    const seat = (u, v, ry) => b.box('spWood', u, y - 0.1, v, 2.6, 0.7, 0.5, { ry }); L.forEach((q, i) => { if (i % 11 !== 5) return; const p = L[(i + 1) % L.length], w = by(L, i, 1.85); seat(w[0], w[1], -Math.atan2(p[1] - q[1], p[0] - q[0]) / D2R); });
     [[36, -7], [41, -10], [46, -7], [39, -3], [56, -9], [44, 2], [38, 1.5], [57, 3], [57.5, 13], [43, 14], [-14, 13], [-7, 11], [-3, 15]].forEach(([u, v], i) => { b.cyl('spWhite', u, y - 0.2, v, 0.09, 0.09, 2.6, 4, O); b.lathe(['spYellow', 'spWhite', 'spRed'][i % 3], u, v, [[1.55, y + 2], [0, y + 2.8]], 6, O); b.cyl('spWood', u, y + 0.35, v, 0.7, 0.7, 0.12, 6); });
     // people: a coat and a head
     const who = (u, v, i, yy = y) => { const s = hash(i, 3), h = 1.5 + s * 0.25; b.box(['spRed', 'spBlue', 'spYellow', 'spWhite', 'spDark', 'spTreeC'][i % 6], u, yy, v, 0.62, 0.45, h - 0.32, { ry: s * 180 }); b.box('spSkin', u, yy + h - 0.32, v, 0.34, 0.34, 0.36, {}); };
-    let n = 0; for (let i = 3; i < L.length; i += 6 + (n % 3) * 2) { const q = beside(L, (hash(i, 1) - 0.5) * 3)[i]; who(q[0], q[1], n++); if (n % 3 === 0) who(q[0] + 0.9, q[1] + 0.5, n++); }
+    let n = 0; for (let i = 3; i < L.length; i += 6 + (n % 3) * 2) { const q = by(L, i, (hash(i, 1) - 0.5) * 3); who(q[0], q[1], n++); if (n % 3 === 0) who(q[0] + 0.9, q[1] + 0.5, n++); }
     [[-60, -4], [-55, 1], [-54, 2], [-50, 6], [-66, 2], [-48, -2], [-57, 13], [-188, -6], [-192, 4], [-187, 8], [-197, -2], [-175, 0.5], [35, -4], [48, -4], [51, 3], [60, 6], [40, 7], [33, -26], [47, -26], [58, -25], [148, 26], [205, -10]].forEach(([u, v]) => who(u, v, n++)); }
 
   // ---- under it: the splayed columns along both sides, the lit ceiling over the streets and passages that go through ----
@@ -158,13 +159,16 @@
 
   // the ground as drawn at a point of the frame, in the frame's own metres
   const lie = () => { const f = M3D.groundAt, h = (u, v) => { const q = xz(u, v), g = f ? f(q[0], q[1]) * U : 0; return Number.isFinite(g) ? g : 0; }, g0 = h(0, 0); return (u, v) => clamp((h(u, v) - g0) / HX, -6, 6); };
-  function park(near, G) { shell(near); const L = ground(near); pavilions(near); bridges(near); gondola(near, G); planting(near, L); below(near, G); return L; }
-  function build(to) { b = to; const G = lie(), foot = () => b.box('spStone', 0, -120, 0, 1, 1, 1, O), stand = fn => { b.push(new THREE.Matrix4().compose(new THREE.Vector3(0, 0, DV), new THREE.Quaternion(), new THREE.Vector3(1, HX, 1))); try { return fn(); } finally { b.pop(); } };   // (foot: far below, it keeps the model at the height of its own point: js/map3d/models.js icons)
-    foot(); stand(() => park(false, G)); const far = b.pos.length / 3; b.lights.length = 0; foot(); const L = stand(() => park(true, G)), fine = b.pos.length / 3; stand(() => small(L));
-    (M3D.lmSmall = M3D.lmSmall || {}).sfpark = [fine, 80, far, 34]; const CS = M3D.heroes && M3D.heroes.on && M3D.real && M3D.real.CS; M3D.lmTown.sfpark.on = CS ? [p0.map(q => Math.floor(q / CS))] : []; }
-  const bare = () => { for (const l of [M3D.lmSmall, M3D.lmTown, M3D.lmFeet, M3D.lmOpen]) if (l) delete l.sfpark; };
+  function* park(near, G) { yield* shell(near); const L = ground(near); yield; pavilions(near); yield; bridges(near); gondola(near, G); yield; yield* planting(near, L); below(near, G); yield; return L; }
+  // made a few milliseconds at a time between the map's first frames (M3D.lmLater, js/map3d.js): build stands only the foot, far below, which keeps the model at the height of its own point (js/map3d/models.js icons)
+  const foot = () => b.box('spStone', 0, -120, 0, 1, 1, 1, O);
+  function* make() { const G = lie(), M0 = b.M.clone(), up = new THREE.Matrix4().compose(new THREE.Vector3(0, 0, DV), new THREE.Quaternion(), new THREE.Vector3(1, HX, 1)), M1 = M0.clone().multiply(up);
+    b.M.copy(M1); yield* park(false, G); const far = b.pos.length / 3; b.lights.length = 0; b.M.copy(M0); foot(); b.M.copy(M1); const L = yield* park(true, G), fine = b.pos.length / 3; small(L);
+    (M3D.lmSmall = M3D.lmSmall || {}).sfpark = [fine, 80, far, 34]; M3D.lmTown.sfpark.on = [p0.map(q => Math.floor(q / M3D.real.CS))]; }
+  function build(to) { b = to; foot(); const M = to.M.clone(), g = make(); (M3D.lmLater = M3D.lmLater || {}).sfpark = until => { try { b = to; b.M.copy(M); let r; do { r = g.next(); M.copy(b.M); } while (!r.done && performance.now() < until); if (r.done) delete M3D.lmLater.sfpark; return r.done; } catch (e) { bare(); throw e; } finally { b = null; } }; }
+  const bare = () => { for (const l of [M3D.lmSmall, M3D.lmTown, M3D.lmFeet, M3D.lmOpen, M3D.lmLater]) if (l) delete l.sfpark; delete M3D.sfpark; };
   (M3D.lmOpen = M3D.lmOpen || {}).sfpark = true; (M3D.lmFeet = M3D.lmFeet || {}).sfpark = () => false;
-  { const at = []; for (let u = -190; u <= 190; u += 54) at.push(xz(u, 0).map((q, i) => q - p0[i])); (M3D.lmTown = M3D.lmTown || {}).sfpark = { r: 62 / U, at }; }
+  { const at = []; for (let u = -190; u <= 190; u += 54) at.push(xz(u, 0).map((q, i) => q - p0[i])); (M3D.lmTown = M3D.lmTown || {}).sfpark = { r: 62 / U, at, roof: true }; }
   // for js/map3d/parks.js: the park's outline [x, z, ...], as it lies on the ground under the building, in the pieces between the two streets that pass under it (metres either side of each street's middle)
   M3D.sfpark = p => { const uOf = q => ((q[0] - p0[0]) * C - (q[1] - p0[1]) * S) * U, cut = (P, k, s) => { const o = []; P.forEach((q, i) => { const r = P[(i + 1) % P.length], a = (uOf(q) - k) * s, c = (uOf(r) - k) * s; if (a >= 0) o.push(q); if (a >= 0 !== c >= 0) { const t = a / (a - c); o.push([lerp(q[0], r[0], t), lerp(q[1], r[1], t)]); } }); return o; };
     const P = []; for (let i = 0; i < p.length; i += 2) P.push([p[i], p[i + 1]]);

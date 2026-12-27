@@ -1252,7 +1252,11 @@
       let y = ground(p[0], p[1]);
       if (near) { let low = y; for (const [fx, fz] of [[bb.min.x, bb.min.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z], [bb.min.x, bb.max.z], [bb.min.x, 0], [bb.max.x, 0], [0, bb.min.z], [0, bb.max.z]]) { const g = near(p[0] + fx * 0.8, p[1] + fz * 0.8, p[0], p[1]); if (g != null && g < low) low = g; } y = Math.min(y, low + Math.max(0, -bb.min.y) * 0.85); }
       const far = Math.max(bb.max.x, bb.max.z, -bb.min.x, -bb.min.z);
-      return Object.assign(out, { id, label, x: p[0], z: p[1], y, h: bb.max.y, r: (window.M3D.lvR || {})[id] || (core ? Math.min(far, core * ex * K) : far), flat: !!flat });   // (r: what keeps trees and houses clear of it, and its width on screen)
+      const ic = Object.assign(out, { id, label, x: p[0], z: p[1], y, h: bb.max.y, r: (window.M3D.lvR || {})[id] || (core ? Math.min(far, core * ex * K) : far), flat: !!flat });   // (r: what keeps trees and houses clear of it, and its width on screen)
+      // (M3D.lmLater: a large model whose build stood only its foot, made on after the first frame: more(until) goes on till that moment and says when it is whole. later: the same for js/map3d.js, which hangs the whole model in: true then)
+      const more = (window.M3D.lmLater || {})[id]; let whole = false;
+      if (more) ic.later = until => { try { if (!whole) { whole = more(until); return false; } Object.assign(ic, b.finish()); const q = ic.geometry.boundingBox; ic.h = q.max.y; ic.r = Math.min(Math.max(q.max.x, q.max.z, -q.min.x, -q.min.z), core ? core * ex * K : Infinity); return true; } catch (e) { PLACED.splice(PLACED.findIndex(q => q[0] === id), 1); throw e; } };
+      return ic;
     }).filter(Boolean);
   }
 

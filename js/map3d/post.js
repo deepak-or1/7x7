@@ -343,7 +343,9 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
     }
     // (last, when nothing above can fail any more: a stage that could not be made leaves three.js as it was)
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace; THREE.ShaderChunk.colorspace_fragment = 'gl_FragColor = sRGBTransferOETF( gl_FragColor );';
-    const stage = { mid: 0, fog: null, enc: c => c.convertLinearToSRGB(), draw, live, free, freeSharp, sharpOk: () => !sharpNo, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, light: TL ? [TL.w, TL.h] : null, sharp: TS ? [TS.w, TS.h] : null, plain: TP ? [TP.width, TP.height] : null, dials: K }),
+    // warm: the ink's program made ahead, then (use) its pass run once into its own picture, which nothing reads until the pass has run again: else it first runs when the map first comes close in, in a frame with much else to do (js/map3d.js warmUp)
+    const warm = use => { if (!live() || !(K.ink > 0) || !T) return; const m = tri.material; tri.material = inkM; try { if (use) { renderer.setRenderTarget(T.k); renderer.render(quad, cam); renderer.setRenderTarget(null); } else renderer.compile(quad, cam); } catch (e) {} tri.material = m; };
+    const stage = { mid: 0, fog: null, enc: c => c.convertLinearToSRGB(), draw, warm, live, free, freeSharp, sharpOk: () => !sharpNo, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, light: TL ? [TL.w, TL.h] : null, sharp: TS ? [TS.w, TS.h] : null, plain: TP ? [TP.width, TP.height] : null, dials: K }),
       dispose() { free(); freePlain(); for (const m of mats) m.dispose(); tri.geometry.dispose(); } };
     return stage;
   }

@@ -1328,6 +1328,8 @@ void lvFace(float k, vec2 c, vec3 N, vec3 V, vec3 L, float wy, float gl, inout v
   // between them the lesser ones; in each quarter mile rows of houses or larger pale roofs with their yards, trees, lots and shade; the airport's apron; and out by the mountains the open desert. Every edge is averaged over the
   // ground a pixel covers, along the grid's two ways each for itself, and what is finer than that goes over to its mean and to a loose fleck of roofs and trees a few pixels wide: no stripes and no patchwork from afar
   // M3D_LVBARE: the measured buildings that stand on this floor itself have bare ground round them, no made-up house, lot or street up to their walls (lvNear, by the lot's own middle: a lot is there whole or not at all)
+  // LV3: a yard's edge by such a wall follows the wall's line, softly, and only the houses are there whole or not at all (lots cut whole left square steps); and no lamp's dot lies over that ground (?m3d-lvfix3=old: as they were)
+  const LV3 = !/[?&]m3d-lv(edge|fix3)=old(?:&|$)/.test(location.search);
   const LVCITY = `
 uniform vec2 uLvE[32]; uniform vec2 uLvZ; uniform float uLvQ;   // (uLvQ: the map's quality level, js/map3d.js qSet: from 1 the units, the cars and the trees go, from 2 the roofs' shade and half the fleck, from 3 the blocks themselves)
 float lvOut(vec2 w) { float t = clamp((w.y - uLvZ.x) / (uLvZ.y - uLvZ.x), 0.0, 1.0) * 31.0; int i = int(min(floor(t), 30.0)); vec2 e;
@@ -1381,8 +1383,9 @@ vec3 lvCity(vec2 w, float vd, inout vec3 em) {
     vec3 roof = homes > 0.5 ? (h1 < 0.38 ? vec3(0.50, 0.335, 0.235) : h1 < 0.68 ? vec3(0.56, 0.46, 0.35) : h1 < 0.86 ? vec3(0.42, 0.37, 0.32) : vec3(0.66, 0.60, 0.52)) : (h1 < 0.60 ? vec3(0.72, 0.68, 0.60) : h1 < 0.80 ? vec3(0.62, 0.55, 0.45) : vec3(0.50, 0.46, 0.41));
     vec3 yard = homes > 0.5 ? mix(vec3(0.50, 0.43, 0.33), vec3(0.42, 0.39, 0.27), h4) : mix(vec3(0.265, 0.255, 0.24), sand * 0.86, smoothstep(0.45, 0.75, h4));
 #ifdef M3D_LVBARE
-    st *= open; kp *= step(homes > 0.5 ? 0.17 : 0.40, lvNear(lc));
-#endif
+${LV3 ? `    st *= open; float lt = homes > 0.5 ? 0.17 : 0.40, wh = step(lt, lvNear(lc)), ya = smoothstep(lt - 0.07, lt + (homes > 0.5 ? 0.07 : 0.04), nr + 0.05 * (g3 - 0.5)); hs *= wh; yard = mix(yard, sand, 0.35 * (1.0 - ya));
+` : `    st *= open; kp *= step(homes > 0.5 ? 0.17 : 0.40, lvNear(lc));
+`}#endif
     if (homes < 0.5 && pm < 0.045 && uLvQ < 0.5) { float dk = 1.0 - smoothstep(0.012, 0.045, pm);   // (close by: the units on the large roofs and their parapets, the cars in the yards)
       float ed = min(hs.x - abs(o.x), hs.y - abs(o.y)); roof = mix(roof, roof * 1.16, dk * lvCov(ed - 0.005, 0.005, pm)); vec2 uc = o / 0.075, ui = floor(uc); float uh = m3dH(ui + id * 3.0); vec2 up = (fract(uc) - 0.5) * 0.075; if (uh > 0.74 && ed > 0.03) { vec2 us = vec2(0.012 + 0.010 * fract(uh * 31.0), 0.010); roof = mix(roof, roof * 0.55, dk * lvBox(up - vec2(0.005, -0.008), us, px)); roof = mix(roof, vec3(0.60, 0.60, 0.58), dk * lvBox(up, us, px)); }
       vec2 cc = o / vec2(0.024, 0.070), ci = floor(cc), cp = (fract(cc) - 0.5) * vec2(0.024, 0.070); float ch = m3dH(ci + id * 7.0); if (h4 < 0.62 && ch > 0.45) yard = mix(yard, ch > 0.80 ? vec3(0.70, 0.70, 0.68) : ch > 0.66 ? vec3(0.13, 0.14, 0.17) : ch > 0.58 ? vec3(0.42, 0.10, 0.08) : vec3(0.36, 0.38, 0.41), dk * lvBox(cp, vec2(0.0075, 0.016), px)); }
@@ -1391,7 +1394,11 @@ vec3 lvCity(vec2 w, float vd, inout vec3 em) {
     // the trees: a dusty crown and its shade in some of the lots
     if (pm < 0.10 && uLvQ < 0.5) { vec2 tc = w / 0.105, ti = floor(tc); float th = m3dH(ti + 7.0); vec2 tp = (tc - ti - 0.3 - 0.4 * vec2(th, m3dH(ti + 19.0))) * 0.105; float tr = 0.017 + 0.016 * fract(th * 13.0), on = step(1.0 - (homes > 0.5 ? 0.34 : 0.16), th) * (1.0 - smoothstep(0.03, 0.10, pm)) * (1.0 - 0.8 * rf);
       blk = mix(blk, blk * 0.55, on * (1.0 - smoothstep(-0.006, 0.006 + pm, length(tp - vec2(0.012, -0.018)) - tr)) * (1.0 - night)); blk = mix(blk, mix(vec3(0.20, 0.235, 0.115), vec3(0.31, 0.32, 0.17), smoothstep(-0.02, 0.02, tp.y - tp.x)), on * (1.0 - smoothstep(-0.004, 0.004 + pm, length(tp) - tr))); }
-    blk = mix(blk, vec3(0.285, 0.27, 0.25), 0.88 * st); blk = mix(mean, mix(sand, blk, kp), k1);
+    blk = mix(blk, vec3(0.285, 0.27, 0.25), 0.88 * st);
+${LV3 ? `#ifdef M3D_LVBARE
+    kp *= mix(ya, 1.0, max(rf, sd));
+#endif
+` : ''}    blk = mix(mean, mix(sand, blk, kp), k1);
     }
 #ifdef M3D_LVBARE
     out0 = min(out0, 5.0 * nr);
@@ -1413,7 +1420,11 @@ vec3 lvCity(vec2 w, float vd, inout vec3 em) {
     tb *= open; ts *= open; tw *= open; rw *= open; ap = mix(ap, vec3(0.38, 0.365, 0.34), 0.85 * max(ck, tw)); ap = mix(ap, ap * 0.5, ts * (1.0 - night)); ap = mix(ap, vec3(0.60, 0.565, 0.50), tb); ap = mix(ap, vec3(0.22, 0.215, 0.21), 0.88 * rw); c = mix(c, ap, port);
     }
     // by night: the big streets' lamps in a line, the small ones' and the porches as loose warm points, thinner far out
-    if (night > 0.0) { float pool = 0.45 + 0.75 * m3dBr(w / 0.55 + 7.0), pt; { float ls = log2(max(pg, 0.012) * 5.0), fl = floor(ls), s0 = exp2(fl); vec2 a = floor(w / s0), b = floor(w / (2.0 * s0)); float ra = length(fract(w / s0) - 0.5), rb = length(fract(w / (2.0 * s0)) - 0.5); pt = mix(step(0.80, m3dH(a + 5.0)) * (1.0 - smoothstep(0.08, 0.50, ra)), step(0.80, m3dH(b + 5.0)) * (1.0 - smoothstep(0.08, 0.50, rb)), ls - fl); }
+    if (night > 0.0) { float pool = 0.45 + 0.75 * m3dBr(w / 0.55 + 7.0), pt; { float ls = log2(max(pg, 0.012) * 5.0), fl = floor(ls), s0 = exp2(fl); vec2 a = floor(w / s0), b = floor(w / (2.0 * s0)); float la = 1.0, lb = 1.0;${LV3 ? `
+#ifdef M3D_LVBARE
+      la = step(min(0.12 + 0.5 * s0, 0.44), lvNear((a + 0.5) * s0)); lb = step(min(0.12 + s0, 0.44), lvNear((b + 0.5) * 2.0 * s0));   // (a dot's own middle, its radius clear of the ground round the walls: a dot is there whole or not at all)
+#endif
+      ` : ' '}float ra = length(fract(w / s0) - 0.5), rb = length(fract(w / (2.0 * s0)) - 0.5); pt = mix(la * step(0.80, m3dH(a + 5.0)) * (1.0 - smoothstep(0.08, 0.50, ra)), lb * step(0.80, m3dH(b + 5.0)) * (1.0 - smoothstep(0.08, 0.50, rb)), ls - fl); }
       float wm = m3dH(floor(w / 0.7)); vec3 lamp = mix(vec3(1.0, 0.50, 0.17), vec3(1.0, 0.76, 0.46), step(0.72, wm));
       em += night * town * (1.0 - 0.75 * port) * (lamp * pt * (0.42 - 0.20 * bare) * (0.55 + 0.45 * b2) + vec3(1.0, 0.50, 0.17) * (0.24 * big * pool * farK + 0.09 * mid * pool * farK + 0.018)); }
     c = mix(wild, c, town);

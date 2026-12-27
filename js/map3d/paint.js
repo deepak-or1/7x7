@@ -1331,6 +1331,8 @@ void lvFace(float k, vec2 c, vec3 N, vec3 V, vec3 L, float wy, float gl, inout v
   // M3D_LVBARE: the measured buildings that stand on this floor itself have bare ground round them, no made-up house, lot or street up to their walls (lvNear, by the lot's own middle: a lot is there whole or not at all)
   // LV3: a yard's edge by such a wall follows the wall's line, softly, and only the houses are there whole or not at all (lots cut whole left square steps); and no lamp's dot lies over that ground (?m3d-lvfix3=old: as they were)
   const LV3 = !/[?&]m3d-lv(edge|fix3)=old(?:&|$)/.test(location.search);
+  // LV4: what is left of a yard cut short by such a wall's ground is that bare ground too where it is narrow: up to 23 m between the lot's own lines and the streets (a row of stalls and its lane), or under 7 m deep behind the cut (the walls' distance is known only to 64 m). It was a strip of asphalt with no car on it, north of the Fashion Show mall (?m3d-lvfix4=old: as it was)
+  const LV4 = LV3 && !/[?&]m3d-lvfix4=old(?:&|$)/.test(location.search);
   const LVCITY = `
 uniform vec2 uLvE[32]; uniform vec2 uLvZ; uniform float uLvQ;   // (uLvQ: the map's quality level, js/map3d.js qSet: from 1 the units, the cars and the trees go, from 2 the roofs' shade and half the fleck, from 3 the blocks themselves)
 float lvOut(vec2 w) { float t = clamp((w.y - uLvZ.x) / (uLvZ.y - uLvZ.x), 0.0, 1.0) * 31.0; int i = int(min(floor(t), 30.0)); vec2 e;
@@ -1385,7 +1387,10 @@ vec3 lvCity(vec2 w, float vd, inout vec3 em) {
     vec3 yard = homes > 0.5 ? mix(vec3(0.50, 0.43, 0.33), vec3(0.42, 0.39, 0.27), h4) : mix(vec3(0.265, 0.255, 0.24), sand * 0.86, smoothstep(0.45, 0.75, h4));
 #ifdef M3D_LVBARE
 ${LV3 ? `    st *= smoothstep(0.07, 0.24, nr); lt = homes > 0.5 ? 0.17 : 0.40; wh = step(lt, lvNear(lc)); float ya = smoothstep(-0.004 - 0.6 * pm, 0.004 + 0.6 * pm, nr - lt); hs *= wh; kp *= step(lt - (homes > 0.5 ? 0.20 : 0.10), lvNear(lc));
-` : `    st *= open; kp *= step(homes > 0.5 ? 0.17 : 0.40, lvNear(lc));
+${LV4 ? `    if (homes < 0.5 && wh < 0.5 && nr > lt - 0.05) { vec2 rw = vec2(0.075) + 0.125 * step(abs(abs(mf) - abs(hf)), vec2(0.01)), dr = abs(hf) - rw, hi = min(lot * 0.5 - o, mile * 0.125 - l), lo = min(lot * 0.5 + o, mile * 0.125 + l);   // (hi, lo: from here to the lot's edges, or to the street's where that is nearer; rw: half as wide as the street is)
+      hi = mix(hi, min(hi, dr), step(hf, vec2(0.0))); lo = mix(lo, min(lo, dr), step(vec2(0.0), hf)); vec2 wd = hi + lo; float far = max(max(lvNear(w + vec2(hi.x, 0.0)), lvNear(w - vec2(lo.x, 0.0))), max(lvNear(w + vec2(0.0, hi.y)), lvNear(w - vec2(0.0, lo.y))));
+      kp *= step(0.165, min(wd.x, wd.y)) * step(0.046, far - lt); }
+` : ''}` : `    st *= open; kp *= step(homes > 0.5 ? 0.17 : 0.40, lvNear(lc));
 `}#endif
     if (homes < 0.5 && pm < 0.045 && uLvQ < 0.5) { float dk = 1.0 - smoothstep(0.012, 0.045, pm);   // (close by: the units on the large roofs and their parapets, the cars in the yards)
       float ed = min(hs.x - abs(o.x), hs.y - abs(o.y)); roof = mix(roof, roof * 1.16, dk * lvCov(ed - 0.005, 0.005, pm)); vec2 uc = o / 0.075, ui = floor(uc); float uh = m3dH(ui + id * 3.0); vec2 up = (fract(uc) - 0.5) * 0.075; if (uh > 0.74 && ed > 0.03) { vec2 us = vec2(0.012 + 0.010 * fract(uh * 31.0), 0.010); roof = mix(roof, roof * 0.55, dk * lvBox(up - vec2(0.005, -0.008), us, px)); roof = mix(roof, vec3(0.60, 0.60, 0.58), dk * lvBox(up, us, px)); }

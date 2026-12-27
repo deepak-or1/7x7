@@ -850,13 +850,13 @@ if (top && eR > 0.5) { vec3 rc = ${ROOFC.slice(0, -1).map((h, i) => `eR < ${i + 
     // pieces it is made of are the only buildings whose middles lie in a small box there, and the vertex shader sends their height as a negative number (vWin.w). Its brighter side is the east one, whichever way the map is turned
     const OHM = m => fl(m * K * V / SV), OHALL = land.EB ? `\nif (vWin.w < 0.0 && uWin.r + uWin.g + uWin.b > 0.0) { float oY = vWin.y; totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .80, .28) * (.72 + 1.0 * exp(-oY / ${OHM(16)}) + 1.5 * smoothstep(${OHM(56)}, ${OHM(76)}, oY)) * (m3dKd < .5 ? .3 : 1.) * (.72 + .28 * clamp(.5 + .9 * (normalize(vNormal) * mat3(viewMatrix)).x, 0., 1.)); }` : '';
     // the walls on a slope (FIX3). m3dDn: how far the ground here lies under the building's own, in the heights y is in; m3dSh: how far the wall's street floor stands down from where it would, whole storeys of m3dRl, asked at the middle of a bay, so it steps down between two bays; the
-    // storeys it leaves above it have windows as the rest. LOW: the painted look's walls with that in them, their foot's shade with it
-    const DNY = (127 * DN * K * V / SV).toFixed(6), low = (s, l) => { if (!FIX3) return s; for (const [a, b] of l) { if (!s.includes(a)) console.warn('3D map, the walls on a slope: not found in the shader: ' + a.slice(0, 40)); s = s.split(a).join(b); } return s; };
+    // storeys it leaves above it have windows as the rest. LOW: the painted look's walls with that in them, their foot's shade with it (a third entry that is true: a line that ?m3d-form=0 leaves out)
+    const DNY = (127 * DN * K * V / SV).toFixed(6), low = (s, l) => { if (!FIX3) return s; for (const [a, b, off] of l) { if (!off && !s.includes(a)) console.warn('3D map, the walls on a slope: not found in the shader: ' + a.slice(0, 40)); s = s.split(a).join(b); } return s; };
     const LOWF = !FIX3 ? '' : `
-float m3dDn = m3dKd > 0.5 && m3dKd < 1.5 ? vDn : 0.0, m3dRl = 0.058, m3dSh = 0.0;
-{ vec2 ax = vec2(dFdx(vWin.x), dFdy(vWin.x)), ad = vec2(dFdx(vDn), dFdy(vDn)); if (m3dDn > 0.0) { float hh = m3dHh, hb = hh > .9 ? .13+.05*m3dOwn : hh > .3 ? .105 : .088, rh = (hh-.024-hb)/(m3dRw > .5 ? m3dRw : max(1.,floor((hh-.024-hb)/.058+.5))); m3dRl = clamp(rh, 0.05, 0.08);
+float m3dDn = m3dKd > 0.5 && m3dKd < 1.5 ? vDn : 0.0, m3dRl = 0.058, m3dRu = 0.058, m3dSh = 0.0;
+{ vec2 ax = vec2(dFdx(vWin.x), dFdy(vWin.x)), ad = vec2(dFdx(vDn), dFdy(vDn)); if (m3dDn > 0.0) { float hh = m3dHh, hb = hh > .9 ? .13+.05*m3dOwn : hh > .3 ? .105 : .088, rh = (hh-.024-hb)/(m3dRw > .5 ? m3dRw : max(1.,floor((hh-.024-hb)/.058+.5))); m3dRl = clamp(rh, 0.05, 0.08); m3dRu = max(rh, .008);
   float at = m3dDn + dot(ad, ax) / max(dot(ax, ax), 1e-12) * ((floor(vWin.x / 0.05) + 0.5) * 0.05 - vWin.x); m3dSh = m3dRl * floor(max(at, 0.0) / m3dRl + 0.4); } }`;
-    const TOWER = PT && low(PT.TOWER, [['0.095, y)', '0.095, y + m3dDn)'], ['(y-hb)/rh)', '(y-hb)/(y < hb ? m3dRl : rh))'], ['smoothstep(hb-.002,hb+.002,y)', 'smoothstep(hb-m3dSh-.002,hb-m3dSh+.002,y)'], ['m3dNw,m3dSl,y,yf)', 'm3dNw,m3dSl,y+m3dDn,yf)'], ['smoothstep(.043,.06,y)', 'smoothstep(.043,.06,y+m3dSh)'], ['step(.01,y)*eg', 'step(.026,y+m3dDn)*eg'],
+    const TOWER = PT && low(PT.TOWER, [['0.095, y)', '0.095, y + m3dDn)'], ['(y-hb)/rh)', '(y-hb)/(y < hb && m3dDn > 0. ? m3dRl : rh))'], ['smoothstep(hb-.002,hb+.002,y)', 'smoothstep(hb-m3dSh-.002,hb-m3dSh+.002,y)'], ['m3dNw,m3dSl,y,yf)', 'm3dNw,m3dSl,y+m3dDn,yf)', !(PT.GD && PT.GD.form > 0)], ['smoothstep(.043,.06,y)', 'smoothstep(.043,.06,y+m3dSh)'], ['step(.01,y)*eg', 'step(.01+min(.016,m3dDn),y+m3dDn)*eg'],
       ['by = fwidth(y)+1e-5;', 'by = fwidth(vWin.y)+1e-5; y += m3dSh; if (m3dDn > .02 && hh < .1301) diffuseColor.rgb *= 1.-.34*day*(1.-smoothstep(-by,by,y));']]);
     const styled = s => { if (EON || GON) s.uniforms.uEraL = U.uHeroL;   // (a lens, the quiz or a selection recolouring the places takes most of the tone back; under a name of its own, as heroes.js declares uHeroL here only while it is on)
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nuniform vec3 uPale; uniform float uRoofK; uniform float uWallK; uniform vec3 uGlass;' + (EON || GON ? ' uniform float uEraL;' : '') + '\nvarying vec4 vFab; varying vec4 vWin;' + (FIX3 ? ' attribute float aDn; varying float vDn;' : ''))
@@ -954,16 +954,17 @@ ${PO ? `// (the pop: no top is lit by chance, only those lit in life, below; the
     }
   }${PT ? '\n  ' + PT.PROP : ''} }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = ${LK.K > 0 ? 'm3dSt' : '0.0'}, hh = m3dHh, y = vWin.y, cw = ${PT ? '0.05' : 'm3dOwn < 0.5 || (st > 0.5 && st < 1.5) ? 0.05 : 0.075'};${EON ? ' float m3dHb = hh > .9 ? .13 : hh > .3 ? .105 : .088;' : ''}
-  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WY}) : vec2(vWin.x / cw, ${EON ? 'm3dRw > .5 ? (y - m3dHb) / max(.008, (hh - .024 - m3dHb) / m3dRw) : y / 0.058' : 'y / 0.058'}), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi;
+if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = ${LK.K > 0 ? 'm3dSt' : '0.0'}, hh = m3dHh, y = vWin.y, cw = ${PT ? '0.05' : 'm3dOwn < 0.5 || (st > 0.5 && st < 1.5) ? 0.05 : 0.075'};${EON ? ' float m3dHb = hh > .9 ? .13 : hh > .3 ? .105 : .088;' : ''}${FIX3 ? `
+  float m3dHd = hh > .9 ? .13+.05*m3dOwn : hh > .3 ? .105 : .088; bool m3dLo = m3dDn > 0. && st < 3.5;   // (m3dLo: a wall the ground falls away under is lit in the rows the day paints on it: m3dRu, and under the lowest, in the storeys the slope adds, m3dRl)` : ''}
+  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WY}) : vec2(vWin.x / cw, ${EON ? 'm3dRw > .5 ? (y - m3dHb) / max(.008, (hh - .024 - m3dHb) / m3dRw) : y / 0.058' : 'y / 0.058'}), wa = fwidth(wc)${FIX3 ? '; if (m3dLo) { float m3dRy = y < m3dHd ? m3dRl : m3dRu; wc.y = (y - m3dHd) / m3dRy; wa.y = fwidth(y) / m3dRy; } vec2' : ','} wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi;
   // each kind lit in its own way: single windows; vertical ribs; runs of three bays along a floor; a glass face, a little more of it lit, cooler; the waffle's squares, one by one
   if (st > 3.5) { lo = vec2(0.2, ${wh(-0.4)}); hi = vec2(0.8, ${wh(0.4)}); }
   else if (st > 2.5) { lo = vec2(0.14, 0.28); hi = vec2(0.86, 0.74); hk = vec2(floor(wi.x / 2.0), wi.y); }
   else if (st > 1.5) { lo = vec2(0.1, 0.36); hi = vec2(0.9, 0.7); hk = vec2(floor(wi.x / 3.0), wi.y); }
   else if (st > 0.5) { lo = vec2(0.21, 0.23); hi = vec2(0.79, 0.74); hk = vec2(floor(wi.x/2.),wi.y); }
-  float mid = step(0.2, hh) > 0.5 ? step(0.074, ${FIX3 ? 'y + m3dSh' : 'y'}) * step(y, hh - 0.022) : 1.0;${EON ? ' if (m3dRw > .5) mid *= step(m3dHb, y' + (FIX3 ? ' + m3dSh' : '') + ') * step(y, hh - .024);   // (the rows of the records: only where the day has them, over the street\'s band and under the parapet)' : ''}
+  float mid = step(0.2, hh) > 0.5 ? step(0.074, ${FIX3 ? 'y + m3dSh' : 'y'}) * step(y, hh - 0.022) : 1.0;${EON ? ' if (m3dRw > .5) mid *= step(m3dHb, y' + (FIX3 ? ' + m3dSh' : '') + ') * step(y, hh - .024);   // (the rows of the records: only where the day has them, over the street\'s band and under the parapet)' : ''}${FIX3 ? '\n  if (m3dLo) mid = step(m3dHd, y + m3dSh) * step(y, hh - .024);' : ''}
 
-  float fw = max(fwidth(wc.x),fwidth(wc.y));
+  float fw = max(wa.x,wa.y);
   float panes = 1.-smoothstep(.21,.84,fw);
   float id = fract(m3dFt*17.41), palette=fract(m3dFt*6.17);
   float office=smoothstep(.28,1.22,hh);
@@ -974,7 +975,7 @@ if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = $
   float room=fract(sin(dot(hk+floor(m3dFt*64.),vec2(12.9898,78.233)))*43758.5453);
   float occ=${PO ? 'mix(.13,.56,id*id)+.06*glass' : 'mix(.107,.346,id)+.053*glass'};
   float on=step(1.-occ+.49*(.54-row),room);
-  float mask=m3dBox(wf.x,lo.x,hi.x,fwidth(wc.x)*.6)*m3dBox(wf.y,lo.y,hi.y,fwidth(wc.y)*.64);
+  float mask=m3dBox(wf.x,lo.x,hi.x,wa.x*.6)*m3dBox(wf.y,lo.y,hi.y,wa.y*.64);
   float cool=smoothstep(.44,.94,palette+.14*row)*(.14+.86*office);
   vec3 light=mix(vec3(1.,.538,.179),vec3(.476,.74,1.),cool);
   float brightness=(.20+.96*row)*(.46+.86*fract(11.31*room));
@@ -989,7 +990,7 @@ if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = $
   float local=on*brightness*mask*mid;
   // Recess the dark windows below the reflected sky. Fade mullions before they alias.
   float reveal=panes*mid*(.28+.72*office);
-  float band=m3dBox(wf.y,.18,.82,fwidth(wc.y)*.55);
+  float band=m3dBox(wf.y,.18,.82,wa.y*.55);
   float d=clamp(reveal*(mask*.45+band*.115),0.,.86);
   diffuseColor.rgb*=1.-d;
   totalEmissiveRadiance*=1.-.61*d;

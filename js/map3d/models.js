@@ -1246,8 +1246,8 @@
     adopt();
     return PLACED.map(([id, lon, lat, ex, ry, label, flat, core]) => {
       const p = proj([lon, lat]); let b, out;
-      const make = fn => { b = new Builder(); b.place(0, 0, 0, ry, ex * K, () => fn(b)); out = b.finish(); out.geometry.computeBoundingBox(); }, lv = (window.M3D.lvOver || {})[id];   // (lvOver: the Strip's own newer models of these, js/map3d/icons-lv2.js)
-      try { if (lv) try { make(lv); } catch (e) { console.warn('3D map, the newer ' + id + ' left out for the one before: ' + (e && e.message || e)); delete (window.M3D.lmSmall || {})[id]; make(ICONS[id]); } else make(ICONS[id]); } catch (e) { console.warn('3D map, the landmark ' + id + ' left out: ' + (e && e.message || e)); return null; }   // (one model that fails is one landmark less, not the whole map)
+      const make = (fn, turn = ry) => { b = new Builder(); b.place(0, 0, 0, turn, ex * K, () => fn(b)); out = b.finish(); out.geometry.computeBoundingBox(); }, lv = (window.M3D.lvOver || {})[id], lm = (window.M3D.lmOver || {})[id];   // (lvOver: the Strip's own newer models of these, js/map3d/icons-lv2.js; lmOver: San Francisco's, js/map3d/icons-lm5.js: { build, ry }, each at the point and the ex of the one before it, turned its own way)
+      try { if (lv || lm) try { if (lv) make(lv); else make(lm.build, lm.ry); } catch (e) { console.warn('3D map, the newer ' + id + ' left out for the one before: ' + (e && e.message || e)); delete (window.M3D.lmSmall || {})[id]; make(ICONS[id]); } else make(ICONS[id]); } catch (e) { console.warn('3D map, the landmark ' + id + ' left out: ' + (e && e.message || e)); return null; }   // (one model that fails is one landmark less, not the whole map)
       const bb = out.geometry.boundingBox;
       let y = ground(p[0], p[1]);
       if (near) { let low = y; for (const [fx, fz] of [[bb.min.x, bb.min.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z], [bb.min.x, bb.max.z], [bb.min.x, 0], [bb.max.x, 0], [0, bb.min.z], [0, bb.max.z]]) { const g = near(p[0] + fx * 0.8, p[1] + fz * 0.8, p[0], p[1]); if (g != null && g < low) low = g; } y = Math.min(y, low + Math.max(0, -bb.min.y) * 0.85); }

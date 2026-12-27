@@ -1333,6 +1333,9 @@ void lvFace(float k, vec2 c, vec3 N, vec3 V, vec3 L, float wy, float gl, inout v
   const LV3 = !/[?&]m3d-lv(edge|fix3)=old(?:&|$)/.test(location.search);
   // LV4: what is left of a yard cut short by such a wall's ground is that bare ground too where it is narrow: up to 23 m between the lot's own lines and the streets (a row of stalls and its lane), or under 7 m deep behind the cut (the walls' distance is known only to 64 m). It was a strip of asphalt with no car on it, north of the Fashion Show mall (?m3d-lvfix4=old: as it was)
   const LV4 = LV3 && !/[?&]m3d-lvfix4=old(?:&|$)/.test(location.search);
+  // LV5: inside the airfield none of the city's lamps shows, the ground round the terminals has a soft round edge and a runway fades out at its ends; round the football stadium lies its own car park, no houses and no shops (LVPK: its middle, half its size); and where the painted
+  // lots of the shops begin, by the Strip or by a measured building, a lot goes over into the sand over some 15 to 30 m, unevenly, where it was cut off in a straight line (?m3d-lvfix5=old, js/map3d/real.js too: as they were)
+  const LV5 = LV4 && !/[?&]m3d-lvfix5=old(?:&|$)/.test(location.search), LVPK = 'vec2(4883.92, 2147.88), vec2(1.62, 2.02)';
   const LVCITY = `
 uniform vec2 uLvE[32]; uniform vec2 uLvZ; uniform float uLvQ;   // (uLvQ: the map's quality level, js/map3d.js qSet: from 1 the units, the cars and the trees go, from 2 the roofs' shade and half the fleck, from 3 the blocks themselves)
 float lvOut(vec2 w) { float t = clamp((w.y - uLvZ.x) / (uLvZ.y - uLvZ.x), 0.0, 1.0) * 31.0; int i = int(min(floor(t), 30.0)); vec2 e;
@@ -1347,7 +1350,18 @@ uniform sampler2D uLvB; uniform vec4 uLvBb; float lvNear(vec2 w) { return textur
 #endif
 float lvCov(float x, float w, float px) { return clamp((w - abs(x)) / max(px, 1e-4) + 0.5, 0.0, 1.0) * min(1.0, 2.0 * w / max(px, 1e-4)); }
 float lvBox(vec2 q, vec2 h, vec2 px) { return lvCov(q.x, h.x, px.x) * lvCov(q.y, h.y, px.y); }
-vec3 lvCity(vec2 w, float vd, inout vec3 em) {
+${LV5 ? `float lvEnd(float a, float h) { return 1.0 - smoothstep(h - 1.1, h, abs(a)); }   // (a runway's end: it goes over into the ground round it in its last 160 m)
+float lvRnd(vec2 w, vec2 m, vec2 h, float r) { vec2 d = abs(w - m) - h + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }   // (how far out of a box with round corners)
+float lvPark(vec2 w, float r) { return lvRnd(w, ${LVPK}, r); }
+// whether a lot of the shops lies at w (by its own middle, as lvCity below has it): 1, or 0 where there is none; 1 too where the block is houses, whose yards are nearly the sand's colour. (The lots end along one uneven line, so that none is left alone on the sand)
+float lvLot(vec2 w) { vec2 mile = vec2(10.9, 11.0), g = (w - vec2(4880.3, 2140.1)) / mile, mf = (fract(g + 0.5) - 0.5) * mile, q = floor(g * 4.0), l = (fract(g * 4.0) - 0.5) * mile * 0.25; if (abs(g.x - 1.0) < 0.25) mf.x = 2.6;
+  float t = m3dH(q + 3.0), core = 1.0 - smoothstep(9.0, 22.0, abs(w.x - 4893.0)); if (t < mix(0.80, 0.34, core) && min(abs(mf.x), abs(mf.y)) > 0.62) return 1.0; if (t > 0.965 - 0.05 * core) return 0.0;
+  vec2 id = floor(l / 0.68 + 0.5), m = w - l + id * 0.68; float on = step(0.40 + 1.5 * m3dN(m / 1.9 + 53.0), lvOut(m)) * step(0.0, lvPark(m, 0.3)); vec2 f = abs(m - vec2(4908.5, 2155.5)) - vec2(10.2, 7.0); on *= step(0.35, max(max(f.x, f.y), 0.72 * (f.x + f.y) + 2.2));
+#ifdef M3D_LVBARE
+  on *= step(0.30, lvNear(m));
+#endif
+  return on; }
+` : ''}vec3 lvCity(vec2 w, float vd, inout vec3 em) {
   vec2 px = max(fwidth(w), vec2(1e-4)); float pm = max(px.x, px.y), pg = sqrt(px.x * px.y), night = m3dS.x;
   float g1 = m3dBr(w / 3.7 + 3.0), g2 = m3dBr(w / 1.27 + 21.0), g3 = m3dBr(w / 0.41 + 47.0), b1 = m3dN(w / 31.0 + 5.0), b2 = m3dN(w / 9.0 + 2.0);
   vec3 sand = mix(vec3(0.58, 0.515, 0.43), vec3(0.475, 0.41, 0.33), smoothstep(0.35, 0.7, g1 * 0.45 + g2 * 0.4 + g3 * 0.15)) * (0.90 + 0.22 * g2);
@@ -1384,7 +1398,15 @@ vec3 lvCity(vec2 w, float vd, inout vec3 em) {
     }
     id += q * 17.0; float h1 = m3dH(id), kp = smoothstep(-0.05, 0.05 + pm, out0 - 0.12 - 1.5 * m3dH(id + 53.0)), h3 = m3dH(id + 37.0), h4 = m3dH(id + 91.0); vec2 hs = homes > 0.5 ? vec2(0.044 + 0.008 * h3, 0.050 + 0.012 * h4) : vec2(0.13 + 0.14 * h3, 0.12 + 0.15 * h4) * step(0.14, h1);
     vec3 roof = homes > 0.5 ? (h1 < 0.38 ? vec3(0.50, 0.335, 0.235) : h1 < 0.68 ? vec3(0.56, 0.46, 0.35) : h1 < 0.86 ? vec3(0.42, 0.37, 0.32) : vec3(0.66, 0.60, 0.52)) : (h1 < 0.60 ? vec3(0.72, 0.68, 0.60) : h1 < 0.80 ? vec3(0.62, 0.55, 0.45) : vec3(0.50, 0.46, 0.41));
-    vec3 yard = homes > 0.5 ? mix(vec3(0.50, 0.43, 0.33), vec3(0.42, 0.39, 0.27), h4) : mix(vec3(0.265, 0.255, 0.24), sand * 0.86, smoothstep(0.45, 0.75, h4));
+${LV5 ? `    float fa = 1.0; vec2 fd = vec2(9.0), fs = vec2(0.0);   // (fa: how much of a lot's own ground is there; fd, fs: how far it is to its edge across x and across z where no lot lies beyond that, and which way)
+    if (homes < 0.5) { kp = lvLot(w); if (kp > 0.5 && (out0 < 3.2 || lvPark(w, 0.3) < 0.8 || port > 0.0 || max(max(air.x, air.y), 0.72 * (air.x + air.y) + 2.2) < 1.2
+#ifdef M3D_LVBARE
+      || nr < 0.44
+#endif
+      )) { vec2 hi = min(lot * 0.5 - o, mile * 0.125 - l), lo = min(lot * 0.5 + o, mile * 0.125 + l); fs = vec2(hi.x < lo.x ? 1.0 : -1.0, hi.y < lo.y ? 1.0 : -1.0); vec2 e = min(hi, lo);
+      fd = e + 9.0 * vec2(lvLot(w + vec2(fs.x * (e.x + 0.03), 0.0)), lvLot(w + vec2(0.0, fs.y * (e.y + 0.03)))); kp = step(0.5, lvLot(w + vec2(0.68, 0.0)) + lvLot(w - vec2(0.68, 0.0)) + lvLot(w + vec2(0.0, 0.68)) + lvLot(w - vec2(0.0, 0.68)));   // (none alone on the sand)
+      vec2 fr = smoothstep(0.0, 0.10, fd - 0.10 * m3dBr(w / 0.19 + 13.0)); fa = fr.x * fr.y; } }
+` : ''}    vec3 yard = homes > 0.5 ? mix(vec3(0.50, 0.43, 0.33), vec3(0.42, 0.39, 0.27), h4) : mix(vec3(0.265, 0.255, 0.24), sand * 0.86, smoothstep(0.45, 0.75, h4));
 #ifdef M3D_LVBARE
 ${LV3 ? `    st *= smoothstep(0.07, 0.24, nr); lt = homes > 0.5 ? 0.17 : 0.40; wh = step(lt, lvNear(lc)); float ya = smoothstep(-0.004 - 0.6 * pm, 0.004 + 0.6 * pm, nr - lt); hs *= wh; kp *= step(lt - (homes > 0.5 ? 0.20 : 0.10), lvNear(lc));
 ${LV4 ? `    if (homes < 0.5 && wh < 0.5 && nr > lt - 0.05) { vec2 rw = vec2(0.075) + 0.125 * step(abs(abs(mf) - abs(hf)), vec2(0.01)), dr = abs(hf) - rw, hi = min(lot * 0.5 - o, mile * 0.125 - l), lo = min(lot * 0.5 + o, mile * 0.125 + l);   // (hi, lo: from here to the lot's edges, or to the street's where that is nearer; rw: half as wide as the street is)
@@ -1398,7 +1420,8 @@ ${LV4 ? `    if (homes < 0.5 && wh < 0.5 && nr > lt - 0.05) { vec2 rw = vec2(0.0
 #ifdef M3D_LVBARE
       cr = wh * step(lt + 0.03, lvNear(w - cp));   // (a car: whole or not at all, and only in a lot that is there whole)
 #endif
-      ` : ' '}if (h4 < 0.62 && ch > 0.45) yard = mix(yard, ch > 0.80 ? vec3(0.70, 0.70, 0.68) : ch > 0.66 ? vec3(0.13, 0.14, 0.17) : ch > 0.58 ? vec3(0.42, 0.10, 0.08) : vec3(0.36, 0.38, 0.41), dk * lvBox(cp, vec2(0.0075, 0.016), px)${LV3 ? ' * cr' : ''});${LV3 ? `
+${LV5 ? `      cr *= step(0.13, min(fd.x + fs.x * cp.x, fd.y + fs.y * cp.y));   // (nor on its soft edge)
+` : ''}      ` : ' '}if (h4 < 0.62 && ch > 0.45) yard = mix(yard, ch > 0.80 ? vec3(0.70, 0.70, 0.68) : ch > 0.66 ? vec3(0.13, 0.14, 0.17) : ch > 0.58 ? vec3(0.42, 0.10, 0.08) : vec3(0.36, 0.38, 0.41), dk * lvBox(cp, vec2(0.0075, 0.016), px)${LV3 ? ' * cr' : ''});${LV3 ? `
 #ifdef M3D_LVBARE
       yard = mix(yard, vec3(0.70, 0.665, 0.60), dk * (1.0 - smoothstep(0.45, 0.75, h4)) * lvCov(nr - lt - 0.008, 0.007, pm) * (1.0 - max(rim, mid)));
 #endif
@@ -1412,7 +1435,11 @@ ${LV4 ? `    if (homes < 0.5 && wh < 0.5 && nr > lt - 0.05) { vec2 rw = vec2(0.0
 #endif` : ''}
       blk = mix(blk, blk * 0.55, on * (1.0 - smoothstep(-0.006, 0.006 + pm, length(tp - vec2(0.012, -0.018)) - tr)) * (1.0 - night)); blk = mix(blk, mix(vec3(0.20, 0.235, 0.115), vec3(0.31, 0.32, 0.17), smoothstep(-0.02, 0.02, tp.y - tp.x)), on * (1.0 - smoothstep(-0.004, 0.004 + pm, length(tp) - tr))); }
     blk = mix(blk, vec3(0.285, 0.27, 0.25), 0.88 * st);
-${LV3 ? `#ifdef M3D_LVBARE
+${LV5 ? `#ifndef M3D_LVBARE
+    vec2 lc = w;
+#endif
+    if (homes > 0.5) kp *= step(0.10, lvPark(lc, 0.3)); else kp *= mix(fa, 1.0, max(rf, sd));
+` : ''}${LV3 ? `#ifdef M3D_LVBARE
     kp *= mix(ya, 1.0, max(rf, sd));
 #endif
 ` : ''}    blk = mix(mean, mix(sand, blk, kp), k1);
@@ -1427,12 +1454,24 @@ ${LV3 ? `#ifdef M3D_LVBARE
       c = mix(c, vec3(0.75, 0.66, 0.555), 0.60 * fk * smoothstep(0.60, 0.80, n1)); c = mix(c, vec3(0.30, 0.268, 0.185), 0.55 * fk * smoothstep(0.58, 0.80, n2)); }
     float thin = smoothstep(0.2, 2.2, out0); c *= mix(1.0, 0.93 + 0.14 * b2, thin); mid *= smoothstep(0.3, 1.2, ${LV3 ? 'oM' : 'out0'});
     c = mix(c, sand * 0.95, 0.55 * rim * farK * (1.0 - big)); float road = max(big, mid * 0.9) * farK; c = mix(c, vec3(0.215, 0.205, 0.19), 0.90 * road); c = mix(c, vec3(0.62, 0.58, 0.48), 0.6 * open * max(lvCov(mf.x, 0.008, px.x), lvCov(mf.y, 0.008, px.y)) * farK);
-    if (port > 0.0) { float t1 = 1.0;
+${LV5 ? `    // the stadium's car park: asphalt with rows of cars, a pale way between every few rows and a ring of paving round its walls
+    float pk = lvPark(w, 0.7); if (pk < 0.1) { vec2 pw = w - ${LVPK.split(', vec2(1')[0]}, pc = pw / vec2(0.024, 0.070), pi = floor(pc), pp = (fract(pc) - 0.5) * vec2(0.024, 0.070); vec3 as = mix(vec3(0.265, 0.255, 0.24), vec3(0.30, 0.285, 0.26), g2); float dk = 1.0 - smoothstep(0.012, 0.045, pm), ph = m3dH(pi + 131.0);
+      float way = max(lvCov((fract(pw.x / 0.81 + 0.5) - 0.5) * 0.81, 0.030, px.x), lvCov((fract(pw.y / 1.01) - 0.5) * 1.01, 0.022, px.y)), ring = 9.0;
+#ifdef M3D_LVBARE
+      ring = nr - 0.20;
+#endif
+      vec2 pm2 = w - pp, pq = pm2 - ${LVPK.split(', vec2(1')[0]}; float whole = step(0.045, abs((fract(pq.x / 0.81 + 0.5) - 0.5) * 0.81)) * step(0.060, abs((fract(pq.y / 1.01) - 0.5) * 1.01)) * step(lvPark(pm2, 0.7), -0.06);
+#ifdef M3D_LVBARE
+      whole *= step(0.24, lvNear(pm2));
+#endif
+      as = mix(as, vec3(0.335, 0.32, 0.30), 0.55 * (1.0 - dk)); if (uLvQ < 0.5 && ph > 0.36) as = mix(as, ph > 0.76 ? vec3(0.70, 0.70, 0.68) : ph > 0.60 ? vec3(0.13, 0.14, 0.17) : ph > 0.52 ? vec3(0.42, 0.10, 0.08) : vec3(0.36, 0.38, 0.41), dk * whole * lvBox(pp, vec2(0.0075, 0.016), px));
+      as = mix(as, vec3(0.50, 0.45, 0.375), 0.75 * way * farK); c = mix(c, as, (1.0 - smoothstep(-0.02 - pm, 0.02 + pm, pk)) * smoothstep(-0.01 - pm, 0.01 + pm, ring) * (1.0 - max(rim, mid))); }
+` : ''}    if (port > 0.0) { float t1 = 1.0;
 #ifdef M3D_LVBARE
     t1 = step(0.01, lvNear(vec2(4905.0, 2151.5)));   // (the first terminal: not where the measured one stands)
 #endif
-    vec3 ap = mix(vec3(0.53, 0.50, 0.45), vec3(0.47, 0.44, 0.39), g1) * (0.95 + 0.1 * g3); float rw = max(lvBox(w - vec2(4908.2, 2158.6), vec2(9.3, 0.17), px), lvBox(w - vec2(4908.2, 2160.8), vec2(9.0, 0.17), px)); vec2 v = w - vec2(4900.6, 2153.6); v.x += v.y * 0.13; rw = max(rw, max(lvBox(v, vec2(0.15, 4.4), px), lvBox(v - vec2(1.6, 0.0), vec2(0.15, 4.4), px)));
-    float tw = max(max(lvBox(w - vec2(4908.2, 2157.5), vec2(9.0, 0.08), px), lvBox(w - vec2(4908.2, 2159.7), vec2(9.0, 0.08), px)), lvBox(v - vec2(0.8, 0.0), vec2(0.08, 4.2), px)), ck = max(lvBox(w - vec2(4905.2, 2153.0), vec2(2.7, 1.9), px), lvBox(w - vec2(4912.6, 2151.2), vec2(2.6, 1.3), px)), tb = max(max(t1 * lvBox(w - vec2(4903.8, 2151.9), vec2(1.1, 0.32), px), lvBox(w - vec2(4912.6, 2150.7), vec2(1.9, 0.30), px)), max(lvBox(w - vec2(4906.1, 2153.4), vec2(1.2, 0.16), px), lvBox(w - vec2(4906.1, 2153.4), vec2(0.16, 1.1), px)));
+    vec3 ap = mix(vec3(0.53, 0.50, 0.45), vec3(0.47, 0.44, 0.39), g1) * (0.95 + 0.1 * g3); float rw = max(lvBox(w - vec2(4908.2, 2158.6), vec2(9.3, 0.17), px)${LV5 ? ' * lvEnd(w.x - 4908.2, 9.3)' : ''}, lvBox(w - vec2(4908.2, 2160.8), vec2(9.0, 0.17), px)${LV5 ? ' * lvEnd(w.x - 4908.2, 9.0)' : ''}); vec2 v = w - vec2(4900.6, 2153.6); v.x += v.y * 0.13; rw = max(rw, max(lvBox(v, vec2(0.15, 4.4), px), lvBox(v - vec2(1.6, 0.0), vec2(0.15, 4.4), px))${LV5 ? ' * lvEnd(v.y, 4.4)' : ''});
+    float tw = max(max(lvBox(w - vec2(4908.2, 2157.5), vec2(9.0, 0.08), px), lvBox(w - vec2(4908.2, 2159.7), vec2(9.0, 0.08), px))${LV5 ? ' * lvEnd(w.x - 4908.2, 9.0)' : ''}, lvBox(v - vec2(0.8, 0.0), vec2(0.08, 4.2), px)${LV5 ? ' * lvEnd(v.y, 4.2)' : ''}), ck = ${LV5 ? '1.0 - smoothstep(-0.55, 0.45, min(lvRnd(w, vec2(4905.2, 2153.0), vec2(2.9, 2.1), 1.3), lvRnd(w, vec2(4912.6, 2151.2), vec2(2.7, 1.4), 1.0)) + 0.9 * (g2 - 0.5))' : 'max(lvBox(w - vec2(4905.2, 2153.0), vec2(2.7, 1.9), px), lvBox(w - vec2(4912.6, 2151.2), vec2(2.6, 1.3), px))'}, tb = max(max(t1 * lvBox(w - vec2(4903.8, 2151.9), vec2(1.1, 0.32), px), lvBox(w - vec2(4912.6, 2150.7), vec2(1.9, 0.30), px)), max(lvBox(w - vec2(4906.1, 2153.4), vec2(1.2, 0.16), px), lvBox(w - vec2(4906.1, 2153.4), vec2(0.16, 1.1), px)));
     vec2 ws = w - vec2(0.09, -0.13); float ts = max(max(t1 * lvBox(ws - vec2(4903.8, 2151.9), vec2(1.1, 0.32), px), lvBox(ws - vec2(4912.6, 2150.7), vec2(1.9, 0.30), px)), max(lvBox(ws - vec2(4906.1, 2153.4), vec2(1.2, 0.16), px), lvBox(ws - vec2(4906.1, 2153.4), vec2(0.16, 1.1), px)));
     tb *= open; ts *= open; tw *= open; rw *= open; ap = mix(ap, vec3(0.38, 0.365, 0.34), 0.85 * max(ck, tw)); ap = mix(ap, ap * 0.5, ts * (1.0 - night)); ap = mix(ap, vec3(0.60, 0.565, 0.50), tb); ap = mix(ap, vec3(0.22, 0.215, 0.21), 0.88 * rw); c = mix(c, ap, port);
     }
@@ -1442,8 +1481,8 @@ ${LV3 ? `#ifdef M3D_LVBARE
       la = step(min(0.12 + 0.5 * s0, 0.44), lvNear((a + 0.5) * s0)); lb = step(min(0.12 + s0, 0.44), lvNear((b + 0.5) * 2.0 * s0));   // (a dot's own middle, its radius clear of the ground round the walls: a dot is there whole or not at all)
 #endif
       ` : ' '}float ra = length(fract(w / s0) - 0.5), rb = length(fract(w / (2.0 * s0)) - 0.5); pt = mix(la * step(0.80, m3dH(a + 5.0)) * (1.0 - smoothstep(0.08, 0.50, ra)), lb * step(0.80, m3dH(b + 5.0)) * (1.0 - smoothstep(0.08, 0.50, rb)), ls - fl); }
-      float wm = m3dH(floor(w / 0.7)); vec3 lamp = mix(vec3(1.0, 0.50, 0.17), vec3(1.0, 0.76, 0.46), step(0.72, wm));
-      em += night * town * (1.0 - 0.75 * port) * (lamp * pt * (0.42 - 0.20 * bare) * (0.55 + 0.45 * b2) + vec3(1.0, 0.50, 0.17) * (0.24 * big * pool * farK + 0.09 * mid * pool * farK + 0.018)); }
+${LV5 ? '      pt *= (0.30 + 0.70 * smoothstep(0.0, 0.35, lvPark(w, 0.7))) * smoothstep(0.1, 1.6, out0 + 0.7 * (g1 - 0.5));   // (over the stadium\'s car park only a few faint ones; and they come in little by little where the painted city begins)\n#ifdef M3D_LVBARE\n      pt *= smoothstep(0.04, 0.22, nw);   // (none where a street was left out)\n#endif\n' : ''}      float wm = m3dH(floor(w / 0.7)); vec3 lamp = mix(vec3(1.0, 0.50, 0.17), vec3(1.0, 0.76, 0.46), step(0.72, wm));
+      em += night * town * ${LV5 ? 'mix(vec3(1.0, 0.50, 0.17) * 0.0045, ' : '(1.0 - 0.75 * port) * ('}lamp * pt * (0.42 - 0.20 * bare) * (0.55 + 0.45 * b2) + vec3(1.0, 0.50, 0.17) * (0.24 * big * pool * farK + 0.09 * mid * pool * farK + 0.018)${LV5 ? ', 1.0 - port' : ''}); }
     c = mix(wild, c, town);
   }
   c *= mix(vec3(1.0), vec3(0.93, 1.0, 1.13), smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - night)); c = mix(c, c * vec3(0.105, 0.105, 0.16), night); return c;

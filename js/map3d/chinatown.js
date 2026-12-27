@@ -1,10 +1,10 @@
 // San Francisco's Chinatown dressed as Chinatown, for the 3D map (beta). Drawn by default; ?m3d-chinatown=old: this file does nothing and the map is as it was, to compare. ?m3d-chinatown=a: a lighter version.
 // Both: the Dragon Gate at Grant Avenue and Bush Street made again at its real width; strings of red lanterns across Grant Avenue from Bush Street to Broadway, lit by night, each between two real walls that reach its height; awnings and
 //   balcony bands in red, green and gold on the street walls of Grant Avenue and Stockton Street; tiers of tiled roofs on the Sing Chong and Sing Fat buildings (California Street).
-// By default, not with =a: tiled eaves on two more buildings of Stockton Street, painted balconies on the west side of Waverly Place, dragon lamp posts on Grant Avenue, plain coloured blades for shop signs, and lanterns over Stockton Street.
+// By default, not with =a: tiled eaves on two more buildings of Stockton Street, the old telephone exchange of 1909 on Washington Street (a small pagoda in a gap that the building data leaves), painted balconies on the west side of Waverly Place, dragon lamp posts on Grant Avenue, plain coloured blades for shop signs, and lanterns over Stockton Street.
 // Nothing here has a word, a name or a mark on it. Where things stand: the walls are those of the real buildings (js/map3d/buildings.js, their heights js/map3d/scan.js, by real.js rings), read as the model is made; what is missing there is
 // left undressed. The streets' middle lines are js/map3d/garden-worker.js's, laid out below in this file's own frame; which building is which is set by hand, by a point inside it.
-// Not here: the old telephone exchange of 1909, 743 Washington Street. It stands in the 7 m between two outlines (37.79507, -122.40626) and js/map3d/buildings.js has none for it, so there is no building to dress.
+// All but the gate hangs on the real buildings, so it is drawn only while those stand, whole and risen (js/map3d.js townUp): not without them, nor where a slow device leaves the lower ones out. The gate stands always, and should it fail the plainer one of js/map3d/icons-sf.js does.
 // One model at its true size on the ground as drawn, as the city's squares are (js/map3d/icons-squares.js), so one draw call by day and one more for its lights by night; it clears no trees, people or buildings.
 (() => {
   'use strict';
@@ -29,16 +29,21 @@
   // buildings that are named here, by a point inside each
   const PLACE = { singChong: [-33, 105], singFat: [-38, 149], six: [-188, -45], kong: [-176, -60], stmarys: [5, 85], wchurch: [-73, 5], schurch: [-178, -198] };
 
+  // two outlines at Broadway, one on each side of Stockton Street, that the map does not draw (real.js settle: too much of each lies in the road): nothing hangs on them
+  const UNDRAWN = [[-143, -457], [-186, -460]];
+
   // ---- the real walls that look on a street ----
   let G = () => 0, B = [];
   function read() {
     B = []; const under = M3D.groundAt, gr = (x, z) => { const h = under ? under(x, z) * U : 0; return Number.isFinite(h) ? h : 0; }, g0 = gr(p0[0], p0[1]), raw = (u, v) => { const q = xz(u, v); return gr(q[0], q[1]) - g0; };
     G = (u, v) => { const h = raw(u, v), l = [h, raw(u - 7, v), raw(u + 7, v), raw(u, v - 7), raw(u, v + 7)].sort((a, b) => a - b); return Math.abs(h - l[2]) > 4 ? l[2] : h; };   // (over the hairline between two places it is the low land's: as icons-squares.js)
-    let D = null; try { D = M3D.real.rings(); } catch (e) { /* (the building data missing or not whole: real.js says so) */ } if (!D || !D.list || !D.origin) return;   // (no real buildings: nothing to hang on, and what stands on the street by itself is drawn alone)
+    let D = null; try { D = M3D.real.rings(); } catch (e) { /* (the building data missing or not whole: real.js says so) */ } if (!D || !D.list || !D.origin) return;   // (no real buildings: nothing to hang on, and none of the model is drawn: js/map3d.js townUp)
     const o = D.origin, kx = 1 / (111320 * Math.cos(o[1] * D2R)), near = (lon, lat) => { const q = at(lon, lat); return q[0] > -240 && q[0] < 60 && q[1] > V0 - 20 && q[1] < BUSH + 20; };
     D.list.forEach((b, i) => { const P = []; if (!b || !b.pts || b.pts.length < 6 || b.base > 0 || !near(o[0] + b.pts[0] * kx, o[1] + b.pts[1] / 111320)) return; for (let k = 0; k < b.pts.length; k += 2) P.push(at(o[0] + b.pts[k] * kx, o[1] + b.pts[k + 1] / 111320)); let ar = 0, cu = 0, cv = 0; P.forEach((p, k) => { const q = P[(k + 1) % P.length]; ar += p[0] * q[1] - q[0] * p[1]; cu += p[0] / P.length; cv += p[1] / P.length; }); if (ar < 0) P.reverse();
-      const s = D.scan && D.scan[i], h = s && s.body > 0 ? s.body : b.h; if (h > 0 && Number.isFinite(cu + cv + ar)) B.push({ P, cu, cv, g: G(cu, cv), h, e: s && s.g ? Math.min(h, s.g[1]) : h, up: () => { const q = (x, y) => at(o[0] + x * kx, o[1] + y / 111320), R = [], c = s ? Math.cos(s.a) : 1, d = s ? Math.sin(s.a) : 0; for (const m of s && s.m || []) { const Q = []; for (let k = 0; k < m[2].length; k += 2) Q.push(q(m[2][k], m[2][k + 1])); R.push([m[1], Q]); }
+      const all = D.scan && D.scan[i], as = D.as(b, all), s = as.whole ? all : null, h = as.h > 0 ? as.h : b.h;   // (h: how high its walls are drawn, whichever heights and roofs are asked for, ?m3d-scan; s: the scan's parts and gable, where those are drawn)
+      if (h > 0 && Number.isFinite(cu + cv + ar)) B.push({ P, cu, cv, g: G(cu, cv), h, flat: !s, e: s && s.g ? Math.min(h, s.g[1]) : h, up: () => { const q = (x, y) => at(o[0] + x * kx, o[1] + y / 111320), R = [], c = s ? Math.cos(s.a) : 1, d = s ? Math.sin(s.a) : 0; for (const m of s && s.m || []) { const Q = []; for (let k = 0; k < m[2].length; k += 2) Q.push(q(m[2][k], m[2][k + 1])); R.push([m[1], Q]); }
           for (const w of s && s.w || []) R.push([w.y1, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => q(w.x + i * w.hx * c - j * w.hy * d, w.y + i * w.hx * d + j * w.hy * c))]); return R; }, seed: Math.abs(Math.round(cu * 7 + cv * 13)) }); });
+    B = B.filter(q => !UNDRAWN.some(([u, v]) => inside(q.P, u + Q0[0], v + Q0[1])));
     for (const k in PLACE) { const [u, v] = [PLACE[k][0] + Q0[0], PLACE[k][1] + Q0[1]], b = B.find(q => inside(q.P, u, v)); if (b) b.name = k; }
   }
   const inside = (P, u, v) => { let r = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > v) !== (b[1] > v) && u < (b[0] - a[0]) * (v - a[1]) / (b[1] - a[1]) + a[0]) r = !r; } return r; };
@@ -89,15 +94,25 @@
   function tower(tiers, near) { tiers.forEach(([w, d, y], i) => { const last = i === tiers.length - 1, nx = tiers[i + 1]; if (last) { roof(w + 1.7, d + 1.7, 0.3, 0.3, y, 3.4, 1.3, near ? 4 : 2, near); knob(y + 3.4); return; }
       roof(w + 2, d + 2, nx[0] - 0.05, nx[1] - 0.05, y, 1.5, 1.2, near ? 4 : 2, near); b.box('ctCream', 0, y + 0.4, 0, nx[0] * 2 + 0.16, nx[1] * 2 + 0.16, nx[2] - y - 0.4, { win: [2, 1], glow: 0.9, cap: false }); if (near) for (const e of [-1, 1]) for (const f of [-1, 1]) b.box('ctRed', e * nx[0], y + 0.8, f * nx[1], 0.6, 0.6, nx[2] - y - 0.8, O); }); }
   function buildings(near) {
-    const W = walls(GRANT, V0, BUSH, 9.5), Sx = walls(STOCKTON, V0, SAC, 15), by = n => B.find(q => q.name === n), stand = (n, u, v, ry, fn) => { const q = by(n); if (q) up(u + Q0[0], q.g, v + Q0[1], ry, fn); }, front = (n, l) => l.filter(w => w.b.name === n && w.L > 5);
+    const W = walls(GRANT, V0, BUSH, 9.5), Sx = walls(STOCKTON, V0, SAC, 15), by = n => B.find(q => q.name === n), stand = (n, on, u, v, fn) => { const q = by(n); if (q) up(u + Q0[0], q.g + (q.flat ? q.h - on : 0) * HX, v + Q0[1], 0, fn); }, front = (n, l) => l.filter(w => w.b.name === n && w.L > 5);
+    // (stand: on, how high the part of the roof is that holds it, by the scan; where the scan's parts are not drawn it stands on the walls' top)
     // Sing Chong, the north-west corner of Grant Avenue and California Street, and Sing Fat, the south-west one, both of 1908: the scan has a tower on the corner of each, 23 and 24 m
-    stand('singChong', -24.1, 110.5, 0, () => tower([[3.1, 3.3, 15.6], [3.1, 3.3, 19.4], [2.7, 2.9, 23.1]], near)); stand('singFat', -24.7, 141.9, 0, () => tower([[3.1, 3.2, 14.6], [3.1, 3.2, 19.4], [2.7, 2.6, 24.3]], near));
+    stand('singChong', 15.5, -24.1, 110.5, () => tower([[3.1, 3.3, 15.6], [3.1, 3.3, 19.4], [2.7, 2.9, 23.1]], near)); stand('singFat', 14.5, -24.7, 141.9, () => tower([[3.1, 3.2, 14.6], [3.1, 3.2, 19.4], [2.7, 2.6, 24.3]], near));
     const cal = CROSS[2]; for (const n of ['singChong', 'singFat']) for (const w of front(n, W).concat(front(n, walls2(n, cal)))) { eave(w, w.b.h - 0.9, 1.5, 0.9, near ? 4 : 2); if (near) balcony(w, 7.6, 0.9, n === 'singFat' ? 'ctGreen' : 'ctRed', 'ctGold'); }
-    if (!FULL) return;
+    if (!FULL) return; exchange(near);
     // the Chinese Six Companies' hall, 843 Stockton Street (three storeys of 1908: eaves over its porch and under its roof, a painted balcony between), and the Kong Chow Temple over the post office at Clay and Stockton streets
     for (const w of front('six', Sx)) { eave(w, 4.2, 1.6, 0.9, near ? 4 : 2); eave(w, w.b.h - 0.9, 1.9, 1.1, near ? 4 : 2, 1.7); if (near) balcony(w, 6.2, 0.9, 'ctRed', 'ctGold', 0.05, 0.95, 3); }
-    for (const w of front('kong', Sx)) eave(w, w.b.h - 0.7, 1.6, 0.9, near ? 4 : 2); stand('kong', -175.6, -53, 0, () => { roof(10.8, 3.5, 8.4, 0.001, 16.7, 2.6, 1.2, near ? 4 : 2, near); ridge(8.4, 19.3); });
+    for (const w of front('kong', Sx)) eave(w, w.b.h - 0.7, 1.6, 0.9, near ? 4 : 2); stand('kong', 16.7, -175.6, -53, () => { roof(10.8, 3.5, 8.4, 0.001, 16.7, 2.6, 1.2, near ? 4 : 2, near); ridge(8.4, 19.3); });
   }
+  // the old telephone exchange of 1909, 743 Washington Street, a bank since: one low storey behind red columns, and over it a pagoda's roof in three tiers of green tiles with a red band between each two, its front to the north. js/map3d/buildings.js has no
+  // outline for it: it stands in the 7.6 m that the two beside it leave free (37.79507, -122.40626), 6.8 m wide at its eaves and lower than both, on the ground at its middle, its walls going on down as theirs do
+  function exchange(near) { const u = 1.55 + Q0[0], v = -162.7 + Q0[1], n = near ? 4 : 2; up(u, G(u, v), v, 0, () => {
+    b.box('ctCream', 0, -5, 0, 6, 9.2, 9, O); roof(3.4, 5.2, 2.2, 3.6, 3.9, 1.2, 0.9, n, near); b.box('ctRed', 0, 4.7, 0, 4.3, 7.1, 2, { win: [3, 1], glow: 0.9, cap: false }); roof(2.75, 4.2, 1.6, 2.6, 6.5, 1.1, 0.85, n, near);
+    b.box('ctRed', 0, 7.2, 0, 3.1, 5.1, 2, { win: [3, 1], glow: 0.9, cap: false }); roof(2.1, 3.2, 1.4, 0.001, 9, 1.9, 1, n, near); ridge(1.4, 10.9); if (!near) return;
+    for (const [w, d, y] of [[3.4, 5.2, 3.9], [2.75, 4.2, 6.5], [2.1, 3.2, 9]]) b.box('ctRed', 0, y - 0.6, 0, w * 2 - 0.7, d * 2 - 0.7, 0.45, O);   // (the red under each eave)
+    for (const x of [-2.8, -1, 1, 2.8]) b.box('ctRed', x, -3, -4.8, 0.42, 0.42, 6.9, O); const F = (m, x0, x1, y0, y1, z, lit) => face(m, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [0, 0, -400], lit);   // (its front: a green beam edged in gold on the columns, a red door between two lit windows)
+    b.box('ctGreen', 0, 3.1, -4.85, 6.1, 0.4, 0.55, O); F('ctGold', -3.05, 3.05, 3.02, 3.2, -5.07, 0.45); F('ctRedD', -0.75, 0.75, -1, 2.6, -4.63, 0.1); for (const e of [-1, 1]) { F('ctRed', e * 1.9 - 0.72, e * 1.9 + 0.72, 0.5, 2.75, -4.63, 0.1); F('ctGlow', e * 1.9 - 0.52, e * 1.9 + 0.52, 0.7, 2.55, -4.66, 0.35); }
+    b.light([0, 2.9, -5.8], 'warm', 0.3); }); }
   // a building's walls on a cross street whose middle line is at v
   const walls2 = (name, v) => { const q = B.find(q => q.name === name); if (!q) return []; return q.P.map((p, k) => { const c = q.P[(k + 1) % q.P.length], L = Math.hypot(c[0] - p[0], c[1] - p[1]), n = [(c[1] - p[1]) / L, -(c[0] - p[0]) / L]; return { b: q, a: p, c, L, n, side: 1, out: 0, seed: q.seed + k, look: n[1] * Math.sign(v - q.cv) }; }).filter(w => w.look > 0.9 && w.L > 5); };
 
@@ -124,16 +139,19 @@
     const posts = []; if (FULL) { for (let v = BUSH - 20, i = 0; v > V0 + 10; v -= 21.75, i++) if (clearOf(v, 9)) for (const s of i % 2 ? [-1] : [1]) { const u = GRANT(v) + s * 4.3; posts.push([u, G(u, v), v]); } for (const p of posts) { post(...p, false); b.light([p[0], p[1] + 5.4 * HX, p[2]], 'warm', 0.24); }
       for (const w of shops) { if (w.b.h < 8 || w.b.name) continue; const m = Math.max(1, Math.round(w.L / 11)); for (let i = 0; i < m; i++) { const q = w.seed * 3 + i * 7; if (q % 4 === 0) continue; blade(w, (i + 0.5) / m + ((q % 5) - 2) * 0.03, 4.9, Math.min(4.6, w.b.h - 6) * (0.75 + (q % 3) * 0.12), SIGN[q % 7]); } } }
     const small = b.pos.length / 3; for (const p of posts) post(...p, true);   // (the dragons themselves: under a few pixels from any further off)
-    (M3D.lmSmall = M3D.lmSmall || {}).chinatown = [small, 62, far, 30]; b = null;
+    (M3D.lmSmall = M3D.lmSmall || {}).chinatown = [small, 62, far, 30];
+    if (M3D.real) { const CS = M3D.real.CS, on = new Map(); for (const q of new Set([...W, ...Sx, ...Wv].map(w => w.b).concat(B.filter(q => q.name)))) { const k = xz(q.cu, q.cv).map(a => Math.floor(a / CS)); on.set(k.join(), k); } M3D.lmTown.chinatown.on = [...on.values()]; }   // (the squares of js/map3d/real.js the dressed buildings stand in: the model waits for them, js/map3d.js townUp)
   }
+  const done = () => { b = null; B = []; G = () => 0; };   // (the outlines read for it are let go: with one of them, or with the ground's heights, the whole list would stay)
   const bare = () => { for (const l of [M3D.lmSmall, M3D.lmTown, M3D.lmFeet, M3D.lmOpen]) if (l) delete l.chinatown; };
   (M3D.lmOpen = M3D.lmOpen || {}).chinatown = true; (M3D.lmFeet = M3D.lmFeet || {}).chinatown = () => false;   // (it clears no building, tree or walker)
-  { const l = []; for (let v = V0; v <= BUSH; v += 60) { l.push([GRANT(v), v]); if (v < SAC + 30) l.push([STOCKTON(v), v]); } (M3D.lmTown = M3D.lmTown || {}).chinatown = { r: 75 / U, at: l.map(([u, v]) => xz(u, v).map((q, i) => q - p0[i])) }; }   // (it hangs on the real buildings, so it is drawn only where they stand, and only while some of it is in the view: js/map3d.js updateScene, townZ)
-  X.push({ id: 'chinatown', lon: AT[0], lat: AT[1], ex: 1, ry: RY, label: '', flat: true, core: 58, lids: [], mats: M, build(to) { try { build(to); } catch (e) { b = null; bare(); throw e; } } });
+  { const l = []; for (let v = V0; v <= BUSH; v += 60) { l.push([GRANT(v), v]); if (v < SAC + 30) l.push([STOCKTON(v), v]); } (M3D.lmTown = M3D.lmTown || {}).chinatown = { r: 75 / U, at: l.map(([u, v]) => xz(u, v).map((q, i) => q - p0[i])) }; }   // (it hangs on the real buildings, so it is drawn only where they stand, whole and risen, and only while some of it is in the view: js/map3d.js updateScene, townUp and townZ)
+  X.push({ id: 'chinatown', lon: AT[0], lat: AT[1], ex: 1, ry: RY, label: '', flat: true, core: 58, lids: [], mats: M, build(to) { try { build(to); } catch (e) { bare(); throw e; } finally { done(); } } });
 
   // ---- the Dragon Gate, in place of the plainer one of js/map3d/icons-sf.js, on the same point: three openings between stone pillars, the middle one wide and high for the cars, each under a green-tiled roof with its corners turned up, gold beams
   // and a plain panel under the middle one, two dragons and a ball on its ridge, a stone lion at each side. 12.6 m across, as wide as the street between its corner buildings here (js/map3d/buildings.js) ----
-  const gate = X.find(q => q.id === 'dragongate'); if (gate) { gate.mats = Object.assign({}, gate.mats, M); gate.build = to => { b = to; try { gateOf(); } finally { b = null; } }; }
+  const gate = X.find(q => q.id === 'dragongate'); if (gate) { const plain = gate.build, L = ['pos', 'nor', 'uv', 'glow', 'mat', 'sh', 'names', 'lights', 'stack']; gate.mats = Object.assign({}, gate.mats, M);
+    gate.build = to => { const n = L.map(k => to[k].length), at = to.M.clone(); b = to; try { gateOf(); } catch (e) { console.warn('3D map, the newer Dragon Gate left out for the one before: ' + (e && e.message || e)); L.forEach((k, i) => { to[k].length = n[i]; }); to.M.copy(at); plain.call(gate, to); } finally { b = null; } }; }   // (should it fail, what was made of it is taken back and the plainer one stands)
   function gateOf() {
     for (const [x, w, d, h] of [[-5.7, 1.1, 1.7, 5.1], [-2.75, 1.25, 2, 7], [2.75, 1.25, 2, 7], [5.7, 1.1, 1.7, 5.1]]) { b.box('ctStone', x, -8, 0, w, d, h + 8); b.box('ctStoneD', x, -8, 0, w + 0.5, d + 0.6, 9); }
     b.box('ctGold', 0, 5.6, 0, 4.4, 1.5, 0.35, { lit: 0.4 }); b.box('ctRed', 0, 5.95, 0, 4.4, 1.2, 1.1); for (const f of [-1, 1]) { b.box('ctTeal', 0, 6.05, f * 0.66, 3.1, 0.12, 0.85, { lit: 0.35 }); b.box('ctGold', 0, 6.25, f * 0.74, 2.5, 0.08, 0.45, { lit: 0.8 }); }

@@ -113,7 +113,7 @@
     const COL = [[1, 0, 0], [0, 1, 0], [0.45, 0, 0.55], [0, 0, 1], [0, 0.5, 0.5], [0.8, 0, 0.2]];  // by kind: park, reserve, garden, golf, cemetery, recreation
     // San Francisco's open country, city parks all by the data's word: hills, bluffs and woods, not mown squares. A tenth of their red is sent as blue, by which the ground's paint
     // (js/map3d.js, wild) knows them, and draws no kerb round them. By name; the two pieces of Twin Peaks have none
-    const GLI = typeof location === 'undefined' || !/[?&]m3d-glitch=old(?:&|$)/.test(location.search), WILD = /^(Presidio of San Francisco|Lands End|Glen Canyon Park|Mount Davidson Park|Bernal Heights Park|Bayview Park|Corona Heights Park|John McLaren Park|Buena Vista Park|Golden Gate Heights Park|Sunset Dunes|Heron's Head Park|Yosemite Slough|Pier 94 Wetlands|Sutro Heights Park|Pine Lake Park|Mountain Lake Park)$/, TWIN = Geom.proj([-122.4475, 37.7533]);
+    const SFG = typeof location === 'undefined' || !/[?&]m3d-sfglitch=old(?:&|$)/.test(location.search), GLI = typeof location === 'undefined' || !/[?&]m3d-glitch=old(?:&|$)/.test(location.search), WILD = /^(Presidio of San Francisco|Lands End|Glen Canyon Park|Mount Davidson Park|Bernal Heights Park|Bayview Park|Corona Heights Park|John McLaren Park|Buena Vista Park|Golden Gate Heights Park|Sunset Dunes|Heron's Head Park|Yosemite Slough|Pier 94 Wetlands|Sutro Heights Park|Pine Lake Park|Mountain Lake Park)$/, TWIN = Geom.proj([-122.4475, 37.7533]);
     const wild = p => GLI && p.kind === 0 && (p.name ? WILD.test(p.name) : Math.hypot((p.x0 + p.x1) / 2 - TWIN[0], (p.z0 + p.z1) / 2 - TWIN[1]) < 3);
     function boxes() {
       const out = [];
@@ -132,8 +132,8 @@
       canvas.width = b.w; canvas.height = b.h; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#000'; c.fillRect(0, 0, b.w, b.h); c.setTransform(sx, 0, 0, sz, -x0 * sx, -z0 * sz);
       const px = 1 / sx;   // a pixel in map units
       // the woods: in a park or a garden of the city (from 3 hectares), where the trees stand thick (grove, as the trees use it), the ground
-      // is the deeper green: worked out in plain numbers on a grid of half the texture's resolution, then laid over the parks in one draw (wz: the Strip's rows by its own height, for its pixels are a hundredth less tall than wide; the others as they were)
-      const ww = b.w >> 1, wh = b.h >> 1, wk = ww / (x1 - x0), wz = b.soft ? wh / (z1 - z0) : wk, wd = px < 0.2 ? new Uint8ClampedArray(ww * wh * 4) : null;
+      // is the deeper green: worked out in plain numbers on a grid of half the texture's resolution, then laid over the parks in one draw (wz: the Strip's rows by its own height, for its pixels are a hundredth less tall than wide; the others too since, San Francisco's square texture covering a box a twentieth wider than tall: by its width alone its woods were painted up to 600 m north of where they grow, a film of theirs over the lawns outside the park; ?m3d-sfglitch=old; the Strip's with ?m3d-lvfix=old as it was)
+      const ww = b.w >> 1, wh = b.h >> 1, wk = ww / (x1 - x0), wz = b.soft || SFG && b.name !== 'vegas' ? wh / (z1 - z0) : wk, wd = px < 0.2 ? new Uint8ClampedArray(ww * wh * 4) : null;
       const job = (function* () { // (a park a step; a park's woods a row of them a step)
         for (const p of parks) {
           if (p.paved || p.x1 < x0 || p.x0 > x1 || p.z1 < z0 || p.z0 > z1 || (p.x1 - p.x0) < px * 0.6 && (p.z1 - p.z0) < px * 0.6) continue;

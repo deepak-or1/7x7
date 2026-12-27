@@ -3,6 +3,12 @@
 (function () {
   const mix = .19;   // proportion of conifers
   const attrs = ['position', 'normal', 'aFir', 'aFirNormal'];
+  // A tree's shadow starts at its trunk. The map's shadows leave out whatever stands nearer to what it shades than a set share of the light's
+  // whole depth (key.shadow.bias, js/map3d.js), 9 to 15 m along the light: the lower 8 m of a tree threw none, and on a slope that falls away
+  // from the sun what was left of its shadow lay a tree's height off. In the shadow pass alone a tree stands that much nearer the light at its
+  // foot, less by .72 of the way from there down to level ground for what is higher, so its crown does not darken itself; and higher by the
+  // step the ground is read off its own surface (key.shadow.normalBias: U.uTrNb, js/map3d.js). ?m3d-sfglitch=old: as it was
+  const SFG = !/[?&]m3d-sfglitch=old(?:&|$)/.test(location.search), BIAS = 0.0006, U = {uTrNb: {value: 0}};
 
   // small: the trees between the rows of houses, seen from above and a few metres tall: a crown and a smaller one beside it, open underneath, on a plain trunk, 22 triangles where the others have 64; and after
   // them in the index the same tree as it is seen from far off, one crown of 5 triangles (userData.near, how many numbers of the index are the first; js/map3d/fabric.js wood draws the first, a chunk of it the others)
@@ -157,6 +163,12 @@
       mat.customProgramCacheKey = ()=>'paint-grove-'+park+'-'+isDepth+(small?'-s':'');
       mat.onBeforeCompile = shader => {
         Object.assign(shader.uniforms,uniforms);
+        if (isDepth && SFG) { shader.uniforms.uTrNb = U.uTrNb;
+          shader.vertexShader = 'uniform float uTrNb;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+      float trUp = (modelMatrix * vec4(0.,1.,0.,0.)).y, trH = max(transformed.y - origin.y - pl.w, 0.) * trUp;
+      transformed.y += uTrNb / trUp;
+      #include <project_vertex>
+      gl_Position.z += min(-projectionMatrix[2][2] * trH * .72 / max(viewMatrix[1][2], .2) - ${(2*BIAS).toFixed(4)}, 0.);`); }
         if (!isDepth) shader.uniforms.uLeafMap = {value:leafTexture(THREE)};
         const varying='\nvarying vec3 vLeaf;\n';
         const decl = isDepth?'':varying+(park?'uniform vec3 uTreeA; uniform vec3 uTreeB; uniform vec3 uPkWood;\n':'uniform vec3 uTree; uniform float uTreeK;\n');
@@ -169,5 +181,5 @@
       };
     }
   }
-  window.M3D.grove={geometry,configure,attrs};
+  window.M3D.grove={geometry,configure,attrs,U};
 })();

@@ -349,7 +349,7 @@
       b.rod('sfGold', [0, 85.3, 0], [0, 94, 0], 0.55, 0.15, 5);
       for (let i = 0; i < 4; i++) { const a = (i + 0.5) / 4 * Math.PI * 2; b.light([Math.cos(a) * 24, 50, Math.sin(a) * 24], 'gold', FIX ? 0.55 : 2.2); }   // (small lamps at the dome's foot: large, their glow stood as four white discs before it)
       b.light([0, 80, 0], 'gold', FIX ? 0.9 : 1.6);
-      if (SFG) b.light([0, 63, 0], 'gold', -1);   // (a light from afar only, js/map3d.js lightMat: the haze takes the lit dome's own light from across the city)
+      if (SFG) b.light([0, 86, 0], 'gold', -1);   // (a light from afar only, js/map3d.js lightMat: the haze takes the lit dome's own light from across the city. Over the lantern: inside the dome, which from afar is drawn several times its size, the dome's own front hid it)
     } });
 
   X.push({ id: 'peacepagoda', lon: -122.4300, lat: 37.7852, ex: 4.6, ry: 9, label: 'Peace Pagoda',
@@ -1704,7 +1704,8 @@
   X.push({ id: 'haightashbury', lon: -122.4469, lat: 37.7700, ex: 5.4, ry: 9, label: 'Haight & Ashbury', mats: mats('sfJade'),
     // Haight and Ashbury: the crossing with its big green street-sign blades on one post (HAIGHT east-west, ASHBURY north-south), painted Victorians on the corners (Queen Annes with round corner turrets and front gables, Italianates with angled bay windows, white trim and false fronts), and the fishnet-stocking legs in red heels kicking out of an upper window (Piedmont Boutique)
     build(b) {
-      if (SFG) { const c = Math.cos(9 * D2R), n = Math.sin(9 * D2R), Z = [[9, -34.5, 44, -15], [-28, -34.5, -16, -15], [-29.5, 15, -15, 34.5]].map(([x0, z0, x1, z1]) => { const P = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [x * c + z * n, z * c - x * n]), X = P.map(p => p[0]), Y = P.map(p => p[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; });
+      const HA = SFG && FIX && !/[?&]m3d-scale=big(?:&|$)/.test(location.search);   // (as the older switches had it: with ?m3d-sffix=old on its pale cross, with ?m3d-scale=big in the clearing of a model as large as from afar)
+      if (HA) { const c = Math.cos(9 * D2R), n = Math.sin(9 * D2R), Z = [[9, -34.5, 44, -15], [-28, -34.5, -16, -15], [-29.5, 15, -15, 34.5]].map(([x0, z0, x1, z1]) => { const P = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [x * c + z * n, z * c - x * n]), X = P.map(p => p[0]), Y = P.map(p => p[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; });
         window.M3D.lmRows = Object.assign(window.M3D.lmRows || {}, { haightashbury: Z }); window.M3D.lmPlan = Object.assign(window.M3D.lmPlan || {}, { haightashbury: Z }); }   // (the three lots these houses stand on, in metres from the crossing: nothing else of the crossing's is cleared, so its fourth corner has its own houses)
       if (!FIX) { b.box('roadLight', 0, -1, 0, 84, 9, 1.4); b.box('roadLight', 0, -1, 0, 9, 84, 1.41); }   // (a pale cross of road of its own, as it was: it lay over the drawn streets)
       // a Victorian w wide, d deep, eaves at h, its front on z = zf facing s (1 south, -1 north), angled bays at bays[], a white cornice, a front gable or a flat false front
@@ -1721,8 +1722,8 @@
       };
       const turret = (x, z, r, h, col) => { b.cyl(col, x, -20, z, r, r, h + 20, 8, { win: [8, 4], glow: 0.9 }); b.cyl('trim', x, h, z, r + 0.4, r + 0.4, 0.8, 8); b.lathe('roof', x, z, [[r + 0.5, h + 0.8], [r * 0.45, h + 5.4], [0, h + 7.6]], 8, { cap: false }); };
       // (each corner's houses set back onto their own lots, clear of the drawn pavements: with the pale cross under them they stood out in the road)
-      // (SFG: whole on their lots, behind the pavements as they are drawn now, 15 m from the middle of each street; WX, WZ: the two west of Ashbury Street; PX, PZ: the post, on its corner's pavement)
-      const DX = SFG ? 5 : FIX ? 2 : 0, DZ = SFG ? 11 : FIX ? 3 : 0, WX = SFG ? 10 : DX * 1.5, WZ = SFG ? 11 : DZ * 1.6, PX = SFG ? 2.8 : 0, PZ = SFG ? 5.4 : 0, at = (x, z, f) => DX ? b.place(x, 0, z, 0, 1, f) : f();
+      // (HA: whole on their lots, behind the pavements as they are drawn now, 15 m from the middle of each street; WX, WZ: the two west of Ashbury Street; PX, PZ: the post, on its corner's pavement)
+      const DX = HA ? 5 : FIX ? 2 : 0, DZ = HA ? 11 : FIX ? 3 : 0, WX = HA ? 10 : DX * 1.5, WZ = HA ? 11 : DZ * 1.6, PX = HA ? 2.8 : 0, PZ = HA ? 5.4 : 0, at = (x, z, f) => DX ? b.place(x, 0, z, 0, 1, f) : f();
       at(DX, -DZ, () => {
       vic(12, -5.5, 1, 12, 18, 12.5, 'p5', true, [14.6]); turret(6.9, -6.9, 2.9, 15.5, 'p5');
       vic(21.5, -5.5, 1, 7, 18, 11.5, 'p1', false, [20.4]);
@@ -1730,12 +1731,12 @@
       vic(35.5, -5.5, 1, 7, 18, 11, 'p6', true, [34]);
       });
       at(-WX, -WZ, () => vic(-12, -5.5, 1, 12, 18, 12, 'p0', false, [-15, -9]));
-      at(-WX - (SFG ? 1.5 : 0), WZ, () => { vic(-12, 5.5, -1, 12, 18, 12.5, 'p3', true, [-14.6]); turret(-6.9, 6.9, 2.9, 15.5, 'p3'); });
+      at(-WX - (HA ? 1.5 : 0), WZ, () => { vic(-12, 5.5, -1, 12, 18, 12.5, 'p3', true, [-14.6]); turret(-6.9, 6.9, 2.9, 15.5, 'p3'); });
       // the legs: fishnet stockings and red heels kicking out of the upper window of the pink house
       at(DX, -DZ, () => { b.box('trim', 30.5, 6.8, -5.3, 2.8, 0.5, 2.8); panel(b, 'dark', vrect(30.5, 8.2, -5.0, 1, 0, 2.1, 2.2), [0, 0, 1]);
       for (const [dx, k] of [[-0.55, -0.5], [0.6, 0.7]]) { const p = [30.5 + dx, 8, -4.9], q = [30.5 + dx * 1.6 + k, 3.4, -1.1]; b.rod('dark', p, q, 0.62, 0.4, 6); b.beam('red', [q[0], q[1] + 0.2, q[2] - 0.3], [q[0], q[1] - 0.4, q[2] + 1.7], 0.8, 0.65); b.beam('red', [q[0], q[1], q[2] - 0.4], [q[0], q[1] - 1.5, q[2] - 0.5], 0.2, 0.2); } });
       // the signs: one post at the south-east corner, two long green blades with white lettering on both faces
-      const G = SFG ? -0.4 : 5.4, post = () => {   // (G: the middle of each blade: SFG, out over the street from the post, clear of the house on its corner)
+      const G = HA ? -0.4 : 5.4, post = () => {   // (G: the middle of each blade: HA, out over the street from the post, clear of the house on its corner)
       b.rod('dark', [5.4, 0, 5.4], [5.4, 14.2, 5.4], 0.42, 0.34, 6);
       b.box('sfJade', G, 11.6, 5.4, 12.4, 0.44, 2.4, { lit: 0.3 }); b.box('sfJade', 5.4, 8.8, G, 0.44, 12.4, 2.4, { lit: 0.3 });
       for (const f of [-1, 1]) {
@@ -1743,7 +1744,7 @@
         [...'ASHBURY'].forEach((_, i) => { const t = (i - 3) * 1.6; panel(b, 'sfSign', vrect(5.4 + f * 0.23, 10, G - f * t, 0, 1, 1.05, 1.45), [f, 0, 0], { lit: 1 }); });
       }
       };
-      if (SFG) b.place(PX, 0, PZ, 0, 1, post); else post();
+      if (HA) b.place(PX, 0, PZ, 0, 1, post); else post();
       b.light([5.4 + PX, 14.6, 5.4 + PZ], 'warm', 0.8); b.light([30.5 + DX, 6, -2 - DZ], 'warm', 0.8);
     } });
 

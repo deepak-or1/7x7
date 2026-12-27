@@ -132,8 +132,8 @@
       canvas.width = b.w; canvas.height = b.h; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#000'; c.fillRect(0, 0, b.w, b.h); c.setTransform(sx, 0, 0, sz, -x0 * sx, -z0 * sz);
       const px = 1 / sx;   // a pixel in map units
       // the woods: in a park or a garden of the city (from 3 hectares), where the trees stand thick (grove, as the trees use it), the ground
-      // is the deeper green: worked out in plain numbers on a grid of half the texture's resolution, then laid over the parks in one draw (wz: the Strip's rows by its own height, for its pixels are a hundredth less tall than wide; the others too since, San Francisco's square texture covering a box a twentieth wider than tall: by its width alone its woods were painted up to 600 m north of where they grow, a film of theirs over the lawns outside the park; ?m3d-sfglitch=old)
-      const ww = b.w >> 1, wh = b.h >> 1, wk = ww / (x1 - x0), wz = b.soft || SFG ? wh / (z1 - z0) : wk, wd = px < 0.2 ? new Uint8ClampedArray(ww * wh * 4) : null;
+      // is the deeper green: worked out in plain numbers on a grid of half the texture's resolution, then laid over the parks in one draw (wz: the Strip's rows by its own height, for its pixels are a hundredth less tall than wide; the others too since, San Francisco's square texture covering a box a twentieth wider than tall: by its width alone its woods were painted up to 600 m north of where they grow, a film of theirs over the lawns outside the park; ?m3d-sfglitch=old; the Strip's with ?m3d-lvfix=old as it was)
+      const ww = b.w >> 1, wh = b.h >> 1, wk = ww / (x1 - x0), wz = b.soft || SFG && b.name !== 'vegas' ? wh / (z1 - z0) : wk, wd = px < 0.2 ? new Uint8ClampedArray(ww * wh * 4) : null;
       const job = (function* () { // (a park a step; a park's woods a row of them a step)
         for (const p of parks) {
           if (p.paved || p.x1 < x0 || p.x0 > x1 || p.z1 < z0 || p.z0 > z1 || (p.x1 - p.x0) < px * 0.6 && (p.z1 - p.z0) < px * 0.6) continue;

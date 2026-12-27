@@ -160,10 +160,10 @@ ${SFG ? 'float fgSeam = 0.0;\n' : ''}vec4 fogCut(vec3 w, float ft, float px) {  
   float m = textureLod(uFgM, u, 0.0).r, l = log2(max(px, 1e-5) * 256.0); if (m < 0.01) return c;
   vec2 g = (p - uFgQ.xy) * uFgQ.zw, f = fract(g); ivec2 i = ivec2(floor(g)); float hb = texelFetch(uFgH, i + ivec2(1, 0), 0).r, hc = texelFetch(uFgH, i + ivec2(0, 1), 0).r;   // (on the sheet's own triangles)
   float h = w.y / uFgV.x - (f.x + f.y < 1.0 ? hb * f.x + hc * f.y + texelFetch(uFgH, i, 0).r * (1.0 - f.x - f.y) : hc * (1.0 - f.x) + hb * (1.0 - f.y) + texelFetch(uFgH, i + 1, 0).r * (f.x + f.y - 1.0));
-  for (int k = 0; k < 4; k++) { float y = uFgY[k], sd = uFgS[k] < 0.0 ? -1.0 : 1.0, up = sd < 0.0 ? (k > 0 ? y - uFgY[k - 1] : y) : k < 3 && uFgY[k + 1] > y ? uFgY[k + 1] - y : 0.5, d = sd * (h - y) / max(up, 0.05), cv = clamp(0.62 + sd * (h - y) / ft, 0.0, 1.0);${SFG ? ' if (y >= 0.0 && abs(h - y) < 1.4 * ft) fgSeam = 1.0;' : ''} if (y < 0.0 || cv <= 0.0 || d >= 1.0) continue;
+  for (int k = 0; k < 4; k++) { float y = uFgY[k], sd = uFgS[k] < 0.0 ? -1.0 : 1.0, up = sd < 0.0 ? (k > 0 ? y - uFgY[k - 1] : y) : k < 3 && uFgY[k + 1] > y ? uFgY[k + 1] - y : 0.5, d = sd * (h - y) / max(up, 0.05), cv = clamp(0.62 + sd * (h - y) / ft, 0.0, 1.0);${SFG ? ' bool out0 = cv <= 0.0 || d >= 1.0; if (y < 0.0 || out0 && abs(h - y) >= 1.4 * ft) continue;' : ' if (y < 0.0 || cv <= 0.0 || d >= 1.0) continue;'}
     vec2 o = vec2(float(k) * 0.37, float(k) * 0.61); float uA = 1.0 - float(k) * 0.14, uT = uFgP.x;
     float n = textureLod(uFgN, p * 0.0125 + o - uT * vec2(0.0105, 0.003), l - 6.3).b * 0.62 + textureLod(uFgN, p * 0.034 + o.yx - uT * vec2(0.021, 0.011), l - 4.9).a * 0.38;
-    float a = smoothstep(0.46, 0.92, m * (0.14 + n * 1.36)) * uFgP.y * uA * (1.0 - smoothstep(uFgP.z, uFgP.w, distance(uFgV.yzw, w))) * abs(uFgS[k]);
+    float a = smoothstep(0.46, 0.92, m * (0.14 + n * 1.36)) * uFgP.y * uA * (1.0 - smoothstep(uFgP.z, uFgP.w, distance(uFgV.yzw, w))) * abs(uFgS[k]);${SFG ? ' if (abs(h - y) < 1.4 * ft) fgSeam = max(fgSeam, smoothstep(0.02, 0.12, a)); if (out0) continue;   // (the seam only as far as there is fog on it: none where the sheet is clear)' : ''}
     vec3 fc = sRGBTransferOETF(vec4(uFgC * mix(m3d_fsh, vec3(1.0), smoothstep(0.3, 0.85, n) * (0.5 + 0.5 * uA)), 1.0)).rgb;
     float t = clamp(a * 0.67, 0.0, 1.0) * (1.0 - max(d, 0.0)) * cv; c = vec4(mix(c.rgb, fc, t), c.a * (1.0 - t)); }
   return c;
@@ -183,7 +183,7 @@ void main() {
   gl_FragColor.rgb = c.rgb * fg.a + fg.rgb;${SFG ? `
   // (on the cut itself how much of the pixel the sheet covers is only guessed, and the guess left a dotted line, light on one side of a tree and dark on the other: there the picture just over the cut and just under it, half and half)
   if (seam > 0.0) { vec2 g = vec2((uV * vec4(pAt(vUv + uPx * vec2(1.0, 0.0), zAt(vUv + uPx * vec2(1.0, 0.0))), 1.0)).y - (uV * vec4(pAt(vUv - uPx * vec2(1.0, 0.0), zAt(vUv - uPx * vec2(1.0, 0.0))), 1.0)).y, (uV * vec4(pAt(vUv + uPx * vec2(0.0, 1.0), zAt(vUv + uPx * vec2(0.0, 1.0))), 1.0)).y - (uV * vec4(pAt(vUv - uPx * vec2(0.0, 1.0), zAt(vUv - uPx * vec2(0.0, 1.0))), 1.0)).y);
-    float gl = length(g), n = 0.0; vec3 s = vec3(0.0); if (gl > 1e-7) { g *= 2.0 / gl; for (int i = 0; i < 2; i++) { vec2 v = vUv + uPx * g * (i == 0 ? 1.0 : -1.0); float z = zAt(v); if (abs(z - z0) > 2.0 * tz) continue; vec4 f = fogCut((uV * vec4(pAt(v, z), 1.0)).xyz, ft, fp); s += texture2D(tC, v).rgb * f.a + f.rgb; n += 1.0; } if (n > 1.5) gl_FragColor.rgb = s * 0.5; } }` : ''}
+    float gl = length(g), n = 0.0; vec3 s = vec3(0.0); if (gl > 1e-7) { g *= 2.0 / gl; for (int i = 0; i < 2; i++) { vec2 v = vUv + uPx * g * (i == 0 ? 1.0 : -1.0); float z = zAt(v); if (abs(z - z0) > 2.0 * tz) continue; vec4 f = fogCut((uV * vec4(pAt(v, z), 1.0)).xyz, ft, fp); s += texture2D(tC, v).rgb * f.a + f.rgb; n += 1.0; } if (n > 1.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, s * 0.5, seam); } }` : ''}
 }`;
   // whether any part of the bank stands in the view, near enough for its sheets to show (js/map3d/air.js tiles: its ground in squares, each with its lowest and highest), and the camera's side of
   // each sheet, told from the sheets' height under it (over their edge: at the nearest)

@@ -899,6 +899,8 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     civiccenterplaza: [FA, 0.25, 1, NOL('Dark Gran GranD Sand Stone Teal Orange CourtB Steel Door Gold')],
     dolorespark: [FA, 0.2, 0.6, NOL('Sand CourtB CourtG CourtO Line Teal Orange Ballast Rail Gran GranB GranD Dark TileD Red Blue RugR RugC RugB RugY RugP RugW RugT Door')],
     portsmouthsquare: [FA, 0.45, 1, { sqTile: [FA, 0.3, 1], ...NOL('Gran GranB GranD Step Stone StoneS Dark Teal Orange Blue Door Bronze') }],
+    // (the two landmarks' grounds, js/map3d/icons-lm5.js: their stone and bronze alone; the benches, the play frames, the posts, the planting, the parked cars and the steel sculpture have the lamps' own light only)
+    huntingtonpark: [FW, 0.3, 0.45, { hpWood: 0, hpPlay: 0, hpRed: 0, hpBlue: 0, hpPost: 0 }], legiongrounds: [FW, 0.3, 0.45, { lgPost: 0, lgRed: 0, lgHeath: 0, lgPane: 0, lgCarW: 0, lgCarK: 0, lgCarB: 0, lgCarR: 0, lgCarG: 0 }],
     chinatown: 0,   // (js/map3d/chinatown.js: its lanterns and signs give their own light)
     sfpark: 0,   // (js/map3d/sfpark.js: its lamps, its domes and its screen give their own light)
     // the park structures of ?m3d-parkbits: the Temple of Music, the Murphy Windmill, McLaren Park's water tower and tanks

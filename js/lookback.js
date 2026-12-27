@@ -721,6 +721,7 @@ window.Lookback = (() => {
     const P = A.panel, p = period, R = recap(p), s = R.s, yr = R.yr, name = periodName(p);
     A.setHead({ eyebrow: yr ? 'Recap · the year' : 'Recap · the month', title: A.esc(name), onBack: backFromRecap, tools: [] });
     recapOwners = photosOn() ? new Set(ownersOf(s.ents)) : null; recapR = R;
+    if (hold) { if (io) { io.disconnect(); io = null; } recapOwners = null; P.innerHTML = '<div class="lk-rc"></div>'; return; } // its story is opening over it: the page waits (closeStory draws it)
     if (!s.ents.length) { if (io) { io.disconnect(); io = null; } P.innerHTML = `<p class="empty lk-empty">Nothing with a date in ${A.esc(name)}.</p>`; return; }
     const stamp = yr ? name : dayOf(p + '-01', { month: 'short' }) + ' ' + p.slice(0, 4), when = yr ? 'year' : 'month';
     const sub = [s.visits && plural(s.visits, 'visit'), s.places && plural(s.places, 'place walked', 'places walked'), recapOwners && `<span data-lk-phn>${phText(recapOwners, p)}</span>`, R.expl && A.esc(R.expl.text)].filter(Boolean).join(' · ');
@@ -768,6 +769,9 @@ window.Lookback = (() => {
   // with nothing to say is left out. It never moves on by itself: a tap on the right two
   // thirds (or the arrow keys, or its buttons) goes on, the left third goes back, Escape or its Close button closes it onto the year's page. It adds no entry to the history: Back leaves it and the page under it, as Back leaves the recap's page
   let sy = null; // the open story: { el, R, p, cards, i, back: the control that opened it }
+  // The year card on a phone opens the year's page and its story in one tap. The page's own work (its map, its photo lists, the picture
+  // to share) would land on the cover as it plays, and the story hides the page anyway: so the page is left empty until the story closes
+  let hold = false;
   const X_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>', GO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
   const hasPhoto = e => { const l = known.get(e.owner); return !!(l && l.some(x => x.t)); };
   const printHtml = (e, i) => `<figure class="lk-print p${i}">${picOf(e)}<figcaption><b>${A.esc(e.name)}</b><span>${A.esc(whereOf(e))}</span>${starsHtml(e)}</figcaption></figure>`;
@@ -825,9 +829,9 @@ window.Lookback = (() => {
     const name = A.esc(periodName(p)), el = document.createElement('div'); el.className = 'lk-sy'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', periodName(p) + ' recap');
     el.innerHTML = `<div class="lk-syc" tabindex="-1"><div class="lk-syt" aria-hidden="true"></div><div class="lk-syh"><b>Seven by Seven<em>.</em></b><span>${name} recap</span><button type="button" data-sy="close" aria-label="Close the recap">${X_SVG}</button></div><div class="lk-syb" aria-live="polite"></div><div class="lk-syn"><button type="button" data-sy="prev" aria-label="Previous card">${GO_SVG}</button><span class="lk-syno"></span><button type="button" data-sy="next" aria-label="Next card"><span></span>${GO_SVG}</button></div></div>`;
     document.body.appendChild(el); const app = document.getElementById('app'); if (app) app.inert = true; // the app under it: out of the tab order and of a screen reader's reach
-    const me = sy = { el, R, p, cards: storyCards(R), i: 0, back: back && back.isConnected ? back : null };
+    const me = sy = { el, R, p, cards: storyCards(R), i: 0, back: back && back.isConnected ? back : null, need: photosOn() && ownersOf(R.s.ents).some(o => !known.has(o)) }; // need: its cards are made without some photo list
     el.addEventListener('click', syClick); showCard(0); el.firstChild.focus({ preventScroll: true });
-    const os = photosOn() ? ownersOf(R.s.ents) : []; if (os.some(o => !known.has(o))) Promise.all(os.map(listOf)).then(() => { if (sy === me) { me.R = recap(p); reCard(); } }); // (the year's page asks for these lists too)
+    me.tm = setTimeout(syLists, 12000); // the photo lists the later cards use: once the cover has played (playYear), with the second card (showCard), or by this timer at the latest; not on top of the play
   }
   function marks() { // the bars along the top, the count and the two arrows, for the card on show
     const el = sy.el, i = sy.i, n = sy.cards.length, q = s => el.querySelector(s);
@@ -838,18 +842,28 @@ window.Lookback = (() => {
   function showCard(i) {
     if (!sy) return; i = Math.max(0, Math.min(sy.cards.length - 1, i)); if (i === sy.i && sy.drawn) return; stopPlay(); sy.i = i; sy.drawn = true; // a tap past either end draws nothing again (the last card may be showing how to save the picture)
     const el = sy.el, card = sy.cards[i], body = el.querySelector('.lk-syb');
-    el.firstChild.className = 'lk-syc ' + card.pal; body.innerHTML = card.html; marks();
+    el.firstChild.className = 'lk-syc ' + card.pal; body.innerHTML = card.html; sy.html = card.html; marks();
     body.querySelectorAll('canvas.lk-symap:not([data-lk-play])').forEach(cv => drawOn(cv, sy.R, { mh: .88 }));
     body.querySelectorAll('[data-lk-th]').forEach(t => listOf(t.dataset.lkTh).then(l => addImg(t, thumbFrom(l, t.dataset.date))));
     if (card.enter) card.enter(body);
+    if (i) syLists();
     if (body.querySelector('[data-lk-pv]')) { prepare(sy.p); shareBtn(); }
+  }
+  function syLists() {
+    const me = sy; if (!me || me.asked) return; me.asked = true; clearTimeout(me.tm);
+    if (me.need) Promise.all(ownersOf(me.R.s.ents).map(listOf)).then(() => { // (the page may have fetched them meanwhile: the cards are made again all the same)
+      if (sy !== me) return; me.R = recap(me.p); reCard(); const cur = me.cards[me.i];
+      if (cur.id === 'five' && cur.html !== me.html) { me.drawn = false; showCard(me.i); } // the best spots on show were picked without the photos: the card again
+      if (me.el.querySelector('[data-lk-pv]')) { prepare(me.p); shareBtn(); } // the picture on the last card: with the order the photos give
+    });
   }
   function reCard() { // every photo list is in: the cards again (the photos may add their card, a print may change its spot), the one on show left as it is
     if (!sy) return; const cur = sy.cards[sy.i], next = storyCards(sy.R), at = next.findIndex(c => c.id === cur.id); if (at < 0) return;
     sy.cards = next; sy.i = at; marks(); // (the card on show keeps what is drawn: showCard draws only on a change of card)
   }
   function closeStory() {
-    if (!sy) return; stopPlay(); const back = sy.back; sy.el.remove(); sy = null; const app = document.getElementById('app'); if (app) app.inert = false;
+    if (!sy) return; stopPlay(); clearTimeout(sy.tm); const back = sy.back; sy.el.remove(); sy = null; const app = document.getElementById('app'); if (app) app.inert = false;
+    if (hold) { hold = false; if (shown === 'recap' && period) renderRecap(); } // the page that waited under it
     const to = back && back.isConnected ? back : A.panel.querySelector('[data-lk="story"]'); if (to) to.focus({ preventScroll: true });
   }
 
@@ -862,15 +876,20 @@ window.Lookback = (() => {
   let play = null; // { raf, end(still) }
   function stopPlay(still) { const p = play; if (!p) return; play = null; cancelAnimationFrame(p.raf); p.end(!!still); } // still: the card stays (a resize, the theme), so it takes its end state
   // frame(ms played) returns false once it has drawn its last. The play has its own clock, which a frame moves on by the time since the
-  // frame before and never by more than STEP: when the page stalls (the 3D map still building under the story, a slow phone) the
-  // picture waits where it was and goes on from there, so nothing of it passes unseen. The clock starts with the third frame: the
-  // card's own first paint, the longest frame of all, comes between the first two
-  const STEP = 34;
+  // frame before and never by more than STEP: when the page stalls (the 3D map still drawing under the story, a slow phone) the
+  // picture waits where it was and goes on from there, so nothing of it passes unseen.
+  // The clock starts once two frames in a row came in time (the tap's own work is over), or after WAIT ms at the latest
+  const STEP = 34, WAIT = 900;
   function runPlay(frame, end) {
-    const p = play = { raf: 0, end }; let last = 0, ms = 0, n = 0;
-    const tick = now => { if (play !== p) return; if (n++ > 1) ms += Math.min(STEP, Math.max(0, now - last)); last = now; if (frame(ms) === false) { play = null; end(false); } else p.raf = requestAnimationFrame(tick); };
+    const p = play = { raf: 0, end }; let last = 0, ms = 0, n = 0, calm = 0, go = false, t1 = 0;
+    const tick = now => {
+      if (play !== p) return; if (!t1) t1 = now; const gap = Math.max(0, now - last);
+      if (go) ms += Math.min(STEP, gap); else if (n > 1 && ((calm = gap <= STEP ? calm + 1 : 0) > 1 || now - t1 > WAIT)) go = true;
+      n++; last = now; if (frame(ms) === false) { play = null; end(false, true); } else p.raf = requestAnimationFrame(tick);
+    };
     p.raf = requestAnimationFrame(tick);
   }
+  function soon(fn, end) { const p = play = { raf: 0, end }; p.raf = requestAnimationFrame(() => { p.raf = requestAnimationFrame(() => { if (play !== p) return; play = null; fn(); }); }); } // fn two frames on, unless the play is stopped first (then end, as runPlay's)
   const layerOf = (W, H) => { const x = document.createElement('canvas'); x.width = W; x.height = H; return x; };
   // The cover: the months tick by in PLAY ms, each place lights up on the day it was first explored (a flash that settles), each visit
   // drops a dot and deepens its place, and the sentence's numbers count along. `base` is the picture so far: when a place settles or
@@ -878,11 +897,21 @@ window.Lookback = (() => {
   // the places in that box and `coast`. So the last frame is the still map, and no frame draws more than what is flashing and the dots
   function playYear(body, R) {
     const cv = body.querySelector('canvas.lk-symap'); if (!cv) return;
-    const Wc = cv.clientWidth, Hc = cv.clientHeight, v = Wc && Hc && !reduced() ? mapView(R, Wc, Hc, { mh: .88 }) : null; if (!v) { drawOn(cv, R, { mh: .88 }); return; }
+    const Wc = cv.clientWidth, Hc = cv.clientHeight, v = Wc && Hc && !reduced() ? mapView(R, Wc, Hc, { mh: .88 }) : null; if (!v) { drawOn(cv, R, { mh: .88 }); syLists(); return; }
+    const y = +R.p, y0 = Date.UTC(y, 0, 1), span = Date.UTC(y + 1, 0, 1) - y0, fr = d => Math.max(0, Math.min(1, (Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) || 1) - y0) / span)); // a date as its share of the year
+    // the page's side: the month over the map, the ruler under it, the numbers (each counts the dates that have gone by)
+    const chip = body.querySelector('.lk-symon'), ticks = [...body.querySelectorAll('.lk-syrule i')], names = R.months.map(mo => mon(mo.k)), monF = R.months.map(mo => fr(mo.k + '-01')), ld = body.querySelector('.lk-syld');
+    const dates = { days: R.days.map(fr), spots: R.stops.filter(x => !x.e.n).map(x => fr(x.e.date)), visits: R.stops.map(x => fr(x.e.date)), hoods: R.s.hoods.map(h => fr(R.s.first.get(h))).sort((p, q) => p - q) };
+    const nums = [...body.querySelectorAll('[data-lk-n]')].map(el => ({ el, at: own(dates, el.dataset.lkN) || [], i: 0, shown: 0, last: el.textContent }));
+    if (ld) ld.style.minHeight = ld.offsetHeight + 'px'; // the sentence keeps the height it ends with, so the map above it keeps its size while the numbers grow
+    ticks.forEach(t => t.classList.remove('on')); nums.forEach(o => { o.el.textContent = '0'; });
+    const still = () => { nums.forEach(o => { o.el.textContent = o.last; }); ticks.forEach(t => { t.classList.add('on'); t.classList.remove('now'); }); if (chip) chip.classList.add('gone'); }; // the page's side at its end
+    // the map itself is made two frames on, once the card is on screen: its ground, its coast and every place in sight are drawn once
+    // here, the heaviest step of the play, and the tap that opened the story has enough to do
+    soon(() => {
     const dpr = 2, pal = NIGHT, g = geo(), { k, cx, cy } = v, W = cv.width = Math.round(Wc * dpr), H = cv.height = Math.round(Hc * dpr), c = cv.getContext('2d', { alpha: false }); // (the map covers all of it)
     const ground = layerOf(W, H), coast = layerOf(W, H), base = layerOf(W, H), gc = ground.getContext('2d'), cc = coast.getContext('2d'), bc = base.getContext('2d');
     const onMap = x => x.setTransform(k * dpr, 0, 0, k * dpr, (Wc / 2 - cx * k) * dpr, (Hc / 2 - cy * k) * dpr), flat = x => x.setTransform(1, 0, 0, 1, 0, 0);
-    const y = +R.p, y0 = Date.UTC(y, 0, 1), span = Date.UTC(y + 1, 0, 1) - y0, fr = d => Math.max(0, Math.min(1, (Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) || 1) - y0) / span)); // a date as its share of the year
     const hot = hex(pal.hot), land = hex(pal.land), glow = hex(pal.flash), tone = n => pal.lo + (pal.hi - pal.lo) * Math.min(1, ((n || 1) - 1) / 4), rgb = a => `rgb(${Math.round(a[0])},${Math.round(a[1])},${Math.round(a[2])})`;
     const tint = n => { const t = tone(n); return hot.map((x, i) => Math.round(x * t + land[i] * (1 - t))); }; // a place's fill after n visits, as paintMap mixes it
     // the places in sight: f is when a new one lights up (2: never), n its visits so far, set once its flash has settled into base
@@ -901,12 +930,6 @@ window.Lookback = (() => {
       bc.lineWidth = 1.5 / k; bc.strokeStyle = pal.edge; for (const q of o.near) if (q.set) bc.stroke(q.path);
       flat(bc); bc.drawImage(coast, x0, y0, w, h, x0, y0, w, h); bc.restore();
     };
-    // the page's side: the month over the map, the ruler under it, the numbers (each counts the dates that have gone by)
-    const chip = body.querySelector('.lk-symon'), ticks = [...body.querySelectorAll('.lk-syrule i')], names = R.months.map(mo => mon(mo.k)), monF = R.months.map(mo => fr(mo.k + '-01')), ld = body.querySelector('.lk-syld');
-    const dates = { days: R.days.map(fr), spots: R.stops.filter(x => !x.e.n).map(x => fr(x.e.date)), visits: drops.map(d => d.f), hoods: R.s.hoods.map(h => fr(R.s.first.get(h))).sort((p, q) => p - q) };
-    const nums = [...body.querySelectorAll('[data-lk-n]')].map(el => ({ el, at: own(dates, el.dataset.lkN) || [], i: 0, shown: 0, last: el.textContent }));
-    if (ld) ld.style.minHeight = ld.offsetHeight + 'px'; // the sentence keeps the height it ends with, so the map above it keeps its size while the numbers grow
-    ticks.forEach(t => t.classList.remove('on')); nums.forEach(o => { o.el.textContent = '0'; });
     flat(c); c.drawImage(base, 0, 0);
     const R1 = 2.7 * 1.55, R2 = 2.7, flash = [], stale = new Set(); let hi = 0, di = 0, mi = -1, over = false, moved = true; // stale: the places whose box of base is to be drawn again this frame, once each
     runPlay(ms => {
@@ -927,10 +950,8 @@ window.Lookback = (() => {
       for (const o of nums) { while (o.i < o.at.length && o.at[o.i] <= cur) o.i++; if (o.i !== o.shown) { o.shown = o.i; o.el.textContent = o.i; } }
       if (cur >= 1 && !over) { over = true; if (chip) chip.classList.add('gone'); if (ticks[mi]) ticks[mi].classList.remove('now'); }
       return !(over && !flash.length && ms >= PLAY + DROP);
-    }, still => {
-      ground.width = coast.width = base.width = 0; if (!still) return; // cut short with its card still up: the page's side at its end (remap draws the map)
-      nums.forEach(o => { o.el.textContent = o.last; }); ticks.forEach(t => { t.classList.add('on'); t.classList.remove('now'); }); if (chip) chip.classList.add('gone');
-    });
+    }, (cut, done) => { ground.width = coast.width = base.width = 0; if (cut) still(); if (done) syLists(); }); // cut short with its card still up: the page's side at its end (remap draws the map)
+    }, cut => { if (cut) still(); });
   }
   // The day to remember: the day's spots that have a position, numbered in the order they were made, the dashed line running from one
   // to the next. The ground (the day's neighborhoods tinted and named) is drawn once; a frame copies it and draws the line and the pins
@@ -1100,7 +1121,7 @@ window.Lookback = (() => {
     if (b.dataset.lkGo) { let l = null; try { l = JSON.parse(b.dataset.lkGo); } catch (e) {} if (l) { if (A.state.view === 'timeline') openFrom(l); else A.go(l, { tap: true }); } return; }
     if (b.dataset.lkYear) { year = b.dataset.lkYear; renderTimeline(); A.panel.scrollTop = 0; remember(); if (window.Motion) Motion.swap(A.panel.children); return; } // the year's months fade in (js/motion.js)
     if (b.dataset.lkJump) { if (b.getAttribute('aria-disabled') !== 'true') jump(b.dataset.lkJump); return; }
-    if (b.dataset.lkRecap) { const yc = !!b.closest('#lk-yr'); openRecap(b.dataset.lkRecap); if (yc) openStory(b.dataset.lkRecap); return; } // the year card on the first screen: the year's page, and its story over it
+    if (b.dataset.lkRecap) { const yc = !!b.closest('#lk-yr'); hold = yc && A.isPhone(); openRecap(b.dataset.lkRecap); if (yc) openStory(b.dataset.lkRecap); if (hold && !sy) { hold = false; renderRecap(); } return; } // the year card on the first screen: the year's page, and its story over it
     if (b.dataset.lkRm) { li.querySelector('.lk-dv').hidden = true; li.querySelector('.lk-rmq').hidden = false; li.querySelector('[data-lk-no]').focus(); return; }
     if (b.hasAttribute('data-lk-no')) { li.querySelector('.lk-rmq').hidden = true; li.querySelector('.lk-dv').hidden = false; li.querySelector('[data-lk-rm]').focus(); return; }
     if (b.dataset.lkYes) { removeVisit(id, b.dataset.lkYes); return; }

@@ -41,6 +41,7 @@
   // violet, and the warm light thrown back from the street (the bounce, in chunks()) had too little green to balance the sky's blue, so the two made purple. Both now
   // have their green: a white wall in shade is a cool grey-blue, about as bright as before. The night keeps its own
   const TN = !/[?&]m3d-tint=old(?:&|$)/.test(location.search);
+  const SFG = !/[?&]m3d-sfglitch=old(?:&|$)/.test(location.search);   // ?m3d-sfglitch=old: the yards' brown stains and their blue rims, the line over the horizon and City Hall's dim dome, as they were
   const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);   // ?m3d-glitch=old: the ground, the water, the fog and the shell of St. Mary's with their faults, as they were (js/map3d.js, coast.js, fabric.js, roads.js and models.js have the rest)
   const DT = !/[?&]m3d-detail=0(?:&|$)/.test(location.search);   // ?m3d-detail=0: the roofs' colours and the street's band as they were, without shopfronts (js/map3d/real.js has the rest)
   const EBL = window.M3D.land && window.M3D.land.EB || null;   // (Lake Merritt's own water; ?m3d-eastbay=old: null, and nothing below changes)
@@ -572,7 +573,9 @@ ${LVSKY}  }
   // Tint the space between the cloud base and the distant ridges.
   float haze = (1.-m3dS.x)*(1.-m3dS.y)*(1.-m3dS.w);
   vec3 air = mix(uHorizon,vec3(.94,.86,.67),haze*.093*(1.-smoothstep(-.35,.7,el))*smoothstep(-1.7,-.35,el));${LVV ? ' if (m3d_dst.x > 0.5) air = mix(c, uHorizon, clamp(m3dS.y + m3dS.w, 0.0, 1.0));' : ''}
-  c = mix(air,c,smoothstep(-.65,.82,el));
+  ${SFG ? `// (the same air as the sea's far end, down to where the clouds' own begins: the sky's warm tint and its film ran on under the horizon and stopped at the end of the sea in a hard level line)
+  ${LVV ? 'if (m3d_dst.x > 0.5) c = mix(air,c,smoothstep(-.65,.82,el)); else   // (Las Vegas has no sea: its sky keeps the foot its plain is painted to)\n  ' : ''}{ air = mix(uHorizon, air, max(m3dS.x, smoothstep(-.12, .5, el)));
+  c = mix(air,c,smoothstep(mix(-.12,-.65,m3dS.x),mix(1.05,.82,m3dS.x),el)); }` : 'c = mix(air,c,smoothstep(-.65,.82,el));'}
   // Layer the far shoreline under a reflected band of city light.
   float late=m3d_k3.x;
   float veil=(1.-smoothstep(-.3,2.6,el))*smoothstep(-6.,-1.8,el);
@@ -924,8 +927,8 @@ if (window.M3D.land && window.M3D.land.EB) FLOODS.portcranes = ['#ffd08c', 0.62,
   function light(id, g, names, mat, day, lin, away) {
     const F = FLOODS[id] === undefined ? (away ? FLOOD_LV : ANY) : FLOODS[id]; if (!FLOOD || !F) return null;
     const P = g.attributes.position.array, N = g.attributes.normal.array, G = g.attributes.glow.array, n = mat.length, A = new Int16Array(n * 4), h = Math.max(1e-6, g.boundingBox.max.y), W = 32767 / 32, more = F[3] || {};
-    const M = names.map((m, i) => { const o = more[m] !== undefined ? more[m] : FLOOD_OUT.test(m) || !LVO && FLOOD_OUTLV.test(m) ? 0 : F; if (!o || !day[i]) return null; const c = lin(o[0]); return { c: c.map((v, k) => v * o[1] * Math.pow(day[i][k], 0.8)), up: 1 / ((o[2] || F[2]) * h), from: (o === F ? 0 : o[3] || 0) * h }; });
-    for (let i = 0; i < n; i++) { const m = M[mat[i]]; if (!m || G[i] < 0) continue; const j = i * 3, up = Math.min(1, Math.max(0, (N[j + 1] - 0.4) / 0.5));
+    const M = names.map((m, i) => { const o = more[m] !== undefined ? more[m] : FLOOD_OUT.test(m) || !LVO && FLOOD_OUTLV.test(m) ? 0 : F; if (!o || !day[i]) return null; const c = lin(o[0]); return { c: c.map((v, k) => v * o[1] * Math.pow(day[i][k], 0.8)), up: 1 / ((o[2] || F[2]) * h), from: (o === F ? 0 : o[3] || 0) * h, lit: o !== F && !!o[4] }; });
+    for (let i = 0; i < n; i++) { const m = M[mat[i]]; if (!m || G[i] < 0 && !m.lit) continue; const j = i * 3, up = Math.min(1, Math.max(0, (N[j + 1] - 0.4) / 0.5));
       const k = (1 - 0.86 * up * up * (3 - 2 * up)) * (0.76 + 0.24 * (N[j] * -0.55 + N[j + 2] * 0.83)), q = i * 4;   // (a roof takes little of a light from below; the south-west side a little more than the north-east)
       for (let a = 0; a < 3; a++) A[q + a] = Math.min(1, m.c[a] * k) * 32767; A[q + 3] = Math.max(-1, Math.min(1, (P[j + 1] - m.from) * m.up / 32)) * 32767; }
     return A;
@@ -933,6 +936,7 @@ if (window.M3D.land && window.M3D.land.EB) FLOODS.portcranes = ['#ffd08c', 0.62,
   // in builtMat (js/map3d.js): the light itself, on the wall as its windows leave it (a pane takes little of it); and, by day, the shoulder on white: what is
   // brighter than about four fifths is eased towards a ceiling just under paper white, by its own brightness, so two sunlit sides of a white wall still differ
   // (with the pop, whose night glow is about four times as strong and starts lower (js/map3d/post.js), the brightest of this light is eased under what that glow takes for a lamp, by its brightness alone: Coit Tower's foot went to blank white)
+  if (SFG) FLOODS.cityhall.push({ sfDome: ['#ffcc80', 0.45, 0.3, 0.55, 1], sfGold: ['#ffd27a', 1.6, 3] });   // (the fifth number: also on what has a light of its own, as the dome has; without it that gets none of this; warm gold, from the dome's foot up and weaker towards the lantern, so its ribs still read. City Hall's dome lit as a whole, as it is in life: from across the city it is what the building is known by, and by its few small lamps alone it was a dim spot)
   const FLOODF = !FLOOD ? '' : !PO ? `if (uFlood > 0.0) totalEmissiveRadiance += vFlood.rgb * exp(-max(vFlood.a * 32.0, 0.0)) * uFlood * clamp(diffuseColor.rgb / max(vColor.rgb, vec3(0.01)), 0.0, 1.2);`
     : `if (uFlood > 0.0) { vec3 fl = vFlood.rgb * exp(-max(vFlood.a * 32.0, 0.0)) * uFlood * clamp(diffuseColor.rgb / max(vColor.rgb, vec3(0.01)), 0.0, 1.2); float fy = dot(fl, vec3(0.3, 0.59, 0.11)); if (fy > 0.26) fl *= (0.26 + 0.16 * (1.0 - exp((0.26 - fy) / 0.16))) / fy; totalEmissiveRadiance += fl; }`;
   const WHITEF = WHITE ? `if (m3dS.x < 0.5 && (twK < 1.5 || twK > 2.5)) { vec3 wo = outgoingLight; float wl = min(wo.r, min(wo.g, wo.b)), wm = smoothstep(0.50, 0.90, wl);
@@ -1169,15 +1173,15 @@ ${GLI ? `    float sheen0 = sheen, gust = smoothstep(.30,.66,m3dBr(gp/vec2(5.3,3
 ${v === 'a' ? `    vec3 gc = mix(pave, sand, lv) * (0.72 + 0.56 * gw);
     gc *= mix(vec3(1.0), hue, 0.50);
     float gk = 0.78 * (1.0 - smoothstep(3.3, 5.3, log(gd + 1.0)));` : `    float town = 0.0; ${cores.map(c => `{ vec2 t = (gp - vec2(${c[0].toFixed(1)}, ${c[1].toFixed(1)})) / ${c[2].toFixed(1)}; town = max(town, exp(-dot(t, t))); }`).join(' ')}
-    float yd = gYd >= 0.0 ? gYd : 0.3 * (1.0 - town), mid = mix(gYd >= 0.0 ? 0.42 : 1.0, smoothstep(0.18, 0.262, gSt + 0.03 * (g3 - 0.5)${rows ? ' + 0.055 * smoothstep(2.9, 4.0, log(gd + 1.0)) * step(0.65, gYd)' : ''}), uGdS);
+    float yd = gYd >= 0.0 ? gYd : 0.3 * (1.0 - town), mid = mix(gYd >= 0.0 ? 0.42 : 1.0, ${SFG ? 'smoothstep(mix(0.18, 0.150, spHill), mix(0.262, 0.182, spHill), gSt + 0.03 * (1.0 - spHill) * (g3 - 0.5)' : 'smoothstep(0.18, 0.262, gSt + 0.03 * (g3 - 0.5)'}${rows ? ' + 0.055 * smoothstep(2.9, 4.0, log(gd + 1.0)) * step(0.65, gYd)' : ''}), uGdS);
     float yard = mid * smoothstep(0.62 - yd, 0.86 - yd, 0.2 + 0.6 * gw), lot = mid, open = smoothstep(0.235, 0.28, gSt) * step(gSt, 1.0) * step(0.0, gYd) * uGdS * (1.0 - 1.1 * yd);   // (open: as far from a street as a block goes, where the streets are surveyed; mid: about the share of a block, until they are there)
     yard *= 1.0 - lv; lot *= (1.0 - yard) * max(0.85 * open, smoothstep(0.44, 0.60, g2 * 0.6 + g1 * 0.4)) * mix(1.0, 0.7, lv);
 ${GLI ? `    float lw = clamp(fwidth(gSt), 0.002, 0.03), lk = gPv * smoothstep(0.163 - lw, 0.163 + lw, gSt);   // (a paved place's lot, gPv: js/map3d/fabric.js near: one even sheet of asphalt from the sidewalk's edge in, not a patch by chance)
     yard *= 1.0 - gPv; lot = mix(lot, 1.15 * lk, gPv);
 ` : ''}    vec3 gc = mix(pave, mix(sand, vec3(0.475, 0.41, 0.33), smoothstep(0.35, 0.7, gw)), lv);
     gc = mix(gc, vec3(0.17, 0.187, 0.205), 0.8 * lot);
-${rows ? `    float sf = step(0.0, gYd), gn = g3 * 0.5 + g1 * 0.5;   // (sf: San Francisco's places, where the rows stand)
-    gc = mix(gc, mix(mix(vec3(0.28, 0.245, 0.16), vec3(0.185, 0.215, 0.085), sf), mix(vec3(0.12, 0.25, 0.10), vec3(0.070, 0.205, 0.066), sf), smoothstep(0.30 - 0.10 * sf, 0.52 - 0.06 * sf, gn)), yard * (0.92 + 0.03 * sf));` : `    gc = mix(gc, mix(vec3(0.28, 0.245, 0.16), vec3(0.12, 0.25, 0.10), smoothstep(0.30, 0.52, g3 * 0.5 + g1 * 0.5)), yard * 0.92);`}
+${rows ? `    float sf = step(0.0, gYd), gn = g3 * 0.5 + g1 * 0.5;${SFG ? ' gn = mix(gn, max(gn, 0.40), sf * smoothstep(0.24, 0.28, gSt));' : ''}   // (the last: a yard as deep in its block as this, in San Francisco (elsewhere no street is known), is an open lawn, and has none of the dry brown that stood on lawns as a stain; sf: San Francisco's places, where the rows stand)
+    gc = mix(gc, mix(mix(vec3(0.28, 0.245, 0.16), vec3(0.185, 0.215, 0.085), sf), mix(vec3(0.12, 0.25, 0.10), vec3(0.070, 0.205, 0.066), sf), smoothstep(0.30 - 0.10 * sf, 0.52 - 0.06 * sf, gn)), yard * (0.92 + 0.03 * sf));${SFG ? ' gc = mix(gc, mix(uPkLawn, uPkDeep, 0.35) * 0.80, 0.85 * spHill * yard);' : ''}` : `    gc = mix(gc, mix(vec3(0.28, 0.245, 0.16), vec3(0.12, 0.25, 0.10), smoothstep(0.30, 0.52, g3 * 0.5 + g1 * 0.5)), yard * 0.92);`}
     gc *= ${GLI ? 'mix(0.90 + 0.22 * g2, 1.0, 0.8 * gPv)' : '0.90 + 0.22 * g2'};
     gc *= mix(vec3(1.0), hue, ${GLI ? '(1.0 - 0.6 * gPv) * ' : ''}mix(mix(0.23, 0.12, max(lot, yard)), 0.15, lv) + 0.34 * ${rows ? '(1.0 - 0.85 * yard * sf) * ' : ''}smoothstep(2.95, 4.0, log(gd + 1.0)));   // (the tint first, a few streets off, then the colour itself)
     float gk = 0.94 * (1.0 - smoothstep(3.3, 5.3, log(gd + 1.0)));${rows ? `
@@ -1185,7 +1189,7 @@ ${rows ? `    float sf = step(0.0, gYd), gn = g3 * 0.5 + g1 * 0.5;   // (sf: San
     gc *= mix(oy / max(dot(gc, vec3(0.3, 0.59, 0.11)), 1e-4), 1.0, day);   // (by night only the hue is its own: as dark as the place's was)
 ${LVV ? `    if (lv > 0.5) { gk = 1.0${LVB ? ` - ${LVWASH.toFixed(3)} * smoothstep(2.9, 4.3, log(gd + 1.0))` : ''}; vec3 g0 = mix(sand, vec3(0.475, 0.41, 0.33), smoothstep(0.35, 0.7, gw)); g0 = mix(g0, vec3(0.17, 0.187, 0.205), 0.15 * ${v === 'a' ? '0.0' : 'lot'} * (1.0 - smoothstep(14.0, 40.0, gd))) * (0.90 + 0.22 * g2);${LVB ? ' own *= mix(1.0, dot(g0, vec3(0.3, 0.59, 0.11)) / 0.46, 0.7 * uGdK);' : ''} gc = mix(g0 * vec3(0.105, 0.105, 0.16), g0, day);   // (Las Vegas: the desert's tan from far off too, not the places' colours; a lens or a filter still shows those, uGdK; ?m3d-valley=b: a faint wash of them from afar)
       float fe = vColor.a > 0.9795 && vColor.a < 0.987 ? (vColor.a - 0.981) / 0.004 : vColor.a > 0.5003 && vColor.a < 0.5016 ? (vColor.a - 0.5004) / 0.001 : -1.0; if (fe > -0.5) gk = 0.5 - 0.5 * clamp(fe, 0.0, 1.0); }   // (a place selected, pointed at or picked, js/map3d.js paintTile: half its own colour on its top, all of it on its edge and walls)
-` : ''}    diffuseColor.rgb = mix(own, gc, gk * uGdK * gOwn * top);
+` : ''}    ${SFG ? 'gc = mix(gc, vec3(0.60, 0.50, 0.385) * (0.94 + 0.12 * g2), spSand * day); gOwn = mix(gOwn, 1.0, spSand * step(0.02, gOwn));\n    ' : ''}diffuseColor.rgb = mix(own, gc, gk * uGdK * gOwn * top);
   }
 #endif
 `;
@@ -1235,6 +1239,30 @@ ${LVV ? `    if (lv > 0.5) { gk = 1.0${LVB ? ` - ${LVWASH.toFixed(3)} * smoothst
   diffuseColor.rgb = mix(vec3(0.36, 0.76, 0.72), vec3(0.90, 0.95, 0.95), clamp(foam / max(al, 0.001), 0.0, 1.0) * smoothstep(0.0, 0.5, foam));
   diffuseColor.a = al * smoothstep(-0.004, 0.03, sd + rk) * vSf.w * uSfK * mix(0.75, 1.0, day); if (diffuseColor.a < 0.004) discard; }`;
   // the night's middle distances (NM): the ground of a place, in js/map3d.js's ground shader after its parks and hills (top, parkZone, hill are that shader's)
+  // A few places of San Francisco's ground put right by hand, in js/map3d.js's ground shader before the calmer ground and the parks (map units; ?m3d-sfglitch=old without):
+  // spHill: the hills from Twin Peaks to Glen Park, whose streets wind and whose houses stand back: their yards begin at the pavement's edge, not after a grey strip that turned
+  //   blue in the shade, and are nearer the lawns' green. spLawn: Pioneer Park whole, where the stub of a road's pavement stuck in its lawn. spNo: no lawn: on Rincon Park's walk
+  //   along the bay, whose edge was the grass's own torn one, and under the Cliff House. spSand: the strip between the Great Highway and the beach there, sand and not flat green.
+  // None of them told by its colour, for a lens or the night paints it anew, nor by a height that a selected place's lift changes.
+  // Two scraps of the ground's own mesh that stand in the water are left out: the low skirts on both sides of Fort Point, flat cream slabs with straight sides (a small beach stays between the two bluffs), and a post in the mouth of the Marina's harbor
+  const SPOTS = !SFG ? '' : `
+float spHill = 0., spLawn = 0., spNo = 0., spSand = 0., spPave = 0., spTar = 0., spHaze = 0.;
+{ vec3 sw = m3dWorld(-vViewPosition); vec2 sp = sw.xz; float sy = sw.y / uPkVex;
+  if (sp.x > 393. && sp.x < 452. && sp.y > 822. && sp.y < 892.) {
+    if (sp.y > 822.9 && sp.y < 826. && (hillN.y > .5 || uSpLift < .01) && (sp.x > 393.4 && sp.x < 395.5 && sy < .075 && (sp.x < 395.05 || sp.y > 823.4) || sp.x > 396.2 && sp.x < 398.5 && sy < .05 && (sp.x > 396.62 || length(sp - vec2(396.705, 823.637)) < .35))) discard;   // (with the Presidio selected, uSpLift, its headland stands .25 higher and keeps its walls down to the water, hillN; the slabs lie where they lay and stay out)
+    { vec2 a = sp - vec2(418.238, 825.64), b = vec2(.068, .50); if (length(a - b * clamp(dot(a, b) / dot(b, b), 0., 1.)) < .044 && (sp.y < 826.02 - (sp.x - 418.29) * .14 || SP_COAST && sp.y < 826.08)) discard; }   // (up to the quay's edge, and what of it lies on the quay, the coast's own mesh: SP_COAST, js/map3d.js)
+    spHill = smoothstep(409., 411., sp.x) * (1. - smoothstep(425., 427., sp.x)) * smoothstep(867., 869., sp.y) * (1. - smoothstep(888., 890., sp.y));
+    spLawn = step(438.9, sp.x) * step(sp.x, 439.6) * step(829.2, sp.y) * step(sp.y, 830.12);
+    { vec2 a = sp - vec2(439.062, 829.63), b = vec2(.062, .22); spLawn = max(spLawn, 2. * (1. - smoothstep(.05, .06, length(a - b * clamp(dot(a, b) / dot(b, b), 0., 1.))))); }   // (and the notch between the two pieces of it filled)
+    if (sp.x > 440.4 && sp.x < 442.0 && sp.y > 830.0 && sp.y < 832.0 && gYd > 0.) { gYd = 0.; spPave = 1.; }   // (spPave: paving over the whole of it; a lone worm of a yard on the paving below Telegraph Hill)
+    if (sp.x > 449.9 && sp.y > 850.6 && sp.y < 851.6) { float l = min(min(spSeg(sp, vec2(450.02, 851.41), vec2(450.267, 851.234)), spSeg(sp, vec2(450.267, 851.234), vec2(450.459, 851.118))), min(spSeg(sp, vec2(450.459, 851.118), vec2(450.600, 850.936)), spSeg(sp, vec2(450.600, 850.936), vec2(450.712, 850.804)))); spTar = 1. - smoothstep(.032, .038, l); }   // (spTar: asphalt as js/map3d/lots.js has it, in the seam of the ballpark's car park, whose two parts lie at two heights)
+    if (sp.x > 448.7 && sp.y > 837.3 && sp.y < 839.5) { vec2 a = sp.y < 838.52 ? vec2(449.312, 837.967) : vec2(449.795, 838.52), n = sp.y < 838.52 ? vec2(.731, -.682) : vec2(.918, -.396); spNo = smoothstep(-.008, .008, dot(sp - a, n)); }
+  }
+  if (sp.x > 372.9 && sp.x < 375. && sp.y > 848.6 && sp.y < 853.5) { float e = sp.y < 850.7 ? min(373.62 + (sp.y - 848.7) * .57, 373.54 + (sp.y - 848.8) * .9) : 374.76; spNo = spSand = (1. - smoothstep(e - .03, e + .03, sp.x)) * smoothstep(848.6, 848.8, sp.y) * (1. - smoothstep(853.2, 853.5, sp.y)); }
+  if (sp.x > 505. && sp.x < 534. && sp.y > 718. && sp.y < 742.) { float d = length(vViewPosition);   // (spHaze: the end of a place's block on the hills over El Cerrito: from across the bay, a low look from some 14 km off, its wall stood on the skyline as a dark block with a straight-cut end. There the haze of the horizon takes it, more and more towards its end; nearer or from higher up nothing of it changes)
+    spHaze = .9 * smoothstep(507., 527., sp.x) * smoothstep(1.2, 2.6, sy) * smoothstep(80., 125., d) * (1. - smoothstep(.045, .085, (cameraPosition.y - sw.y) / d)); }
+}
+`;
   const NGROUND = `
   if (m3dG.z > 0.0) {
     vec3 nc = diffuseColor.rgb; float ny = max(dot(nc, vec3(0.3, 0.59, 0.11)), 1e-4); vec3 hue = max(mix(vec3(1.0), nc / ny, ${qn('nsat', 1.15).toFixed(3)}), 0.0);
@@ -1597,7 +1625,7 @@ float twN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); 
 
   window.M3D.paint = {
     TWIN, TWINF, live: false, PO, AU, AC, AF, state: SS, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
-    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, SAND, SURF, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, LVCITY: LVV ? LVCITY : '', desert: LVV ? on => { PC[P_.indexOf('dst') * 3] = on ? 1 : 0; } : null, PIER0: PON ? PIER0 : 0, LVFACE, lvSetting,
+    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, SPOTS, SAND, SURF, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, LVCITY: LVV ? LVCITY : '', desert: LVV ? on => { PC[P_.indexOf('dst') * 3] = on ? 1 : 0; } : null, PIER0: PON ? PIER0 : 0, LVFACE, lvSetting,
     WATER: WATER_R, FREE, DAB, STN, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,
     frame(t, quality, land, mid) { SH.x = t; SH.y = quality > 0 ? 0 : 1; SH.z = land || 0; SH.w = mid || 0; }

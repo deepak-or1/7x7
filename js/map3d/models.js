@@ -1282,9 +1282,9 @@
   // real: the real buildings are drawn (js/map3d/real.js): no filler towers in San Francisco or Oakland, no made-up resorts on the Strip
   function city(placeAt, ground, vegas, lms, real) {
     adopt();
-    const parts = {}, of = place => parts[place] || (parts[place] = new Builder()), stand = (place, g) => { const b = of(place); b.gs = (b.gs || 0) + g; b.gn = (b.gn || 0) + 1; return b; }, placed = PLACED.map(p => proj([p[1], p[2]])), K25 = 2.5 * K * HS, foot = [];   // (K25: the fillers drawn whole at the buildings' HX, plan and height, as they were at 2.5) // foot: [x, z, radius] of everything stood here, for the city fabric to keep clear of
+    const parts = {}, of = place => parts[place] || (parts[place] = new Builder()), stand = (place, g) => { const b = of(place); b.gs = (b.gs || 0) + g; b.gn = (b.gn || 0) + 1; return b; }, hung = id => !!(window.M3D.lmTown || {})[id], placed = PLACED.filter(p => !hung(p[0])).map(p => proj([p[1], p[2]])), K25 = 2.5 * K * HS, foot = [];   // (K25: the fillers drawn whole at the buildings' HX, plan and height, as they were at 2.5) // foot: [x, z, radius] of everything stood here, for the city fabric to keep clear of. hung: a model that hangs on the real buildings of a neighbourhood (M3D.lmTown): without those it is not drawn, and nothing here keeps clear of it
     // a filler (a circle of radius r at x, z) stands clear of what each landmark has built: its plan box, at its own size, grown by 1.3
-    const built = (lms || []).map(l => { const b = l.geometry.boundingBox; return [l.x + b.min.x * 1.3, l.z + b.min.z * 1.3, l.x + b.max.x * 1.3, l.z + b.max.z * 1.3]; });
+    const built = (lms || []).filter(l => !hung(l.id)).map(l => { const b = l.geometry.boundingBox; return [l.x + b.min.x * 1.3, l.z + b.min.z * 1.3, l.x + b.max.x * 1.3, l.z + b.max.z * 1.3]; });
     const onLm = (x, z, r) => built.some(b => Math.hypot(x - Math.min(b[2], Math.max(b[0], x)), z - Math.min(b[3], Math.max(b[1], z))) < r);
     const clusters = [
       { c: [-122.3990, 37.7918], r: 6.4, n: 40, hi: 205, lo: 42, ok: ['Financial District', 'South of Market', 'Downtown/Civic Center', 'Chinatown'], seed: 7, grid: 9, soma: 45, real: true },

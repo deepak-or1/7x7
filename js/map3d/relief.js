@@ -28,6 +28,9 @@
   // as it is wide, and the fold where the two met drew a dark crease all along the foot of the slope. (Of Alcatraz the west only: at its south-east the land beside the block is held level with its edge, js/map3d/coast.js rimY, and a lip going down cut a fold in that lawn) (?m3d-ground2=old: level, as it was)
   const LIPS = /[?&]m3d-ground2=old(?:&|$)/.test(location.search) || !G.regions.sf ? [] : [[-122.3740, 37.8035, -122.3580, 37.8165], [-122.4280, 37.8235, -122.42157, 37.8300], [-122.4940, 37.8230, -122.4830, 37.8330]].map(b => { const p = Geom.proj([b[0], b[3]]), q = Geom.proj([b[2], b[1]]); return [p[0], p[1], q[0], q[1]]; });
   const lipOn = (x, z) => LIPS.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3]), eased = (y, h) => h < y ? y + (h - y) * 0.7 : y;
+  // San Francisco's ground without steps: the two places over the City's line, Daly City and Brisbane, are read there as closely as the City is (seam, in make), a block's level lip never stands more than LIP_T
+  // over the next block's ground (lipTo), and a gap between two blocks along that line that no lip covers is closed (?m3d-ground3=old: none of it, as it was)
+  const G3 = !/[?&]m3d-ground3=old(?:&|$)/.test(location.search), LIP_T = 0.5 / land.UNIT_M;
   // the height of the lip's outer end, y the top's edge it hangs from at (x, z), h the ground there (js/map3d/coast.js: what stands on it)
   const lipEnd = (x, z, y, h) => { const e = y - BEV * (land.WATER ? Math.min(0.18, y * 2.4) : 0.18); return lipOn(x, z) ? eased(e, h) : e; };
   const NK = 1.5;                         // how much of a slope the light sees (1: all of it): softer, so a shaded slope keeps its place's colour
@@ -104,7 +107,7 @@
   }
   // the normal the light sees there: the slope across two cells, softened
   function nL(L, x, z, out) {
-    const e = L.tw ? L.S + (L.tw - L.S) * (1 - TWIN.w(x, z)) : L.S, gx = (hL(L, x + e, z) - hL(L, x - e, z)) / (2 * e) * NK, gz = (hL(L, x, z + e) - hL(L, x, z - e)) / (2 * e) * NK, l = Math.sqrt(gx * gx + 1 + gz * gz);
+    const e = L.tw ? L.S + (L.tw - L.S) * (1 - TWIN.w(x, z)) : L.part ? L.S + (SC - L.S) * (1 - L.part.w(z)) : L.S, gx = (hL(L, x + e, z) - hL(L, x - e, z)) / (2 * e) * NK, gz = (hL(L, x, z + e) - hL(L, x, z - e)) / (2 * e) * NK, l = Math.sqrt(gx * gx + 1 + gz * gz);
     out[0] = -gx / l; out[1] = 1 / l; out[2] = -gz / l; return out;
   }
 
@@ -116,17 +119,18 @@
   // land.js counts area, which is clockwise seen from above), R (per ring: the ids of its points in order, and where each came
   // from: the ring's point before it and how far along the edge to the next), LV (the lattice points used: P's id by lattice index)
   // fine(i, j): a whole cell drawn on the lattice of half its step (Twin Peaks), two triangles to each of its quarters; beside one that is not, a fan about its middle with no point on that side
+  // L.part (seam, in make): from its row j on the lattice says no more than one four times as wide does, and is cut in cells that wide
   function tess(L, rings, fine) {
-    const S = L.S, x0 = L.x0, z0 = L.z0, nx = L.nx, nz = L.nz, cx = nx - 1, cz = nz - 1, P = [], T = [], R = [], LV = new Int32Array(nx * nz).fill(-1);
+    const JC = L.part ? L.part.j : Infinity, S = L.S, x0 = L.x0, z0 = L.z0, nx = L.nx, nz = L.nz, cx = nx - 1, cz = nz - 1, P = [], T = [], R = [], LV = new Int32Array(nx * nz).fill(-1);
     const lat = (i, j) => { const k = j * nx + i; let v = LV[k]; if (v < 0) { v = LV[k] = P.length / 2; P.push(x0 + i * S, z0 + j * S); } return v; };
     const HV = new Map(), half = (i, j) => { const k = j * 2 * nx + i; let v = HV.get(k); if (v === undefined) { v = P.length / 2; HV.set(k, v); P.push(x0 + i * S / 2, z0 + j * S / 2); } return v; };   // (a point of the lattice of half the step)
-    const cellOf = (x, z) => clamp(Math.floor((z - z0) / S), 0, cz - 1) * cx + clamp(Math.floor((x - x0) / S), 0, cx - 1);
+    const cellOf = (x, z) => { let j = clamp(Math.floor((z - z0) / S), 0, cz - 1), i = clamp(Math.floor((x - x0) / S), 0, cx - 1); if (j >= JC) { j -= j % 4; i -= i % 4; } return j * cx + i; };
     const cells = new Map(), whole = [], ts = [];
     for (const r of rings) {
       const n = r.length, ids = [], src = [];
       for (let a = 0; a < n; a++) {
         const p = r[a], q = r[(a + 1) % n]; ids.push(P.length / 2); src.push(a, 0); P.push(p[0], p[1]); ts.length = 0;
-        for (let ax = 0; ax < 2; ax++) { const f0 = (p[ax] - (ax ? z0 : x0)) / S, f1 = (q[ax] - (ax ? z0 : x0)) / S, lo = Math.min(f0, f1), hi = Math.max(f0, f1); for (let li = Math.ceil(lo); li <= hi; li++) { const t = (li - f0) / (f1 - f0); if (t > 1e-9 && t < 1 - 1e-9) ts.push(t); } }
+        for (let ax = 0; ax < 2; ax++) { const f0 = (p[ax] - (ax ? z0 : x0)) / S, f1 = (q[ax] - (ax ? z0 : x0)) / S, lo = Math.min(f0, f1), hi = Math.max(f0, f1); for (let li = Math.ceil(lo); li <= hi; li++) { const t = (li - f0) / (f1 - f0); if (t > 1e-9 && t < 1 - 1e-9 && !(li % 4 && (ax ? li : (p[1] + (q[1] - p[1]) * t - z0) / S) > JC)) ts.push(t); } }
         if (ts.length > 1) ts.sort((u, v) => u - v);
         let last = 0; for (const t of ts) { if (t - last < 1e-9) continue; last = t; ids.push(P.length / 2); src.push(a, t); P.push(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t); }
       }
@@ -173,8 +177,8 @@
     // the cells the outline passes through. A cell's sides, walked with the cell on the left: corner 0 (i, j), 1 (i + 1, j),
     // 2 (i + 1, j + 1), 3 (i, j + 1); u: how far round, 0 to 4
     for (const [c, list] of cells) {
-      const i = c % cx, j = (c - i) / cx, ax = x0 + i * S, az = z0 + j * S;
-      const uOf = id => { const x = (P[id * 2] - ax) / S, z = (P[id * 2 + 1] - az) / S, d0 = z, d1 = 1 - x, d2 = 1 - z, d3 = x, m = Math.min(d0, d1, d2, d3); return m === d0 ? clamp(x, 0, 1) : m === d1 ? 1 + clamp(z, 0, 1) : m === d2 ? 2 + clamp(1 - x, 0, 1) : 3 + clamp(1 - z, 0, 1); };
+      const i = c % cx, j = (c - i) / cx, ax = x0 + i * S, az = z0 + j * S, K = j >= JC ? 4 : 1, SK = S * K;
+      const uOf = id => { const x = (P[id * 2] - ax) / SK, z = (P[id * 2 + 1] - az) / SK, d0 = z, d1 = 1 - x, d2 = 1 - z, d3 = x, m = Math.min(d0, d1, d2, d3); return m === d0 ? clamp(x, 0, 1) : m === d1 ? 1 + clamp(z, 0, 1) : m === d2 ? 2 + clamp(1 - x, 0, 1) : 3 + clamp(1 - z, 0, 1); };
       for (const ch of list) { ch.ui = uOf(ch.v[0]); ch.uo = uOf(ch.v[ch.v.length - 1]); }
       const polys = (isles.get(c) || []).map(r => r.slice());
       for (const c0 of list) {
@@ -183,7 +187,8 @@
           ch.used = true; for (let q = poly.length && poly[poly.length - 1] === ch.v[0] ? 1 : 0; q < ch.v.length; q++) poly.push(ch.v[q]);
           // along the side from where this chain leaves to the nearest point where a chain comes in (its own start closes the polygon)
           let best = null, bd = 9; for (const o of list) { let d = o.ui - ch.uo; d -= Math.floor(d / 4) * 4; if (d > 4 - 1e-7) d = 0; if (d < bd) { bd = d; best = o; } }
-          for (let k = Math.floor(ch.uo + 1e-7) + 1; k < ch.uo + bd - 1e-7; k++) { const q = k & 3; poly.push(lat(i + (q === 1 || q === 2 ? 1 : 0), j + (q >= 2 ? 1 : 0))); }
+          if (j === JC) for (let k = Math.floor(ch.uo * 4 + 1e-7) + 1; k < (ch.uo + bd) * 4 - 1e-7; k++) { const q = (k >> 2) & 3, f = k & 3; if (!f) poly.push(lat(i + (q === 1 || q === 2 ? K : 0), j + (q >= 2 ? K : 0))); else if (!q) poly.push(lat(i + f, j)); }   // (the closer cells' points along its north side)
+          else for (let k = Math.floor(ch.uo + 1e-7) + 1; k < ch.uo + bd - 1e-7; k++) { const q = k & 3; poly.push(lat(i + (q === 1 || q === 2 ? K : 0), j + (q >= 2 ? K : 0))); }
           ch = best;
         }
         if (poly.length > 1 && poly[0] === poly[poly.length - 1]) poly.pop();
@@ -195,19 +200,24 @@
     const special = new Set();
     for (const c of new Set([...isles.keys(), ...holes.keys()])) {
       special.add(c); if (cells.has(c)) continue;
-      const i = c % cx, j = (c - i) / cx, qx = x0 + i * S + 1e-7, qz = z0 + j * S + 1e-7, polys = (isles.get(c) || []).map(r => r.slice()); let ins = false;
+      const i = c % cx, j = (c - i) / cx, K = j >= JC ? 4 : 1, qx = x0 + i * S + 1e-7, qz = z0 + j * S + 1e-7, polys = (isles.get(c) || []).map(r => r.slice()); let ins = false;
       for (const r of rings) for (let k = 0, q = r.length - 1; k < r.length; q = k++) if ((r[k][1] > qz) !== (r[q][1] > qz) && qx < (r[q][0] - r[k][0]) * (qz - r[k][1]) / (r[q][1] - r[k][1]) + r[k][0]) ins = !ins;
-      if (ins) polys.push([lat(i, j), lat(i + 1, j), lat(i + 1, j + 1), lat(i, j + 1)]);
+      if (ins) polys.push([lat(i, j), ...(j === JC ? [lat(i + 1, j), lat(i + 2, j), lat(i + 3, j)] : []), lat(i + K, j), lat(i + K, j + K), lat(i, j + K)]);
       finish(c, polys);
     }
     // every other cell: whole or empty, by its middle (a scan line a row)
     const rows = Array.from({ length: cz }, () => []);
     for (const r of rings) for (let k = 0, q = r.length - 1; k < r.length; q = k++) {
       const a = r[q], b = r[k]; if (a[1] === b[1]) continue; const lo = Math.min(a[1], b[1]), hi = Math.max(a[1], b[1]);
-      for (let j = Math.max(0, Math.ceil((lo - z0) / S - 0.5)); j < cz; j++) { const z = z0 + (j + 0.5) * S; if (z >= hi) break; if (z < lo) continue; rows[j].push(a[0] + (z - a[1]) * (b[0] - a[0]) / (b[1] - a[1])); }
+      for (let j = Math.max(0, Math.ceil((lo - z0) / S - (JC < cz ? 2 : 0.5))); j < cz; j++) { if (j >= JC && j % 4) continue; const z = z0 + (j + (j >= JC ? 2 : 0.5)) * S; if (z >= hi) break; if (z < lo) continue; rows[j].push(a[0] + (z - a[1]) * (b[0] - a[0]) / (b[1] - a[1])); }
     }
     for (let j = 0; j < cz; j++) {
       const xs = rows[j]; if (xs.length < 2) continue; xs.sort((u, v) => u - v);
+      if (j >= JC) { for (let m = 0; m + 1 < xs.length; m += 2) for (let i = Math.max(0, Math.ceil(((xs[m] - x0) / S - 2) / 4)) * 4; i < cx && x0 + (i + 2) * S < xs[m + 1]; i += 4) {
+        const c = j * cx + i; if (cells.has(c) || special.has(c)) continue;
+        const a = lat(i, j), b = lat(i + 4, j), d = lat(i + 4, j + 4), e = lat(i, j + 4); if (j > JC) { T.push(a, b, e, b, d, e); continue; }
+        const p = [a, lat(i + 1, j), lat(i + 2, j), lat(i + 3, j), b, d]; for (let k = 0; k < 5; k++) T.push(p[k], p[k + 1], e);
+      } continue; }
       for (let m = 0; m + 1 < xs.length; m += 2) for (let i = Math.max(0, Math.ceil((xs[m] - x0) / S - 0.5)); i < cx && x0 + (i + 0.5) * S < xs[m + 1]; i++) {
         const c = j * cx + i; if (cells.has(c) || special.has(c)) continue;
         const a = lat(i, j), b = lat(i + 1, j), d = lat(i + 1, j + 1), e = lat(i, j + 1); if (!fine || !fine(i, j)) { T.push(a, b, e, b, d, e); continue; }
@@ -219,13 +229,25 @@
     return { P, T, R, LV };
   }
 
+  // Two blocks' lips lie over each other between their tops. A lip runs level from its own top's edge, 33 m, and so on a hillside the upper block's stood out over the lower one's ground, 12 to 29 m of wall at its end, and the lower one's ran into the hill.
+  // Here a lip's outer end keeps to the hill: LIP_T over the ground there at most, and no deeper under it than a lip's end lies on level ground; between the two nothing is changed. Only where there is another block beside it (by): by a shore the coast meets the level lip.
+  // And along the City's line, where two outlines stand further apart than two lips reach (a crack down to the low land, as much as 1.5 units long), the lip of the place over the line goes on to the other's. (x, z), y: the top's edge; (ox, oz): the way out; m: the corner's
+  // stretch. Returns [how far out past the outline its end lies, how high], or null: as every lip
+  const LIPO = 0.144, LIPX = 0.6, LIPN = 0.2;
+  function lipTo(L, by, x, z, y, ox, oz, m) {
+    if (L.part && !(L.part.w(z) > 0)) return null;   // (past the City's line, only as far as its ground is read closely)
+    const X = d => x + ox * (BEV + d) * m, Z = d => z + oz * (BEV + d) * m, drop = BEV * (land.WATER ? Math.min(0.18, y * 2.4) : 0.18); let d = LIPO;
+    if (by.line(x, z)) { const open = e => [-0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4].some(t => !by.near(X(e) - oz * t, Z(e) + ox * t, LIPO - 0.02)); let e = d; while (e < LIPX && open(e)) e += 0.04; if (e < LIPX) d = e; }
+    const g = hL(L, X(d), Z(d)), h = d > LIPO ? g - drop : clamp(y - drop, g - drop, g + LIP_T); return d === LIPO && (h === y - drop || !by.near(X(d), Z(d), LIPN)) ? null : [d, h];
+  }
+
   // ---- one place's piece on a lattice: the ground, then the rounded edge and the wall hung from its rim ----
   // S: land.js's sink. rings: the block's outline (the outer ring, then its holes). nb: segments in the rounded edge.
   // Returns tops (the outline of the top, as land.js's addBlock gives it) and edge (the rim as it lies: [x, y, z] per point, per ring)
   // pits: places in it that a model takes the ground away of and lays its own floor in (M3D.pits, below): the ground is drawn round each, and what lay in it, unless the model is known to stand, too, in triangles of its own
   // (pits[k] of the piece returned: the first of them in S.idx and the end), which js/map3d.js takes away once it does. The place's outline, its height at a point and all that asks for either stay as they are
   const N3 = [0, 1, 0];
-  function addPiece(S, L, rings, tid, nb, sure) {
+  function addPiece(S, L, rings, tid, nb, sure, by) {   // by: the blocks beside this one (beside, in make), for its lip
     const frames = rings.map(r => {
       const n = r.length, nm = new Array(n), mi = new Array(n);
       for (let i = 0; i < n; i++) {
@@ -258,13 +280,14 @@
         // the outline's own point under this rim point, and from it each row's
         const pa = r[a], pb = r[b], qa = mi[a], qb = mi[b], na = nm[a], nb2 = nm[b];
         const on2 = L.S <= SF && lipOn(x, z);   // (the wall under such a lip starts below its end)
+        const to = by && !on2 ? lipTo(L, by, x, z, y, ox, oz, mi[a] + (mi[b] - mi[a]) * tt) : null;   // (its lip's outer end: how far out past the outline, and how high)
         ring3[q] = [x, y, z]; rid[0][q] = S.v(x, y, z, nx, ny, nz, tid, 1, rows[0][4]);
         for (let k = 1; k < NR; k++) {
           const row = rows[k], // Carry the existing lip across the narrow subdivision cuts, following the slope.
-          d = row[0] - .144 * (1 - row[3]), drop = row[1] < 0 ? row[1] : row[1]*(land.WATER ? Math.min(.18, y * 2.4) : .18),
+          d = row[0] - (to ? to[0] : .144) * (1 - row[3]), drop = row[1] < 0 ? row[1] : row[1]*(land.WATER ? Math.min(.18, y * 2.4) : .18),
           co = row[1] < 0 ? 1 : row[2]*.085, up = row[1] < 0 ? 0 : 1, xa = pa[0] - na[0] * d * qa, za = pa[1] - na[1] * d * qa, xb = pb[0] - nb2[0] * d * qb, zb = pb[1] - nb2[1] * d * qb;
           const px = xa + (xb - xa) * tt, pz = za + (zb - za) * tt, on = row[1] >= 0 && TWIN && L.S <= SF && TWIN.seam(x, z) ? hL(L, px, pz) - drop - (L.tw ? 0 : 0.004) : NaN;   // (beside the road round Twin Peaks the lip runs on with the slope: two blocks' lips lie on one ground, the hill's own a hair on top)
-          const yy = on === on ? on : drop === -1 ? land.WATER ? Math.min(y * 0.5, LAND_TOP + 0.16, on2 ? S.pos[rid[k - 1][q] * 3 + 1] - 0.02 : 1e9) : Math.min(y - BEV - 0.02, LAND_TOP + 0.16) : drop === -2 ? FLOOR : drop > 0 && on2 ? eased(y - drop, hL(L, px, pz)) : y - drop, ax = ox * co + nx * up, ay = ny * up, az = oz * co + nz * up, al = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
+          const yy = on === on ? on : drop === -1 ? land.WATER ? Math.min(y * 0.5, LAND_TOP + 0.16, on2 || to ? S.pos[rid[k - 1][q] * 3 + 1] - 0.02 : 1e9) : Math.min(y - BEV - 0.02, LAND_TOP + 0.16) : drop === -2 ? FLOOR : drop > 0 && on2 ? eased(y - drop, hL(L, px, pz)) : drop > 0 && to ? y - (y - to[1]) * (1 - row[3]) : y - drop, ax = ox * co + nx * up, ay = ny * up, az = oz * co + nz * up, al = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
           rid[k][q] = S.v(px, yy, pz, ax / al, ay / al, az / al, tid, row[5], row[4]);
         }
       }
@@ -326,6 +349,20 @@
       for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) { const x = L.x0 + i * S, z = L.z0 + j * S; H[k] = TWIN.top(x, z, hL(L, x, z)); }
       return { S, x0: L.x0, z0: L.z0, nx, nz, H, tw: L.S, whole: L };
     }
+    // The City's line. Every place over it is drawn on the City's own ground at the line itself, but Daly City's and Brisbane's lattice, four times as wide, cut the hills there short: up to 36 m off the ground the City's side met it with. Those two are read there on the
+    // City's lattice, all of it to SEAM_0 past the line, let go into their own by the next of its rows past SEAM_1; from that row (part.j) on they are the ground they were, to the triangle (tess)
+    const SEAM_0 = 0.4, SEAM_1 = 3.2, cityS = HOODS.reduce((m, h, i) => h.region === 'sf' && BB[i] ? Math.max(m, BB[i][3]) : m, -Infinity), onLine = G3 ? HOODS.map((h, i) => { const b = BB[i]; return h.region !== 'sf' && !!b && b[1] < cityS + 0.5 && b[3] > cityS + SEAM_1 && HOODS.some((g, k) => g.region === 'sf' && BB[k] && BB[k][3] > cityS - 1 && BB[k][0] < b[2] && BB[k][2] > b[0]); }) : [];
+    function seam(C) {
+      const S = SF, nx = (C.nx - 1) * 4 + 1, nz = (C.nz - 1) * 4 + 1, H = new Float32Array(nx * nz), j = Math.ceil((cityS + SEAM_1 - C.z0) / SC) * 4, za = cityS + SEAM_0, zb = C.z0 + j * S, w = z => { const t = clamp((zb - z) / (zb - za), 0, 1); return t * t * (3 - 2 * t); };
+      for (let q = 0, k = 0; q < nz; q++) { const z = C.z0 + q * S, a = q < j ? w(z) : 0; for (let i = 0; i < nx; i++, k++) { const x = C.x0 + i * S, y = hL(C, x, z); H[k] = a > 0 ? y + (curveT(metres(x, z)) - y) * a : y; } }
+      return { S, x0: C.x0, z0: C.z0, nx, nz, H, part: { j, w } };
+    }
+    // the blocks round place i's, for its lips: near(x, z, r), whether a point is on one or within r of it; line(x, z): whether it is one of the two places' own edge along the City's line
+    function beside(i, blocks) {
+      const b = BB[i], o = []; blocks.forEach((l, k) => { const q = BB[k]; if (k === i || !q || q[0] > b[2] + 1 || q[2] < b[0] - 1 || q[1] > b[3] + 1 || q[3] < b[1] - 1) return; for (const rs of l || []) { const r = rs[0], c = [Infinity, Infinity, -Infinity, -Infinity]; for (const p of r) { c[0] = Math.min(c[0], p[0]); c[1] = Math.min(c[1], p[1]); c[2] = Math.max(c[2], p[0]); c[3] = Math.max(c[3], p[1]); } o.push({ r, c }); } });
+      return { near(x, z, d) { for (const { r, c } of o) { if (x < c[0] - d || x > c[2] + d || z < c[1] - d || z > c[3] + d) continue; let inn = false; for (let k = 0, q = r.length - 1; k < r.length; q = k++) { const ax = r[q][0], az = r[q][1], bx = r[k][0], bz = r[k][1], ux = bx - ax, uz = bz - az; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) inn = !inn;
+        const t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1), 0, 1), ex = ax + ux * t - x, ez = az + uz * t - z; if (ex * ex + ez * ez < d * d) return true; } if (inn) return true; } return false; }, line: (x, z) => !!onLine[i] && z < cityS + 1 };
+    }
     HOODS.forEach((hd, i) => {
       const b = BB[i]; if (!b || (REG[hd.region] && REG[hd.region].away)) return;                          // no grid there: a plateau, as before
       // fine: the places the fine grid covers (three tenths of their box or more: the Headlands reach past its edge); the rest by how far from the city they are, and never too coarse for their size
@@ -335,6 +372,7 @@
       if (S > 1.6) { let lo = Infinity, hi = -Infinity; for (let q = 0; q <= 8; q++) for (let r = 0; r <= 8; r++) { const v = heightAt(b[0] + (b[2] - b[0]) * q / 8, b[1] + (b[3] - b[1]) * r / 8); if (v < lo) lo = v; if (v > hi) hi = v; } if (hi - lo > (d < 260 ? 3.4 : 5.5)) S /= 2; } // hill country is read more closely than a plain
       let L = LAT[i] = lattice(b, S); if (TWIN && inFine && hd.name === 'Twin Peaks') L = LAT[i] = twin(L); fine[i] = inFine ? 1 : 0; near[i] = inFine || d < 95 ? 1 : 0;
       if (inFine) { const st = Math.round(SC / L.S), cnx = (L.nx - 1) / st + 1, cnz = (L.nz - 1) / st + 1, H = new Float32Array(cnx * cnz); for (let j = 0; j < cnz; j++) for (let k = 0; k < cnx; k++) H[j * cnx + k] = L.H[j * st * L.nx + k * st]; FAR[i] = { S: SC, x0: L.x0, z0: L.z0, nx: cnx, nz: cnz, H }; }
+      if (onLine[i] && !inFine && S === SC) { FAR[i] = L; L = LAT[i] = seam(L); }   // (from afar, as every place of the City then, on the wide one)
       let lo = Infinity, hi = -Infinity; for (let k = 0; k < L.H.length; k++) { const v = L.H[k]; if (v < lo) lo = v; if (v > hi) hi = v; else if (v !== v) { hi = NaN; break; } } min[i] = lo; max[i] = hi;
       if (!isFinite(hi)) throw new Error('the ground of ' + hd.name + ' is not a number');   // (the map falls back to the plateaus)
     });
@@ -360,8 +398,8 @@
     }
     // the full piece of a fine place, into a sink of its own: { v0, v1, i0, i1, rim }
     function buildFine(S, i, blocks) {
-      const out = { v0: S.n, i0: S.idx.length, rim: [] }; let hi = -Infinity;
-      for (const rings of blocks[i] || []) out.rim.push(...addPiece(S, LAT[i], rings, i, 1, true).edge);
+      const out = { v0: S.n, i0: S.idx.length, rim: [] }, by = G3 && (HOODS[i].region === 'sf' || LAT[i].part) ? beside(i, blocks) : null; let hi = -Infinity;
+      for (const rings of blocks[i] || []) out.rim.push(...addPiece(S, LAT[i], rings, i, LAT[i].part ? 2 : 1, true, by).edge);
       for (let v = out.v0; v < S.n; v++) if (S.kind[v] === KIND.top && S.pos[v * 3 + 1] > hi) hi = S.pos[v * 3 + 1]; if (hi > -Infinity) max[i] = hi;
       out.v1 = S.n; out.i1 = S.idx.length; return out;
     }

@@ -887,7 +887,7 @@ window.Lookback = (() => {
   // What a play cost on this device, kept as numbers only and shown by three quick taps on the story's top line (pfShow): the gaps
   // between frames, the time this file's own code took in each, a timer's heartbeat (in a long gap: was the main thread held, or
   // only the screen late), and what else went on meanwhile. It is there to find why a phone lags, and is no part of the recap
-  const pnow = () => performance.now(), PFS = {}, PFV = 'recap11'; let PR = null, pfKind = '', pfSetup = 0, tapAt = 0, pfTaps = 0, pfTapT = 0;
+  const pnow = () => performance.now(), PFS = {}, PFV = 'recap12'; let PR = null, pfKind = '', pfSetup = 0, pfNote = '', tapAt = 0, pfTaps = 0, pfTapT = 0;
   const pfq = (a, q) => { if (!a.length) return 0; const l = a.slice().sort((x, y) => x - y); return l[Math.min(l.length - 1, Math.floor(l.length * q))]; }, r1 = x => Math.round(x * 10) / 10;
   function pfEnd(r, how) {
     if (r.done) return; r.done = true; if (PR === r) PR = null;
@@ -897,7 +897,7 @@ window.Lookback = (() => {
     if (PFS[r.kind]) return; PFS[r.kind] = [`${r.kind} (its first play): ${how}; clock ${r1((pl.length ? pl[pl.length - 1].ms : 0) / 1000)}s in ${r1((pl.length ? pl[pl.length - 1].t - pl[0].t : 0) / 1000)}s real; ${pl.length} frames; waited ${Math.round(r.wait)}ms (${w.length} frames, max gap ${Math.round(Math.max(0, ...w.map(x => x.gap)))})`,
       `gaps ms: med ${r1(pfq(g, .5))} p95 ${r1(pfq(g, .95))} max ${Math.round(Math.max(0, ...g))}; over 34: ${g.filter(x => x > 34).length}, over 50: ${g.filter(x => x > 50).length}, over 100: ${g.filter(x => x > 100).length}`,
       `own ms a frame: med ${r1(pfq(o, .5))} max ${r1(Math.max(0, ...o))} sum ${Math.round(sum(o))} (patch ${Math.round(r.patch)} draw ${Math.round(r.draw)} text ${Math.round(r.text)}); map made in ${Math.round(r.setup)}`,
-      `worst: ${worst(pl) || 'none over 34'}`, `worst while waiting: ${worst(w) || 'none over 34'}`, `meanwhile: photo lists ${r.heard}, app renders ${r.views}, resizes ${r.resize}`].join('\n');
+      `worst: ${worst(pl) || 'none over 34'}`, `worst while waiting: ${worst(w) || 'none over 34'}`, `meanwhile: photo lists ${r.heard}, app renders ${r.views}, resizes ${r.resize}`, r.note ? `map: ${r.m1 < 0 ? 'never moves' : `first moves at ${r1(r.m1 / 1000)}s, longest still ${r1(Math.max(r.still, how === 'ran to its end' ? PLAY - r.m0 : 0) / 1000)}s`}; ${r.note}` : ''].filter(Boolean).join('\n');
   }
   function pfShow() {
     if (!sy) return; const old = sy.el.querySelector('.lk-pf'); if (old) { old.remove(); return; }
@@ -909,7 +909,7 @@ window.Lookback = (() => {
     sy.el.firstChild.appendChild(pre);
   }
   function runPlay(frame, end) {
-    const r = PR = { kind: pfKind || 'play', f: [], hb: [], own: [], wait: 0, patch: 0, draw: 0, text: 0, setup: pfSetup, heard: 0, views: 0, resize: 0 }; pfKind = ''; pfSetup = 0;
+    const r = PR = { kind: pfKind || 'play', f: [], hb: [], own: [], wait: 0, patch: 0, draw: 0, text: 0, setup: pfSetup, heard: 0, views: 0, resize: 0, m0: 0, m1: -1, still: 0, note: pfNote }; pfKind = ''; pfSetup = 0; pfNote = '';
     const p = play = { raf: 0, end: (cut, done) => { pfEnd(r, done ? 'ran to its end' : cut ? 'cut to its end' : 'stopped'); end(cut, done); } }; let last = 0, ms = 0, n = 0, calm = 0, go = false, t1 = 0, own = 0;
     const beat = () => { if (play !== p) return; if (r.hb.length < 4000) r.hb.push(pnow()); setTimeout(beat, 8); }; beat();
     const tick = now => {
@@ -929,7 +929,12 @@ window.Lookback = (() => {
   function playYear(body, R) {
     const cv = body.querySelector('canvas.lk-symap'); if (!cv) return;
     const Wc = cv.clientWidth, Hc = cv.clientHeight, v = Wc && Hc && !reduced() ? mapView(R, Wc, Hc, { mh: .88 }) : null; if (!v) { drawOn(cv, R, { mh: .88 }); syLists(); return; }
-    const y = +R.p, y0 = Date.UTC(y, 0, 1), span = Date.UTC(y + 1, 0, 1) - y0, fr = d => Math.max(0, Math.min(1, (Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) || 1) - y0) / span)); // a date as its share of the year
+    const y = +R.p, y0 = Date.UTC(y, 0, 1), span = Date.UTC(y + 1, 0, 1) - y0, cal = d => Math.max(0, Math.min(1, (Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) || 1) - y0) / span)); // a date as its share of the year
+    // A date's place in the play. By the calendar alone a year whose days out fall in a few months stands still through the empty
+    // ones and then does everything at once (logged from October: nothing for three quarters of the play). So the days out are
+    // spread evenly, EVEN of the way: each takes the same share of the play, and the empty months run by quickly between them
+    const EVEN = .85, ks = [0, ...[...new Set(R.days.map(cal))].filter(f => f > 0).sort((p, q) => p - q), 1]; // (a day out on the first of January is the 0 the list starts with)
+    const fr = d => { const f = cal(d); let i = 1; while (i < ks.length - 1 && ks[i] <= f) i++; const a = ks[i - 1], b = ks[i]; return (1 - EVEN) * f + EVEN * (i - 1 + (b > a ? (f - a) / (b - a) : 1)) / (ks.length - 1); };
     // the page's side: the month over the map, the ruler under it, the numbers (each counts the dates that have gone by)
     const chip = body.querySelector('.lk-symon'), ticks = [...body.querySelectorAll('.lk-syrule i')], names = R.months.map(mo => mon(mo.k)), monF = R.months.map(mo => fr(mo.k + '-01')), ld = body.querySelector('.lk-syld');
     const dates = { days: R.days.map(fr), spots: R.stops.filter(x => !x.e.n).map(x => fr(x.e.date)), visits: R.stops.map(x => fr(x.e.date)), hoods: R.s.hoods.map(h => fr(R.s.first.get(h))).sort((p, q) => p - q) };
@@ -964,7 +969,7 @@ window.Lookback = (() => {
     };
     flat(c); c.drawImage(base, 0, 0);
     const R1 = 2.7 * 1.55, R2 = 2.7, flash = [], stale = new Set(); let hi = 0, di = 0, mi = -1, over = false, moved = true; // stale: the places whose box of base is to be drawn again this frame, once each
-    pfKind = 'cover'; pfSetup = pnow() - s0;
+    pfKind = 'cover'; pfSetup = pnow() - s0; pfNote = 'days out by month ' + Array.from({ length: 12 }, (_, i) => R.days.filter(d => +d.slice(5, 7) === i + 1).length).join(' ');
     runPlay(ms => {
       const cur = Math.min(1, ms / PLAY);
       while (hi < news.length && news[hi].f <= cur) flash.push(news[hi++]);
@@ -985,7 +990,7 @@ window.Lookback = (() => {
       if (mo !== mi) { for (let i = Math.max(0, mi); i <= mo; i++) if (ticks[i]) ticks[i].classList.add('on'); if (ticks[mi]) ticks[mi].classList.remove('now'); if (ticks[mo]) ticks[mo].classList.add('now'); mi = mo; if (chip) chip.textContent = names[mo]; }
       for (const o of nums) { while (o.i < o.at.length && o.at[o.i] <= cur) o.i++; if (o.i !== o.shown) { o.shown = o.i; o.el.textContent = o.i; } }
       if (cur >= 1 && !over) { over = true; if (chip) chip.classList.add('gone'); if (ticks[mi]) ticks[mi].classList.remove('now'); }
-      if (PR) { PR.patch += q1 - q0; PR.draw += q2 - q1; PR.text += pnow() - q2; }
+      if (PR) { PR.patch += q1 - q0; PR.draw += q2 - q1; PR.text += pnow() - q2; if (moving && ms <= PLAY) { if (PR.m1 < 0) PR.m1 = ms; PR.still = Math.max(PR.still, ms - PR.m0); PR.m0 = ms; } }
       return !(over && !flash.length && ms >= PLAY + DROP);
     }, (cut, done) => { ground.width = coast.width = base.width = 0; if (cut) still(); if (done) syLists(); }); // cut short with its card still up: the page's side at its end (remap draws the map)
     }, cut => { if (cut) still(); });

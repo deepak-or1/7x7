@@ -30,6 +30,7 @@
   const OLD = /[?&]m3d-place=old(?:&|$)/.test(location.search);   // ?m3d-place=old: the Dragon Gate, Cupid's Span, the Castro Theatre and Fort Point where they stood before (beside Grant Avenue, behind the Embarcadero, with its back to Castro Street, on the bridge's approach), to compare; their places since are OpenStreetMap's
   const FIX3 = !/[?&]m3d-sffix3=old(?:&|$)/.test(location.search);   // ?m3d-sffix3=old: the bays of 555 California Street as they were
   const FIX = !/[?&]m3d-sffix=old(?:&|$)/.test(location.search);   // ?m3d-sffix=old: the colours of the Conservatory, 555 California, the Castro Theatre and Mission Dolores, Haight and Ashbury's ground, Chase Center's name on the bands over its screen too, and City Hall's and the Conservatory's lamps as they were
+  const SFG = !/[?&]m3d-sfglitch=old(?:&|$)/.test(location.search);   // ?m3d-sfglitch=old: the lamp on 555 California, the buildings that stood into the Conservatory of Flowers and the ground at Haight and Ashbury as they were
   const PB = !/[?&]m3d-parkbits=old(?:&|$)/.test(location.search);   // ?m3d-parkbits=old: no Murphy Windmill, no tanks and no water tower in McLaren Park, no radio station on Twin Peaks, the de Young's roof and courts as they were (the Music Concourse: js/map3d/icons-squares.js)
   const D2R = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t;
   const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);   // ?m3d-glitch=old: Saint Mary's shells in flat facets, as they were
@@ -210,6 +211,7 @@
     // the Conservatory of Flowers, 18 m: a white Victorian glasshouse, the great ribbed dome with a smaller one on its lantern, two long vaulted wings, each
     // turning forward into an end pavilion, the porch and its steps, and the lawn with its flower beds falling away in front
     build(b) {
+      if (SFG) window.M3D.lmRows = Object.assign(window.M3D.lmRows || {}, { conservatory: [[-64, -34, 64, 46]] });   // (its whole terrace, in metres from its point: a shed and a house of the City's records stood into its wings, which are drawn wider than their own outline)
       const TAU = Math.PI * 2, Y = 2.2, G = FIX ? 'cfGlassW' : 'cfGlass', L = { lit: 0.08 };
       b.box('stone', 0, -20, -1, 86, 23, 20 + Y); b.box('white', 0, Y - 0.6, -1, 87, 24, 0.6);
       // an arched pane w wide in the wall at z, from the floor to a round head
@@ -347,6 +349,7 @@
       b.rod('sfGold', [0, 85.3, 0], [0, 94, 0], 0.55, 0.15, 5);
       for (let i = 0; i < 4; i++) { const a = (i + 0.5) / 4 * Math.PI * 2; b.light([Math.cos(a) * 24, 50, Math.sin(a) * 24], 'gold', FIX ? 0.55 : 2.2); }   // (small lamps at the dome's foot: large, their glow stood as four white discs before it)
       b.light([0, 80, 0], 'gold', FIX ? 0.9 : 1.6);
+      if (SFG) b.light([0, 63, 0], 'gold', -1);   // (a light from afar only, js/map3d.js lightMat: the haze takes the lit dome's own light from across the city)
     } });
 
   X.push({ id: 'peacepagoda', lon: -122.4300, lat: 37.7852, ex: 4.6, ry: 9, label: 'Peace Pagoda',
@@ -1056,14 +1059,14 @@
         b.loft(GD, [zig(218.5, 0, 27, 21, 8, 6), zig(221.1, 0, 27, 21, 8, 6)], { flat: true, cap: false });
         b.loft(GD, [zig(225, 0, 21.5, 15.5, 6, 4), zig(231, 0, 21.5, 15.5, 6, 4)], { flat: true });
         b.box(GR, 7, 231, 0, 19, 22, 6.5); b.box(GR, -12, 231, 0, 11, 13, 6);
-        b.light([7, 239, 0], 'red', 1.2); return; }
+        b.light([7, 239, 0], 'red', SFG ? 0.5 : 1.2); return; }   // (a small lamp on the plant room: large, it stood by night as a white-hot disc wider than the roof; ?m3d-sfglitch=old)
       b.loft(GR, [zig(-20, 0, 26.85, 20.85, 8, 6), zig(196, 0, 26.85, 20.85, 8, 6)], { flat: true, win: [1, 52], glow: 0.7, face: 3, run: true });
       b.loft(GR, [zig(196, -6, 20.85, 20.85, 6, 6), zig(218, -6, 20.85, 20.85, 6, 6)], { flat: true, win: [1, 6], glow: 0.7, face: 3, run: true });
       b.loft(GR, [zig(218, -13, 13.85, 14.85, 4, 4), zig(237, -13, 13.85, 14.85, 4, 4)], { flat: true, win: [1, 5], glow: 0.7, face: 3, run: true });
       // the dark plant floors under each step and the top, and the tall colonnade at the street
       for (const [y, x, rx, rz, nx, nz] of [[189, 0, 27, 21, 8, 6], [213, -6, 21, 21, 6, 6], [232.5, -13, 14, 15, 4, 4]]) b.loft(GD, [zig(y, x, rx, rz, nx, nz), zig(y + 2.6, x, rx, rz, nx, nz)], { flat: true, cap: false });
       b.box(GD, -13, 237, 0, 15, 16, 3); b.box(GD, 9, 196, 0, 9, 22, 2.6);
-      b.light([-13, 242, 0], 'red', 1.2);
+      b.light([-13, 242, 0], 'red', SFG ? 0.5 : 1.2);
     } });
 
   X.push({ id: 'cupidsspan', lon: OLD ? -122.3909 : -122.39002, lat: OLD ? 37.7910 : 37.79153, ex: 6.2, ry: OLD ? -40 : -75, label: "Cupid's Span", mats: mats('sfLawn', 'sfGold'),
@@ -1089,7 +1092,7 @@
       for (let i = 0; i < 5; i++) b.cyl(i % 2 ? 'white' : 'dark', 0, 32 + i * 2, 6, 8.5, 8.5, 2, 14, { cap: false });
       b.loft('dark', [b.circ(0, 42, 6, 8.5, 14), b.circ(0, 42, 6, 8.5, 14).map(p => [p[0], 43 + (6 - p[2]) * 0.45, p[2]])], { cap: false });
       b.loft('glassRoof', [b.circ(0, 42, 6, 8.5, 14).map(p => [p[0], 43 + (6 - p[2]) * 0.45, p[2]]), b.circ(0, 42, 6, 8.5, 14).map(p => [p[0], 43.1 + (6 - p[2]) * 0.45, p[2]])], { lit: 0.6 });
-      b.loft('white', Array.from({ length: 13 }, (_, i) => { const y = i ? 2 + i * 5.8 : -20, g = i % 2 ? 1.2 : 0; return se(4, y, -42, 37 + g - i * 0.25, 17 + g - i * 0.2, 12, 6); }), { win: [1, 1], face: 4, glow: 0 });   // (plain white stone: its few windows are the three long slots below)
+      b.loft('white', Array.from({ length: 13 }, (_, i) => { const y = i ? 2 + i * 5.8 : -20, g = i % 2 ? 1.2 : 0; return se(4, y, -42, 37 + g - i * 0.25, 17 + g - i * 0.2, 12, 6); }).concat(SFG ? [[0.4, 1], [2.4, 1.7], [8, 2.3], [14, 2.5]].map(([q, u]) => se(4, 71.6 + u, -42, 34 - q, 14.6 - q, 12, 6)) : []), { win: [1, 1], face: 4, glow: 0 });   // (plain white stone: its few windows are the three long slots below; its roof the same stone, rounded in over the edge: flat, it had none of the white walls' own light, and the shade of the tower next to it lay on it as a dark slab, ?m3d-sfglitch=old)
       for (const y of [17, 34.4, 51.8]) { const i = (y - 2) / 5.8, r = [38.4 - i * 0.25, 18.4 - i * 0.2]; b.loft('glassDark', [se(4, y, -42, ...r, 12, 6), se(4, y + 1.8, -42, ...r, 12, 6)], { win: [26, 1], glow: 0.9 }); }
       b.light([0, 47, 6], 'warm', 1.4);
     } });
@@ -1701,6 +1704,8 @@
   X.push({ id: 'haightashbury', lon: -122.4469, lat: 37.7700, ex: 5.4, ry: 9, label: 'Haight & Ashbury', mats: mats('sfJade'),
     // Haight and Ashbury: the crossing with its big green street-sign blades on one post (HAIGHT east-west, ASHBURY north-south), painted Victorians on the corners (Queen Annes with round corner turrets and front gables, Italianates with angled bay windows, white trim and false fronts), and the fishnet-stocking legs in red heels kicking out of an upper window (Piedmont Boutique)
     build(b) {
+      if (SFG) { const c = Math.cos(9 * D2R), n = Math.sin(9 * D2R), Z = [[9, -34.5, 44, -15], [-28, -34.5, -16, -15], [-29.5, 15, -15, 34.5]].map(([x0, z0, x1, z1]) => { const P = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [x * c + z * n, z * c - x * n]), X = P.map(p => p[0]), Y = P.map(p => p[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; });
+        window.M3D.lmRows = Object.assign(window.M3D.lmRows || {}, { haightashbury: Z }); window.M3D.lmPlan = Object.assign(window.M3D.lmPlan || {}, { haightashbury: Z }); }   // (the three lots these houses stand on, in metres from the crossing: nothing else of the crossing's is cleared, so its fourth corner has its own houses)
       if (!FIX) { b.box('roadLight', 0, -1, 0, 84, 9, 1.4); b.box('roadLight', 0, -1, 0, 9, 84, 1.41); }   // (a pale cross of road of its own, as it was: it lay over the drawn streets)
       // a Victorian w wide, d deep, eaves at h, its front on z = zf facing s (1 south, -1 north), angled bays at bays[], a white cornice, a front gable or a flat false front
       const vic = (x, zf, s, w, d, h, col, gable, bays) => {
@@ -1716,26 +1721,30 @@
       };
       const turret = (x, z, r, h, col) => { b.cyl(col, x, -20, z, r, r, h + 20, 8, { win: [8, 4], glow: 0.9 }); b.cyl('trim', x, h, z, r + 0.4, r + 0.4, 0.8, 8); b.lathe('roof', x, z, [[r + 0.5, h + 0.8], [r * 0.45, h + 5.4], [0, h + 7.6]], 8, { cap: false }); };
       // (each corner's houses set back onto their own lots, clear of the drawn pavements: with the pale cross under them they stood out in the road)
-      const DX = FIX ? 2 : 0, DZ = FIX ? 3 : 0, at = (x, z, f) => DX ? b.place(x, 0, z, 0, 1, f) : f();
+      // (SFG: whole on their lots, behind the pavements as they are drawn now, 15 m from the middle of each street; WX, WZ: the two west of Ashbury Street; PX, PZ: the post, on its corner's pavement)
+      const DX = SFG ? 5 : FIX ? 2 : 0, DZ = SFG ? 11 : FIX ? 3 : 0, WX = SFG ? 10 : DX * 1.5, WZ = SFG ? 11 : DZ * 1.6, PX = SFG ? 2.8 : 0, PZ = SFG ? 5.4 : 0, at = (x, z, f) => DX ? b.place(x, 0, z, 0, 1, f) : f();
       at(DX, -DZ, () => {
       vic(12, -5.5, 1, 12, 18, 12.5, 'p5', true, [14.6]); turret(6.9, -6.9, 2.9, 15.5, 'p5');
       vic(21.5, -5.5, 1, 7, 18, 11.5, 'p1', false, [20.4]);
       vic(28.5, -5.5, 1, 7, 18, 12, 'p2', false, [27]);
       vic(35.5, -5.5, 1, 7, 18, 11, 'p6', true, [34]);
       });
-      at(-DX * 1.5, -DZ * 1.6, () => vic(-12, -5.5, 1, 12, 18, 12, 'p0', false, [-15, -9]));
-      at(-DX * 1.5, DZ * 1.6, () => { vic(-12, 5.5, -1, 12, 18, 12.5, 'p3', true, [-14.6]); turret(-6.9, 6.9, 2.9, 15.5, 'p3'); });
+      at(-WX, -WZ, () => vic(-12, -5.5, 1, 12, 18, 12, 'p0', false, [-15, -9]));
+      at(-WX - (SFG ? 1.5 : 0), WZ, () => { vic(-12, 5.5, -1, 12, 18, 12.5, 'p3', true, [-14.6]); turret(-6.9, 6.9, 2.9, 15.5, 'p3'); });
       // the legs: fishnet stockings and red heels kicking out of the upper window of the pink house
       at(DX, -DZ, () => { b.box('trim', 30.5, 6.8, -5.3, 2.8, 0.5, 2.8); panel(b, 'dark', vrect(30.5, 8.2, -5.0, 1, 0, 2.1, 2.2), [0, 0, 1]);
       for (const [dx, k] of [[-0.55, -0.5], [0.6, 0.7]]) { const p = [30.5 + dx, 8, -4.9], q = [30.5 + dx * 1.6 + k, 3.4, -1.1]; b.rod('dark', p, q, 0.62, 0.4, 6); b.beam('red', [q[0], q[1] + 0.2, q[2] - 0.3], [q[0], q[1] - 0.4, q[2] + 1.7], 0.8, 0.65); b.beam('red', [q[0], q[1], q[2] - 0.4], [q[0], q[1] - 1.5, q[2] - 0.5], 0.2, 0.2); } });
       // the signs: one post at the south-east corner, two long green blades with white lettering on both faces
+      const G = SFG ? -0.4 : 5.4, post = () => {   // (G: the middle of each blade: SFG, out over the street from the post, clear of the house on its corner)
       b.rod('dark', [5.4, 0, 5.4], [5.4, 14.2, 5.4], 0.42, 0.34, 6);
-      b.box('sfJade', 5.4, 11.6, 5.4, 12.4, 0.44, 2.4, { lit: 0.3 }); b.box('sfJade', 5.4, 8.8, 5.4, 0.44, 12.4, 2.4, { lit: 0.3 });
+      b.box('sfJade', G, 11.6, 5.4, 12.4, 0.44, 2.4, { lit: 0.3 }); b.box('sfJade', 5.4, 8.8, G, 0.44, 12.4, 2.4, { lit: 0.3 });
       for (const f of [-1, 1]) {
-        [...'HAIGHT'].forEach((_, i) => { const t = (i - 2.5) * 1.75; panel(b, 'sfSign', vrect(5.4 + f * t, 12.8, 5.4 + f * 0.23, 1, 0, 1.15, 1.45), [0, 0, f], { lit: 1 }); });
-        [...'ASHBURY'].forEach((_, i) => { const t = (i - 3) * 1.6; panel(b, 'sfSign', vrect(5.4 + f * 0.23, 10, 5.4 - f * t, 0, 1, 1.05, 1.45), [f, 0, 0], { lit: 1 }); });
+        [...'HAIGHT'].forEach((_, i) => { const t = (i - 2.5) * 1.75; panel(b, 'sfSign', vrect(G + f * t, 12.8, 5.4 + f * 0.23, 1, 0, 1.15, 1.45), [0, 0, f], { lit: 1 }); });
+        [...'ASHBURY'].forEach((_, i) => { const t = (i - 3) * 1.6; panel(b, 'sfSign', vrect(5.4 + f * 0.23, 10, G - f * t, 0, 1, 1.05, 1.45), [f, 0, 0], { lit: 1 }); });
       }
-      b.light([5.4, 14.6, 5.4], 'warm', 0.8); b.light([30.5 + DX, 6, -2 - DZ], 'warm', 0.8);
+      };
+      if (SFG) b.place(PX, 0, PZ, 0, 1, post); else post();
+      b.light([5.4 + PX, 14.6, 5.4 + PZ], 'warm', 0.8); b.light([30.5 + DX, 6, -2 - DZ], 'warm', 0.8);
     } });
 
   X.push({ id: 'bison', lon: -122.4998, lat: 37.7697, ex: 4, ry: 0, label: 'Bison paddock', mats: mats('sfLawn', 'sfTree'),

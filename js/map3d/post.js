@@ -53,6 +53,7 @@
   const qsv = k => { const m = new RegExp('[?&]m3d-' + k + '=([^&]*)').exec(location.search); return m ? m[1] : null; };
   const qn = (k, d) => { const v = qsv(k); return v != null && v !== '' && isFinite(+v) ? Math.min(2, Math.max(0, +v)) : d; };
   const K = { on: qsv('post') !== 'off', ao: qn('ao', 1), ink: qn('ink', 1), focus: qn('focus', 1), glow: qn('glow', 1), tone: qn('tone', 1) };
+  const SFG = qsv('sfglitch') !== 'old';   // ?m3d-sfglitch=old: the dotted line where a sheet of the fog cuts a tree, as it was (FS_FOG)
   const GLI = qsv('glitch') !== 'old';   // ?m3d-glitch=old: the lights in the water as they were, of the ballpark's grass too, in scribbles
   const NWT = GLI && qsv('nightwater') !== 'old';   // ?m3d-nightwater=old: strokes of light all over the open water, even in size, and none by the ballpark's floodlights nor along the port's quay, as they were
   const N2 = NWT && qsv('night2') !== 'old';   // ?m3d-night2=old: those strokes also on low dry land, as they were
@@ -153,13 +154,13 @@ ${P && A ? `    { float ah = 1.0 - dot(a, b), av = 1.0 - dot(e, f), near = 1.0 -
   // each, 1 above, -1 below; uFgP: seconds, strength (0: no part of the bank in the view, or none), the haze's two ends; uFgV: how far heights are stretched, the camera
   const FOGCUT = `
 uniform sampler2D uFgM, uFgN, uFgH; uniform vec4 uFgB, uFgQ, uFgY, uFgP, uFgV, uFgS; uniform vec3 uFgC;
-vec4 fogCut(vec3 w, float ft, float px) {   // (the fog to lay over the point, and how much of the point's own colour is left; ft: how much height the pixel spans, for where a sheet covers only a part of it; px: how much ground, for the level the noise is read at: its own guess, between two pixels, is wrong along every outline)
+${SFG ? 'float fgSeam = 0.0;\n' : ''}vec4 fogCut(vec3 w, float ft, float px) {   // (the fog to lay over the point, and how much of the point's own colour is left; ft: how much height the pixel spans, for where a sheet covers only a part of it; px: how much ground, for the level the noise is read at: its own guess, between two pixels, is wrong along every outline)
   vec4 c = vec4(0.0, 0.0, 0.0, 1.0);
   vec2 p = w.xz, u = (p - uFgB.xy) * uFgB.zw; if (u.x <= 0.0 || u.y <= 0.0 || u.x >= 1.0 || u.y >= 1.0) return c;
   float m = textureLod(uFgM, u, 0.0).r, l = log2(max(px, 1e-5) * 256.0); if (m < 0.01) return c;
   vec2 g = (p - uFgQ.xy) * uFgQ.zw, f = fract(g); ivec2 i = ivec2(floor(g)); float hb = texelFetch(uFgH, i + ivec2(1, 0), 0).r, hc = texelFetch(uFgH, i + ivec2(0, 1), 0).r;   // (on the sheet's own triangles)
   float h = w.y / uFgV.x - (f.x + f.y < 1.0 ? hb * f.x + hc * f.y + texelFetch(uFgH, i, 0).r * (1.0 - f.x - f.y) : hc * (1.0 - f.x) + hb * (1.0 - f.y) + texelFetch(uFgH, i + 1, 0).r * (f.x + f.y - 1.0));
-  for (int k = 0; k < 4; k++) { float y = uFgY[k], sd = uFgS[k] < 0.0 ? -1.0 : 1.0, up = sd < 0.0 ? (k > 0 ? y - uFgY[k - 1] : y) : k < 3 && uFgY[k + 1] > y ? uFgY[k + 1] - y : 0.5, d = sd * (h - y) / max(up, 0.05), cv = clamp(0.62 + sd * (h - y) / ft, 0.0, 1.0); if (y < 0.0 || cv <= 0.0 || d >= 1.0) continue;
+  for (int k = 0; k < 4; k++) { float y = uFgY[k], sd = uFgS[k] < 0.0 ? -1.0 : 1.0, up = sd < 0.0 ? (k > 0 ? y - uFgY[k - 1] : y) : k < 3 && uFgY[k + 1] > y ? uFgY[k + 1] - y : 0.5, d = sd * (h - y) / max(up, 0.05), cv = clamp(0.62 + sd * (h - y) / ft, 0.0, 1.0);${SFG ? ' if (y >= 0.0 && abs(h - y) < 1.4 * ft) fgSeam = 1.0;' : ''} if (y < 0.0 || cv <= 0.0 || d >= 1.0) continue;
     vec2 o = vec2(float(k) * 0.37, float(k) * 0.61); float uA = 1.0 - float(k) * 0.14, uT = uFgP.x;
     float n = textureLod(uFgN, p * 0.0125 + o - uT * vec2(0.0105, 0.003), l - 6.3).b * 0.62 + textureLod(uFgN, p * 0.034 + o.yx - uT * vec2(0.021, 0.011), l - 4.9).a * 0.38;
     float a = smoothstep(0.46, 0.92, m * (0.14 + n * 1.36)) * uFgP.y * uA * (1.0 - smoothstep(uFgP.z, uFgP.w, distance(uFgV.yzw, w))) * abs(uFgS[k]);
@@ -176,10 +177,13 @@ void main() {
   vec3 w = (uV * vec4(pAt(vUv, z0), 1.0)).xyz, wn = w; vec2 fu = abs((w.xz - uFgB.xy) * uFgB.zw - 0.5); if (max(fu.x, fu.y) >= 0.5) return;
   vec2 q = vec2(1e9), e = vec2(0.0); float tz = 0.02 * z0, far = tz, fp = z0 * uCam.w * uPx.y * 2.0;
   for (int i = 0; i < 4; i++) { vec2 o = uPx * vec2(i == 0 ? 1.0 : i == 1 ? -1.0 : 0.0, i == 2 ? 1.0 : i == 3 ? -1.0 : 0.0); float z = zAt(vUv + o), dz = abs(z - z0); vec3 n = (uV * vec4(pAt(vUv + o, z), 1.0)).xyz; if (dz <= tz) { if (i < 2) q.x = min(q.x, abs(n.y - w.y)); else q.y = min(q.y, abs(n.y - w.y)); } if (dz > far) { far = dz; e = o; wn = n; } }
-  float ft = clamp((q.x < 1e8 ? q.x : 0.0) + (q.y < 1e8 ? q.y : 0.0), 0.5 * fp, 16.0 * fp) / uFgV.x; vec4 fg = fogCut(w, ft, fp);
+  float ft = clamp((q.x < 1e8 ? q.x : 0.0) + (q.y < 1e8 ? q.y : 0.0), 0.5 * fp, 16.0 * fp) / uFgV.x; vec4 fg = fogCut(w, ft, fp);${SFG ? ' float seam = fgSeam;' : ''}
   // a pixel on an outline holds the colours of two things and the depth of one: how much of the other is in it is read from the colours on either side, and it takes the fog of both by their shares, or outlines came out dotted
   if (e != vec2(0.0)) { vec3 a = texture2D(tC, vUv - e).rgb, b = texture2D(tC, vUv + e).rgb - a; fg = mix(fg, fogCut(wn, ft, fp), clamp(dot(c.rgb - a, b) / max(dot(b, b), 1e-4), 0.0, 1.0)); }
-  gl_FragColor.rgb = c.rgb * fg.a + fg.rgb;
+  gl_FragColor.rgb = c.rgb * fg.a + fg.rgb;${SFG ? `
+  // (on the cut itself how much of the pixel the sheet covers is only guessed, and the guess left a dotted line, light on one side of a tree and dark on the other: there the picture just over the cut and just under it, half and half)
+  if (seam > 0.0) { vec2 g = vec2((uV * vec4(pAt(vUv + uPx * vec2(1.0, 0.0), zAt(vUv + uPx * vec2(1.0, 0.0))), 1.0)).y - (uV * vec4(pAt(vUv - uPx * vec2(1.0, 0.0), zAt(vUv - uPx * vec2(1.0, 0.0))), 1.0)).y, (uV * vec4(pAt(vUv + uPx * vec2(0.0, 1.0), zAt(vUv + uPx * vec2(0.0, 1.0))), 1.0)).y - (uV * vec4(pAt(vUv - uPx * vec2(0.0, 1.0), zAt(vUv - uPx * vec2(0.0, 1.0))), 1.0)).y);
+    float gl = length(g), n = 0.0; vec3 s = vec3(0.0); if (gl > 1e-7) { g *= 2.0 / gl; for (int i = 0; i < 2; i++) { vec2 v = vUv + uPx * g * (i == 0 ? 1.0 : -1.0); float z = zAt(v); if (abs(z - z0) > 2.0 * tz) continue; vec4 f = fogCut((uV * vec4(pAt(v, z), 1.0)).xyz, ft, fp); s += texture2D(tC, v).rgb * f.a + f.rgb; n += 1.0; } if (n > 1.5) gl_FragColor.rgb = s * 0.5; } }` : ''}
 }`;
   // whether any part of the bank stands in the view, near enough for its sheets to show (js/map3d/air.js tiles: its ground in squares, each with its lowest and highest), and the camera's side of
   // each sheet, told from the sheets' height under it (over their edge: at the nearest)

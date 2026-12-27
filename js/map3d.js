@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-27 las vegas leftovers';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-27 ground steps';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -934,12 +934,12 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         extra('fog', () => { fogBank = buildFog(false); applyAir(); }),
         extra('life', () => { buildLife(); paintBuilt(); applyAir(); }),
         () => { // the relief's full meshes (js/map3d/relief.js): the places the fine grid covers, a place at a time, then one mesh of them all, drawn instead of their far ones when the map is close (setFine)
-          if (!RL || !RL.fineList.length) return; const S2 = land.sink(), list = RL.fineList.slice(), t0 = now(); let q = 0, spent = 0; fineBusy = true;
+          if (!RL || !RL.fineList.length) return; const S2 = land.sink(), list = RL.fineList.slice(), t0 = now(); let q = 0, u = 0, spent = 0; fineBusy = true;
           const go = () => {
             if (dead) return; const t1 = now();
             try {
               if (!RL) throw new Error('no relief'); while (q < list.length && now() - t1 < (moving ? 3 : 7)) { const i = list[q++]; tiles[i].fine = RL.buildFine(S2, i, blockRings); }
-              spent += now() - t1; if (q < list.length) return void setTimeout(go, moving ? 24 : 8);
+              while (roads && q === list.length && u < q && now() - t1 < (moving ? 3 : 7)) lipUp(S2, list[u++], roads.near); spent += now() - t1; if (q < list.length || (roads && u < q)) return void setTimeout(go, moving ? 24 : 8);
               fineS = S2; fineMesh = meshOf(S2, tileMat, PARKS); fineMesh.castShadow = fineMesh.receiveShadow = true; fineMesh.visible = false; fineMesh.geometry.boundingBox.max.y += LIFT; fineMesh.geometry.boundingSphere.radius += LIFT; landG.add(fineMesh);
               finePos = fineMesh.geometry.attributes.position; fineCol = fineMesh.geometry.attributes.color; fineBaseY = new Float32Array(S2.n); for (let i = 0; i < S2.n; i++) fineBaseY[i] = S2.pos[i * 3 + 1];
               if (lanes) { lanes.bind(fineMesh,fab.gen,HOODS,tiles); csBlocks(); }
@@ -991,6 +991,13 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     function flatLand(e) { console.warn('3D map, the land stays flat: ' + (e && e.stack || e)); RL = null; land.heightAt = null; Object.assign(land, land.flat); noTwin(icons); heights(); }
     // the ground Twin Peaks is shaped in is not there: the hill's roads, viewpoint and clearing go too, and the roads round it are as everywhere else (js/map3d/relief.js twin)
     function noTwin(icons) { if (!M3D.twin) return; M3D.twin = null; if (M3D.lmBare) delete M3D.lmBare.twinpeaks; M3D.extra = (M3D.extra || []).filter(q => q.id !== 'twinpeaks'); const ic = icons && icons.find(q => q.id === 'twinpeaks'); if (ic) ic.h = ic.r = 0; }   // (a model of no size is not drawn: updateScene)
+    // the ground's own shelf under every road that runs along the edge of two blocks on a hillside (js/map3d/relief.js shelves), a place at a time: as the close relief is made, where the roads were planned first, else
+    // before those are taken up (rdPump). lipUp: place i's; lipsUp: the next one's, in the mesh that is there; true while there may be more
+    function lipUp(S, i, near) { const f = tiles[i].fine, l = f && f.lips; if (!l || !l.length) return 0; const t0 = now(); let n = 1; f.lips = null; try { n = RL.shelves(S, i, l, near); } catch (e) { console.warn('3D map, the ground under the roads along ' + HOODS[i].name + ' left as it was: ' + (e && e.stack || e)); } stat.build.lips = +((stat.build.lips || 0) + now() - t0).toFixed(1); return n; }
+    let lipQ = 0, lipN = 0; function lipsUp(near) { if (!fineMesh || !RL) return false; const L = RL.fineList, g = fineMesh.geometry.attributes;
+      while (lipQ < L.length) { const i = L[lipQ++], f = tiles[i].fine; if (!lipUp(fineS, i, near)) continue; lipN++;
+        for (let v = f.v0; v < f.v1; v++) fineBaseY[v] = fineS.pos[v * 3 + 1]; for (const [a, b] of [[finePos, fineS.pos], [g.normal, fineS.nor]]) for (let k = f.v0 * 3; k < f.v1 * 3; k++) a.array[k] = b[k]; if (liftV[i]) setLift(i, liftV[i]); return true; }
+      if (lipN) { lipN = 0; finePos.needsUpdate = g.normal.needsUpdate = true; paintAll = true; shadowDirty = true; } return false; }
     // the rim of a block as it lies, as segments for a ribbon and the height at each end
     // (what of it runs over the real water, where the coast has cut a slip or a cove out of the block, left out)
     function dryRim(segs, hs) { if (!cs || !cs.shown) return; const C = cs.C; if (C.cutRim) { try { return C.cutRim(segs, hs); } catch (e) {} } let n = 0; for (let q = 0; q < hs.length; q += 2) { const a = q * 2, x = (segs[a] + segs[a + 2]) / 2, z = (segs[a + 1] + segs[a + 3]) / 2; let w = false; try { w = C.sunk(x, z) || C.wet(x, z, 0); } catch (e) {} if (w) continue; for (let e = 0; e < 4; e++) segs[n * 2 + e] = segs[a + e]; hs[n] = hs[q]; hs[n + 1] = hs[q + 1]; n += 2; } segs.length = n * 2; hs.length = n; }
@@ -1524,7 +1531,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       const fine = t.fine && fineMesh, S = fine ? fineS : tileS, m = fine ? fineMesh : tileMesh, a = fine ? t.fine : t; f = RL.laid(i, !fine, S.pos, m.geometry.index.array, a.i0, a.i1); seatPl.set(i, f); return f; };
     // what lies in a box: at, the places whose ground does; coast, the square of the shore its middle is in (split: another one is in it too); earth; plain: one place's own whole ground and nothing over it. from: a box round this one, which has all of it
     const seatBox = (xa, za, xb, zb, from) => { const o = { at: [], coast: null, earth: null, plain: true, split: false }, xm = (xa + xb) / 2, zm = (za + zb) / 2, L = from ? from.at : HOODS; let low = -Infinity;
-      for (let p = 0; p < L.length; p++) { let f = L[p]; if (!from) { const b = BB[p]; if (b[0] > xb + 0.3 || b[2] < xa - 0.3 || b[1] > zb + 0.3 || b[3] < za - 0.3) continue; f = seatOf(p); if (!f) { if (seatLate) return null; continue; } } const e = f.any(xa, za, xb, zb), c = f.cells(xa, za, xb, zb); if (e || c) { o.at.push(f); if (e || c !== 2) o.plain = false; } }
+      for (let p = 0; p < L.length; p++) { let f = L[p]; if (!from) { const b = BB[p], e = RL.reach; if (b[0] > xb + e || b[2] < xa - e || b[1] > zb + e || b[3] < za - e) continue; f = seatOf(p); if (!f) { if (seatLate) return null; continue; } } const e = f.any(xa, za, xb, zb), c = f.cells(xa, za, xb, zb); if (e || c) { o.at.push(f); if (e || c !== 2) o.plain = false; } }
       if (o.at.length !== 1) o.plain = false; if (o.plain) { const f = o.at[0]; low = Math.min(f.at(xa, za), f.at(xb, za), f.at(xa, zb), f.at(xb, zb), f.at(xm, zm)) - 0.02; }   // (what the coast draws under a place's own whole ground, the low land, is nothing to it)
       if (cs && cs.shown && cs.C.drawn && (!from || from.coast || from.split)) try { let e = null; for (let p = 0; p < 5; p++) { const c = cs.C.drawn(p ? p & 1 ? xa : xb : xm, p ? p < 3 ? za : zb : zm, SEATB); if (!c || c === e) continue; e = c; if (!c.any(xa, za, xb, zb, low)) continue; o.plain = false; if (p) o.split = true; else o.coast = c; } } catch (e) { csGiveUp(e); return null; }
       if (from ? from.earth : rd.net && rd.net.ready && rd.net.earthAt) { const n = from ? 3 : 7; for (let a = 0; a <= n && !o.earth; a++) for (let b = 0; b <= n && !o.earth; b++) if (rd.net.earthAt(xa + (xb - xa) * a / n, za + (zb - za) * b / n) > -1) { o.earth = rd.net.earthAt; o.plain = false; } }   // (ready: the plan is far enough on that the earth is as it will be, two seconds before its mesh is; asked closer than its own corners lie, 0.2, so no sliver of it is missed)
@@ -1780,8 +1787,8 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (!end) rd.timer = 0; const N = rd.net; if (dead || !N || (!end && byFrame())) return; const still = !moving && !ptrs.size && !fly, stop = end || now() + 2; let made = false, kind = 'plan'; // (still: the plan, the ribbons and the lamps are made only at rest; a chunk of structure in any turn)
       try {
         while (now() < stop) {
-          if (rd.plan) { if (!still) break; const t1 = now(), r = rd.plan.next(); rd.t.planStep = Math.max(rd.t.planStep || 0, +(now() - t1).toFixed(1));
-            if (N.ready && !roads) { roads = { near: N.near, over: N.over, frames: N.frames }; rd.busy = false; rd.t.ready = Math.round(now() - rd.t.t0); made = true; seatOff(); if (pk) { pk.chunks.clear(); if (SEAT) pk.cj = null; pk.key = ''; }   // (trees made before the plan: again, clear of the roads; and from here on the earth's height is known, seatBox)
+          if (rd.plan) { if (!still) break; if (N.ready && !roads && lipsUp(N.near)) continue; const t1 = now(), r = rd.plan.next(); rd.t.planStep = Math.max(rd.t.planStep || 0, +(now() - t1).toFixed(1));
+            if (N.ready && !roads && !lipsUp(N.near)) { roads = { near: N.near, over: N.over, frames: N.frames }; rd.busy = false; rd.t.ready = Math.round(now() - rd.t.t0); made = true; seatOff(); if (pk) { pk.chunks.clear(); if (SEAT) pk.cj = null; pk.key = ''; }   // (trees made before the plan: again, clear of the roads; and from here on the earth's height is known, seatBox)
               if (rd.late) { if (rb.gen && rb.gen.resettle) rb.gen.resettle(); for (const [k, ch] of [...rb.chunks]) rbDrop(k, ch); rb.key = ''; rbTallDrop(); for (const [k, ch] of [...fab.chunks]) fabDrop(k, ch); fab.key = ''; fab.fresh = {}; } }   // (the buildings made while the list was late: each placed again, clear of the roads)
             if (r.done) { rd.plan = N.plan = null; rd.key = ''; rd.t.plan = Math.round(now() - rd.t.t0); const a0 = area === AREAS[0] ? 0 : 1; for (const a of [a0, 1 - a0]) if (a < N.areas) rd.todo.push({ kind: 'far', a, g: N.far(a) }); if (rd.night) rdNight(); rdCars(); }   // (rd.key: the chunks asked for again, now with the portals the plan's last steps added)
             else if (r.value === 'turn') break;   // (a big allocation waits for the next turn)
@@ -1804,9 +1811,9 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       const step = (k, g) => { kind = k; const t1 = now(), r = g.next(), d = now() - t1; if (d > (rd.t[k + 'Step'] || 0)) rd.t[k + 'Step'] = +d.toFixed(1); return r; }, join = (e, ok) => addLater([e.mesh], ok, bytesOf([e.mesh])), shade = () => { if (moving) rd.shade = true; else shadowDirty = true; return true; };
       try {
         while (now() < stop) { const t0 = now();
-          if (!rd.job && rd.plan && !rd.todo.length) { const r = step('plan', rd.plan);
+          if (!rd.job && rd.plan && !rd.todo.length) { if (N.ready && !roads && lipsUp(N.near)) continue; const r = step('plan', rd.plan);   // (lipsUp: the ground's shelves under the roads first, a place a pass, as in rdPump)
             if (r.value === 'far') { rd.t.flat = Math.round(now() - rd.t.t0); const a0 = area === AREAS[0] ? 0 : 1; for (const a of [a0, 1 - a0]) if (a < N.areas) rd.todo.push({ kind: 'far', a, g: N.far(a) }); continue; }
-            if (N.ready && !roads) { roads = { near: N.near, over: N.over, frames: N.frames }; rd.busy = false; rd.t.ready = Math.round(now() - rd.t.t0); made = true; seatOff(); if (pk) { if (pk.chunks.size) pk.old = pk.chunks; pk.chunks = new Map(); pk.cj = null; pk.key = ''; }
+            if (N.ready && !roads && !lipsUp(N.near)) { roads = { near: N.near, over: N.over, frames: N.frames }; rd.busy = false; rd.t.ready = Math.round(now() - rd.t.t0); made = true; seatOff(); if (pk) { if (pk.chunks.size) pk.old = pk.chunks; pk.chunks = new Map(); pk.cj = null; pk.key = ''; }
               if (rd.late) { if (rb.gen && rb.gen.resettle) rb.gen.resettle(); for (const ch of rb.chunks.values()) ch.redo = true; rb.key = ''; for (const q of rb.tall) q.redo = rb.redo = true; if (rb.redo && !rb.tallTimer && !byFrame()) rb.tallTimer = pumpT(tallPump); for (const ch of fab.chunks.values()) ch.redo = true; fab.key = ''; fab.fresh = {}; } }   // (as in rdPump, but what stands already stands on, each piece until the one that takes its place joins: fabWas, tallPump, pkFill)
             if (r.done) { rd.plan = N.plan = null; rd.key = ''; rd.t.plan = Math.round(now() - rd.t.t0); if (RL && !rd.h0) { const h0 = rd.h0 = RL.heightAt; RL.heightAt = (x, z) => { const h = h0(x, z); if (!rd.net || !rd.net.earthAt) return h; try { return Math.max(h, rd.net.earthAt(x, z)); } catch (e) { rdFail(e); return h; } }; }   // (asked by the camera, outside any other try)
               rd.plots = N.plots(); rd.todo.push({ kind: 'open', g: rdOpenG(N) }); if (rd.night) rdNight(); rdCars(); rdApron(N); rd.bg = rdWhole(N); }

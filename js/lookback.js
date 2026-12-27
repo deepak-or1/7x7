@@ -831,6 +831,7 @@ window.Lookback = (() => {
     document.body.appendChild(el); const app = document.getElementById('app'); if (app) app.inert = true; // the app under it: out of the tab order and of a screen reader's reach
     const me = sy = { el, R, p, cards: storyCards(R), i: 0, back: back && back.isConnected ? back : null, need: photosOn() && ownersOf(R.s.ents).some(o => !known.has(o)) }; // need: its cards are made without some photo list
     el.addEventListener('click', syClick); showCard(0); el.firstChild.focus({ preventScroll: true });
+    if (A.mapHold) A.mapHold(true); // the 3D map draws nothing and builds nothing while the story has the screen (closeStory lets it go); last, so a story that failed to open holds nothing
     me.tm = setTimeout(syLists, 12000); // the photo lists the later cards use: once the cover has played (playYear), with the second card (showCard), or by this timer at the latest; not on top of the play
   }
   function marks() { // the bars along the top, the count and the two arrows, for the card on show
@@ -862,7 +863,7 @@ window.Lookback = (() => {
     sy.cards = next; sy.i = at; marks(); // (the card on show keeps what is drawn: showCard draws only on a change of card)
   }
   function closeStory() {
-    if (!sy) return; stopPlay(); clearTimeout(sy.tm); const back = sy.back; sy.el.remove(); sy = null; const app = document.getElementById('app'); if (app) app.inert = false;
+    if (!sy) return; stopPlay(); clearTimeout(sy.tm); const back = sy.back; sy.el.remove(); sy = null; const app = document.getElementById('app'); if (app) app.inert = false; if (A.mapHold) A.mapHold(false);
     if (hold) { hold = false; if (shown === 'recap' && period) renderRecap(); } // the page that waited under it
     const to = back && back.isConnected ? back : A.panel.querySelector('[data-lk="story"]'); if (to) to.focus({ preventScroll: true });
   }

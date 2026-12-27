@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-27 alamo square';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-27 buildings back';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -158,7 +158,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-27 alamo square';   // the 
     // the canvas is opaque: until the scene is ready it shows the theme's water, never black
     try { clearTo(getComputedStyle(document.documentElement).getPropertyValue('--water').trim() || '#888888'); renderer.clear(); } catch (e) {}
     // From here a throw undoes what was done (the catch at the end) and the app makes the flat map; dead stops what was already started
-    const ac = new AbortController(), sig = ac.signal; let dead = false, ro = null;
+    const ac = new AbortController(), sig = ac.signal; let dead = false, ro = null, cutBack = null;   // (cutBack: js/map3d/tunnels.js as it was, while this map has its hand in it: rdMakeWay)
     try {
     adoptMats();
     const G = window.GEO, Geom = window.Geom, HOODS = G.hoods, proj = Geom.proj, REGS = window.REGIONS || {}, SHORT = window.SHORT || {}, SUBD = window.SUBAREAS || {};
@@ -987,7 +987,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     // a reload with the session's mark, or where site storage is blocked the same address with ?map=2d (index.html: it refuses the
     // 3D map, so this cannot come round again)
     function giveUp(e) {
-      if (dead) return; dead = true; console.error('3D map: ' + (e && e.stack || e));
+      if (dead) return; dead = true; if (cutBack) cutBack(); console.error('3D map: ' + (e && e.stack || e));
       try { sessionStorage.setItem('sbs-map3d-off', '1'); } catch (err) { try { const u = new URL(location.href); if (u.searchParams.get('map') !== '2d') { u.searchParams.set('map', '2d'); location.replace(u.href); } } catch (er) {} return; }
       try { location.reload(); } catch (err) {}
     }
@@ -1727,15 +1727,21 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         } };   // (gone into the haze at half the land's distance: far off the pale land is the haze's own colour, and a ribbon on it would hang in the sky)
       return m;
     }
+    // the streets made up at the ramps' ends give way to the real buildings (js/map3d/real.js makeWay), in the roads' plan: just after js/map3d/tunnels.js cut, the one step of it that is handed the roads' lines while they can still be cut. That file's own cut
+    // is put back as soon as it is called, or the roads or the map fail before (cutBack), so nothing of this map is held on to. It waits for the buildings (their step comes next after the roads'); without them (rb.gen), or without that file (no WebGL 2), those streets stay as they were
+    function rdMakeWay() { if (!TN || !TN.cut || !RB || RFLAT || /[?&]m3d-okback=old(?:&|$)/.test(location.search)) return; const cut = TN.cut, mine = TN.cut = function* (ctx) { if (cutBack) cutBack(); yield* cut(ctx); while (rbWait && !dead) yield 'turn'; if (!rb.gen) return;
+        const t0 = now(); try { yield* rb.gen.makeWay(ctx); } catch (e) { console.warn('3D map, the streets made up at the ramps\' ends ' + ((ctx.net.gaveWay || {}).begun ? 'make way for the real buildings only in part: ' : 'left as they were: ') + (e && e.stack || e)); } rd.t.way = Math.round(now() - t0); }; cutBack = () => { if (TN.cut === mine) TN.cut = cut; cutBack = null; }; }
+    // (what the roads' plan waits for (env.wait), once each road has its height: a very short ramp whose made-up street is gone has kept a word for it till here, or the plan would have left it out as a scrap that leads nowhere; from here on it ends by itself; and San Francisco's painted streets, rdStreetsSoon)
+    const rdWait = () => { const g = rd.net && rd.net.gaveWay; if (g) for (const e of g.scraps.splice(0)) e.ref2 = ''; return !!(rd.soon && rd.soon()); };
     // after the first frame: the list is added to the page (it is not in index.html's chain); the buildings wait for the plan, 4 s at most
     function rdLoad() {
       rd.busy = true; const s = document.createElement('script'), t0 = now(); s.src = M3D.roads.DATA; s.async = true;
-      s.onload = () => { if (dead || rd.dead) return; rd.t.load = Math.round(now() - t0); try { rd.net = M3D.roads.make(M3D.roadData, { hood: FWR ? hoodGrid() : hoodAt, hAt, step: i => RL && RL.has(i) ? RL.step(i) : 0, bridges: bridges.list, valley: land.VALLEY ? (b => [b[0] - 9, b[1] - 9, b[2] + 9, b[3] + 9])(base.regionBBox('vegas')) : null, clips: M3D.roadData.areas.map(a => { const A = AREAS.find(q => q.id === a.name); if (!A || A === AREAS[0] || (land.VALLEY && A.id === 'vegas')) return null; const b = base.regionBBox(A.id); return [b[0] - 9, b[1] - 9, b[2] + 9, b[3] + 9]; }), lids: [].concat(...icons.filter(ic => ic.flat).map(ic => { const e = (M3D.extra || []).find(q => q && q.id === ic.id); return e && e.lids ? e.lids : [[ic.x, ic.z, ic.r * 1.15]]; })), flat: RFLAT, streets: STREETS, street: rdStreet, wait: rd.soon = rdStreetsSoon() }); rd.plan = rd.net.plan; rd.t.t0 = now(); if (!rd.timer) rd.timer = pumpT(rdPump); } catch (e) { rdFail(e); } };
+      s.onload = () => { if (dead || rd.dead) return; rd.t.load = Math.round(now() - t0); try { rd.soon = rdStreetsSoon(); rdMakeWay(); rd.net = M3D.roads.make(M3D.roadData, { hood: FWR ? hoodGrid() : hoodAt, hAt, step: i => RL && RL.has(i) ? RL.step(i) : 0, bridges: bridges.list, valley: land.VALLEY ? (b => [b[0] - 9, b[1] - 9, b[2] + 9, b[3] + 9])(base.regionBBox('vegas')) : null, clips: M3D.roadData.areas.map(a => { const A = AREAS.find(q => q.id === a.name); if (!A || A === AREAS[0] || (land.VALLEY && A.id === 'vegas')) return null; const b = base.regionBBox(A.id); return [b[0] - 9, b[1] - 9, b[2] + 9, b[3] + 9]; }), lids: [].concat(...icons.filter(ic => ic.flat).map(ic => { const e = (M3D.extra || []).find(q => q && q.id === ic.id); return e && e.lids ? e.lids : [[ic.x, ic.z, ic.r * 1.15]]; })), flat: RFLAT, streets: STREETS, street: rdStreet, wait: rdWait }); rd.plan = rd.net.plan; rd.t.t0 = now(); if (!rd.timer) rd.timer = pumpT(rdPump); } catch (e) { rdFail(e); } };
       s.onerror = () => rdFail(new Error(M3D.roads.DATA + ' did not load'));
       document.head.appendChild(s); setTimeout(() => { if (rd.busy) { rd.busy = false; rd.late = true; needs = true; kick(); } }, FWR ? 6000 : 4000);
     }
     // the roads cannot be made: none of them, the rest as it is
-    function rdFail(e) { lipEnd(); const stood = SEAT && !!(rd.net && rd.net.ready && rd.net.earthAt);
+    function rdFail(e) { if (cutBack) cutBack(); lipEnd(); const stood = SEAT && !!(rd.net && rd.net.ready && rd.net.earthAt);
       console.warn('3D map, the roads left out: ' + (e && e.stack || e)); for (const k of [...rd.chunks.keys()]) rdDrop(k);
       for (const f of rd.far) { landG.remove(f.mesh); f.mesh.geometry.dispose(); const i = built.indexOf(f.b); if (i >= 0) built.splice(i, 1); }
       for (const l of rd.lamps) if (l) { l.pts.removeFromParent(); l.pts.geometry.dispose(); const i = lightSets.indexOf(l.pts); if (i >= 0) lightSets.splice(i, 1); }
@@ -3076,7 +3082,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       get onDraw() { return onDraw; }, set onDraw(f) { onDraw = typeof f === 'function' ? f : null; if (!onDraw) { EVa = fAcc = fSnap = null; } }, // (t, moving or animating, a frame of ambient motion alone, the log's record: frameRec) after every frame drawn
     };
     } catch (e) { // the 3D map cannot be made here: the flat canvas back, the 3D canvases, the north button, listeners and renderer gone
-      console.error('3D map: ' + (e && e.stack || e)); dead = true; ac.abort(); if (ro) ro.disconnect();
+      console.error('3D map: ' + (e && e.stack || e)); dead = true; if (cutBack) cutBack(); ac.abort(); if (ro) ro.disconnect();
       canvas.hidden = false; const nb = lbl.nextElementSibling; if (nb && nb.classList.contains('m3d-north')) nb.remove(); glc.remove(); lbl.remove();
       try { if (POST) POST.dispose(); renderer.dispose(); } catch (err) {} return null;
     }

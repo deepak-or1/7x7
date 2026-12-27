@@ -32,7 +32,7 @@
   // over the next block's ground (lipTo), and a gap between two blocks along that line that no lip covers is closed (?m3d-ground3=old: none of it, as it was)
   const G3 = !/[?&]m3d-ground3=old(?:&|$)/.test(location.search), LIP_T = 0.5 / land.UNIT_M;
   // the height of the lip's outer end, y the top's edge it hangs from at (x, z), h the ground there (js/map3d/coast.js: what stands on it)
-  const lipEnd = (x, z, y, h) => { const e = y - BEV * (land.WATER ? Math.min(0.18, y * 2.4) : 0.18); return lipOn(x, z) ? eased(e, h) : e; };
+  const lipEnd = (x, z, y, h, by) => { const d = BEV * (land.WATER ? Math.min(0.18, y * 2.4) : 0.18), e = y - d; return lipOn(x, z) ? eased(e, h) : by && G3 ? clamp(e, h - d, h + LIP_T) : e; };   // (by: another block lies beside it, and it keeps to the hill, as lipTo's)
   const NK = 1.5;                         // how much of a slope the light sees (1: all of it): softer, so a shaded slope keeps its place's colour
   const OX = 0.137, OZ = 0.071;           // the lattices' common origin: off the hundredths the outlines are written in
   // the first metres held down (land.js WATER): ground really 0 to 5 m above the sea is drawn 3 to 7 m above it, FLAT_K of its old rise. From there up the ground runs along its old
@@ -232,13 +232,34 @@
   // Two blocks' lips lie over each other between their tops. A lip runs level from its own top's edge, 33 m, and so on a hillside the upper block's stood out over the lower one's ground, 12 to 29 m of wall at its end, and the lower one's ran into the hill.
   // Here a lip's outer end keeps to the hill: LIP_T over the ground there at most, and no deeper under it than a lip's end lies on level ground; between the two nothing is changed. Only where there is another block beside it (by): by a shore the coast meets the level lip.
   // And along the City's line, where two outlines stand further apart than two lips reach (a crack down to the low land, as much as 1.5 units long), the lip of the place over the line goes on to the other's. (x, z), y: the top's edge; (ox, oz): the way out; m: the corner's
-  // stretch. Returns [how far out past the outline its end lies, how high], or null: as every lip
-  const LIPO = 0.144, LIPX = 0.6, LIPN = 0.2;
+  // stretch. Returns [how far out past the outline its end lies, how high, how high it would lie level], or null: as every lip. Past the City's line it is let go into the level one with that ground (part.w)
+  const LIPO = 0.144, LIPX = 0.6, LIPN = 0.2, TUCK = 0.5 / land.UNIT_M, REACH = G3 ? 1.1 : 0.4;
   function lipTo(L, by, x, z, y, ox, oz, m) {
-    if (L.part && !(L.part.w(z) > 0)) return null;   // (past the City's line, only as far as its ground is read closely)
-    const X = d => x + ox * (BEV + d) * m, Z = d => z + oz * (BEV + d) * m, drop = BEV * (land.WATER ? Math.min(0.18, y * 2.4) : 0.18); let d = LIPO;
+    const w = L.part ? L.part.w(z) : 1; if (!(w > 0)) return null;
+    const X = d => x + ox * (BEV + d) * m, Z = d => z + oz * (BEV + d) * m, drop = BEV * (land.WATER ? Math.min(0.18, y * 2.4) : 0.18), top = y - drop; let d = LIPO;
     if (by.line(x, z)) { const open = e => [-0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4].some(t => !by.near(X(e) - oz * t, Z(e) + ox * t, LIPO - 0.02)); let e = d; while (e < LIPX && open(e)) e += 0.04; if (e < LIPX) d = e; }
-    const g = hL(L, X(d), Z(d)), h = d > LIPO ? g - drop : clamp(y - drop, g - drop, g + LIP_T); return d === LIPO && (h === y - drop || !by.near(X(d), Z(d), LIPN)) ? null : [d, h];
+    const g = hL(L, X(d), Z(d)), h = d > LIPO ? g - drop : clamp(top, g - drop, g + LIP_T); if (d === LIPO && (h === top || !by.near(X(d), Z(d), LIPN))) return null;
+    return [d, top + (h - top) * w, top];
+  }
+  // A road lies level across, on the highest ground under it, and is not cut to the slope: under one the lip stands higher, never over the level one. Under a big street it is a shelf, from the street's upper side to its lower: its end goes to the upper, and the wall's first row, under
+  // it, to the lower (no triangle more); under a motorway, whose lanes lie side by side at heights of their own, only its end is raised, to HIGHER over the highest ground within half a roadway. Known only once the roads are planned (js/map3d.js lipsUp).
+  // lips: as addPiece lists them (a column: the vertices of one point of the rim, the top's edge first); near: js/map3d/roads.js, whose roads reach SIDE past their edges
+  const ROADW = 0.13, LANES = 0.08, SIDE = 0.035, UNDER = 1 / land.UNIT_M, HIGHER = 5 / land.UNIT_M;
+  function shelves(S, L, lips, near) {
+    let n = 0; const put = (v, x, y, z, up) => { S.pos[v * 3] = x; S.pos[v * 3 + 1] = y; S.pos[v * 3 + 2] = z; if (up) for (let c = 0; c < 3; c++) S.nor[v * 3 + c] = up[c]; };
+    for (const { v, nr, m, nb, hang } of lips) { const on = new Set(), at = q => v + (q + m) % m * nr;   // (at(q): the first vertex of a rim point's column, its top's edge)
+      for (let k = 0; k < hang.length; k += 9) {
+        const q = hang[k], x = hang[k + 1], z = hang[k + 2], y = hang[k + 3], ox = hang[k + 4], oz = hang[k + 5], end = hang[k + 6], h = hang[k + 7], top = hang[k + 8]; if (!near(x + ox * end / 2, z + oz * end / 2, end / 2)) continue;
+        const g = t => hL(L, x + ox * t, z + oz * t), street = t => near(x + ox * t, z + oz * t, -SIDE) && !near(x + ox * t, z + oz * t, 0, true); let a = NaN, b = NaN;
+        for (let t = 0; t < end + ROADW; t += 0.02) if (street(t)) { if (a !== a) a = t; b = t; } else if (b === b) break;
+        if (!(a <= end)) { if (!near(x + ox * end, z + oz * end, 0, true)) continue; const to = Math.min(top - TUCK, Math.max(g(end), g(end - ROADW / 2), g(end + ROADW / 2)) + HIGHER); if (to > h) { S.pos[(at(q) + nb) * 3 + 1] = to; n++; } continue; }
+        let r = g(a), c = a, e = -Infinity; if (!a) while (c > b - ROADW && street(c - 0.02)) r = Math.max(r, g(c -= 0.02)); for (let t = b; t > b - LANES && t >= c - 1e-9; t -= 0.02) e = Math.max(e, g(t));
+        r = Math.min(r - UNDER, y); e = Math.min(e - UNDER, top - TUCK); if (b + 0.02 < end) { if (e <= h) continue; e += (h - e) * Math.min(1, (end - b - 0.02) / 0.08); } else if (e < g(b) + TUCK) continue;
+        const u = at(q) + 1, ta = Math.max(0.01, a - 0.01), tb = Math.max(end, b + 0.02); nL(L, x, z, N3); put(u, x + ox * ta, r, z + oz * ta, N3); put(u + 1, x + ox * tb, e, z + oz * tb, N3); S.kind[u + 1] = KIND.wallTop; S.shade[u + 1] = 1; on.add(q); n++;
+      }
+      if (nb === 1) for (const q of on) for (const o of [q - 1, q + 1]) if (!on.has((o + m) % m)) { const u = at(o) + 1, p = u * 3; put(u + 1, S.pos[p], S.pos[p + 1] - 0.002, S.pos[p + 2], S.nor.slice(p, p + 3)); S.kind[u + 1] = KIND.wallTop; S.shade[u + 1] = 1; }   // (a column beside the shelf's last: its wall begins at the lip's end, lit as that is, or the shelf's side would lie open)
+    }
+    return n;
   }
 
   // ---- one place's piece on a lattice: the ground, then the rounded edge and the wall hung from its rim ----
@@ -247,7 +268,7 @@
   // pits: places in it that a model takes the ground away of and lays its own floor in (M3D.pits, below): the ground is drawn round each, and what lay in it, unless the model is known to stand, too, in triangles of its own
   // (pits[k] of the piece returned: the first of them in S.idx and the end), which js/map3d.js takes away once it does. The place's outline, its height at a point and all that asks for either stay as they are
   const N3 = [0, 1, 0];
-  function addPiece(S, L, rings, tid, nb, sure, by) {   // by: the blocks beside this one (beside, in make), for its lip
+  function addPiece(S, L, rings, tid, nb, sure, by, lips) {   // by: the blocks beside this one (beside, in make), for its lip; lips: a list for the points of it that hang lower than a level one, for the roads (shelves): per ring its first vertex, how many a rim point has (nr), how many points (m), and hang: the point, the top's edge x, z, y, the way out, how far and how high its end lies, how high level
     const frames = rings.map(r => {
       const n = r.length, nm = new Array(n), mi = new Array(n);
       for (let i = 0; i < n; i++) {
@@ -272,7 +293,7 @@
       // rows from the rim down to the foot of the wall: [inset, drop below the rim, normal-out share, normal-up share, kind, shade]
       const rows = []; for (let k = nb; k >= 0; k--) { const th = k / nb * Math.PI / 2; rows.push([BEV * (1 - Math.cos(th)), BEV * (1 - Math.sin(th)), Math.cos(th), Math.sin(th), k ? KIND.bevel : KIND.wallTop, 1]); }
       rows.push([0, -1, 1, 0, KIND.contact, 0.86], [0, -2, 1, 0, KIND.foot, 0.6]);
-      const NR = rows.length, rid = rows.map(() => new Int32Array(m));
+      const NR = rows.length, rid = rows.map(() => new Int32Array(m)), hang = [];
       for (let q = 0; q < m; q++) {
         const a = src[q * 2], tt = src[q * 2 + 1], b = (a + 1) % n, v = ids[q], x = P[v * 2], z = P[v * 2 + 1], y = S.pos[(base + v) * 3 + 1];
         const nx = S.nor[(base + v) * 3], ny = S.nor[(base + v) * 3 + 1], nz = S.nor[(base + v) * 3 + 2];
@@ -290,7 +311,9 @@
           const yy = on === on ? on : drop === -1 ? land.WATER ? Math.min(y * 0.5, LAND_TOP + 0.16, on2 || to ? S.pos[rid[k - 1][q] * 3 + 1] - 0.02 : 1e9) : Math.min(y - BEV - 0.02, LAND_TOP + 0.16) : drop === -2 ? FLOOR : drop > 0 && on2 ? eased(y - drop, hL(L, px, pz)) : drop > 0 && to ? y - (y - to[1]) * (1 - row[3]) : y - drop, ax = ox * co + nx * up, ay = ny * up, az = oz * co + nz * up, al = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
           rid[k][q] = S.v(px, yy, pz, ax / al, ay / al, az / al, tid, row[5], row[4]);
         }
+        if (lips && to && to[2] > to[1] + 0.002 && !(TWIN && TWIN.seam(x, z))) { const e = rid[nb][q] * 3, dx = S.pos[e] - x, dz = S.pos[e + 2] - z, l = Math.hypot(dx, dz) || 1; hang.push(q, x, z, y, dx / l, dz / l, l, to[1], to[2]); }
       }
+      if (hang.length) lips.push({ v: rid[0][0], nr: NR, m, nb, hang });
       // winding: as land.js's addBlock, by the longest step of the wall
       let flip = false;
       { let best = 0, bi = 0; for (let q = 0; q < m; q++) { const a = ring3[q], b = ring3[(q + 1) % m], l = Math.hypot(b[0] - a[0], b[2] - a[2]); if (l > best) { best = l; bi = q; } }
@@ -397,16 +420,21 @@
       return { tiles, mesh: S, split };
     }
     // the full piece of a fine place, into a sink of its own: { v0, v1, i0, i1, rim }
+    // (a place over the City's line whose own close ground cannot be made is made here of its far one, and the City keeps its own)
     function buildFine(S, i, blocks) {
-      const out = { v0: S.n, i0: S.idx.length, rim: [] }, by = G3 && (HOODS[i].region === 'sf' || LAT[i].part) ? beside(i, blocks) : null; let hi = -Infinity;
-      for (const rings of blocks[i] || []) out.rim.push(...addPiece(S, LAT[i], rings, i, LAT[i].part ? 2 : 1, true, by).edge);
+      if (!LAT[i].part) return piece(S, i, blocks); const at = [S.n, S.idx.length];
+      try { return piece(S, i, blocks); } catch (e) { console.warn('3D map, the close relief of ' + HOODS[i].name + ' left out: ' + (e && e.stack || e)); S.n = at[0]; S.idx.length = at[1]; S.pos.length = S.nor.length = at[0] * 3; S.tid.length = S.shade.length = S.kind.length = at[0]; USE[i] = LAT[i] = FAR[i]; return piece(S, i, blocks); }
+    }
+    function piece(S, i, blocks) {
+      const out = { v0: S.n, i0: S.idx.length, rim: [], lips: [] }, by = G3 && (HOODS[i].region === 'sf' || LAT[i].part) ? beside(i, blocks) : null; let hi = -Infinity;
+      for (const rings of blocks[i] || []) out.rim.push(...addPiece(S, LAT[i], rings, i, LAT[i].part ? 2 : 1, true, by, out.lips).edge);
       for (let v = out.v0; v < S.n; v++) if (S.kind[v] === KIND.top && S.pos[v * 3 + 1] > hi) hi = S.pos[v * 3 + 1]; if (hi > -Infinity) max[i] = hi;
       out.v1 = S.n; out.i1 = S.idx.length; return out;
     }
     // place i's piece as it is drawn: a run of a mesh's index, a to b, over pos. Its ground is the lattice's own triangles only in whole cells (marked, and there it is hL): in a cell its outline cuts, it is cut another way,
     // as much as 5 m off the lattice's; and over its edge, and over the next place's, lies a lip that is level however the ground slopes. Those are filed (patch). Returns { at(x, z): the height drawn there, -Infinity where none of it lies; any(box): whether any of it there is filed, not the lattice's own; cells(box): how much of the box the lattice's own covers, 2 all, 1 some, 0 none }
     function laid(i, far, pos, idx, a, b) {
-      const L0 = far && FAR[i] || USE[i], L = L0.whole || L0, S = L.S, mark = new Uint8Array(L.nx * L.nz), bb = BB[i], P = patch(bb[0] - 0.4, bb[1] - 0.4, bb[2] + 0.4, bb[3] + 0.4), e = S * 0.003;
+      const L0 = far && FAR[i] || USE[i], L = L0.whole || L0, S = L.S, mark = new Uint8Array(L.nx * L.nz), bb = BB[i], P = patch(bb[0] - REACH, bb[1] - REACH, bb[2] + REACH, bb[3] + REACH), e = S * 0.003;
       for (let t = a; t < b; t += 3) {
         const p = idx[t] * 3, q = idx[t + 1] * 3, r = idx[t + 2] * 3; if (p === q || q === r) continue;
         const ax = pos[p], az = pos[p + 2], bx = pos[q], bz = pos[q + 2], cx = pos[r], cz = pos[r + 2], lx = Math.min(ax, bx, cx), lz = Math.min(az, bz, cz), hx = Math.max(ax, bx, cx), hz = Math.max(az, bz, cz);
@@ -455,8 +483,8 @@
     // the full meshes failed as they were made: the places with a far mesh keep it, and from here on their ground is read from it
     // (and their highest point is the far lattice's own)
     function coarse() { for (const i of fineList) { const F = FAR[i]; USE[i] = F; let hi = -Infinity; for (let k = 0; k < F.H.length; k++) if (F.H[k] > hi) hi = F.H[k]; max[i] = hi; } }
-    return { heightAt, has, h, max, min, fine, fineList, step: i => USE[i].S, ray, buildTiles, buildFine, laid, drape, fill, coarse, lattices: LAT };
+    return { heightAt, has, h, max, min, shelves: (S, i, lips, near) => shelves(S, LAT[i], lips, near), fine, fineList, step: i => USE[i].part ? SC : USE[i].S, reach: G3 ? 1 : 0.3, ray, buildTiles, buildFine, laid, drape, fill, coarse, lattices: LAT };
   }
 
-  M3D.relief = { make, tess, curve, KH, KP, M0, lipEnd, patch };
+  M3D.relief = { make, tess, curve, KH, KP, M0, G3, lipEnd, patch };
 })();

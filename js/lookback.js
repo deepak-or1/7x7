@@ -214,6 +214,7 @@ window.Lookback = (() => {
   const phText = (os, p) => { const n = phNum(os, p); return n + (n === '1' ? ' photo' : ' photos'); }; // the recap page's line
   let tlOwn = null, recapOwners = null; // what is on screen: the timeline's owners (owner -> the days whose cards use it), the recap's owners
   function heard(owner) { // a list landed: the cards and counts on screen that use it
+    if (PR) PR.heard++;
     const ds = tlOwn && tlOwn.get(owner); if (ds) for (const d of ds) fill(d);
     if (recapOwners && recapOwners.has(owner)) { const b = A.panel.querySelector('[data-lk-phn]'); if (b) b.textContent = phText(recapOwners, period); }
   }
@@ -825,12 +826,14 @@ window.Lookback = (() => {
     return out;
   }
   function openStory(p, back) {
-    if (sy || !p || p.length !== 4 || period !== p) return; const R = recap(p); if (!R.s.ents.length) return;
+    if (sy || !p || p.length !== 4 || period !== p) return; const t0 = pnow(), pre = tapAt && t0 - tapAt < 2000 ? t0 - tapAt : 0; tapAt = 0; const R = recap(p); if (!R.s.ents.length) return;
     const name = A.esc(periodName(p)), el = document.createElement('div'); el.className = 'lk-sy'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', periodName(p) + ' recap');
     el.innerHTML = `<div class="lk-syc" tabindex="-1"><div class="lk-syt" aria-hidden="true"></div><div class="lk-syh"><b>Seven by Seven<em>.</em></b><span>${name} recap</span><button type="button" data-sy="close" aria-label="Close the recap">${X_SVG}</button></div><div class="lk-syb" aria-live="polite"></div><div class="lk-syn"><button type="button" data-sy="prev" aria-label="Previous card">${GO_SVG}</button><span class="lk-syno"></span><button type="button" data-sy="next" aria-label="Next card"><span></span>${GO_SVG}</button></div></div>`;
     document.body.appendChild(el); const app = document.getElementById('app'); if (app) app.inert = true; // the app under it: out of the tab order and of a screen reader's reach
     const me = sy = { el, R, p, cards: storyCards(R), i: 0, back: back && back.isConnected ? back : null, need: photosOn() && ownersOf(R.s.ents).some(o => !known.has(o)) }; // need: its cards are made without some photo list
+    delete PFS.cover; delete PFS.day; me.pf = { pre, open: 0, first: 0 }; requestAnimationFrame(() => requestAnimationFrame(() => { me.pf.first = pnow() - t0; })); // (pfShow; asked for before the first card, so the cover's map is not in it)
     el.addEventListener('click', syClick); showCard(0); el.firstChild.focus({ preventScroll: true });
+    me.pf.open = pnow() - t0;
     if (A.mapHold) A.mapHold(true); // the 3D map draws nothing and builds nothing while the story has the screen (closeStory lets it go); last, so a story that failed to open holds nothing
     me.tm = setTimeout(syLists, 12000); // the photo lists the later cards use: once the cover has played (playYear), with the second card (showCard), or by this timer at the latest; not on top of the play
   }
@@ -842,7 +845,7 @@ window.Lookback = (() => {
   }
   function showCard(i) {
     if (!sy) return; i = Math.max(0, Math.min(sy.cards.length - 1, i)); if (i === sy.i && sy.drawn) return; stopPlay(); sy.i = i; sy.drawn = true; // a tap past either end draws nothing again (the last card may be showing how to save the picture)
-    const el = sy.el, card = sy.cards[i], body = el.querySelector('.lk-syb');
+    const el = sy.el, card = sy.cards[i], body = el.querySelector('.lk-syb'), pf = el.querySelector('.lk-pf'); if (pf) pf.remove();
     el.firstChild.className = 'lk-syc ' + card.pal; body.innerHTML = card.html; sy.html = card.html; marks();
     body.querySelectorAll('canvas.lk-symap:not([data-lk-play])').forEach(cv => drawOn(cv, sy.R, { mh: .88 }));
     body.querySelectorAll('[data-lk-th]').forEach(t => listOf(t.dataset.lkTh).then(l => addImg(t, thumbFrom(l, t.dataset.date))));
@@ -881,12 +884,39 @@ window.Lookback = (() => {
   // picture waits where it was and goes on from there, so nothing of it passes unseen.
   // The clock starts once two frames in a row came in time (the tap's own work is over), or after WAIT ms at the latest
   const STEP = 34, WAIT = 900;
+  // What a play cost on this device, kept as numbers only and shown by three quick taps on the story's top line (pfShow): the gaps
+  // between frames, the time this file's own code took in each, a timer's heartbeat (in a long gap: was the main thread held, or
+  // only the screen late), and what else went on meanwhile. It is there to find why a phone lags, and is no part of the recap
+  const pnow = () => performance.now(), PFS = {}, PFV = 'recap11'; let PR = null, pfKind = '', pfSetup = 0, tapAt = 0, pfTaps = 0, pfTapT = 0;
+  const pfq = (a, q) => { if (!a.length) return 0; const l = a.slice().sort((x, y) => x - y); return l[Math.min(l.length - 1, Math.floor(l.length * q))]; }, r1 = x => Math.round(x * 10) / 10;
+  function pfEnd(r, how) {
+    if (r.done) return; r.done = true; if (PR === r) PR = null;
+    const pl = r.f.filter(x => x.go), w = r.f.filter(x => !x.go), g = pl.map(x => x.gap), o = r.own.slice(0, 3000); if (!pl.length && w.length) r.wait = w[w.length - 1].t - (w[0].t - w[0].gap); const sum = a => a.reduce((x, y) => x + y, 0);
+    const stall = x => { let m = 0, prev = x.t - x.gap; for (const h of r.hb) { if (h <= prev) continue; if (h > x.t) break; m = Math.max(m, h - prev); prev = h; } return Math.max(m, x.t - prev); }; // the longest the timer went unheard inside a gap
+    const worst = l => l.filter(x => x.gap > 34).sort((a, b) => b.gap - a.gap).slice(0, 4).map(x => `${Math.round(x.gap)}@${r1(x.ms / 1000)}s(own before ${r1(x.own)} timer ${Math.round(stall(x))})`).join(' ');
+    if (PFS[r.kind]) return; PFS[r.kind] = [`${r.kind} (its first play): ${how}; clock ${r1((pl.length ? pl[pl.length - 1].ms : 0) / 1000)}s in ${r1((pl.length ? pl[pl.length - 1].t - pl[0].t : 0) / 1000)}s real; ${pl.length} frames; waited ${Math.round(r.wait)}ms (${w.length} frames, max gap ${Math.round(Math.max(0, ...w.map(x => x.gap)))})`,
+      `gaps ms: med ${r1(pfq(g, .5))} p95 ${r1(pfq(g, .95))} max ${Math.round(Math.max(0, ...g))}; over 34: ${g.filter(x => x > 34).length}, over 50: ${g.filter(x => x > 50).length}, over 100: ${g.filter(x => x > 100).length}`,
+      `own ms a frame: med ${r1(pfq(o, .5))} max ${r1(Math.max(0, ...o))} sum ${Math.round(sum(o))} (patch ${Math.round(r.patch)} draw ${Math.round(r.draw)} text ${Math.round(r.text)}); map made in ${Math.round(r.setup)}`,
+      `worst: ${worst(pl) || 'none over 34'}`, `worst while waiting: ${worst(w) || 'none over 34'}`, `meanwhile: photo lists ${r.heard}, app renders ${r.views}, resizes ${r.resize}`].join('\n');
+  }
+  function pfShow() {
+    if (!sy) return; const old = sy.el.querySelector('.lk-pf'); if (old) { old.remove(); return; }
+    const cv = sy.el.querySelector('canvas'), ua = navigator.userAgent, dev = (/iPhone|iPad|Android|Macintosh|Windows|Linux/.exec(ua) || ['?'])[0], ver = (/Version\/([\d.]+)|Chrome\/([\d.]+)/.exec(ua) || []).slice(1).find(Boolean) || '';
+    const env = `${dev} ${ver}; dpr ${window.devicePixelRatio}; ${innerWidth}x${innerHeight}; canvas ${cv ? cv.width + 'x' + cv.height : 'none'}; 3D map ${A.mapIs3d ? (A.mapIs3d() ? 'on' : 'off') : '?'}; motion ${reduced() ? 'reduced' : 'full'}; ${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'home-screen app' : 'browser tab'}; photos ${photosOn() ? known.size + ' lists' : 'off'}`;
+    const o = sy.pf || {}, pre = document.createElement('pre'); pre.className = 'lk-pf';
+    pre.style.cssText = 'position:absolute;left:10px;right:10px;bottom:64px;z-index:9;margin:0;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.88);color:#fff;font:10.5px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;text-align:left;-webkit-user-select:text;user-select:text';
+    pre.textContent = [`Seven by Seven story timing (${PFV})`, env, `tap to story ${Math.round((o.pre || 0) + (o.open || 0))}ms (page ${Math.round(o.pre || 0)}, story ${Math.round(o.open || 0)}); on screen after ${Math.round(o.first || 0)}ms`, PR ? 'a play is still running: tap three times again once it has ended' : '', PFS.cover || 'cover: no play recorded', PFS.day || ''].filter(Boolean).join('\n');
+    sy.el.firstChild.appendChild(pre);
+  }
   function runPlay(frame, end) {
-    const p = play = { raf: 0, end }; let last = 0, ms = 0, n = 0, calm = 0, go = false, t1 = 0;
+    const r = PR = { kind: pfKind || 'play', f: [], hb: [], own: [], wait: 0, patch: 0, draw: 0, text: 0, setup: pfSetup, heard: 0, views: 0, resize: 0 }; pfKind = ''; pfSetup = 0;
+    const p = play = { raf: 0, end: (cut, done) => { pfEnd(r, done ? 'ran to its end' : cut ? 'cut to its end' : 'stopped'); end(cut, done); } }; let last = 0, ms = 0, n = 0, calm = 0, go = false, t1 = 0, own = 0;
+    const beat = () => { if (play !== p) return; if (r.hb.length < 4000) r.hb.push(pnow()); setTimeout(beat, 8); }; beat();
     const tick = now => {
-      if (play !== p) return; if (!t1) t1 = now; const gap = Math.max(0, now - last);
-      if (go) ms += Math.min(STEP, gap); else if (n > 1 && ((calm = gap <= STEP ? calm + 1 : 0) > 1 || now - t1 > WAIT)) go = true;
-      n++; last = now; if (frame(ms) === false) { play = null; end(false, true); } else p.raf = requestAnimationFrame(tick);
+      if (play !== p) return; if (!t1) t1 = now; const gap = Math.max(0, now - last), a = pnow(), was = go; // (was: the frame that ends the wait is still of the wait)
+      if (go) ms += Math.min(STEP, gap); else if (n > 1 && ((calm = gap <= STEP ? calm + 1 : 0) > 1 || now - t1 > WAIT)) { go = true; r.wait = now - t1; }
+      n++; const first = !last; last = now; const more = frame(ms); if (!first && r.f.length < 3000) r.f.push({ t: now, gap, own, ms, go: was }); own = pnow() - a; r.own.push(own); // (own: of the frame before, whose work this gap holds)
+      if (more === false) { play = null; p.end(false, true); } else p.raf = requestAnimationFrame(tick);
     };
     p.raf = requestAnimationFrame(tick);
   }
@@ -910,6 +940,7 @@ window.Lookback = (() => {
     // the map itself is made two frames on, once the card is on screen: its ground, its coast and every place in sight are drawn once
     // here, the heaviest step of the play, and the tap that opened the story has enough to do
     soon(() => {
+    const s0 = pnow();
     const dpr = 2, pal = NIGHT, g = geo(), { k, cx, cy } = v, W = cv.width = Math.round(Wc * dpr), H = cv.height = Math.round(Hc * dpr), c = cv.getContext('2d', { alpha: false }); // (the map covers all of it)
     const ground = layerOf(W, H), coast = layerOf(W, H), base = layerOf(W, H), gc = ground.getContext('2d'), cc = coast.getContext('2d'), bc = base.getContext('2d');
     const onMap = x => x.setTransform(k * dpr, 0, 0, k * dpr, (Wc / 2 - cx * k) * dpr, (Hc / 2 - cy * k) * dpr), flat = x => x.setTransform(1, 0, 0, 1, 0, 0);
@@ -933,23 +964,28 @@ window.Lookback = (() => {
     };
     flat(c); c.drawImage(base, 0, 0);
     const R1 = 2.7 * 1.55, R2 = 2.7, flash = [], stale = new Set(); let hi = 0, di = 0, mi = -1, over = false, moved = true; // stale: the places whose box of base is to be drawn again this frame, once each
+    pfKind = 'cover'; pfSetup = pnow() - s0;
     runPlay(ms => {
       const cur = Math.min(1, ms / PLAY);
       while (hi < news.length && news[hi].f <= cur) flash.push(news[hi++]);
       const d0 = di; while (di < drops.length && drops[di].f <= cur) { const o = drops[di++].o; if (o && o.n++ < 5 && o.set) stale.add(o); } // a visit deepens its place, up to the fifth
       for (let i = 0; i < flash.length; i++) if (ms - flash[i].f * PLAY >= FLASH) { flash[i].set = true; stale.add(flash[i]); flash.splice(i--, 1); }
       const moving = !!(di !== d0 || stale.size || flash.length || (di && ms - drops[di - 1].f * PLAY < DROP)), draw = moving || moved; moved = moving; // (di !== d0: a dot that became due in a long gap between frames is still drawn) nothing lighting up, settling or dropping, and the frame before drew it at rest: the canvas keeps its picture
+      const q0 = pnow();
       if (stale.size) { for (const o of stale) o.fill = rgb(tint(o.n)); for (const o of stale) patch(o); stale.clear(); }
+      const q1 = pnow();
       if (draw) {
         flat(c); c.drawImage(base, 0, 0);
         if (flash.length) { onMap(c); for (const o of flash) { const t = Math.max(0, (ms - o.f * PLAY) / FLASH), to = tint(o.n); c.fillStyle = rgb(glow.map((x, i) => x * (1 - t) + to[i] * t)); c.fill(o.path); } c.lineWidth = 1.5 / k; c.strokeStyle = pal.edge; for (const o of flash) c.stroke(o.path); }
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
         for (let i = 0; i < di; i++) { const d = drops[i]; if (d.x !== d.x) continue; const age = ms - d.f * PLAY, s = age >= DROP ? 1 : Math.max(0, backOut(age / DROP)); c.fillStyle = pal.ring; c.beginPath(); c.arc(d.x, d.y, R1 * s, 0, 7); c.fill(); c.fillStyle = pal.dot; c.beginPath(); c.arc(d.x, d.y, R2 * s, 0, 7); c.fill(); }
       }
+      const q2 = pnow();
       let mo = mi; while (mo < 11 && monF[mo + 1] <= cur) mo++;
       if (mo !== mi) { for (let i = Math.max(0, mi); i <= mo; i++) if (ticks[i]) ticks[i].classList.add('on'); if (ticks[mi]) ticks[mi].classList.remove('now'); if (ticks[mo]) ticks[mo].classList.add('now'); mi = mo; if (chip) chip.textContent = names[mo]; }
       for (const o of nums) { while (o.i < o.at.length && o.at[o.i] <= cur) o.i++; if (o.i !== o.shown) { o.shown = o.i; o.el.textContent = o.i; } }
       if (cur >= 1 && !over) { over = true; if (chip) chip.classList.add('gone'); if (ticks[mi]) ticks[mi].classList.remove('now'); }
+      if (PR) { PR.patch += q1 - q0; PR.draw += q2 - q1; PR.text += pnow() - q2; }
       return !(over && !flash.length && ms >= PLAY + DROP);
     }, (cut, done) => { ground.width = coast.width = base.width = 0; if (cut) still(); if (done) syLists(); }); // cut short with its card still up: the page's side at its end (remap draws the map)
     }, cut => { if (cut) still(); });
@@ -987,10 +1023,12 @@ window.Lookback = (() => {
       for (let i = 0; i < P.length; i++) { if (u < reach[i]) break; const q = P[i], age = end ? POP : ms - when[i], s = age >= POP ? 1 : Math.max(.05, backOut(age / POP)); c.fillStyle = pal.ring; c.beginPath(); c.arc(q.x, q.y, 14 * s, 0, 7); c.fill(); c.fillStyle = pal.hot; c.beginPath(); c.arc(q.x, q.y, 11.5 * s, 0, 7); c.fill(); if (s > .6) { c.fillStyle = '#fff'; c.fillText(String(q.n), q.x, q.y + .5); } }
       return !end;
     }, free = () => { base.width = 0; };
-    if (still || reduced()) { frame(RUN + POP); free(); } else { frame(0); runPlay(frame, free); }
+    if (still || reduced()) { frame(RUN + POP); free(); } else { frame(0); pfKind = 'day'; runPlay(frame, free); }
   }
   function syClick(ev) {
     const b = ev.target.closest('button, a'), k = b && b.dataset.sy; if (b && b.disabled) return;
+    if (!b && ev.target.closest('.lk-pf')) { ev.target.closest('.lk-pf').remove(); return; }
+    if (!b && ev.target.closest('.lk-syh b')) { const t = pnow(); pfTaps = t - pfTapT < 700 ? pfTaps + 1 : 1; pfTapT = t; if (pfTaps > 2) { pfTaps = 0; pfShow(); } return; } // the app's name on the top line: three quick taps show what the plays cost here
     if (k === 'close') closeStory(); else if (k === 'prev') showCard(sy.i - 1); else if (k === 'next') showCard(sy.i + 1); else if (k === 'again') { showCard(0); sy.el.firstChild.focus({ preventScroll: true }); }
     else if (k === 'days') { closeStory(); backToTimeline(); } else if (b && b.dataset.lk === 'share') share(sy.el);
     else if (!b) { const r = sy.el.firstChild.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right) closeStory(); else showCard(sy.i + (ev.clientX - r.left < r.width / 3 ? -1 : 1)); } // beside the card on a wide screen: the backdrop closes it
@@ -1122,7 +1160,7 @@ window.Lookback = (() => {
     if (b.dataset.lkGo) { let l = null; try { l = JSON.parse(b.dataset.lkGo); } catch (e) {} if (l) { if (A.state.view === 'timeline') openFrom(l); else A.go(l, { tap: true }); } return; }
     if (b.dataset.lkYear) { year = b.dataset.lkYear; renderTimeline(); A.panel.scrollTop = 0; remember(); if (window.Motion) Motion.swap(A.panel.children); return; } // the year's months fade in (js/motion.js)
     if (b.dataset.lkJump) { if (b.getAttribute('aria-disabled') !== 'true') jump(b.dataset.lkJump); return; }
-    if (b.dataset.lkRecap) { const yc = !!b.closest('#lk-yr'); hold = yc && A.isPhone(); openRecap(b.dataset.lkRecap); if (yc) openStory(b.dataset.lkRecap); if (hold && !sy) { hold = false; renderRecap(); } return; } // the year card on the first screen: the year's page, and its story over it
+    if (b.dataset.lkRecap) { const yc = !!b.closest('#lk-yr'); tapAt = pnow(); hold = yc && A.isPhone(); openRecap(b.dataset.lkRecap); if (yc) openStory(b.dataset.lkRecap); if (hold && !sy) { hold = false; renderRecap(); } return; } // the year card on the first screen: the year's page, and its story over it
     if (b.dataset.lkRm) { li.querySelector('.lk-dv').hidden = true; li.querySelector('.lk-rmq').hidden = false; li.querySelector('[data-lk-no]').focus(); return; }
     if (b.hasAttribute('data-lk-no')) { li.querySelector('.lk-rmq').hidden = true; li.querySelector('.lk-dv').hidden = false; li.querySelector('[data-lk-rm]').focus(); return; }
     if (b.dataset.lkYes) { removeVisit(id, b.dataset.lkYes); return; }
@@ -1135,7 +1173,7 @@ window.Lookback = (() => {
     else if (k === 'otd-off') { try { localStorage.setItem(DISMISS, today()); } catch (e) {} const c = A.panel.querySelector('#lk-otd'); if (c) c.remove(); A.toast('Hidden until tomorrow', 2200); }
     else if (k === 'yr-off') { try { localStorage.setItem(YEAR_OFF, b.dataset.lkY); } catch (e) {} const c = A.panel.querySelector('#lk-yr'); if (c) c.remove(); A.toast('Hidden until next December', 2200); }
     else if (k === 'share') share();
-    else if (k === 'story') openStory(period, b);
+    else if (k === 'story') { tapAt = pnow(); openStory(period, b); }
   }
   function onKey(e) {
     const t = e.target;
@@ -1161,12 +1199,12 @@ window.Lookback = (() => {
       leaving = Date.now() + 2000; history.back();
     }, true);
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retint); // the maps take the new colours
-    let rz = 0, vw = innerWidth, vh = innerHeight; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth === vw && innerHeight === vh) return; vw = innerWidth; vh = innerHeight; remap(); }, 200); }); // (a resize event that changed no size, as a phone's browser sends, cuts no play short) // a turned phone, a resized window: the recap's maps at their new size
+    let rz = 0, vw = innerWidth, vh = innerHeight; window.addEventListener('resize', () => { if (PR) PR.resize++; clearTimeout(rz); rz = setTimeout(() => { if (innerWidth === vw && innerHeight === vh) return; vw = innerWidth; vh = innerHeight; remap(); }, 200); }); // (a resize event that changed no size, as a phone's browser sends, cuts no play short) // a turned phone, a resized window: the recap's maps at their new size
     if (typeof MutationObserver === 'function') new MutationObserver(retint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); // and when the app's own appearance flips (Settings, or the Sky at dusk)
   }
   // app.js render(), with every view but the log form and the spots list: draws the timeline or the recap, and lets go of them otherwise
   function view(v) {
-    const was = shown; shown = v;
+    const was = shown; shown = v; if (PR) PR.views++;
     if (v !== 'recap' && io) { io.disconnect(); io = null; }
     if (v !== 'timeline') leave(); if (v !== 'recap') { recapOwners = recapR = upTo = null; closeStory(); }
     if (v === 'timeline') { if (was !== 'timeline' && was !== 'recap') year = keepYear; keepYear = null; renderTimeline(); return true; } // from anywhere but the timeline or a recap: this year (or the year it was on, back from a screen opened from it)

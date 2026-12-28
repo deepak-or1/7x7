@@ -21,6 +21,7 @@
   const hash = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
   // ---------- the builder: flat triangles with a material name, a window UV and a glow factor per vertex ----------
+  const allOf = it => { let r; do r = it.next(); while (!r.done); return r.value; };   // (what is made a piece at a time, made in one go)
   const CELL = 1 / 8; // the window texture is 8 x 8 cells; cell (0, 0) is always lit (solid glows sample its middle)
   const PHONE_OLD = typeof location !== 'undefined' && /[?&]m3d-phone=old(?:&|$)/.test(location.search);   // (the phone's smoothness, js/map3d.js PH: the map before it)
   class Builder {
@@ -28,7 +29,8 @@
     id(name) { let i = this.names.indexOf(name); if (i < 0) { i = this.names.length; this.names.push(name); } return i; }
     push(m) { this.stack.push(this.M.clone()); this.M.multiply(m); } pop() { this.M.copy(this.stack.pop()); }
     // place(x, y, z, ryDeg, scale, fn): build inside a moved, turned and scaled frame
-    place(x, y, z, ry, s, fn) { const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry * Math.PI / 180), new THREE.Vector3(s, s, s)); this.push(m); fn(); this.pop(); }
+    frame(x, y, z, ry, s) { return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry * Math.PI / 180), new THREE.Vector3(s, s, s)); }
+    place(x, y, z, ry, s, fn) { this.push(this.frame(x, y, z, ry, s)); fn(); this.pop(); }
     X(p) { const v = this.v3.set(p[0], p[1], p[2]).applyMatrix4(this.M); return [v.x, v.y, v.z]; }
     tri(m, a, b, c, na, nb, nc, ua, ub, uc, g, sa = 1, sb = 1, sc = 1) {
       this.sh.push(sa, sb, sc);
@@ -108,17 +110,19 @@
     // a round member between two points with a radius at each end (columns at an angle, spokes, discs)
     rod(mat, p, q, r0, r1 = r0, sides = 8, o = {}) { const [s, u] = this.frameOf(sub(q, p)), ring = (c, r) => Array.from({ length: sides }, (_, j) => { const a = j / sides * Math.PI * 2; return add(c, add(mul(s, Math.cos(a) * r), mul(u, Math.sin(a) * r))); }); this.loft(mat, [ring(p, r0), ring(q, r1)], Object.assign({ cap0: true }, o)); }
     light(p, kind, size = 1) { const q = this.X(p); this.lights.push({ x: q[0], y: q[1], z: q[2], kind, size }); }
-    finish() {
-      const g = new THREE.BufferGeometry(), n = this.pos.length / 3;
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.nor), 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2)); g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(this.glow), 1));
-      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-      g.computeBoundingSphere(); g.computeBoundingBox();
-      const out = { geometry: g, mat: Uint8Array.from(this.mat), shade: Float32Array.from(this.sh), names: this.names.slice(), lights: this.lights, tris: n / 3 };
+    finish() { return allOf(this.finishing()); }
+    // finish, a piece at a time: it leaves off (yield) after every PIECE numbers written out, and gives the model
+    * finishing() {
+      const g = new THREE.BufferGeometry(), n = this.pos.length / 3, PIECE = 65536;
+      const out = function* (L, T) { const A = new T(L.length); for (let i = 0, m = L.length; i < m;) { const e = Math.min(m, i + PIECE); for (; i < e; i++) A[i] = L[i]; yield; } return A; };
       // (the lists it was made from are let go here: a model is finished once, and some builders are kept alive long after by a small function that can see them (the bridges', by nearParts;
       // each square's, by its lamplight), 63 MB of plain lists in all. ?m3d-phone=old: kept, as before)
-      if (!PHONE_OLD) for (const k of ['pos', 'nor', 'uv', 'glow', 'mat', 'sh']) this[k] = [];
-      return out;
+      for (const [name, k, w] of [['position', 'pos', 3], ['normal', 'nor', 3], ['uv', 'uv', 2], ['glow', 'glow', 1]]) { g.setAttribute(name, new THREE.BufferAttribute(yield* out(this[k], Float32Array), w)); if (!PHONE_OLD) this[k] = []; }
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+      g.computeBoundingSphere(); yield; g.computeBoundingBox(); yield;
+      const o = { geometry: g, mat: yield* out(this.mat, Uint8Array), shade: yield* out(this.sh, Float32Array), names: this.names.slice(), lights: this.lights, tris: n / 3 };
+      if (!PHONE_OLD) for (const k of ['mat', 'sh']) this[k] = [];
+      return o;
     }
   }
 
@@ -1253,19 +1257,36 @@
   // its own ground level), it is set down until the base still meets the lowest of it
   // (LV5, the Strip's lamps, ?m3d-lvfix5=old as before: each of the street's own lamps, till now a glow over the sidewalk with nothing under it, stands on a thin dark post; the one glow over the bare ground by T-Mobile Arena, where the map's data has nothing, is taken out)
   const LV5 = typeof location === 'undefined' || !/[?&]m3d-(?:vegas|lvedge|lvfix[345])=old(?:&|$)/.test(location.search);
+  // for the models' own files: a model's build may be a generator, which leaves off (yield) every few milliseconds of its work: a phone makes the model over as many frames. steps(r): what a build gave back, gone through if it is one; each(list, n, fn):
+  // list.forEach(fn), leaving off after every n
+  Object.assign(window.M3D, { steps: function* (r) { if (r && r.next) return yield* r; return r; }, each: function* (list, n, fn) { for (let i = 0; i < list.length; i++) { fn(list[i], i); if (i % n === n - 1) yield; } } });
   class Posts extends Builder { light(p, kind, size) { super.light(p, kind, size); if (LV5 && kind === 'gold') this.rod('lvDark', [p[0], p[1] - 0.079, p[2]], [p[0], p[1], p[2]], 0.0034, 0.0022, 3, { cap: false, cap0: false }); } }
-  function icons(ground, near) {
-    adopt();
-    return PLACED.map(([id, lon, lat, ex, ry, label, flat, core]) => {
-      const p = proj([lon, lat]); let b, out;
-      const make = (fn, turn = ry) => { b = new Builder(); b.place(0, 0, 0, turn, ex * K, () => fn(b)); out = b.finish(); out.geometry.computeBoundingBox(); }, lv = (window.M3D.lvOver || {})[id], lm = (window.M3D.lmOver || {})[id];   // (lvOver: the Strip's own newer models of these, js/map3d/icons-lv2.js; lmOver: San Francisco's, js/map3d/icons-lm5.js: { build, ry }, each at the point and the ex of the one before it, turned its own way)
-      try { if (lv || lm) try { if (lv) make(lv); else make(lm.build, lm.ry); } catch (e) { console.warn('3D map, the newer ' + id + ' left out for the one before: ' + (e && e.message || e)); delete (window.M3D.lmSmall || {})[id]; make(ICONS[id]); } else make(ICONS[id]); } catch (e) { console.warn('3D map, the landmark ' + id + ' left out: ' + (e && e.message || e)); return null; }   // (one model that fails is one landmark less, not the whole map)
-      const bb = out.geometry.boundingBox;
-      let y = ground(p[0], p[1]);
-      if (near) { let low = y; for (const [fx, fz] of [[bb.min.x, bb.min.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z], [bb.min.x, bb.max.z], [bb.min.x, 0], [bb.max.x, 0], [0, bb.min.z], [0, bb.max.z]]) { const g = near(p[0] + fx * 0.8, p[1] + fz * 0.8, p[0], p[1]); if (g != null && g < low) low = g; } y = Math.min(y, low + Math.max(0, -bb.min.y) * 0.85); }
-      const far = Math.max(bb.max.x, bb.max.z, -bb.min.x, -bb.min.z); if (LV5 && id === 'tmobile') out.lights = out.lights.filter(l => l.kind !== 'gold');
-      return Object.assign(out, { id, label, x: p[0], z: p[1], y, h: bb.max.y, r: (window.M3D.lvR || {})[id] || (core ? Math.min(far, core * ex * K) : far), flat: !!flat });   // (r: what keeps trees and houses clear of it, and its width on screen)
+  // one model, a piece at a time (a generator: it leaves off, yield, now and then, as often as its build does and as its numbers are written out). Its build may be a plain function, made in one go, or a generator
+  function* making([id, , , ex, ry]) {
+    const lv = (window.M3D.lvOver || {})[id], lm = (window.M3D.lmOver || {})[id];   // (lvOver: the Strip's own newer models of these, js/map3d/icons-lv2.js; lmOver: San Francisco's, js/map3d/icons-lm5.js: { build, ry }, each at the point and the ex of the one before it, turned its own way)
+    const make = function* (fn, turn = ry) { const b = new Builder(); b.push(b.frame(0, 0, 0, turn, ex * K)); yield* window.M3D.steps(fn(b)); b.pop(); yield; const o = yield* b.finishing(); if (LV5 && id === 'tmobile') o.lights = o.lights.filter(l => l.kind !== 'gold'); return o; };
+    if (lv || lm) try { return yield* lv ? make(lv) : make(lm.build, lm.ry); } catch (e) { console.warn('3D map, the newer ' + id + ' left out for the one before: ' + (e && e.message || e)); delete (window.M3D.lmSmall || {})[id]; }
+    return yield* make(ICONS[id]);
+  }
+  // a model still to be made: nothing of it yet but the space it will take up (box: west, foot, north, east, top, south, from its point, in map units)
+  const standin = box => { const g = new THREE.BufferGeometry(); for (const [k, w] of [['position', 3], ['normal', 3], ['uv', 2], ['glow', 1], ['color', 3]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(0), w)); g.boundingBox = new THREE.Box3(new THREE.Vector3(...box.slice(0, 3)), new THREE.Vector3(...box.slice(3))); g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere); return { geometry: g, mat: new Uint8Array(0), shade: new Float32Array(0), names: [], lights: [], tris: 0 }; };
+  // (key: the id it has here, which one or two are renamed from once made: icons-sf.js ladies) known: what is known of the models before they are made (js/map3d/lmfacts.js), by that id: such a one is a stand-in, to be made later (its make: making, above). null: every model is made here, in one go
+  function icons(ground, near, known) {
+    adopt(); const T = window.M3D, tell = (k, id, v) => { if (v) (T[k] = T[k] || {})[id] = v; };
+    return PLACED.map(P => {
+      const [id, lon, lat, ex, , label, flat, core] = P, p = proj([lon, lat]), fact = known && known[id]; let out;
+      if (fact) { out = Object.assign(standin(fact.box.map(Math.fround)), { fact }); tell('lmRows', id, fact.rows); tell('lmPlan', id, fact.plan); tell('lvR', id, fact.r); }   // (what the building of some models says of them, wanted before they are built)
+      else try { out = allOf(making(P)); } catch (e) { console.warn('3D map, the landmark ' + id + ' left out: ' + (e && e.message || e)); return null; }   // (one model that fails is one landmark less, not the whole map)
+      return Object.assign(out, { id, key: id, label, x: p[0], z: p[1], flat: !!flat, make: () => making(P), fit: o => fit(o, id, p, ex, core, ground, near) }, fit(out, id, p, ex, core, ground, near));
     }).filter(Boolean);
+  }
+  // how a model stands: the ground under it, its height and its reach (r: what keeps trees and houses clear of it, and its width on screen)
+  function fit(out, id, p, ex, core, ground, near) {
+    const bb = out.geometry.boundingBox;
+    let y = ground(p[0], p[1]);
+    if (near) { let low = y; for (const [fx, fz] of [[bb.min.x, bb.min.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z], [bb.min.x, bb.max.z], [bb.min.x, 0], [bb.max.x, 0], [0, bb.min.z], [0, bb.max.z]]) { const g = near(p[0] + fx * 0.8, p[1] + fz * 0.8, p[0], p[1]); if (g != null && g < low) low = g; } y = Math.min(y, low + Math.max(0, -bb.min.y) * 0.85); }
+    const far = Math.max(bb.max.x, bb.max.z, -bb.min.x, -bb.min.z);
+    return { y, h: bb.max.y, r: (window.M3D.lvR || {})[id] || (core ? Math.min(far, core * ex * K) : far) };
   }
 
   // ---------- a generic skyline and the Strip's resorts ----------
@@ -1367,7 +1388,7 @@
     return b.finish();
   }
 
-  window.M3D.models = { Builder, bridges, icons, city, flag, bookmark, PLACED };
+  window.M3D.models = { Builder, bridges, icons, standin, city, flag, bookmark, PLACED };
 })();
 
 // What the page lets go of. three.js keeps every vertex and index array in the page after it has sent it to the graphics card, which holds it from then on; on a phone that is as much memory again,

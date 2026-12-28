@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   const M3D = window.M3D = window.M3D || {}, Geom = window.Geom; if (!Geom || !Geom.UNIT_M) return;
-  const park = () => !!(M3D.lmTown && M3D.lmTown.sfpark);   // (js/map3d/sfpark.js: is there a model of Salesforce Park to lie on the Transit Center. Asked as the outlines are matched and drawn, when the landmarks have been made: not there with ?m3d-sfpark=old, nor should that file be missing or its model fail)
+  const park = () => !!(M3D.lmTown && M3D.lmTown.sfpark);   // (js/map3d/sfpark.js: is there a model of Salesforce Park to lie on the Transit Center. Asked as the outlines are matched and drawn: yes from when that file is read, before the model is made; not with ?m3d-sfpark=old, nor should the file be missing, nor once its model has failed, after which the outlines are matched again: js/map3d.js arGone, standAgain)
   const LM4_OLD = /[?&]m3d-lm4=old(?:&|$)/.test(location.search);   // ?m3d-lm4=old: the Marriott Marquis as it was (with the three landmarks made again beside it, js/map3d/icons-sf.js)
   const LM5_OLD = /[?&]m3d-lm5=old(?:&|$)/.test(location.search);   // ?m3d-lm5=old: the San Francisco Federal Building as it was (with the Legion of Honor and Grace Cathedral, js/map3d/icons-lm5.js)
   const ON = !/[?&]m3d-heroes=off(?:&|$)/.test(location.search), K = 1 / Geom.UNIT_M, UP = [0, 1, 0];

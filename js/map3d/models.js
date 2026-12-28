@@ -21,13 +21,17 @@
   const hash = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
   // ---------- the builder: flat triangles with a material name, a window UV and a glow factor per vertex ----------
+  const allOf = it => { let r; do r = it.next(); while (!r.done); return r.value; };   // (what is made a piece at a time, made in one go)
   const CELL = 1 / 8; // the window texture is 8 x 8 cells; cell (0, 0) is always lit (solid glows sample its middle)
+  const PHONE_OLD = typeof location !== 'undefined' && /[?&]m3d-phone=old(?:&|$)/.test(location.search);   // (the phone's smoothness, js/map3d.js PH: the map before it)
   class Builder {
     constructor() { this.pos = []; this.nor = []; this.uv = []; this.glow = []; this.mat = []; this.sh = []; this.names = []; this.lights = []; this.stack = []; this.M = new THREE.Matrix4(); this.v3 = new THREE.Vector3(); }
     id(name) { let i = this.names.indexOf(name); if (i < 0) { i = this.names.length; this.names.push(name); } return i; }
     push(m) { this.stack.push(this.M.clone()); this.M.multiply(m); } pop() { this.M.copy(this.stack.pop()); }
     // place(x, y, z, ryDeg, scale, fn): build inside a moved, turned and scaled frame
-    place(x, y, z, ry, s, fn) { const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry * Math.PI / 180), new THREE.Vector3(s, s, s)); this.push(m); fn(); this.pop(); }
+    frame(x, y, z, ry, s) { return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry * Math.PI / 180), new THREE.Vector3(s, s, s)); }
+    place(x, y, z, ry, s, fn) { this.push(this.frame(x, y, z, ry, s)); fn(); this.pop(); }
+    * placed(x, y, z, ry, s, fn) { this.push(this.frame(x, y, z, ry, s)); yield* window.M3D.steps(fn()); this.pop(); }   // (place, for a part made in steps)
     X(p) { const v = this.v3.set(p[0], p[1], p[2]).applyMatrix4(this.M); return [v.x, v.y, v.z]; }
     tri(m, a, b, c, na, nb, nc, ua, ub, uc, g, sa = 1, sb = 1, sc = 1) {
       this.sh.push(sa, sb, sc);
@@ -107,13 +111,21 @@
     // a round member between two points with a radius at each end (columns at an angle, spokes, discs)
     rod(mat, p, q, r0, r1 = r0, sides = 8, o = {}) { const [s, u] = this.frameOf(sub(q, p)), ring = (c, r) => Array.from({ length: sides }, (_, j) => { const a = j / sides * Math.PI * 2; return add(c, add(mul(s, Math.cos(a) * r), mul(u, Math.sin(a) * r))); }); this.loft(mat, [ring(p, r0), ring(q, r1)], Object.assign({ cap0: true }, o)); }
     light(p, kind, size = 1) { const q = this.X(p); this.lights.push({ x: q[0], y: q[1], z: q[2], kind, size }); }
-    finish() {
-      const g = new THREE.BufferGeometry(), n = this.pos.length / 3;
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.nor), 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2)); g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(this.glow), 1));
+    finish() { return allOf(this.finishing()); }
+    // finish, a piece at a time: it leaves off (yield) after every PIECE numbers written out, and gives the model
+    * finishing() {
+      const g = new THREE.BufferGeometry(), n = this.pos.length / 3, PIECE = 65536;
+      const out = function* (L, T) { const A = new T(L.length); for (let i = 0, m = L.length; i < m;) { const e = Math.min(m, i + PIECE); for (; i < e; i++) A[i] = L[i]; yield; } return A; };
+      // (the lists it was made from are let go here: a model is finished once, and some builders are kept alive long after by a small function that can see them (the bridges', by nearParts;
+      // each square's, by its lamplight), 63 MB of plain lists in all. ?m3d-phone=old: kept, as before)
+      for (const [name, k, w] of [['position', 'pos', 3], ['normal', 'nor', 3], ['uv', 'uv', 2], ['glow', 'glow', 1]]) { g.setAttribute(name, new THREE.BufferAttribute(yield* out(this[k], Float32Array), w)); if (!PHONE_OLD) this[k] = []; }
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-      g.computeBoundingSphere(); g.computeBoundingBox();
-      return { geometry: g, mat: Uint8Array.from(this.mat), shade: Float32Array.from(this.sh), names: this.names.slice(), lights: this.lights, tris: n / 3 };
+      // (the box and the ball round it as three.js works them out, a piece at a time)
+      yield; const P = g.attributes.position, v = new THREE.Vector3(), box = g.boundingBox = new THREE.Box3(), ball = g.boundingSphere = new THREE.Sphere(); for (let i = 0; i < n; i++) { box.expandByPoint(v.fromBufferAttribute(P, i)); if (i % PIECE === PIECE - 1) yield; }
+      box.getCenter(ball.center); let far = 0; for (let i = 0; i < n; i++) { far = Math.max(far, ball.center.distanceToSquared(v.fromBufferAttribute(P, i))); if (i % PIECE === PIECE - 1) yield; } ball.radius = Math.sqrt(far); yield;
+      const o = { geometry: g, mat: yield* out(this.mat, Uint8Array), shade: yield* out(this.sh, Float32Array), names: this.names.slice(), lights: this.lights, tris: n / 3 };
+      if (!PHONE_OLD) for (const k of ['mat', 'sh']) this[k] = [];
+      return o;
     }
   }
 
@@ -649,9 +661,13 @@
     for (const x of [W2].concat(range(E2, sk1, 160))) if (zr(x) > 14) for (const s of [-1, 1]) { const c = s * 21, y = (u, l) => f.D(u, l, -5.4);
       const ring = (w, t, fn) => [[-w, -t], [w, -t], [w, t], [-w, t]].map(([i, j]) => fn(x + i, c + j)); b.loft('spanFoot', [ring(5.2, 6.4, (u, l) => f.H(u, l, -4)), ring(4.6, 5.6, (u, l) => { const p = y(u, l); p[1] = Math.max(p[1] - 9 * f.vex * K, .01); return p; }), ring(6, 10.5, y)], { flat: true, ao: [.8, 1] }); hBox(b, f, 'spanFoot', x - 9, x + 9, c - 9, c + 9, -4, 2.2); }
     // the single white tower and its cable, looped down to both edges of the deck
-    for (const dx of [-1, 1]) for (const dz of [-1, 1]) { const leg = (h, a, r, t) => [[-r, -t], [r, -t], [r, t], [-r, t]].map(([i, j]) => f.H(Tx + dx * a + i, dz * a * .63 + j, h)); b.loft('bayWhite', [leg(4, 6.1, 2.9, 1.86), leg(53, 5.3, 2.65, 1.67), leg(156, 2.4, 2.25, 1.42)], { flat: true, ao: [.8, 1.03] }); }
-    for (const y of [29, 66, 80, 94, 108, 122, 136, 148]) { const half = 6.8 - .027 * y; hBox(b, f, 'bayWhite', Tx - half, Tx + half, -half * .65, half * .65, y - 1.1, y + 1.1); }
-    towerLeg(b, f, Tx, 0, [[155, 5, 3.5], [160, 4.6, 3.2]], 'bayWhite'); hBox(b, f, 'spanFoot', Tx - 16, Tx + 16, -12, 12, -4, 6); b.light(f.H(Tx, 0, H + 5), 'red', 1.3);
+    // (M3D.ebTower, js/map3d/icons-eb2.js: the newer one, four close shafts; without that file, with ?m3d-eblm=old, or where it fails, which leaves nothing of it behind, the one below)
+    let made = false; if (window.M3D.ebTower) { const L = ['pos', 'nor', 'uv', 'glow', 'mat', 'sh', 'names', 'lights'].map(k => [b[k], b[k].length]); try { window.M3D.ebTower(b, f, Tx, H); made = true; } catch (e) { for (const [l, n] of L) l.length = n; console.warn("3D map, the newer tower of the Bay Bridge's east span left out for the one before: " + (e && e.message || e)); } }
+    if (!made) {
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) { const leg = (h, a, r, t) => [[-r, -t], [r, -t], [r, t], [-r, t]].map(([i, j]) => f.H(Tx + dx * a + i, dz * a * .63 + j, h)); b.loft('bayWhite', [leg(4, 6.1, 2.9, 1.86), leg(53, 5.3, 2.65, 1.67), leg(156, 2.4, 2.25, 1.42)], { flat: true, ao: [.8, 1.03] }); }
+      for (const y of [29, 66, 80, 94, 108, 122, 136, 148]) { const half = 6.8 - .027 * y; hBox(b, f, 'bayWhite', Tx - half, Tx + half, -half * .65, half * .65, y - 1.1, y + 1.1); }
+      towerLeg(b, f, Tx, 0, [[155, 5, 3.5], [160, 4.6, 3.2]], 'bayWhite'); hBox(b, f, 'spanFoot', Tx - 16, Tx + 16, -12, 12, -4, 6); }
+    b.light(f.H(Tx, 0, H + 5), 'red', 1.3);
     const loops = []; for (const s of [-1, 1]) { const t = f.H(Tx, s * 1.5, H - 3); for (const [xe, sag] of [[E2 - 12, .3], [W2 + 8, .08]]) { const e = f.D(xe, s * 35.5, 1.7); loops.push([s, t, e, sag, xe]); const p = cablePts(t, e, sag, 14); for (let i = 2; i < p.length - 1; i++) b.light(p[i], 'white', .8); } for (const x of range(0, L, 110)) b.light(f.D(x, s * 36, 3), 'white', .5); }
     const fan = (b, r, n, k, w) => { for (const [s, t, e, sag, xe] of loops) { const p = cablePts(t, e, sag, n); b.tube('bayWhite', p, r, 5); for (let i = Math.ceil(n * .12); i < n; i += k) { const x = lerp(Tx, xe, i / n), d = f.D(x, s * 35.5, 1.2); if (p[i][1] - d[1] > .06) stick(b, 'bayWhite', d, p[i], w); } } };
     const near0 = Math.max(0, xs.findIndex(x => x >= E2)), first = xs.slice(0, near0 + 1), rest = xs.slice(near0), span = [first];
@@ -867,14 +883,14 @@
       b.light([0, 259, 0], 'white', 2.2); b.light([0, 240, 0], 'warm', 1.0);
     },
     // Salesforce Tower, 326 m: a rounded square of pale blue-green glass behind a fine silver grid, tapering to an open lattice crown with the lit screen inside it
-    salesforce(b) {
+    * salesforce(b) {
       const GL = SFFIX ? 'swGlass' : 'twGlass', CR = SFFIX ? 'swCrown' : 'twCrown';   // (silver-white; as it was: sky blue)
       const Q = { win: [1, 1], face: 5, glow: 0 };   // (silver: a little light of its own by day)
       const N = 28, prof = [[25.4, 15], [25.4, 150], [24.6, 215], [22.8, 268], [20.6, 298]], R = [...prof, [18.6, 314], [17.0, 326]];
       const rad = y => { for (let i = 1; i < R.length; i++) if (y <= R[i][1]) return lerp(R[i - 1][0], R[i][0], clamp((y - R[i - 1][1]) / (R[i][1] - R[i - 1][1]), 0, 1)); return R[R.length - 1][0]; };
       const sq = (y, r) => b.sq(0, y, 0, r, N, 4.5), hoop = (mat, y, r, t, h) => b.loft(mat, [sq(y, r - t), sq(y, r), sq(y + h, r), sq(y + h, r - t)], { cap: false, ...Q });
       // the foot: the ground slab (the widest part of the plan), a tall clear lobby set back behind columns, a canopy over each side, the deck of the park's floor
-      b.loft('stone', [sq(-30, 26), sq(1, 26)]); b.loft('glassDark', [sq(1, 21.8), sq(14, 21.8)], { win: [28, 2], glow: 1.6 });
+      b.loft('stone', [sq(-30, 26), sq(1, 26)]); yield; b.loft('glassDark', [sq(1, 21.8), sq(14, 21.8)], { win: [28, 2], glow: 1.6 });
       for (let i = 0; i < N; i += 1) { const p = sq(0, 24.6)[i]; b.box('twFin', p[0], 1, p[2], 1.1, 1.1, 13.4); }
       b.loft('twFin', [sq(13.6, 26), sq(15.4, 26)], { cap0: true });
       for (let i = 0; i < 4; i++) b.place(0, 0, 0, i * 90, 1, () => { b.box('twFin', 0, 7, 27.2, 17, 5, 0.7); b.box('glassDark', 0, 1, 24.9, 10, 0.5, 6, { lit: 0.5 }); });
@@ -884,7 +900,7 @@
       if (lines) for (let y = 25; y < 296; y += 10) hoop('twFin', y, rad(y) + 0.6, 0.8, 0.9);
       for (let j = 0; j < N; j += 2) if (lines) for (let i = 1; i < R.length; i++) b.beam('twFin', sq(R[i - 1][1], R[i - 1][0] + 0.1)[j], sq(R[i][1], R[i][0] + 0.1)[j], 0.45, 0.7, { cap: false, cap0: false, ...Q });
       // the crown: the skin goes on as an open lattice; inside it the drum that carries the light, and the hollow top
-      if (lines) { b.loft(CR, [sq(297, 18.6), sq(312, 17.2), sq(320, 15.8)], { litBase: 0.5, lit: 1.5, cap: false }); b.loft('glassDark', [sq(319.5, 15.7), sq(320, 15.7)]);
+      yield; if (lines) { b.loft(CR, [sq(297, 18.6), sq(312, 17.2), sq(320, 15.8)], { litBase: 0.5, lit: 1.5, cap: false }); b.loft('glassDark', [sq(319.5, 15.7), sq(320, 15.7)]);
       hoop('twFin', 296, rad(296) + 0.6, 3.4, 1.8);
       for (let y = 300.4; y < 325; y += 3.1) hoop('twFin', y, rad(y) + 0.45, 0.9, 0.8);
       for (let j = 0; j < N; j++) { const q = y => { const s = sq(y, rad(y) + 0.1), a = s[j], c = s[(j + 1) % N]; return [(a[0] + c[0]) / 2, y, (a[2] + c[2]) / 2]; }; b.beam('twFin', q(297), q(314), 0.45, 0.45, { cap: false, cap0: false, ...Q }); b.beam('twFin', q(314), q(325.5), 0.45, 0.45, { cap: false, cap0: false, ...Q }); }
@@ -893,10 +909,10 @@
       b.light([0, lines ? 316 : 327, 0], 'cool', lines ? 2.6 : 2.2);
     },
     // Coit Tower, 64 m: a fluted column on a square base, an arcade under a narrower crown
-    coit(b) {
+    * coit(b) {
       const D = 180 / Math.PI;
       // steps up to the door
-      for (let i = 0; i < 4; i++) b.box('stone', 0, 1 + i * 0.5, 14.5 - i * 0.3, 10 - i * 0.5, 1.0, 0.5);
+      yield; for (let i = 0; i < 4; i++) b.box('stone', 0, 1 + i * 0.5, 14.5 - i * 0.3, 10 - i * 0.5, 1.0, 0.5);
       // the base: a podium, the hall above it under a cornice, tall dark windows between flat piers, the door in its porch
       b.box('stone', 0, -20, 0, 30, 30, 23); b.box('white', 0, 3, 0, 27, 23, 6.4); b.box('stone', 0, 9.4, 0, 28.6, 24.6, 0.8); b.box('white', 0, 10.2, 0, 26, 22, 0.9);
       for (const [fx, fz, n, half] of [[0, 1, 5, 13.5], [0, -1, 5, 13.5], [1, 0, 4, 11.5], [-1, 0, 4, 11.5]]) for (let k = 0; k < n; k++) {
@@ -909,7 +925,7 @@
       const flute = (y, r) => Array.from({ length: 36 }, (_, j) => { const t = j / 36 * Math.PI * 2, rr = r * (j % 2 ? 0.86 : 1); return [Math.cos(t) * rr, y, Math.sin(t) * rr]; });
       b.loft('white', [flute(13.3, 6.9), flute(48.4, 6.1)], { flat: true, cap: false });
       for (let i = 0; i < 4; i++) for (const y of [19, 28, 37]) { const t = i * Math.PI / 2 + Math.PI / 4, r = lerp(6.9, 6.1, (y - 13.3) / 35.1) - 0.05; b.box('dark', Math.cos(t) * r, y, Math.sin(t) * r, 0.7, 0.4, 3.4, { ry: 90 - t * D }); }
-      b.cyl('white', 0, 13.3, 0, 7.6, 7.3, 1.3, 36); b.cyl('stone', 0, 48.2, 0, 6.5, 7.2, 1.0, 36); b.cyl('white', 0, 49.2, 0, 7.2, 7.2, 1.0, 36);
+      b.cyl('white', 0, 13.3, 0, 7.6, 7.3, 1.3, 36); yield; b.cyl('stone', 0, 48.2, 0, 6.5, 7.2, 1.0, 36); b.cyl('white', 0, 49.2, 0, 7.2, 7.2, 1.0, 36);
       // the loggia: a dark room behind twelve piers, each opening closed by a stepped arch, under the first cornice
       b.cyl('dark', 0, 50.2, 0, 5.3, 5.3, 8.2, 18, { win: [9, 1], glow: 1.2 });
       for (let i = 0; i < 12; i++) {
@@ -938,9 +954,9 @@
       b.loft('red', [A.map(a => leg(a, 25, 228)), A.map(a => leg(a, 25, 236))], { flat: true, cap0: true });
     },
     // Ferry Building: the long hall with its skylight ridge and the 75 m clock tower
-    ferry(b) {
+    * ferry(b) {
       // the hall: a plinth, the wall, a cornice; the tower side is -z (the city), the water side +z
-      b.box('stoneShade', 0, -20, 0, 199, 45.4, 21.8); b.box('stone', 0, 1.8, 0, 196, 42, 13.4);
+      b.box('stoneShade', 0, -20, 0, 199, 45.4, 21.8); yield; b.box('stone', 0, 1.8, 0, 196, 42, 13.4);
       b.box('stone', 0, 15.2, 0, 198.4, 44.4, 0.9); b.box('white', 0, 16.1, 0, 200, 46, 1.1);
       // the pitched roof, and the long skylight on its ridge with its glazing bars
       b.frustum('roof', 0, 17.2, 0, 197, 43, 188, 13, 7.6);
@@ -948,10 +964,10 @@
       for (let i = 0; i <= 16; i++) { const x = -87 + i * 10.875; for (const s of [-1, 1]) b.beam('white', [x, 25.9, s * 5.8], [x, 30.4, 0], 0.7, 0.5, { cap: false, cap0: false }); }
       b.box('white', 0, 30, 0, 175, 0.9, 0.7);
       // the arcade: arched windows between flat piers along both sides, a band of stone across them at the first floor
-      for (const s of [-1, 1]) b.place(0, 0, 0, s > 0 ? 0 : 180, 1, () => {
+      for (const s of [-1, 1]) yield* b.placed(0, 0, 0, s > 0 ? 0 : 180, 1, function* () {
         for (const e of [-1, 1]) {
           for (let i = 0; i < 9; i++) { const x = e * (21.2 + i * 8.9); archPane(b, 'white', x, 2, 9.8, 20.8, 6.9, 0.5); archPane(b, 'glassDark', x, 2, 9.8, 20.9, 5.5, 0.6); b.box('white', x, 2, 21.5, 0.6, 0.4, 10.2); }
-          for (let i = 0; i <= 9; i++) b.box('stone', e * (16.75 + i * 8.9), 1.8, 21.3, 1.5, 1.6, 13.4);
+          for (let i = 0; i <= 9; i++) { yield; b.box('stone', e * (16.75 + i * 8.9), 1.8, 21.3, 1.5, 1.6, 13.4); }
           b.box('stone', e * 56.8, 5.4, 21.2, 81, 1.2, 1.1);
         }
         // the entrance pavilion in the middle: three tall arches, paired columns, a parapet
@@ -966,7 +982,7 @@
         b.loft('stone', [[[-15, 17.2, 95], [15, 17.2, 95], [0, 23.6, 95]], [[-15, 17.2, 99], [15, 17.2, 99], [0, 23.6, 99]]], { flat: true });
       });
       // the clock tower: a tall square shaft with corner strips and slit windows
-      b.place(0, 0, -10, 0, 1, () => {
+      yield* b.placed(0, 0, -10, 0, 1, function* () {
         const four = fn => { for (let i = 0; i < 4; i++) b.place(0, 0, 0, i * 90, 1, fn); };
         b.box('stone', 0, 16, 0, 17.4, 17.4, 8.4); b.box('white', 0, 24.4, 0, 18.2, 18.2, 1);
         b.frustum('stone', 0, 25.4, 0, 13.8, 13.8, 13.2, 13.2, 19.6);
@@ -979,7 +995,7 @@
           b.rod('dark', [0, 52.8, 6.5], [0, 52.8, 7.2], 5.3, 5.3, 20); b.rod('clock', [0, 52.8, 7.0], [0, 52.8, 7.5], 4.6, 4.6, 20, { lit: 1.6 });
           b.beam('dark', [0, 52.8, 7.62], [-2.1, 54.6, 7.62], 0.3, 0.75); b.beam('dark', [0, 52.8, 7.62], [2.9, 55.4, 7.62], 0.3, 0.6);
         });
-        b.box('stone', 0, 59.6, 0, 15.2, 15.2, 0.9); b.box('white', 0, 60.5, 0, 16.6, 16.6, 1.2);
+        yield; b.box('stone', 0, 59.6, 0, 15.2, 15.2, 0.9); b.box('white', 0, 60.5, 0, 16.6, 16.6, 1.2);
         // the belfry: three arches a side round a dark room
         b.box('dark', 0, 61.7, 0, 9, 9, 7.6, { win: [2, 1], glow: 1.3 });
         four(() => { for (const x of [-5, -1.75, 1.75, 5]) b.box('stone', x, 61.7, 5, 1.35, 1.35, 5.4); for (const x of [-3.4, 0, 3.4]) archHead(b, 'stone', x, 66, 69.3, 5, 2.2, 1.35, 5); });
@@ -994,7 +1010,7 @@
     // Alcatraz, drawn along the island (z runs to its south-east end, x to the city's far side, where the ferry lands): the long cell house on the crown,
     // the lighthouse and the roofless warden's house at its door, the water tower, the barracks over the dock, the power house and its chimney, bare rock all round.
     // Heights in here are counted from 23 below the crown of the island (the model's own ground); the water is then at -46
-    alcatraz(b) { const al = proj([-122.423, 37.8267]), UP = T.lower ? 69 * (1 - T.lower(al[0], al[1])) : 0; b.place(0, -23, 0, 0, 1, () => {   // (UP: how much nearer the water now is, js/map3d/land.js WATER: the dock and the stacks stand as high over it as before)
+    * alcatraz(b) { const al = proj([-122.423, 37.8267]), UP = T.lower ? 69 * (1 - T.lower(al[0], al[1])) : 0; yield* b.placed(0, -23, 0, 0, 1, function* () {   // (UP: how much nearer the water now is, js/map3d/land.js WATER: the dock and the stacks stand as high over it as before)
       // a lump of bare rock: seven rough sides, wider at the foot, a broken top
       const crag = (x, z, r, y0, y1, k) => b.loft('sfRock', [[1.2, 0], [1.08, 0.45], [0.82, 0.85], [0.4, 1]].map(([s, t], i) => Array.from({ length: 7 }, (_, j) => { const a = (j + k * 0.37) / 7 * Math.PI * 2, q = r * s * (1 + 0.16 * Math.sin(j * 2.7 + k * 1.9 + i)); return [x + Math.cos(a) * q, lerp(y0, y1, t) + (i > 1 ? Math.sin(j * 1.9 + k) * r * 0.1 : 0), z + Math.sin(a) * q * 1.15]; })), { flat: true });
       const bush = (x, y, z, r, m = 'sfTree') => b.lathe(m, x, z, [[r * 0.7, y - 3], [r, y + r * 0.5], [r * 0.7, y + r * 1.15], [0, y + r * 1.45]], 7, { cap: false });
@@ -1002,7 +1018,7 @@
       const shore = [[101, -16, 54, -9], [104, -16, 60, -9], [111, -16, 63, -11], [123, -16, 74, -16], [132, -16, 92, -19], [133, -16, 103, -20], [138, -16, 116, -17], [144, -16, 138, -20], [149, -11, 145, -20], [151, -12, 147, -20], [139, -12, 135, -20], [118, -10, 114, -20], [104, -12, 87, -7], [99, -16, 70, -5], [98, -16, 58, -1], [99, -16, 57, -2], [104, -16, 57, -6], [105, -16, 55, -8], [105, -16, 54, -9], [110, -16, 51, -4], [118, -16, 49, 0], [132, -16, 49, 5], [148, -16, 64, -10], [152, -16, 83, -14], [160, -16, 102, -14], [174, -16, 137, -16], [157, -16, 153, -20], [160, -16, 156, -20], [142, -16, 138, -20], [126, -15, 120, -20], [115, -16, 97, -14], [108, -16, 86, -14], [106, -16, 70, -10], [106, -16, 62, -10], [104, -16, 57, -9], [101, -16, 55, -8]];
       b.loft('sfRock', [[13, 0, -58], [10, 0, -38], [4, 0, null], [0, 0.5, null], [-2, 1, null], [-12, 1, -14]].map(([d, k, y], i) => shore.map(([r, g, ri, gi], j) => {
         const a = j / 36 * Math.PI * 2, q = lerp(r, ri, k) + d + (i && i < 5 ? 2.4 * Math.sin(j * 2.4 + i * 1.7) : 0); return [Math.cos(a) * q, (y == null ? lerp(g, gi, k) - 2 + (T.WATER ? 6 - i : 0) : i === 5 ? gi + y : y) + (i && i < 5 ? 1.6 * Math.sin(j * 1.9 + i) : 0), Math.sin(a) * q]; })), { flat: true, cap: false });
-      [[-124, -34, 9, -32], [-108, 52, 9, -29], [-66, 126, 8, -31], [30, 172, 9, -29], [122, -40, 8, -31], [-26, -192, 9, -32]].forEach(([x, z, r, y], k) => crag(x, z, r, -62 + UP, y + UP, k));
+      yield; [[-124, -34, 9, -32], [-108, 52, 9, -29], [-66, 126, 8, -31], [30, 172, 9, -29], [122, -40, 8, -31], [-26, -192, 9, -32]].forEach(([x, z, r, y], k) => crag(x, z, r, -62 + UP, y + UP, k));
       // the cell house: its terrace, the long pale block, a row of tall barred windows down each side, a cornice
       b.box('stoneShade', 0, -22, -8, 37, 106, 40); b.box('white', 0, -10, -8, 31, 100, 44.5); b.box('stone', 0, 34.5, -8, 33.4, 102.4, 1.5);
       for (const s of [-1, 1]) b.place(0, 0, -8, s * 90, 1, () => {
@@ -1016,7 +1032,7 @@
       for (const [x, z] of [[-10.6, -40], [10.6, -40], [-10.6, 20], [10.6, 20]]) b.box('concrete', x, 36, z, 4.4, 7, 2.6);
       // the front (south-east): the lower office wing, its door between two windows a side
       b.box('white', 0, -10, 47, 25, 12, 36.5); b.box('stone', 0, 26.5, 47, 27, 13.6, 1.3);
-      b.place(0, 0, 53, 0, 1, () => { archPane(b, 'stone', 0, 13, 20.5, 0, 6.4, 0.7); archPane(b, 'dark', 0, 13, 20.5, 0.2, 4.2, 0.8); for (const x of [-9, -5.2, 5.2, 9]) b.box('dark', x, 16.5, 0.1, 2.1, 0.5, 6.4, { win: [1, 3], glow: 1.2 }); b.box('stone', 0, -14, 3.6, 25, 8, 26.6); });
+      yield* b.placed(0, 0, 53, 0, 1, function* () { archPane(b, 'stone', 0, 13, 20.5, 0, 6.4, 0.7); archPane(b, 'dark', 0, 13, 20.5, 0.2, 4.2, 0.8); yield; for (const x of [-9, -5.2, 5.2, 9]) b.box('dark', x, 16.5, 0.1, 2.1, 0.5, 6.4, { win: [1, 3], glow: 1.2 }); b.box('stone', 0, -14, 3.6, 25, 8, 26.6); });
       // the exercise yard behind: a high wall round a bare floor, a guard's box on the corner
       b.box('concrete', -4, -22, -74, 34, 28, 33); for (const [x, z, w, d] of [[-4, -88, 36, 2], [-21, -74, 2, 28], [13, -74, 2, 28]]) b.box('stone', x, -22, z, w, d, 43);
       b.box('white', -21, 20, -87, 5, 5, 6); b.box('dark', -21, 22, -87, 5.4, 5.4, 2.2); b.box('roof', -21, 26, -87, 6.6, 6.6, 0.9);
@@ -1037,10 +1053,10 @@
         for (const s of [-1, 1]) b.box('rust', s * 5.4, 0, -2, 2.4, 2.4, 18.6);
       });
       // the water tower: a white tank with a red band on splayed legs, cross-braced
-      b.place(33, 2, -42, 20, 1, () => {
+      yield* b.placed(33, 2, -42, 20, 1, function* () {
         const P = (dx, dz, y) => [dx * lerp(9, 6, (y + 14) / 48), y, dz * lerp(9, 6, (y + 14) / 48)], c = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
         c.forEach((q, i) => { const n = c[(i + 1) % 4]; b.beam('rust', P(...q, -22), P(...q, 34), 1.7); b.beam('rust', P(...q, 15), P(...n, 15), 1.1); b.beam('rust', P(...q, 15), P(...n, 33), 0.8); b.beam('rust', P(...n, -4), P(...q, 15), 0.8); });
-        b.cyl('rust', 0, 33.4, 0, 10, 10, 1.2, 14); b.cyl('white', 0, 34.6, 0, 9, 9, 5, 14, { cap: false }); b.cyl('red', 0, 39.6, 0, 9.15, 9.15, 3, 14, { cap: false }); b.cyl('white', 0, 42.6, 0, 9, 9, 4.4, 14); b.lathe('rust', 0, 0, [[10, 47], [5, 50.4], [0, 52]], 14, { cap: false });
+        yield; b.cyl('rust', 0, 33.4, 0, 10, 10, 1.2, 14); b.cyl('white', 0, 34.6, 0, 9, 9, 5, 14, { cap: false }); b.cyl('red', 0, 39.6, 0, 9.15, 9.15, 3, 14, { cap: false }); b.cyl('white', 0, 42.6, 0, 9, 9, 4.4, 14); b.lathe('rust', 0, 0, [[10, 47], [5, 50.4], [0, 52]], 14, { cap: false });
         b.light([0, 53, 0], 'red', 1);
       });
       // the barracks over the dock: a tall cream block on a stone foot, windows on four floors, a gallery along each, a tiled roof
@@ -1049,7 +1065,7 @@
       for (const s of [-1, 1]) for (let f = 0; f < 4; f++) for (const x of [-4.6, 0, 4.6]) b.box('dark', 40 + x, -8.6 + f * 6, 88 + s * 25.4, 2.4, 0.6, 3.6);
       b.box('trim', 40, 13.6, 88, 19.4, 53.4, 1.2); b.frustum('dome', 40, 14.8, 88, 19, 53, 5, 38, 5);
       // the dock: a planked deck on piles, a shed, the guard tower on its stilts, a lamp at each end
-      b.place(8, -3 + UP, 22, 0, 1, () => {
+      yield; b.place(8, -3 + UP, 22, 0, 1, () => {
       b.box('sfWood', 100, -38, 62, 26, 62, 2.6); for (const x of [94, 111]) for (let i = 0; i < 6; i++) b.box('dark', x, -56, 35 + i * 10.8, 1.8, 1.8, 18);
       b.box('white', 94, -35.4, 78, 11, 20, 8); b.loft('dome', [[[87.4, -27.4, 67], [100.6, -27.4, 67], [94, -22.6, 67]], [[87.4, -27.4, 89], [100.6, -27.4, 89], [94, -22.6, 89]]], { flat: true, cap0: true }); for (const z of [72, 78, 84]) b.box('dark', 99.4, -35.4, z, 0.6, 3.4, 5.4);
       for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) b.beam('metal', [107 + dx * 3.4, -36, 44 + dz * 3.4], [107 + dx * 2.6, -13, 44 + dz * 2.6], 1);
@@ -1059,7 +1075,7 @@
       // the north-west end: the power house and its chimney, the long workshop
       b.box('sand', 14, -40, -104, 20, 24, 48); b.box('dome', 14, 8, -104, 21.6, 25.6, 1.4); for (const x of [-6, 0, 6]) b.box('dark', 14 + x, -4, -116, 3.4, 0.6, 8); for (const z of [-7, 0, 7]) b.box('dark', 24, -4, -104 + z, 0.6, 3.4, 8, { win: [1, 2], glow: 1 });
       b.cyl('stone', 8, 0, -110, 3, 2, 42, 10); b.cyl('dark', 8, 41, -110, 2.4, 2.4, 1.6, 10);
-      b.box('white', -18, -40, -128, 20, 40, 43); b.box('stone', -18, 3, -128, 21.4, 41.4, 1.3); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) b.box('dark', -18 + s * 9.9, -6.5, -143 + i * 7.5, 0.6, 5, 6, { win: [2, 2], glow: 1 });
+      b.box('white', -18, -40, -128, 20, 40, 43); yield; b.box('stone', -18, 3, -128, 21.4, 41.4, 1.3); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) b.box('dark', -18 + s * 9.9, -6.5, -143 + i * 7.5, 0.6, 5, 6, { win: [2, 2], glow: 1 });
       // the gardens: round shrubs on the slopes, flowers in clumps below the cell house and by the barracks
       for (const [x, y, z, r] of [[-32, 5, -44, 6], [-38, 1, -14, 6.5], [-31, 6, 4, 5.5], [-39, 0, 20, 6.5], [-31, 6, 32, 6], [-37, -2, 52, 6], [-31, -3, 92, 6], [32, 4, 6, 6], [35, 6, 26, 6.5], [30, 6, -14, 5.5], [12, 0, 118, 6], [-12, -2, 124, 5.5], [-37, -5, -72, 6], ]) bush(x, y, z, r);
       for (const [x, y, z, m] of [[-26, 8, -28, 'lady2'], [-25, 11, 17, 'p1'], [-26, 8, 43, 'lady2'], [-2, 4, 88, 'p1'], [-14, 2, 90, 'lady2'], [10, 4, 92, 'lady2']]) bush(x, y, z, 3.8, m);
@@ -1097,13 +1113,13 @@
       });
     },
     // the Palace of Fine Arts: the open rotunda under its dome, the colonnade curving behind it, the lagoon in front
-    palace(b) {
+    * palace(b) {
       const [OC, OS, SD, DM] = SFFIX ? ['pfOchre', 'pfShade', 'pfSand', 'pfOrange'] : ['ochre', 'ochreShade', 'sand', 'dome'];   // (its own colours: walls and columns a warm ochre-rose, the dome a weathered burnt orange, as it has been painted since 2007: duller than the map's old orange)
       const TAU = Math.PI * 2, deg = t => 90 - t * 180 / Math.PI, oct = (r, y) => b.circ(0, y, 0, r, 8, Math.PI / 8), ring8 = (mat, r0, y0, r1, y1, o) => b.loft(mat, [oct(r0, y0), oct(r1, y1)], Object.assign({ flat: true }, o));
       // (a dish of water at the foot of the open side: the map draws the real lagoon now, with the coast (js/map3d/coast.js FORMAL), and the dish floated over it. Without the coast, ?m3d-coast=off, there is no lagoon, and the dish is its water as before)
       if (!SFFIX || /[?&]m3d-coast=off(?:&|$)/.test(location.search)) { b.loft(OS, [b.circ(11, -4, 0, 16.4, 28, 0, 50), b.circ(11, 1.1, 0, 16.4, 28, 0, 50)]); b.loft('lagoon', [b.circ(11, 1.1, 0, 15.2, 28, 0, 48.4), b.circ(11, 1.5, 0, 15.2, 28, 0, 48.4)]); }
       // the rotunda: eight heavy piers on two steps, a tall arch in each side between them, all open to the middle
-      b.place(-7, 0, 0, 0, 1, () => {
+      yield* b.placed(-7, 0, 0, 0, 1, function* () {
       ring8(OS, 23.4, -15, 23.4, 1.7); ring8(SD, 22.2, 1.7, 22.2, 2.7);
       for (let i = 0; i < 8; i++) {
         const p = (i + 0.5) / 8 * TAU, a = i / 8 * TAU;
@@ -1112,9 +1128,9 @@
           for (const s of [-1, 1]) column(b, s * 1.95, 20.1, 2.7, 25, 0.98, SD, SD);
           b.box(SD, 0, 25, 19.5, 6.9, 4.2, 1.8); b.box(OC, 0, 26.8, 19.3, 6, 3.2, 1.2); b.frustum(SD, 0, 28, 19.9, 1.8, 1.4, 0.9, 0.9, 4);
         });
-        b.place(0, 0, 0, deg(a), 1, () => { // an arch, its moulding, the frieze panel over it
+        yield* b.placed(0, 0, 0, deg(a), 1, function* () { // an arch, its moulding, the frieze panel over it
           archHead(b, OC, 0, 16.6, 25.1, 16.2, 9.6, 3.4, 10);
-          for (let k = 0; k < 8; k++) { const q = k / 8 * Math.PI, u = (k + 1) / 8 * Math.PI; b.beam(SD, [Math.cos(q) * 5.1, 16.6 + Math.sin(q) * 5.1, 17.9], [Math.cos(u) * 5.1, 16.6 + Math.sin(u) * 5.1, 17.9], 0.7, 0.9, { cap: false, cap0: false }); }
+          yield; for (let k = 0; k < 8; k++) { const q = k / 8 * Math.PI, u = (k + 1) / 8 * Math.PI; b.beam(SD, [Math.cos(q) * 5.1, 16.6 + Math.sin(q) * 5.1, 17.9], [Math.cos(u) * 5.1, 16.6 + Math.sin(u) * 5.1, 17.9], 0.7, 0.9, { cap: false, cap0: false }); }
           b.box(OS, 0, 27.6, 17.75, 9.2, 0.5, 3.4); for (const x of [-3, -1, 1, 3]) b.box(SD, x, 27.9, 17.95, 0.9, 0.5, 2.6);
         });
       }
@@ -1126,12 +1142,12 @@
       // the colonnade: a curved walk of two rows of tall columns; at each group of four a big planter box stands on the entablature
       const CX = SFFIX ? 14 : 0, A0 = Math.PI * 0.645, A1 = Math.PI * 1.355, R0 = 55.6, R1 = 62, N = 7, arc = (y0, y1, r0, r1, a0 = A0 - 0.055, a1 = A1 + 0.055, n = 28) => Array.from({ length: n + 1 }, (_, i) => { const t = lerp(a0, a1, i / n), c = Math.cos(t), s = Math.sin(t); return [[c * r0 + CX, y0, s * r0 - 2], [c * r1 + CX, y0, s * r1 - 2], [c * r1 + CX, y1, s * r1 - 2], [c * r0 + CX, y1, s * r0 - 2]]; });   // (CX: 14 m nearer the rotunda, as it is in life, clear of the hall behind it)
       b.loft(OS, arc(-15, 1.6, 53.4, 64.2), { flat: true, cap0: true });
-      b.loft(SD, arc(18, 19.2, 53.9, 63.7), { flat: true, cap0: true }); b.loft(OC, arc(19.2, 21.6, 54.4, 63.2), { flat: true, cap0: true }); b.loft(SD, arc(21.6, 22.6, 53.4, 64.2), { flat: true, cap0: true });
+      yield; b.loft(SD, arc(18, 19.2, 53.9, 63.7), { flat: true, cap0: true }); b.loft(OC, arc(19.2, 21.6, 54.4, 63.2), { flat: true, cap0: true }); b.loft(SD, arc(21.6, 22.6, 53.4, 64.2), { flat: true, cap0: true });
       for (let i = 0; i < N; i++) {
         const t = lerp(A0, A1, i / (N - 1));
-        b.place(CX, 0, -2, deg(t), 1, () => {
+        yield* b.placed(CX, 0, -2, deg(t), 1, function* () {
           for (const x of [-2.1, 2.1]) for (const r of [R0, R1]) column(b, x, r, 1.6, 18, 1.15, OC, SD, 7);
-          b.box(OC, 0, 22.6, 58.8, 6.6, 7.4, 4.6); b.box(SD, 0, 27.2, 58.8, 7.6, 8.4, 0.9); for (const z of [55, 62.6]) b.box(OS, 0, 23.4, z, 4.4, 0.4, 3);
+          yield; b.box(OC, 0, 22.6, 58.8, 6.6, 7.4, 4.6); b.box(SD, 0, 27.2, 58.8, 7.6, 8.4, 0.9); for (const z of [55, 62.6]) b.box(OS, 0, 23.4, z, 4.4, 0.4, 3);
           for (const x of [-3.2, 3.2]) for (const z of [55.2, 62.4]) b.frustum(SD, x, 22.6, z, 1.5, 1.5, 0.9, 0.9, 4);
         });
         if (i < N - 1) for (const k of [1, 2]) { const u = lerp(t, lerp(A0, A1, (i + 1) / (N - 1)), k === 1 ? 0.39 : 0.61); b.place(CX, 0, -2, deg(u), 1, () => { for (const r of [R0, R1]) column(b, 0, r, 1.6, 18, 1.15, OC, SD, 7); }); }
@@ -1244,23 +1260,36 @@
   // its own ground level), it is set down until the base still meets the lowest of it
   // (LV5, the Strip's lamps, ?m3d-lvfix5=old as before: each of the street's own lamps, till now a glow over the sidewalk with nothing under it, stands on a thin dark post; the one glow over the bare ground by T-Mobile Arena, where the map's data has nothing, is taken out)
   const LV5 = typeof location === 'undefined' || !/[?&]m3d-(?:vegas|lvedge|lvfix[345])=old(?:&|$)/.test(location.search);
+  // for the models' own files: a model's build may be a generator, which leaves off (yield) every few milliseconds of its work: a phone makes the model over as many frames. steps(r): what a build gave back, gone through if it is one; each(list, n, fn):
+  // list.forEach(fn), leaving off after every n
+  Object.assign(window.M3D, { steps: function* (r) { if (r && r.next) return yield* r; return r; }, each: function* (list, n, fn) { for (let i = 0; i < list.length; i++) { fn(list[i], i); if (i % n === n - 1) yield; } } });
   class Posts extends Builder { light(p, kind, size) { super.light(p, kind, size); if (LV5 && kind === 'gold') this.rod('lvDark', [p[0], p[1] - 0.079, p[2]], [p[0], p[1], p[2]], 0.0034, 0.0022, 3, { cap: false, cap0: false }); } }
-  function icons(ground, near) {
-    adopt();
-    return PLACED.map(([id, lon, lat, ex, ry, label, flat, core]) => {
-      const p = proj([lon, lat]); let b, out;
-      const make = (fn, turn = ry) => { b = new Builder(); b.place(0, 0, 0, turn, ex * K, () => fn(b)); out = b.finish(); out.geometry.computeBoundingBox(); }, lv = (window.M3D.lvOver || {})[id], lm = (window.M3D.lmOver || {})[id];   // (lvOver: the Strip's own newer models of these, js/map3d/icons-lv2.js; lmOver: San Francisco's, js/map3d/icons-lm5.js: { build, ry }, each at the point and the ex of the one before it, turned its own way)
-      try { if (lv || lm) try { if (lv) make(lv); else make(lm.build, lm.ry); } catch (e) { console.warn('3D map, the newer ' + id + ' left out for the one before: ' + (e && e.message || e)); delete (window.M3D.lmSmall || {})[id]; make(ICONS[id]); } else make(ICONS[id]); } catch (e) { console.warn('3D map, the landmark ' + id + ' left out: ' + (e && e.message || e)); return null; }   // (one model that fails is one landmark less, not the whole map)
-      const bb = out.geometry.boundingBox;
-      let y = ground(p[0], p[1]);
-      if (near) { let low = y; for (const [fx, fz] of [[bb.min.x, bb.min.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z], [bb.min.x, bb.max.z], [bb.min.x, 0], [bb.max.x, 0], [0, bb.min.z], [0, bb.max.z]]) { const g = near(p[0] + fx * 0.8, p[1] + fz * 0.8, p[0], p[1]); if (g != null && g < low) low = g; } y = Math.min(y, low + Math.max(0, -bb.min.y) * 0.85); }
-      const far = Math.max(bb.max.x, bb.max.z, -bb.min.x, -bb.min.z); if (LV5 && id === 'tmobile') out.lights = out.lights.filter(l => l.kind !== 'gold');
-      const ic = Object.assign(out, { id, label, x: p[0], z: p[1], y, h: bb.max.y, r: (window.M3D.lvR || {})[id] || (core ? Math.min(far, core * ex * K) : far), flat: !!flat });   // (r: what keeps trees and houses clear of it, and its width on screen)
-      // (M3D.lmLater: a large model whose build stood only its foot, made on after the first frame: more(until) goes on till that moment and says when it is whole. later: the same for js/map3d.js, which hangs the whole model in: true then)
-      const more = (window.M3D.lmLater || {})[id]; let whole = false;
-      if (more) ic.later = until => { try { if (!whole) { whole = more(until); return false; } Object.assign(ic, b.finish()); const q = ic.geometry.boundingBox; ic.h = q.max.y; ic.r = Math.min(Math.max(q.max.x, q.max.z, -q.min.x, -q.min.z), core ? core * ex * K : Infinity); return true; } catch (e) { PLACED.splice(PLACED.findIndex(q => q[0] === id), 1); throw e; } };
-      return ic;
+  // one model, a piece at a time (a generator: it leaves off, yield, now and then, as often as its build does and as its numbers are written out). Its build may be a plain function, made in one go, or a generator
+  function* making([id, , , ex, ry]) {
+    const lv = (window.M3D.lvOver || {})[id], lm = (window.M3D.lmOver || {})[id];   // (lvOver: the Strip's own newer models of these, js/map3d/icons-lv2.js; lmOver: San Francisco's, js/map3d/icons-lm5.js: { build, ry }, each at the point and the ex of the one before it, turned its own way)
+    const make = function* (fn, turn = ry) { const b = new Builder(); b.push(b.frame(0, 0, 0, turn, ex * K)); yield* window.M3D.steps(fn(b)); b.pop(); yield; const o = yield* b.finishing(); if (LV5 && id === 'tmobile') o.lights = o.lights.filter(l => l.kind !== 'gold'); return o; };
+    if (lv || lm) try { return yield* lv ? make(lv) : make(lm.build, lm.ry); } catch (e) { console.warn('3D map, the newer ' + id + ' left out for the one before: ' + (e && e.message || e)); delete (window.M3D.lmSmall || {})[id]; }
+    return yield* make(ICONS[id]);
+  }
+  // a model still to be made: nothing of it yet but the space it will take up (box: west, foot, north, east, top, south, from its point, in map units)
+  const standin = box => { const g = new THREE.BufferGeometry(); for (const [k, w] of [['position', 3], ['normal', 3], ['uv', 2], ['glow', 1], ['color', 3]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(0), w)); g.boundingBox = new THREE.Box3(new THREE.Vector3(...box.slice(0, 3)), new THREE.Vector3(...box.slice(3))); g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere); return { geometry: g, mat: new Uint8Array(0), shade: new Float32Array(0), names: [], lights: [], tris: 0 }; };
+  // (key: the id it has here, which one or two are renamed from once made: icons-sf.js ladies) known: what is known of the models before they are made (js/map3d/lmfacts.js), by that id: such a one is a stand-in, to be made later (its make: making, above). null: every model is made here, in one go
+  function icons(ground, near, known) {
+    adopt(); const T = window.M3D, tell = (k, id, v) => { if (v) (T[k] = T[k] || {})[id] = v; };
+    return PLACED.map(P => {
+      const [id, lon, lat, ex, , label, flat, core] = P, p = proj([lon, lat]), fact = known && known[id]; let out;
+      if (fact) { out = Object.assign(standin(fact.box.map(Math.fround)), { fact }); tell('lmRows', id, fact.rows); tell('lmPlan', id, fact.plan); tell('lvR', id, fact.r); }   // (what the building of some models says of them, wanted before they are built)
+      else try { out = allOf(making(P)); } catch (e) { console.warn('3D map, the landmark ' + id + ' left out: ' + (e && e.message || e)); return null; }   // (one model that fails is one landmark less, not the whole map)
+      return Object.assign(out, { id, key: id, label, x: p[0], z: p[1], flat: !!flat, make: () => making(P), fit: o => fit(o, id, p, ex, core, ground, near) }, fit(out, id, p, ex, core, ground, near));
     }).filter(Boolean);
+  }
+  // how a model stands: the ground under it, its height and its reach (r: what keeps trees and houses clear of it, and its width on screen)
+  function fit(out, id, p, ex, core, ground, near) {
+    const bb = out.geometry.boundingBox;
+    let y = ground(p[0], p[1]);
+    if (near) { let low = y; for (const [fx, fz] of [[bb.min.x, bb.min.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z], [bb.min.x, bb.max.z], [bb.min.x, 0], [bb.max.x, 0], [0, bb.min.z], [0, bb.max.z]]) { const g = near(p[0] + fx * 0.8, p[1] + fz * 0.8, p[0], p[1]); if (g != null && g < low) low = g; } y = Math.min(y, low + Math.max(0, -bb.min.y) * 0.85); }
+    const far = Math.max(bb.max.x, bb.max.z, -bb.min.x, -bb.min.z);
+    return { y, h: bb.max.y, r: (window.M3D.lvR || {})[id] || (core ? Math.min(far, core * ex * K) : far) };
   }
 
   // ---------- a generic skyline and the Strip's resorts ----------
@@ -1362,5 +1391,105 @@
     return b.finish();
   }
 
-  window.M3D.models = { Builder, bridges, icons, city, flag, bookmark, PLACED };
+  window.M3D.models = { Builder, bridges, icons, standin, city, flag, bookmark, PLACED };
+})();
+
+// What the page lets go of. three.js keeps every vertex and index array in the page after it has sent it to the graphics card, which holds it from then on; on a phone that is as much memory again,
+// for lists nobody reads. make(THREE, renderer) gives let(geometry, how), called once for a mesh that is made and stays as it is: some time after its arrays were sent, each is packed by a
+// worker (about a tenth of its size) and the page's own copy is let go. The packed copy is only for a lost context: the browser may take the graphics card's memory away at any time, and the
+// map must send everything again. An array is still there for whoever asks for it (attribute.array): read back from the graphics card, exact to the bit, and let go again after REST ms.
+// how.weld: an object whose geometry is asked for its triangles while the map is used (a landmark's, by what is built round it): its points are kept, each once, with a list of which makes which
+// corner, and stand in for its geometry; the full array is made again from those. how.table: names of others kept in the same way, for whoever reads them later at a moment when nothing may wait
+// for the graphics card. how.ahead: a list to be worked out from them before they go (below). how.skip: names of the attributes that are written again and again: kept. how.only: just these. how.wait: not before this says so, or LAST ms (what it waits for may never come: then it is read back).
+// Without a worker or the browser's own packer (CompressionStream, Safari 16.4) nothing is let go. js/map3d.js PH decides whether it is used at all (?m3d-phone=old: not)
+(function () {
+  'use strict';
+  // (the worker: one job at a time, in the order asked)
+  function work(self) {
+    const kept = new Map(); let last = Promise.resolve();
+    const through = (S, b) => { const w = S.writable.getWriter(); w.write(new Uint8Array(b)).catch(() => {}); w.close().catch(() => {}); return new Response(S.readable).arrayBuffer(); };
+    const free = b => { try { if (b.transfer) b.transfer(0); } catch (e) {} };   // (what came is let go at once, not at the next collection)
+    // (a list of points' numbers is laid out by its bytes first, all the lowest, then all the next: a sixth of the size it packs to as it is. No gain for the others)
+    const planes = (b, z, back) => { const A = new Uint8Array(b), B = new Uint8Array(A.length); let o = 0; for (let k = 0; k < z; k++) for (let i = k; i < A.length; i += z) if (back) B[i] = A[o++]; else B[o++] = A[i]; return B.buffer; };
+    // (each different point, or whatever w numbers make up, once, in the order they come, and the list of which one stands at each place: equal to the bit)
+    const weld = (b, w) => { const A = new Uint32Array(b), n = A.length / w, I = new Uint32Array(n), P = new Uint32Array(A.length); let size = 1024; while (size < n * 2) size *= 2; const T = new Int32Array(size).fill(-1); let m = 0;
+      for (let i = 0; i < n; i++) { const at = i * w; let h = 0; for (let k = 0; k < w; k++) h = Math.imul(h ^ A[at + k], 73856093) ^ (h >>> 13); h = (h ^ (h >>> 15)) & (size - 1); let k; for (; (k = T[h]) >= 0; h = (h + 1) & (size - 1)) { let e = 0; while (e < w && P[k * w + e] === A[at + e]) e++; if (e === w) break; } if (k < 0) { k = T[h] = m++; for (let e = 0; e < w; e++) P[k * w + e] = A[at + e]; } I[i] = k; }
+      const z = m <= 256 ? 1 : m <= 65536 ? 2 : 4; return { P: P.slice(0, m * w).buffer, I: (z === 1 ? Uint8Array.from(I) : z === 2 ? Uint16Array.from(I) : I).buffer, z }; };
+    const job = async d => {
+      if (d.op === 'drop') { kept.delete(d.id); return; }
+      if (d.op === 'put') { const p = await through(new CompressionStream('deflate-raw'), d.z ? planes(d.b, d.z) : d.b); free(d.b); kept.set(d.id, { p, z: d.z }); self.postMessage({ op: 'put', id: d.id, k: p.byteLength }); return; }
+      if (d.op === 'weld') { const r = weld(d.b, d.w); free(d.b); self.postMessage(Object.assign({ op: 'weld', id: d.id, v: d.v }, r), [r.P, r.I]); return; }
+      if (d.op === 'get') { for (const id of d.ids) { const e = kept.get(id); let b = e ? await through(new DecompressionStream('deflate-raw'), e.p) : null; if (b && e.z) b = planes(b, e.z, true); self.postMessage({ op: 'got', id, b }, b ? [b] : []); } self.postMessage({ op: 'all', n: d.n }); }
+    };
+    self.onmessage = e => { const d = e.data; last = last.then(() => job(d)).catch(err => self.postMessage({ op: 'fail', id: d.id, say: String(err) })); };
+  }
+  const BIG = 4096, REST = 1500, TURN = 200, STEP = 60, SLOW = 2000, LAST = 20000, WAIT = 6;
+  function make(THREE, renderer, o = {}) {
+    if (!(window.WeakRef && window.FinalizationRegistry && window.CompressionStream && window.DecompressionStream && window.Worker && renderer.capabilities.isWebGL2)) return null;
+    let W = null; try { const u = URL.createObjectURL(new Blob(['(' + work + ')(self)'], { type: 'text/javascript' })); W = new Worker(u); URL.revokeObjectURL(u); } catch (e) { return null; }
+    const gl = renderer.getContext(), slots = new WeakMap(), all = new Map(), S = { on: false, gone: false, back: 0, backBytes: 0, backMs: 0, backBy: {}, lost: 0, packed: 0, lose: 0 }, sizes = new Map(); let Q = [], tm = 0, gap = TURN, n = 0, wait = null, late = 0, left = 0, dead = false;
+    const post = (d, t) => W.postMessage(d, t || []), stop = say => { if (dead) return; dead = true; S.on = false; Q = []; if (say) console.warn('3D map: the page keeps its arrays: ' + say); try { W.terminate(); } catch (e) {} if (wait) answer(false); };
+    // (stop: what was let go stays so, and is read back one by one by whoever asks: all of it in one go would be the very peak this is here to avoid. A context lost after that cannot be made good: regain says so)
+    const answer = ok => { const f = wait; wait = null; clearTimeout(late); f(ok); };
+    const forget = new FinalizationRegistry(id => { all.delete(id); S.packed -= sizes.get(id) || 0; sizes.delete(id); if (!dead) post({ op: 'drop', id }); });
+    W.onerror = e => stop(e && e.message || 'its worker failed');
+    W.onmessage = e => { const d = e.data, r = d.id && all.get(d.id), a = r && r.deref(), s = a && slots.get(a);
+      if (d.op === 'put') { if (!d.id) { S.on = true; arm(); } else if (s) { S.packed += d.k - (sizes.get(d.id) || 0); sizes.set(d.id, d.k); } }
+      else if (d.op === 'weld' && d.id < 0) { const q = made.get(-d.id); if (q) { q.P = new Uint32Array(d.P); q.I = new (d.z === 1 ? Uint8Array : d.z === 2 ? Uint16Array : Uint32Array)(d.I); } }
+      else if (d.op === 'weld') { if (!s) return; s.asked = false; if (s.v() !== d.v || s.free) return void rest(s); s.P = new Uint32Array(d.P); s.I = new (d.z === 1 ? Uint8Array : d.z === 2 ? Uint16Array : Uint32Array)(d.I); s.pv = d.v; if (s.owner) { const P = new Float32Array(d.P), g = s.owner.geometry; if (!g.boundingBox && g.computeBoundingBox) g.computeBoundingBox(); if (!g.boundingSphere && g.computeBoundingSphere) g.computeBoundingSphere(); s.owner.geometry = { boundingBox: g.boundingBox, boundingSphere: g.boundingSphere, attributes: { position: { array: P, count: P.length / 3, getX: i => P[i * 3], getY: i => P[i * 3 + 1], getZ: i => P[i * 3 + 2] } }, index: { array: s.I } }; } rest(s); }
+      else if (d.op === 'got') { left = WAIT; if (s && s.free && d.b) put(s, new s.T(d.b)); }
+      else if (d.op === 'all') { if (wait && d.n === S.lose) answer(true); }
+      else if (d.op === 'fail') stop(d.say); };
+    post({ op: 'put', id: 0, b: new ArrayBuffer(16) });
+    // s: what is known of one array: h its holder and k its name there (an attribute's array, a picture's data), v its version, up the version on the graphics card, pv the version packed, buf its buffer there; free: let go
+    const note = (h, k, v, el, x) => { const A = h[k], s = Object.assign({ id: ++n, h, k, v, el, T: A.constructor, len: A.length, n: A.byteLength, up: -1, pv: -1, at: 0, buf: null, free: false, q: false }, x); slots.set(h, s); all.set(s.id, new WeakRef(h)); forget.register(h, s.id); return s; };
+    const sent = s => { if (dead) return; if (!all.has(s.id)) all.set(s.id, new WeakRef(s.h)); s.up = s.v(); if (s.el) s.buf = gl.getParameter(s.el); rest(s); };
+    // a geometry given back (dispose): nothing more is packed for it, and what was packed goes at once, not when the collector finds it; sent again after all, it begins anew
+    const ends = new WeakSet(),   // (geometries listened to, and hows whose list ahead is placed)
+       ended = g => { for (const k of Object.keys(g.attributes).concat('index')) { let a = k === 'index' ? g.index : g.attributes[k]; if (a && a.isInterleavedBufferAttribute) a = a.data; const s = a && slots.get(a); if (!s) continue; s.buf = null; s.up = s.pv = -1; s.asked = false; if (!all.delete(s.id)) continue; S.packed -= sizes.get(s.id) || 0; sizes.delete(s.id); if (!dead) post({ op: 'drop', id: s.id }); } made.delete(madeOf.get(g)); madeOf.delete(g); };   // (made: its list worked out ahead, which nobody will ask for now)
+    const rest = s => { s.at = performance.now(); if (!s.q && !dead) { s.q = true; Q.push(s); } arm(); };
+    const arm = () => { if (!tm && Q.length && S.on) tm = setTimeout(turn, gap); };
+    // a turn: the arrays that have lain REST ms since they were sent or asked for, one or a few, to 1 MB while the map moves and 2 at rest (what is done here is a copy for the worker). The next one STEP ms on; where
+    // there was nothing to do yet, later and later, to SLOW
+    function turn() { tm = 0; if (dead || S.gone) return; if (o.wait && o.wait()) return arm(); const t = performance.now(), most = o.busy && o.busy() ? 1e6 : 2e6; let by = 0, did = false; const left = [];
+      for (const s of Q) { if (by >= most || t - s.at < REST || (s.wait && t - s.at < LAST && !s.wait())) { left.push(s); continue; } s.q = false; if (s.free || s.asked || s.up !== s.v() || (s.el && !s.buf)) continue;   // (written since, and not sent yet: it comes back here when it is)
+        by += s.ahead ? s.n * 3 : s.pv === s.up ? 0 : s.n; did = true; go(s); }
+      if (did && o.did) o.did('let go', performance.now() - t); Q = left; gap = did ? STEP : Math.min(SLOW, gap * 1.5); arm(); }
+    function go(s) { const A = s.h[s.k]; if (!A || A.length !== s.len) return; if (s.ahead) before(s);
+      if (s.pv !== s.up) { const b = A.slice().buffer; if (s.w) { s.asked = true; s.P = s.I = null; post({ op: 'weld', id: s.id, v: s.up, w: s.w, b }, [b]); return; } post({ op: 'put', id: s.id, b, z: s.el === gl.ELEMENT_ARRAY_BUFFER_BINDING ? s.T.BYTES_PER_ELEMENT : 0 }, [b]); s.pv = s.up; }
+      s.free = true; const get = () => { const B = read(s); return B ? put(s, B) : new s.T(s.len); }; get.bytes = s.n;   // (bytes: for the tools that count what is held, without asking for the array)
+      Object.defineProperty(s.h, s.k, { configurable: true, enumerable: true, get, set: v => { put(s, v); } }); }
+    const put = (s, A) => { s.free = false; Object.defineProperty(s.h, s.k, { configurable: true, enumerable: true, writable: true, value: A }); rest(s); return A; };
+    // a list written out from its points, each once, into B (one: of three numbers a point that one alone, 0 to 2)
+    const spread = (s, B, one = -1) => { const P = s.P, I = s.I, w = s.w, n = I.length; if (w === 3 && one >= 0) for (let i = 0, j = one; i < n; i++, j += 3) B[j] = P[I[i] * 3 + one]; else if (w === 3) for (let i = 0, j = 0; i < n; i++, j += 3) { const q = I[i] * 3; B[j] = P[q]; B[j + 1] = P[q + 1]; B[j + 2] = P[q + 2]; } else if (w === 1) for (let i = 0; i < n; i++) B[i] = P[I[i]]; else if (w === 2) for (let i = 0, j = 0; i < n; i++, j += 2) { const q = I[i] * 2; B[j] = P[q]; B[j + 1] = P[q + 1]; } else for (let i = 0, j = 0; i < n; i++) for (let q = I[i] * w, e = q + w; q < e;) B[j++] = P[q++]; };
+    // how.ahead: a list worked out from the geometry's own arrays, wanted later in one go for many geometries (js/map3d.js: the landmarks' light, the first night). Worked out here, one geometry a turn, just before its arrays go, and kept as
+    // its different values, each once, and which stands where; ahead(g) writes it out, once: null if it is not there
+    const made = new Map(), madeOf = new WeakMap(); let mades = 0; const before = s => { const f = s.ahead; s.ahead = null; const A = f(); if (!A || A.byteLength < BIG) return; const id = ++mades, b = A.slice().buffer; made.set(id, { P: null, I: null, w: s.aheadW, T: A.constructor, len: A.length }); madeOf.set(s.aheadG, id); post({ op: 'weld', id: -id, v: 0, w: s.aheadW, b }, [b]); };
+    const spare = new Map();
+    function read(s) { const A = new s.T(s.len); if (s.P) { spread(s, new Uint32Array(A.buffer)); return A; }
+      if (S.gone || !s.buf || !gl.isBuffer(s.buf)) { if (!S.lost++) console.warn('3D map: an array let go was asked for and could not be read back: ' + s.name); return null; }   // (null: it stays let go, the packed copy still good: whoever asked gets zeros for now, and regain brings it back)
+      const t = performance.now(); gl.bindBuffer(gl.COPY_READ_BUFFER, s.buf); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, A); gl.bindBuffer(gl.COPY_READ_BUFFER, null); S.back++; S.backBytes += s.n; const ms = performance.now() - t; S.backMs += ms; if (o.did) o.did('read back', ms); S.backBy[s.name] = (S.backBy[s.name] || 0) + 1; return A; }
+    return {
+      S, busy: () => !dead && S.on && Q.length > 0,
+      let(g, how = {}) { if (dead || !g) return; if (how.weld && g.index) how = Object.assign({}, how, { weld: null });   // (weld makes the list of corners: none may be there already)
+         if (g.addEventListener && !ends.has(g)) { ends.add(g); g.addEventListener('dispose', () => ended(g)); } for (const k of Object.keys(g.attributes).concat('index')) { let a = k === 'index' ? g.index : g.attributes[k]; if (!a || (how.skip && how.skip.includes(k)) || (how.only && !how.only.includes(k))) continue; if (a.isInterleavedBufferAttribute) a = a.data; if (slots.has(a) || !a.array || a.array.byteLength < BIG) continue;
+        const s = note(a, 'array', () => a.version, k === 'index' ? gl.ELEMENT_ARRAY_BUFFER_BINDING : gl.ARRAY_BUFFER_BINDING, { name: (how.name || '') + ' ' + k, owner: k === 'position' && how.weld || null, w: (k === 'position' && how.weld) || (how.table && how.table.includes(k)) ? a.itemSize * a.array.BYTES_PER_ELEMENT / 4 : 0, wait: how.wait }); if (how.ahead && !ends.has(how)) { ends.add(how); Object.assign(s, { ahead: how.ahead, aheadW: how.aheadW, aheadG: g }); } a.onUploadCallback = () => sent(s); } },
+      ahead(g) { const id = madeOf.get(g), q = id && made.get(id); if (!q) return null; made.delete(id); if (!q.P) return null; const A = new q.T(q.len); spread(q, new Uint32Array(A.buffer)); return A; },
+      picture(t, name) { if (dead || slots.has(t.image) || !t.image.data || t.image.data.byteLength < BIG) return; const s = note(t.image, 'data', () => t.version, 0, { name }); t.onUpdate = () => sent(s); },
+      // the array to be written whole: a new one where it was let go, not the old one read back
+      fresh(a) { const s = slots.get(a); return s && s.free ? put(s, new s.T(s.len)) : a.array; },
+      // the arrays of a geometry to be read once and at once, written out into the same room for one after another: nothing comes back to the page (js/map3d.js buildNight: all the landmarks in one go). one: { name: which } where of three numbers a point only that one is wanted: the others are then anything. Good until the next one is lent; lend(null): done, the room is let go
+      lend(g, names, one = {}) { if (!g) return void spare.clear(); const at = {}; for (const k of names) { const a = g.attributes[k], s = a && slots.get(a); if (!(s && s.free && s.P)) { at[k] = a; continue; }
+        let b = spare.get(k); if (!b || b.constructor !== s.T || b.length < s.len) { let m = s.len; for (const r of all.values()) { const h = r.deref(), q = h && slots.get(h); if (q && q.P && q.T === s.T && q.w === s.w) m = Math.max(m, q.len); } spare.set(k, b = new s.T(m)); }   // (as long as the longest needs)
+        spread(s, new Uint32Array(b.buffer, 0, s.n / 4), one[k]); at[k] = { array: b }; } return { attributes: at, boundingBox: g.boundingBox }; },
+      key: a => slots.has(a) ? a : a.array, size(a) { const s = slots.get(a); return s ? s.n : a.array ? a.array.byteLength : 0; }, holds(a) { const s = slots.get(a); return s && s.free ? 0 : s ? s.n : a.array ? a.array.byteLength : 0; },
+      kept() { let k = 0; for (const r of all.values()) { const h = r.deref(), s = h && slots.get(h); if (s && s.P) k += s.P.byteLength + s.I.byteLength; } for (const q of made.values()) if (q.P) k += q.P.byteLength + q.I.byteLength; return { packed: S.packed, points: k }; },
+      // the context: lost, nothing can be read back; restored, every array is unpacked before anything is drawn, then done(whether they all came)
+      lose() { S.gone = true; S.lose++; wait = null; clearTimeout(late); if (tm) { clearTimeout(tm); tm = 0; } },
+      regain(done) { const ids = []; for (const [id, r] of all) { const h = r.deref(), s = h && slots.get(h); if (!s) continue; s.buf = null; s.up = -1; if (s.free && !s.P) ids.push(id); } const end = ok => { S.gone = false; arm(); done(ok); }; if (!ids.length) return void end(true); if (dead) return void end(false); wait = end; post({ op: 'get', ids, n: S.lose });
+        left = WAIT; const tick = () => { if (!--left) answer(false); else late = setTimeout(tick, 1000); }; late = setTimeout(tick, 1000); },   // (n: which loss it is for: one lost again meanwhile is not answered by the one before. A browser may end the worker without a word: WAIT seconds without an array from it, counted one by one so that a page asleep does not count them, and the answer is no)
+      stop() { stop(''); },
+    };
+  }
+  window.M3D.letGo = { make, work };
 })();

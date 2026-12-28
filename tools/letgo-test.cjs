@@ -91,7 +91,7 @@ test('arrays let go: a list worked out ahead, before the arrays it comes from go
 
 // what js/map3d.js does with a model made late (js/map3d/icons-lv3.js: Las Vegas's airport and stadium), its own lines run here on three.js's few parts they use: a stand-in of one triangle, the model made and sent, shown, given back, and made again
 const map = readFileSync(__dirname + '/../js/map3d.js', 'utf8'), lines = (...starts) => starts.map(s => { const l = map.split('\n').filter(q => q.trim().startsWith(s)); assert.equal(l.length, 1, s); return l[0]; }).join('\n');
-function late(w, floor = null) { const big = 3000;
+function late(w, floor = null, big = 3000) {
   class Geo { constructor() { this.attributes = {}; this.index = null; this.on = []; this.boundingBox = this.boundingSphere = { of: 'it' }; } setAttribute(k, a) { this.attributes[k] = a; return this; } deleteAttribute(k) { delete this.attributes[k]; } addEventListener(k, f) { assert.equal(k, 'dispose'); this.on.push(f); } dispose() { this.gone = true; this.on.forEach(f => f()); } setDrawRange() {} }
   const attr = (a, n) => w.attr(a, n), THREE = { Mesh: class { constructor(g, m) { this.geometry = g; this.material = m; } removeFromParent() {} }, BufferAttribute: function (a, n) { return attr(a, n); } };
   const geo = (n, k) => { const g = new Geo(), P = new Float32Array(n * 3); for (let i = 0; i < n; i++) P.set([Math.sin(i % 500) * k, (i % 500) * 0.1, k], i * 3); for (const [q, m, a] of [['position', 3, P], ['normal', 3, P.slice()], ['uv', 2, new Float32Array(n * 2)], ['glow', 1, new Float32Array(n).fill(k)], ['color', 3, new Float32Array(n * 3)]]) g.setAttribute(q, attr(a, m)); return g; };
@@ -129,4 +129,11 @@ test('arrays let go, the floor under a model made late: with the graphics card\'
   w.L.let(g0, { name: 'floor' }); const b = w.send(a0); assert.ok(await gone([a0])); const l = late(w, floor); l.lvLate.parts.push({ id: 'corner', once: true, *make(g) { return geo(Float32Array.from(g.attributes.position.array)); } });
   l.make(() => l.part.done); w.lost = b.gone = true; for (let i = 0; i < 5; i++) l.T.turn(); assert.equal(floor.geometry, g0, 'the floor it was'); assert.equal(l.lvLate.whole, false);
   w.L.lose(); l.T.free(); assert.equal(await new Promise(q => w.L.regain(q)), true); w.lost = b.gone = false; w.send(a0); l.make(); assert.notEqual(floor.geometry, g0); assert.equal(Buffer.compare(bytes(floor.geometry.attributes.position.array), bytes(P)), 0); w.L.stop();
+});
+
+test('arrays let go, a model made late and sent a part at a time: with the frames stopped between two parts, its light is worked out ahead from all of it', async () => {
+  // (30,000 corners: its points and normals are one frame's 0.8 MB, its glow comes with the next; the page hidden or held meanwhile, the timer that lets go still runs)
+  const light = async packer => { const w = world({ old: !packer }), l = late(w, null, 30000), half = () => { const g = l.models[0]; return !!g && !!g.attributes.position && !g.attributes.glow; }; l.make(half); const g = l.models[0]; assert.ok(!g.attributes.glow && !g.attributes.normal === false, 'points and normals sent, the glow not yet');
+    await sleep(2200); if (packer) assert.ok(await gone([g.attributes.position]), 'its points let go in their turn'); l.make(); if (packer) assert.ok(await gone(['normal', 'glow'].map(k => g.attributes[k]))); l.T.night(); const r = Buffer.from(bytes(g.attributes.flood.array)); if (packer) { assert.ok(!held(g.attributes.position)); assert.equal(w.gl.reads, 0, 'worked out ahead: nothing read back'); w.L.stop(); } return r; };
+  assert.equal(Buffer.compare(await light(true), await light(false)), 0);
 });

@@ -332,11 +332,13 @@
   const pitsIn = rings => (M3D.pits || []).filter(q => q.ring.every(([x, z]) => { let c = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; }));
 
   // ---- triangles to stand things on: filed by square (GQ across) over a box, so that the highest of them over a point is found at once (patch; js/map3d.js drawn) ----
+  // (pack: nothing more is added, its lists laid in one run a square, js/map3d/land.js packed; the same heights. ?m3d-phone=old: left as they grew)
   // add: a triangle's three corners [x, y, z]; one steeper than 85 degrees is a wall, and nothing stands on it. at: the height there, -Infinity where none lies
   const GQ = 0.25, WALL = 155;
   function patch(x0, z0, x1, z1) {
-    const nx = Math.max(1, Math.ceil((x1 - x0) / GQ)), nz = Math.max(1, Math.ceil((z1 - z0) / GQ)), head = new Int32Array(nx * nz).fill(-1), high = new Float32Array(nx * nz).fill(-Infinity), T = [], next = [], of = [], cell = (v, n) => v < 0 ? 0 : v >= n ? n - 1 : v | 0;
-    return {
+    const nx = Math.max(1, Math.ceil((x1 - x0) / GQ)), nz = Math.max(1, Math.ceil((z1 - z0) / GQ)), high = new Float32Array(nx * nz).fill(-Infinity), cell = (v, n) => v < 0 ? 0 : v >= n ? n - 1 : v | 0;
+    let head = new Int32Array(nx * nz).fill(-1), T = [], next = [], of = [];
+    const P = {
       add(ax, ay, az, bx, by, bz, cx, cy, cz) {
         const lx = Math.min(ax, bx, cx), hx = Math.max(ax, bx, cx), lz = Math.min(az, bz, cz), hz = Math.max(az, bz, cz); if (hx < x0 || lx > x1 || hz < z0 || lz > z1) return;
         const ux = bx - ax, uz = bz - az, vx = cx - ax, vz = cz - az, d = ux * vz - vx * uz; if (Math.abs(d) < 1e-9) return;
@@ -349,8 +351,13 @@
         for (let q = head[cell((x - x0) / GQ, nx) * nz + cell((z - z0) / GQ, nz)]; q >= 0; q = next[q]) { const t = of[q], dx = x - T[t], dz = z - T[t + 1], u = dx * T[t + 5] - dz * T[t + 6], v = dz * T[t + 7] - dx * T[t + 8]; if (u > -1e-5 && v > -1e-5 && u + v < 1.00001) { const y = T[t + 2] + dx * T[t + 3] + dz * T[t + 4]; if (y > m) m = y; } }
         return m;
       },
-      any(ax, az, bx, bz, y = -Infinity) { if (bx < x0 || ax > x1 || bz < z0 || az > z1) return false; for (let i = cell((ax - x0) / GQ, nx), i1 = cell((bx - x0) / GQ, nx); i <= i1; i++) for (let j = cell((az - z0) / GQ, nz), j1 = cell((bz - z0) / GQ, nz); j <= j1; j++) if (high[i * nz + j] > y) return true; return false; }   // (whether anything that reaches over y is filed in the squares a box touches)
+      any(ax, az, bx, bz, y = -Infinity) { if (bx < x0 || ax > x1 || bz < z0 || az > z1) return false; for (let i = cell((ax - x0) / GQ, nx), i1 = cell((bx - x0) / GQ, nx); i <= i1; i++) for (let j = cell((az - z0) / GQ, nz), j1 = cell((bz - z0) / GQ, nz); j <= j1; j++) if (high[i * nz + j] > y) return true; return false; },   // (whether anything that reaches over y is filed in the squares a box touches)
+      pack() {
+        const F = new Int32Array(of.length), H = head, D = new Float64Array(T); let n = 0; for (let k = 0; k < H.length; k++) { let q = H[k]; if (q < 0) continue; H[k] = n; for (; q >= 0; q = next[q]) F[n++] = of[q]; F[n - 1] = ~F[n - 1]; } T = next = of = head = null;   // (F: where in D each square's triangles are, the last of a square's by its sign)
+        P.add = null; P.at = (x, z) => { let m = -Infinity; if (x < x0 || x > x1 || z < z0 || z > z1) return m; let q = H[cell((x - x0) / GQ, nx) * nz + cell((z - z0) / GQ, nz)]; if (q < 0) return m;
+          for (;; q++) { const f = F[q], t = f < 0 ? ~f : f, dx = x - D[t], dz = z - D[t + 1], u = dx * D[t + 5] - dz * D[t + 6], v = dz * D[t + 7] - dx * D[t + 8]; if (u > -1e-5 && v > -1e-5 && u + v < 1.00001) { const y = D[t + 2] + dx * D[t + 3] + dz * D[t + 4]; if (y > m) m = y; } if (f < 0) return m; } }; }
     };
+    return P;
   }
 
   // ---- the relief of the map: every place's lattice, and the meshes made from them ----
@@ -446,6 +453,7 @@
           if (Math.abs(fi - i0) < 0.01 && Math.abs(fj - j0) < 0.01 && n(hx, lz) && n(lx, hz) && (n(lx, lz) || n(hx, hz))) { mark[j0 * L.nx + i0] |= n(lx, lz) ? 1 : 2; continue; } }
         P.add(ax, pos[p + 1], az, bx, pos[q + 1], bz, cx, pos[r + 1], cz);
       }
+      if (M3D.packed) P.pack();
       const cells = (ax, az, bx, bz) => { let n = 0, m = 0; for (let i = Math.floor((ax - L.x0) / S), i1 = Math.floor((bx - L.x0) / S); i <= i1; i++) for (let j = Math.floor((az - L.z0) / S), j1 = Math.floor((bz - L.z0) / S); j <= j1; j++) { n++; const v = i >= 0 && j >= 0 && i < L.nx && j < L.nz ? mark[j * L.nx + i] : 0; if (v === 3) m += 1; else if (v) m += 0.5; } return m === n ? 2 : m ? 1 : 0; };
       return { any: P.any, cells, at: (x, z) => { const m = P.at(x, z), fx = (x - L.x0) / S, fz = (z - L.z0) / S, i0 = Math.floor(fx), j0 = Math.floor(fz); return i0 >= 0 && j0 >= 0 && i0 < L.nx && j0 < L.nz && mark[j0 * L.nx + i0] & (fx - i0 + fz - j0 <= 1 ? 1 : 2) ? Math.max(m, hL(L, x, z)) : m; } };
     }

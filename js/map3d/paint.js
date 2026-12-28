@@ -66,6 +66,15 @@
   // ---- the Las Vegas valley (js/map3d/land.js VALLEY; ?m3d-valley=old none of it) ----
   // dst: x 1 while the map is over Las Vegas (desert, below): the ground's far haze and the sky follow it. m3dDust: the haze of the desert, a pale warm dust, over the ground and the freeways, in place of the bay's blue
   const LVV = !/[?&]m3d-(?:valley=old|vegas=old|look=0|parks=off|ground=old)(?:&|$)/.test(location.search), LVB = !/[?&]m3d-valley=a(?:&|$)/.test(location.search), LVWASH = 0.635;   // (LVWASH: how much of a place's own colour b's ground takes at most, far off)
+  // (LVH: with the mountains of js/map3d/lvhorizon.js the sky over them goes down the picture by the angle they do, uDrop, in radians; ?m3d-lvhorizon=old no line of a shader changed.
+  // LVDUST: the dust at the mountains' feet (linear), into which the floor runs out too; m3d_dst.y: how much nearer the mountains stand, that file's q; -1: the old ring is drawn, and the ground is as it was with it, LVFOOT)
+  const LVH = LVV && !/[?&]m3d-lvhorizon=old(?:&|$)/.test(location.search), LVDUST = 'mix(mix(mix(vec3(0.62, 0.48, 0.34), m3d_hz, 0.12), vec3(0.86, 0.40, 0.25), 0.75 * gold), vec3(0.115, 0.072, 0.066), night)';
+  // LVBACK: the ground behind the mountains, as far off as they stand (dst.y), is the sky's own foot, or its end shows over them as a straight edge; lo: from the north-east round to the south-west, where they stand nearer, the ranges are low, and it is so from their crest on (sb: what the sky ends in over it; by night LVSKY's foot, laid on as thinly as there, under skyR's band of city light)
+  const LVBACK = `      { vec3 sb = mix(mix(vec3(0.88, 0.79, 0.66), vec3(1.0, 0.50, 0.19), smoothstep(0.0, 0.65, m3d_k3.y)), mix(mix(m3d_hz, vec3(0.24, 0.135, 0.125), 0.70), vec3(0.103, 0.099, 0.205), 0.76 * m3d_k3.x), m3dS.x); vec2 v = (uPkCam * vec4(-vViewPosition, 1.0)).xz - cameraPosition.xz; v = cameraPosition.xz + v / max(1.0 - m3d_dst.y * length(v), 0.1);
+        float lo = smoothstep(0.0, 0.0004, m3d_dst.y) * smoothstep(-0.10, 0.12, dot(normalize(v - vec2(4890.5, 2131.6)), vec2(0.783, 0.623))), back = smoothstep(mix(400.0, 315.0, lo), mix(480.0, 365.0, lo), length(v - mix(vec2(4894.0, 2106.0), vec2(4890.5, 2131.6), lo)));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(max(mix(sb, m3d_hz, dl), 0.0), vec3(0.4545)), back); }`;
+  const LVFOOT = `    { float nt = m3dS.x, gd = smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - nt), R = length((uPkCam * vec4(-vViewPosition, 1.0)).xz - vec2(4894.0, 2128.0)); vec3 a2 = mix(mix(m3d_hz, vec3(0.50, 0.62, 0.78), 0.45 * (1.0 - nt) * (1.0 - gd)), vec3(0.92, 0.50, 0.38), 0.5 * gd); a2 = pow(max(a2, 0.0), vec3(0.4545));
+      float dl = clamp(m3dS.y + m3dS.w, 0.0, 1.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, a2, max(mix(0.34, 0.60, max(gd, nt)) * smoothstep(66.0, 112.0, R) * smoothstep(50.0, 130.0, vFogDepth), dl * smoothstep(66.0, 112.0, R) * smoothstep(40.0, 120.0, vFogDepth) * 0.92) * mix(1.0, 0.55, nt)); }   // (at the mountains' feet: the haze of lvSetting, so floor and slope meet in one tone)`;
   // the sky's two shared uniforms, as SH: m3dS (x night, y the cloud deck, z rain, w fog, each 0 to 1) and m3dP, the state's colours and
   // numbers (linear), one vec3 each, named in the shaders by P_ below; set by after() each time the look is made
   const SS = { x: 0, y: 0, z: 0, w: 0 }, P_ = ['inD', 'inW', 'inS', 'w0', 'w1', 'w2', 'w3', 'hz', 'sm', 'zn', 'cr', 'bc', 'bd', 'ft', 'fa', 'vt', 'k1', 'k2', 'gc', 'c0', 'c1', 'c2', 'c3', 'rim', 'warm', 'dk0', 'dk1', 'k3', 'tw', 'tg', 'fsh', 'mD', 'mW', 'mS'].concat(PO ? ['pf'] : [], LVV ? ['dst'] : []), PC = new Float32Array(P_.length * 3);
@@ -450,11 +459,16 @@ ${MIX && PO && AF ? `    #if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
     gl_FragColor.rgb = m3dDust(lv0, vFogDepth);
 #ifdef M3D_LVSHEET
     { float dl = clamp(m3dS.y + m3dS.w, 0.0, 1.0), R = length((uPkCam * vec4(-vViewPosition, 1.0)).xz - vec2(4894.0, 2106.0)); vec3 sk = mix(mix(vec3(0.88, 0.79, 0.66), vec3(1.0, 0.50, 0.19), smoothstep(0.0, 0.65, m3d_k3.y)), vec3(0.24, 0.135, 0.125), m3dS.x);
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(max(mix(sk, m3d_hz, dl), 0.0), vec3(0.4545)), smoothstep(270.0, 330.0, R)); }   // (behind the mountains: the sky's own foot, LVSKY, so no plain shows over a ridge)
+${LVH ? `      if (m3d_dst.y >= 0.0) { float night = m3dS.x, gold = smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - night); gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(max(mix(${LVDUST}, m3d_hz, dl), 0.0), vec3(0.4545)), mix(0.90, 0.96, dl));   // (between the rings of js/map3d/lvhorizon.js: the same dust as at their feet)
+${LVBACK} } else
+` : ''}      gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(max(mix(sk, m3d_hz, dl), 0.0), vec3(0.4545)), smoothstep(270.0, 330.0, R)); }   // (behind the mountains: the sky's own foot, LVSKY, so no plain shows over a ridge)
 #endif
 #ifdef M3D_LVFLOOR
-    { float nt = m3dS.x, gd = smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - nt), R = length((uPkCam * vec4(-vViewPosition, 1.0)).xz - vec2(4894.0, 2128.0)); vec3 a2 = mix(mix(m3d_hz, vec3(0.50, 0.62, 0.78), 0.45 * (1.0 - nt) * (1.0 - gd)), vec3(0.92, 0.50, 0.38), 0.5 * gd); a2 = pow(max(a2, 0.0), vec3(0.4545));
-      float dl = clamp(m3dS.y + m3dS.w, 0.0, 1.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, a2, max(mix(0.34, 0.60, max(gd, nt)) * smoothstep(66.0, 112.0, R) * smoothstep(50.0, 130.0, vFogDepth), dl * smoothstep(66.0, 112.0, R) * smoothstep(40.0, 120.0, vFogDepth) * 0.92) * mix(1.0, 0.55, nt)); }   // (at the mountains' feet: the haze of lvSetting, so floor and slope meet in one tone)
+${LVH ? `    if (m3d_dst.y < 0.0)
+${LVFOOT}
+    else { float night = m3dS.x, gold = smoothstep(0.0, 0.32, m3d_k3.y) * (1.0 - night), dl = clamp(m3dS.y + m3dS.w, 0.0, 1.0), R = length((uPkCam * vec4(-vViewPosition, 1.0)).xz - vec2(4894.0, 2128.0)), pull = m3d_dst.y;
+      R /= max(1.0 - pull * R, 0.1); float D = vFogDepth / max(1.0 - pull * vFogDepth, 0.1), k = smoothstep(60.0, 205.0, R) * smoothstep(45.0, 205.0, D); vec3 ds = pow(max(mix(${LVDUST}, m3d_hz, dl), 0.0), vec3(0.4545)); gl_FragColor.rgb = mix(gl_FragColor.rgb, ds, k * mix(0.90, 0.96, dl));   // (the floor runs out into the dust at the mountains' feet, evenly, as far off as they stand)
+${LVBACK} }` : LVFOOT}
 #endif
     }   // (the ground and the freeways of Las Vegas: the desert's haze)
 #elif defined(STANDARD) && !defined(M3D_WATER)
@@ -485,11 +499,11 @@ ${MIX && PO && AF ? `    #if defined(PAINT_BUILDING) && !defined(PAINT_PORT)
     const bank = new THREE.TextureLoader().load('js/map3d/bank.png');
     bank.wrapS = THREE.RepeatWrapping; bank.generateMipmaps = false; bank.minFilter = THREE.LinearFilter;   // (no smaller copies: the bearing it is read at jumps a whole turn due south, and a smaller copy picked from that jump drew a thin line up the sky there; it is drawn at about its own size)
     const U = { uBank: {value:bank}, uFlat: { value: 0 }, uF: { value: new THREE.Vector3() }, uR: { value: new THREE.Vector3() }, uU: { value: new THREE.Vector3() }, uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uT: { value: 0 },
-      uBand: { value: new THREE.Color(0, 0, 0) }, uBandK: { value: 0 }, uBandDir: { value: new THREE.Vector2(-1, 0) }, uDither: { value: 0 }, uSpan: { value: 1 }, uSoft: { value: 0 }, m3dS: { value: SS }, m3dP: { value: PC }, m3dG: { value: SH } };
+      uBand: { value: new THREE.Color(0, 0, 0) }, uBandK: { value: 0 }, uBandDir: { value: new THREE.Vector2(-1, 0) }, uDither: { value: 0 }, uSpan: { value: 1 }, uSoft: { value: 0 }, m3dS: { value: SS }, m3dP: { value: PC }, m3dG: { value: SH } }; if (LVH) U.uDrop = { value: 0 };
     const mat = new THREE.ShaderMaterial({ uniforms: U, depthTest: true, depthWrite: false, fog: false,
       vertexShader: 'uniform vec3 uF; uniform vec3 uR; uniform vec3 uU; varying vec3 vDir;\nvoid main(){ vDir = uF + uR * position.x + uU * position.y; gl_Position = vec4(position.xy, 1.0, 1.0); }',
       fragmentShader: `uniform sampler2D uBank; uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uGlow; uniform vec3 uSun; uniform vec3 uR; uniform vec3 uF; uniform vec3 uU; uniform float uT; uniform float uFlat; uniform vec3 uBand; uniform float uBandK; uniform vec2 uBandDir; uniform float uDither; uniform float uSpan; uniform float uSoft; varying vec3 vDir;
-uniform vec4 m3dS; uniform vec4 m3dG; uniform vec3 m3dP[${P_.length}];
+${LVH ? 'uniform float uDrop;\n' : ''}uniform vec4 m3dS; uniform vec4 m3dG; uniform vec3 m3dP[${P_.length}];
 ${PDEF}
 float E0 = -0.2;   // the clouds' base, degrees over the horizon (set in main: further under it in a steep view, as G's)
 float h11(float n) { return fract(sin(n * 127.1 + 31.7) * 43758.5453); }
@@ -504,8 +518,8 @@ float gull(vec2 p,float size,float angle,float px) {
   float edge=abs(p.y-y)-(.085-.076*a);
   return (1.-smoothstep(-px/size,px/size,edge))*(1.-smoothstep(.74,1.,a));
 }
-void main(){ vec3 d = normalize(vDir); float e = max(d.y, 0.0);
-  { vec3 tp = normalize(uF + uU); float et = asin(clamp(tp.y, -1.0, 1.0)) * 57.29578; E0 = mix(${qn('base', -1.6).toFixed(3)}, -0.2, smoothstep(0.35, 0.75, clamp((et - 0.4) / 6.0, 0.0, 1.0))); gFit = clamp((et - E0 - 0.6) / 6.0, 0.25, 1.0); }   // (how high the top of the screen looks; the bank fits under it)
+void main(){ vec3 d = normalize(vDir);${LVH ? ' if (uDrop > 0.0) d = normalize(d + vec3(0.0, uDrop, 0.0));' : ''} float e = max(d.y, 0.0);
+  { vec3 tp = normalize(uF + uU); float et = asin(clamp(tp.y, -1.0, 1.0)) * 57.29578${LVH ? ' + uDrop * 57.29578' : ''}; E0 = mix(${qn('base', -1.6).toFixed(3)}, -0.2, smoothstep(0.35, 0.75, clamp((et - 0.4) / 6.0, 0.0, 1.0))); gFit = clamp((et - E0 - 0.6) / 6.0, 0.25, 1.0); }   // (how high the top of the screen looks; the bank fits under it)
   float hz = mix(0.45, 1.0, gFit);
   vec3 c = mix(uHorizon, m3d_sm, smoothstep(0.0, 0.058 * hz, e)); c = mix(c, uZenith, smoothstep(0.015 * hz, 0.133 * uSpan, e));
   float s = max(dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)), 0.0);   // (main's glow: by day on the sun's side a few degrees up, by night the towns' all round from the horizon)
@@ -911,7 +925,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     davidsoncross: 0, bison: 0, tunneltops: 0,                                              // dark in life: the cross on its hill, the paddock, the park
     salesforce: [FC, 0.3, 0.12], ca555: [FA, 0.4, 0.12], sutro: [FW, 0.2, 0.3],             // towers: their feet only, so their crowns and red lamps lead
     // the rest of the bay
-    campanile: [FW, 0.7, 0.7], tribune: [FA, 0.6, 0.6], oaktemple: [FM, 0.8, 0.8], hoover: [FA, 0.6, 0.7], memchu: [FA, 0.6, 0.7], sjcityhall: [FM, 0.4, 0.5], marincivic: [FA, 0.35, 0.8],
+    campanile: [FW, 0.7, 0.7], tribune: [FA, 0.6, 0.6], okcityhall: ['#ffdfb2', 0.5, 0.3, { ebHallTop: ['#ffe6bd', 0.8, 9] }], oaktemple: [FM, 0.8, 0.8], hoover: [FA, 0.6, 0.7], memchu: [FA, 0.6, 0.7], sjcityhall: [FM, 0.4, 0.5], marincivic: [FA, 0.35, 0.8],
     winchester: [FA, 0.35, 0.7], applepark: [FM, 0.25, 1], levis: [FC, 0.35, 0.8], coliseum: [FC, 0.3, 0.8], portcranes: [FC, 0.4, 0.8], fordcraneway: [FA, 0.35, 0.8], muirwoods: 0,
     // Las Vegas: the resorts have their signs and crowns; a warm wash climbs the foot of their walls, and the older palaces are lit whole
     sphere: 0, luxortw: [FA, 0.16, 0.5], strat: [FM, 0.4, 0.5], strathotel: [FA, 0.2, 0.4], highroller: ['#ff9ad0', 0.4, 9], luxor: [FA, 0.3, 0.5], welcome: [FW, 0.4, 2],
@@ -1625,7 +1639,7 @@ float twN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); 
 
   window.M3D.paint = {
     TWIN, TWINF, live: false, PO, AU, AC, AF, state: SS, look, place, chunks, sky: skyR, after, HOUSE, REAL, FABF, GT,
-    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, SPOTS, SAND, SURF, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, LVCITY: LVV ? LVCITY : '', desert: LVV ? on => { PC[P_.indexOf('dst') * 3] = on ? 1 : 0; } : null, PIER0: PON ? PIER0 : 0, LVFACE, lvSetting,
+    TOWER: REALF + (SK.town ? '\n  ' + TOWN : ''), NGROUND, NSTREET, NROAD, GROUND, SPOTS, SAND, SURF, NM, light, FLOOD, FLOODF, WHITEF, shared: SH, PROP: PROP + '\n  ' + NREAL, PAINTF, GLASS, GTY, SUNW, GD, LVCITY: LVV ? LVCITY : '', LVDUST, lvPull: q => { PC[P_.indexOf('dst') * 3 + 1] = q; }, desert: LVV ? on => { PC[P_.indexOf('dst') * 3] = on ? 1 : 0; } : null, PIER0: PON ? PIER0 : 0, LVFACE, lvSetting,
     WATER: WATER_R, FREE, DAB, STN, FOAM: FOAM_G, FOG, FOGH, FOGU, WAKE,
     parks: COL.parks, winK: 1.38, boats: GK.boats ? boats : null,
     frame(t, quality, land, mid) { SH.x = t; SH.y = quality > 0 ? 0 : 1; SH.z = land || 0; SH.w = mid || 0; }

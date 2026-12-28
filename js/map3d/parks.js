@@ -64,7 +64,7 @@
         const kind = uv(), name = names[uv()] || '', ha = uv() / 10, np = uv(); if (!(np >= 3 && np <= 5000) || kind > 5) throw new Error('a park shape is not whole');
         const p = new Float32Array(np * 2); let x = px + sv(), y = py + sv(); px = x; py = y;
         for (let k = 0; k < np; k++) { if (k) { x += sv(); y += sv(); } if (!(Math.abs(x) < 1e6 && Math.abs(y) < 1e6)) throw new Error('a park shape lies off the map'); const q = Geom.proj([o[0] + x * kx, o[1] + y / 111320]); p[k * 2] = q[0]; p[k * 2 + 1] = q[1]; }
-        out.push({ kind, name, ha, p, n: np, area: area.name, bare: LVF && name === 'Las Vegas Festival Grounds', deep: LVF && area.name === 'vegas' && kind === 3 });
+        out.push({ kind, name, ha, p, n: np, area: area.name, bare: LVF && name === 'Las Vegas Festival Grounds', deep: LVF && area.name === 'vegas' && kind === 3 });   // (deep: a golf course of Las Vegas. Where the courses are drawn whole, js/map3d/lvground.js, M3D.golfOn is true: the few trees of the others stand on it only under a lens or a filter (chunk: old), and M3D.golfCut gives its outline by its name, with its holes, once that is read)
       }
     } catch (e) { console.warn('3D map, the parks of ' + area.name + ' after ' + (out.length - t0) + ' shapes left out: ' + (e && e.message || e)); i = n; }
     return (done = i >= n); };
@@ -139,6 +139,7 @@
           if (p.paved || p.x1 < x0 || p.x0 > x1 || p.z1 < z0 || p.z0 > z1 || (p.x1 - p.x0) < px * 0.6 && (p.z1 - p.z0) < px * 0.6) continue;
           if (p.bare) { yield; continue; }
           const k = wild(p) ? [0.9, 0, 0.1] : p.deep ? [0.5, 0.5, 0] : COL[p.kind] || COL[0]; c.fillStyle = `rgb(${k[0] * 255 | 0},${k[1] * 255 | 0},${k[2] * 255 | 0})`; c.beginPath();
+          const cut = p.deep && M3D.golfCut ? M3D.golfCut(p.name) : null; if (cut) { for (const r of cut) { r.forEach((v, q) => { if (q) c.lineTo(v[0], v[1]); else c.moveTo(v[0], v[1]); }); c.closePath(); } c.fill('evenodd'); c.strokeStyle = '#000'; c.lineWidth = 26 * K; c.lineJoin = 'round'; c.stroke(); yield; continue; }   // (a little inside its edge, which the course's own ground draws)
           for (let q = 0; q < p.n; q++) { if (q) c.lineTo(p.p[q * 2], p.p[q * 2 + 1]); else c.moveTo(p.p[0], p.p[1]); } c.closePath(); c.fill();
           if (p.lake) { c.save(); c.clip(); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = c.fillStyle = `rgb(${k[0] * 255 | 0},${k[1] * 255 | 0},${k[2] * 255 | 0})`; c.lineWidth = p.lake * 2; c.lineJoin = 'round'; c.stroke(); c.restore(); }   // the lake: the shape in water, its rim in park
           else if (wd && (p.kind === 0 || p.kind === 2) && p.ha >= 3) { const cut = woodCut(p), i0 = Math.max(0, Math.floor((p.x0 - x0) * wk)), i1 = Math.min(ww - 1, Math.ceil((p.x1 - x0) * wk)), j0 = Math.max(0, Math.floor((p.z0 - z0) * wz)), j1 = Math.min(wh - 1, Math.ceil((p.z1 - z0) * wz));
@@ -171,18 +172,19 @@
     let avc = av; const clear = (x, z, r) => { if (env.solid && env.solid(x, z, r * 0.6)) return false; if (env.road && env.road(x, z, r * 0.8 + 0.03)) return false; for (const a of avc) { const dx = x - a[0], dz = z - a[1], rr = a[2] + r * 0.5; if (dx * dx + dz * dz < rr * rr) return false; } return true; };
     // (a generator: it gives the turn back after each park and every 64 steps of its loops, js/map3d.js pkPump; its value at the end is the chunk)
     function* chunk(ix, iz) {
-      const x0 = ix * CS, z0 = iz * CS, x1 = x0 + CS, z1 = z0 + CS, T = []; let tested = 0, w = 0;
+      const x0 = ix * CS, z0 = iz * CS, x1 = x0 + CS, z1 = z0 + CS, T = [], old = []; let tested = 0, w = 0, to = T;
       const own = (x, z) => x >= x0 && x < x1 && z >= z0 && z < z1; avc = av.filter(a => a[0] + a[2] + 1 > x0 && a[0] - a[2] - 1 < x1 && a[1] + a[2] + 1 > z0 && a[1] - a[2] - 1 < z1);   // (the landmarks that can reach into this chunk)
       const put = (p, x, z, rm, hk, tint) => { // a tree of crown radius rm metres in park p, if it may stand there: in p, on land, clear of what is built
         const r = rm * M; tested++; if (!own(x, z) || !inP(p, x, z) || (p.lake && nearD2(p, x, z, p.lake - r) > (p.lake - r) * (p.lake - r))) return false; const inner = at(x, z, true); if (inner && inner !== p && inner.ha < p.ha) return false;   // (a smaller park inside this one plants its own)
         if (!clear(x, z, r)) return false; const g = stand(x, z, r * hk); if (!g || (p.huge && g[1] >= 0 && town(p, g[1]))) return false;
         if (env.over && g[0] + r * hk > env.over(x, z, r)) return false;   // (under a raised deck: none taller than its underside)
-        T.push(x, g[0], z, r, hk, g[1], tint, p.kind); return true;
+        to.push(x, g[0], z, r, hk, g[1], tint, p.kind); return true;
       };
       const l = new Set(); for (const [G, C] of [[grid, CELL], [wide, 16]]) for (let i = Math.floor(x0 / C); i <= Math.floor((x1 - 1e-6) / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor((z1 - 1e-6) / C); j++) for (const p of G.get(gk(i, j)) || []) l.add(p);
       for (const p of l) {
         if (p.set || p.x1 < x0 || p.x0 > x1 || p.z1 < z0 || p.z0 > z1) continue; yield; w = 0;   // (a park a step)
         if (p.bare) continue; const k = p.kind, s = p.seed, cut = woodCut(p);
+        to = k === 3 && p.deep && M3D.golfOn ? old : T;   // (where the courses of Las Vegas are drawn whole: these trees apart, for a lens or a filter alone, under which each course is its flat green again)
         if (k === 3) { // golf: a few trees along the roughs, in short lines (the noise's ridges), the fairways clear
           const st = 0.17; for (let gx = Math.floor(Math.max(x0, p.x0) / st); gx * st < Math.min(x1, p.x1); gx++) for (let gz = Math.floor(Math.max(z0, p.z0) / st); gz * st < Math.min(z1, p.z1); gz++) {
             if (++w > 63) { w = 0; yield; } const R = rng(mix32(s, gx, gz)), x = (gx + 0.2 + R() * 0.6) * st, z = (gz + 0.2 + R() * 0.6) * st, g = noise(x * 2.2, z * 2.2, s); if (Math.abs(g - 0.5) > 0.045 || R() > 0.55) continue; put(p, x, z, 5 + R() * 3, 2 + R() * 0.6, R()); }
@@ -216,11 +218,11 @@
             if (++w > 63) { w = 0; yield; } const R = rng(mix32(s ^ 0x1234, gx, gz)); if (R() > (p.ha >= 20 ? 0.05 : 0.16)) continue; const x = (gx + R()) * ls, z = (gz + R()) * ls; if (grove(x, z, s) >= cut) continue; put(p, x, z, 6 + R() * 3, 1.8 + R() * 0.5, R()); }
         }
       }
-      // the squares' own trees, each where its square has it, on its paving
-      if (SQ) for (const [x, z, r, hk, tint] of SQ.trees) if (own(x, z)) { const g = stand(x, z); if (g) T.push(x, M3D.sqTop(x, z, g[0]), z, r * M, hk, g[1], tint, 0); }
+      // the squares' own trees, each where its square has it, on its paving (ask: one from a list of its own, js/map3d/icons-eb2.js's woods, planted only clear of the roads, the houses and the decks as they are drawn here)
+      if (SQ) for (const [x, z, r, hk, tint, ask] of SQ.trees) if (own(x, z) && (!ask || clear(x, z, r * M))) { const g = stand(x, z); if (g && !(ask && env.over && g[0] + r * M * hk > env.over(x, z, r * M))) T.push(x, M3D.sqTop(x, z, g[0]), z, r * M, hk, g[1], tint, 0); }
       // the groves first (a crown of 12 m radius or more), then the single trees: a chunk far from the middle of the view draws its groves only (nb of them)
       const big = [], small = []; for (let q = 0; q < T.length; q += NT) (T[q + 3] >= 12 * M ? big : small).push(...T.slice(q, q + NT));
-      return { ix, iz, t: new Float32Array(big.concat(small)), n: T.length / NT, nb: big.length / NT, tested };
+      return { ix, iz, t: new Float32Array(big.concat(small)), n: T.length / NT, nb: big.length / NT, tested, old: old.length ? { t: new Float32Array(old), n: old.length / NT, born: -1e9 } : null };
     }
     Object.assign(out, { parks, at, inPark, chunk, has: (ix, iz) => chunks.has(ix * 65536 + iz), boxes, paint, CS });
     }
@@ -229,17 +231,18 @@
   // ---- drawing the trees: one instanced mesh for every tree near the camera; its buffer is filled again when the chunks near the camera change ----
   // U: the fabric's uniforms (uPlace: the places' colours and lifts by texel; uTexW; uGrow: how far the fabric stands; uFocus: where it sinks away)
   // plus uTreeA, uTreeB (the trees' two greens), uPkNow (the time, for a chunk's own rise), uPkWood (the woods' green)
-  function gl(THREE, U, cap) {
+  // shape, mats: another tree than the usual one, and the materials of a mesh made before to draw it with (js/map3d/lvground.js, the golf courses')
+  function gl(THREE, U, cap, shape, mats) {
     const HEAD = `
 attribute vec4 aT; attribute vec4 aU;
 uniform sampler2D uPlace; uniform float uTexW; uniform float uGrow; uniform vec4 uFocus; uniform float uPkNow;
 float pkGrow() { return uGrow * clamp((uPkNow - aU.w) / 450.0, 0.0, 1.0) * (1.0 - smoothstep(uFocus.z, uFocus.w, distance(aT.xz, uFocus.xy))); }
 vec4 pkPlace() { return aU.y < 0.0 ? vec4(0.0) : texture2D(uPlace, vec2((aU.y + 0.5) / uTexW, 0.25)); }`;
-    const mat = new THREE.MeshStandardMaterial({metalness:0,roughness:.95});
-    const depth = new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
-    M3D.grove.configure(THREE,mat,depth,HEAD,U,true);
-    const geo = M3D.grove.geometry(THREE,true);
-    const data = new Float32Array(cap * NT), g = new THREE.InstancedBufferGeometry(); for (const k of M3D.grove.attrs) g.setAttribute(k, geo.attributes[k]); if (geo.index) g.setIndex(geo.index);
+    const mat = mats ? mats.mat : new THREE.MeshStandardMaterial({metalness:0,roughness:.95});
+    const depth = mats ? mats.depth : new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
+    if (!mats) M3D.grove.configure(THREE,mat,depth,HEAD,U,true);
+    const geo = shape || M3D.grove.geometry(THREE,true);
+    const data = new Float32Array(cap * NT), g = new THREE.InstancedBufferGeometry(); for (const k of M3D.grove.attrs) g.setAttribute(k, geo.attributes[k]); if (geo.index) g.setIndex(geo.index); if (shape) g.setDrawRange(geo.drawRange.start, geo.drawRange.count);
     const ib = new THREE.InstancedInterleavedBuffer(data, NT); ib.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aT', new THREE.InterleavedBufferAttribute(ib, 4, 0)); g.setAttribute('aU', new THREE.InterleavedBufferAttribute(ib, 4, 4)); g.instanceCount = 0;
     const mesh = new THREE.Mesh(g, mat); mesh.customDepthMaterial = depth; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
     // fill: the trees of the chunks given ([{ t, n, born, use }]: use, how many of its trees, from the first), up to the cap; returns the count

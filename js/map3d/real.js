@@ -92,11 +92,15 @@
   const NV = 3, NB = 4, NW = 4;                   // numbers per vertex as made: position; aB [the ground it grows from, place, tint, the chunk's slot]; aW [along the wall, above the ground, 1 wall / 0 roof, the building's height]
   // as sent to the GPU (pack: 44 bytes a vertex, not 56): position (3 floats); normal (4 signed bytes, the last how far the ground lies under the building's own there, in steps of DN: sloped, below); aG [ground, tint] and aV [along, above,
   // height] (floats, as made: a building's tint picks its walls, so it stays exact); aI [place, slot, 1 wall / 0 roof / 2 bare, the building's middle] (16-bit whole numbers; the middle: mid below)
-  function pack(pos, nor, aB, aW, nv, aC, dn) {
+  // (packing: the same in steps, 1024 vertices at a time and the positions last, for a shape that is made over several turns: shaping, below. drain: all the steps at once)
+  const drain = it => { let r; do r = it.next(); while (!r.done); return r.value; };
+  function pack(pos, nor, aB, aW, nv, aC, dn) { return drain(packing(pos, nor, aB, aW, nv, aC, dn)); }
+  function* packing(pos, nor, aB, aW, nv, aC, dn) {
     const N = new Int8Array(nv * 4), G = new Float32Array(nv * 2), Vv = new Float32Array(nv * 3), I = new Uint16Array(nv * 4);
     for (let i = 0; i < nv; i++) { N[i * 4] = Math.round(nor[i * 3] * 127); N[i * 4 + 1] = Math.round(nor[i * 3 + 1] * 127); N[i * 4 + 2] = Math.round(nor[i * 3 + 2] * 127); if (dn && dn[i]) N[i * 4 + 3] = dn[i];
-      G[i * 2] = aB[i * 4]; G[i * 2 + 1] = aB[i * 4 + 2]; Vv[i * 3] = aW[i * 4]; Vv[i * 3 + 1] = aW[i * 4 + 1]; Vv[i * 3 + 2] = aW[i * 4 + 3]; I[i * 4] = aB[i * 4 + 1]; I[i * 4 + 1] = aB[i * 4 + 3]; I[i * 4 + 2] = aW[i * 4 + 2]; if (aC) I[i * 4 + 3] = aC[i]; }
-    return { pos: pos instanceof Float32Array ? pos : new Float32Array(pos), nor: N, aG: G, aV: Vv, aI: I };
+      G[i * 2] = aB[i * 4]; G[i * 2 + 1] = aB[i * 4 + 2]; Vv[i * 3] = aW[i * 4]; Vv[i * 3 + 1] = aW[i * 4 + 1]; Vv[i * 3 + 2] = aW[i * 4 + 3]; I[i * 4] = aB[i * 4 + 1]; I[i * 4 + 1] = aB[i * 4 + 3]; I[i * 4 + 2] = aW[i * 4 + 2]; if (aC) I[i * 4 + 3] = aC[i]; if ((i & 1023) === 1023) yield 4; }
+    yield 4; let P = pos; if (!(pos instanceof Float32Array)) { P = new Float32Array(pos.length); for (let i = 0, n = pos.length; i < n; i++) { P[i] = pos[i]; if ((i & 8191) === 8191) yield 5; } }
+    return { pos: P, nor: N, aG: G, aV: Vv, aI: I };
   }
 
   // a building's middle as every one of its vertices carries it (aI's fourth number): x and z each to a sixteenth of a map unit within a
@@ -557,14 +561,18 @@
     // one chunk's buildings (the ones under TALL) as one shape, the tallest first (a lighter picture draws the first part of it):
     // null when it has none. tall(g): the same for a group of the tall buildings (tallCount of them). Their near form (with what only shows close in):
     // tall(g, true), and a chunk a quarter of its square at a time, chunk(ix, iz, 0 to 3), as the whole of a dense one takes four times as long to make as from afar
-    const chunk = (ix, iz, q) => { ready(ix, iz, Infinity); let l = chunks.get(ix * 65536 + iz); if (q != null && l) { l = l.filter(b => quarter(b, ix, iz) === q); if (!l.length) l = null; } return shape(l, ix, iz, q != null && DT); };
-    const tall = (g, near) => { tallReady(g, Infinity); const l = groups[g]; return l && l.length ? shape(l, Math.floor(l[0].cx / CS), Math.floor(l[0].cz / CS), near && DT) : null; };
-    function shape(list, ix, iz, near) {
+    // The same shapes made in steps (making, tallMaking: what shaping gives back, to be asked for its next step until it is done; its value then is the shape, or null): a step is one
+    // outline placed (it yields 1), one dated (2), one building's walls and roof (3), or a slice of the packing (4 the vertices, 5 the positions, 6 the index: STEPS, for the readout). js/map3d.js makes them so, a few milliseconds a turn (rbStep), and begins one again
+    // whenever what the buildings stand on or keep clear of has changed since it was begun; chunk and tall are all the steps at once, as before
+    const making = (ix, iz, q) => { ready(ix, iz, Infinity); let l = chunks.get(ix * 65536 + iz); if (q != null && l) { l = l.filter(b => quarter(b, ix, iz) === q); if (!l.length) l = null; } return shaping(l, ix, iz, q != null && DT); };
+    const tallMaking = (g, near) => { tallReady(g, Infinity); const l = groups[g], on = l && l.length; return shaping(on ? l : null, on ? Math.floor(l[0].cx / CS) : 0, on ? Math.floor(l[0].cz / CS) : 0, near && DT); };
+    const chunk = (ix, iz, q) => drain(making(ix, iz, q)), tall = (g, near) => drain(tallMaking(g, near));
+    function* shaping(list, ix, iz, near) {
       if (!list) return null;
-      const keep = []; for (const b of list) { if (b.gone) continue; if (b.place === undefined) settle(b); if (b.place >= 0) keep.push(b); } if (!keep.length) return null;
+      const keep = []; for (const b of list) { if (b.gone) continue; if (b.place === undefined) { settle(b); yield 1; } if (b.place >= 0) keep.push(b); } if (!keep.length) return null;
       keep.sort((a, b) => b.h - a.h); if (EON || GON) for (const b of keep) if (b.era < 0) { if (EON) dated(b, kin); else b.era = 0;
         if (!b.era && b.hero == null && b.h0 != null && b.h !== b.h0) { const k = wallOf(b, b.h0); if (k !== wallOf(b, b.h)) b.kind = k; }   // (no record: the kind of wall its number gave it at the outline's old height, whatever height the scan gives it)
-        if (GON && b.hero == null && glassy(b)) { b.kind = 4 + glassOf(b, kin(b)); b.tone = 0; } b.code = 4 * b.tone + 32 * b.rows + 2048 * b.kind; }   // (sent beside a vertex's kind of face: its tone, rows of windows and kind of wall, 0: as its number says; 5 and up: a glass face of that kind of glass, js/map3d/paint.js GTY)
+        if (GON && b.hero == null && glassy(b)) { b.kind = 4 + glassOf(b, kin(b)); b.tone = 0; } b.code = 4 * b.tone + 32 * b.rows + 2048 * b.kind; yield 2; }   // (sent beside a vertex's kind of face: its tone, rows of windows and kind of wall, 0: as its number says; 5 and up: a glass face of that kind of glass, js/map3d/paint.js GTY)
       for (const b of keep) b.rcode = RON ? 32 * (b.hero == null && b.roofC > 0 && b.roofC <= ROOFC.length ? b.roofC : bowled(b) ? ROOFC.length : 0) + 2048 * b.kind : b.code;   // (a roof has no rows of windows: its tone is sent in their place. A named building keeps its own roof)
       const pos = [], nor = [], aB = [], aW = [], aC = [], idx = [], tri = [], cuts = [], dns = []; let nv = 0, y0 = Infinity, y1 = -Infinity, cm = 0;   // (cm: the middle of the building being made, mid above)
       let mark = 0;  // (sent with the place, 256 times it: 1 and up, the place after the one before that, which the building rises with too, b.two; 255: it stands only beside a model at its true size, b.mate)
@@ -581,7 +589,7 @@
       let falls = null; const fallsOf = (gc, lo, own) => { const seen = new Map(); return (x, z) => { const k = x + ',' + z; let d = seen.get(k); if (d === undefined) { const q = env.drawn(x, z), y = q == null || q < lo ? own(x, z) : q; seen.set(k, d = Math.min(127, Math.max(0, Math.round((gc - Math.max(y, lo)) / (K * V * DN))))); } return d; }; };
       const sloped = v0 => { for (let v = v0; v < nv; v++) if (aW[v * 4 + 2] % 4 === 1 && Math.abs(nor[v * 3 + 1]) < 0.1) { const d = falls(pos[v * 3], pos[v * 3 + 2]); if (d) dns[v] = d; } };
       const sunk = (b, hh, d0, d1, t) => { const h = hh / SV, hb = h > 0.9 ? 0.13 : h > 0.3 ? 0.105 : 0.088, l = Math.max(0.05, Math.min(0.08, (h - 0.024 - hb) / (b.rows || Math.max(1, Math.floor((h - 0.024 - hb) / 0.058 + 0.5))))); return l * Math.floor((d0 + (d1 - d0) * t) * DN * K * V / SV / l + 0.4) * SV; };
-      keep.forEach((b, bi) => {
+      const one = (b, bi) => {
         const p = b.p, n = b.n, i = b.place, gc = env.hAt(i, b.cx, b.cz), soil = (x, z) => { const t = env.inTop(x, z); return env.hAt(t >= 0 && t < env.pierPlace ? t : i, x, z); }; let g = gc; mark = b.mate ? 65280 : b.edge === 2 && b.two >= 0 ? 256 * (b.two + 1) : 0; cm = mid(b.cx, b.cz); for (let k = 0; k < n; k++) { const q = b.edge === 2 ? soil(p[k * 2], p[k * 2 + 1]) : env.hAt(i, p[k * 2], p[k * 2 + 1]); if (q < g) g = q; } const g0 = g, yl = y0; falls = null; if (env.drawn && b.edge !== 2) { const lo = g - 5 * K; for (let k = 0; k < n; k++) { const j = (k + 1) % n; for (const t of [0, 0.5]) { const q = env.drawn(p[k * 2] + (p[j * 2] - p[k * 2]) * t, p[k * 2 + 1] + (p[j * 2 + 1] - p[k * 2 + 1]) * t); if (q != null && q < g && q > lo) g = q; } } }   /* (its foot down to the ground as it is drawn, js/map3d.js drawn, by the corners and the middles of its walls; not to what lies more than 5 m under its own ground, the water by a quay or the foot of a cliff it stands over; and one between two blocks has a foot of its own, skirt) */ const dn = g0 - g; if (b.edge === 1) g -= EDGE;
         if (FIX3 && env.drawn && !b.wharf && !(b.base > 0 && b.base < b.h) && gc - g0 + dn > 1.5 * K * V && env.drawn(b.cx, b.cz) != null) falls = fallsOf(gc, g0 - dn, soil);
         // on a slope it stands on the lowest ground under its outline and is as tall above the ground at its middle as on the flat; a part that starts above the ground (base) hangs from there
@@ -873,8 +881,10 @@
         if (b.edge === 2 && !(b.base > 0 && b.base < b.h)) skirt(b, bot, gc, soil, nv0, vert, g, hh);
         if (dn && y0 < yl && !(b.base > 0 && b.base < b.h)) y0 = Math.min(yl, y0 + dn);   // (how far its foot was taken down is left out of the piece's height, as skirt's is)
         if (bi + 1 === Math.ceil(keep.length * 0.25)) cuts[0] = idx.length; if (bi + 1 === Math.ceil(keep.length * 0.5)) cuts[1] = idx.length;
-      });
-      return Object.assign(pack(pos, nor, aB, aW, nv, aC, dns), { ix, iz, count: keep.length, n: nv, idx: nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), quarter: cuts[0] || idx.length, half: cuts[1] || idx.length, y0, y1, ball: ball(keep, y0, y1) });   // (ball: the space they stand in, below)
+      };
+      for (let bi = 0; bi < keep.length; bi++) { one(keep[bi], bi); yield 3; }
+      const packed = yield* packing(pos, nor, aB, aW, nv, aC, dns); yield 5; const I = nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx); yield 6;
+      return Object.assign(packed, { ix, iz, count: keep.length, n: nv, idx: I, quarter: cuts[0] || idx.length, half: cuts[1] || idx.length, y0, y1, ball: ball(keep, y0, y1) });   // (ball: the space they stand in, below)
     }
     // every outline placed again when next made (the roads' list came late: the outlines placed before did not keep clear of them)
     const resettle = () => { for (const l of chunks.values()) for (const b of l) b.place = undefined; for (const l of groups) for (const b of l) b.place = undefined; };
@@ -882,7 +892,7 @@
     function top(x, z, r) { let m = 0; for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) { const l = grid.get(i * 8192 + j); if (l) for (const b of l) { const h = b.drawn || b.h; if (h > m && Math.hypot(b.cx - x, b.cz - z) < r && !inRing(b.p, b.n, x, z)) m = h; } } return m; }
     // the outlines that stand in a box [x0, z0, x1, z1], a ring of [x, z] each (js/map3d/lots.js: what a parking lot is cut to)
     function within(q) { const out = new Set(); for (let i = Math.floor(q[0] / CELL); i <= Math.floor(q[2] / CELL); i++) for (let j = Math.floor(q[1] / CELL); j <= Math.floor(q[3] / CELL); j++) for (const b of grid.get(i * 8192 + j) || []) { if (b.gone || b.x1 < q[0] || b.x0 > q[2] || b.z1 < q[1] || b.z0 > q[3]) continue; if (b.place === undefined) settle(b); if (b.place >= 0) out.add(b); } return [...out].map(b => Array.from({ length: b.n }, (_, k) => [b.p[k * 2], b.p[k * 2 + 1]])); }
-    M3D.real.whole = full; return { chunk, has, solid, within, dense, planted, paved, total: total + late, CS, wide, ready, tallReady, get bare() { return bare; }, tall, tallCount: groups.length, TALL, resettle, top, makeWay: ctx => makeWay(ctx, beside, would) };
+    M3D.real.whole = full; return { chunk, has, solid, within, dense, planted, paved, total: total + late, CS, wide, ready, tallReady, get bare() { return bare; }, tall, making, tallMaking, STEPS: [, 'an outline placed', 'an outline dated', 'a building', 'vertices packed', 'positions packed', 'the index'], tallCount: groups.length, TALL, resettle, top, makeWay: ctx => makeWay(ctx, beside, would) };
   }
 
   // ---- drawing ----

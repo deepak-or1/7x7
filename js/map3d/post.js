@@ -360,7 +360,11 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace; THREE.ShaderChunk.colorspace_fragment = 'gl_FragColor = sRGBTransferOETF( gl_FragColor );';
     // warm: the ink's program made ahead, then (use) its pass run once into its own picture, which nothing reads until the pass has run again: else it first runs when the map first comes close in, in a frame with much else to do (js/map3d.js warmUp)
     const warm = use => { if (!live() || !(K.ink > 0) || !T) return; const m = tri.material; tri.material = inkM; try { if (use) { renderer.setRenderTarget(T.k); renderer.render(quad, cam); renderer.setRenderTarget(null); } else renderer.compile(quad, cam); } catch (e) {} tri.material = m; };
-    const stage = { mid: 0, fog: null, enc: c => c.convertLinearToSRGB(), draw, warm, live, free, freeSharp, sharpOk: () => !sharpNo, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, light: TL ? [TL.w, TL.h] : null, sharp: TS ? [TS.w, TS.h] : null, plain: TP ? [TP.width, TP.height] : null, dials: K }),
+    // (bytes: what its pictures hold in the graphics card, worked out from their sizes: 4 bytes a pixel for the colour, as many for a depth picture, and for one drawn with several samples
+    // the colour and the depth again for each sample. For the readout, js/map3d.js memory)
+    const bytesOf = t => { if (!t || !t.isWebGLRenderTarget) return 0; const px = t.width * t.height * 4, n = t.samples || 0; return px + n * px + (t.depthBuffer ? n * px + (t.depthTexture || !n ? px : 0) : 0); };
+    const bytes = () => { let n = bytesOf(TP); for (const S of [TS, TL]) if (S) for (const k in S) n += bytesOf(S[k]); return n; };
+    const stage = { mid: 0, fog: null, enc: c => c.convertLinearToSRGB(), draw, warm, live, free, freeSharp, bytes, sharpOk: () => !sharpNo, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, light: TL ? [TL.w, TL.h] : null, sharp: TS ? [TS.w, TS.h] : null, plain: TP ? [TP.width, TP.height] : null, dials: K }),
       dispose() { free(); freePlain(); for (const m of mats) m.dispose(); tri.geometry.dispose(); } };
     return stage;
   }

@@ -25,9 +25,10 @@
   // the map's own account of what it holds (js/map3d.js memory): two lines for the readout, four for the log
   const mb = b => Math.round(b / 1048576), memOf = m => { try { return m.memory ? m.memory() : null; } catch (e) { return null; } };
   const unitsText = M => { const ks = Object.keys(M.units).sort((a, b) => M.units[b] - M.units[a]); return ks.length ? ks.map(k => `${k} ${M.units[k]}` + (M.unitsMoving[k] != null ? ` (${M.unitsMoving[k]})` : '') + (M.unitsOver && M.unitsOver[k] ? ` [${M.unitsOver[k]} of ${M.unitsCount[k]}]` : '')).join(', ') : 'none yet'; };
-  const memLines = M => M ? [`memory: geometry alive ${mb(M.geometry)} MB (the most seen ${mb(M.geometryPeak)} MB; the scene's vertex and index arrays, held once more by the GPU), render targets about ${mb(M.targets)} MB (shadow map ${mb(M.targetsBy.shadow)}, the frame's stages ${mb(M.targetsBy.stages)}; worked out from their sizes)`,
+  const memLines = M => M ? [`memory: geometry alive ${mb(M.geometry)} MB (the highest seen by the readout ${mb(M.geometryPeak)} MB, which looks only with the map at rest and at a copy of this log; the scene's vertex and index arrays, held once more by the GPU), render targets about ${mb(M.targets)} MB (shadow map ${mb(M.targetsBy.shadow)}, the frame's stages ${mb(M.targetsBy.stages)}; worked out from their sizes)`,
     'alive: ' + Object.keys(M.alive).map(k => `${k} ${M.alive[k]}`).join(', '),
     `longest single piece of work by kind since the page opened, ms (in round brackets: while the map moved; in square brackets: how many were over 4 ms while it moved or 8 ms at rest, of how many; "past its turn": how long a pump ran on after its time was up): ${unitsText(M)}`,
+    `quality governor: judged ${M.judged} frames of a moving map and left out ${M.leftOut} in which something was being made; level now ${M.level}`,
     `lost contexts: ${M.lost}; this page was opened ${OPENS || 'an unknown number of'} time${OPENS === 1 ? '' : 's'} in this tab in the last two minutes (3 or more: the browser is ending the page and opening it again)` + (M.phone ? '' : '; m3d-phone=old')] : ['memory: not given by this build'];
   const PARTS = ['prep', 'scene', 'render', 'over', 'pump'], outside = r => r.gap - PARTS.reduce((s, k) => s + r.ms[k], 0);
   const evText = ev => Object.keys(ev || {}).map(k => { const v = ev[k]; return k === 'bytes' ? `${Math.round(v / 1024)} kB` : k === 'pumpTimers' ? `pump timers ${r1(v)} ms` : k === 'shadowBefore' ? `shadow ${v} ms before` : k + (v === 1 && /^(paint|lift|readout)$/.test(k) ? '' : ' ' + (Array.isArray(v) ? v.join('>') : v)); }).join(', ');
@@ -75,8 +76,8 @@
       const g = gaps.filter(e => t - e[0] <= 2000).map(e => e[1]), sum = g.reduce((a, b) => a + b, 0); upd = true;
       box.textContent = (g.length ? `${r1(g.length / (sum / 1000))} fps  mid ${r1(pct(g, .5))}  worst ${r1(Math.max.apply(null, g))} ms` : 'at rest') + `\n>25 ms: ${over}  q ${s.quality}  pr ${s.pr}\ntris ${s.triangles}  calls ${s.calls}` + memShort(busy);
     };
-    // (two more lines: the geometry alive and its peak, the render targets; the pages opened in two minutes and the contexts lost. Asked of the map with it at rest only: the last answer while it moves)
-    let memS = ''; const memShort = busy => { if (!busy || !memS) { const M = memOf(m); if (M) memS = `\ngeo ${mb(M.geometry)} MB (peak ${mb(M.geometryPeak)})  targets ${mb(M.targets)} MB\nopens/2 min: ${OPENS}  lost ctx: ${M.lost}`; } return memS; };
+    // (two more lines: the geometry alive and the highest seen by this readout, the render targets; the pages opened in two minutes and the contexts lost. Asked of the map with it at rest only: the last answer while it moves)
+    let memS = ''; const memShort = busy => { if (!busy || !memS) { const M = memOf(m); if (M) memS = `\ngeo ${mb(M.geometry)} MB (highest seen ${mb(M.geometryPeak)})  targets ${mb(M.targets)} MB\nopens/2 min: ${OPENS}  lost ctx: ${M.lost}`; } return memS; };
     // the log as plain text: the device facts, the totals by what moved the map, the long frames, newest last
     const text = () => { const s = m.stats(true), out = ['3D map frame log, ' + new Date().toISOString()].concat(facts());
       out.push('GPU: ' + (s.gpu || 'not given'), rate && rate.length ? refreshLine(rate) + (rateBusy ? ', measured while the map was busy' : ', measured with the map at rest') : 'refresh rate: not measured yet');

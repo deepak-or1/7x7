@@ -477,7 +477,7 @@
       for (let a = ci(x - 0.6); a <= ci(x + 0.6); a++) for (let b = ci(z - 0.6); b <= ci(z + 0.6); b++) { const m = tiAt(sk(a, b)); if (m) for (let q = 0; q < m.length; q += 5) { if (m[q] !== i) continue; const ax = m[q + 1], az = m[q + 2], ux = m[q + 3] - ax, uz = m[q + 4] - az, t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1), 0, 1), px = ax + ux * t, pz = az + uz * t, e = (x - px) ** 2 + (z - pz) ** 2; if (e < bd) { bd = e; nx = px; nz = pz; } } }
       return bd < 0.36 ? Math.max(y, y + (env.hAt(i, nx, nz) - y) * k) : y; };
     function raised(x, z) {
-      const typed = RQ !== null && x > 0 && x < 4096 && z > 0 && z < 4096; if (typed) { const v = RQ.get(x, z); if (v !== undefined) return v; } const key = Math.round(x * 256) * 1048576 + Math.round(z * 256); let q = typed ? undefined : RC.get(key); if (q !== undefined && !(q && q.mk)) return q;
+      const typed = RQ !== null && x > 0 && x < 4095.9 && z > 0 && z < 4095.9; if (typed) { const v = RQ.get(x, z); if (v !== undefined) return v; } const key = Math.round(x * 256) * 1048576 + Math.round(z * 256); let q = typed ? undefined : RC.get(key); if (q !== undefined && !(q && q.mk)) return q;
       const mk = q; if (mk) { x = mk.x; z = mk.z; } q = null;   // (a point only marked: answered now, for the point that marked it)
       if (reach(x, z) && landQ(x, z)) {
         const h = env.hoodAt(x, z);

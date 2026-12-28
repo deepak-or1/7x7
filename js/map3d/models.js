@@ -1376,7 +1376,7 @@
 // map must send everything again. An array is still there for whoever asks for it (attribute.array): read back from the graphics card, exact to the bit, and let go again after REST ms.
 // how.weld: an object whose geometry is asked for its triangles while the map is used (a landmark's, by what is built round it): its points are kept, each once, with a list of which makes which
 // corner, and stand in for its geometry; the full array is made again from those. how.table: names of others kept in the same way, for whoever reads them later at a moment when nothing may wait
-// for the graphics card. how.skip: names of the attributes that are written again and again: kept. how.only: just these. how.wait: not before this says so, or LAST ms (what it waits for may never come: then it is read back).
+// for the graphics card. how.ahead: a list to be worked out from them before they go (below). how.skip: names of the attributes that are written again and again: kept. how.only: just these. how.wait: not before this says so, or LAST ms (what it waits for may never come: then it is read back).
 // Without a worker or the browser's own packer (CompressionStream, Safari 16.4) nothing is let go. js/map3d.js PH decides whether it is used at all (?m3d-phone=old: not)
 (function () {
   'use strict';
@@ -1399,52 +1399,71 @@
     };
     self.onmessage = e => { const d = e.data; last = last.then(() => job(d)).catch(err => self.postMessage({ op: 'fail', id: d.id, say: String(err) })); };
   }
-  const BIG = 4096, REST = 1500, TURN = 200, STEP = 60, SLOW = 2000, LAST = 20000;
+  const BIG = 4096, REST = 1500, TURN = 200, STEP = 60, SLOW = 2000, LAST = 20000, WAIT = 6;
   function make(THREE, renderer, o = {}) {
     if (!(window.WeakRef && window.FinalizationRegistry && window.CompressionStream && window.DecompressionStream && window.Worker && renderer.capabilities.isWebGL2)) return null;
     let W = null; try { const u = URL.createObjectURL(new Blob(['(' + work + ')(self)'], { type: 'text/javascript' })); W = new Worker(u); URL.revokeObjectURL(u); } catch (e) { return null; }
-    const gl = renderer.getContext(), slots = new WeakMap(), all = new Map(), S = { on: false, gone: false, back: 0, backBytes: 0, backMs: 0, backBy: {}, lost: 0, packed: 0 }, sizes = new Map(); let Q = [], tm = 0, gap = TURN, n = 0, wait = null, dead = false;
-    const post = (d, t) => W.postMessage(d, t || []), stop = say => { if (dead) return; dead = true; S.on = false; Q = []; if (say) console.warn('3D map: the page keeps its arrays: ' + say); try { W.terminate(); } catch (e) {} if (!S.gone) for (const r of all.values()) { const h = r.deref(), s = h && slots.get(h); if (s && s.free) put(s, read(s)); } if (wait) { const f = wait; wait = null; f(false); } };
+    const gl = renderer.getContext(), slots = new WeakMap(), all = new Map(), S = { on: false, gone: false, back: 0, backBytes: 0, backMs: 0, backBy: {}, lost: 0, packed: 0, lose: 0 }, sizes = new Map(); let Q = [], tm = 0, gap = TURN, n = 0, wait = null, late = 0, left = 0, dead = false;
+    const post = (d, t) => W.postMessage(d, t || []), stop = say => { if (dead) return; dead = true; S.on = false; Q = []; if (say) console.warn('3D map: the page keeps its arrays: ' + say); try { W.terminate(); } catch (e) {} if (wait) answer(false); };
+    // (stop: what was let go stays so, and is read back one by one by whoever asks: all of it in one go would be the very peak this is here to avoid. A context lost after that cannot be made good: regain says so)
+    const answer = ok => { const f = wait; wait = null; clearTimeout(late); f(ok); };
     const forget = new FinalizationRegistry(id => { all.delete(id); S.packed -= sizes.get(id) || 0; sizes.delete(id); if (!dead) post({ op: 'drop', id }); });
     W.onerror = e => stop(e && e.message || 'its worker failed');
     W.onmessage = e => { const d = e.data, r = d.id && all.get(d.id), a = r && r.deref(), s = a && slots.get(a);
       if (d.op === 'put') { if (!d.id) { S.on = true; arm(); } else if (s) { S.packed += d.k - (sizes.get(d.id) || 0); sizes.set(d.id, d.k); } }
-      else if (d.op === 'weld') { if (!s) return; s.asked = false; if (s.v() !== d.v || s.free) return void rest(s); s.P = new Uint32Array(d.P); s.I = new (d.z === 1 ? Uint8Array : d.z === 2 ? Uint16Array : Uint32Array)(d.I); s.pv = d.v; if (s.owner) { const P = new Float32Array(d.P), g = s.owner.geometry; s.owner.geometry = { boundingBox: g.boundingBox, boundingSphere: g.boundingSphere, attributes: { position: { array: P, count: P.length / 3, getX: i => P[i * 3], getY: i => P[i * 3 + 1], getZ: i => P[i * 3 + 2] } }, index: { array: s.I } }; } rest(s); }
-      else if (d.op === 'got') { if (s && s.free && d.b) put(s, new s.T(d.b)); }
-      else if (d.op === 'all') { if (wait) { const f = wait; wait = null; f(true); } }
+      else if (d.op === 'weld' && d.id < 0) { const q = made.get(-d.id); if (q) { q.P = new Uint32Array(d.P); q.I = new (d.z === 1 ? Uint8Array : d.z === 2 ? Uint16Array : Uint32Array)(d.I); } }
+      else if (d.op === 'weld') { if (!s) return; s.asked = false; if (s.v() !== d.v || s.free) return void rest(s); s.P = new Uint32Array(d.P); s.I = new (d.z === 1 ? Uint8Array : d.z === 2 ? Uint16Array : Uint32Array)(d.I); s.pv = d.v; if (s.owner) { const P = new Float32Array(d.P), g = s.owner.geometry; if (!g.boundingBox && g.computeBoundingBox) g.computeBoundingBox(); if (!g.boundingSphere && g.computeBoundingSphere) g.computeBoundingSphere(); s.owner.geometry = { boundingBox: g.boundingBox, boundingSphere: g.boundingSphere, attributes: { position: { array: P, count: P.length / 3, getX: i => P[i * 3], getY: i => P[i * 3 + 1], getZ: i => P[i * 3 + 2] } }, index: { array: s.I } }; } rest(s); }
+      else if (d.op === 'got') { left = WAIT; if (s && s.free && d.b) put(s, new s.T(d.b)); }
+      else if (d.op === 'all') { if (wait && d.n === S.lose) answer(true); }
       else if (d.op === 'fail') stop(d.say); };
     post({ op: 'put', id: 0, b: new ArrayBuffer(16) });
     // s: what is known of one array: h its holder and k its name there (an attribute's array, a picture's data), v its version, up the version on the graphics card, pv the version packed, buf its buffer there; free: let go
     const note = (h, k, v, el, x) => { const A = h[k], s = Object.assign({ id: ++n, h, k, v, el, T: A.constructor, len: A.length, n: A.byteLength, up: -1, pv: -1, at: 0, buf: null, free: false, q: false }, x); slots.set(h, s); all.set(s.id, new WeakRef(h)); forget.register(h, s.id); return s; };
-    const sent = s => { if (dead) return; s.up = s.v(); if (s.el) s.buf = gl.getParameter(s.el); rest(s); };
+    const sent = s => { if (dead) return; if (!all.has(s.id)) all.set(s.id, new WeakRef(s.h)); s.up = s.v(); if (s.el) s.buf = gl.getParameter(s.el); rest(s); };
+    // a geometry given back (dispose): nothing more is packed for it, and what was packed goes at once, not when the collector finds it; sent again after all, it begins anew
+    const ends = new WeakSet(),   // (geometries listened to, and hows whose list ahead is placed)
+       ended = g => { for (const k of Object.keys(g.attributes).concat('index')) { let a = k === 'index' ? g.index : g.attributes[k]; if (a && a.isInterleavedBufferAttribute) a = a.data; const s = a && slots.get(a); if (!s) continue; s.buf = null; s.up = s.pv = -1; s.asked = false; if (!all.delete(s.id)) continue; S.packed -= sizes.get(s.id) || 0; sizes.delete(s.id); if (!dead) post({ op: 'drop', id: s.id }); } };
     const rest = s => { s.at = performance.now(); if (!s.q && !dead) { s.q = true; Q.push(s); } arm(); };
     const arm = () => { if (!tm && Q.length && S.on) tm = setTimeout(turn, gap); };
     // a turn: the arrays that have lain REST ms since they were sent or asked for, one or a few, to 1 MB while the map moves and 2 at rest (what is done here is a copy for the worker). The next one STEP ms on; where
     // there was nothing to do yet, later and later, to SLOW
-    function turn() { tm = 0; if (dead || S.gone) return; const t = performance.now(), most = o.busy && o.busy() ? 1e6 : 2e6; let by = 0, did = false; const left = [];
+    function turn() { tm = 0; if (dead || S.gone) return; if (o.wait && o.wait()) return arm(); const t = performance.now(), most = o.busy && o.busy() ? 1e6 : 2e6; let by = 0, did = false; const left = [];
       for (const s of Q) { if (by >= most || t - s.at < REST || (s.wait && t - s.at < LAST && !s.wait())) { left.push(s); continue; } s.q = false; if (s.free || s.asked || s.up !== s.v() || (s.el && !s.buf)) continue;   // (written since, and not sent yet: it comes back here when it is)
-        by += s.pv === s.up ? 0 : s.n; did = true; go(s); }
-      Q = left; gap = did ? STEP : Math.min(SLOW, gap * 1.5); arm(); }
-    function go(s) { const A = s.h[s.k]; if (!A || A.length !== s.len) return;
+        by += s.ahead ? s.n * 3 : s.pv === s.up ? 0 : s.n; did = true; go(s); }
+      if (did && o.did) o.did('let go', performance.now() - t); Q = left; gap = did ? STEP : Math.min(SLOW, gap * 1.5); arm(); }
+    function go(s) { const A = s.h[s.k]; if (!A || A.length !== s.len) return; if (s.ahead) before(s);
       if (s.pv !== s.up) { const b = A.slice().buffer; if (s.w) { s.asked = true; s.P = s.I = null; post({ op: 'weld', id: s.id, v: s.up, w: s.w, b }, [b]); return; } post({ op: 'put', id: s.id, b, z: s.el === gl.ELEMENT_ARRAY_BUFFER_BINDING ? s.T.BYTES_PER_ELEMENT : 0 }, [b]); s.pv = s.up; }
-      s.free = true; const get = () => put(s, read(s)); get.bytes = s.n;   // (bytes: for the tools that count what is held, without asking for the array)
+      s.free = true; const get = () => { const B = read(s); return B ? put(s, B) : new s.T(s.len); }; get.bytes = s.n;   // (bytes: for the tools that count what is held, without asking for the array)
       Object.defineProperty(s.h, s.k, { configurable: true, enumerable: true, get, set: v => { put(s, v); } }); }
     const put = (s, A) => { s.free = false; Object.defineProperty(s.h, s.k, { configurable: true, enumerable: true, writable: true, value: A }); rest(s); return A; };
-    function read(s) { const A = new s.T(s.len); if (s.P) { const B = new Uint32Array(A.buffer), P = s.P, I = s.I, w = s.w; for (let i = 0, j = 0; i < I.length; i++) for (let q = I[i] * w, e = q + w; q < e;) B[j++] = P[q++]; return A; }
-      if (S.gone || !s.buf || !gl.isBuffer(s.buf)) { if (!S.lost++) console.warn('3D map: an array let go was asked for and could not be read back: ' + s.name); return A; }
-      const t = performance.now(); gl.bindBuffer(gl.COPY_READ_BUFFER, s.buf); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, A); gl.bindBuffer(gl.COPY_READ_BUFFER, null); S.back++; S.backBytes += s.n; S.backMs += performance.now() - t; S.backBy[s.name] = (S.backBy[s.name] || 0) + 1; return A; }
+    // a list written out from its points, each once, into B (one: of three numbers a point that one alone, 0 to 2)
+    const spread = (s, B, one = -1) => { const P = s.P, I = s.I, w = s.w, n = I.length; if (w === 3 && one >= 0) for (let i = 0, j = one; i < n; i++, j += 3) B[j] = P[I[i] * 3 + one]; else if (w === 3) for (let i = 0, j = 0; i < n; i++, j += 3) { const q = I[i] * 3; B[j] = P[q]; B[j + 1] = P[q + 1]; B[j + 2] = P[q + 2]; } else if (w === 1) for (let i = 0; i < n; i++) B[i] = P[I[i]]; else if (w === 2) for (let i = 0, j = 0; i < n; i++, j += 2) { const q = I[i] * 2; B[j] = P[q]; B[j + 1] = P[q + 1]; } else for (let i = 0, j = 0; i < n; i++) for (let q = I[i] * w, e = q + w; q < e;) B[j++] = P[q++]; };
+    // how.ahead: a list worked out from the geometry's own arrays, wanted later in one go for many geometries (js/map3d.js: the landmarks' light, the first night). Worked out here, one geometry a turn, just before its arrays go, and kept as
+    // its different values, each once, and which stands where; ahead(g) writes it out, once: null if it is not there
+    const made = new Map(), madeOf = new WeakMap(); let mades = 0; const before = s => { const f = s.ahead; s.ahead = null; const A = f(); if (!A || A.byteLength < BIG) return; const id = ++mades, b = A.slice().buffer; made.set(id, { P: null, I: null, w: s.aheadW, T: A.constructor, len: A.length }); madeOf.set(s.aheadG, id); post({ op: 'weld', id: -id, v: 0, w: s.aheadW, b }, [b]); };
+    const spare = new Map();
+    function read(s) { const A = new s.T(s.len); if (s.P) { spread(s, new Uint32Array(A.buffer)); return A; }
+      if (S.gone || !s.buf || !gl.isBuffer(s.buf)) { if (!S.lost++) console.warn('3D map: an array let go was asked for and could not be read back: ' + s.name); return null; }   // (null: it stays let go, the packed copy still good: whoever asked gets zeros for now, and regain brings it back)
+      const t = performance.now(); gl.bindBuffer(gl.COPY_READ_BUFFER, s.buf); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, A); gl.bindBuffer(gl.COPY_READ_BUFFER, null); S.back++; S.backBytes += s.n; const ms = performance.now() - t; S.backMs += ms; if (o.did) o.did('read back', ms); S.backBy[s.name] = (S.backBy[s.name] || 0) + 1; return A; }
     return {
       S, busy: () => !dead && S.on && Q.length > 0,
-      let(g, how = {}) { if (dead || !g) return; for (const k of Object.keys(g.attributes).concat('index')) { let a = k === 'index' ? g.index : g.attributes[k]; if (!a || (how.skip && how.skip.includes(k)) || (how.only && !how.only.includes(k))) continue; if (a.isInterleavedBufferAttribute) a = a.data; if (slots.has(a) || !a.array || a.array.byteLength < BIG) continue;
-        const s = note(a, 'array', () => a.version, k === 'index' ? gl.ELEMENT_ARRAY_BUFFER_BINDING : gl.ARRAY_BUFFER_BINDING, { name: (how.name || '') + ' ' + k, owner: k === 'position' && how.weld || null, w: (k === 'position' && how.weld) || (how.table && how.table.includes(k)) ? a.itemSize * a.array.BYTES_PER_ELEMENT / 4 : 0, wait: how.wait }); a.onUploadCallback = () => sent(s); } },
+      let(g, how = {}) { if (dead || !g) return; if (how.weld && g.index) how = Object.assign({}, how, { weld: null });   // (weld makes the list of corners: none may be there already)
+         if (g.addEventListener && !ends.has(g)) { ends.add(g); g.addEventListener('dispose', () => ended(g)); } for (const k of Object.keys(g.attributes).concat('index')) { let a = k === 'index' ? g.index : g.attributes[k]; if (!a || (how.skip && how.skip.includes(k)) || (how.only && !how.only.includes(k))) continue; if (a.isInterleavedBufferAttribute) a = a.data; if (slots.has(a) || !a.array || a.array.byteLength < BIG) continue;
+        const s = note(a, 'array', () => a.version, k === 'index' ? gl.ELEMENT_ARRAY_BUFFER_BINDING : gl.ARRAY_BUFFER_BINDING, { name: (how.name || '') + ' ' + k, owner: k === 'position' && how.weld || null, w: (k === 'position' && how.weld) || (how.table && how.table.includes(k)) ? a.itemSize * a.array.BYTES_PER_ELEMENT / 4 : 0, wait: how.wait }); if (how.ahead && !ends.has(how)) { ends.add(how); Object.assign(s, { ahead: how.ahead, aheadW: how.aheadW, aheadG: g }); } a.onUploadCallback = () => sent(s); } },
+      ahead(g) { const id = madeOf.get(g), q = id && made.get(id); if (!q) return null; made.delete(id); if (!q.P) return null; const A = new q.T(q.len); spread(q, new Uint32Array(A.buffer)); return A; },
       picture(t, name) { if (dead || slots.has(t.image) || !t.image.data || t.image.data.byteLength < BIG) return; const s = note(t.image, 'data', () => t.version, 0, { name }); t.onUpdate = () => sent(s); },
       // the array to be written whole: a new one where it was let go, not the old one read back
       fresh(a) { const s = slots.get(a); return s && s.free ? put(s, new s.T(s.len)) : a.array; },
+      // the arrays of a geometry to be read once and at once, written out into the same room for one after another: nothing comes back to the page (js/map3d.js buildNight: all the landmarks in one go). one: { name: which } where of three numbers a point only that one is wanted: the others are then anything. Good until the next one is lent; lend(null): done, the room is let go
+      lend(g, names, one = {}) { if (!g) return void spare.clear(); const at = {}; for (const k of names) { const a = g.attributes[k], s = a && slots.get(a); if (!(s && s.free && s.P)) { at[k] = a; continue; }
+        let b = spare.get(k); if (!b || b.constructor !== s.T || b.length < s.len) { let m = s.len; for (const r of all.values()) { const h = r.deref(), q = h && slots.get(h); if (q && q.P && q.T === s.T && q.w === s.w) m = Math.max(m, q.len); } spare.set(k, b = new s.T(m)); }   // (as long as the longest needs)
+        spread(s, new Uint32Array(b.buffer, 0, s.n / 4), one[k]); at[k] = { array: b }; } return { attributes: at, boundingBox: g.boundingBox }; },
       key: a => slots.has(a) ? a : a.array, size(a) { const s = slots.get(a); return s ? s.n : a.array ? a.array.byteLength : 0; }, holds(a) { const s = slots.get(a); return s && s.free ? 0 : s ? s.n : a.array ? a.array.byteLength : 0; },
-      kept() { let k = 0; for (const r of all.values()) { const h = r.deref(), s = h && slots.get(h); if (s && s.P) k += s.P.byteLength + s.I.byteLength; } return { packed: S.packed, points: k }; },
+      kept() { let k = 0; for (const r of all.values()) { const h = r.deref(), s = h && slots.get(h); if (s && s.P) k += s.P.byteLength + s.I.byteLength; } for (const q of made.values()) if (q.P) k += q.P.byteLength + q.I.byteLength; return { packed: S.packed, points: k }; },
       // the context: lost, nothing can be read back; restored, every array is unpacked before anything is drawn, then done(whether they all came)
-      lose() { S.gone = true; wait = null; if (tm) { clearTimeout(tm); tm = 0; } },
-      regain(done) { const ids = []; for (const [id, r] of all) { const h = r.deref(), s = h && slots.get(h); if (!s) continue; s.buf = null; s.up = -1; if (s.free && !s.P) ids.push(id); } const end = ok => { S.gone = false; arm(); done(ok); }; if (!ids.length) return void end(true); if (dead) return void end(false); wait = end; post({ op: 'get', ids }); },
+      lose() { S.gone = true; S.lose++; wait = null; clearTimeout(late); if (tm) { clearTimeout(tm); tm = 0; } },
+      regain(done) { const ids = []; for (const [id, r] of all) { const h = r.deref(), s = h && slots.get(h); if (!s) continue; s.buf = null; s.up = -1; if (s.free && !s.P) ids.push(id); } const end = ok => { S.gone = false; arm(); done(ok); }; if (!ids.length) return void end(true); if (dead) return void end(false); wait = end; post({ op: 'get', ids, n: S.lose });
+        left = WAIT; const tick = () => { if (!--left) answer(false); else late = setTimeout(tick, 1000); }; late = setTimeout(tick, 1000); },   // (n: which loss it is for: one lost again meanwhile is not answered by the one before. A browser may end the worker without a word: WAIT seconds without an array from it, counted one by one so that a page asleep does not count them, and the answer is no)
       stop() { stop(''); },
     };
   }

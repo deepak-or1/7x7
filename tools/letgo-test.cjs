@@ -11,14 +11,14 @@ const bytes = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength), sleep = ms
 function world(o = {}) {
   const warned = [], workers = [];
   class Worker { constructor(text) { const self = { postMessage: (d, t) => setTimeout(() => { if (!this.dead) this.onmessage({ data: d }); }, 0) }; this.self = self; workers.push(this); vm.runInContext(text, Object.assign(ctx, { self })); }
-    postMessage(d, t) { const e = { data: structuredClone(d, { transfer: t || [] }) }; setTimeout(() => { if (!this.dead) this.self.onmessage(e); }, 0); } terminate() { this.dead = true; } }
+    postMessage(d, t) { this.ops = this.ops || []; this.ops.push(d.op); const e = { data: structuredClone(d, { transfer: t || [] }) }; setTimeout(() => { if (!this.dead) this.self.onmessage(e); }, 0); } terminate() { this.dead = true; } }
   const window = { M3D: {}, Worker, WeakRef, FinalizationRegistry, CompressionStream: o.old ? undefined : CompressionStream, DecompressionStream };
   const ctx = vm.createContext({ window, Worker, WeakRef, FinalizationRegistry, CompressionStream, DecompressionStream, Response, performance, setTimeout, clearTimeout, Blob: class { constructor(p) { this.text = p.join(''); } }, URL: { createObjectURL: b => b.text, revokeObjectURL() {} }, console: { warn: s => warned.push(s) },
     Float32Array, Uint32Array, Uint16Array, Uint8Array, Int32Array, Map, Promise });
   vm.runInContext(part, ctx);
   // the graphics card: a buffer is what was last sent to it
   const gl = { ARRAY_BUFFER_BINDING: 1, ELEMENT_ARRAY_BUFFER_BINDING: 2, COPY_READ_BUFFER: 3, bound: {}, reads: 0, getParameter(k) { return this.bound[k]; }, isBuffer: b => !!b && !b.gone, bindBuffer(k, b) { this.bound[k] = b; }, getBufferSubData(k, at, A) { this.reads++; bytes(A).set(this.bound[k].bytes); } };
-  const L = window.M3D.letGo.make({}, { getContext: () => gl, capabilities: { isWebGL2: true } });
+  const L = window.M3D.letGo.make({}, { getContext: () => gl, capabilities: { isWebGL2: true } }, o.opts);
   const attr = (array, itemSize = 3) => ({ array, itemSize, version: 0, onUploadCallback() {} }), send = (a, el) => { const b = { bytes: Buffer.from(bytes(a.array)) }; gl.bound[el ? 2 : 1] = b; a.onUploadCallback(); return b; };
   return { L, gl, attr, send, warned, workers };
 }
@@ -35,9 +35,10 @@ test('arrays let go: read back from the graphics card they are the same bytes, a
 });
 
 test('arrays let go: a landmark\'s points are kept once each and give the same triangles', async () => {
-  const w = world(), g = mesh(w), owner = { geometry: g }, was = Float32Array.from(g.attributes.position.array); w.L.let(g, { name: 'test', only: ['position'], weld: owner }); w.send(g.attributes.position); assert.ok(await gone([g.attributes.position])); const g2 = mesh(w), n2 = g2.attributes.normal, was2 = Buffer.from(bytes(n2.array)); w.L.let(g2, { name: 'test', only: ['normal'], table: ['normal'] }); w.send(n2); assert.ok(await gone([n2])); assert.equal(Buffer.compare(bytes(n2.array), was2), 0);
+  const w = world(), g = Object.assign(mesh(w), { index: null }), owner = { geometry: g }, was = Float32Array.from(g.attributes.position.array); w.L.let(g, { name: 'test', only: ['position'], weld: owner }); w.send(g.attributes.position); assert.ok(await gone([g.attributes.position])); const g2 = mesh(w), n2 = g2.attributes.normal, was2 = Buffer.from(bytes(n2.array)); w.L.let(g2, { name: 'test', only: ['normal'], table: ['normal'] }); w.send(n2); assert.ok(await gone([n2])); assert.equal(Buffer.compare(bytes(n2.array), was2), 0);
   assert.notEqual(owner.geometry, g); const P = owner.geometry.attributes.position, I = owner.geometry.index.array; assert.equal(P.count, 500); assert.equal(I.length, 3000); assert.equal(owner.geometry.boundingBox, g.boundingBox);
   for (let i = 0; i < I.length; i++) for (let k = 0; k < 3; k++) assert.ok(Object.is(P.array[I[i] * 3 + k], was[i * 3 + k])); assert.ok(Object.is(P.getY(3), P.array[10]));
+  assert.ok(await gone([n2])); const lent = w.L.lend(g, ['position']), lent2 = w.L.lend(g2, ['normal', 'position']); assert.equal(Buffer.compare(bytes(lent.attributes.position.array).subarray(0, was.byteLength), bytes(was)), 0, 'lent, equal to the bit'); assert.equal(Buffer.compare(bytes(lent2.attributes.normal.array), was2), 0); assert.equal(lent2.attributes.position, g2.attributes.position, 'what is still held, as it is'); assert.ok(!held(g.attributes.position) && !held(n2), 'and nothing came back to the page'); const y = w.L.lend(g, ['position'], { position: 1 }).attributes.position.array; for (let i = 0; i < 3000; i++) assert.ok(Object.is(y[i * 3 + 1], was[i * 3 + 1])); w.L.lend(null); const y2 = w.L.lend(g, ['position'], { position: 1 }).attributes.position.array; assert.ok(Object.is(y2[4], was[4]) && y2[3] === 0, 'that number alone'); w.L.lend(null);
   assert.equal(Buffer.compare(bytes(g.attributes.position.array), bytes(was)), 0, 'the whole array, made again'); assert.equal(w.gl.reads, 0, 'without asking the graphics card'); w.L.stop();
 });
 
@@ -47,7 +48,43 @@ test('arrays let go: after a lost context every one of them comes back, before a
   l.forEach((a, i) => assert.equal(Buffer.compare(bytes(a.array), was[i]), 0)); assert.equal(w.gl.reads, 0); assert.equal(w.L.S.lost, 0); await sleep(2200); assert.ok(l.slice(1).every(held), 'none let go before it was sent again'); l.forEach((a, i) => w.send(a, i === 2)); assert.ok(await gone(l), 'and then again'); w.L.stop();
 });
 
-test('arrays let go: without the packer none is, and a worker that fails gives all of them back', async () => {
-  assert.equal(world({ old: true }).L, null); const w = world(), g = mesh(w), a = g.attributes.normal, was = Buffer.from(bytes(a.array)); w.L.let(g, { name: 'test' }); w.send(a); assert.ok(await gone([a])); w.workers[0].onerror({ message: 'gone' });
-  assert.ok(held(a)); assert.equal(Buffer.compare(bytes(a.array), was), 0); assert.equal(w.warned.length, 1); w.send(a); await sleep(2200); assert.ok(held(a), 'and kept from then on');
+test('arrays let go: without the packer none is; a worker that fails gives nothing back by itself, each array is read back by whoever asks, and a context lost after that is not made good', async () => {
+  assert.equal(world({ old: true }).L, null); const w = world(), g = mesh(w), l = [g.attributes.normal, g.index], was = l.map(a => Buffer.from(bytes(a.array))), a = l[0]; w.L.let(g, { name: 'test', skip: ['position'] }); l.forEach((q, i) => w.send(q, i === 1)); assert.ok(await gone(l)); w.workers[0].onerror({ message: 'gone' });
+  assert.equal(w.gl.reads, 0, 'not all of them in one go'); assert.ok(!held(l[0]) && !held(l[1])); assert.equal(Buffer.compare(bytes(a.array), was[0]), 0); assert.equal(w.gl.reads, 1); assert.ok(held(a)); assert.equal(w.warned.length, 1); w.send(a); await sleep(2200); assert.ok(held(a), 'and kept from then on');
+  w.L.lose(); assert.equal(await new Promise(q => w.L.regain(q)), false, 'the index cannot come back');
+});
+
+test('arrays let go: one asked for while the context is lost is blank for that moment only, a picture too, and both come back', async () => {
+  const w = world(), g = mesh(w), a = g.attributes.normal, t = { image: { data: Uint8Array.from({ length: 20000 }, (_, i) => i * 7) }, version: 1 }, was = Buffer.from(bytes(a.array)), wasT = Buffer.from(bytes(t.image.data)); w.L.let(g, { name: 'test', only: ['normal'] }); w.L.picture(t, 'picture'); const b = w.send(a); t.onUpdate();
+  const inPage = () => !Object.getOwnPropertyDescriptor(t.image, 'data').get; for (const t0 = Date.now(); (inPage() || held(a)) && Date.now() - t0 < 8000;) await sleep(50); assert.ok(!inPage() && !held(a));
+  w.L.lose(); b.gone = true; assert.ok(a.array.every(v => v === 0) && a.array.length === 9000); assert.ok(t.image.data.every(v => v === 0)); assert.ok(!held(a) && !inPage(), 'the blanks are not kept'); assert.equal(await new Promise(q => w.L.regain(q)), true);
+  assert.equal(Buffer.compare(bytes(a.array), was), 0); assert.equal(Buffer.compare(bytes(t.image.data), wasT), 0); w.L.stop();
+});
+
+test('arrays let go: a worker that failed has the pictures with it: the next lost context says so, and nothing blank passes for them', async () => {
+  const w = world(), t = { image: { data: new Uint8Array(20000).fill(9) }, version: 1 }; w.L.picture(t, 'picture'); t.onUpdate(); const inPage = () => !Object.getOwnPropertyDescriptor(t.image, 'data').get; for (const t0 = Date.now(); inPage() && Date.now() - t0 < 8000;) await sleep(50); assert.ok(!inPage());
+  w.workers[0].onerror({ message: 'gone' }); assert.ok(!inPage()); w.L.lose(); assert.equal(await new Promise(q => w.L.regain(q)), false);
+});
+
+test('arrays let go: the context lost again while they come back, and a worker that ended without a word', async () => {
+  const w = world(), g = mesh(w), l = [g.attributes.position, g.attributes.normal, g.index], was = l.map(a => Buffer.from(bytes(a.array))); w.L.let(g, { name: 'test' }); l.forEach((a, i) => w.send(a, i === 2)); assert.ok(await gone(l)); const said = [];
+  w.L.lose(); w.L.regain(ok => said.push('first ' + ok)); w.L.lose(); assert.equal(await new Promise(q => w.L.regain(q)), true); l.forEach((a, i) => assert.equal(Buffer.compare(bytes(a.array), was[i]), 0)); await sleep(100); assert.deepEqual(said, []);
+  l.forEach((a, i) => w.send(a, i === 2)); assert.ok(await gone(l)); w.workers[0].dead = true; w.L.lose(); const t = Date.now(); assert.equal(await new Promise(q => w.L.regain(q)), false); assert.ok(Date.now() - t < 9000);
+});
+
+test('arrays let go: of a geometry given back nothing is packed, and what was packed goes with it', async () => {
+  const w = world(), of = () => { const g = mesh(w); g.on = []; g.addEventListener = (k, f) => { assert.equal(k, 'dispose'); g.on.push(f); }; g.dispose = () => g.on.forEach(f => f()); return g; }, a = of(), b = of(), all = g => [g.attributes.position, g.attributes.normal, g.index];
+  for (const g of [a, b]) { w.L.let(g, { name: 'test' }); w.L.let(g, { name: 'test' }); assert.equal(g.on.length, 1); all(g).forEach((q, i) => w.send(q, i === 2)); } a.dispose(); assert.ok(await gone(all(b))); await sleep(300); assert.ok(all(a).every(held), 'given back before its turn'); const n = w.workers[0].ops.filter(k => k === 'put').length; assert.equal(n, 1 + 3); assert.ok(w.L.kept().packed > 0);
+  b.dispose(); await sleep(100); assert.equal(w.L.kept().packed, 0); assert.equal(w.workers[0].ops.filter(k => k === 'drop').length, 6); w.L.lose(); assert.equal(await new Promise(q => w.L.regain(q)), true, 'and nothing to ask for'); w.L.stop();
+});
+
+test('arrays let go: what is done for it is told with how long it took, and it waits where it is asked to', async () => {
+  const told = []; let on = true; const w = world({ opts: { did: (k, ms) => told.push([k, ms]), wait: () => on } }), g = mesh(w), a = g.attributes.normal; w.L.let(g, { name: 'test', only: ['normal'] }); w.send(a); await sleep(2500); assert.ok(held(a), 'not while something else wants the page idle'); assert.equal(told.length, 0);
+  on = false; assert.ok(await gone([a])); assert.deepEqual(told.map(q => q[0]), ['let go']); a.array; assert.deepEqual(told.map(q => q[0]), ['let go', 'read back']); assert.ok(told.every(q => q[1] >= 0)); w.L.stop();
+});
+
+test('arrays let go: a list worked out ahead, before the arrays it comes from go, is the list it would have been, and is given out once', async () => {
+  const w = world(), g = Object.assign(mesh(w), { index: null }), P = g.attributes.position.array.slice(), N = g.attributes.normal.array.slice(), light = q => { const A = new Int16Array(12000), p = q.attributes.position.array, n = q.attributes.normal.array; for (let i = 0; i < 3000; i++) for (let k = 0; k < 4; k++) A[i * 4 + k] = p[i * 3 + 1] * 100 * (k + 1) - n[i * 3 + 2] * 50; return A; }, was = light({ attributes: { position: { array: P }, normal: { array: N } } }); let asked = 0;
+  w.L.let(g, { name: 'test', weld: { geometry: g }, table: ['normal'], ahead: () => { asked++; return light(g); }, aheadW: 2 }); assert.equal(w.L.ahead(g), null, 'not there yet'); const l = [g.attributes.position, g.attributes.normal]; l.forEach(a => w.send(a)); assert.ok(await gone(l)); await sleep(100); const kept = w.L.kept().points;
+  const A = w.L.ahead(g); assert.equal(asked, 1); assert.equal(A.constructor.name, 'Int16Array'); assert.equal(Buffer.compare(bytes(A), bytes(was)), 0); assert.ok(l.every(a => !held(a)), 'and its arrays stay let go'); assert.equal(w.gl.reads, 0); assert.equal(w.L.ahead(g), null, 'once'); assert.ok(w.L.kept().points < kept); w.L.stop();
 });

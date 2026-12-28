@@ -113,3 +113,19 @@ window.M3D.lmFacts = {
   "sahara": {"box":[-1.12695336,-0.171065643,-0.863991976,0.862849116,0.684753656,0.896217048],"r":1.053,"amid":1},
   "strathotel": {"box":[-1.11494613,-0.171065643,-0.880567014,1.09527862,0.647493184,0.990149915],"r":1.12,"amid":1}
 };
+// Stamp (tools/landmarks3d.js)
+//   this file 80a488c0c335
+//   buildings.js ac76f19dcbaa
+//   chinatown.js c49dae7004f2
+//   icons-away.js fdb20104f423
+//   icons-eb2.js b890c1320369
+//   icons-lm5.js 796cb11d39e8
+//   icons-lv2.js 5f2331492d96
+//   icons-lv3.js 6e8ccad61e7a
+//   icons-sf.js a010993ca58b
+//   icons-squares.js 8ffb941ceed1
+//   land.js 765085f0c9d9
+//   models.js e42072ba1dba
+//   relief.js 03eb35eba746
+//   scan.js 97eac3b79e6e
+//   terrain.js c5c41187c961

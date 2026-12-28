@@ -31,6 +31,7 @@
     // place(x, y, z, ryDeg, scale, fn): build inside a moved, turned and scaled frame
     frame(x, y, z, ry, s) { return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry * Math.PI / 180), new THREE.Vector3(s, s, s)); }
     place(x, y, z, ry, s, fn) { this.push(this.frame(x, y, z, ry, s)); fn(); this.pop(); }
+    * placed(x, y, z, ry, s, fn) { this.push(this.frame(x, y, z, ry, s)); yield* window.M3D.steps(fn()); this.pop(); }   // (place, for a part made in steps)
     X(p) { const v = this.v3.set(p[0], p[1], p[2]).applyMatrix4(this.M); return [v.x, v.y, v.z]; }
     tri(m, a, b, c, na, nb, nc, ua, ub, uc, g, sa = 1, sb = 1, sc = 1) {
       this.sh.push(sa, sb, sc);
@@ -119,7 +120,9 @@
       // each square's, by its lamplight), 63 MB of plain lists in all. ?m3d-phone=old: kept, as before)
       for (const [name, k, w] of [['position', 'pos', 3], ['normal', 'nor', 3], ['uv', 'uv', 2], ['glow', 'glow', 1]]) { g.setAttribute(name, new THREE.BufferAttribute(yield* out(this[k], Float32Array), w)); if (!PHONE_OLD) this[k] = []; }
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-      g.computeBoundingSphere(); yield; g.computeBoundingBox(); yield;
+      // (the box and the ball round it as three.js works them out, a piece at a time)
+      yield; const P = g.attributes.position, v = new THREE.Vector3(), box = g.boundingBox = new THREE.Box3(), ball = g.boundingSphere = new THREE.Sphere(); for (let i = 0; i < n; i++) { box.expandByPoint(v.fromBufferAttribute(P, i)); if (i % PIECE === PIECE - 1) yield; }
+      box.getCenter(ball.center); let far = 0; for (let i = 0; i < n; i++) { far = Math.max(far, ball.center.distanceToSquared(v.fromBufferAttribute(P, i))); if (i % PIECE === PIECE - 1) yield; } ball.radius = Math.sqrt(far); yield;
       const o = { geometry: g, mat: yield* out(this.mat, Uint8Array), shade: yield* out(this.sh, Float32Array), names: this.names.slice(), lights: this.lights, tris: n / 3 };
       if (!PHONE_OLD) for (const k of ['mat', 'sh']) this[k] = [];
       return o;
@@ -880,14 +883,14 @@
       b.light([0, 259, 0], 'white', 2.2); b.light([0, 240, 0], 'warm', 1.0);
     },
     // Salesforce Tower, 326 m: a rounded square of pale blue-green glass behind a fine silver grid, tapering to an open lattice crown with the lit screen inside it
-    salesforce(b) {
+    * salesforce(b) {
       const GL = SFFIX ? 'swGlass' : 'twGlass', CR = SFFIX ? 'swCrown' : 'twCrown';   // (silver-white; as it was: sky blue)
       const Q = { win: [1, 1], face: 5, glow: 0 };   // (silver: a little light of its own by day)
       const N = 28, prof = [[25.4, 15], [25.4, 150], [24.6, 215], [22.8, 268], [20.6, 298]], R = [...prof, [18.6, 314], [17.0, 326]];
       const rad = y => { for (let i = 1; i < R.length; i++) if (y <= R[i][1]) return lerp(R[i - 1][0], R[i][0], clamp((y - R[i - 1][1]) / (R[i][1] - R[i - 1][1]), 0, 1)); return R[R.length - 1][0]; };
       const sq = (y, r) => b.sq(0, y, 0, r, N, 4.5), hoop = (mat, y, r, t, h) => b.loft(mat, [sq(y, r - t), sq(y, r), sq(y + h, r), sq(y + h, r - t)], { cap: false, ...Q });
       // the foot: the ground slab (the widest part of the plan), a tall clear lobby set back behind columns, a canopy over each side, the deck of the park's floor
-      b.loft('stone', [sq(-30, 26), sq(1, 26)]); b.loft('glassDark', [sq(1, 21.8), sq(14, 21.8)], { win: [28, 2], glow: 1.6 });
+      b.loft('stone', [sq(-30, 26), sq(1, 26)]); yield; b.loft('glassDark', [sq(1, 21.8), sq(14, 21.8)], { win: [28, 2], glow: 1.6 });
       for (let i = 0; i < N; i += 1) { const p = sq(0, 24.6)[i]; b.box('twFin', p[0], 1, p[2], 1.1, 1.1, 13.4); }
       b.loft('twFin', [sq(13.6, 26), sq(15.4, 26)], { cap0: true });
       for (let i = 0; i < 4; i++) b.place(0, 0, 0, i * 90, 1, () => { b.box('twFin', 0, 7, 27.2, 17, 5, 0.7); b.box('glassDark', 0, 1, 24.9, 10, 0.5, 6, { lit: 0.5 }); });
@@ -897,7 +900,7 @@
       if (lines) for (let y = 25; y < 296; y += 10) hoop('twFin', y, rad(y) + 0.6, 0.8, 0.9);
       for (let j = 0; j < N; j += 2) if (lines) for (let i = 1; i < R.length; i++) b.beam('twFin', sq(R[i - 1][1], R[i - 1][0] + 0.1)[j], sq(R[i][1], R[i][0] + 0.1)[j], 0.45, 0.7, { cap: false, cap0: false, ...Q });
       // the crown: the skin goes on as an open lattice; inside it the drum that carries the light, and the hollow top
-      if (lines) { b.loft(CR, [sq(297, 18.6), sq(312, 17.2), sq(320, 15.8)], { litBase: 0.5, lit: 1.5, cap: false }); b.loft('glassDark', [sq(319.5, 15.7), sq(320, 15.7)]);
+      yield; if (lines) { b.loft(CR, [sq(297, 18.6), sq(312, 17.2), sq(320, 15.8)], { litBase: 0.5, lit: 1.5, cap: false }); b.loft('glassDark', [sq(319.5, 15.7), sq(320, 15.7)]);
       hoop('twFin', 296, rad(296) + 0.6, 3.4, 1.8);
       for (let y = 300.4; y < 325; y += 3.1) hoop('twFin', y, rad(y) + 0.45, 0.9, 0.8);
       for (let j = 0; j < N; j++) { const q = y => { const s = sq(y, rad(y) + 0.1), a = s[j], c = s[(j + 1) % N]; return [(a[0] + c[0]) / 2, y, (a[2] + c[2]) / 2]; }; b.beam('twFin', q(297), q(314), 0.45, 0.45, { cap: false, cap0: false, ...Q }); b.beam('twFin', q(314), q(325.5), 0.45, 0.45, { cap: false, cap0: false, ...Q }); }
@@ -906,10 +909,10 @@
       b.light([0, lines ? 316 : 327, 0], 'cool', lines ? 2.6 : 2.2);
     },
     // Coit Tower, 64 m: a fluted column on a square base, an arcade under a narrower crown
-    coit(b) {
+    * coit(b) {
       const D = 180 / Math.PI;
       // steps up to the door
-      for (let i = 0; i < 4; i++) b.box('stone', 0, 1 + i * 0.5, 14.5 - i * 0.3, 10 - i * 0.5, 1.0, 0.5);
+      yield; for (let i = 0; i < 4; i++) b.box('stone', 0, 1 + i * 0.5, 14.5 - i * 0.3, 10 - i * 0.5, 1.0, 0.5);
       // the base: a podium, the hall above it under a cornice, tall dark windows between flat piers, the door in its porch
       b.box('stone', 0, -20, 0, 30, 30, 23); b.box('white', 0, 3, 0, 27, 23, 6.4); b.box('stone', 0, 9.4, 0, 28.6, 24.6, 0.8); b.box('white', 0, 10.2, 0, 26, 22, 0.9);
       for (const [fx, fz, n, half] of [[0, 1, 5, 13.5], [0, -1, 5, 13.5], [1, 0, 4, 11.5], [-1, 0, 4, 11.5]]) for (let k = 0; k < n; k++) {
@@ -922,7 +925,7 @@
       const flute = (y, r) => Array.from({ length: 36 }, (_, j) => { const t = j / 36 * Math.PI * 2, rr = r * (j % 2 ? 0.86 : 1); return [Math.cos(t) * rr, y, Math.sin(t) * rr]; });
       b.loft('white', [flute(13.3, 6.9), flute(48.4, 6.1)], { flat: true, cap: false });
       for (let i = 0; i < 4; i++) for (const y of [19, 28, 37]) { const t = i * Math.PI / 2 + Math.PI / 4, r = lerp(6.9, 6.1, (y - 13.3) / 35.1) - 0.05; b.box('dark', Math.cos(t) * r, y, Math.sin(t) * r, 0.7, 0.4, 3.4, { ry: 90 - t * D }); }
-      b.cyl('white', 0, 13.3, 0, 7.6, 7.3, 1.3, 36); b.cyl('stone', 0, 48.2, 0, 6.5, 7.2, 1.0, 36); b.cyl('white', 0, 49.2, 0, 7.2, 7.2, 1.0, 36);
+      b.cyl('white', 0, 13.3, 0, 7.6, 7.3, 1.3, 36); yield; b.cyl('stone', 0, 48.2, 0, 6.5, 7.2, 1.0, 36); b.cyl('white', 0, 49.2, 0, 7.2, 7.2, 1.0, 36);
       // the loggia: a dark room behind twelve piers, each opening closed by a stepped arch, under the first cornice
       b.cyl('dark', 0, 50.2, 0, 5.3, 5.3, 8.2, 18, { win: [9, 1], glow: 1.2 });
       for (let i = 0; i < 12; i++) {
@@ -951,9 +954,9 @@
       b.loft('red', [A.map(a => leg(a, 25, 228)), A.map(a => leg(a, 25, 236))], { flat: true, cap0: true });
     },
     // Ferry Building: the long hall with its skylight ridge and the 75 m clock tower
-    ferry(b) {
+    * ferry(b) {
       // the hall: a plinth, the wall, a cornice; the tower side is -z (the city), the water side +z
-      b.box('stoneShade', 0, -20, 0, 199, 45.4, 21.8); b.box('stone', 0, 1.8, 0, 196, 42, 13.4);
+      b.box('stoneShade', 0, -20, 0, 199, 45.4, 21.8); yield; b.box('stone', 0, 1.8, 0, 196, 42, 13.4);
       b.box('stone', 0, 15.2, 0, 198.4, 44.4, 0.9); b.box('white', 0, 16.1, 0, 200, 46, 1.1);
       // the pitched roof, and the long skylight on its ridge with its glazing bars
       b.frustum('roof', 0, 17.2, 0, 197, 43, 188, 13, 7.6);
@@ -961,10 +964,10 @@
       for (let i = 0; i <= 16; i++) { const x = -87 + i * 10.875; for (const s of [-1, 1]) b.beam('white', [x, 25.9, s * 5.8], [x, 30.4, 0], 0.7, 0.5, { cap: false, cap0: false }); }
       b.box('white', 0, 30, 0, 175, 0.9, 0.7);
       // the arcade: arched windows between flat piers along both sides, a band of stone across them at the first floor
-      for (const s of [-1, 1]) b.place(0, 0, 0, s > 0 ? 0 : 180, 1, () => {
+      for (const s of [-1, 1]) yield* b.placed(0, 0, 0, s > 0 ? 0 : 180, 1, function* () {
         for (const e of [-1, 1]) {
           for (let i = 0; i < 9; i++) { const x = e * (21.2 + i * 8.9); archPane(b, 'white', x, 2, 9.8, 20.8, 6.9, 0.5); archPane(b, 'glassDark', x, 2, 9.8, 20.9, 5.5, 0.6); b.box('white', x, 2, 21.5, 0.6, 0.4, 10.2); }
-          for (let i = 0; i <= 9; i++) b.box('stone', e * (16.75 + i * 8.9), 1.8, 21.3, 1.5, 1.6, 13.4);
+          for (let i = 0; i <= 9; i++) { yield; b.box('stone', e * (16.75 + i * 8.9), 1.8, 21.3, 1.5, 1.6, 13.4); }
           b.box('stone', e * 56.8, 5.4, 21.2, 81, 1.2, 1.1);
         }
         // the entrance pavilion in the middle: three tall arches, paired columns, a parapet
@@ -979,7 +982,7 @@
         b.loft('stone', [[[-15, 17.2, 95], [15, 17.2, 95], [0, 23.6, 95]], [[-15, 17.2, 99], [15, 17.2, 99], [0, 23.6, 99]]], { flat: true });
       });
       // the clock tower: a tall square shaft with corner strips and slit windows
-      b.place(0, 0, -10, 0, 1, () => {
+      yield* b.placed(0, 0, -10, 0, 1, function* () {
         const four = fn => { for (let i = 0; i < 4; i++) b.place(0, 0, 0, i * 90, 1, fn); };
         b.box('stone', 0, 16, 0, 17.4, 17.4, 8.4); b.box('white', 0, 24.4, 0, 18.2, 18.2, 1);
         b.frustum('stone', 0, 25.4, 0, 13.8, 13.8, 13.2, 13.2, 19.6);
@@ -992,7 +995,7 @@
           b.rod('dark', [0, 52.8, 6.5], [0, 52.8, 7.2], 5.3, 5.3, 20); b.rod('clock', [0, 52.8, 7.0], [0, 52.8, 7.5], 4.6, 4.6, 20, { lit: 1.6 });
           b.beam('dark', [0, 52.8, 7.62], [-2.1, 54.6, 7.62], 0.3, 0.75); b.beam('dark', [0, 52.8, 7.62], [2.9, 55.4, 7.62], 0.3, 0.6);
         });
-        b.box('stone', 0, 59.6, 0, 15.2, 15.2, 0.9); b.box('white', 0, 60.5, 0, 16.6, 16.6, 1.2);
+        yield; b.box('stone', 0, 59.6, 0, 15.2, 15.2, 0.9); b.box('white', 0, 60.5, 0, 16.6, 16.6, 1.2);
         // the belfry: three arches a side round a dark room
         b.box('dark', 0, 61.7, 0, 9, 9, 7.6, { win: [2, 1], glow: 1.3 });
         four(() => { for (const x of [-5, -1.75, 1.75, 5]) b.box('stone', x, 61.7, 5, 1.35, 1.35, 5.4); for (const x of [-3.4, 0, 3.4]) archHead(b, 'stone', x, 66, 69.3, 5, 2.2, 1.35, 5); });
@@ -1007,7 +1010,7 @@
     // Alcatraz, drawn along the island (z runs to its south-east end, x to the city's far side, where the ferry lands): the long cell house on the crown,
     // the lighthouse and the roofless warden's house at its door, the water tower, the barracks over the dock, the power house and its chimney, bare rock all round.
     // Heights in here are counted from 23 below the crown of the island (the model's own ground); the water is then at -46
-    alcatraz(b) { const al = proj([-122.423, 37.8267]), UP = T.lower ? 69 * (1 - T.lower(al[0], al[1])) : 0; b.place(0, -23, 0, 0, 1, () => {   // (UP: how much nearer the water now is, js/map3d/land.js WATER: the dock and the stacks stand as high over it as before)
+    * alcatraz(b) { const al = proj([-122.423, 37.8267]), UP = T.lower ? 69 * (1 - T.lower(al[0], al[1])) : 0; yield* b.placed(0, -23, 0, 0, 1, function* () {   // (UP: how much nearer the water now is, js/map3d/land.js WATER: the dock and the stacks stand as high over it as before)
       // a lump of bare rock: seven rough sides, wider at the foot, a broken top
       const crag = (x, z, r, y0, y1, k) => b.loft('sfRock', [[1.2, 0], [1.08, 0.45], [0.82, 0.85], [0.4, 1]].map(([s, t], i) => Array.from({ length: 7 }, (_, j) => { const a = (j + k * 0.37) / 7 * Math.PI * 2, q = r * s * (1 + 0.16 * Math.sin(j * 2.7 + k * 1.9 + i)); return [x + Math.cos(a) * q, lerp(y0, y1, t) + (i > 1 ? Math.sin(j * 1.9 + k) * r * 0.1 : 0), z + Math.sin(a) * q * 1.15]; })), { flat: true });
       const bush = (x, y, z, r, m = 'sfTree') => b.lathe(m, x, z, [[r * 0.7, y - 3], [r, y + r * 0.5], [r * 0.7, y + r * 1.15], [0, y + r * 1.45]], 7, { cap: false });
@@ -1015,7 +1018,7 @@
       const shore = [[101, -16, 54, -9], [104, -16, 60, -9], [111, -16, 63, -11], [123, -16, 74, -16], [132, -16, 92, -19], [133, -16, 103, -20], [138, -16, 116, -17], [144, -16, 138, -20], [149, -11, 145, -20], [151, -12, 147, -20], [139, -12, 135, -20], [118, -10, 114, -20], [104, -12, 87, -7], [99, -16, 70, -5], [98, -16, 58, -1], [99, -16, 57, -2], [104, -16, 57, -6], [105, -16, 55, -8], [105, -16, 54, -9], [110, -16, 51, -4], [118, -16, 49, 0], [132, -16, 49, 5], [148, -16, 64, -10], [152, -16, 83, -14], [160, -16, 102, -14], [174, -16, 137, -16], [157, -16, 153, -20], [160, -16, 156, -20], [142, -16, 138, -20], [126, -15, 120, -20], [115, -16, 97, -14], [108, -16, 86, -14], [106, -16, 70, -10], [106, -16, 62, -10], [104, -16, 57, -9], [101, -16, 55, -8]];
       b.loft('sfRock', [[13, 0, -58], [10, 0, -38], [4, 0, null], [0, 0.5, null], [-2, 1, null], [-12, 1, -14]].map(([d, k, y], i) => shore.map(([r, g, ri, gi], j) => {
         const a = j / 36 * Math.PI * 2, q = lerp(r, ri, k) + d + (i && i < 5 ? 2.4 * Math.sin(j * 2.4 + i * 1.7) : 0); return [Math.cos(a) * q, (y == null ? lerp(g, gi, k) - 2 + (T.WATER ? 6 - i : 0) : i === 5 ? gi + y : y) + (i && i < 5 ? 1.6 * Math.sin(j * 1.9 + i) : 0), Math.sin(a) * q]; })), { flat: true, cap: false });
-      [[-124, -34, 9, -32], [-108, 52, 9, -29], [-66, 126, 8, -31], [30, 172, 9, -29], [122, -40, 8, -31], [-26, -192, 9, -32]].forEach(([x, z, r, y], k) => crag(x, z, r, -62 + UP, y + UP, k));
+      yield; [[-124, -34, 9, -32], [-108, 52, 9, -29], [-66, 126, 8, -31], [30, 172, 9, -29], [122, -40, 8, -31], [-26, -192, 9, -32]].forEach(([x, z, r, y], k) => crag(x, z, r, -62 + UP, y + UP, k));
       // the cell house: its terrace, the long pale block, a row of tall barred windows down each side, a cornice
       b.box('stoneShade', 0, -22, -8, 37, 106, 40); b.box('white', 0, -10, -8, 31, 100, 44.5); b.box('stone', 0, 34.5, -8, 33.4, 102.4, 1.5);
       for (const s of [-1, 1]) b.place(0, 0, -8, s * 90, 1, () => {
@@ -1029,7 +1032,7 @@
       for (const [x, z] of [[-10.6, -40], [10.6, -40], [-10.6, 20], [10.6, 20]]) b.box('concrete', x, 36, z, 4.4, 7, 2.6);
       // the front (south-east): the lower office wing, its door between two windows a side
       b.box('white', 0, -10, 47, 25, 12, 36.5); b.box('stone', 0, 26.5, 47, 27, 13.6, 1.3);
-      b.place(0, 0, 53, 0, 1, () => { archPane(b, 'stone', 0, 13, 20.5, 0, 6.4, 0.7); archPane(b, 'dark', 0, 13, 20.5, 0.2, 4.2, 0.8); for (const x of [-9, -5.2, 5.2, 9]) b.box('dark', x, 16.5, 0.1, 2.1, 0.5, 6.4, { win: [1, 3], glow: 1.2 }); b.box('stone', 0, -14, 3.6, 25, 8, 26.6); });
+      yield* b.placed(0, 0, 53, 0, 1, function* () { archPane(b, 'stone', 0, 13, 20.5, 0, 6.4, 0.7); archPane(b, 'dark', 0, 13, 20.5, 0.2, 4.2, 0.8); yield; for (const x of [-9, -5.2, 5.2, 9]) b.box('dark', x, 16.5, 0.1, 2.1, 0.5, 6.4, { win: [1, 3], glow: 1.2 }); b.box('stone', 0, -14, 3.6, 25, 8, 26.6); });
       // the exercise yard behind: a high wall round a bare floor, a guard's box on the corner
       b.box('concrete', -4, -22, -74, 34, 28, 33); for (const [x, z, w, d] of [[-4, -88, 36, 2], [-21, -74, 2, 28], [13, -74, 2, 28]]) b.box('stone', x, -22, z, w, d, 43);
       b.box('white', -21, 20, -87, 5, 5, 6); b.box('dark', -21, 22, -87, 5.4, 5.4, 2.2); b.box('roof', -21, 26, -87, 6.6, 6.6, 0.9);
@@ -1050,10 +1053,10 @@
         for (const s of [-1, 1]) b.box('rust', s * 5.4, 0, -2, 2.4, 2.4, 18.6);
       });
       // the water tower: a white tank with a red band on splayed legs, cross-braced
-      b.place(33, 2, -42, 20, 1, () => {
+      yield* b.placed(33, 2, -42, 20, 1, function* () {
         const P = (dx, dz, y) => [dx * lerp(9, 6, (y + 14) / 48), y, dz * lerp(9, 6, (y + 14) / 48)], c = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
         c.forEach((q, i) => { const n = c[(i + 1) % 4]; b.beam('rust', P(...q, -22), P(...q, 34), 1.7); b.beam('rust', P(...q, 15), P(...n, 15), 1.1); b.beam('rust', P(...q, 15), P(...n, 33), 0.8); b.beam('rust', P(...n, -4), P(...q, 15), 0.8); });
-        b.cyl('rust', 0, 33.4, 0, 10, 10, 1.2, 14); b.cyl('white', 0, 34.6, 0, 9, 9, 5, 14, { cap: false }); b.cyl('red', 0, 39.6, 0, 9.15, 9.15, 3, 14, { cap: false }); b.cyl('white', 0, 42.6, 0, 9, 9, 4.4, 14); b.lathe('rust', 0, 0, [[10, 47], [5, 50.4], [0, 52]], 14, { cap: false });
+        yield; b.cyl('rust', 0, 33.4, 0, 10, 10, 1.2, 14); b.cyl('white', 0, 34.6, 0, 9, 9, 5, 14, { cap: false }); b.cyl('red', 0, 39.6, 0, 9.15, 9.15, 3, 14, { cap: false }); b.cyl('white', 0, 42.6, 0, 9, 9, 4.4, 14); b.lathe('rust', 0, 0, [[10, 47], [5, 50.4], [0, 52]], 14, { cap: false });
         b.light([0, 53, 0], 'red', 1);
       });
       // the barracks over the dock: a tall cream block on a stone foot, windows on four floors, a gallery along each, a tiled roof
@@ -1062,7 +1065,7 @@
       for (const s of [-1, 1]) for (let f = 0; f < 4; f++) for (const x of [-4.6, 0, 4.6]) b.box('dark', 40 + x, -8.6 + f * 6, 88 + s * 25.4, 2.4, 0.6, 3.6);
       b.box('trim', 40, 13.6, 88, 19.4, 53.4, 1.2); b.frustum('dome', 40, 14.8, 88, 19, 53, 5, 38, 5);
       // the dock: a planked deck on piles, a shed, the guard tower on its stilts, a lamp at each end
-      b.place(8, -3 + UP, 22, 0, 1, () => {
+      yield; b.place(8, -3 + UP, 22, 0, 1, () => {
       b.box('sfWood', 100, -38, 62, 26, 62, 2.6); for (const x of [94, 111]) for (let i = 0; i < 6; i++) b.box('dark', x, -56, 35 + i * 10.8, 1.8, 1.8, 18);
       b.box('white', 94, -35.4, 78, 11, 20, 8); b.loft('dome', [[[87.4, -27.4, 67], [100.6, -27.4, 67], [94, -22.6, 67]], [[87.4, -27.4, 89], [100.6, -27.4, 89], [94, -22.6, 89]]], { flat: true, cap0: true }); for (const z of [72, 78, 84]) b.box('dark', 99.4, -35.4, z, 0.6, 3.4, 5.4);
       for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) b.beam('metal', [107 + dx * 3.4, -36, 44 + dz * 3.4], [107 + dx * 2.6, -13, 44 + dz * 2.6], 1);
@@ -1072,7 +1075,7 @@
       // the north-west end: the power house and its chimney, the long workshop
       b.box('sand', 14, -40, -104, 20, 24, 48); b.box('dome', 14, 8, -104, 21.6, 25.6, 1.4); for (const x of [-6, 0, 6]) b.box('dark', 14 + x, -4, -116, 3.4, 0.6, 8); for (const z of [-7, 0, 7]) b.box('dark', 24, -4, -104 + z, 0.6, 3.4, 8, { win: [1, 2], glow: 1 });
       b.cyl('stone', 8, 0, -110, 3, 2, 42, 10); b.cyl('dark', 8, 41, -110, 2.4, 2.4, 1.6, 10);
-      b.box('white', -18, -40, -128, 20, 40, 43); b.box('stone', -18, 3, -128, 21.4, 41.4, 1.3); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) b.box('dark', -18 + s * 9.9, -6.5, -143 + i * 7.5, 0.6, 5, 6, { win: [2, 2], glow: 1 });
+      b.box('white', -18, -40, -128, 20, 40, 43); yield; b.box('stone', -18, 3, -128, 21.4, 41.4, 1.3); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) b.box('dark', -18 + s * 9.9, -6.5, -143 + i * 7.5, 0.6, 5, 6, { win: [2, 2], glow: 1 });
       // the gardens: round shrubs on the slopes, flowers in clumps below the cell house and by the barracks
       for (const [x, y, z, r] of [[-32, 5, -44, 6], [-38, 1, -14, 6.5], [-31, 6, 4, 5.5], [-39, 0, 20, 6.5], [-31, 6, 32, 6], [-37, -2, 52, 6], [-31, -3, 92, 6], [32, 4, 6, 6], [35, 6, 26, 6.5], [30, 6, -14, 5.5], [12, 0, 118, 6], [-12, -2, 124, 5.5], [-37, -5, -72, 6], ]) bush(x, y, z, r);
       for (const [x, y, z, m] of [[-26, 8, -28, 'lady2'], [-25, 11, 17, 'p1'], [-26, 8, 43, 'lady2'], [-2, 4, 88, 'p1'], [-14, 2, 90, 'lady2'], [10, 4, 92, 'lady2']]) bush(x, y, z, 3.8, m);
@@ -1110,13 +1113,13 @@
       });
     },
     // the Palace of Fine Arts: the open rotunda under its dome, the colonnade curving behind it, the lagoon in front
-    palace(b) {
+    * palace(b) {
       const [OC, OS, SD, DM] = SFFIX ? ['pfOchre', 'pfShade', 'pfSand', 'pfOrange'] : ['ochre', 'ochreShade', 'sand', 'dome'];   // (its own colours: walls and columns a warm ochre-rose, the dome a weathered burnt orange, as it has been painted since 2007: duller than the map's old orange)
       const TAU = Math.PI * 2, deg = t => 90 - t * 180 / Math.PI, oct = (r, y) => b.circ(0, y, 0, r, 8, Math.PI / 8), ring8 = (mat, r0, y0, r1, y1, o) => b.loft(mat, [oct(r0, y0), oct(r1, y1)], Object.assign({ flat: true }, o));
       // (a dish of water at the foot of the open side: the map draws the real lagoon now, with the coast (js/map3d/coast.js FORMAL), and the dish floated over it. Without the coast, ?m3d-coast=off, there is no lagoon, and the dish is its water as before)
       if (!SFFIX || /[?&]m3d-coast=off(?:&|$)/.test(location.search)) { b.loft(OS, [b.circ(11, -4, 0, 16.4, 28, 0, 50), b.circ(11, 1.1, 0, 16.4, 28, 0, 50)]); b.loft('lagoon', [b.circ(11, 1.1, 0, 15.2, 28, 0, 48.4), b.circ(11, 1.5, 0, 15.2, 28, 0, 48.4)]); }
       // the rotunda: eight heavy piers on two steps, a tall arch in each side between them, all open to the middle
-      b.place(-7, 0, 0, 0, 1, () => {
+      yield* b.placed(-7, 0, 0, 0, 1, function* () {
       ring8(OS, 23.4, -15, 23.4, 1.7); ring8(SD, 22.2, 1.7, 22.2, 2.7);
       for (let i = 0; i < 8; i++) {
         const p = (i + 0.5) / 8 * TAU, a = i / 8 * TAU;
@@ -1125,9 +1128,9 @@
           for (const s of [-1, 1]) column(b, s * 1.95, 20.1, 2.7, 25, 0.98, SD, SD);
           b.box(SD, 0, 25, 19.5, 6.9, 4.2, 1.8); b.box(OC, 0, 26.8, 19.3, 6, 3.2, 1.2); b.frustum(SD, 0, 28, 19.9, 1.8, 1.4, 0.9, 0.9, 4);
         });
-        b.place(0, 0, 0, deg(a), 1, () => { // an arch, its moulding, the frieze panel over it
+        yield* b.placed(0, 0, 0, deg(a), 1, function* () { // an arch, its moulding, the frieze panel over it
           archHead(b, OC, 0, 16.6, 25.1, 16.2, 9.6, 3.4, 10);
-          for (let k = 0; k < 8; k++) { const q = k / 8 * Math.PI, u = (k + 1) / 8 * Math.PI; b.beam(SD, [Math.cos(q) * 5.1, 16.6 + Math.sin(q) * 5.1, 17.9], [Math.cos(u) * 5.1, 16.6 + Math.sin(u) * 5.1, 17.9], 0.7, 0.9, { cap: false, cap0: false }); }
+          yield; for (let k = 0; k < 8; k++) { const q = k / 8 * Math.PI, u = (k + 1) / 8 * Math.PI; b.beam(SD, [Math.cos(q) * 5.1, 16.6 + Math.sin(q) * 5.1, 17.9], [Math.cos(u) * 5.1, 16.6 + Math.sin(u) * 5.1, 17.9], 0.7, 0.9, { cap: false, cap0: false }); }
           b.box(OS, 0, 27.6, 17.75, 9.2, 0.5, 3.4); for (const x of [-3, -1, 1, 3]) b.box(SD, x, 27.9, 17.95, 0.9, 0.5, 2.6);
         });
       }
@@ -1139,12 +1142,12 @@
       // the colonnade: a curved walk of two rows of tall columns; at each group of four a big planter box stands on the entablature
       const CX = SFFIX ? 14 : 0, A0 = Math.PI * 0.645, A1 = Math.PI * 1.355, R0 = 55.6, R1 = 62, N = 7, arc = (y0, y1, r0, r1, a0 = A0 - 0.055, a1 = A1 + 0.055, n = 28) => Array.from({ length: n + 1 }, (_, i) => { const t = lerp(a0, a1, i / n), c = Math.cos(t), s = Math.sin(t); return [[c * r0 + CX, y0, s * r0 - 2], [c * r1 + CX, y0, s * r1 - 2], [c * r1 + CX, y1, s * r1 - 2], [c * r0 + CX, y1, s * r0 - 2]]; });   // (CX: 14 m nearer the rotunda, as it is in life, clear of the hall behind it)
       b.loft(OS, arc(-15, 1.6, 53.4, 64.2), { flat: true, cap0: true });
-      b.loft(SD, arc(18, 19.2, 53.9, 63.7), { flat: true, cap0: true }); b.loft(OC, arc(19.2, 21.6, 54.4, 63.2), { flat: true, cap0: true }); b.loft(SD, arc(21.6, 22.6, 53.4, 64.2), { flat: true, cap0: true });
+      yield; b.loft(SD, arc(18, 19.2, 53.9, 63.7), { flat: true, cap0: true }); b.loft(OC, arc(19.2, 21.6, 54.4, 63.2), { flat: true, cap0: true }); b.loft(SD, arc(21.6, 22.6, 53.4, 64.2), { flat: true, cap0: true });
       for (let i = 0; i < N; i++) {
         const t = lerp(A0, A1, i / (N - 1));
-        b.place(CX, 0, -2, deg(t), 1, () => {
+        yield* b.placed(CX, 0, -2, deg(t), 1, function* () {
           for (const x of [-2.1, 2.1]) for (const r of [R0, R1]) column(b, x, r, 1.6, 18, 1.15, OC, SD, 7);
-          b.box(OC, 0, 22.6, 58.8, 6.6, 7.4, 4.6); b.box(SD, 0, 27.2, 58.8, 7.6, 8.4, 0.9); for (const z of [55, 62.6]) b.box(OS, 0, 23.4, z, 4.4, 0.4, 3);
+          yield; b.box(OC, 0, 22.6, 58.8, 6.6, 7.4, 4.6); b.box(SD, 0, 27.2, 58.8, 7.6, 8.4, 0.9); for (const z of [55, 62.6]) b.box(OS, 0, 23.4, z, 4.4, 0.4, 3);
           for (const x of [-3.2, 3.2]) for (const z of [55.2, 62.4]) b.frustum(SD, x, 22.6, z, 1.5, 1.5, 0.9, 0.9, 4);
         });
         if (i < N - 1) for (const k of [1, 2]) { const u = lerp(t, lerp(A0, A1, (i + 1) / (N - 1)), k === 1 ? 0.39 : 0.61); b.place(CX, 0, -2, deg(u), 1, () => { for (const r of [R0, R1]) column(b, 0, r, 1.6, 18, 1.15, OC, SD, 7); }); }

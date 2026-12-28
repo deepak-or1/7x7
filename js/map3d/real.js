@@ -111,14 +111,14 @@
 
   // one area of js/map3d/buildings.js (its header gives the format): [{ h, base, roof, pts: [x, y, ...] metres east and north }];
   // an outline of fewer than 3 or more than 4000 points is read past and left out (out.read counts every outline read)
-  function unpack(area) {
-    const bin = atob(area.data), n = bin.length, s = new Uint8Array(n); for (let k = 0; k < n; k++) s[k] = bin.charCodeAt(k);
+  function* unpack(area) {   // (in steps, as scanned below: a landmark's model made while the map is on screen asks for them too; atOnce: gone through in one go)
+    const bin = atob(area.data); yield; const n = bin.length, s = new Uint8Array(n); for (let k = 0; k < n; k++) s[k] = bin.charCodeAt(k);
     let i = 0, px = 0, py = 0; const out = [];
     const uv = () => { let v = 0, m = 1, b; do { if (i >= n) throw new Error('the building data is cut short'); b = s[i++]; v += (b & 127) * m; m *= 128; } while (b & 128); return v; };
     const sv = () => { const u = uv(); return u & 1 ? -(u + 1) / 2 : u / 2; };
     let read = 0;
     while (i < n) {
-      const h = uv(), base = uv(), roof = uv(), np = uv(); read++;
+      const h = uv(), base = uv(), roof = uv(), np = uv(); read++; if ((read & 511) === 0) yield;
       if (np * 2 > n - i) throw new Error('the building data is not whole');   // (every point takes two bytes at least: a count past what is left cannot be read past)
       if (!(np >= 3 && np <= 4000)) { if (np >= 1) { px += sv(); py += sv(); for (let k = 1; k < np && i < n; k++) { sv(); sv(); } } continue; }   // (the next outline starts from this one's first point)
       const pts = new Float64Array(np * 2); let x = px + sv(), y = py + sv(); px = x; py = y; pts[0] = x; pts[1] = y;
@@ -131,12 +131,12 @@
   // the walls stop, all metres above the ground at its middle; m: what stands on that, [[height it stands on, its top, [x, y, ...] metres as the outline's points, an oblong, which one it stands on (0: the walls' top), its own roof's kind and rise or null], ...]; g: [axis, eave, rise] a gable, or
   // [2, eave, rise, metres in] a slope from every side to a smaller outline like it; a: the bearing of the longest wall; wall: what it is faced with, of the few set by hand: 'stone', 'pale glass' or 'dark glass' (dated) }. A part with a court in it is one ring, its edge and the court's joined by a cut there and back (loops, below).
   // Made for other outlines than these (their count, length or sum): not used
-  function scanned(area, list) {
+  function* scanned(area, list) {
     const s = M3D.scanData.areas.find(q => q && q.name === area.name), n = list.length, all = list.all || n; if (!s || s.count !== all || s.len !== area.data.length || typeof s.heights !== 'string' || s.heights.length !== all * 2) return null;
-    let f = 0x811c9dc5; for (let i = 0; i < area.data.length; i++) f = Math.imul(f ^ area.data.charCodeAt(i), 0x01000193); if (f >>> 0 !== s.sum) return null;
-    const out = []; for (let i = 0; i < n; i++) { const h = (A64.indexOf(s.heights[i * 2]) * 64 + A64.indexOf(s.heights[i * 2 + 1])) / 10; out.push(h > 0 ? { h, top: h, body: h, one: h, m: [], w: null, g: null, a: 0 } : null); }
-    const D = atob(s.shapes), is = ok => { if (!ok) throw new Error('the roofs are not whole'); return true; }; let i = 0; const uv = () => { let v = 0, m = 1, b; do { if (i >= D.length) throw new Error('the roofs are cut short'); b = D.charCodeAt(i++); v += (b & 127) * m; m *= 128; } while (b & 128); return is(v < 1e6) && v; }, sv = () => { const u = uv(); return u & 1 ? -(u + 1) / 2 : u / 2; };   // (is: what no roof has says the list is damaged: all of the area then goes without it)
-    for (let at = -1; i < D.length;) { at += uv() + 1; if (at >= n && n < all) break; const o = out[at], q = uv(); if (!o) throw new Error('a roof with no height'); if (q & 2) o.body = uv() / 10; o.top = o.body + (q & 4 ? uv() / 10 : 0); o.a = uv() * Math.PI / 180; if (q & 1) { o.g = [uv(), uv() / 10, uv() / 10]; is(o.g[0] < 3); if (o.g[0] === 2) o.g.push(uv() / 10); }
+    let f = 0x811c9dc5; for (let i = 0; i < area.data.length; i++) { f = Math.imul(f ^ area.data.charCodeAt(i), 0x01000193); if ((i & 65535) === 65535) yield; } if (f >>> 0 !== s.sum) return null;
+    const out = []; for (let i = 0; i < n; i++) { if ((i & 1023) === 1023) yield; const h = (A64.indexOf(s.heights[i * 2]) * 64 + A64.indexOf(s.heights[i * 2 + 1])) / 10; out.push(h > 0 ? { h, top: h, body: h, one: h, m: [], w: null, g: null, a: 0 } : null); }
+    yield; const D = atob(s.shapes), is = ok => { if (!ok) throw new Error('the roofs are not whole'); return true; }; let i = 0; const uv = () => { let v = 0, m = 1, b; do { if (i >= D.length) throw new Error('the roofs are cut short'); b = D.charCodeAt(i++); v += (b & 127) * m; m *= 128; } while (b & 128); return is(v < 1e6) && v; }, sv = () => { const u = uv(); return u & 1 ? -(u + 1) / 2 : u / 2; };   // (is: what no roof has says the list is damaged: all of the area then goes without it)
+    for (let at = -1, k = 0; i < D.length;) { if ((++k & 255) === 0) yield; at += uv() + 1; if (at >= n && n < all) break; const o = out[at], q = uv(); if (!o) throw new Error('a roof with no height'); if (q & 2) o.body = uv() / 10; o.top = o.body + (q & 4 ? uv() / 10 : 0); o.a = uv() * Math.PI / 180; if (q & 1) { o.g = [uv(), uv() / 10, uv() / 10]; is(o.g[0] < 3); if (o.g[0] === 2) o.g.push(uv() / 10); }
       let x = list[at].pts[0] * 2, y = list[at].pts[1] * 2; const up = [o.body], B = [Infinity, Infinity, -Infinity, -Infinity], pt = () => { x += sv(); y += sv(); return [x / 2, y / 2]; }; list[at].pts.forEach((v, j) => { B[j & 1] = Math.min(B[j & 1], v - 3); B[2 + (j & 1)] = Math.max(B[2 + (j & 1)], v + 3); });   // (B: the outline's box and 3 m round it: no part stands outside that)
       for (let k = q >> 3; k > 0; k--) { const w = uv(), np = w >> 3, y0 = up[w & 7], y1 = y0 + uv() / 10, P = pt(), stays = () => P.every((v, j) => is(v > B[j & 1] && v < B[2 + (j & 1)])), cap = np === 1 ? [uv(), uv() / 10] : null; is((w & 7) <= o.m.length && (!cap || cap[0] > 0 && cap[0] < 9)); stays(); up.push(y1);
         if (cap && cap[0] > 5) { const x = P[0] + sv() / 10, y = P[1] + sv() / 10, hx = uv() / 10, hy = uv() / 10, q = uv(), sl = cap[0] < 8; (o.w = o.w || []).push({ y0, y1, kind: cap[0], rise: cap[1], x, y, hx, hy, way: q & 3, open: q >> 2, e0: sl ? uv() / 10 : 0, e1: sl ? uv() / 10 : 0 }); continue; }
@@ -146,9 +146,9 @@
   }
   // the outlines and the scan's roofs of an area, for make; and whether the scan's roofs are drawn (in full: not with ?m3d-scan=heights), for a landmark's model that has two shapes (555 California: js/map3d/icons-sf.js),
   // which is made before make is called: what was read for that is kept until make asks for it (ahead)
-  let ahead = null, fits;
-  const outlines = a => { const l = ahead && ahead.a === a ? ahead.list : unpack(a); if (a.count != null && l.read !== a.count) throw new Error('the building data is cut short: ' + l.read + ' of ' + a.count); if (FIRSTS[a.name] && a.first > 0 && a.first < l.length) { l.all = l.length; l.length = a.first; } return l; };   // (all: how many there are, where the list is cut to the first)
-  const roofed = (a, l) => { if (ahead && ahead.a === a) { const s = ahead.s; ahead = null; return s; } if (!SON) return null; try { return scanned(a, l); } catch (e) { console.warn('3D map, the roofs by the laser scan left out: ' + (e && e.message || e)); return null; } };
+  let ahead = null, fits; const atOnce = g => { let r; do r = g.next(); while (!r.done); return r.value; };
+  const outlining = function* (a) { const l = ahead && ahead.a === a ? ahead.list : yield* unpack(a); if (a.count != null && l.read !== a.count) throw new Error('the building data is cut short: ' + l.read + ' of ' + a.count); if (FIRSTS[a.name] && a.first > 0 && a.first < l.length) { l.all = l.length; l.length = a.first; } return l; }, outlines = a => atOnce(outlining(a));   // (all: how many there are, where the list is cut to the first)
+  const roofed = (a, l) => atOnce(roofing(a, l)), roofing = function* (a, l) { if (ahead && ahead.a === a) { const s = ahead.s; ahead = null; return s; } if (!SON) return null; try { const s = yield* scanned(a, l); if (fits === undefined && a.name === 'sf-core') fits = SON > 1 && !!s; return s; } catch (e) { console.warn('3D map, the roofs by the laser scan left out: ' + (e && e.message || e)); return null; } };
   const scanFull = () => { if (fits === undefined) { fits = false; if (SON > 1) try { const a = M3D.buildingData.areas.find(q => q.name === 'sf-core'), list = outlines(a), s = roofed(a, list); ahead = { a, list, s }; fits = !!s; } catch (e) { /* (the area cannot be read: make says so) */ } } return fits; };
   // a roof that rises to the middle, by the number the data has for its kind: drawn as it was, from the main roof up, whatever parts the scan has on it (unless the scan has a gable there)
   const RISES = r => r === 1 || r === 2 || r === 3 || r === 4 || r === 6 || r === 7;
@@ -157,7 +157,7 @@
   const FLAT1 = /[?&]m3d-look=0(?:&|$)/.test(location.search) && !/[?&]m3d-small=old(?:&|$)/.test(location.search);
   const drawnAs = (b, s) => { if (!s) return { h: b.h, whole: false }; if (SON < 2 || FLAT1) return { h: s.one, whole: false }; const flat = (RISES(b.roof) && !s.g) || (b.base > 0 && s.body <= b.base); return { h: flat ? s.h : s.body, whole: !flat }; };
   // the outlines of San Francisco's core and the scan's roofs of them, for a model that dresses the real buildings' own walls and is made before make is called (js/map3d/chinatown.js): { origin, list, scan (null: none, or not used), as: drawnAs }, or null without the area. Asked after make has taken what was read ahead, or with ?m3d-scan=heights, it reads them again
-  const rings = () => { scanFull(); const a = M3D.buildingData && M3D.buildingData.areas.find(q => q.name === 'sf-core'), own = ahead && ahead.a === a; if (!a) return null; const list = own ? ahead.list : outlines(a); let scan = own ? ahead.s : null; if (!own && SON) try { scan = scanned(a, list); } catch (e) { /* (roofed says so) */ } return { origin: a.origin, list, scan, as: drawnAs }; };
+  const rings = function* () { scanFull(); const a = M3D.buildingData && M3D.buildingData.areas.find(q => q.name === 'sf-core'), own = ahead && ahead.a === a; if (!a) return null; const list = own ? ahead.list : yield* outlining(a); let scan = own ? ahead.s : null; if (!own && SON) try { scan = yield* scanned(a, list); } catch (e) { /* (roofed says so) */ } return { origin: a.origin, list, scan, as: drawnAs }; };
   // a part's ring P (a list of numbers, wound as R) laid on the ring R (n points) it stands in or on: a point within 0.7 m of R's edge is put on it (the scan's are to half a metre), and between two such points the part follows R's own
   // corners where those are less than 1.4 m off its side (a parapet is as wide), and from one such point on along a side that leaves R further on, so that its wall and the wall under it are one plane. at: which of its points a ring before this one has (they stay where they are); stiff: no corners put in (a part under a roof of its own). Answers which of its points are on a ring now
   function laid(P, R, n, at, stiff, far) {

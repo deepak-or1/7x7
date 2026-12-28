@@ -205,10 +205,10 @@
   }
 
   // ---- drawing ---- U: street.js's (js/map3d.js st.U)
-  function gl(THREE, U, near) {   // near: { map, size, at }: the picture of distances of js/map3d/lvground.js, its size in metres and the corner it starts from, or none: where a drive comes in, the kerb stops
-    const uN = near ? { uLgMap: near.map, uLgS: near.size, uLgO: near.at } : null;
+  function gl(THREE, U, near) {   // near: { map, size, at }: the picture of distances of js/map3d/lvground.js, its size in metres and the corner it starts from (its map null until it is baked: whole kerbs), or none: where a drive comes in, the kerb stops
+    const uN = () => near ? { uLgMap: near.map, uLgS: near.size, uLgO: near.at } : null;
     const f1 = v => v.toFixed(5), W = 256, uDots = { value: null }, uLtK = { value: 1 }, mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: .95, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2.5, polygonOffsetUnits: -4 }); mat.defines = Object.assign({}, mat.defines, { PAINT_TERRAIN: 1 }); mat.customProgramCacheKey = () => near ? 'm3d-lots near' : 'm3d-lots';   // (the Strip's with that picture and the Bay Area's without it are two programs)
-    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, { uDots, uLtK }, uN);
+    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, { uDots, uLtK }, uN());
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
 attribute vec4 aL; attribute vec2 aP; varying vec4 vL; varying vec4 vF;
 uniform sampler2D uPlace; uniform float uTexW; uniform vec3 uStCam; uniform vec3 uStPx;`).replace('#include <begin_vertex>', `
@@ -255,7 +255,9 @@ float ltLine(float x, float h, float w) { return (clamp(x + .5 * w, -h, h) - cla
     function pick(seen, dark) { if (!g.index) return 0; const l = [...mine.values()].filter(m => seen(m.no)), key = l.map(m => m.no).join() + (dark ? ' n' : ''); if (key !== shown) { shown = key; let n = l.reduce((s, m) => s + m.idx.length + (dark ? m.night.length : 0), 0); if (n > g.index.count) more(room, 0); const ix = g.index, A = ix.array; n = 0; for (const e of dark ? [0, 2, 1, 3] : [0, 1]) for (const m of l) { const s = e > 1 ? m.night : m.idx, f = e > 1 ? m.nightFlat : m.flat, a = e & 1 ? s.subarray(f) : s.subarray(0, f); A.set(a, n); n += a.length; } g.setDrawRange(0, n); if (ix.clearUpdateRanges) { ix.clearUpdateRanges(); ix.addUpdateRange(0, Math.max(1, n)); } ix.needsUpdate = true; } return l.length; }
     function set(net) { if (net.held) return bays(net); const F = net.flat, h = Math.max(1, Math.ceil(net.dots.length / 4 / W)), D = new Uint8Array(W * h * 4); D.set(net.dots); const t = new THREE.DataTexture(D, W, h, THREE.RGBAFormat, THREE.UnsignedByteType); t.needsUpdate = true; if (uDots.value) uDots.value.dispose(); uDots.value = t; uLtH.value = h; g.dispose();
       for (const [k, a, n] of [['position', F.pos, 3], ['normal', F.nor, 3], ['aL', F.aL, 4], ['aP', F.aP, 2]]) g.setAttribute(k, new THREE.BufferAttribute(a, n)); g.setIndex(new THREE.BufferAttribute(F.idx, 1)); g.computeBoundingSphere(); mesh.frustumCulled = true; }
-    return { mesh, set, pick, mine, away: d => { const t = Math.min(1, Math.max(0, (d - 34) / 6)); uLtK.value = 1 - t * t * (3 - 2 * t); }, dispose() { mesh.removeFromParent(); g.dispose(); mat.dispose(); if (uDots.value) uDots.value.dispose(); } };
+    // plain: without that picture from here on, the Bay Area's program (this one cannot be made here: js/map3d.js onShaderError). reads: does it read the picture
+    const plain = () => { near = null; mat.needsUpdate = true; }, reads = () => !!near;
+    return { mesh, set, pick, mine, plain, reads, away: d => { const t = Math.min(1, Math.max(0, (d - 34) / 6)); uLtK.value = 1 - t * t * (3 - 2 * t); }, dispose() { mesh.removeFromParent(); g.dispose(); mat.dispose(); if (uDots.value) uDots.value.dispose(); } };
   }
 
   M3D.lots = { make, gl, MODE, night2: N2 };

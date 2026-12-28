@@ -1,5 +1,5 @@
 // Seven by Seven, the 3D map: the mountains round the Las Vegas valley. Asked for by js/map3d.js only once the Las Vegas map is open
-// (?m3d-lvhorizon=old: never, and the ring of js/map3d/icons-lv2.js lvSetting as it was, which also stands in where this file does not load).
+// (?m3d-lvhorizon=old: never, and the ring of js/map3d/icons-lv2.js lvSetting as it was, which also stands in until this one is made, and where this file does not load).
 // One mesh, one draw, no shadow, no texture. Three rings one behind another, each a crest line at the real bearings, distances and heights, from
 // which spurs run down towards the valley with gullies between them: every spur has a side to the sun and a side away from it.
 // A camera that looks down a little has the true horizon over the top of its picture, and saw only the mountains' lower slopes, as bands. There the ring stands
@@ -27,17 +27,18 @@
   // a colour of each rock in the light, and one of the paler rock laid across it (linear)
   const ROCK = [[[0.50, 0.345, 0.225], [0.62, 0.46, 0.32]], [[0.52, 0.235, 0.135], [0.74, 0.52, 0.35]], [[0.30, 0.185, 0.135], [0.38, 0.25, 0.18]]];
 
-  function shape(THREE, mid, low) {
-    const P = [], A = [], B = [], T = [], I = [], RAD = Math.PI / 180;
+  // (a generator, a step half a millisecond or a little more: js/map3d.js lvhTurn)
+  function* shape(THREE, g, mid, low) {
+    const P = [], A = [], B = [], T = [], I = [], RAD = Math.PI / 180; let t0 = performance.now(); const late = () => performance.now() - t0 > .5; function* rest() { yield; t0 = performance.now(); }
     const rnd = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
     const at = (R, deg) => { const L = R.P, n = L.length; for (let i = 0; i < (R.closed ? n : n - 1); i++) { const a = L[i], b = L[(i + 1) % n], s = ((b[0] - a[0]) % 360 + 360) % 360, u = (((deg - a[0]) % 360 + 360) % 360) / s; if (u <= 1) { const v = u * u * (3 - 2 * u), w = u + (v - u) * 0.55; return [1, 2, 3].map(k => a[k] + (b[k] - a[k]) * w); } } return [L[0][1], 0, L[0][3]]; };
     // the rows from the crest down: how far towards the valley (of the ring's width), then what is left there of the crest's height on a ridge, on a flank and in a gully
     const ROWS = [[-0.35, 0.60, 0.56, 0.50], [0, 1, 1, 1], [0.20, 0.76, 0.66, 0.54], [0.46, 0.47, 0.37, 0.25], [0.75, 0.19, 0.14, 0.08], [1, 0, 0, 0]], NR = ROWS.length, NK = 8;
     // a mountain, across: 0 its summit and the spur that runs down from it, 4 a lesser top and spur, 2 and 6 the gullies between; [the crest's height there, ridge (0), flank (1) or gully (2), how far its foot comes out]
     const ACROSS = [[1, 0, 1], [0.90, 1, 0.94], [0.79, 2, 0.82], [0.80, 1, 0.88], [0.86, 0, 0.94], [0.76, 1, 0.88], [0.71, 2, 0.80], [0.85, 1, 0.92]];
-    RINGS.forEach((R, q) => {
+    for (const R of RINGS) {
       const d0 = R.closed ? 0 : R.P[0][0], span = R.closed ? 360 : R.P[R.P.length - 1][0] - d0, NS = Math.round(span / R.spur), NC = NS * NK, n = R.closed ? NC : NC + 1, v0 = P.length / 3, id = j => R.closed ? (j + NC) % NC : clamp(j, 0, NC), cell = span / NC, of = (s, k) => rnd(((s % NS) + NS) % NS, R.seed + k);
-      for (let i = 0; i < NR; i++) for (let j = 0; j < n; j++) {
+      for (let i = 0; i < NR; i++) for (let j = 0; j < n; j++) { if (!(j & 7) && late()) yield* rest();
         const s = Math.floor(j / NK), k = j % NK, t = k / NK, [f, ...left] = ROWS[i], [top, kind, out] = ACROSS[k], both = g => (1 - t) * (of(s, g) - 0.5) + t * (of(s + 1, g) - 0.5);
         // no mountain as wide as the next, nor its spur straight: a ridge wanders as it comes down, and what lies beside it goes with it
         const deg = d0 + j * cell + (R.closed || (j && j < NC) ? both(6) * 3.6 * cell + (of(j, 1) - 0.5) * 0.5 * cell + (i > 1 ? both(12) * 7 * cell * f + both(6 + i) * 1.2 * cell : 0) : 0), [km, m, rock] = at(R, deg);
@@ -47,8 +48,11 @@
         const dark = rock >= 2, a = dark ? 2 : 0, mix = dark ? 0 : clamp(rock, 0, 1); for (let c = 0; c < 3; c++) T.push(ROCK[a][0][c] + (ROCK[1][0][c] - ROCK[a][0][c]) * mix); T.push(mix); for (let c = 0; c < 3; c++) B.push(ROCK[a][1][c] + (ROCK[1][1][c] - ROCK[a][1][c]) * mix);
       }
       for (let i = 0; i < NR - 1; i++) for (let j = 0; j < NC; j++) { const a = v0 + i * n + id(j), b = v0 + i * n + id(j + 1), c = a + n, d = b + n; if (j % 4 > 1) I.push(a, d, b, a, c, d); else I.push(a, c, b, b, c, d); }   // (cut so that a ridge is one clean edge)
-    });
-    const g = new THREE.BufferGeometry(), F = (k, a, n) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), n)); F('position', P, 3); F('aR', A, 4); F('aT', T, 4); F('aB', B, 3); g.setIndex(I); g.computeVertexNormals(); return g;
+      yield* rest();
+    }
+    // (the normals as three.js makes them, computeVertexNormals: the sum of the faces' at each corner)
+    const N = new Float32Array(P.length); for (let t = 0; t < I.length; t += 3) { if (!(t & 127) && late()) yield* rest(); const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, x = P[c] - P[b], y = P[c + 1] - P[b + 1], z = P[c + 2] - P[b + 2], u = P[a] - P[b], v = P[a + 1] - P[b + 1], w = P[a + 2] - P[b + 2], nx = y * w - z * v, ny = z * u - x * w, nz = x * v - y * u; for (const k of [a, b, c]) { N[k] += nx; N[k + 1] += ny; N[k + 2] += nz; } }
+    for (let k = 0; k < N.length; k += 3) { const l = Math.hypot(N[k], N[k + 1], N[k + 2]) || 1; N[k] /= l; N[k + 1] /= l; N[k + 2] /= l; } yield* rest(); const F = (k, a, n) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), n)); F('position', P, 3); F('aR', A, 4); F('aT', T, 4); F('aB', B, 3); F('normal', N, 3); g.setIndex(I);
   }
 
   // PT: js/map3d/paint.js, whose shared numbers of the sky's state (night, cloud, rain, fog, the hour's colours) the rock takes, so that every state is followed with nothing asked of js/map3d.js
@@ -82,11 +86,12 @@ void main() { float night = m3dS.x, day = 1.0 - night, gold = smoothstep(0.0, 0.
 }` });
   }
 
-  // make(THREE, { PT, mid: [x, z] the middle of the Strip, low: the floor's height }) -> { mesh, at(c, top), U }
+  // make(THREE, { PT, mid: [x, z] the middle of the Strip, low: the floor's height }) -> { mesh, at(c, top), U, shape(), free() }
+  //   shape(): a generator that makes its geometry, which make leaves empty; free(): that given back (away from Las Vegas)
   //   at(c, top): before each frame. c: the camera (js/map3d.js camOf), top: how high the top of the picture looks, in radians over the level.
   //   Returns how far down the sky goes with the mountains (radians) and how far the camera need see: { drop, far } (far 0: as far as it would)
   function make(THREE, o) {
-    const mesh = new THREE.Mesh(shape(THREE, o.mid, o.low), material(THREE, o.PT, o.mid, o.low)), U = mesh.material.uniforms, R = { drop: 0, far: 0, q: 0 }; mesh.renderOrder = -2; mesh.frustumCulled = false;
+    const geo = new THREE.BufferGeometry(), mesh = new THREE.Mesh(geo, material(THREE, o.PT, o.mid, o.low)), U = mesh.material.uniforms, R = { drop: 0, far: 0, q: 0 }; mesh.renderOrder = -2; mesh.frustumCulled = false;
     function at(c, top) {
       const want = 1 - smooth(top, -0.035, 0.105), near = Math.max(70, c.d * Math.sin(c.ph) + 35);   // (near: no mountain comes nearer than that, clear of the Strip's far end)
       // (clear: and panned off the Strip's end, no foot comes nearer than 8 units behind its corners. gap: how far behind one the feet stand: 160, but behind the east side 69, Frenchman Mountain, and behind the south 92, Black Mountain)
@@ -94,7 +99,7 @@ void main() { float night = m3dS.x, day = 1.0 - night, gold = smoothstep(0.0, 0.
       const q = want * Math.min(Math.max(0, 1 / near - 1 / 125), clear, 0.075 / Math.max(c.py, 0.5));
       U.uEye.value.set(c.px, c.pz, q); U.uHigh.value = smooth(c.py, 90, 300); R.q = q; R.drop = q * c.py; R.far = q > 1e-5 ? 1 / (q + 1 / (640 + 730 * (1 - smooth(q, 0, 0.0012)))) : 0; return R;
     }
-    return { mesh, at, U };
+    return { mesh, at, U, shape: () => shape(THREE, geo, o.mid, o.low), free() { geo.dispose(); for (const k of Object.keys(geo.attributes)) geo.deleteAttribute(k); geo.setIndex(null); } };
   }
   M3D.lvHorizon = { make, TALL };
 })();

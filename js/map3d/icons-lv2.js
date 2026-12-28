@@ -692,8 +692,8 @@
     if (!FIX) { for (const s of [-1, 1]) b.light([s * 4.4, 1.6, 1], 'gold', 0.5); b.light([0, 9.15, 0.3], 'red', 0.6); } };   // (its own faces are its light: three lamps' glows lay over the letters)
   // ---- the Welcome sign and its setting from photographs (LVS: 2; 1 with ?m3d-lvsign=life, at its true size close in; 0 with ?m3d-lvsign=old, both as they were) ----
   const LVS = !FIX || /[?&]m3d-lvsign=old(?:&|$)/.test(location.search) ? 0 : /[?&]m3d-lvsign=life(?:&|$)/.test(location.search) ? 1 : 2, SIGN_K = 1.7;   // (SIGN_K: how many times its real size it is drawn close in, so that its name can be read)
-  // the camera may come closer to it than elsewhere: to `w` of the usual least width of ground, all of that within r[0] map units of it and none beyond r[1] (js/map3d.js minW)
-  if (LVS) M3.lvSign = { at: [-115.1728, 36.082], w: 0.23, r: [1.6, 4] };
+  // the camera may come closer to it than elsewhere: to `w` of the usual least width of ground, all of that within r[0] map units of it (120 m) and none beyond r[1] (250 m) (js/map3d.js minW)
+  if (LVS) M3.lvSign = { at: [-115.1728, 36.082], w: 0.23, r: [0.84, 1.75] };
   if (LVS) Object.assign(MATS, { lvWFace: ['#fbfaf5', '#eef3ff'], lvWRed: ['#d8161f', '#ff2a1c'], lvWBlue: ['#1f74cf', '#1247b4'], lvWPost: ['#1c78d6', '#173f86'], lvWRim: ['#f2b41c', '#c98a1c'], lvWBulb: ['#ffd84a', '#ffd873'], lvWDisc: ['#f2ede2', '#d9483a'], lvWRing: ['#a9adb3', '#fff1e6'], lvWNeon: ['#d8161f', '#ffd23a'], lvWStar: ['#e5341f', '#ff3a1e'], lvWStarE: ['#ffb42a', '#ffcf3a'],
     lvTurf: ['#64934f', '#20563a'], lvTurfB: ['#76a55c', '#2a6843'], lvGravel: ['#a99080', '#40352f'], lvApron: ['#e6dcc8', '#6a6a72'], lvWRock: ['#b9a58c', '#4a4440'], lvWTrunk: ['#94765a', '#4a3c30'], lvWFrA: ['#4f8f3e', '#24502f'], lvWFrB: ['#6fae4a', '#30623a'], lvWFrC: ['#a08a52', '#4a4330'] });
   // lines as flat ribbons, their corners mitred: q a point's place in the model, faces N; g its light. Letters on a grid 4 wide and 6 tall, but round where they are; the script of Fabulous on its own, a small letter 1 tall

@@ -48,9 +48,9 @@ test('the file in the repository is whole: drives, gardens, no middle of a drive
 
 // the drawing with a three.js that only takes down what it is given: every shader made, every render target and whether it was let go
 function drawn() {
-  const w = map(), shaders = [], targets = [], any = () => class { constructor(...a) { this.a = a; this.children = []; } setAttribute() {} setIndex() {} setUsage() {} add() {} removeFromParent() {} dispose() {} set() {} };
+  const w = map(), shaders = [], targets = [], any = () => class { constructor(...a) { this.a = a; this.children = []; } setAttribute() {} deleteAttribute() {} setIndex() {} setUsage() {} add() {} removeFromParent() {} dispose() {} set() {} };
   const THREE = new Proxy({ Mesh: class { constructor(geometry, material) { Object.assign(this, { geometry, material }); } removeFromParent() {} }, ShaderMaterial: class { constructor(o) { shaders.push(o.vertexShader + o.fragmentShader); } dispose() {} }, MeshStandardMaterial: class { constructor() { const m = this; shaders.push(() => { const s = { uniforms: {}, vertexShader: '#include <common>', fragmentShader: '#include <common>' }; m.onBeforeCompile(s); return s.vertexShader + s.fragmentShader; }); } dispose() {} },
-    WebGLRenderTarget: class { constructor(width, height) { Object.assign(this, { width, height, live: true }); targets.push(this); } dispose() { this.live = false; } } }, { get: (t, k) => t[k] || (t[k] = any()) });
+    WebGLRenderTarget: class { constructor(width, height) { Object.assign(this, { width, height, live: true, texture: {} }); targets.push(this); } dispose() { this.live = false; } } }, { get: (t, k) => t[k] || (t[k] = any()) });
   const renderer = { capabilities: { isWebGL2: true, maxTextureSize: 4096, getMaxAnisotropy: () => 1 }, compile() {}, getRenderTarget: () => null, getClearColor: c => c, getClearAlpha: () => 0, setClearColor() {}, setRenderTarget() {}, render() {}, readRenderTargetPixels() {} };
   return { gl: w.M3D.lvGround.gl(THREE, renderer, {}, false), shaders: shaders.map(s => typeof s === 'function' ? s() : s), live: () => targets.filter(t => t.live).length };
 }
@@ -60,6 +60,29 @@ test('each of its four shaders is known for the ground\'s own by the map\'s shad
 });
 
 test('a bake left off half way leaves no picture behind: the next one, or dispose, lets it go', () => {
-  const d = drawn(), L = new Float32Array(6), F = new Float32Array(12), b = () => d.gl.bake(100, 200, L, F), whole = g => { while (!g.next().done); };
+  const d = drawn(), L = new Float32Array(6), F = new Float32Array(12), b = () => d.gl.bake(100, 200, [L, L], [F]), whole = g => { while (!g.next().done); };
   whole(b()); assert.equal(d.live(), 1); const half = b(); half.next(); half.next(); assert.equal(d.live(), 2); whole(b()); assert.equal(d.live(), 1); const last = b(); last.next(); last.next(); d.gl.dispose(); assert.equal(d.live(), 0);
+});
+
+test('away from Las Vegas its picture is let go, and the next visit bakes it again', () => {
+  const d = drawn(), b = () => { const g = d.gl.bake(100, 200, [new Float32Array(6)], [new Float32Array(12)]); while (!g.next().done); }; b(); assert.equal(d.live(), 1); d.gl.free(); assert.equal(d.live(), 0); b(); assert.equal(d.live(), 1);
+});
+
+// two places side by side with a groove of 40 m between them, in map units (a unit is about 143 m), and what stands there
+const U = 143, sq = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], TOPS = [[3, [[sq(4000, 0, 4004, 4)]]], [4, [[sq(4000, 4 + 40 / U, 4004, 8)]]]];
+test('the groove between two places is ground, and a drive cut at it goes on over it; two that do not line up are left as they are', () => {
+  const { lvGround: V } = map().M3D, s = V.seams(TOPS, () => .07); assert.equal(s.length, 1); near(Math.abs(s[0].d) * U, 40, .1); near(s[0].l, 4, .01); assert.equal(V.seams([TOPS[0], [4, [[sq(4000, 5, 4004, 8)]]]], () => 0).length, 0);
+  const z0 = 4 + 5 / U, z1 = 4 + 35 / U, way = (hw, ...p) => ({ hw, aisle: false, p }), m = V.mend([way(3, [4001, 2], [4001, z0]), way(3, [4001, 6], [4001, z1]), way(3, [4002, 2], [4002, z0]), way(3, [4002.5, 6], [4002.2, z1]), way(3, [4003, 2], [4003, z0]), way(5, [4003, 6], [4003, z1])], s);
+  assert.equal(m.length, 1); assert.deepEqual(JSON.parse(JSON.stringify(m[0].p)).map(p => +p[1].toFixed(3)).sort(), [+z0.toFixed(3), +z1.toFixed(3)]); assert.equal(m[0].p[0][0], 4001);
+});
+
+test('no palm and no shrub stands under a roof, however high, and no crown reaches into a wall', () => {
+  const w = map(), V = w.M3D.lvGround; w.M3D.land.tri2 = r => r.slice(2).map((_, i) => [0, i + 1, i + 2]); w.M3D.hx = () => 1.25;
+  // one garden all over a place 4 units wide; a roof 20 m up over its west half, a wall 30 m tall 3 units in
+  const bytes = pack({ ways: [], areas: [0, 1, 2, 3, 4, 5].map(k => ({ kind: 0, p: [[5, 5 + 90 * k], [560, 5 + 90 * k], [560, 90 + 90 * k], [5, 90 + 90 * k]] })) }), data = { origin: O, ways: 0, areas: 6, data: bytes.toString('base64') }, [X, Z] = w.Geom.proj(O), x2 = X + 2, x3 = X + 3, n0 = Z - 4;
+  const y = m => .07 + m / U, over = function* (b, put) { put(X, y(20), n0, x2, y(20), n0, x2, y(20), Z); yield; put(X, y(20), n0, x2, y(20), Z, X, y(20), Z); put(x3, y(0), n0, x3, y(30), n0, x3, y(30), Z); put(x3, y(0), n0, x3, y(30), Z, x3, y(0), Z); };
+  const run = env => { const n = V.make(data, Object.assign({ tops: [[3, [[sq(X, n0, X + 4, Z)]]]], hAt: () => .07, built: () => [], solid: () => false, tris: () => [], ways: [], road: () => false, wet: () => false, lots: [], bake: function* () { return { at: () => [9, 20, 9, 9], road: function* () { return () => 9; } }; } }, env)), g = n.plan(); while (!g.next().done); const l = { palm: [], shrub: [] }; for (let i = Math.floor(X / 1.5) - 1; i < X / 1.5 + 5; i++) for (let j = Math.floor(n0 / 1.5) - 1; j < Z / 1.5 + 1; j++) { const c = n.cell(i, j); if (c) for (const [k, m] of [['palm', 12], ['shrub', 8]]) for (let q = 0; q < c[k].length; q += m) l[k].push(c[k][q]); } return l; };
+  const a = run({}), b = run({ over }), far = x => Math.abs(x - x3) * U; assert.ok(a.palm.some(x => x < x2) && a.palm.some(x => far(x) < 3) && a.shrub.some(x => x < x2)); assert.ok(b.palm.length > 5 && b.shrub.length > 50);
+  assert.ok(b.palm.every(x => x > x2 && far(x) > 3.3), 'a palm'); assert.ok(b.shrub.every(x => x > x2), 'a shrub'); assert.ok(b.shrub.some(x => far(x) < 3), 'shrubs may stand by a wall'); assert.ok(b.palm.every(x => a.palm.includes(x)), 'the others stand where they stood');
+  assert.ok(run({ wall: (x, z, r) => (x > x3 - r ? 12 : 0) }).palm.every(x => x < x3));
 });

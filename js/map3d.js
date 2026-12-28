@@ -348,29 +348,42 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-29 night and far';   // the
       clearTimeout(skyTm); skyTm = 0; if (!skyS || dead || hid()) return;
       skyTm = setTimeout(() => { skyTm = 0; if (dead) return; const S = o.sky ? o.sky(area.id) : null; if (S && window.Sky) Sky.weather(area.id); if (!S || S.key !== skyKey) { skyDirty = true; kick(); } else skyArm(); }, 60000);
     }
-    // ---- the rain (the Sky appearance): fine slanted streaks, two depths, on a canvas of their own laid over the scene and under the names. It
-    // moves on its own small loop, 24 frames a second at most, only while it rains, the map is in sight (not under the phone's full sheet) and the
-    // page is shown; under reduced motion one still frame. The scene is never drawn for it, so the map still sleeps at rest
-    const rain = { cv: null, g: null, k: 0, drops: [], W: 0, H: 0, dpr: 1, raf: 0, last: 0, seed: 1234567, mo: null };
-    const rainRnd = () => (rain.seed = (rain.seed * 48271) % 2147483647) / 2147483647, RAIN_SLANT = 0.2, RAIN_GAP = 1000 / 24;
+    // ---- the rain (the Sky appearance): fine slanted streaks, two depths, over the scene and under the names. It falls only while it rains, the map is in sight (not under the phone's
+    // full sheet) and the page is shown; under reduced motion one still picture of it. The scene is never drawn for it, so the map still sleeps at rest.
+    // It is laid into the map's own frame, as that frame's last draw call (rainLay: one small tilted rectangle a streak, its soft edges worked out in the shader), so a map that moves in the
+    // rain draws what it draws in clear weather and that one call. At rest, with no frame of the map's coming, a small loop of its own lays the finished frame on the canvas again (the last
+    // stage keeps it: js/map3d/post.js again) and the streaks over it, 24 times a second at most.
+    // Before, and still with ?m3d-rain=old, it was a canvas of its own over the map's, as large as the screen in pixels (rain.cv), cleared and drawn again on a loop of its own and laid over
+    // the map by the browser. That is still what is used where the map's canvas is less fine than the screen (rainFit: the governor's lower levels, a phone in Low Power Mode)
+    const RAINGL = qsv('rain') !== 'old';
+    const rain = { cv: null, g: null, gl: null, k: 0, drops: [], W: 0, H: 0, dpr: 1, raf: 0, last: 0, t: 0, seed: 1234567, mo: null, bad: false };
+    const rainRnd = () => (rain.seed = (rain.seed * 48271) % 2147483647) / 2147483647, RAIN_SLANT = 0.2, RAIN_GAP = 1000 / 24, RAIN_STEP = 1000 / 32;
     const rainSeen = () => !dead && !hid() && !(isPhone() && document.documentElement.classList.contains('sheet-full'));
+    // can the map's own frame hold it: the last stage draws, and the canvas is as fine as the screen (up to 3). Not so on a phone whose sharp frames at rest are off (SP: a slowed screen as in Low Power
+    // Mode, given up, or the graphics memory lost once): its canvas is at ratio 2 then, in the rain as in any weather, and the rain is on a canvas of its own
+    const rainFit = () => RAINGL && !rain.bad && !!POST && POST.live() && Q.post !== false && !Q.postOff && (SHARP || dpr <= 2) && pr >= Math.min(3, dpr) - 0.01;
     function rainSet(k) {
       k = clamp(+k || 0, 0, 1);
-      if (!k) { if (rain.cv) { cancelAnimationFrame(rain.raf); rain.raf = 0; rain.cv.remove(); rain.cv = null; if (rain.mo) { rain.mo.disconnect(); rain.mo = null; } } rain.k = 0; return; }
-      if (!rain.cv) { rain.cv = document.createElement('canvas'); rain.cv.className = 'm3d m3d-rain'; rain.cv.setAttribute('aria-hidden', 'true'); glc.after(rain.cv); rain.g = rain.cv.getContext('2d'); rain.mo = new MutationObserver(rainGo); rain.mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); }
-      rain.k = k; rainSize(); rainDraw(0); rainGo();
+      if (!k) { if (rain.k) { cancelAnimationFrame(rain.raf); rain.raf = 0; rainLayer(false); rainFree(); if (POST) POST.unkeep(); rain.mo.disconnect(); rain.mo = null; } rain.k = 0; return; }
+      if (!rain.mo) { rain.mo = new MutationObserver(rainGo); rain.mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); }
+      rain.k = k; rainLayer(!rainFit()); rainSize(); rainDraw(0); rainGo();
+    }
+    function rainLayer(on) { // the canvas of its own, made (and the finished frame kept for the rain in the map's let go) or taken away
+      if (on && POST) POST.unkeep();
+      if (on && !rain.cv) { rain.cv = document.createElement('canvas'); rain.cv.className = 'm3d m3d-rain'; rain.cv.setAttribute('aria-hidden', 'true'); glc.after(rain.cv); rain.g = rain.cv.getContext('2d'); }
+      else if (!on && rain.cv) { rain.cv.remove(); rain.cv.width = rain.cv.height = 0; rain.cv = rain.g = null; }
     }
     function rainSize() { // the drops for the stage's size and the strength: far ones many, short, hair-thin and faint; near ones fewer, longer, a touch wider, faster
-      if (!rain.cv) return; rain.dpr = Math.min(3, window.devicePixelRatio || 1); rain.W = W; rain.H = H; rain.cv.width = Math.round(W * rain.dpr); rain.cv.height = Math.round(H * rain.dpr);
-      const n = W * H / 1e4 * (0.35 + 0.65 * rain.k); rain.seed = 1234567; rain.drops = [];
+      if (!rain.k) return; rain.dpr = Math.min(3, window.devicePixelRatio || 1); rain.W = W; rain.H = H; if (rain.cv) { rain.cv.width = Math.round(W * rain.dpr); rain.cv.height = Math.round(H * rain.dpr); }
+      const n = W * H / 1e4 * (0.35 + 0.65 * rain.k); rain.seed = 1234567; rain.drops = []; if (rain.gl) rain.gl.n = -1;
       for (let i = 0; i < n * 4; i++) rain.drops.push({ x: rainRnd() * W, y: rainRnd() * H, len: 7 + rainRnd() * 7, w: 0.55, a: 0.12 + rainRnd() * 0.10, v: 900 + rainRnd() * 250 });
       for (let i = 0; i < n * 0.8; i++) rain.drops.push({ x: rainRnd() * W, y: rainRnd() * H, len: 16 + rainRnd() * 14, w: 0.85, a: 0.14 + rainRnd() * 0.12, v: 1500 + rainRnd() * 400 });
     }
-    function rainDraw(dt) {
-      const g = rain.g, Wd = rain.W, Hd = rain.H, col = dark ? '206,220,240' : '255,255,255', edge = dark ? '170,188,210' : '96,110,124', ak = 0.75 + 0.25 * rain.k;
-      g.setTransform(rain.dpr, 0, 0, rain.dpr, 0, 0); g.clearRect(0, 0, Wd, Hd); g.lineCap = 'round';
+    function rainFall(dt) { for (const d of rain.drops) { d.y += d.v * dt; d.x += d.v * dt * RAIN_SLANT; if (d.y - d.len > rain.H) { d.y -= rain.H + d.len + rainRnd() * 40; d.x = rainRnd() * (rain.W + rain.H * RAIN_SLANT) - rain.H * RAIN_SLANT; } } }
+    function rainDraw(dt) { // the drops moved on, and drawn on their own canvas where they have one
+      rainFall(dt); if (!rain.cv) return; const g = rain.g, col = dark ? '206,220,240' : '255,255,255', edge = '96,110,124', ak = 0.75 + 0.25 * rain.k;
+      g.setTransform(rain.dpr, 0, 0, rain.dpr, 0, 0); g.clearRect(0, 0, rain.W, rain.H); g.lineCap = 'round';
       for (const d of rain.drops) {
-        d.y += d.v * dt; d.x += d.v * dt * RAIN_SLANT; if (d.y - d.len > Hd) { d.y -= Hd + d.len + rainRnd() * 40; d.x = rainRnd() * (Wd + Hd * RAIN_SLANT) - Hd * RAIN_SLANT; }
         const x1 = d.x, y1 = d.y, x0 = x1 - d.len * RAIN_SLANT, y0 = y1 - d.len, gr = g.createLinearGradient(x0, y0, x1, y1), a = d.a * ak;
         // a streak: clear at its tail, its colour towards the head; by day a hair of darker edge so it reads on the pale ground too
         gr.addColorStop(0, `rgba(${col},0)`); gr.addColorStop(1, `rgba(${col},${Math.min(0.75, a * (dark ? 1.2 : 2.6)).toFixed(3)})`);
@@ -378,9 +391,49 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-29 night and far';   // the
         g.strokeStyle = gr; g.lineWidth = d.w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
       }
     }
-    function rainTick(t) { rain.raf = 0; if (!rain.cv || RM.matches || !rainSeen()) return; if (t - rain.last >= RAIN_GAP - 2) { const dt = rain.last ? Math.min(0.05, (t - rain.last) / 1000) : 0; rain.last = t; rainDraw(dt); stat.rainFrames = (stat.rainFrames || 0) + 1; } rain.raf = requestAnimationFrame(rainTick); }
-    function rainGo() { if (rain.cv && !rain.raf && !RM.matches && rainSeen()) { rain.last = 0; rain.raf = requestAnimationFrame(rainTick); } }
-    RM.addEventListener('change', () => { if (rain.cv) { rainDraw(0); rainGo(); } }, { signal: sig });
+    // in the map's frame: the same streaks, the edge's line and the streak's over it with round ends as above, in points of the screen from the tail; line: how much of a pixel a line covers
+    function rainMake() {
+      const mat = new THREE.ShaderMaterial({ uniforms: { uSize: { value: new THREE.Vector2() }, uPr: { value: 1 }, uK: { value: new THREE.Vector2() }, uCol: { value: new THREE.Vector3() } },
+        vertexShader: `attribute vec2 aAt; attribute vec3 aOf; uniform vec2 uSize; uniform float uPr; varying vec2 vP; varying vec3 vOf;
+void main() { vec2 d = vec2(${RAIN_SLANT.toFixed(3)}, 1.0) * aOf.x, u = normalize(d); float m = aOf.y * 0.5 + 0.8 + 1.0 / uPr; vP = u * mix(-m, length(d) + m, position.x) + vec2(u.y, -u.x) * position.y * m; vOf = aOf;
+  vec2 p = aAt - d + vP; gl_Position = vec4(p.x / uSize.x * 2.0 - 1.0, 1.0 - p.y / uSize.y * 2.0, 0.0, 1.0); }`,
+        fragmentShader: `uniform float uPr; uniform vec2 uK; uniform vec3 uCol; varying vec2 vP; varying vec3 vOf;
+float line(vec2 p, vec2 a, vec2 b, float r) { vec2 q = b - a; float d = distance(p, a + q * clamp(dot(p - a, q) / dot(q, q), 0.0, 1.0)) * uPr; r *= uPr; return max(0.0, min(r, d + 0.5) - max(-r, d - 0.5)); }
+void main() { vec2 d = vec2(${RAIN_SLANT.toFixed(3)}, 1.0) * vOf.x; float r = vOf.y * 0.5, m = line(vP, vec2(0.0), d, r) * min(0.75, vOf.z * uK.x) * clamp(dot(vP, d) / dot(d, d), 0.0, 1.0), e = uK.y > 0.0 ? line(vP, vec2(0.4, 2.0), d + vec2(0.4, 0.0), r + 0.3) * vOf.z * uK.y : 0.0;
+  gl_FragColor = vec4(uCol * m + vec3(96.0, 110.0, 124.0) / 255.0 * e * (1.0 - m), m + e * (1.0 - m)); }`,
+        depthTest: false, depthWrite: false, fog: false, toneMapped: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat), sc = new THREE.Scene(); mesh.frustumCulled = false; sc.add(mesh); return { mat, mesh, sc, at: null, n: -1, cam: new THREE.Camera(), asked: false };
+    }
+    function rainFree() { if (rain.gl) { rain.gl.mesh.geometry.dispose(); rain.gl.mat.dispose(); rain.gl = null; } }
+    function rainLay(more) { // over what the canvas now shows; more: 1, one draw call more of the map's frame (for stats()); 0, over a frame laid again, which counts nothing
+      const G = rain.gl || (rain.gl = rainMake()), n = rain.drops.length, u = G.mat.uniforms, ak = 0.75 + 0.25 * rain.k;
+      if (G.n !== n) { const g = new THREE.InstancedBufferGeometry(), of = new Float32Array(n * 3); rain.drops.forEach((d, i) => of.set([d.len, d.w, d.a], i * 3)); G.mesh.geometry.dispose(); G.mesh.geometry = g; G.n = g.instanceCount = n; G.at = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2).setUsage(THREE.DynamicDrawUsage);
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0]), 3)); g.setIndex([0, 2, 1, 1, 2, 3]); g.setAttribute('aAt', G.at); g.setAttribute('aOf', new THREE.InstancedBufferAttribute(of, 3)); }
+      const A = G.at.array; for (let i = 0; i < n; i++) { A[i * 2] = rain.drops[i].x; A[i * 2 + 1] = rain.drops[i].y; } G.at.needsUpdate = true;
+      u.uSize.value.set(W, H); u.uPr.value = pr; u.uK.value.set(ak * (dark ? 1.2 : 2.6), dark ? 0 : ak * 0.45); if (dark) u.uCol.value.set(206 / 255, 220 / 255, 240 / 255); else u.uCol.value.set(1, 1, 1);
+      const ir = renderer.info.render, c = ir.calls, t = ir.triangles, was = renderer.autoClear; renderer.autoClear = false; try { renderer.setRenderTarget(null); renderer.render(G.sc, G.cam); } finally { renderer.autoClear = was; } ir.calls = c + more; ir.triangles = t + n * 2 * more;
+      if (!G.asked) { G.asked = true; const p = renderer.properties.get(G.mat).currentProgram; if (p && p.diagnostics && p.diagnostics.runnable === false) throw new Error('its shader'); }
+    }
+    function rainFail(e) { console.warn('3D map, the rain on a canvas of its own: ' + (e && e.message || e)); rain.bad = true; rainFree(); rainLayer(true); rainSize(); rainDraw(0); rainGo(); }
+    // a frame of the map's, just drawn: the rain laid in it, moved on where a thirtieth of a second has gone by. Where such a frame has come not to hold it, or to hold it again: the one way or the other
+    function rainFrame() {
+      if (!rain.k) return; const fit = rainFit(); if (fit === !!rain.cv) { rainLayer(!fit); if (!fit) { rainSize(); rainDraw(0); rainGo(); } } if (!fit) return;
+      const s = rain.t - rain.last; if (s >= RAIN_STEP && !RM.matches && rainSeen()) { rainFall(rain.last ? Math.min(0.05, s / 1000) : 0); rain.last = rain.t; stat.rainFrames = (stat.rainFrames || 0) + 1; }
+      try { rainLay(1); } catch (e) { rainFail(e); }
+    }
+    // a refresh of the screen without the scene drawn: the drops moved on, 24 times a second at most, on their own canvas or over the finished frame laid again. Between the frames of the ambient
+    // motion, 30 a second, those hold it and this only waits, unless one comes late. No finished frame there (let go, or none drawn yet with the rain in it): the scene is drawn once more, which keeps one, and moves them on
+    function rainStep(t) {
+      if (t - rain.last < RAIN_GAP - 2 || (!rain.cv && ambTimer && !gov.probing && t - rain.last < 45)) return;
+      if (!rain.cv && !(rainFit() && POST.again())) { if (stat.firstFrame) { needs = true; kick(); } return; }
+      const dt = rain.last ? Math.min(0.05, (t - rain.last) / 1000) : 0; rain.last = t; rainDraw(dt); stat.rainFrames = (stat.rainFrames || 0) + 1; if (!rain.cv) try { rainLay(0); } catch (e) { rainFail(e); }
+    }
+    // a frame of the map's own that has not drawn the scene (names that fade, work the pumps still have, models on their way: draw): the rain in it falls on all the same
+    function rainRest(t) { if (rain.k && !rain.cv && !RM.matches && rainSeen()) rainStep(t); }
+    // its own loop. On a canvas of its own it always runs; else only while no frame of the map's is asked for: those hold the rain (rainFrame, rainRest), and start this again as they end
+    function rainTick(t) { rain.raf = 0; if (!rain.k || RM.matches || !rainSeen() || (!rain.cv && raf)) return; rainStep(t); if (!rain.raf && (rain.cv || !raf)) rain.raf = requestAnimationFrame(rainTick); }
+    function rainGo() { if (rain.k && !rain.raf && !RM.matches && rainSeen() && (rain.cv || !raf)) { if (rain.cv) rain.last = 0; rain.raf = requestAnimationFrame(rainTick); } }
+    RM.addEventListener('change', () => { if (rain.k) { rainDraw(0); rainGo(); } }, { signal: sig });
 
     // ---- the camera ----
     const dOf = w => w * F * H / (2 * W);                                 // how far the camera stands for a ground width w at the centre
@@ -2474,7 +2527,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     const draw3 = () => { inView(); if (land.VALLEY) lvSkip(); if (!POST) return void renderer.render(scene, camera); let f = 1; if (C) { const p = planeAt(C, W / 2, H * 0.56, focusY()); f = Math.hypot(p[0] - C.px, focusY() - C.py, p[1] - C.pz); }
       // (the fog bank, to the stage: how much it hides where it lies thickest, all its layers together; the stage's shade and ink go by that much)
       let bank = 0; for (const F of [fogBank, fogWide]) if (F && F.group.visible) { let open = 1; F.group.children.forEach((m, k) => { open *= 1 - Math.min(1, F.U.uK.value * (1 - k * 0.14)); }); bank = Math.max(bank, 1 - open); }
-      POST.fog = [fogBank, fogWide].find(F => F && F.ht && F.group.visible) || null; POST.draw(scene, camera, Q.post !== false && !Q.postOff, f, bank, bigC() ? [Math.floor(W * 2), Math.floor(H * 2)] : null, SP.on); };   // (what the stage keeps sharp: the ground a little below the middle of the screen, where the eye rests)
+      POST.fog = [fogBank, fogWide].find(F => F && F.ht && F.group.visible) || null; POST.keep = rain.k > 0 && rainFit(); POST.draw(scene, camera, Q.post !== false && !Q.postOff, f, bank, bigC() ? [Math.floor(W * 2), Math.floor(H * 2)] : null, SP.on); rainFrame(); };   // (what the stage keeps sharp: the ground a little below the middle of the screen, where the eye rests)
     // motion: a landmark's model that comes into sight (its size on screen past the threshold in updateScene, or the quiz over) rises from the ground over 320 ms, its
     // height from 2% of what updateScene gave it; the skylines once, as they join (build step 7), over 450 ms as the chunks grow. Not at the first frame (it fades in:
     // firstFade); going, at once. Transforms only (every model and skyline is a mesh of its own: addBuilt). The shadows are drawn again once, at the end (while the map
@@ -3084,7 +3137,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     function frame(t, direct) { if (dead || (held && !direct) || (LG && LG.S.gone)) { raf = 0; return; } if (stat.firstFrame) return draw(t, direct); try { draw(t, direct); } catch (e) { giveUp(e); } } // direct: drawn in this task (resize, warm-up), not at a screen refresh
     function draw(t, direct) {
       const asked = !direct && !!raf && raf === rafOwn, sawMv = ptrMv, m0 = mode, tm = onDraw ? [now()] : null, rec = tm ? frameRec(t - govT, direct) : null; ptrMv = false; if (direct) worked(); if (tm) tm.sh = stat.shadowAt; // asked: this frame was asked for by the one before (as govern); tm, rec: the speed test's log (frameRec)
-      raf = 0; const gap = t - lastT, dt = Math.min(50, gap || 16), fgap = direct ? Infinity : t - govT; lastT = t; if (!direct) govT = t; let busy = false; // fgap: the time between two screen refreshes that drew, for the governor (kick resets lastT on every touch)
+      raf = 0; rain.t = t; const gap = t - lastT, dt = Math.min(50, gap || 16), fgap = direct ? Infinity : t - govT; lastT = t; if (!direct) govT = t; let busy = false; // fgap: the time between two screen refreshes that drew, for the governor (kick resets lastT on every touch)
       if (g2 && g2.dirty && ptrs.size >= 2) twoFingers();
       if (tight) { const g = tight; limit(cur); if (mode === 'drag' || mode === 'still') Object.assign(goal, cur); if (now() - g.t >= 500) tight = null; busy = true; }
       if (mode === 'fly' && fly) { stepFly(t); busy = true; }
@@ -3122,6 +3175,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (PH && raf) lastT = t;   // (something in this frame asked for the next already, kick: no second chain below; and the next frame's step in time is counted from this frame, not from the middle of it, where kick set lastT)
       if (!hid() && (busy || anim || needs || addQ.some(a => !a.rest || !moving) || (upQ.length && !moving) || (byFrame() && pumpWork()) || lvDue() || arDue() || (coarse && ptrs.size && sawMv))) { if (!(PH && raf)) raf = requestAnimationFrame(frame); }   // (a finger at rest on the map: the pumps' turns go on while there is work; on a touch screen a finger that moved: the next frame, so the governor judges frames, not the finger's pauses)
       else { probe(); if (SHARP) { if (!SP.on) sharpArm(); else if (only) sharpAsk(); } if (me && !meTimer) meTimer = setTimeout(() => { meTimer = 0; if (!dead) kick(); }, 33); if (amb && !ambTimer) ambArm(AMB_GAP - 5); } // the location dot's pulse alone: a frame every 33 ms at most, and the ambient motion goes on
+      if (stat.drawn < t0) rainRest(t); if (!raf) rainGo();   // (the scene not drawn in this frame: the rain falls on over the one before; no frame of the map's coming: by itself)
       rafOwn = raf; // (the frame the next one is asked for by)
       if (tm) { const ms = [1, 2, 3, 4, 5].map(k => tm[k] - tm[k - 1]); if (direct && fAcc) { fAcc.ms = fAcc.ms.map((v, k) => v + ms[k]); fAcc.asked = !!raf || !coarse; EVa.direct = (EVa.direct || 0) + 1; } else fAcc = { t0: tm[0], sh: tm.sh, mode: ptrs.size > 1 ? 'pinch' : ptrs.size ? 'drag' : busy && (m0 === 'fly' || m0 === 'smooth' || m0 === 'inertia') ? m0 : only ? 'ambient' : anim || busy ? 'anim' : 'still', asked: !!raf || !coarse, ms }; onDraw(t, mv || !!anim, only, rec); }
       if (busy && o.onMove) o.onMove();
@@ -3322,7 +3376,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       // the tilt is nearly straight down from the distance of the first screen (the bay core, as the flat map lands on it)
       const all = base.regionBBox('all'); dFar = Math.max(400, dOf(Math.max(all[2] - all[0], (all[3] - all[1]) * W / H) * 1.06));
       if (!first) { const refit = s => { s.w = s.w * W / W0; return limit(s); }; refit(cur); refit(goal); if (fly) { refit(fly.from); refit(fly.to); } } // keep scale and centre through the new box
-      sync(); needs = true; if (rain.cv) { rainSize(); rainDraw(0); }
+      sync(); needs = true; if (rain.k) { rainSize(); rainDraw(0); }
       // the new size has just cleared both canvases: draw them again in this task, not at the next animation frame, so a resize never
       // shows a black stage (before the scene is ready: its water)
       if (ready) { if (raf) { cancelAnimationFrame(raf); raf = 0; } lastT = now(); frame(lastT, true); } else { renderer.clear(); kick(); }
@@ -3378,7 +3432,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         const L = LG && LG.S; return { judged: gov.inN || 0, leftOut: gov.outN || 0, level: Q.level, geometry: geo, geometryPeak: stat.geoPeak, geometryPage: LG ? js : geo, letGo: L ? Object.assign(LG.kept(), { on: L.on, busy: LG.busy(), back: L.back, backBytes: L.backBytes, backMs: +L.backMs.toFixed(1), backBy: Object.assign({}, L.backBy), lost: L.lost }) : null, targets: shadow + post, targetsBy: { shadow, stages: post }, alive: { real: rb.live, tall: rb.tall.length, fabric: fab.live, parks: pk && pk.chunks ? pk.chunks.size : 0, streets: st && st.chunks ? st.chunks.size : 0, roads: [...rd.chunks.values()].filter(c => c.mesh).length, ribbons: rd.far.length, landmarks: icons.filter(ic => !ic.late).length }, units: r1(stat.unit), unitsMoving: r1(stat.unitMv), unitsCount: Object.assign({}, stat.unitN), unitsOver: Object.assign({}, stat.unitOver), lost: stat.lost, phone: PH }; },
       stats(lite) { const info = renderer.info; let tris = 0; const seen = q => { for (let p = q; p; p = p.parent) if (!p.visible) return false; return true; }; if (!lite) scene.traverse(q => { if ((q.isMesh || q.isPoints) && seen(q) && q.geometry) { const g = q.geometry, n = q.isPoints ? 0 : Math.min(g.drawRange.count, g.index ? g.index.count : g.attributes.position.count) / 3; tris += n * (q.isInstancedMesh ? q.count : g.isInstancedBufferGeometry ? g.instanceCount : 1); } });
         return { ready, blocks: stat.blocks, build: stat.build, firstFrame: stat.firstFrame ? Math.round(stat.firstFrame - stat.t0) : 0, sinceNav: stat.firstFrame ? Math.round(stat.firstFrame) : 0, frames: stat.frames, lastMs: +stat.lastMs.toFixed(2), sceneTriangles: Math.round(tris), calls: info.render.calls, triangles: info.render.triangles, pr, size: [W, H], dark, area: area.id, tilt: +camOf(cur).ph.toFixed(3), leanHeld: +cur.hk.toFixed(3), quality: Q.level, post: POST ? Object.assign(POST.state(), { dropped: !!Q.postOff, fails: gov.postFails || 0 }) : null, sharp: { able: SHARP, can: sharpCan(), on: SP.on, off: SP.off, fails: SP.fails, late: SP.late, pr: prS() }, gov: { last: gov.last || 0, good: gov.good, fails: gov.fails.slice(), idle: +(gov.idle || 0).toFixed(1), cap: +(gov.cap || 0).toFixed(1), trial: gov.try ? gov.try.from : -1, min: gov.min === Infinity ? 0 : +gov.min.toFixed(1) }, fog: fogBank ? +fogBank.U.uK.value.toFixed(3) : 0, land: { relief: !!RL, close: fineOn, closeReady: !!fineMesh, closeWaits: !!fineMesh && upQ.includes(fineMesh), fineY: fineMesh ? fineMesh.position.y : null, parked, places: RL ? RL.fineList.length : 0 }, outline: { sel, sub: selSub, edge: sel >= 0 && edgeMeshes.has(sel) ? edgeMeshes.get(sel).key.split('|')[0] === P.accent : null, line: selKey.split('|').slice(0, 2).join('|'), lines: selMeshes.length }, real: { on: !!rb.gen, chunks: rb.live, buildings: rb.n, triangles: rb.tris, queue: rb.queue.length + (rb.job ? 1 : 0), tall: { groups: rb.tall.length, of: rb.gen ? rb.gen.tallCount : 0, buildings: rb.tall.reduce((s, t) => s + t.n, 0), triangles: rb.tall.reduce((s, t) => s + t.tris, 0), rise: rb.tallU ? +rb.tallU.uGrow.value.toFixed(2) : 0 } }, fabric: { chunks: fab.live, buildings: fab.nb, trees: fab.nt, grow: +fabU.uGrow.value.toFixed(2), queue: fab.queue.length + addQ.length, waiting: addQ.length }, why: stat.why, ambient: { on: ambOn(), t: +ambT.toFixed(2), frames: stat.amb, left: Math.max(0, Math.round(ambUntil - now())), ferry: ferries[0] ? [+ferries[0].mesh.position.x.toFixed(3), +ferries[0].mesh.position.z.toFixed(3)] : null }, view: Object.assign({ ph: +camOf(cur).ph.toFixed(3) }, cur),
-          shadows: Q.shadows, fab: Q.fab, dpr, gpu: gpuName(), moving, shadowDraws: stat.shadowDraws, tune: Object.assign({}, T, TQ), sky: skyS ? skyKey : null, rain: rain.cv ? { k: rain.k, frames: stat.rainFrames || 0, running: !!rain.raf } : null }; }, // (sky: the Sky appearance's key in use; rain: its strength, the frames its loop drew, whether it runs)
+          shadows: Q.shadows, fab: Q.fab, dpr, gpu: gpuName(), moving, shadowDraws: stat.shadowDraws, tune: Object.assign({}, T, TQ), sky: skyS ? skyKey : null, rain: rain.k ? { k: rain.k, own: !!rain.cv, n: rain.drops.length, frames: stat.rainFrames || 0, running: !!rain.raf } : null }; }, // (sky: the Sky appearance's key in use; rain: its strength, whether on a canvas of its own (else in the map's frame), how many streaks, how often they moved on, whether its own loop runs)
       bench(n = 60, sharp) { SP.on = !!sharp && bigC() && sharpCan(); // n frames spread along the flight in progress or, at rest, a small orbit; each forced to finish on the GPU; sharp: at the size of a frame at rest where the phone has it (SP), else as a moving one
         const gl = renderer.getContext(), px = new Uint8Array(4), keep = Object.assign({}, cur), times = [], mv0 = moving; moving = true; // (drawn as moving frames: the shadow rule and the rest as under a finger)
         for (let i = 0; i < n; i++) { cur.th = keep.th + Math.sin(i / n * Math.PI * 2) * 0.12; cur.w = keep.w * (1 + 0.25 * Math.sin(i / n * Math.PI)); cur.cx = keep.cx + Math.sin(i * 0.2) * keep.w * 0.05; const t0 = now(); C = camOf(cur); const vx = C.vex; C.vex = vex; prepare(16); updateScene(t0, vx, 16); draw3(); drawOverlay(t0, 16); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); times.push(now() - t0); }

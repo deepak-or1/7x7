@@ -268,12 +268,13 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
   //     live(): would a frame go through the stage (the device took it, and some dial is above 0)?
   //     free(): its pictures given back to the GPU, for when it will not draw for a while (the next frame through it makes them again); freeSharp(): the
   //       sharp ones alone; sharpOk(): false once the device could not make those (that frame was then drawn light),
+  //     keep: set before a frame, true: its finished picture is kept, and again() lays it on the canvas once more without the scene (true if it did): the rain moving over a map at rest; unkeep(): no longer, and the picture made for it given back,
   //     state(): for stats(), dispose() }
   function make(THREE, renderer, o) {
     if (!K.on || !renderer.capabilities.isWebGL2) return null;
     const aa = !o || o.aa !== false, own = !!o && !!o.own, lean = !!o && !!o.lean, SHARP_AA = 2, sz = new THREE.Vector2(), V2 = (x, y) => new THREE.Vector2(x, y);
     const PT = M3D.paint, P = PT && PT.live && PT.PO || null, AU = PT && PT.live && PT.AU || 0;   // (the pop's numbers, null: none; AU: no halo, js/map3d/paint.js)
-    let ok = true, tried = false, T = null, TL = null, TS = null, TP = null, plainNo = false, plainTried = false, sharpNo = false, sharpTried = false, last = false, frames = 0, np = 0;
+    let ok = true, tried = false, T = null, TL = null, TS = null, TP = null, plainNo = false, plainTried = false, sharpNo = false, sharpTried = false, last = false, frames = 0, np = 0, kept = null;   // (kept: the picture the canvas now shows, whole, where one was asked for: stage.keep)
     const tri = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), null); tri.frustumCulled = false;
     const quad = new THREE.Scene(), cam = new THREE.Camera(); quad.add(tri); quad.matrixAutoUpdate = false; quad.matrixWorldAutoUpdate = false;
     const U = { cam: { value: new THREE.Vector4() }, D: { value: null } };
@@ -289,7 +290,7 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
     const sv = new THREE.Vector3(), mats = [half, blur, blur5, bright, inkM, out, copy].concat(fogM || []);
     const target = (w, h, main, n = 4, format = THREE.RGBAFormat) => { const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format, type: THREE.UnsignedByteType, depthBuffer: !!main, stencilBuffer: false, generateMipmaps: false, samples: main && aa ? n : 0 });
       if (main === true) { const d = t.depthTexture = new THREE.DepthTexture(w, h); d.type = THREE.UnsignedIntType; d.minFilter = d.magFilter = THREE.NearestFilter; } return t; };
-    const drop = S => { const O = S === TS ? TL : TS; if (S) for (const k in S) if (S[k] && S[k].isWebGLRenderTarget && !(O && O[k] === S[k])) { if (S[k].depthTexture) S[k].depthTexture.dispose(); S[k].dispose(); } };
+    const drop = S => { const O = S === TS ? TL : TS; if (S) for (const k in S) if (S[k] && S[k].isWebGLRenderTarget && !(O && O[k] === S[k])) { if (S[k] === kept) kept = null; if (S[k].depthTexture) S[k].depthTexture.dispose(); S[k].dispose(); } };
     const freeSharp = () => { drop(TS); if (T === TS) T = null; TS = null; }, free = () => { freeSharp(); drop(TL); TL = T = null; }, freePlain = () => { if (TP) TP.dispose(); TP = null; };
     // the pictures at the canvas's size in pixels (or the light one): the scene's own and the ink's, two halves, two quarters and the glow's two, two eighths;
     // o: a light frame finished, before it is enlarged. T: the set this frame is drawn in: TS the sharp one, TL the other. The sharp set's halves, quarters
@@ -297,12 +298,12 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
     // set is asked about once more (sharpTried): one made after a turn of the phone may find no memory where the first did
     function fit(light, sharp, like) {
       freePlain(); renderer.getDrawingBufferSize(sz); const w = light ? light[0] : sz.x, h = light ? light[1] : sz.y, S = sharp ? TS : TL;
-      if (S && S.w === w && S.h === h) { T = S; if (light && !T.o) T.o = target(w, h); return; } drop(S);
+      if (S && S.w === w && S.h === h) { T = S; if (light) { T.lt = true; if (!T.o) T.o = target(w, h); } return; } drop(S);
       const [lw, lh] = like || [w, h], d = n => [Math.max(1, Math.ceil(lw / n)), Math.max(1, Math.ceil(lh / n))];
       // (lean, the phone's: the two sets' halves, quarters and eighths are one and the same pictures where they are of one size, as nothing in them lasts from a frame to the next; and the ink's picture has
       // only what is read of it: the ink, and the edges' light beside it where that is drawn. The same picture on the screen, to the pixel)
       const O = lean ? sharp ? TL : TS : null, one = (k, n) => { const [a, b] = d(n), q = O && O[k]; return q && q.width === a && q.height === b ? q : target(a, b); }, ink = lean ? P && !AU ? THREE.RGFormat : THREE.RedFormat : THREE.RGBAFormat;
-      T = { w, h, s: target(w, h, true, sharp ? SHARP_AA : 4), o: light ? target(w, h) : null, k: target(w, h, false, 4, ink), h1: one('h1', 2), h2: one('h2', 2), q1: one('q1', 4), q2: one('q2', 4), g1: one('g1', 4), g2: one('g2', 4), e1: one('e1', 8), e2: one('e2', 8) }; if (sharp) { TS = T; sharpTried = false; } else TL = T;
+      T = { w, h, lt: !!light, s: target(w, h, true, sharp ? SHARP_AA : 4), o: light ? target(w, h) : null, k: target(w, h, false, 4, ink), h1: one('h1', 2), h2: one('h2', 2), q1: one('q1', 4), q2: one('q2', 4), g1: one('g1', 4), g2: one('g2', 4), e1: one('e1', 8), e2: one('e2', 8) }; if (sharp) { TS = T; sharpTried = false; } else TL = T;
     }
     const pass = (m, to) => { tri.material = m; renderer.setRenderTarget(to); renderer.render(quad, cam); np++; };
     const run = (m, from, to, dx, dy) => { m.uniforms.tC.value = from.texture; m.uniforms.uDir.value.set(dx / from.width, dy / from.height); pass(m, to); };
@@ -321,7 +322,13 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
       if (own && lean) return plain(scene, camera);
       renderer.setRenderTarget(null); renderer.render(scene, camera);
     }
+    // stage.keep: a frame is finished in a picture of the stage's own (o, which a light frame has anyway) and copied onto the canvas; again: that copy once more, and no other pass. False where
+    // there is no such picture: no frame drawn through the stage yet, or its pictures let go
+    function again() { if (!kept || !live()) return false; const ir = renderer.info.render, c0 = ir.calls, t0 = ir.triangles; copy.uniforms.tC.value = kept.texture; pass(copy, null); ir.calls = c0; ir.triangles = t0; return true; }
+    // (lt, a set that light frames are drawn in: its picture stays, with or without the rain)
+    function unkeep() { stage.keep = false; kept = null; for (const S of [TS, TL]) if (S && S.o && !S.lt) { S.o.dispose(); S.o = null; } }
     function draw(scene, camera, on, focus, bank, lightSize, wantSharp) {
+      kept = null;
       const hi = Math.min(1, Math.max(0, (camera.position.y - 60) / 140)), g = hi * hi * (3 - 2 * hi), fd = Math.max(0.05, focus || 1);   // (g: 0 close in, 1 at the wide overview)
       const fair = 1 - Math.min(1, Math.max(0, bank || 0));   // (under the fog bank the glow and the tone go with the shade and the ink: fog is pale all over, so the glow would spread over the whole picture and the tone warm it, and a foggy city is to stay the cool grey it was)
       const nt = P ? PT.state.x : 0, deck = P ? PT.state.y : 0;   // (the pop: how much of a night it is, how much of a deck of cloud)
@@ -330,7 +337,8 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
       if (!on || !live()) { last = false; plain(scene, camera); return; }
       const sharp = !!wantSharp && !sharpNo, light = sharp ? null : lightSize || null;
       try {   // (whatever goes wrong in the stage's own passes leaves the stage out, not the map: the frame is then drawn as before)
-      const like = sharp ? lightSize : null; fit(light, sharp, like); const th = Math.tan(camera.fov * Math.PI / 360), k = T.h / 1688, kl = like ? like[1] / 1688 : k, ink = camera.position.y > 44 * kl ? 0 : K.ink * (P ? P.ink : 1);   // (from that high nothing is near enough to be inked: the pass is left out. kl: the light frame's scale, by which a sharp one is inked as far off as it is)
+      const like = sharp ? lightSize : null; fit(light, sharp, like); if (stage.keep && !T.o) { T.o = target(T.w, T.h); if (sharp) sharpTried = false; }
+      const th = Math.tan(camera.fov * Math.PI / 360), k = T.h / 1688, kl = like ? like[1] / 1688 : k, ink = camera.position.y > 44 * kl ? 0 : K.ink * (P ? P.ink : 1);   // (from that high nothing is near enough to be inked: the pass is left out. kl: the light frame's scale, by which a sharp one is inked as far off as it is)
       if (!tried || (sharp && !sharpTried)) try { renderer.getContext().getError(); } catch (e) {}   // (an error left from before the stage is not the stage's)
       U.cam.value.set(camera.near, camera.far, th * camera.aspect, th); U.D.value = T.s.depthTexture;
       STREAK.value = Math.min(1, wetK); let fogOn = false; const FB = fogM && !fogNo && stage.fog;   // (the bank: is any of it in the view, and which sheets are over the camera; one it is just going through fades out for that while)
@@ -354,7 +362,7 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
       if (ink > 0) { inkM.uniforms.uPx.value.set(1 / T.w, 1 / T.h); inkM.uniforms.uInk.value.set(Math.max(1, Math.round(2 * k)), kl); pass(inkM, T.k); }   // (the ring a whole number of pixels: its readings fall on the middles of pixels)
       const u = out.uniforms; u.tK.value = T.k.texture; u.tC.value = pic; u.tH.value = T.h1.texture; u.tQ.value = T.q1.texture; u.tG.value = T.g1.texture; u.tE.value = T.e1.texture; u.uPx.value.set(1 / T.w, 1 / T.h);
       u.uK.value.set(ao, ink, foc, glow); u.uT.value.set(tone, fd, k / kl, k); const fg = scene.fog; if (fg && fg.isFog) u.uF.value.set(fg.near, Math.max(fg.far, fg.near + 1e-3), 1 - Math.min(1, Math.max(0, bank || 0))); else u.uF.value.set(1e9, 2e9, 1);
-      if (light) { pass(out, T.o); copy.uniforms.tC.value = T.o.texture; pass(copy, null); } else pass(out, null); last = true; frames++; ir.calls = c0 + np; ir.triangles = t0 + np;   // (the renderer counts its last draw only: the frame's count is the scene's and one for each pass, for stats())
+      if (light || stage.keep) { pass(out, T.o); copy.uniforms.tC.value = T.o.texture; pass(copy, null); if (stage.keep) kept = T.o; } else pass(out, null); last = true; frames++; ir.calls = c0 + np; ir.triangles = t0 + np;   // (the renderer counts its last draw only: the frame's count is the scene's and one for each pass, for stats())
       // the first frame through the stage: did the device take it? (one question of the GPU, once: a picture it could not make, or a shader
       // it could not build, and every later frame is drawn as before)
       if (!tried) { tried = true; try { const gl = renderer.getContext(), err = gl.getError(); const bad = mats.find(m => { const p = renderer.properties.get(m).currentProgram; return p && p.diagnostics && p.diagnostics.runnable === false; });
@@ -371,7 +379,7 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
     // the colour and the depth again for each sample. For the readout, js/map3d.js memory)
     const bytesOf = t => { if (!t || !t.isWebGLRenderTarget) return 0; const px = t.width * t.height * 4, n = t.samples || 0, f = t.texture.format; if (f === THREE.RedFormat || f === THREE.RGFormat) return px / (f === THREE.RedFormat ? 4 : 2); return px + n * px + (t.depthBuffer ? n * px + (t.depthTexture || !n ? px : 0) : 0); };
     const bytes = () => { let n = bytesOf(TP); const all = new Set(); for (const S of [TS, TL]) if (S) for (const k in S) all.add(S[k]); for (const t of all) n += bytesOf(t); return n; };
-    const stage = { mid: 0, fog: null, enc: c => c.convertLinearToSRGB(), draw, warm, live, free, freeSharp, bytes, sharpOk: () => !sharpNo, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, light: TL ? [TL.w, TL.h] : null, sharp: TS ? [TS.w, TS.h] : null, plain: TP ? [TP.width, TP.height] : null, dials: K }),
+    const stage = { mid: 0, fog: null, keep: false, again, unkeep, enc: c => c.convertLinearToSRGB(), draw, warm, live, free, freeSharp, bytes, sharpOk: () => !sharpNo, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, light: TL ? [TL.w, TL.h] : null, sharp: TS ? [TS.w, TS.h] : null, plain: TP ? [TP.width, TP.height] : null, dials: K }),
       dispose() { free(); freePlain(); for (const m of mats) m.dispose(); tri.geometry.dispose(); } };
     return stage;
   }

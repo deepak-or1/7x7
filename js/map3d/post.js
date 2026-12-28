@@ -271,7 +271,7 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
   //     state(): for stats(), dispose() }
   function make(THREE, renderer, o) {
     if (!K.on || !renderer.capabilities.isWebGL2) return null;
-    const aa = !o || o.aa !== false, own = !!o && !!o.own, SHARP_AA = 2, sz = new THREE.Vector2(), V2 = (x, y) => new THREE.Vector2(x, y);
+    const aa = !o || o.aa !== false, own = !!o && !!o.own, lean = !!o && !!o.lean, SHARP_AA = 2, sz = new THREE.Vector2(), V2 = (x, y) => new THREE.Vector2(x, y);
     const PT = M3D.paint, P = PT && PT.live && PT.PO || null, AU = PT && PT.live && PT.AU || 0;   // (the pop's numbers, null: none; AU: no halo, js/map3d/paint.js)
     let ok = true, tried = false, T = null, TL = null, TS = null, TP = null, plainNo = false, plainTried = false, sharpNo = false, sharpTried = false, last = false, frames = 0, np = 0;
     const tri = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), null); tri.frustumCulled = false;
@@ -287,9 +287,9 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
     const copy = mat('uniform sampler2D tC; varying vec2 vUv;\nvoid main() { gl_FragColor = vec4(texture2D(tC, vUv).rgb, 1.0); }', { tC: { value: null } });   // a finished picture onto the canvas (a light frame: enlarged)
     const V4 = () => ({ value: new THREE.Vector4() }), fogM = P && GLI ? mat(FS_FOG(), Object.assign({ tC: { value: null }, uPx: { value: V2(1, 1) }, uV: { value: new THREE.Matrix4() }, uFgM: { value: null }, uFgN: { value: null }, uFgH: { value: null }, uFgB: V4(), uFgQ: V4(), uFgY: V4(), uFgP: V4(), uFgV: V4(), uFgS: V4(), uFgC: { value: new THREE.Color() } }, PT.FOGU)) : null; let fogNo = false;
     const sv = new THREE.Vector3(), mats = [half, blur, blur5, bright, inkM, out, copy].concat(fogM || []);
-    const target = (w, h, main, n = 4) => { const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: !!main, stencilBuffer: false, generateMipmaps: false, samples: main && aa ? n : 0 });
+    const target = (w, h, main, n = 4, format = THREE.RGBAFormat) => { const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format, type: THREE.UnsignedByteType, depthBuffer: !!main, stencilBuffer: false, generateMipmaps: false, samples: main && aa ? n : 0 });
       if (main === true) { const d = t.depthTexture = new THREE.DepthTexture(w, h); d.type = THREE.UnsignedIntType; d.minFilter = d.magFilter = THREE.NearestFilter; } return t; };
-    const drop = S => { if (S) for (const k in S) if (S[k] && S[k].isWebGLRenderTarget) { if (S[k].depthTexture) S[k].depthTexture.dispose(); S[k].dispose(); } };
+    const drop = S => { const O = S === TS ? TL : TS; if (S) for (const k in S) if (S[k] && S[k].isWebGLRenderTarget && !(O && O[k] === S[k])) { if (S[k].depthTexture) S[k].depthTexture.dispose(); S[k].dispose(); } };
     const freeSharp = () => { drop(TS); if (T === TS) T = null; TS = null; }, free = () => { freeSharp(); drop(TL); TL = T = null; }, freePlain = () => { if (TP) TP.dispose(); TP = null; };
     // the pictures at the canvas's size in pixels (or the light one): the scene's own and the ink's, two halves, two quarters and the glow's two, two eighths;
     // o: a light frame finished, before it is enlarged. T: the set this frame is drawn in: TS the sharp one, TL the other. The sharp set's halves, quarters
@@ -299,19 +299,26 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
       freePlain(); renderer.getDrawingBufferSize(sz); const w = light ? light[0] : sz.x, h = light ? light[1] : sz.y, S = sharp ? TS : TL;
       if (S && S.w === w && S.h === h) { T = S; if (light && !T.o) T.o = target(w, h); return; } drop(S);
       const [lw, lh] = like || [w, h], d = n => [Math.max(1, Math.ceil(lw / n)), Math.max(1, Math.ceil(lh / n))];
-      T = { w, h, s: target(w, h, true, sharp ? SHARP_AA : 4), o: light ? target(w, h) : null, k: target(w, h), h1: target(...d(2)), h2: target(...d(2)), q1: target(...d(4)), q2: target(...d(4)), g1: target(...d(4)), g2: target(...d(4)), e1: target(...d(8)), e2: target(...d(8)) }; if (sharp) { TS = T; sharpTried = false; } else TL = T;
+      // (lean, the phone's: the two sets' halves, quarters and eighths are one and the same pictures where they are of one size, as nothing in them lasts from a frame to the next; and the ink's picture has
+      // only what is read of it: the ink, and the edges' light beside it where that is drawn. The same picture on the screen, to the pixel)
+      const O = lean ? sharp ? TL : TS : null, one = (k, n) => { const [a, b] = d(n), q = O && O[k]; return q && q.width === a && q.height === b ? q : target(a, b); }, ink = lean ? P && !AU ? THREE.RGFormat : THREE.RedFormat : THREE.RGBAFormat;
+      T = { w, h, s: target(w, h, true, sharp ? SHARP_AA : 4), o: light ? target(w, h) : null, k: target(w, h, false, 4, ink), h1: one('h1', 2), h2: one('h2', 2), q1: one('q1', 4), q2: one('q2', 4), g1: one('g1', 4), g2: one('g2', 4), e1: one('e1', 8), e2: one('e2', 8) }; if (sharp) { TS = T; sharpTried = false; } else TL = T;
     }
     const pass = (m, to) => { tri.material = m; renderer.setRenderTarget(to); renderer.render(quad, cam); np++; };
     const run = (m, from, to, dx, dy) => { m.uniforms.tC.value = from.texture; m.uniforms.uDir.value.set(dx / from.width, dy / from.height); pass(m, to); };
     function fail(why) { ok = false; free(); try { console.warn('3D map: the last stage is left out (' + why + ')'); } catch (e) {} }
     const live = () => ok && K.ao + K.ink + K.focus + K.glow + K.tone > 0.004;
     // a frame without the stage: straight to the canvas, or (own) antialiased in a picture of the canvas's size and copied onto it
+    // (lean: that canvas has no depth of its own, so where the antialiased picture can not be had it is a plain one, never the canvas itself)
     function plain(scene, camera) {
+      if (own && lean && (!aa || plainNo)) { renderer.getDrawingBufferSize(sz); if (!TP || TP.width !== sz.x || TP.height !== sz.y || TP.samples) { freePlain(); TP = target(sz.x, sz.y, 'depth', 0); }
+        renderer.setRenderTarget(TP); renderer.render(scene, camera); const ir = renderer.info.render, c0 = ir.calls, t0 = ir.triangles; copy.uniforms.tC.value = TP.texture; pass(copy, null); ir.calls = c0 + 1; ir.triangles = t0 + 1; return; }
       if (own && aa && !plainNo) try {
         const gl = renderer.getContext(); if (!plainTried) gl.getError(); renderer.getDrawingBufferSize(sz); if (!TP || TP.width !== sz.x || TP.height !== sz.y) { freePlain(); TP = target(sz.x, sz.y, 'depth'); }
         renderer.setRenderTarget(TP); renderer.render(scene, camera); const ir = renderer.info.render, c0 = ir.calls, t0 = ir.triangles; copy.uniforms.tC.value = TP.texture; pass(copy, null); ir.calls = c0 + 1; ir.triangles = t0 + 1;
         if (plainTried || !gl.getError()) { plainTried = true; return; } plainNo = true; freePlain();
       } catch (e) { plainNo = true; freePlain(); }
+      if (own && lean) return plain(scene, camera);
       renderer.setRenderTarget(null); renderer.render(scene, camera);
     }
     function draw(scene, camera, on, focus, bank, lightSize, wantSharp) {
@@ -362,8 +369,8 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
     const warm = use => { if (!live() || !(K.ink > 0) || !T) return; const m = tri.material; tri.material = inkM; try { if (use) { renderer.setRenderTarget(T.k); renderer.render(quad, cam); renderer.setRenderTarget(null); } else renderer.compile(quad, cam); } catch (e) {} tri.material = m; };
     // (bytes: what its pictures hold in the graphics card, worked out from their sizes: 4 bytes a pixel for the colour, as many for a depth picture, and for one drawn with several samples
     // the colour and the depth again for each sample. For the readout, js/map3d.js memory)
-    const bytesOf = t => { if (!t || !t.isWebGLRenderTarget) return 0; const px = t.width * t.height * 4, n = t.samples || 0; return px + n * px + (t.depthBuffer ? n * px + (t.depthTexture || !n ? px : 0) : 0); };
-    const bytes = () => { let n = bytesOf(TP); for (const S of [TS, TL]) if (S) for (const k in S) n += bytesOf(S[k]); return n; };
+    const bytesOf = t => { if (!t || !t.isWebGLRenderTarget) return 0; const px = t.width * t.height * 4, n = t.samples || 0, f = t.texture.format; if (f === THREE.RedFormat || f === THREE.RGFormat) return px / (f === THREE.RedFormat ? 4 : 2); return px + n * px + (t.depthBuffer ? n * px + (t.depthTexture || !n ? px : 0) : 0); };
+    const bytes = () => { let n = bytesOf(TP); const all = new Set(); for (const S of [TS, TL]) if (S) for (const k in S) all.add(S[k]); for (const t of all) n += bytesOf(t); return n; };
     const stage = { mid: 0, fog: null, enc: c => c.convertLinearToSRGB(), draw, warm, live, free, freeSharp, bytes, sharpOk: () => !sharpNo, state: () => ({ ok, last, frames, k: out.uniforms.uK.value.toArray().map(v => +v.toFixed(2)), tone: +out.uniforms.uT.value.x.toFixed(2), focus: +out.uniforms.uT.value.y.toFixed(2), size: T ? [T.w, T.h] : null, light: TL ? [TL.w, TL.h] : null, sharp: TS ? [TS.w, TS.h] : null, plain: TP ? [TP.width, TP.height] : null, dials: K }),
       dispose() { free(); freePlain(); for (const m of mats) m.dispose(); tri.geometry.dispose(); } };
     return stage;

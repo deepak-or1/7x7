@@ -60,6 +60,12 @@
   // San Francisco's outlines that stand between two of its blocks or on a block's edge (astride, below): each stands with the block that holds most of it. ?m3d-edge=old: none of them drawn, as it was
   // INLAND: until the coast is on screen (and with ?m3d-coast=off) none of them with open water or no place's ground this near (60 m round it): what is under it is not known yet
   const ASTR = !/[?&]m3d-edge=old(?:&|$)/.test(location.search), BESIDE = 45 * K, INLAND = 60 * K;
+  // the Strip's outlines that cross the edge of one of its blocks, or stand off them all on the valley's floor (level, below). ?m3d-lvedge=old: none of them drawn, as it was
+  const LVE = !/[?&]m3d-lvedge=old(?:&|$)/.test(location.search);
+  // the leftovers of 27 December 2026: the stadium to its real width (BOWL out), and more ground cleared of paint between the Strip's buildings (bare). ?m3d-lvfix3=old (js/map3d/icons-lv2.js too): as it was
+  const LV3 = LVE && !/[?&]m3d-lvfix3=old(?:&|$)/.test(location.search);
+  // LV5: no street of the city painted on the valley's floor (js/map3d/paint.js LVCITY) runs through a building or a hotel's model there (unroad, modelled, below), and its houses keep clear of those models too. ?m3d-lvfix5=old (paint.js, coast.js, map3d.js too): as it was
+  const LV5 = LV3 && !/[?&]m3d-lvfix[45]=old(?:&|$)/.test(location.search);
   // the one of them on the south wall of the Sentinel Building (js/map3d/icons-sf.js), found as GONE's are: that model is held larger than life from further off and would run through it, so it stands only as far as the model
   // is at its true size, and sinks into the ground as the model grows (U.uMate, js/map3d.js; mark in shape). ?m3d-scale=big, where the model is never at its true size: left out, below
   const BIG = /[?&]m3d-scale=big(?:&|$)/.test(location.search), MATE = [['sf-core', -122.404941, 37.796407, 21, 4]];
@@ -69,14 +75,25 @@
     ['sf-core', -122.406526, 37.785389, 3, 4], ['sf-core', -122.407458, 37.784359, 3, 4],   // two ways down into Powell Street station, the second in Market Street's roadway
     ['sf-core', -122.404161, 37.792065, 154, 12],   // the west bays of 555 California Street, 7 m by 26, which its model stands for
     ['sf-core', -122.414225, 37.778888, 54, 4], ['sf-core', -122.401725, 37.782227, 12, 4],   // each wholly inside a taller outline that is drawn
-  ].concat(BIG ? MATE : []);
+  ].concat(BIG ? MATE : [], FIRSTS.vegas ? [] : [['vegas', -115.1730013, 36.1198356, 3, 4]]);   // (the Strip's: a sign by the road, a wall 24 m by 4 and 58 m high of lamps and lettering, no building: as a block of flats it stood in front of Treasure Island. One of the lower outlines, FIRSTS)
+  // and the letters of the football stadium's name and its sponsor's mark, twice, 28 outlines of one height round the stadium's roof (69 m in the data): no maker's mark is drawn on this map, they stand nowhere (level). Told by that height and by lying this near the middle of the roof
+  // (88 to 118 m off it), not by their place in the list; make warns when there are not so many
+  const SIGN = { at: Geom.proj([-115.18325, 36.0907]), h: 67, r: 200 * K, n: 28 };
+  // the roof of that stadium (its walls' facing says which outline it is, js/map3d/scan.js): a cushion of clear plastic with silver dots on it, pale silver grey, ribbed along its length: the way that runs (from north, clockwise), its top in metres and how much lower it is 100 m off
+  // the middle, as the scan has it (0.4 m off it in the mean), and how far apart the ribs are drawn (in life a third of that)
+  // out: its outline is that cushion's alone; the scan has the same curve going on past it as a roof of dark metal, 40 to 45 m further on every side (41.6 in the mean, 250 m by 295 in all), to the top of the walls 45 to 53 m up: the building stands on that wider plan
+  const BOWL = { way: 25 * Math.PI / 180, top: 60.6, fall: 6.85, rib: 14, out: 41.6 };
+  const spread = (p, n, d) => { const q = Float64Array.from(p.subarray(0, n * 2)), N = (i, j) => { const dx = q[j * 2] - q[i * 2], dz = q[j * 2 + 1] - q[i * 2 + 1], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l]; }; for (let k = 0; k < n; k++) { const u = N((k + n - 1) % n, k), v = N(k, (k + 1) % n), x = u[0] + v[0], z = u[1] + v[1], t = 2 * d / (x * x + z * z || 1); p[k * 2] = q[k * 2] + x * t; p[k * 2 + 1] = q[k * 2 + 1] + z * t; } };   // (a round plan's every side moved out by d)
+  const bowled = b => LVE && b.strip && faced(b) === 'dark glass';
+  // San Francisco's walls on a slope: where the ground falls away under one, its windows go on down it, storey by storey, and its street floor stands on the ground there, over a plinth (sloped and LOWF, below). ?m3d-sffix3=old: a blank band under the lowest windows, as it was
+  const FIX3 = !/[?&]m3d-sffix3=old(?:&|$)/.test(location.search), DN = 0.25;   // (DN: the ground under a wall's corner is sent in steps of this many metres)
   const BAY = 0.05;                               // a bay of a wall, in map units (about 7 m): every wall is given a whole number of them, so windows and shopfronts end at its corners
   const NV = 3, NB = 4, NW = 4;                   // numbers per vertex as made: position; aB [the ground it grows from, place, tint, the chunk's slot]; aW [along the wall, above the ground, 1 wall / 0 roof, the building's height]
-  // as sent to the GPU (pack: 44 bytes a vertex, not 56): position (3 floats); normal (4 signed bytes, the last unused); aG [ground, tint] and aV [along, above,
+  // as sent to the GPU (pack: 44 bytes a vertex, not 56): position (3 floats); normal (4 signed bytes, the last how far the ground lies under the building's own there, in steps of DN: sloped, below); aG [ground, tint] and aV [along, above,
   // height] (floats, as made: a building's tint picks its walls, so it stays exact); aI [place, slot, 1 wall / 0 roof / 2 bare, the building's middle] (16-bit whole numbers; the middle: mid below)
-  function pack(pos, nor, aB, aW, nv, aC) {
+  function pack(pos, nor, aB, aW, nv, aC, dn) {
     const N = new Int8Array(nv * 4), G = new Float32Array(nv * 2), Vv = new Float32Array(nv * 3), I = new Uint16Array(nv * 4);
-    for (let i = 0; i < nv; i++) { N[i * 4] = Math.round(nor[i * 3] * 127); N[i * 4 + 1] = Math.round(nor[i * 3 + 1] * 127); N[i * 4 + 2] = Math.round(nor[i * 3 + 2] * 127);
+    for (let i = 0; i < nv; i++) { N[i * 4] = Math.round(nor[i * 3] * 127); N[i * 4 + 1] = Math.round(nor[i * 3 + 1] * 127); N[i * 4 + 2] = Math.round(nor[i * 3 + 2] * 127); if (dn && dn[i]) N[i * 4 + 3] = dn[i];
       G[i * 2] = aB[i * 4]; G[i * 2 + 1] = aB[i * 4 + 2]; Vv[i * 3] = aW[i * 4]; Vv[i * 3 + 1] = aW[i * 4 + 1]; Vv[i * 3 + 2] = aW[i * 4 + 3]; I[i * 4] = aB[i * 4 + 1]; I[i * 4 + 1] = aB[i * 4 + 3]; I[i * 4 + 2] = aW[i * 4 + 2]; if (aC) I[i * 4 + 3] = aC[i]; }
     return { pos: pos instanceof Float32Array ? pos : new Float32Array(pos), nor: N, aG: G, aV: Vv, aI: I };
   }
@@ -107,7 +124,7 @@
   }
   // the roofs of an area's outlines by the laser scan (js/map3d/scan.js; its header gives the format): for each outline null, or { h: the main roof, top: the highest part of any size, body: where
   // the walls stop, all metres above the ground at its middle; m: what stands on that, [[height it stands on, its top, [x, y, ...] metres as the outline's points, an oblong, which one it stands on (0: the walls' top), its own roof's kind and rise or null], ...]; g: [axis, eave, rise] a gable, or
-  // [2, eave, rise, metres in] a slope from every side to a smaller outline like it; a: the bearing of the longest wall; wall: what it is faced with, of the few set by hand: 'stone' or 'pale glass' (dated) }. A part with a court in it is one ring, its edge and the court's joined by a cut there and back (loops, below).
+  // [2, eave, rise, metres in] a slope from every side to a smaller outline like it; a: the bearing of the longest wall; wall: what it is faced with, of the few set by hand: 'stone', 'pale glass' or 'dark glass' (dated) }. A part with a court in it is one ring, its edge and the court's joined by a cut there and back (loops, below).
   // Made for other outlines than these (their count, length or sum): not used
   function scanned(area, list) {
     const s = M3D.scanData.areas.find(q => q && q.name === area.name), n = list.length, all = list.all || n; if (!s || s.count !== all || s.len !== area.data.length || typeof s.heights !== 'string' || s.heights.length !== all * 2) return null;
@@ -128,6 +145,14 @@
   const outlines = a => { const l = ahead && ahead.a === a ? ahead.list : unpack(a); if (a.count != null && l.read !== a.count) throw new Error('the building data is cut short: ' + l.read + ' of ' + a.count); if (FIRSTS[a.name] && a.first > 0 && a.first < l.length) { l.all = l.length; l.length = a.first; } return l; };   // (all: how many there are, where the list is cut to the first)
   const roofed = (a, l) => { if (ahead && ahead.a === a) { const s = ahead.s; ahead = null; return s; } if (!SON) return null; try { return scanned(a, l); } catch (e) { console.warn('3D map, the roofs by the laser scan left out: ' + (e && e.message || e)); return null; } };
   const scanFull = () => { if (fits === undefined) { fits = false; if (SON > 1) try { const a = M3D.buildingData.areas.find(q => q.name === 'sf-core'), list = outlines(a), s = roofed(a, list); ahead = { a, list, s }; fits = !!s; } catch (e) { /* (the area cannot be read: make says so) */ } } return fits; };
+  // a roof that rises to the middle, by the number the data has for its kind: drawn as it was, from the main roof up, whatever parts the scan has on it (unless the scan has a gable there)
+  const RISES = r => r === 1 || r === 2 || r === 3 || r === 4 || r === 6 || r === 7;
+  // what is drawn of outline b with the scan's roof s of it (null: none), as take (in make) has it: { h: how high its walls are drawn, whole: the scan's parts and gable are drawn on them }. A named building (js/map3d/heroes.js) has a shape of its own
+  // (in the plain look, ?m3d-look=0, every building is one block to one height, whatever the scan has on it: plain, in make; ?m3d-small=old: not reckoned with, as it was)
+  const FLAT1 = /[?&]m3d-look=0(?:&|$)/.test(location.search) && !/[?&]m3d-small=old(?:&|$)/.test(location.search);
+  const drawnAs = (b, s) => { if (!s) return { h: b.h, whole: false }; if (SON < 2 || FLAT1) return { h: s.one, whole: false }; const flat = (RISES(b.roof) && !s.g) || (b.base > 0 && s.body <= b.base); return { h: flat ? s.h : s.body, whole: !flat }; };
+  // the outlines of San Francisco's core and the scan's roofs of them, for a model that dresses the real buildings' own walls and is made before make is called (js/map3d/chinatown.js): { origin, list, scan (null: none, or not used), as: drawnAs }, or null without the area. Asked after make has taken what was read ahead, or with ?m3d-scan=heights, it reads them again
+  const rings = () => { scanFull(); const a = M3D.buildingData && M3D.buildingData.areas.find(q => q.name === 'sf-core'), own = ahead && ahead.a === a; if (!a) return null; const list = own ? ahead.list : outlines(a); let scan = own ? ahead.s : null; if (!own && SON) try { scan = scanned(a, list); } catch (e) { /* (roofed says so) */ } return { origin: a.origin, list, scan, as: drawnAs }; };
   // a part's ring P (a list of numbers, wound as R) laid on the ring R (n points) it stands in or on: a point within 0.7 m of R's edge is put on it (the scan's are to half a metre), and between two such points the part follows R's own
   // corners where those are less than 1.4 m off its side (a parapet is as wide), and from one such point on along a side that leaves R further on, so that its wall and the wall under it are one plane. at: which of its points a ring before this one has (they stay where they are); stiff: no corners put in (a part under a roof of its own). Answers which of its points are on a ring now
   function laid(P, R, n, at, stiff, far) {
@@ -236,9 +261,9 @@
   // Which glass a glass wall is: glassOf below.
   const frac = v => v - Math.floor(v), A64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', GLASSM = 25;
   const GLI = !/[?&]m3d-glitch=old(?:&|$)/.test(location.search);
-  // Before any record: the few faced by hand (faced, of js/map3d/scan.js). Stone: of before 1930, punched windows, a pale grey stone, all pieces of a building one number; pale glass: glassOf
+  // Before any record: the few faced by hand (faced, of js/map3d/scan.js). Stone: of before 1930, punched windows, a pale grey stone, all pieces of a building one number; pale and dark glass: glassOf
   const faced = b => b.hero == null && b.scan && b.scan.wall || '';
-  function dated(b, own) { b.era = 0; const c = b.rec, by = faced(b); if (by === 'pale glass') { b.era = 5; b.tone = 4; b.kind = 4; return; }
+  function dated(b, own) { b.era = 0; const c = b.rec, by = faced(b); if (by === 'pale glass' || by === 'dark glass') { b.era = 5; b.tone = 4; b.kind = 4; return; }
     if (by === 'stone') { b.era = 1; b.tone = 2; b.kind = 1; for (let k = 0, t = own(b); k < 6000; k++, t = frac(t + 0.6180339887498949)) { const sd = frac(t * 15.37), v = frac(sd * 7.3); if (sd < 0.45 || sd > 0.6 || v < 0.25 || v > 0.44 || frac(t * 43.1) > 0.78 || frac(t * 23.93) < 0.81 || frac(t * 29.3) < 0.67) continue; b.tint = t; return; } return; }   // (v to 0.44: a cream trim, paint.js m3dTrim; tone 2 over 0.80: ERAC's cool pale stone; 29.3, over 0.66: no shops at the street, a stone base, js/map3d/paint.js)
     if (!c || b.hero != null) return;   // (a named building keeps its own look)
     let fl = A64.indexOf(c[1]); if (b.real && fl > 1 && !(b.h / fl > 2.3 && b.h / fl < 7)) fl = 0; const eu = A64.indexOf(c[0]), e = GTY ? eu >> 3 : Math.min(4, eu >> 3), use = eu & 7, home = use === 3 || use === 4; if (fl > 1) b.rows = fl - 1;   // (the street's floor is the shopfronts'; floors that do not fit the height the scan gives are not its own)
@@ -266,11 +291,12 @@
       { bronze: 38, gold: 24, black: 22, silver: 16 }, { gold: 32, bronze: 24, deep: 16, silver: 16, black: 12 }, { bronze: 20, gold: 16, deep: 18, sky: 16, silver: 14, black: 10, pale: 6 }] };
   const wallOf = (b, h) => { const t0 = Math.max(0, Math.min(1, (h * K * 2.5 - 0.3) / 1.4)), t = t0 * t0 * (3 - 2 * t0), r = (b.tint * 13.37) % 1, g = 0.03 + 0.47 * t, d = 0.12 + 0.16 * t; return r < g ? 4 : r < g + d ? 2 : r < g + d + 0.27 ? 3 : 1; };   // (the kind of wall of a building with none of its own at a height of h, as the shader works it out: gl's st + 1)
   const glassy = b => { if (b.kind) return b.kind >= 4; const t = Math.max(0, Math.min(1, (b.h * K * 2.5 - 0.3) / 1.4)); return (b.tint * 13.37) % 1 < 0.03 + 0.47 * t * t * (3 - 2 * t); };   // (with no kind of its own, as the shader works it out: gl's pg)
-  function glassOf(b, own) { const m = GMIX[b.strip ? 'strip' : 'town'], w = b.era && faced(b) === 'pale glass' ? { pale: 1 } : m[b.age] || m[0]; let s = 0; for (const k in w) s += w[k]; let x = frac(own * 611.3) * s; for (const k in w) if ((x -= w[k]) < 0) return GTY.findIndex(g => g.name === k) + 1; return 0; }
+  function glassOf(b, own) { const m = GMIX[b.strip ? 'strip' : 'town'], by = b.era && faced(b), w = by === 'pale glass' ? { pale: 1 } : by === 'dark glass' ? { black: 1 } : m[b.age] || m[0]; let s = 0; for (const k in w) s += w[k]; let x = frac(own * 611.3) * s; for (const k in w) if ((x -= w[k]) < 0) return GTY.findIndex(g => g.name === k) + 1; return 0; }
 
   // The roofs' real colours (js/map3d/roof.js: one of 13 tones an outline, by number from 1; tools/roof3d makes it, and its names are the tones' there). What is drawn is the
   // map's own version of each: the white of a membrane held to a warm ivory, or the sun bleaches the town, and the greys given a hue, so a street of them is calm and not grey.
-  const ROOFC = ['#dbd3c5', '#d6c3a4', '#b2b6b2', '#8fb2c4', '#8c979f', '#5f6f7d', '#47505f', '#35507c', '#b39a7a', '#96897d', '#865c4a', '#b5583c', '#6f9a78'];
+  const ROOFC = ['#dbd3c5', '#d6c3a4', '#b2b6b2', '#8fb2c4', '#8c979f', '#5f6f7d', '#47505f', '#35507c', '#b39a7a', '#96897d', '#865c4a', '#b5583c', '#6f9a78'].concat(LVE ? ['#b7c3cf'] : []);   // (the last: the stadium's, BOWL; in no data)
+  const SLATE = 7;   // (the dark blue grey: the number of its tone, for the ring round the stadium's cushion)
   //                 white      cream      gravel     blue-grey  mid grey   dark grey  tar        solar      tan        taupe      brown      red tile   green
 
   // env: { inTop(x, z): the place whose block's top holds the point, or -1; inTopOf(i, x, z); hAt(i, x, z): the ground of place i
@@ -278,11 +304,11 @@
   // look: the look of the buildings, read as each shape is made ('0' or none: plain); road(x, z, r): is the circle on a road (optional);
   // nearTop(i, x, z, d): is the point within d of place i's top (optional);
   // for astride (optional: without by, none stands so): by(x, z, d): the place whose top is nearest a point, within d, or -1; at(x, z): the place whose top or built-up waterfront holds the point, or -2 less the place in whose own outline it
-  // is off the top (its rounded edge, the groove between two blocks), or -1; lift(i): how far place i rises when it is selected; inland(x, z, r): is what is under and round a point known (INLAND); low(x, z): real land or a pier beyond every block; shown(): has the coast come;
+  // is off the top (its rounded edge, the groove between two blocks), or -1; lift(i): how far place i rises when it is selected; inland(x, z, r): is what is under and round a point known (INLAND); low(x, z): real land or a pier beyond every block; valley(x, z): the level floor of the Las Vegas valley; shown(): has the coast come;
   // named(x, z): is the point on land; given, a named building (js/map3d/heroes.js) stands in a landmark's plan and at its block's edge (settle; optional) }
   function make(data, env) {
     M3D.real.whole = {}; if (!data || !Array.isArray(data.areas) || !data.areas.length) throw new Error('the building data is not there');
-    const chunks = new Map(), grid = new Map(), dens = new Map(), groups = [], talls = [], wholes = [], full = {}, ck = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let total = 0, scans = false, named = false, late = 0, lows = 0;   // (late: the outlines after an area's first, the lower ones of Oakland and the Strip, are numbered apart, each area's from a number of its own (32768 for the first such area, 65536 for the next: lows, mine), so every other building keeps its number and with it its look; scans: whether the laser scan's list is one of these outlines, and used, in any area; named: in San Francisco's core, where the named buildings are)
+    const chunks = new Map(), grid = new Map(), dens = new Map(), groups = [], talls = [], wholes = [], full = {}, ck = (x, z) => Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let total = 0, scans = false, named = false, late = 0, lows = 0, signs = 0;   // (late: the outlines after an area's first, the lower ones of Oakland and the Strip, are numbered apart, each area's from a number of its own (32768 for the first such area, 65536 for the next: lows, mine), so every other building keeps its number and with it its look; scans: whether the laser scan's list is one of these outlines, and used, in any area; named: in San Francisco's core, where the named buildings are)
     // an area that cannot be read is left out, the others stand; an outline that is not a building's (its box wider than a chunk, or
     // not near its area at all: a corrupt step) is left out, the rest of its area stands
     let areas = 0;
@@ -302,16 +328,18 @@
         for (let k = 0, j = n - 1; k < n; j = k++) ar += p[j * 2] * p[k * 2 + 1] - p[k * 2] * p[j * 2 + 1];
         if (ar < 0) { for (let k = 0; k < n >> 1; k++) { const j = n - 1 - k, tx = p[k * 2], tz = p[k * 2 + 1]; p[k * 2] = p[j * 2]; p[k * 2 + 1] = p[j * 2 + 1]; p[j * 2] = tx; p[j * 2 + 1] = tz; } ar = -ar; }   // the solid on the left, as land.js winds its rings
         if (!(ar > 1e-5) || !(b.h > 0)) continue;
-        const rec = { p, n, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: (((a.first && li >= a.first ? (late++, mine++) : total++) * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, tint0: 0, own: null, age: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0, strip: a.name === 'vegas', h0: b.h, body: 0, plain: 0, drawn: 0, real: null, scan: sd && sd[li] || null, kin: tallOf, late: a.first > 0 && li >= a.first }; if (rec.scan) { const S = rec.scan; for (const m of S.m) { const P = m[2]; if (back && !m[5]) { const q = []; for (let k = 0; k < P.length; k += 2) q.push([P[k] * kx + o[0], P[k + 1] / 111320 + o[1]]); const r = back(q), courts = loops(P).length; if (r !== q && (courts < 2 || loops(r.flat()).length === courts)) { P.length = 0; for (const [x, y] of r) P.push((x - o[0]) / kx, (y - o[1]) * 111320); } } for (let k = 0; k < P.length; k += 2) { const q = Geom.proj([o[0] + P[k] * kx, o[1] + P[k + 1] / 111320]); P[k] = q[0]; P[k + 1] = q[1]; } if (areaOf(P) < 0) { const q = []; for (let k = P.length - 2; k >= 0; k -= 2) q.push(P[k], P[k + 1]); m[2] = q; }
+        let deck = null, core0 = null; if (LV3 && a.name === 'vegas' && sd && sd[li] && sd[li].wall === 'dark glass') { deck = p.slice(); core0 = { p: deck, x0, z0, x1, z1 }; spread(p, n, BOWL.out * K); x0 = z0 = Infinity; x1 = z1 = -Infinity; for (let k = 0; k < n; k++) { x0 = Math.min(x0, p[k * 2]); x1 = Math.max(x1, p[k * 2]); z0 = Math.min(z0, p[k * 2 + 1]); z1 = Math.max(z1, p[k * 2 + 1]); } ar = 2 * Math.abs(areaOf(p)); }   // (the stadium: BOWL)
+        const rec = { p, n, deck, core: core0, h: b.h, base: b.base, roof: b.roof, cx: cx / n, cz: cz / n, x0, z0, x1, z1, area: ar / 2, tint: (((a.first && li >= a.first ? (late++, mine++) : total++) * 2654435761) >>> 0) / 4294967296, place: undefined, edge: 0, tint0: 0, own: null, age: 0, rec: ed && ed.substr(li * 2, 2) !== 'AA' ? ed.substr(li * 2, 2) : null, era: -1, tone: 0, rows: 0, kind: 0, code: 0, roofC: rd ? A64.indexOf(rd[li]) : 0, rcode: 0, strip: a.name === 'vegas', sign: a.name === 'vegas' && b.h === SIGN.h && Math.hypot(cx / n - SIGN.at[0], cz / n - SIGN.at[1]) < SIGN.r, h0: b.h, body: 0, plain: 0, drawn: 0, real: null, scan: sd && sd[li] || null, kin: tallOf, late: a.first > 0 && li >= a.first }; if (rec.scan) { const S = rec.scan; for (const m of S.m) { const P = m[2]; if (back && !m[5]) { const q = []; for (let k = 0; k < P.length; k += 2) q.push([P[k] * kx + o[0], P[k + 1] / 111320 + o[1]]); const r = back(q), courts = loops(P).length; if (r !== q && (courts < 2 || loops(r.flat()).length === courts)) { P.length = 0; for (const [x, y] of r) P.push((x - o[0]) / kx, (y - o[1]) * 111320); } } for (let k = 0; k < P.length; k += 2) { const q = Geom.proj([o[0] + P[k] * kx, o[1] + P[k + 1] / 111320]); P[k] = q[0]; P[k + 1] = q[1]; } if (areaOf(P) < 0) { const q = []; for (let k = P.length - 2; k >= 0; k -= 2) q.push(P[k], P[k + 1]); m[2] = q; }
           if (m[5]) { laid(m[2], p, n, null, true); continue; } m.at = flush(m[2], p, n); if (m[4]) { const o = S.m[m[4] - 1][2]; flush(m[2], o, o.length / 2, m.at); } if (m[2].length !== 8) m[3] = false; }
           if (S.w) S.w = S.w.map(w => { const q = Geom.proj([o[0] + w.x * kx, o[1] + w.y / 111320]); return winged(w, S.a, q[0], q[1], Array.from(p)); }); } rec.tint0 = rec.tint;   // ('AA': no record)
         const row = l => { const q = l.find(q => q[2] === b.h && q[3] === n && Math.hypot(q[0] - rec.cx, q[1] - rec.cz) < 0.02); if (q) q[4]++; return !!q; };   // (within 3 m)
-        rec.sf = sf; if (row(gone)) rec.gone = true; rec.left = row(left); rec.mate = row(mate) && !BIG;
+        if (rec.sign) signs++; rec.sf = sf; if (row(gone)) rec.gone = true; rec.left = row(left); rec.mate = row(mate) && !BIG;
         const key = Math.floor(rec.cx / CS) * 65536 + Math.floor(rec.cz / CS); if (b.h >= TALL) { rec.key = key; tallOf.push(rec); } else { let l = chunks.get(key); if (!l) chunks.set(key, l = []); l.push(rec); }
         for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const g = i * 8192 + j; let q = grid.get(g); if (!q) grid.set(g, q = []); q.push(rec); }
         if (core) { const g = ck(rec.cx, rec.cz); dens.set(g, (dens.get(g) || 0) + 1); }
       }
       { const lost = [...gone, ...left, ...mate].filter(q => !q[4]); if (lost.length) console.warn('3D map, the real buildings: no outline of ' + a.name + ' matches ' + [...new Set(lost.map(q => q[5].slice(1).join(' ')))].join('; ') + ' (GONE, LEFT, MATE in js/map3d/real.js)'); }   // (js/map3d/buildings.js made again and one of them changed: tools/real-rows-test.cjs)
+      if (LVE && a.name === 'vegas' && signs !== SIGN.n) console.warn('3D map, the real buildings: ' + signs + ' outlines of vegas are taken for the sign on the stadium, not ' + SIGN.n + ' (SIGN in js/map3d/real.js)');
       // the area's tall buildings, by chunk, in groups of about fifty (each group one shape: tall below)
       talls.push(tallOf);
     }
@@ -323,7 +351,7 @@
     // the heights by the laser scan (a named building's: js/map3d/heroes.js, whose own shape it keeps); one that is tall now, or no longer, changes its list. real: what the scan has of a roof that is drawn from it
     // take(b): b drawn from the scan as any outline. A named building (b.hero) has only its height told here: the one height it has where it is drawn without its shape (b.plain) and the one it is drawn to (b.drawn, for top); should its shape fail, it takes the scan too (chunk)
     const take = b => { const s = b.scan; if (!s) { if (b.plain) b.h = b.plain; return; } const low = b.base > 0 && s.body <= b.base;
-      const rises = b.roof === 1 || b.roof === 2 || b.roof === 3 || b.roof === 4 || b.roof === 6 || b.roof === 7;   // (the data has it under a roof that rises to the middle, which is drawn as it was: from the main roof up)
+      const rises = RISES(b.roof);   // (the data has it under a roof that rises to the middle, which is drawn as it was: from the main roof up)
       b.plain = s.one; if (SON === 1) { b.real = s; b.h = b.plain; } else if (rises && !s.g) { b.real = { h: s.h, m: [], g: null, a: s.a }; b.h = b.body = s.h; }
       else { b.real = low ? { h: s.h, m: [], g: null, a: s.a } : s; b.h = low ? Math.max(s.h, s.top) : s.top; b.body = low ? s.h : s.body; } };
     if (scans) for (const l of new Set(grid.values())) for (const b of l) { if (b.gone || b.real || b.drawn) continue; if (b.hero !== undefined) { if (named) { b.plain = M3D.heroes.high(b, true); b.drawn = M3D.heroes.high(b); } continue; } if (!b.scan) continue; take(b);
@@ -351,8 +379,14 @@
     // block's edge stands there, its walls taken down past the rounded edge (b.edge; the Avery, LUMINA, the Infinity, Hills Plaza)).
     // A named building (own: it has a row in js/map3d/heroes.js) is cleared only by a landmark whose middle is on it (the model is that building: St. Regis and
     // the W stand beside SFMOMA), and needs its middle on the top and every corner on land, not seven in ten on the top (MIRA))
-    function settle(b) {
-      b.place = -1; b.edge = 0; b.wharf = null; const own = !!env.named && b.hero !== undefined;
+    // (the stadium, BOWL: placed by the outline the data has, its walls 40 m further out are never what a road or a block's edge takes away, whenever the fine list of the roads comes)
+    // for makeWay (below): the outlines whose box meets [x0, z0, x1, z1], those that are no building left out; and whether one of them would stand if the roads were where road(x, z, r) says (roadAt: whom settle asks, env.road but for that), by settle itself, what it had found left as it was
+    let roadAt = env.road || null;
+    function beside(x0, z0, x1, z1) { const s = new Set(); for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) for (const b of grid.get(i * 8192 + j) || []) if (!b.gone && b.x0 < x1 && b.x1 > x0 && b.z0 < z1 && b.z1 > z0) s.add(b); return s; }
+    function would(b, road) { const k = ['place', 'edge', 'two', 'wharf', 'lvl', 'open', 'spot'], v = k.map(q => b[q]); roadAt = road; try { settle(b); return b.place >= 0; } finally { roadAt = env.road || null; k.forEach((q, i) => { b[q] = v[i]; }); } }
+    function settle(b) { if (!b.deck) return void settled(b); const k = ['p', 'x0', 'z0', 'x1', 'z1'], v = k.map(q => b[q]); Object.assign(b, b.core); try { settled(b); } finally { k.forEach((q, i) => { b[q] = v[i]; }); } }
+    function settled(b) {
+      b.place = -1; b.edge = 0; b.wharf = null; b.lvl = false; const own = !!env.named && b.hero !== undefined;
       if (PIERS && env.pier && b.x1 > PBOX[0] && b.x0 < PBOX[2] && b.z1 > PBOX[1] && b.z0 < PBOX[3]) { let m = 0, on = 0; const st = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 9;   // (a building on a pier: a third of its plan on the deck, or the pier's number on its front; it stands there whatever the road's margin or the block's edge says)
         for (let x = b.x0 + st / 2; x < b.x1; x += st) for (let z = b.z0 + st / 2; z < b.z1; z += st) if (inRing(b.p, b.n, x, z)) { m++; if (env.pier(x, z)) on++; }
         const nos = PIERS.filter(q => numbered(q) === b); if (on > m * 0.33 || (nos.length && env.pier(b.cx, b.cz) !== undefined && env.inTop(b.cx, b.cz) >= 0)) {
@@ -362,16 +396,83 @@
       // one of the Strip's lower outlines by the model itself, not by its box: what a resort's model has nothing on (a garage behind it, a wing it leaves out) stands, what touches any part of it (a wall, a pool, a lake, a garden) does not (b.open: asked once, as neither moves; settle comes again after resettle)
       if (b.late && b.strip && env.clear) { if (b.open === undefined) b.open = env.clear(b); if (!b.open) return; }
       else for (const q of env.boxes || []) { if (!own && b.cx > q[0] && b.cx < q[2] && b.cz > q[1] && b.cz < q[3]) return; const mx = (q[0] + q[2]) / 2, mz = (q[1] + q[3]) / 2; if (mx > b.x0 && mx < b.x1 && mz > b.z0 && mz < b.z1 && inRing(b.p, b.n, mx, mz)) return; }
-      if (env.road) { if (env.road(b.cx, b.cz, 0.04)) return; let hit = false;
-        for (let k = 0, j = b.n - 1; k < b.n; j = k++) { const x = b.p[k * 2], z = b.p[k * 2 + 1], mx = (x + b.p[j * 2]) / 2, mz = (z + b.p[j * 2 + 1]) / 2; if (env.road(x, z, -RM) || env.road(mx, mz, -RM)) return; if (!hit) hit = env.road(x, z, 0) || env.road(mx, mz, 0); }
+      if (roadAt) { if (roadAt(b.cx, b.cz, 0.04)) return; let hit = false;
+        for (let k = 0, j = b.n - 1; k < b.n; j = k++) { const x = b.p[k * 2], z = b.p[k * 2 + 1], mx = (x + b.p[j * 2]) / 2, mz = (z + b.p[j * 2 + 1]) / 2; if (roadAt(x, z, -RM) || roadAt(mx, mz, -RM)) return; if (!hit) hit = roadAt(x, z, 0) || roadAt(mx, mz, 0); }
         if (hit && onRoad(b) >= 0.2) return; }
-      const i = env.inTop(b.cx, b.cz); if (i < 0) return void astride(b); let on = 0, edge = 0; for (let k = 0; k < b.n; k++) { const x = b.p[k * 2], z = b.p[k * 2 + 1]; if (env.inTopOf(i, x, z)) on++; else if (EDGE > 0 && env.nearTop && env.nearTop(i, x, z, EDGE)) { on++; edge = 1; } }
+      const i = env.inTop(b.cx, b.cz), lv = LVE && b.strip && env.valley && env.valley(b.cx, b.cz); if (i < 0) return void (lv ? level(b, i) : astride(b)); let on = 0, edge = 0; for (let k = 0; k < b.n; k++) { const x = b.p[k * 2], z = b.p[k * 2 + 1]; if (env.inTopOf(i, x, z)) on++; else if (EDGE > 0 && env.nearTop && env.nearTop(i, x, z, EDGE)) { on++; edge = 1; } }
       // (one of the Strip's lower ones hangs over nothing: each corner on a top no more than a storey off its own ground, or over the rounded edge of its own no more than a storey down (LIP); past that is the wall of the block, and the trench between two blocks is far deeper than a building's foot)
-      if (b.late && b.strip && EDGE > 0 && env.nearTop) for (let k = 0; k < b.n; k++) { const x = b.p[k * 2], z = b.p[k * 2 + 1], j = env.inTop(x, z); if (j < 0 ? !env.nearTop(i, x, z, LIP) : j !== i && Math.abs(env.hAt(j, x, z) - env.hAt(i, x, z)) > STOREY) return; }
+      if (b.late && b.strip && EDGE > 0 && env.nearTop) for (let k = 0; k < b.n; k++) { const x = b.p[k * 2], z = b.p[k * 2 + 1], j = env.inTop(x, z); if (j < 0 ? !env.nearTop(i, x, z, LIP) : j !== i && Math.abs(env.hAt(j, x, z) - env.hAt(i, x, z)) > STOREY) return void (lv && level(b, i)); }
       if (on >= b.n * 0.7) { b.place = i; b.edge = edge; }
       else if (own) { for (let k = 0; k < b.n; k++) if (!env.named(b.p[k * 2], b.p[k * 2 + 1])) return; b.place = i; b.edge = 1; }
-      else astride(b);
+      else if (lv) level(b, i); else astride(b);
     }
+    // an outline of the Strip that is on no one block: its blocks and the valley's floor between and round them lie level (js/map3d/land.js VALLEY), so it stands whole, as in life: with the block i that holds its middle, else the
+    // one that holds the most of its plan (points about a tenth of its width apart), rising with that or with a second one it reaches over, its walls going on down as it does (b.two, b.edge 2: as astride's); off them all, on the floor (the
+    // place after the last: the land's colour, never lifted). Never through a landmark's model: a tall one is asked of the model too here, as only its box was before
+    // (b.sign: SIGN; b.left: LEFT)
+    function level(b, i) {
+      if (b.sign || b.left) return;
+      if (b.open === undefined) b.open = !env.clear || env.clear(b); if (!b.open) return;
+      const st = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 10, held = new Map(), tell = (x, z) => { const t = env.inTop(x, z); if (t >= 0 && t < env.pierPlace) held.set(t, (held.get(t) || 0) + 1); };
+      for (let x = b.x0 + st / 2; x < b.x1; x += st) for (let z = b.z0 + st / 2; z < b.z1; z += st) if (inRing(b.p, b.n, x, z)) tell(x, z); for (let k = 0; k < b.n; k++) tell(b.p[k * 2], b.p[k * 2 + 1]);
+      const by = [...held].sort((u, v) => v[1] - u[1]).map(q => q[0]); if (i < 0) i = by.length ? by[0] : env.pierPlace; const j = by.find(t => t !== i); b.place = i; b.edge = i === env.pierPlace ? 0 : 2; b.two = j === undefined ? -1 : j; b.lvl = true;
+    }
+    // the ball that holds a list of the Strip's buildings, for what is off the screen to be left out by: [x, y, z, radius]; by where they stand, not by their square of the map, which some reach out of (put, below). null: by the square, as everywhere else. (The room they grow and rise in: js/map3d.js rbBall)
+    const room = l => l.reduce((r, b) => [Math.min(r[0], b.x0), Math.min(r[1], b.z0), Math.max(r[2], b.x1), Math.max(r[3], b.z1)], [Infinity, Infinity, -Infinity, -Infinity]);
+    const ball = (l, y0, y1) => { if (!LVE || !l[0].strip || !isFinite(y0)) return null; const r = room(l); return [(r[0] + r[2]) / 2, (y0 + y1) / 2, (r[1] + r[3]) / 2, Math.hypot((r[2] - r[0]) / 2, (r[3] - r[1]) / 2, (y1 - y0) / 2)]; };
+    // The Strip's shapes, once, before the first is made: a building that level (above) has let in goes into the piece of the map (a square's quarter, for the tall ones a group of theirs) that holds others and grows least by it, the more so the more corners
+    // stand in it already (all of it is drawn when any of it is on the screen), so there is no shape, and no draw call, more for them (b.quad). Each of the
+    // 1,400 outlines is placed for it, which is too much for one turn: in steps, the tall ones by themselves (the view of the whole map asks for those, and someone who never leaves the Bay needs no more), then, when a square of the Strip is asked for, the rest and the bare ground round
+    // them (bare, below). ready(ix, iz, until), tallReady(g, until): the steps for that square or group, until that moment: 0 more to do, 1 all done before, 2 done now (the squares' reach, wide, is known: the list of them is asked for again)
+    const quarter = (b, ix, iz) => b.quad !== undefined ? b.quad : (b.cx >= (ix + 0.5) * CS ? 1 : 0) + (b.cz >= (iz + 0.5) * CS ? 2 : 0);
+    const wide = new Map();   // (a square of the map whose buildings reach out of it, and how far: it is made and shown from that much further off)
+    const set = b => { if (b.gone) return false; if (b.place === undefined) settle(b); return b.place >= 0; }, onStrip = l => l.length > 0 && !!l[0].strip, heft = l => l.reduce((n, b) => n + b.n, 0), size = r => Math.hypot(r[2] - r[0], r[3] - r[1]) / 2;
+    const both = (r, b) => [Math.min(r[0], b[0]), Math.min(r[1], b[1]), Math.max(r[2], b[2]), Math.max(r[3], b[3])];
+    const put = (T, b) => { let to = null, m = Infinity; for (const t of T) { const g = (size(both(t.r, [b.x0, b.z0, b.x1, b.z1])) - size(t.r)) * (60 + t.w); if (g < m) { m = g; to = t; } } to.r = both(to.r, [b.x0, b.z0, b.x1, b.z1]); to.w += b.n; return to; };
+    function* fileTall() { const high = groups.filter(onStrip), T = [];
+      for (const g of high) { const l = []; for (const b of g) { if (set(b) && !b.lvl) l.push(b); yield; } if (l.length) T.push({ g, l, r: room(l), w: heft(l) }); }
+      if (T.length) for (const g of high) for (const b of g.filter(b => b.lvl)) { g.splice(g.indexOf(b), 1); put(T, b).g.push(b); } }
+    function* fileLow() { while (!file('tall', 0)) yield; const parts = [], fresh = [];
+      for (const [k, l] of [...chunks]) { if (!onStrip(l)) continue; const Q = [[], [], [], []]; for (const b of l) { if (set(b)) { if (b.lvl) fresh.push([k, b]); else Q[quarter(b, k >> 16, k & 65535)].push(b); } yield; } Q.forEach((v, q) => { if (v.length) parts.push({ k, q, r: room(v), w: heft(v) }); }); }
+      if (parts.length) for (const [k, b] of fresh) { const t = put(parts, b), l = chunks.get(k); b.quad = t.q; if (t.k !== k) { l.splice(l.indexOf(b), 1); chunks.get(t.k).push(b); const out = Math.hypot(b.cx - ((t.k >> 16) + 0.5) * CS, b.cz - ((t.k & 65535) + 0.5) * CS) - CS * 0.7; if (out > (wide.get(t.k) || 0)) wide.set(t.k, out); } }
+      const held = []; if (LV5) for (const l of [...chunks.values(), ...groups]) { if (!onStrip(l)) continue; for (const b of l) if (modelled(b)) held.push(b); yield; }
+      yield* clearing(fresh.map(q => q[1]).concat(held, ...groups.filter(onStrip).map(l => l.filter(b => b.lvl)))); }
+    // (LV5: an outline of the Strip not drawn because a hotel's own model stands there, the part of it at least that is on the valley's floor)
+    const modelled = b => b.place === -1 && !b.sign && !b.left && (b.open === false || (b.open === undefined && (env.boxes || []).some(q => b.cx > q[0] && b.cx < q[2] && b.cz > q[1] && b.cz < q[3]))) && Array.from({ length: b.n }, (_, k) => env.inTop(b.p[k * 2], b.p[k * 2 + 1])).some(i => i < 0);
+    const jobs = {}, filed = { tall: !LVE, low: !LVE }, file = (k, until) => { if (filed[k]) return 1; const job = jobs[k] || (jobs[k] = k === 'tall' ? fileTall() : fileLow()); while (!job.next().done) if (performance.now() >= until) return 0; filed[k] = true; return 2; };
+    const ready = (ix, iz, until) => onStrip(chunks.get(ix * 65536 + iz) || []) ? file('low', until) : 1, tallReady = (g, until) => onStrip(groups[g] || []) ? file('tall', until) : 1;
+    // the ground round the buildings that level let in, for the city painted on the valley's floor (js/map3d/paint.js LVCITY), whose made-up houses and streets keep clear of them: how far each point is from the nearest wall, 0 inside, 255 for BARE or more, a byte to every 8 m
+    // (bare: { x0, z0, w, h, cell, far, data }, null until it is worked out: js/map3d.js lvBare)
+    // (and none of it between two of them, a court or a street with walls on two opposite sides 200 m apart at most, by two lines of sight next to each other of the eight tried: 0 there too, and from its open ends the city comes back within some 15 m)
+    function* between(data, w, h, cell, far) {
+      const bits = new Uint8Array(w * h), F = [new Uint8Array(w * h), new Uint8Array(w * h)], at = [];
+      for (let a = 0; a < 8; a++) { const [dx, dz] = [[1, 0], [2, 1], [1, 1], [1, 2], [0, 1], [-1, 2], [-1, 1], [-2, 1]][a], most = Math.floor(200 * K / (cell * Math.hypot(dx, dz))) + 1;
+        for (const s of [1, -1]) { const T = F[s > 0 ? 0 : 1]; for (let n = 0; n < h; n++) { const j = s > 0 ? n : h - 1 - n, pj = j - s * dz; for (let m = 0; m < w; m++) { const i = s > 0 ? m : w - 1 - m, q = j * w + i, pi = i - s * dx; T[q] = data[q] === 0 ? 0 : pj < 0 || pj >= h || pi < 0 || pi >= w ? 255 : Math.min(255, T[pj * w + pi] + 1); } if (n % 24 === 23) yield; } }
+        for (let q = 0; q < bits.length; q++) if (data[q] && F[0][q] + F[1][q] <= most) bits[q] |= 1 << a; yield; }
+      for (let q = 0; q < bits.length; q++) if (bits[q] & ((bits[q] << 1) | (bits[q] >> 7))) at.push(q); yield;
+      for (const q of at) data[q] = 0; const R = Math.ceil(far / cell); let n = 0;
+      for (const q of at) { const i = q % w, j = (q - i) / w; if (i < R || j < R || i >= w - R || j >= h - R || (data[q - 1] | data[q + 1] | data[q - w] | data[q + w]) === 0) continue; if (++n % 40 === 0) yield;
+        for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const p = q + v * w + u, d = Math.min(255, Math.round(Math.max(0, Math.hypot(u, v) * 3 - 1) * cell / far * 255)); if (d < data[p]) data[p] = d; } }
+    }
+    // The painted streets (LVCITY's own numbers: a big one every mile, a lesser one half way, none where the Strip itself runs) that have LEAST or more of their middle line under the buildings of l: [x0, z0, x1, z1, the way the street runs, 0 along x or 1 along z, how far it fades out beyond the two ends] of
+    // what is left out. Of a big one, which is a real street, only what is under them and 20 m to either side (two buildings less than GAP apart as one); a lesser one goes whole, from one crossing to the next, so that it does not end at a wall. Not where the Strip's places or the airfield (onField, as LVCITY has it)
+    // lie over them: they end there anyway
+    const onField = (x, z) => { const a = Math.abs(x - 4908.5) - 10.2, b = Math.abs(z - 2155.5) - 7; return Math.max(a, b, 0.72 * (a + b) + 2.2) < 0; };
+    function unroad(l) {
+      const O = [4880.3, 2140.1], S = [5.45, 5.5], STRIP = 2, ST = 2 * K, LEAST = 15 * K, GAP = 70 * K, under = new Map(), out = [];   // (crossings i, j: half miles east and south of O, the odd ones on the lesser streets; ST: the step along a street; under: a street's steps under a building)
+      for (const b of l) for (const d of [0, 1]) { const u = d ? 0 : 1, lo = d ? b.x0 : b.z0, hi = d ? b.x1 : b.z1, t0 = d ? b.z0 : b.x0, t1 = d ? b.z1 : b.x1;
+        for (let i = Math.ceil((lo - O[u]) / S[u]); i <= (hi - O[u]) / S[u]; i++) { if (d && i === STRIP) continue; const c = O[u] + i * S[u];
+          for (let n = Math.ceil(t0 / ST); n * ST < t1; n++) { const t = n * ST, x = d ? c : t, z = d ? t : c; if (!inRing(b.p, b.n, x, z) || env.inTop(x, z) >= 0 || onField(x, z)) continue; const k = d + '/' + i; if (!under.has(k)) under.set(k, new Set()); under.get(k).add(n); } } }
+      for (const [k, on] of under) { const [d, i] = k.split('/').map(Number), a = d ? 1 : 0, c = O[1 - a] + i * S[1 - a], add = (t0, t1, W, f) => out.push(d ? [c - W, t0, c + W, t1, 1, f] : [t0, c - W, t1, c + W, 0, f]), runs = [];
+        for (const n of [...on].sort((p, q) => p - q)) { const m = i & 1 ? Math.floor((n * ST - O[a]) / S[a]) : 0, r = runs[runs.length - 1]; if (r && r.m === m && (i & 1 || (n - r.b) * ST < GAP)) { r.b = n; r.n++; } else runs.push({ a: n, b: n, n: 1, m }); }
+        const half = q => q & 1 ? 0.075 : d === 0 && q === STRIP ? -0.3 : 0.13; for (const r of runs) if (r.n * ST >= LEAST) { if (i & 1) add(O[a] + r.m * S[a] + half(r.m), O[a] + (r.m + 1) * S[a] - half(r.m + 1), 0.3, 0); else add((r.a * ST) - 20 * K, (r.b * ST) + 20 * K, 0.28, 34 * K); } }
+      return out; }
+    let bare = null; function* clearing(l) { if (!l.length) return; const cell = 8 * K, far = 64 * K, r = room(l), cuts = LV5 ? unroad(l) : []; for (const c of cuts) { r[0] = Math.min(r[0], c[0]); r[1] = Math.min(r[1], c[1]); r[2] = Math.max(r[2], c[2]); r[3] = Math.max(r[3], c[3]); } const x0 = r[0] - far - cell, z0 = r[1] - far - cell, w = Math.ceil((r[2] + far + cell - x0) / cell) + 1, h = Math.ceil((r[3] + far + cell - z0) / cell) + 1; if (!(w * h < 4e6)) return; const data = new Uint8Array(w * h).fill(255);
+      for (const b of l) for (let j = Math.floor((b.z0 - far - z0) / cell); j <= (b.z1 + far - z0) / cell; j++) { const z = z0 + (j + 0.5) * cell; for (let i = Math.floor((b.x0 - far - x0) / cell); i <= (b.x1 + far - x0) / cell; i++) { const x = x0 + (i + 0.5) * cell, q = j * w + i; if (!data[q]) continue; let m = far * far;
+          for (let k = 0, e = b.n - 1; k < b.n; e = k++) { const ax = b.p[e * 2], az = b.p[e * 2 + 1], dx = b.p[k * 2] - ax, dz = b.p[k * 2 + 1] - az, l2 = dx * dx + dz * dz; let t = l2 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax + dx * t - x, ez = az + dz * t - z, d = ex * ex + ez * ez; if (d < m) m = d; }
+          const v = inRing(b.p, b.n, x, z) ? 0 : Math.round(Math.sqrt(m) / far * 255); if (v < data[q]) data[q] = v; } yield; }
+      if (LV3) { const two = new Uint8Array(w * h * 2); for (let q = 0; q < data.length; q++) two[q * 2 + 1] = data[q]; for (const [cx0, cz0, cx1, cz1, d, f] of cuts) for (let j = Math.ceil((cz0 - d * f - z0) / cell - 0.5); j <= (cz1 + d * f - z0) / cell - 0.5; j++) for (let i = Math.ceil((cx0 - (1 - d) * f - x0) / cell - 0.5); i <= (cx1 + (1 - d) * f - x0) / cell - 0.5; i++) { const x = x0 + (i + 0.5) * cell, z = z0 + (j + 0.5) * cell, q = (j * w + i) * 2 + 1; if (!onField(x, z)) two[q] = Math.min(two[q], Math.round(Math.max(0, d ? cz0 - z : cx0 - x, d ? z - cz1 : x - cx1) / far * 255)); } yield; yield* between(data, w, h, cell, far); for (let q = 0; q < data.length; q++) two[q * 2] = data[q]; bare = { x0, z0, w, h, cell, far, data: two }; return; }   // (two bytes each: with the ground between two buildings as no ground, for the lots, the houses and the small streets; and the walls alone, for the big streets, which are real ones and run on between them)
+      bare = { x0, z0, w, h, cell, far, data }; }
     // an outline of San Francisco whose middle is on no block's top, or with fewer than seven in ten of its corners on it: it stands between two blocks, or on the edge of one. It stands with the block whose top holds the
     // most of its plan (points about a tenth of its width apart), or, where none holds any, the nearest within BESIDE (45 m); and its walls go down past the ground, to the floor of the groove between
     // the blocks, and as far again as a block rises when it is selected (b.edge 2: skirt, in shape), so no part of it hangs over the groove. Where it reaches over a second block too, rounded edge and all, it rises with
@@ -394,7 +495,7 @@
       let m = inRing(b.p, b.n, x, z) ? -1 : Infinity; for (let k = 0, e = b.n - 1; k < b.n && m > 0; e = k++) { const ax = b.p[e * 2], az = b.p[e * 2 + 1], dx = b.p[k * 2] - ax, dz = b.p[k * 2 + 1] - az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; m = Math.min(m, Math.hypot(ax + dx * t - x, az + dz * t - z)); } if (m < bd) { bd = m; o = b; } } NOB.set(q, o); return o; };
     const PBOX = (() => { const a = Geom.proj([-122.4340, 37.8125]), c = Geom.proj([-122.3780, 37.7560]); return [a[0], a[1], c[0], c[1]]; })();
     // the share of an outline's plan in the roads' band (points about a tenth of its width apart; asked only of an outline a road touches)
-    function onRoad(b) { const st = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 10; let n = 0, on = 0; for (let x = b.x0 + st / 2; x < b.x1; x += st) for (let z = b.z0 + st / 2; z < b.z1; z += st) if (inRing(b.p, b.n, x, z)) { n++; if (env.road(x, z, 0)) on++; } return n ? on / n : 1; }
+    function onRoad(b) { const st = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 10; let n = 0, on = 0; for (let x = b.x0 + st / 2; x < b.x1; x += st) for (let z = b.z0 + st / 2; z < b.z1; z += st) if (inRing(b.p, b.n, x, z)) { n++; if (roadAt(x, z, 0)) on++; } return n ? on / n : 1; }
     // the number of the building an outline is a piece of: a tower's pieces (one holds the other's middle, or they touch and one of them starts above the ground or both are tall
     // and of one height) take the least of theirs, and the latest of their ages, so all of it is one glass; a piece on its own keeps its own.
     // An area's first outlines ask only one another (late: those after them), so what they are does not hang on the lower ones round them; a lower one that is a piece of theirs is as they are
@@ -411,16 +512,16 @@
     // one chunk's buildings (the ones under TALL) as one shape, the tallest first (a lighter picture draws the first part of it):
     // null when it has none. tall(g): the same for a group of the tall buildings (tallCount of them). Their near form (with what only shows close in):
     // tall(g, true), and a chunk a quarter of its square at a time, chunk(ix, iz, 0 to 3), as the whole of a dense one takes four times as long to make as from afar
-    const chunk = (ix, iz, q) => { let l = chunks.get(ix * 65536 + iz); if (q != null && l) { l = l.filter(b => (b.cx >= (ix + 0.5) * CS ? 1 : 0) + (b.cz >= (iz + 0.5) * CS ? 2 : 0) === q); if (!l.length) l = null; } return shape(l, ix, iz, q != null && DT); };
-    const tall = (g, near) => { const l = groups[g]; return l ? shape(l, Math.floor(l[0].cx / CS), Math.floor(l[0].cz / CS), near && DT) : null; };
+    const chunk = (ix, iz, q) => { ready(ix, iz, Infinity); let l = chunks.get(ix * 65536 + iz); if (q != null && l) { l = l.filter(b => quarter(b, ix, iz) === q); if (!l.length) l = null; } return shape(l, ix, iz, q != null && DT); };
+    const tall = (g, near) => { tallReady(g, Infinity); const l = groups[g]; return l && l.length ? shape(l, Math.floor(l[0].cx / CS), Math.floor(l[0].cz / CS), near && DT) : null; };
     function shape(list, ix, iz, near) {
       if (!list) return null;
       const keep = []; for (const b of list) { if (b.gone) continue; if (b.place === undefined) settle(b); if (b.place >= 0) keep.push(b); } if (!keep.length) return null;
       keep.sort((a, b) => b.h - a.h); if (EON || GON) for (const b of keep) if (b.era < 0) { if (EON) dated(b, kin); else b.era = 0;
         if (!b.era && b.hero == null && b.h0 != null && b.h !== b.h0) { const k = wallOf(b, b.h0); if (k !== wallOf(b, b.h)) b.kind = k; }   // (no record: the kind of wall its number gave it at the outline's old height, whatever height the scan gives it)
         if (GON && b.hero == null && glassy(b)) { b.kind = 4 + glassOf(b, kin(b)); b.tone = 0; } b.code = 4 * b.tone + 32 * b.rows + 2048 * b.kind; }   // (sent beside a vertex's kind of face: its tone, rows of windows and kind of wall, 0: as its number says; 5 and up: a glass face of that kind of glass, js/map3d/paint.js GTY)
-      for (const b of keep) b.rcode = RON ? 32 * (b.hero == null && b.roofC > 0 && b.roofC <= ROOFC.length ? b.roofC : 0) + 2048 * b.kind : b.code;   // (a roof has no rows of windows: its tone is sent in their place. A named building keeps its own roof)
-      const pos = [], nor = [], aB = [], aW = [], aC = [], idx = [], tri = [], cuts = []; let nv = 0, y0 = Infinity, y1 = -Infinity, cm = 0;   // (cm: the middle of the building being made, mid above)
+      for (const b of keep) b.rcode = RON ? 32 * (b.hero == null && b.roofC > 0 && b.roofC <= ROOFC.length ? b.roofC : bowled(b) ? ROOFC.length : 0) + 2048 * b.kind : b.code;   // (a roof has no rows of windows: its tone is sent in their place. A named building keeps its own roof)
+      const pos = [], nor = [], aB = [], aW = [], aC = [], idx = [], tri = [], cuts = [], dns = []; let nv = 0, y0 = Infinity, y1 = -Infinity, cm = 0;   // (cm: the middle of the building being made, mid above)
       let mark = 0;  // (sent with the place, 256 times it: 1 and up, the place after the one before that, which the building rises with too, b.two; 255: it stands only beside a model at its true size, b.mate)
       let ON = -1;   // (ON: a pier front's own place, the ground it stands on, which it rises with; -1: the building's, wharf)
       const vert = (x, y, z, nx, ny, nz, g, b, u, v, wall, bh) => { pos.push(x, y, z); nor.push(nx, ny, nz); aB.push(g, ON >= 0 ? ON : b.place + mark, b.tint, 0); aW.push(u, v / SV, wall === 0 ? b.rcode : b.code && wall < 3 ? wall + b.code : wall, bh / SV); aC.push(cm); if (y < y0) y0 = y; if (y > y1) y1 = y; return nv++; };
@@ -430,8 +531,14 @@
         for (let v = v0; v < v1; v++) if (pos[v * 3 + 1] === bot) { const y = soil(pos[v * 3], pos[v * 3 + 2]) - 0.02; pos[v * 3 + 1] = y; aW[v * 4 + 1] = (y - gc) / SV; }
         for (let k = 0; k < n; k++) { const j = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], cx = p[j * 2], cz = p[j * 2 + 1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz); if (l < 1e-6) continue; const T = [on(ax, az), on(ax + dx / 2, az + dz / 2), on(cx, cz)], firm = T.every(t => t >= 0 && t < env.pierPlace); if (firm && !(b.two >= 0) && T.every(t => t === b.place)) continue;
           const ya = soil(ax, az) - 0.02, yc = soil(cx, cz) - 0.02, y = firm ? Math.min(ya, yc) - up - 0.03 : land.FLOOR - up - 0.02, q = [[ax, y, az], [cx, y, cz], [cx, yc, cz], [ax, ya, az]].map(q => vert(q[0], q[1], q[2], dz / l, 0, -dx / l, g, b, c, q[1] - gc, 3, hh)); idx.push(q[0], q[2], q[1], q[0], q[3], q[2]); } y0 = low; };   // (y0, y1: how tall the piece's buildings stand, which js/map3d.js leaves room for round it as they grow. Nothing grows downwards: with the foundations in it, pieces wholly off the screen were drawn)
+      // how far the ground lies under a wall, by its corners, in steps of DN: from the building's own ground, that at its middle (gc), down to the ground as it is drawn at the corner (no lower than its foot goes: lo). Said for all the corners of its walls (sloped), so it runs evenly along each.
+      // falls: that of the building being made, null where none lies far enough under it. sunk: how far down the street floor of a wall stands at the middle of a bay, from its two ends' and the bay's share of the way: as the shader has it (m3dSh, below), for what is built on that floor
+      let falls = null; const fallsOf = (gc, lo, own) => { const seen = new Map(); return (x, z) => { const k = x + ',' + z; let d = seen.get(k); if (d === undefined) { const q = env.drawn(x, z), y = q == null || q < lo ? own(x, z) : q; seen.set(k, d = Math.min(127, Math.max(0, Math.round((gc - Math.max(y, lo)) / (K * V * DN))))); } return d; }; };
+      const sloped = v0 => { for (let v = v0; v < nv; v++) if (aW[v * 4 + 2] % 4 === 1 && Math.abs(nor[v * 3 + 1]) < 0.1) { const d = falls(pos[v * 3], pos[v * 3 + 2]); if (d) dns[v] = d; } };
+      const sunk = (b, hh, d0, d1, t) => { const h = hh / SV, hb = h > 0.9 ? 0.13 : h > 0.3 ? 0.105 : 0.088, l = Math.max(0.05, Math.min(0.08, (h - 0.024 - hb) / (b.rows || Math.max(1, Math.floor((h - 0.024 - hb) / 0.058 + 0.5))))); return l * Math.floor((d0 + (d1 - d0) * t) * DN * K * V / SV / l + 0.4) * SV; };
       keep.forEach((b, bi) => {
-        const p = b.p, n = b.n, i = b.place, gc = env.hAt(i, b.cx, b.cz), soil = (x, z) => { const t = env.inTop(x, z); return env.hAt(t >= 0 && t < env.pierPlace ? t : i, x, z); }; let g = gc; mark = b.mate ? 65280 : b.edge === 2 && b.two >= 0 ? 256 * (b.two + 1) : 0; cm = mid(b.cx, b.cz); for (let k = 0; k < n; k++) { const q = b.edge === 2 ? soil(p[k * 2], p[k * 2 + 1]) : env.hAt(i, p[k * 2], p[k * 2 + 1]); if (q < g) g = q; } if (b.edge === 1) g -= EDGE;
+        const p = b.p, n = b.n, i = b.place, gc = env.hAt(i, b.cx, b.cz), soil = (x, z) => { const t = env.inTop(x, z); return env.hAt(t >= 0 && t < env.pierPlace ? t : i, x, z); }; let g = gc; mark = b.mate ? 65280 : b.edge === 2 && b.two >= 0 ? 256 * (b.two + 1) : 0; cm = mid(b.cx, b.cz); for (let k = 0; k < n; k++) { const q = b.edge === 2 ? soil(p[k * 2], p[k * 2 + 1]) : env.hAt(i, p[k * 2], p[k * 2 + 1]); if (q < g) g = q; } const g0 = g, yl = y0; falls = null; if (env.drawn && b.edge !== 2) { const lo = g - 5 * K; for (let k = 0; k < n; k++) { const j = (k + 1) % n; for (const t of [0, 0.5]) { const q = env.drawn(p[k * 2] + (p[j * 2] - p[k * 2]) * t, p[k * 2 + 1] + (p[j * 2 + 1] - p[k * 2 + 1]) * t); if (q != null && q < g && q > lo) g = q; } } }   /* (its foot down to the ground as it is drawn, js/map3d.js drawn, by the corners and the middles of its walls; not to what lies more than 5 m under its own ground, the water by a quay or the foot of a cliff it stands over; and one between two blocks has a foot of its own, skirt) */ const dn = g0 - g; if (b.edge === 1) g -= EDGE;
+        if (FIX3 && env.drawn && !b.wharf && !(b.base > 0 && b.base < b.h) && gc - g0 + dn > 1.5 * K * V && env.drawn(b.cx, b.cz) != null) falls = fallsOf(gc, g0 - dn, soil);
         // on a slope it stands on the lowest ground under its outline and is as tall above the ground at its middle as on the flat; a part that starts above the ground (base) hangs from there
         let hh, top, bot; const u0 = b.tint * 9, stand = () => { hh = b.h * K * V; top = gc + (b.body || b.h) * K * V; bot = b.base > 0 && b.base < b.h ? gc + b.base * K * V : g - 0.02; }; stand(); const nv0 = nv;
         const ring = (q, s, y, lift, hh) => { // walls up from a ring (q scaled by s about the middle) from y to y + lift, and a flat lid on them
@@ -647,14 +754,14 @@
               else if (o === 'sky') { for (const k of [-1, 1]) { const c = at(x, z, k * r * 0.45, 0, 0); pbox(c[0], c[2], r * 0.3, r * 0.42, y, 0.009, 0, 10); } }
               else { for (const k of [-1, 1]) { const c = at(x, z, k * r * 0.48, 0, 0); pbox(c[0], c[2], r * 0.32, r * 0.4, y, 0.014 + 0.007 * m, 3, 4); } }
               got.push([x, z, r]); } };
-          // the street: over some shops' windows an awning, over a tall building's door a canopy; only on walls that look on open ground
+          // the street: over some shops' windows an awning, over a tall building's door a canopy; only on walls that look on open ground (and no awning whose outer edge would be in what a model stands there: M3D.noAwning, js/map3d/chinatown.js)
           const street = () => { if (!near || hh / SV < 0.13 || bot > gc) return; const hb = (hh / SV > 0.9 ? 0.13 : hh / SV > 0.3 ? 0.105 : 0.088) * SV, shop = (b.tint * 29.3) % 1 < 0.66, pick = 16 + Math.floor(((b.tint * 53.9) % 1) * 6); let left = 8, door = b.h >= 38;
             const o = []; for (let k = 0; k < n; k++) { const c = (k + 1) % n; o.push([Math.hypot(p[c * 2] - p[k * 2], p[c * 2 + 1] - p[k * 2 + 1]), k]); } o.sort((u, v) => v[0] - u[0]);
-            for (const [l, k] of o.slice(0, 6)) { const m = Math.round(l / BAY); if (m < 1) break; const c = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], ex = (p[c * 2] - ax) / l, ez = (p[c * 2 + 1] - az) / l, nx = ez, nz = -ex, qx = ax + ex * l / 2 + nx * 0.035, qz = az + ez * l / 2 + nz * 0.035; if (solid(qx, qz, 0)) continue; const w = l / m;
-              const P = (e, o, y) => [ax + ex * e + nx * o, y, az + ez * e + nz * o], y1 = gc + hb * 0.8;
-              if (door) { door = false; const e0 = l / 2 - 0.035, e1 = l / 2 + 0.035, y = gc + hb * 0.74, d = 0.022, t = 0.006, u = 17 + pick % 4; if (l > 0.1) { face([P(e0, 0, y + t), P(e1, 0, y + t), P(e1, d, y + t), P(e0, d, y + t)], 0, 1, 0, 0); face([P(e0, d, y), P(e1, d, y), P(e1, d, y + t), P(e0, d, y + t)], nx, 0, nz, u); face([P(e0, 0, y), P(e0, d, y), P(e0, d, y + t), P(e0, 0, y + t)], -ex, 0, -ez, u); face([P(e1, 0, y), P(e1, d, y), P(e1, d, y + t), P(e1, 0, y + t)], ex, 0, ez, u); } continue; }
+            for (const [l, k] of o.slice(0, 6)) { const m = Math.round(l / BAY); if (m < 1) break; const c = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], ex = (p[c * 2] - ax) / l, ez = (p[c * 2 + 1] - az) / l, nx = ez, nz = -ex, qx = ax + ex * l / 2 + nx * 0.035, qz = az + ez * l / 2 + nz * 0.035; if (solid(qx, qz, 0)) continue; const w = l / m, D0 = falls ? falls(ax, az) : 0, D1 = falls ? falls(p[c * 2], p[c * 2 + 1]) : 0, dw = t => D0 || D1 ? sunk(b, hh, D0, D1, t) : 0;
+              const P = (e, o, y) => [ax + ex * e + nx * o, y, az + ez * e + nz * o];
+              if (door) { door = false; const e0 = l / 2 - 0.035, e1 = l / 2 + 0.035, y = gc + hb * 0.74 - dw((Math.floor(m / 2) + 0.5) / m), d = 0.022, t = 0.006, u = 17 + pick % 4; if (l > 0.1) { face([P(e0, 0, y + t), P(e1, 0, y + t), P(e1, d, y + t), P(e0, d, y + t)], 0, 1, 0, 0); face([P(e0, d, y), P(e1, d, y), P(e1, d, y + t), P(e0, d, y + t)], nx, 0, nz, u); face([P(e0, 0, y), P(e0, d, y), P(e0, d, y + t), P(e0, 0, y + t)], -ex, 0, -ez, u); face([P(e1, 0, y), P(e1, d, y), P(e1, d, y + t), P(e1, 0, y + t)], ex, 0, ez, u); } continue; }
               if (!shop || b.h >= 90) continue;
-              for (let i = 0; i < m && left > 0; i++) { if (((i * 0.618 + b.tint * 77.7 + k * 0.31) % 1) > 0.55) continue; left--; const e0 = (i + 0.12) * w, e1 = (i + 0.88) * w, d = 0.015, y2 = y1 - 0.011, y3 = y2 - 0.005;
+              for (let i = 0; i < m && left > 0; i++) { if (((i * 0.618 + b.tint * 77.7 + k * 0.31) % 1) > 0.55) continue; left--; const e0 = (i + 0.12) * w, e1 = (i + 0.88) * w, d = 0.015; if (M3D.noAwning && [e0, (e0 + e1) / 2, e1].some(e => M3D.noAwning(ax + ex * e + nx * d, az + ez * e + nz * d))) continue; const y1 = gc + hb * 0.8 - dw((i + 0.5) / m), y2 = y1 - 0.011, y3 = y2 - 0.005;
                 face([P(e0, 0.0005, y1), P(e1, 0.0005, y1), P(e1, d, y2), P(e0, d, y2)], nx, 1, nz, pick, ACR); face([P(e0, d, y2), P(e1, d, y2), P(e1, d, y3), P(e0, d, y3)], nx, 0, nz, pick, ACR);
                 face([P(e0, 0, y1), P(e0, d, y2), P(e0, 0, y2)], -ex, 0, -ez, pick); face([P(e1, 0, y1), P(e1, d, y2), P(e1, 0, y2)], ex, 0, ez, pick); } } };
           // (the kind of wall, as the shader works it out)
@@ -663,7 +770,18 @@
           const PW = Math.min(0.0095, span * 0.05), PH = b.h < 9 ? 0.005 : 0.0065 + 0.005 * ((b.tint * 311.3) % 1);
           const r1 = (b.tint * 91.7) % 1, r2 = (b.tint * 517.3) % 1, r3 = (b.tint * 2731.1) % 1, RL = SON > 1 ? b.real : null, tower = !RL && star && b.h >= 40 && span > 0.12 && r0 > 0.05;
           const ledge = y => { if (near && b.era === 1 && b.h >= 9 && b.area > 0.005 && n <= 40) cornice(0.0055 + Math.min(0.0055, b.h * 0.00009), y - Math.min(0.017, 0.007 + b.h * 0.00016) * SV, y); };   // (y: the top of the parapet, its cap and the ledge one surface)
-          if (RL && RL.g && (RL.g[0] === 2 ? hipped(RL.g) : (gabled(RL.g), true))) street();
+          // the stadium's bowl (BOWL): a dark foot, black glass, a silver band round the top of it, and the roof, one curve in strips along its length; the line of shade by the edge of every roof, asked for at each rib, draws them
+          const bowl = () => { const ux = Math.sin(BOWL.way), uz = -Math.cos(BOWL.way), S = K * V, fall = BOWL.fall / (100 * K) ** 2, yOf = (x, z) => gc + (BOWL.top - fall * ((x - Cx) ** 2 + (z - Cz) ** 2)) * S, y1 = Math.min(gc + 9 * S, top), bd = 3.2 * S; let acc = Math.floor(b.tint * 180) * BAY;
+            for (let k = 0; k < n; k++) { const c = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], cx = p[c * 2], cz = p[c * 2 + 1], dx = cx - ax, dz = cz - az, l = Math.hypot(dx, dz); if (l < 1e-6) continue; const lu = Math.round(l / BAY) * BAY, ya = yOf(ax, az), yc = yOf(cx, cz);
+              face([[ax, bot, az], [cx, bot, cz], [cx, y1, cz], [ax, y1, az]], dz, 0, -dx, 4); face([[ax, ya - bd, az], [cx, yc - bd, cz], [cx, yc + 0.15 * S, cz], [ax, ya + 0.15 * S, az]], dz, 0, -dx, 22);
+              const v = [[ax, y1, az, acc], [cx, y1, cz, acc + lu], [cx, yc - bd, cz, acc + lu], [ax, ya - bd, az, acc]].map(q => vert(q[0], q[1], q[2], dz / l, 0, -dx / l, g, b, q[3], q[1] - gc, 1, hh)); idx.push(v[0], v[2], v[1], v[0], v[3], v[2]); acc += lu; }
+            const P = b.deck || p; if (b.deck) { const own = b.rcode; b.rcode = RON ? 32 * SLATE + 2048 * b.kind : own; const at = (q, k) => { const f = q === p ? 1 : 0.98, x = Cx + (q[k * 2] - Cx) * f, z = Cz + (q[k * 2 + 1] - Cz) * f, s = 2 * fall * S, l = Math.hypot(1, s * (x - Cx), s * (z - Cz)); return vert(x, yOf(x, z) - (f < 1 ? 0.3 * S : 0), z, s * (x - Cx) / l, 1 / l, s * (z - Cz) / l, g, b, q === p ? 0 : BOWL.out * K, yOf(x, z) - gc, 0, hh); };   // (the ring of dark roof round the cushion, its inner edge a hand under it)
+              for (let k = 0; k < n; k++) { const c = (k + 1) % n, v = [at(p, k), at(p, c), at(P, c), at(P, k)]; idx.push(v[0], v[2], v[1], v[0], v[3], v[2]); } b.rcode = own; }
+            const cut = (l, nx, nz, w) => { let lo = Infinity, hi = -Infinity; for (let k = 0; k < n; k++) { const d = (P[k * 2] - Cx) * nx + (P[k * 2 + 1] - Cz) * nz; if (d < lo) lo = d; if (d > hi) hi = d; } const out = []; for (let i = Math.floor(lo / w) + 1; i * w < hi; i++) { const h = l.map(q => halves(q, Cx + nx * i * w, Cz + nz * i * w, nx, nz)); for (const q of h) out.push(...q[1]); l = [].concat(...h.map(q => q[0])); } return out.concat(l); };
+            const w = BOWL.rib * K; for (const q of cut(cut([Array.from(P.subarray(0, n * 2))], -uz, ux, w / 2), ux, uz, 36 * K)) { const m = q.length / 2, base = nv; for (let k = 0; k < m; k++) { const x = q[k * 2], z = q[k * 2 + 1], s = 2 * fall * S, l = Math.hypot(1, s * (x - Cx), s * (z - Cz)), a = ((z - Cz) * ux - (x - Cx) * uz) / w; vert(x, yOf(x, z), z, s * (x - Cx) / l, 1 / l, s * (z - Cz) / l, g, b, 0.015 + Math.abs(a - Math.round(a)) * w, yOf(x, z) - gc, 0, hh); }
+              tri.length = 0; ears(q, m, tri); for (let k = 0; k < tri.length; k += 3) idx.push(base + tri[k], base + tri[k + 2], base + tri[k + 1]); } };
+          if (bowled(b)) bowl();
+          else if (RL && RL.g && (RL.g[0] === 2 ? hipped(RL.g) : (gabled(RL.g), true))) street();
           else if (b.roof === 1 || b.roof === 2 || b.roof === 3 || b.roof === 4 || b.roof === 6 || b.roof === 7) {
             // a roof that rises to the middle, as it was (no edge to draw on it)
             walls(1, bot, top - bot, 1); ledge(top);
@@ -689,7 +807,7 @@
             } else { // a set-back storey, and on the tallest a plant room on that (as the plain towers have)
               walls(0.72, top, st, 1); flat(0.72, top + st); if (b.h >= 110) { const pr = (0.07 + 0.05 * b.tint) * SV; walls(0.4, top + st, pr, 2); flat(0.4, top + st + pr); } else dress(0.72, top + st, 3); }
           } else {
-            const WG = RL && RL.w || [], pp = near && !WG.length && b.area > 0.0095 && (RL && RL.m.length && (open = gaps(p, n, RL.m.filter(q => !q[4] && !q[5] && storeys(q[1] - q[0], areaOf(q[2]) / (K * K))).map(q => q[2]))) && (open.y = top), parapet(PW, PH)), few = a => a > 0.12 ? 7 : a > 0.05 ? 5 : a > 0.025 ? 3 : a > 0.014 ? 2 : 1; walls(1, bot, top - bot + (pp ? PH : 0), 1); flat(1, top, RP); ledge(top + (pp ? PH : 0)); street();
+            const WG = RL && RL.w || [], pp = near && !WG.length && !(b.lvl && n > 24) && b.area > 0.0095 && (RL && RL.m.length && (open = gaps(p, n, RL.m.filter(q => !q[4] && !q[5] && storeys(q[1] - q[0], areaOf(q[2]) / (K * K))).map(q => q[2]))) && (open.y = top), parapet(PW, PH)), few = a => b.lvl ? (a > 0.12 ? 2 : 1) : a > 0.12 ? 7 : a > 0.05 ? 5 : a > 0.025 ? 3 : a > 0.014 ? 2 : 1; walls(1, bot, top - bot + (pp ? PH : 0), 1); flat(1, top, RP); ledge(top + (pp ? PH : 0)); street();
             if (RL && (RL.m.length || WG.length)) { RL.m.forEach(part); WG.forEach(wing); const over = [].concat(...WG.map(w => w.P.map(P => [0, 0, P])));
               // the largest roofs of it, bare of what stands on them, carry what a roof does: the walls' own and the storeys'
               const S = [[null, top, b.area, RL.m.filter(q => !q[4]).concat(over)]]; RL.m.forEach((q, i) => { const A = areaOf(q[2]); if (!q[5] && storeys(q[1] - q[0], A / (K * K))) S.push([q[2], gc + q[1] * K * V, A, RL.m.filter(o => o[4] === i + 1)]); });
@@ -706,10 +824,12 @@
         if (env.look && env.look !== '0') { const m = [pos.length, nor.length, aB.length, aW.length, idx.length, nv, y0, y1], back = () => { pos.length = m[0]; nor.length = m[1]; aB.length = m[2]; aW.length = m[3]; aC.length = m[5]; idx.length = m[4]; nv = m[5]; y0 = m[6]; y1 = m[7]; };
           try { if (b.wharf) { try { wharf(); } catch (e) { back(); b.wharf = null; styled(); } } else if (!(b.hero != null && M3D.heroes.put(b, vert, idx, ears, g, gc, K * V))) outline(); } catch (e) { back(); if (b.hero === null) try { outline(); } catch (e2) { back(); plain(); } else plain(); } } // (a building the new roof fails on stands as the plain one; a named one whose shape fails, as the look makes any outline: heroes.js put)
         else plain();
+        if (falls) sloped(nv0);
         if (b.edge === 2 && !(b.base > 0 && b.base < b.h)) skirt(b, bot, gc, soil, nv0, vert, g, hh);
+        if (dn && y0 < yl && !(b.base > 0 && b.base < b.h)) y0 = Math.min(yl, y0 + dn);   // (how far its foot was taken down is left out of the piece's height, as skirt's is)
         if (bi + 1 === Math.ceil(keep.length * 0.25)) cuts[0] = idx.length; if (bi + 1 === Math.ceil(keep.length * 0.5)) cuts[1] = idx.length;
       });
-      return Object.assign(pack(pos, nor, aB, aW, nv, aC), { ix, iz, count: keep.length, n: nv, idx: nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), quarter: cuts[0] || idx.length, half: cuts[1] || idx.length, y0, y1 });
+      return Object.assign(pack(pos, nor, aB, aW, nv, aC, dns), { ix, iz, count: keep.length, n: nv, idx: nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), quarter: cuts[0] || idx.length, half: cuts[1] || idx.length, y0, y1, ball: ball(keep, y0, y1) });   // (ball: the space they stand in, below)
     }
     // every outline placed again when next made (the roads' list came late: the outlines placed before did not keep clear of them)
     const resettle = () => { for (const l of chunks.values()) for (const b of l) b.place = undefined; for (const l of groups) for (const b of l) b.place = undefined; };
@@ -717,7 +837,7 @@
     function top(x, z, r) { let m = 0; for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) { const l = grid.get(i * 8192 + j); if (l) for (const b of l) { const h = b.drawn || b.h; if (h > m && Math.hypot(b.cx - x, b.cz - z) < r && !inRing(b.p, b.n, x, z)) m = h; } } return m; }
     // the outlines that stand in a box [x0, z0, x1, z1], a ring of [x, z] each (js/map3d/lots.js: what a parking lot is cut to)
     function within(q) { const out = new Set(); for (let i = Math.floor(q[0] / CELL); i <= Math.floor(q[2] / CELL); i++) for (let j = Math.floor(q[1] / CELL); j <= Math.floor(q[3] / CELL); j++) for (const b of grid.get(i * 8192 + j) || []) { if (b.gone || b.x1 < q[0] || b.x0 > q[2] || b.z1 < q[1] || b.z0 > q[3]) continue; if (b.place === undefined) settle(b); if (b.place >= 0) out.add(b); } return [...out].map(b => Array.from({ length: b.n }, (_, k) => [b.p[k * 2], b.p[k * 2 + 1]])); }
-    M3D.real.whole = full; return { chunk, has, solid, within, dense, planted, paved, total: total + late, CS, tall, tallCount: groups.length, TALL, resettle, top };
+    M3D.real.whole = full; return { chunk, has, solid, within, dense, planted, paved, total: total + late, CS, wide, ready, tallReady, get bare() { return bare; }, tall, tallCount: groups.length, TALL, resettle, top, makeWay: ctx => makeWay(ctx, beside, would) };
   }
 
   // ---- drawing ----
@@ -781,10 +901,19 @@ if (top && eR > 0.5) { vec3 rc = ${ROOFC.slice(0, -1).map((h, i) => `eR < ${i + 
     // Oakland City Hall by night: floodlit from the ground and brightest on its clock tower, as San Francisco's is (js/map3d/paint.js FLOODS); told by its place: the eight
     // pieces it is made of are the only buildings whose middles lie in a small box there, and the vertex shader sends their height as a negative number (vWin.w). Its brighter side is the east one, whichever way the map is turned
     const OHM = m => fl(m * K * V / SV), OHALL = land.EB ? `\nif (vWin.w < 0.0 && uWin.r + uWin.g + uWin.b > 0.0) { float oY = vWin.y; totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .80, .28) * (.72 + 1.0 * exp(-oY / ${OHM(16)}) + 1.5 * smoothstep(${OHM(56)}, ${OHM(76)}, oY)) * (m3dKd < .5 ? .3 : 1.) * (.72 + .28 * clamp(.5 + .9 * (normalize(vNormal) * mat3(viewMatrix)).x, 0., 1.)); }` : '';
+    // the walls on a slope (FIX3). m3dDn: how far the ground here lies under the building's own, in the heights y is in; m3dSh: how far the wall's street floor stands down from where it would, whole storeys of m3dRl, asked at the middle of a bay, so it steps down between two bays; the
+    // storeys it leaves above it have windows as the rest. LOW: the painted look's walls with that in them, their foot's shade with it (a third entry that is true: a line that ?m3d-form=0 leaves out)
+    const DNY = (127 * DN * K * V / SV).toFixed(6), low = (s, l) => { if (!FIX3) return s; for (const [a, b, off] of l) { if (!off && !s.includes(a)) console.warn('3D map, the walls on a slope: not found in the shader: ' + a.slice(0, 40)); s = s.split(a).join(b); } return s; };
+    const LOWF = !FIX3 ? '' : `
+float m3dDn = m3dKd > 0.5 && m3dKd < 1.5 ? vDn : 0.0, m3dRl = 0.058, m3dRu = 0.058, m3dSh = 0.0;
+{ vec2 ax = vec2(dFdx(vWin.x), dFdy(vWin.x)), ad = vec2(dFdx(vDn), dFdy(vDn)); if (m3dDn > 0.0) { float hh = m3dHh, hb = hh > .9 ? .13+.05*m3dOwn : hh > .3 ? .105 : .088, rh = (hh-.024-hb)/(m3dRw > .5 ? m3dRw : max(1.,floor((hh-.024-hb)/.058+.5))); m3dRl = clamp(rh, 0.05, 0.08); m3dRu = max(rh, .008);
+  float at = m3dDn + dot(ad, ax) / max(dot(ax, ax), 1e-12) * ((floor(vWin.x / 0.05) + 0.5) * 0.05 - vWin.x); m3dSh = m3dRl * floor(max(at, 0.0) / m3dRl + 0.4); } }`;
+    const TOWER = PT && low(PT.TOWER, [['0.095, y)', '0.095, y + m3dDn)'], ['(y-hb)/rh)', '(y-hb)/(y < hb && m3dDn > 0. ? m3dRl : rh))'], ['smoothstep(hb-.002,hb+.002,y)', 'smoothstep(hb-m3dSh-.002,hb-m3dSh+.002,y)'], ['m3dNw,m3dSl,y,yf)', 'm3dNw,m3dSl,y+m3dDn,yf)', !(PT.GD && PT.GD.form > 0)], ['smoothstep(.043,.06,y)', 'smoothstep(.043,.06,y+m3dSh)'], ['step(.01,y)*eg', 'step(.01+min(.016,m3dDn),y+m3dDn)*eg'],
+      ['by = fwidth(y)+1e-5;', 'by = fwidth(vWin.y)+1e-5; y += m3dSh; if (m3dDn > .02 && hh < .1301) diffuseColor.rgb *= 1.-.34*day*(1.-smoothstep(-by,by,y));']]);
     const styled = s => { if (EON || GON) s.uniforms.uEraL = U.uHeroL;   // (a lens, the quiz or a selection recolouring the places takes most of the tone back; under a name of its own, as heroes.js declares uHeroL here only while it is on)
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nuniform vec3 uPale; uniform float uRoofK; uniform float uWallK; uniform vec3 uGlass;' + (EON || GON ? ' uniform float uEraL;' : '') + '\nvarying vec4 vFab; varying vec4 vWin;')
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + '\nuniform vec3 uPale; uniform float uRoofK; uniform float uWallK; uniform vec3 uGlass;' + (EON || GON ? ' uniform float uEraL;' : '') + '\nvarying vec4 vFab; varying vec4 vWin;' + (FIX3 ? ' attribute float aDn; varying float vDn;' : ''))
         .replace('#include <begin_vertex>', POS + `
-${LIT ? 'float m3dLt = floor(aB.z / 256.0); ' : ''}bool top = aW.z < 0.5; float ft = aB.z${LIT ? ' - 256.0 * m3dLt' : ''}, tall = smoothstep(0.3, 1.7, aW.w), r1 = fract(ft * 13.37);
+${LIT ? 'float m3dLt = floor(aB.z / 256.0); ' : ''}${FIX3 ? `vDn = aDn * ${DNY}; ` : ''}bool top = aW.z < 0.5; float ft = aB.z${LIT ? ' - 256.0 * m3dLt' : ''}, tall = smoothstep(0.3, 1.7, aW.w), r1 = fract(ft * 13.37);
 // the kind of wall, by building: 3 a glass face (the taller the likelier), 1 vertical ribs, 2 horizontal bands, 0 punched windows
 float pg = ${LK.G > 0 ? '0.03 + 0.47 * tall' : '0.0'}, pr = 0.12 + 0.16 * tall, st = r1 < pg ? 3.0 : r1 < pg + pr ? 1.0 : r1 < pg + pr + 0.27 ? 2.0 : 0.0;${GON ? ' float gT = 0.0; { float eK = floor(aI.z / 2048.0); if (eK > 0.5) { st = min(eK - 1.0, 3.0); gT = max(eK - 4.0, 0.0); } }   // (gT: the kind of glass)' : EON ? ' { float eK = floor(aI.z / 2048.0); if (eK > 0.5) st = eK - 1.0; }' : ''}
 vec3 fc = mix(fpl.rgb, uPale, top ? uRoofK + (0.82 - uRoofK) * 0.7 * tall : uWallK + (0.86 - uWallK) * 0.72 * tall) * (0.9 + 0.2 * fract(ft * 7.31));
@@ -794,10 +923,10 @@ if (!top) fc *= 0.84 + 0.16 * smoothstep(0.0, ${fl(14.85 * K * V / SV)}, aW.y);$
 float own = aB.z >= 1.0 ? 32.0 : 0.0;   // (a named building's, told apart: read back as m3dOwn)
 vFab = vec4(fc, ft${LIT ? ' + 2.0 * m3dLt' : ''}); vWin = vec4(aW.x, aW.y, aW.z + 4.0 * st + own${EON || RON ? ' + 64.0 * eR' : ''}${GON ? ' + (top ? 0.0 : 4096.0 * gT)' : ''}, aW.w${land.EB ? ' * (m3dMid.x > 521.31 && m3dMid.x < 521.7 && m3dMid.y > 827.25 && m3dMid.y < 827.62 ? -1.0 : 1.0)' : ''});   // (two varyings, not three: the face's kind, the walls' kind and a wall's rows or a roof's tone, and the kind of glass (m3dTy), in z, the height in w, the tint with the colour; read back as m3dKd, m3dSt, m3dHh, m3dFt)`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec4 vFab; varying vec4 vWin; uniform vec3 uWin; uniform float uHeroL;
+varying vec4 vFab; varying vec4 vWin; uniform vec3 uWin; uniform float uHeroL;${FIX3 ? ' varying float vDn;' : ''}
 // how much of a cell's stretch a to b a pixel covers (f: where in the cell, w: the cell's share of a pixel): soft at its ends, and its plain average once the cell is too small to draw
 float m3dBox(float f, float a, float b, float w) { float e = min(w, 0.3) + 0.0001; return mix(b - a, smoothstep(a - e, a + e, f) * (1.0 - smoothstep(b - e, b + e, f)), 1.0 - clamp(w * 1.7 - 0.2, 0.0, 1.0)); }${PT ? '\n' + PT.PAINTF + PT.GLASS : ''}`)
-        .replace('#include <color_fragment>', `float ${EON || RON || GON ? (GON ? 'm3dTy = floor((vWin.z + 0.5) / 4096.0), m3dRw = floor((vWin.z - 4096.0 * m3dTy + 0.5) / 64.0), m3dVz = vWin.z - 4096.0 * m3dTy - 64.0 * m3dRw,' : 'm3dRw = floor((vWin.z + 0.5) / 64.0), m3dVz = vWin.z - 64.0 * m3dRw,') + ' m3dOwn = step(31.5, m3dVz), m3dZ = m3dVz - 32.0 * m3dOwn' : 'm3dRw = 0.0, m3dOwn = step(31.5, vWin.z), m3dZ = vWin.z - 32.0 * m3dOwn'}, m3dRt = ${RON ? 'm3dRw' : '0.0'}, m3dSt = floor((m3dZ + 0.5) / 4.0), m3dKd = m3dZ - 4.0 * m3dSt, m3dHh = ${land.EB ? 'abs(vWin.w)' : 'vWin.w'}, m3dTall = smoothstep(0.3, 1.7, m3dHh), ${LIT ? 'm3dLt = floor(vFab.w * 0.5), m3dFt = vFab.w - 2.0 * m3dLt' : 'm3dFt = vFab.w'};
+        .replace('#include <color_fragment>', `float ${EON || RON || GON ? (GON ? 'm3dTy = floor((vWin.z + 0.5) / 4096.0), m3dRw = floor((vWin.z - 4096.0 * m3dTy + 0.5) / 64.0), m3dVz = vWin.z - 4096.0 * m3dTy - 64.0 * m3dRw,' : 'm3dRw = floor((vWin.z + 0.5) / 64.0), m3dVz = vWin.z - 64.0 * m3dRw,') + ' m3dOwn = step(31.5, m3dVz), m3dZ = m3dVz - 32.0 * m3dOwn' : 'm3dRw = 0.0, m3dOwn = step(31.5, vWin.z), m3dZ = vWin.z - 32.0 * m3dOwn'}, m3dRt = ${RON ? 'm3dRw' : '0.0'}, m3dSt = floor((m3dZ + 0.5) / 4.0), m3dKd = m3dZ - 4.0 * m3dSt, m3dHh = ${land.EB ? 'abs(vWin.w)' : 'vWin.w'}, m3dTall = smoothstep(0.3, 1.7, m3dHh), ${LIT ? 'm3dLt = floor(vFab.w * 0.5), m3dFt = vFab.w - 2.0 * m3dLt' : 'm3dFt = vFab.w'};${LOWF}
 diffuseColor.rgb = vFab.rgb;
 { float st = m3dSt, hh = m3dHh, y = vWin.y, fy = fwidth(y) + 0.00001;
   if (m3dS.x < .5) {
@@ -805,11 +934,11 @@ diffuseColor.rgb = vFab.rgb;
     float d = vWin.x, e = fwidth(d) + 0.00001, see = 1.0 - clamp(e / 0.011 - 0.5, 0.0, 1.0), cop = 1.0 - smoothstep(0.011 - e, 0.011 + e, d), ln = (1.0 - cop) * (1.0 - smoothstep(0.019 - e, 0.019 + e, d));
     diffuseColor.rgb *= 1.0 + see * (0.18 * cop - 0.32 * ln - 0.035 * (1.0 - cop) * (1.0 - ln));
   }${LK.K > 0 ? ` else if (m3dKd < 1.5 && st > 3.5) { // a waffle: in each bay of each storey a square of blue-grey glass set deep in a thick frame of stone, the frame's shadow over its top; no band, no cornice
-    vec2 wc = vec2(vWin.x, y / ${WY}), fw = vec2(fwidth(wc.x), fwidth(wc.y)), wf = fract(wc); float wv = step(0.01, y) * (1.0 - clamp(max(fw.x, fw.y) * 1.7 - 0.9, 0.0, 1.0));
+    vec2 wc = vec2(vWin.x, y / ${WY}), fw = vec2(fwidth(wc.x), fwidth(wc.y)), wf = fract(wc); float wv = step(0.01, ${FIX3 ? 'y + m3dDn' : 'y'}) * (1.0 - clamp(max(fw.x, fw.y) * 1.7 - 0.9, 0.0, 1.0));
     if (wv > 0.0) { float gx = m3dBox(wf.x, 0.15, 0.85, fw.x), gw = gx * m3dBox(wf.y, ${wh(-0.5)}, ${wh(0.5)}, fw.y), sh = gx * m3dBox(wf.y, ${wh(0.2)}, ${wh(0.5)}, fw.y);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.3, 0.44), 0.8 * gw * wv) * (1.0 - 0.3 * sh * wv); }
   }` : ''} else if (m3dKd < 1.5) { // a wall: the street's band, the cornice, and between them the windows of its kind
-    float big = step(0.2, hh), base = big * (1.0 - smoothstep(0.062 - fy, 0.062 + fy, y)), belt = big * (1.0 - base) * (1.0 - smoothstep(0.072 - fy, 0.072 + fy, y)), crown = smoothstep(hh - 0.022 - fy, hh - 0.022 + fy, y), mid = (1.0 - base) * (1.0 - belt) * (1.0 - crown);
+    float big = step(0.2, hh), base = big * (1.0 - smoothstep(0.062 - fy, 0.062 + fy, ${FIX3 ? 'y + m3dSh' : 'y'})), belt = big * (1.0 - base) * (1.0 - smoothstep(0.072 - fy, 0.072 + fy, ${FIX3 ? 'y + m3dSh' : 'y'})), crown = smoothstep(hh - 0.022 - fy, hh - 0.022 + fy, y), mid = (1.0 - base) * (1.0 - belt) * (1.0 - crown);
     float seeY = 1.0 - clamp(fy / 0.012 - 0.6, 0.0, 1.0);
     diffuseColor.rgb *= 1.0 + seeY * (0.05 * belt - 0.1 * base + (st > 2.5 ? -0.06 : 0.045) * crown * step(0.12, hh));
 ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2(vWin.x / cw, y / 0.058), fw = vec2(fwidth(wc.x), fwidth(wc.y)); float wv = mid * (1.0 - clamp(max(fw.x, fw.y) * 1.7 - 0.9, 0.0, 1.0))${PT ? ' * 0.0' : ''};
@@ -821,7 +950,7 @@ ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2
     else dk = 0.1 * m3dBox(wf.x, 0.06, 0.94, fw.x) * m3dBox(wf.y, 0.07, 0.93, fw.y) - 0.07;   // glass: the frame lighter than the panes
     float wk = ${fl(LK.K)} * (st > 2.5 ? 1.0 : 0.45 + 0.55 * max(m3dTall, step(0.2, hh) * 0.6));   // (fainter on a small building)
     diffuseColor.rgb *= 1.0 - vec3(1.28,1.13,.85) * wk * dk * wv; }` : `    { float fl = y / 0.058, fw = fwidth(fl); diffuseColor.rgb *= 1.0 - 0.085 * smoothstep(0.36, 0.5, abs(fract(fl) - 0.5)) * (1.0 - clamp(fw * 1.7 - 0.2, 0.0, 1.0)) * (0.3 + 0.7 * m3dTall) * mid; }`}
-  }${PT ? '\n  ' + PT.TOWER : ''}
+  }${PT ? '\n  ' + TOWER : ''}
   } else {
     m3dTwn=smoothstep(.28,1.48,hh);
     float id=fract(m3dFt*11.71), rnd=fract(m3dFt*37.43);
@@ -867,26 +996,27 @@ ${LK.K > 0 ? `    float cw = st > 0.5 && st < 1.5 ? 0.05 : 0.075; vec2 wc = vec2
       totalEmissiveRadiance+=moon*reflection*(glaze*.58+.07+.14*narrow)*(.24+.76*tower)*(1.-fin*.68);
       totalEmissiveRadiance+=mix(vec3(.055,.059,.10),vec3(.066,.154,.197),glaze)*cornice*${PO ? '.62' : '(.26+.74*id)'}*tower*moon;
       // Reflected shop light and a handful of towers with illuminated cornices.
-      float base=1.-smoothstep(.01,.165,y);
+      float base=1.-smoothstep(.01,.165,${FIX3 ? 'y + m3dDn' : 'y'});
       vec3 lamp=vec3(.171,.061,.014);
       totalEmissiveRadiance+=lamp*base*(.19+.81*block)*(.72+.28*side);
 ${PO ? `// (the pop: no top is lit by chance, only those lit in life, below; the street's lamps climb the foot of every wall)
-      totalEmissiveRadiance+=vec3(1.,.44,.13)*(${(0.20 * PO.n).toFixed(3)}*exp(-${land.WATER ? 'max(y,0.)' : 'y'}/.13)*(.55+.45*block))*step(.13,hh)*moon;` : `float peak=step(.71,block)*tower;
+      totalEmissiveRadiance+=vec3(1.,.44,.13)*(${(0.20 * PO.n).toFixed(3)}*exp(-${land.WATER ? FIX3 ? 'max(y+m3dDn,0.)' : 'max(y,0.)' : 'y'}/.13)*(.55+.45*block))*step(.13,hh)*moon;` : `float peak=step(.71,block)*tower;
       float halo=smoothstep(.79,1.04,yf);
       totalEmissiveRadiance+=peak*mix(vec3(.43,.199,.064),vec3(.133,.296,.35),glaze)*(.245*halo+rail*clear*1.47)*(.43+.57*side);`}
     }
   }${PT ? '\n  ' + PT.PROP : ''} }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = ${LK.K > 0 ? 'm3dSt' : '0.0'}, hh = m3dHh, y = vWin.y, cw = ${PT ? '0.05' : 'm3dOwn < 0.5 || (st > 0.5 && st < 1.5) ? 0.05 : 0.075'};${EON ? ' float m3dHb = hh > .9 ? .13 : hh > .3 ? .105 : .088;' : ''}
-  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WY}) : vec2(vWin.x / cw, ${EON ? 'm3dRw > .5 ? (y - m3dHb) / max(.008, (hh - .024 - m3dHb) / m3dRw) : y / 0.058' : 'y / 0.058'}), wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi;
+if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = ${LK.K > 0 ? 'm3dSt' : '0.0'}, hh = m3dHh, y = vWin.y, cw = ${PT ? '0.05' : 'm3dOwn < 0.5 || (st > 0.5 && st < 1.5) ? 0.05 : 0.075'};${EON ? ' float m3dHb = hh > .9 ? .13 : hh > .3 ? .105 : .088;' : ''}${FIX3 ? `
+  float m3dHd = hh > .9 ? .13+.05*m3dOwn : hh > .3 ? .105 : .088; bool m3dLo = m3dDn > 0. && st < 3.5;   // (m3dLo: a wall the ground falls away under is lit in the rows the day paints on it: m3dRu, and under the lowest, in the storeys the slope adds, m3dRl)` : ''}
+  vec2 wc = st > 3.5 ? vec2(vWin.x, y / ${WY}) : vec2(vWin.x / cw, ${EON ? 'm3dRw > .5 ? (y - m3dHb) / max(.008, (hh - .024 - m3dHb) / m3dRw) : y / 0.058' : 'y / 0.058'}), wa = fwidth(wc)${FIX3 ? '; if (m3dLo) { float m3dRy = y < m3dHd ? m3dRl : m3dRu; wc.y = (y - m3dHd) / m3dRy; wa.y = fwidth(y) / m3dRy; } vec2' : ','} wi = floor(wc), wf = wc - wi, lo = vec2(0.22, 0.3), hi = vec2(0.78, 0.74), hk = wi;
   // each kind lit in its own way: single windows; vertical ribs; runs of three bays along a floor; a glass face, a little more of it lit, cooler; the waffle's squares, one by one
   if (st > 3.5) { lo = vec2(0.2, ${wh(-0.4)}); hi = vec2(0.8, ${wh(0.4)}); }
   else if (st > 2.5) { lo = vec2(0.14, 0.28); hi = vec2(0.86, 0.74); hk = vec2(floor(wi.x / 2.0), wi.y); }
   else if (st > 1.5) { lo = vec2(0.1, 0.36); hi = vec2(0.9, 0.7); hk = vec2(floor(wi.x / 3.0), wi.y); }
   else if (st > 0.5) { lo = vec2(0.21, 0.23); hi = vec2(0.79, 0.74); hk = vec2(floor(wi.x/2.),wi.y); }
-  float mid = step(0.2, hh) > 0.5 ? step(0.074, y) * step(y, hh - 0.022) : 1.0;${EON ? ' if (m3dRw > .5) mid *= step(m3dHb, y) * step(y, hh - .024);   // (the rows of the records: only where the day has them, over the street\'s band and under the parapet)' : ''}
+  float mid = step(0.2, hh) > 0.5 ? step(0.074, ${FIX3 ? 'y + m3dSh' : 'y'}) * step(y, hh - 0.022) : 1.0;${EON ? ' if (m3dRw > .5) mid *= step(m3dHb, y' + (FIX3 ? ' + m3dSh' : '') + ') * step(y, hh - .024);   // (the rows of the records: only where the day has them, over the street\'s band and under the parapet)' : ''}${FIX3 ? '\n  if (m3dLo) mid = step(m3dHd, y + m3dSh) * step(y, hh - .024);' : ''}
 
-  float fw = max(fwidth(wc.x),fwidth(wc.y));
+  float fw = max(wa.x,wa.y);
   float panes = 1.-smoothstep(.21,.84,fw);
   float id = fract(m3dFt*17.41), palette=fract(m3dFt*6.17);
   float office=smoothstep(.28,1.22,hh);
@@ -897,7 +1027,7 @@ if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = $
   float room=fract(sin(dot(hk+floor(m3dFt*64.),vec2(12.9898,78.233)))*43758.5453);
   float occ=${PO ? 'mix(.13,.56,id*id)+.06*glass' : 'mix(.107,.346,id)+.053*glass'};
   float on=step(1.-occ+.49*(.54-row),room);
-  float mask=m3dBox(wf.x,lo.x,hi.x,fwidth(wc.x)*.6)*m3dBox(wf.y,lo.y,hi.y,fwidth(wc.y)*.64);
+  float mask=m3dBox(wf.x,lo.x,hi.x,wa.x*.6)*m3dBox(wf.y,lo.y,hi.y,wa.y*.64);
   float cool=smoothstep(.44,.94,palette+.14*row)*(.14+.86*office);
   vec3 light=mix(vec3(1.,.538,.179),vec3(.476,.74,1.),cool);
   float brightness=(.20+.96*row)*(.46+.86*fract(11.31*room));
@@ -912,14 +1042,14 @@ if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = $
   float local=on*brightness*mask*mid;
   // Recess the dark windows below the reflected sky. Fade mullions before they alias.
   float reveal=panes*mid*(.28+.72*office);
-  float band=m3dBox(wf.y,.18,.82,fwidth(wc.y)*.55);
+  float band=m3dBox(wf.y,.18,.82,wa.y*.55);
   float d=clamp(reveal*(mask*.45+band*.115),0.,.86);
   diffuseColor.rgb*=1.-d;
   totalEmissiveRadiance*=1.-.61*d;
   totalEmissiveRadiance+=light*mix(distant,local,panes)*1.35;
   // the street's band glows a little, in runs of shopfronts
   if (${DT ? 'm3dOwn < 0.5 || st < 3.5' : 'false'}) { float sx = vWin.x / 0.05, si = floor(sx), hb = hh > .9 ? .13 + .05 * m3dOwn : hh > .3 ? .105 : .088, sh = fract(sin(si * 12.7 + floor(m3dFt * 97.) * 3.1) * 4375.85);   // (the shopfronts js/map3d/paint.js draws by day, some lit)
-    totalEmissiveRadiance += mix(vec3(1., .52, .17), vec3(1., .72, .42), sh) * .62 * step(.13, hh) * step(.3, sh) * m3dBox(sx - si, .14, .86, fwidth(sx)) * m3dBox(y / hb, .13, .66, fwidth(y / hb)); }
+    totalEmissiveRadiance += mix(vec3(1., .52, .17), vec3(1., .72, .42), sh) * .62 * step(.13, hh) * step(.3, sh) * m3dBox(sx - si, .14, .86, fwidth(sx)) * m3dBox(${FIX3 ? '(y + m3dSh)' : 'y'} / hb, .13, .66, fwidth(y / hb)); }
   else { float sb = vWin.x / 0.22, sf = fract(sb); totalEmissiveRadiance += uWin * .38 * step(0.2, hh) * step(0.012, y) * step(y, 0.05) * step(0.12, sf) * step(sf, 0.88) * step(0.45, fract(sin(floor(sb) * 91.7 + m3dFt * 40.0) * 4375.85)) * (1.0 - clamp(fwidth(sb) * 3.0 - 0.3, 0.0, 1.0)); } }
 if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 2.5 && floor(vWin.x / 2. + .05) == 10.) totalEmissiveRadiance += vec3(1., .66, .3) * .5;${LIT ? '\n' + LIT : ''}${OHALL}`);
     };
@@ -948,8 +1078,8 @@ if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(0.075, 0.058), wi
     // a chunk's mesh, growing with its slot in the texture
     function mesh(c, slot) {
       for (let i = 0; i < c.n; i++) c.aI[i * 4 + 1] = slot;
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(c.pos, NV)); g.setAttribute('normal', new THREE.BufferAttribute(c.nor, 4, true)); g.setAttribute('aG', new THREE.BufferAttribute(c.aG, 2)); g.setAttribute('aV', new THREE.BufferAttribute(c.aV, 3)); g.setAttribute('aI', new THREE.BufferAttribute(c.aI, 4)); g.setIndex(new THREE.BufferAttribute(c.idx, 1));
-      const up = isFinite(c.y0) ? (c.y1 - c.y0) / 2 : 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3((c.ix + 0.5) * CS, isFinite(c.y0) ? (c.y0 + c.y1) / 2 : 0, (c.iz + 0.5) * CS), CS * 0.75 + 2 + up + 1);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(c.pos, NV)); if (FIX3) { const q = new THREE.InterleavedBuffer(c.nor, 4); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(q, 3, 0, true)); g.setAttribute('aDn', new THREE.InterleavedBufferAttribute(q, 1, 3, true)); } else g.setAttribute('normal', new THREE.BufferAttribute(c.nor, 4, true)); g.setAttribute('aG', new THREE.BufferAttribute(c.aG, 2)); g.setAttribute('aV', new THREE.BufferAttribute(c.aV, 3)); g.setAttribute('aI', new THREE.BufferAttribute(c.aI, 4)); g.setIndex(new THREE.BufferAttribute(c.idx, 1));
+      const up = isFinite(c.y0) ? (c.y1 - c.y0) / 2 : 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3((c.ix + 0.5) * CS, isFinite(c.y0) ? (c.y0 + c.y1) / 2 : 0, (c.iz + 0.5) * CS), CS * 0.75 + 2 + up + 1); if (c.ball) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(c.ball[0], c.ball[1], c.ball[2]), c.ball[3]);
       const m = new THREE.Mesh(g, mat); m.customDepthMaterial = depth; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; return m;
     }
     return { mesh, mats: { mat, depth } };
@@ -966,8 +1096,51 @@ if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(0.075, 0.058), wi
       if (inRing(p, b.n, t[0], t[1]) || inRing(p, b.n, t[2], t[3]) || inRing(p, b.n, t[4], t[5]) || inRing(t, 3, p[0], p[1])) return false;
       for (let j = b.n - 1, k = 0; k < b.n; j = k++) for (let e = 0; e < 3; e++) { const f = (e + 1) % 3; if (cross(p[j * 2], p[j * 2 + 1], p[k * 2], p[k * 2 + 1], t[e * 2], t[e * 2 + 1], t[f * 2], t[f * 2 + 1])) return false; }
     }
+    // (nor the line a hall of the model stood on before its wall was moved in from it, js/map3d/icons-lv2.js tucked: what shares that line with the model is left out as before)
+    for (const q of (M3D.lvPlan || {})[ic.id] || []) { const n = q.length, r = new Float64Array(n * 2); q.forEach((v, k) => { r[k * 2] = ic.x + v[0] * ic.tk; r[k * 2 + 1] = ic.z + v[1] * ic.tk; }); if (inRing(r, n, p[0], p[1])) return false;
+      for (let e = n - 1, f = 0; f < n; e = f++) { if (inRing(p, b.n, r[f * 2], r[f * 2 + 1])) return false; for (let j = b.n - 1, k = 0; k < b.n; j = k++) if (cross(p[j * 2], p[j * 2 + 1], p[k * 2], p[k * 2 + 1], r[e * 2], r[e * 2 + 1], r[f * 2], r[f * 2 + 1])) return false; } }
     return true;
   }
+  // A real building goes before a made-up street (?m3d-okback=old: as it was, the street first). Where a freeway's ramp ends, js/map3d/roads.js lays a street that is in no data (its stubs: some 250 m each way, thinning out), and those
+  // ran through the blocks of downtown Oakland: every building one touched was left out (settle: roadAt), a tower of 102 m by 12th Street and a block of Chinatown among them. makeWay ends such a street short of the buildings that it alone
+  // keeps out (settle itself is asked, with the streets and without), in the roads' own plan, just after js/map3d/tunnels.js cut (js/map3d.js rdMakeWay): all that asks where a road is then finds none there, and the street's surface, what keeps off it and the building agree.
+  // Never touched: a road of the data, a street the Strip has (stub 4 and up), those the two tubes come up to (tube), a real one known by name (KNOWN).
+  // What is left of a street is each piece that a ramp still comes to, thinning out before the building, under a name of its own where there are more than one; the rest is left out, and a ramp with no street left thins out itself, as one does that never had any (ref2).
+  // All is worked out before the first line is cut. ctx: what roads.js hands to cut; beside, would: make's. net.gaveWay: how many streets it changed, cut and dropped, and for how many buildings; begun: has it cut any; scraps: the ramps whose street is gone and that are so short that roads.js would take them, with no street, for a scrap (SCRAP) and leave them out: their ref2 is a word that means nothing until the caller clears it, once that is past
+  const BAND = 0.035, MIDDLE = 0.04, CLEAR = 1.5 * K, SCRAP = 0.45;   // (the margin round a roadway in js/map3d/roads.js near; how near that a building's middle may be, settle; how far a wall stays from a street that has made way)
+  const KNOWN = [[-122.47455, 37.70474]].map(q => Geom.proj(q));   // (John Daly Boulevard, Daly City: js/map3d/roads.js STREETS, laid as those are, by a point on it)
+  const segOff = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; return Math.hypot(ax + dx * t - x, az + dz * t - z); };
+  const wallOff = (b, x, z) => { if (inRing(b.p, b.n, x, z)) return 0; let m = Infinity; for (let k = 0, j = b.n - 1; k < b.n; j = k++) m = Math.min(m, segOff(x, z, b.p[j * 2], b.p[j * 2 + 1], b.p[k * 2], b.p[k * 2 + 1])); return m; };
+  function* makeWay(ctx, beside, would) {
+    const { L, nodes, net, cutLine, drop1, late, pause } = ctx, stat = net.gaveWay = { streets: 0, cut: 0, gone: 0, by: 0, begun: false, scraps: [] };
+    const known = l => KNOWN.some(p => { for (let k = 0; k < l.n - 1; k++) if (segOff(p[0], p[1], l.X[k], l.Z[k], l.X[k + 1], l.Z[k + 1]) < l.hw) return true; return false; });
+    // the made-up streets, each as points some 2 m apart ([x, z, station, how far on to the next, how far along]; on: is the street still there; J: where its ramps come to it), and the buildings by them
+    const R = [], own = new Set(), B = new Map(); for (const l of L) if (!l.dead && l.stub > 0 && l.stub < 4 && !l.tube && !known(l)) { own.add(l); R.push({ l, P: [], on: null, by: [], J: [], runs: null }); } if (!R.length) return;
+    for (const r of R) { if (late()) yield* pause(); const { l, P } = r, N = Math.ceil(l.len / 0.014), m = l.hw + BAND + MIDDLE + 0.002; let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (let q = 0, k = 0; q <= N; q++) { const s = l.len * q / N; while (k < l.n - 2 && l.S[k + 1] < s) k++; const t = Math.min(1, (s - l.S[k]) / (l.S[k + 1] - l.S[k] || 1)), x = l.X[k] + (l.X[k + 1] - l.X[k]) * t, z = l.Z[k] + (l.Z[k + 1] - l.Z[k]) * t; P.push([x, z, k, t, s]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      r.on = new Uint8Array(N + 1).fill(1); for (const b of beside(x0 - m, z0 - m, x1 + m, z1 + m)) if (P.some(p => p[0] > b.x0 - m && p[0] < b.x1 + m && p[1] > b.z0 - m && p[1] < b.z1 + m)) { let v = B.get(b); if (!v) B.set(b, v = []); v.push(r); } }
+    if (!B.size) return;
+    // the other roads round those buildings, by unit square, each with how far its band reaches
+    const S = new Map(), sq = (x, z) => Math.floor(x) * 65536 + Math.floor(z); for (const b of B.keys()) for (let i = Math.floor(b.x0); i <= b.x1; i++) for (let j = Math.floor(b.z0); j <= b.z1; j++) S.set(i * 65536 + j, []);
+    for (const l of L) { if (l.dead || l.st === 2 || own.has(l)) continue; if (late()) yield* pause(); const w = l.hw + BAND, m = w + MIDDLE; for (let k = 0; k < l.n - 1; k++) { const ax = l.X[k], az = l.Z[k], bx = l.X[k + 1], bz = l.Z[k + 1]; for (let i = Math.floor(Math.min(ax, bx) - m); i <= Math.max(ax, bx) + m; i++) for (let j = Math.floor(Math.min(az, bz) - m); j <= Math.max(az, bz) + m; j++) { const c = S.get(i * 65536 + j); if (c) c.push([ax, az, bx, bz, w]); } } }
+    const real = (x, z, r) => (S.get(sq(x, z)) || []).some(q => segOff(x, z, q[0], q[1], q[2], q[3]) < q[4] + r);
+    const all = b => { const v = B.get(b); return (x, z, r) => real(x, z, r) || v.some(({ l, P, on }) => { const w = (l.hw + BAND + r) ** 2; return P.some((p, q) => on[q] && (p[0] - x) * (p[0] - x) + (p[1] - z) * (p[1] - z) < w); }); };
+    // the buildings those streets alone keep out: they would stand with the other roads, and do not with these
+    const out = []; for (const [b, v] of B) { if (late()) yield* pause(); if (would(b, all(b)) || !would(b, real)) continue; out.push({ b, far: false }); for (const r of v) r.by.push(out[out.length - 1]); } if (!out.length) return;
+    // where the ramps come to each: at its own end, or across it (e: the ramp; q: the point; w: half its width, which the street has to span)
+    const of = new Map(); for (const r of R) if (r.by.length) of.set(r.l.ref, r); for (const e of L) { const r = !e.dead && !e.stub && e.ref2 ? of.get(e.ref2) : null; if (!r) continue; if (late()) yield* pause(); const { l, P } = r, N = P.length - 1; let d = Infinity, q = 0; for (const k of [0, e.n - 1]) P.forEach((p, i) => { const v = Math.hypot(p[0] - e.X[k], p[1] - e.Z[k]); if (v < d) { d = v; q = i; } }); if (d < l.hw + 0.06) r.J.push({ e, q, w: (q === 0 && !(l.stub & 1)) || (q === N && !(l.stub & 2)) ? 0 : e.hw }); }
+    // what is left of each: its clear runs that a ramp comes to, 40 m or longer. A building's walls stay CLEAR off the roadway, or off its band too where that is what it takes for it to stand (far: a fifth of its plan in the bands of all the roads round it, settle)
+    const plan = r => { const { l, P, on, J } = r, N = P.length - 1, bad = new Uint8Array(N + 1); for (const { b, far } of r.by) { const m = l.hw + BAND + MIDDLE + 0.002, w = l.hw + (far ? BAND + 0.002 : CLEAR); P.forEach((p, q) => { if (!bad[q] && p[0] > b.x0 - m && p[0] < b.x1 + m && p[1] > b.z0 - m && p[1] < b.z1 + m && (Math.hypot(p[0] - b.cx, p[1] - b.cz) < m || wallOff(b, p[0], p[1]) < w)) bad[q] = 1; }); }
+      r.runs = null; on.fill(1); if (!bad.includes(1)) return; r.runs = []; on.fill(0); for (let q = 0; q <= N; q++) { if (bad[q]) continue; const a = q; while (q < N && !bad[q + 1]) q++; const js = J.filter(j => P[j.q][4] - j.w >= P[a][4] - 1e-6 && P[j.q][4] + j.w <= P[q][4] + 1e-6); if (js.length && P[q][4] - P[a][4] > 0.28) { r.runs.push({ a, b: q, js }); on.fill(1, a, q + 1); } } };
+    for (const r of R) if (r.by.length) { plan(r); yield* pause(); }
+    for (let again = true; again;) { again = false; for (const o of out) { if (late()) yield* pause(); if (o.far || would(o.b, all(o.b))) continue; o.far = again = true; for (const r of B.get(o.b)) { plan(r); yield* pause(); } } }
+    // and now the lines (thin: over how much of it a street thins out, by how far its end is from its ramp, as js/map3d/roads.js stubs has it)
+    const off = l => { l.dead = true; drop1(nodes[l.n0], l.i); drop1(nodes[l.n1], l.i); net.metres -= l.len / K; }, thin = d => Math.min(1.5, Math.max(0.05, d * 0.85)), lead = (e, ref) => { e.ref2 = ref; if (e.src) e.src = Object.assign({}, e.src, { ref2: ref }); };
+    stat.by = out.length; for (const { l, P, J, runs } of R) { if (!runs) continue; yield* pause(); stat.begun = true; stat.streets++; const N = P.length - 1, cs = []; for (const r of runs) { if (r.a > 0) cs.push(r.a); if (r.b < N) cs.push(r.b); }
+      const ps = runs.length ? cutLine(l, cs.map(q => [P[q][2], Math.min(1 - 1e-6, Math.max(1e-6, P[q][3]))])) : null, to = new Map(); if (ps) stat.cut++; else { off(l); stat.gone++; }   // (not to be cut: it goes)
+      if (ps) { let i = 0, q = 0; runs.forEach((r, n) => { if (r.a > q) off(ps[i++]); const p = ps[i++], s = r.js.map(j => P[j.q][4]), t = l.thin || [1.5, 1.5]; p.thin = [r.a > 0 ? thin(Math.min(...s) - P[r.a][4]) : t[0], r.b < N ? thin(P[r.b][4] - Math.max(...s)) : t[1]]; p.stub = (r.a > 0 ? 1 : l.stub & 1) | (r.b < N ? 2 : l.stub & 2); if (n) p.ref = l.ref + '.' + n; p.src = Object.assign({}, p.src, { ref: p.ref, stub: p.stub, thin: p.thin }); q = r.b; for (const j of r.js) to.set(j.e, p.ref); }); while (i < ps.length) off(ps[i++]); }
+      for (const { e } of J) if (to.has(e)) lead(e, to.get(e)); else if (e.len <= SCRAP) { lead(e, 'gone'); stat.scraps.push(e); } else lead(e, ''); }
+  }
   // whole: the areas that stand with every building they have, by name (make says; js/map3d/street.js: downtown Oakland's streets were read off the gaps between them)
-  M3D.real = { whole: {}, make, gl, pack, capOf, onto, gaps, slopes, under, stops, clear, scanFull, CS, V, SV, TALL_M: TALL, DETAIL: DT, EDGE: ASTR };
+  M3D.real = { whole: {}, make, gl, EDGES: LVE, pack, capOf, onto, gaps, slopes, under, stops, clear, scanFull, rings, CS, V, SV, TALL_M: TALL, DETAIL: DT, EDGE: ASTR };
 })();

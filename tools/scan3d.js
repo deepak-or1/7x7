@@ -16,7 +16,7 @@ const root = path.join(__dirname, '..'), dir = process.argv[2] === '--data' && p
 // under: outlines inside a larger one that hid them and that the scan puts lower: just under its roof where they stand (metres), or they would come out of it
 // take: outlines the rules leave out, taken all the same: each looked at beside its scan, the roof drawn from it nearer than the height it had, and no other building in the way
 // park: parts of a ball park, each to the top the scan finds
-// walls: what a building is faced with, where neither the scan nor the records say and the look its number gives it is plainly another: 'stone' (pale, of before 1930) or 'pale glass' (its sloped sides too)
+// walls: what a building is faced with, where neither the scan nor the records say and the look its number gives it is plainly another: 'stone' (pale, of before 1930), 'pale glass' (its sloped sides too) or 'dark glass'
 const AREAS = { 'sf-core': { sum: 3439256213,
   keep: {   // (the plane: April 20, 2023)
     2725: 'Verde, 1070 Bridgeview Way: 23 floors and 73 m, finished in 2024; the scan has it at 54 m',
@@ -56,9 +56,10 @@ const AREAS = { 'sf-core': { sum: 3439256213,
     218: 'part of BLVD, the shops finished in 2023; the scan has what stood there before', 219: 'part of BLVD, finished in 2023; the scan has the shop before it', 222: 'part of BLVD, finished in 2023; the scan has the shops before it',
     224: 'the ballpark being built in 2025; the scan has the Tropicana, since taken down',
   },
-  under: {},   // (none needed: of what stands inside a larger outline, only 781 is drawn, and it is low and mostly beside the tower it leans on)
+  under: { 379: 20.7 },   // (a hand under the roof of 376, which it stands half in: level with it the two would flicker. Of what stands inside a larger outline, 781 needs none: it is low and mostly beside the tower it leans on)
   park: {},
-  take: [336, 363, 372, 802, 1380, 915, 916, 985, 988, 989, 998, 1011, 1047, 1060, 1071, 1141, 1157, 1292, 1295, 1316, 1317, 1323, 1324, 1331, 1334, 1345, 1346, 1347, 1367],   // (336: the west tower of a pair, as its twin 333; 363: the Wells Fargo Tower, a pyramid on 66 m of walls; 372: the twin of 368; 802: a wall of a sign, 58 m; none of those three is drawn now; 1380: flats round a court; from 915 on small houses and two shelters, by the same measure as Oakland's)
+  take: [336, 363, 372, 802, 1380, 915, 916, 985, 988, 989, 998, 1011, 1047, 1060, 1071, 1141, 1157, 1292, 1295, 1316, 1317, 1323, 1324, 1331, 1334, 1345, 1346, 1347, 1367],   // (336: the west tower of a pair, as its twin 333; 363: the Wells Fargo Tower, a pyramid on 66 m of walls; 372: the twin of 368; 802: a wall of a sign, 58 m, which is not drawn: js/map3d/real.js LEFT; the first three across the edge of a block: level there; 1380: flats round a court; from 915 on small houses and two shelters, by the same measure as Oakland's)
+  walls: { 181: 'dark glass' },   // (the bowl of Allegiant Stadium, black glass; its number gave it gold)
 } };
 
 const win = {}; vm.runInContext(fs.readFileSync(path.join(root, 'js/map3d/buildings.js'), 'utf8'), vm.createContext({ window: win }), { filename: 'buildings.js' });   // (the repository's own file)

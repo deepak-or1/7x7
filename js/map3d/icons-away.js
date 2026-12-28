@@ -169,9 +169,9 @@
   });
 
   // Apple Park, Cupertino: the ring, 461 m across and four floors high, glass walls under a white canopy, the green inside, the Steve Jobs Theater
-  add({ id: 'applepark', lon: -122.0090, lat: 37.3349, ex: 1.25, ry: 0, label: 'Apple Park' }, (b, e) => {
+  add({ id: 'applepark', lon: -122.0090, lat: 37.3349, ex: 1.25, ry: 0, label: 'Apple Park' }, function* (b, e) {
     const n = 44, ri = 182, ro = 228, P = (r, a, y) => [Math.cos(a) * r, y, Math.sin(a) * r];
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n; i++) { yield;
       const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2, q = (r0, r1, y) => [P(r0, a0, y), P(r1, a0, y), P(r1, a1, y), P(r0, a1, y)];
       b.loft('glass', [q(ri, ro, -15), q(ri, ro, 26)], { flat: true, cap: false, win: [2, 5], glow: 1 });
       b.loft('white', [q(ri - 6, ro + 6, 26), q(ri - 6, ro + 6, 30)], { flat: true });

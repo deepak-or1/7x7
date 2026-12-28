@@ -22,6 +22,7 @@
 
   // ---------- the builder: flat triangles with a material name, a window UV and a glow factor per vertex ----------
   const CELL = 1 / 8; // the window texture is 8 x 8 cells; cell (0, 0) is always lit (solid glows sample its middle)
+  const PHONE_OLD = typeof location !== 'undefined' && /[?&]m3d-phone=old(?:&|$)/.test(location.search);   // (the phone's smoothness, js/map3d.js PH: the map before it)
   class Builder {
     constructor() { this.pos = []; this.nor = []; this.uv = []; this.glow = []; this.mat = []; this.sh = []; this.names = []; this.lights = []; this.stack = []; this.M = new THREE.Matrix4(); this.v3 = new THREE.Vector3(); }
     id(name) { let i = this.names.indexOf(name); if (i < 0) { i = this.names.length; this.names.push(name); } return i; }
@@ -113,7 +114,11 @@
       g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2)); g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(this.glow), 1));
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
       g.computeBoundingSphere(); g.computeBoundingBox();
-      return { geometry: g, mat: Uint8Array.from(this.mat), shade: Float32Array.from(this.sh), names: this.names.slice(), lights: this.lights, tris: n / 3 };
+      const out = { geometry: g, mat: Uint8Array.from(this.mat), shade: Float32Array.from(this.sh), names: this.names.slice(), lights: this.lights, tris: n / 3 };
+      // (the lists it was made from are let go here: a model is finished once, and some builders are kept alive long after by a small function that can see them (the bridges', by nearParts;
+      // each square's, by its lamplight), 63 MB of plain lists in all. ?m3d-phone=old: kept, as before)
+      if (!PHONE_OLD) for (const k of ['pos', 'nor', 'uv', 'glow', 'mat', 'sh']) this[k] = [];
+      return out;
     }
   }
 
@@ -649,9 +654,13 @@
     for (const x of [W2].concat(range(E2, sk1, 160))) if (zr(x) > 14) for (const s of [-1, 1]) { const c = s * 21, y = (u, l) => f.D(u, l, -5.4);
       const ring = (w, t, fn) => [[-w, -t], [w, -t], [w, t], [-w, t]].map(([i, j]) => fn(x + i, c + j)); b.loft('spanFoot', [ring(5.2, 6.4, (u, l) => f.H(u, l, -4)), ring(4.6, 5.6, (u, l) => { const p = y(u, l); p[1] = Math.max(p[1] - 9 * f.vex * K, .01); return p; }), ring(6, 10.5, y)], { flat: true, ao: [.8, 1] }); hBox(b, f, 'spanFoot', x - 9, x + 9, c - 9, c + 9, -4, 2.2); }
     // the single white tower and its cable, looped down to both edges of the deck
-    for (const dx of [-1, 1]) for (const dz of [-1, 1]) { const leg = (h, a, r, t) => [[-r, -t], [r, -t], [r, t], [-r, t]].map(([i, j]) => f.H(Tx + dx * a + i, dz * a * .63 + j, h)); b.loft('bayWhite', [leg(4, 6.1, 2.9, 1.86), leg(53, 5.3, 2.65, 1.67), leg(156, 2.4, 2.25, 1.42)], { flat: true, ao: [.8, 1.03] }); }
-    for (const y of [29, 66, 80, 94, 108, 122, 136, 148]) { const half = 6.8 - .027 * y; hBox(b, f, 'bayWhite', Tx - half, Tx + half, -half * .65, half * .65, y - 1.1, y + 1.1); }
-    towerLeg(b, f, Tx, 0, [[155, 5, 3.5], [160, 4.6, 3.2]], 'bayWhite'); hBox(b, f, 'spanFoot', Tx - 16, Tx + 16, -12, 12, -4, 6); b.light(f.H(Tx, 0, H + 5), 'red', 1.3);
+    // (M3D.ebTower, js/map3d/icons-eb2.js: the newer one, four close shafts; without that file, with ?m3d-eblm=old, or where it fails, which leaves nothing of it behind, the one below)
+    let made = false; if (window.M3D.ebTower) { const L = ['pos', 'nor', 'uv', 'glow', 'mat', 'sh', 'names', 'lights'].map(k => [b[k], b[k].length]); try { window.M3D.ebTower(b, f, Tx, H); made = true; } catch (e) { for (const [l, n] of L) l.length = n; console.warn("3D map, the newer tower of the Bay Bridge's east span left out for the one before: " + (e && e.message || e)); } }
+    if (!made) {
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) { const leg = (h, a, r, t) => [[-r, -t], [r, -t], [r, t], [-r, t]].map(([i, j]) => f.H(Tx + dx * a + i, dz * a * .63 + j, h)); b.loft('bayWhite', [leg(4, 6.1, 2.9, 1.86), leg(53, 5.3, 2.65, 1.67), leg(156, 2.4, 2.25, 1.42)], { flat: true, ao: [.8, 1.03] }); }
+      for (const y of [29, 66, 80, 94, 108, 122, 136, 148]) { const half = 6.8 - .027 * y; hBox(b, f, 'bayWhite', Tx - half, Tx + half, -half * .65, half * .65, y - 1.1, y + 1.1); }
+      towerLeg(b, f, Tx, 0, [[155, 5, 3.5], [160, 4.6, 3.2]], 'bayWhite'); hBox(b, f, 'spanFoot', Tx - 16, Tx + 16, -12, 12, -4, 6); }
+    b.light(f.H(Tx, 0, H + 5), 'red', 1.3);
     const loops = []; for (const s of [-1, 1]) { const t = f.H(Tx, s * 1.5, H - 3); for (const [xe, sag] of [[E2 - 12, .3], [W2 + 8, .08]]) { const e = f.D(xe, s * 35.5, 1.7); loops.push([s, t, e, sag, xe]); const p = cablePts(t, e, sag, 14); for (let i = 2; i < p.length - 1; i++) b.light(p[i], 'white', .8); } for (const x of range(0, L, 110)) b.light(f.D(x, s * 36, 3), 'white', .5); }
     const fan = (b, r, n, k, w) => { for (const [s, t, e, sag, xe] of loops) { const p = cablePts(t, e, sag, n); b.tube('bayWhite', p, r, 5); for (let i = Math.ceil(n * .12); i < n; i += k) { const x = lerp(Tx, xe, i / n), d = f.D(x, s * 35.5, 1.2); if (p[i][1] - d[1] > .06) stick(b, 'bayWhite', d, p[i], w); } } };
     const near0 = Math.max(0, xs.findIndex(x => x >= E2)), first = xs.slice(0, near0 + 1), rest = xs.slice(near0), span = [first];

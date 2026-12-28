@@ -925,7 +925,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     davidsoncross: 0, bison: 0, tunneltops: 0,                                              // dark in life: the cross on its hill, the paddock, the park
     salesforce: [FC, 0.3, 0.12], ca555: [FA, 0.4, 0.12], sutro: [FW, 0.2, 0.3],             // towers: their feet only, so their crowns and red lamps lead
     // the rest of the bay
-    campanile: [FW, 0.7, 0.7], tribune: [FA, 0.6, 0.6], oaktemple: [FM, 0.8, 0.8], hoover: [FA, 0.6, 0.7], memchu: [FA, 0.6, 0.7], sjcityhall: [FM, 0.4, 0.5], marincivic: [FA, 0.35, 0.8],
+    campanile: [FW, 0.7, 0.7], tribune: [FA, 0.6, 0.6], okcityhall: ['#ffdfb2', 0.5, 0.3, { ebHallTop: ['#ffe6bd', 0.8, 9] }], oaktemple: [FM, 0.8, 0.8], hoover: [FA, 0.6, 0.7], memchu: [FA, 0.6, 0.7], sjcityhall: [FM, 0.4, 0.5], marincivic: [FA, 0.35, 0.8],
     winchester: [FA, 0.35, 0.7], applepark: [FM, 0.25, 1], levis: [FC, 0.35, 0.8], coliseum: [FC, 0.3, 0.8], portcranes: [FC, 0.4, 0.8], fordcraneway: [FA, 0.35, 0.8], muirwoods: 0,
     // Las Vegas: the resorts have their signs and crowns; a warm wash climbs the foot of their walls, and the older palaces are lit whole
     sphere: 0, luxortw: [FA, 0.16, 0.5], strat: [FM, 0.4, 0.5], strathotel: [FA, 0.2, 0.4], highroller: ['#ff9ad0', 0.4, 9], luxor: [FA, 0.3, 0.5], welcome: [FW, 0.4, 2],

@@ -66,7 +66,7 @@
   // env: { tops: [[place, its flat top's pieces: [[outer, hole, ...] of [x, z], ...]], ...] of Las Vegas, hAt(i, x, z): its ground; built(box): the real buildings that stand in a box, a ring of [x, z] each; solid(x, z, r): one of them within r;
   // tris(box): the hotels' models' triangles there (footing); ways: the Strip's own streets with their sidewalks, lines of [x, z, half as wide] (js/map3d/icons-lv2.js); road(x, z, r): a highway there; wet(x, z, r): water }
   function make(data, env) {
-    const lots = read(data), net = { ready: false, lots: 0, traps: 0, rows: 0, stalls: 0, cars: 0, lamps: 0, palms: 0, has: env.place ? onLot : has, touches, plan: env.place ? next : plan, fill, parked, box, flat: null, dots: null, debug: null }; let cells = new Map(), ground = [], made = cells, tY = 0;   // (cells, ground: as last planned, made: the squares of the plan being made)
+    const lots = read(data), net = { ready: false, lots: 0, traps: 0, rows: 0, stalls: 0, cars: 0, lamps: 0, palms: 0, has: env.place ? onLot : has, touches, plan: env.place ? next : plan, fill, parked, box, outlines: lots.map(l => l.rings), flat: null, dots: null, debug: null }; let cells = new Map(), ground = [], made = cells, tY = 0;   // (cells, ground: as last planned, made: the squares of the plan being made)
     const late = () => performance.now() - tY > .5; function* rest() { yield; tY = performance.now(); } function* slow(g) { for (;;) { const r = g.next(); if (r.done) return r.value; if (late()) yield* rest(); } }
     // is a point on a lot as it is drawn, or within r of one: no tree of the made-up blocks stands there (js/map3d/fabric.js paved); touches: does one's box meet another
     function has(x, z, r = 0) { for (const [b, P] of ground) { if (x < b[0] - r || x > b[2] + r || z < b[1] - r || z > b[3] + r) continue; for (const q of P) if (inRing(q, x, z) || (r && nearRing(q, x, z, r))) return true; } return false; }
@@ -205,9 +205,10 @@
   }
 
   // ---- drawing ---- U: street.js's (js/map3d.js st.U)
-  function gl(THREE, U) {
-    const f1 = v => v.toFixed(5), W = 256, uDots = { value: null }, uLtK = { value: 1 }, mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: .95, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2.5, polygonOffsetUnits: -4 }); mat.defines = Object.assign({}, mat.defines, { PAINT_TERRAIN: 1 }); mat.customProgramCacheKey = () => 'm3d-lots';
-    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, { uDots, uLtK });
+  function gl(THREE, U, near) {   // near: { map, size, at }: the picture of distances of js/map3d/lvground.js, its size in metres and the corner it starts from (its map null until it is baked: whole kerbs), or none: where a drive comes in, the kerb stops
+    const uN = () => near ? { uLgMap: near.map, uLgS: near.size, uLgO: near.at } : null;
+    const f1 = v => v.toFixed(5), W = 256, uDots = { value: null }, uLtK = { value: 1 }, mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: .95, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2.5, polygonOffsetUnits: -4 }); mat.defines = Object.assign({}, mat.defines, { PAINT_TERRAIN: 1 }); mat.customProgramCacheKey = () => near ? 'm3d-lots near' : 'm3d-lots';   // (the Strip's with that picture and the Bay Area's without it are two programs)
+    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, { uDots, uLtK }, uN());
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
 attribute vec4 aL; attribute vec2 aP; varying vec4 vL; varying vec4 vF;
 uniform sampler2D uPlace; uniform float uTexW; uniform vec3 uStCam; uniform vec3 uStPx;`).replace('#include <begin_vertex>', `
@@ -216,7 +217,7 @@ uniform sampler2D uPlace; uniform float uTexW; uniform vec3 uStCam; uniform vec3
     if (aL.x < 4.5 && aL.w > 1.5) { vec4 q = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - .004, 1.0); gl_Position.z = q.z / q.w * gl_Position.w; }` : ''} }`);   // (aL.w 2: a San Francisco post, for far off: tested as from half a metre behind, so that close in js/map3d/street.js's own, which stands there too, is not painted over)
       // vL: the kind (0 asphalt, 1 a row, 2 kerb, 3 a lamp's light, from its middle; 4 its post, 5 its lantern, 6 the glow round that: as wide as they are, and the first two no less than a dot of the picture); a row: stalls along it, metres from the aisle, its first dot; vF: a row's depth in metres, how far off it is, and which way from the camera
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec4 vL; varying vec4 vF; uniform sampler2D uDots; uniform float uLtK; uniform float uStK; uniform float uStN; uniform vec3 uStCam;
+varying vec4 vL; varying vec4 vF; ${near ? 'uniform sampler2D uLgMap; uniform vec2 uLgS; uniform vec2 uLgO; ' : ''}uniform sampler2D uDots; uniform float uLtK; uniform float uStK; uniform float uStN; uniform vec3 uStCam;
 vec3 ltLit = vec3(0.); float ltPool = 0.;
 float ltBox(float x, float h, float w) { return clamp((h - abs(x)) / w + .5, 0., 1.); }
 float ltLine(float x, float h, float w) { return (clamp(x + .5 * w, -h, h) - clamp(x - .5 * w, -h, h)) / w; }`).replace('#include <color_fragment>', `#include <color_fragment>
@@ -225,7 +226,7 @@ float ltLine(float x, float h, float w) { return (clamp(x + .5 * w, -h, h) - cla
   if (vL.x > 5.5 || (vL.x > 2.5 && vL.x < 3.5)) { float g = 1. - smoothstep(0., 1., length(vL.yz)); c = vec3(0.); a = 1.; ltPool = 1.; ltLit = vec3(1., .60, .27) * g * (vL.x > 5.5 ? g * .8 : (.35 + .65 * g) * .60) * nt${N2 ? ' * (vL.x > 5.5 ? 1. - vL.w : 1.)' : ''}; }   // (as js/map3d/street.js draws a street lamp's)
   else if (vL.x > 4.5) { c = vec3(.80, .76, .64) * mix(vec3(1.), vec3(.42, .46, .68), nt); ltLit = vec3(1., .66, .30) * 1.7 * nt${N2 ? ' * (1. - vL.w)' : ''}; }
   else if (vL.x > 3.5) c = vec3(.10, .13, .14) * mix(vec3(1.), vec3(.42, .46, .68), nt);
-  else if (vL.x > 1.5) c = mix(vec3(.60, .57, .50), vec3(.22, .25, .35), nt);
+  else if (vL.x > 1.5) { c = mix(vec3(.60, .57, .50), vec3(.22, .25, .35), nt);${near ? ` if ((.75 - texture2D(uLgMap, (vF.zw + uStCam.xz - uLgO) * ${f1(land.UNIT_M)} / uLgS).r) * 16. < -1.5) a = 0.;` : ''} }
   else if (vL.x > .5) { a = 0.; c = pale; float u = (fract(vL.y) - .5) * ${f1(STALL)}, v = vL.z - vF.x * .5, m = floor(vL.w + .5) + floor(vL.y), far = smoothstep(.45, 1., wu / ${f1(STALL)});
     a = max(mix(ltLine(${f1(STALL / 2)} - abs(u), .09, wu), ${f1(.18 / STALL)}, far), ltLine(vF.x - vL.z, .1, wv)) * .85;
     vec4 d = texture2D(uDots, vec2((mod(m, ${W}.) + .5) / ${W}., (floor(m / ${W}.) + .5) / uLtH));
@@ -254,7 +255,9 @@ float ltLine(float x, float h, float w) { return (clamp(x + .5 * w, -h, h) - cla
     function pick(seen, dark) { if (!g.index) return 0; const l = [...mine.values()].filter(m => seen(m.no)), key = l.map(m => m.no).join() + (dark ? ' n' : ''); if (key !== shown) { shown = key; let n = l.reduce((s, m) => s + m.idx.length + (dark ? m.night.length : 0), 0); if (n > g.index.count) more(room, 0); const ix = g.index, A = ix.array; n = 0; for (const e of dark ? [0, 2, 1, 3] : [0, 1]) for (const m of l) { const s = e > 1 ? m.night : m.idx, f = e > 1 ? m.nightFlat : m.flat, a = e & 1 ? s.subarray(f) : s.subarray(0, f); A.set(a, n); n += a.length; } g.setDrawRange(0, n); if (ix.clearUpdateRanges) { ix.clearUpdateRanges(); ix.addUpdateRange(0, Math.max(1, n)); } ix.needsUpdate = true; } return l.length; }
     function set(net) { if (net.held) return bays(net); const F = net.flat, h = Math.max(1, Math.ceil(net.dots.length / 4 / W)), D = new Uint8Array(W * h * 4); D.set(net.dots); const t = new THREE.DataTexture(D, W, h, THREE.RGBAFormat, THREE.UnsignedByteType); t.needsUpdate = true; if (uDots.value) uDots.value.dispose(); uDots.value = t; uLtH.value = h; g.dispose();
       for (const [k, a, n] of [['position', F.pos, 3], ['normal', F.nor, 3], ['aL', F.aL, 4], ['aP', F.aP, 2]]) g.setAttribute(k, new THREE.BufferAttribute(a, n)); g.setIndex(new THREE.BufferAttribute(F.idx, 1)); g.computeBoundingSphere(); mesh.frustumCulled = true; }
-    return { mesh, set, pick, mine, away: d => { const t = Math.min(1, Math.max(0, (d - 34) / 6)); uLtK.value = 1 - t * t * (3 - 2 * t); }, dispose() { mesh.removeFromParent(); g.dispose(); mat.dispose(); if (uDots.value) uDots.value.dispose(); } };
+    // plain: without that picture from here on, the Bay Area's program (this one cannot be made here: js/map3d.js onShaderError). reads: does it read the picture
+    const plain = () => { near = null; mat.needsUpdate = true; }, reads = () => !!near;
+    return { mesh, set, pick, mine, plain, reads, away: d => { const t = Math.min(1, Math.max(0, (d - 34) / 6)); uLtK.value = 1 - t * t * (3 - 2 * t); }, dispose() { mesh.removeFromParent(); g.dispose(); mat.dispose(); if (uDots.value) uDots.value.dispose(); } };
   }
 
   M3D.lots = { make, gl, MODE, night2: N2 };

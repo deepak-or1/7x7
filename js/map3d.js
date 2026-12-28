@@ -352,22 +352,22 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-29 rain on phones';   // th
     // rain draws what it draws in clear weather and that one call. At rest, with no frame of the map's coming, a small loop of its own lays the finished frame on the canvas again (the last
     // stage keeps it: js/map3d/post.js again) and the streaks over it, 24 times a second at most.
     // Before, and still with ?m3d-rain=old, it was a canvas of its own over the map's, as large as the screen in pixels (rain.cv), cleared and drawn again on a loop of its own and laid over
-    // the map by the browser. That is still what is used where the map's canvas is less fine than the screen (rainFit: the governor's lower levels) or no finished frame is kept
+    // the map by the browser. That is still what is used where the map's canvas is less fine than the screen (rainFit: the governor's lower levels, a phone in Low Power Mode)
     const RAINGL = qsv('rain') !== 'old';
     const rain = { cv: null, g: null, gl: null, k: 0, drops: [], W: 0, H: 0, dpr: 1, raf: 0, last: 0, t: 0, seed: 1234567, mo: null, bad: false };
     const rainRnd = () => (rain.seed = (rain.seed * 48271) % 2147483647) / 2147483647, RAIN_SLANT = 0.2, RAIN_GAP = 1000 / 24, RAIN_STEP = 1000 / 32;
     const rainSeen = () => !dead && !hid() && !(isPhone() && document.documentElement.classList.contains('sheet-full'));
-    // can the map's own frame hold it: the last stage draws, and the canvas is as fine as the screen (up to 3). rainBig: on a phone the canvas then keeps the screen's full size though the
-    // sharp frames at rest are off (a slowed screen as in Low Power Mode, or given up: SP); the scene is drawn at ratio 2 as ever and enlarged, only the streaks have the canvas's own pixels
-    const rainStage = () => RAINGL && !rain.bad && !!POST && POST.live() && Q.post !== false && !Q.postOff, rainBig = () => rain.k > 0 && SHARP && (pr > 2 || !moving) && rainStage();
-    const rainFit = () => rainStage() && (SHARP || dpr <= 2) && pr >= Math.min(3, dpr) - 0.01;
+    // can the map's own frame hold it: the last stage draws, and the canvas is as fine as the screen (up to 3). Not so on a phone whose sharp frames at rest are off (SP: a slowed screen as in Low Power
+    // Mode, given up, or the graphics memory lost once): its canvas is at ratio 2 then, in the rain as in any weather, and the rain is on a canvas of its own
+    const rainFit = () => RAINGL && !rain.bad && !!POST && POST.live() && Q.post !== false && !Q.postOff && (SHARP || dpr <= 2) && pr >= Math.min(3, dpr) - 0.01;
     function rainSet(k) {
       k = clamp(+k || 0, 0, 1);
-      if (!k) { if (rain.k) { cancelAnimationFrame(rain.raf); rain.raf = 0; rainLayer(false); rainFree(); if (POST) POST.keep = false; rain.mo.disconnect(); rain.mo = null; } rain.k = 0; return; }
+      if (!k) { if (rain.k) { cancelAnimationFrame(rain.raf); rain.raf = 0; rainLayer(false); rainFree(); if (POST) POST.unkeep(); rain.mo.disconnect(); rain.mo = null; } rain.k = 0; return; }
       if (!rain.mo) { rain.mo = new MutationObserver(rainGo); rain.mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); }
-      rain.k = k; rainLayer(!rainFit() && !rainBig()); rainSize(); rainDraw(0); rainGo();
+      rain.k = k; rainLayer(!rainFit()); rainSize(); rainDraw(0); rainGo();
     }
-    function rainLayer(on) { // the canvas of its own, made or taken away
+    function rainLayer(on) { // the canvas of its own, made (and the finished frame kept for the rain in the map's let go) or taken away
+      if (on && POST) POST.unkeep();
       if (on && !rain.cv) { rain.cv = document.createElement('canvas'); rain.cv.className = 'm3d m3d-rain'; rain.cv.setAttribute('aria-hidden', 'true'); glc.after(rain.cv); rain.g = rain.cv.getContext('2d'); }
       else if (!on && rain.cv) { rain.cv.remove(); rain.cv.width = rain.cv.height = 0; rain.cv = rain.g = null; }
     }
@@ -412,21 +412,24 @@ void main() { vec2 d = vec2(${RAIN_SLANT.toFixed(3)}, 1.0) * vOf.x; float r = vO
       const ir = renderer.info.render, c = ir.calls, t = ir.triangles, was = renderer.autoClear; renderer.autoClear = false; try { renderer.setRenderTarget(null); renderer.render(G.sc, G.cam); } finally { renderer.autoClear = was; } ir.calls = c + more; ir.triangles = t + n * 2 * more;
       if (!G.asked) { G.asked = true; const p = renderer.properties.get(G.mat).currentProgram; if (p && p.diagnostics && p.diagnostics.runnable === false) throw new Error('its shader'); }
     }
-    function rainFail(e) { console.warn('3D map, the rain on a canvas of its own: ' + (e && e.message || e)); rain.bad = true; rainFree(); if (POST) POST.keep = false; rainLayer(true); rainSize(); rainDraw(0); rainGo(); }
+    function rainFail(e) { console.warn('3D map, the rain on a canvas of its own: ' + (e && e.message || e)); rain.bad = true; rainFree(); rainLayer(true); rainSize(); rainDraw(0); rainGo(); }
     // a frame of the map's, just drawn: the rain laid in it, moved on where a thirtieth of a second has gone by. Where such a frame has come not to hold it, or to hold it again: the one way or the other
     function rainFrame() {
       if (!rain.k) return; const fit = rainFit(); if (fit === !!rain.cv) { rainLayer(!fit); if (!fit) { rainSize(); rainDraw(0); rainGo(); } } if (!fit) return;
       const s = rain.t - rain.last; if (s >= RAIN_STEP && !RM.matches && rainSeen()) { rainFall(rain.last ? Math.min(0.05, s / 1000) : 0); rain.last = rain.t; stat.rainFrames = (stat.rainFrames || 0) + 1; }
       try { rainLay(1); } catch (e) { rainFail(e); }
     }
-    // its own loop. On a canvas of its own it always runs; else only while no frame of the map's is asked for (that one holds the rain, and starts this again as it ends), and between the frames
-    // of the ambient motion, 30 a second, it only waits for the next
-    function rainTick(t) {
-      rain.raf = 0; if (!rain.k || RM.matches || !rainSeen() || (!rain.cv && raf)) return;
-      if (t - rain.last >= RAIN_GAP - 2 && (rain.cv || !ambTimer || gov.probing || t - rain.last > 60) && (rain.cv || (rainFit() && POST.again()))) {
-        const dt = rain.last ? Math.min(0.05, (t - rain.last) / 1000) : 0; rain.last = t; rainDraw(dt); stat.rainFrames = (stat.rainFrames || 0) + 1; if (!rain.cv) try { rainLay(0); } catch (e) { rainFail(e); } }
-      if (!rain.raf) rain.raf = requestAnimationFrame(rainTick);
+    // a refresh of the screen without the scene drawn: the drops moved on, 24 times a second at most, on their own canvas or over the finished frame laid again. Between the frames of the ambient
+    // motion, 30 a second, those hold it and this only waits, unless one comes late. No finished frame there (let go, or none drawn yet with the rain in it): the scene is drawn once more, which keeps one, and moves them on
+    function rainStep(t) {
+      if (t - rain.last < RAIN_GAP - 2 || (!rain.cv && ambTimer && !gov.probing && t - rain.last < 45)) return;
+      if (!rain.cv && !(rainFit() && POST.again())) { if (stat.firstFrame) { needs = true; kick(); } return; }
+      const dt = rain.last ? Math.min(0.05, (t - rain.last) / 1000) : 0; rain.last = t; rainDraw(dt); stat.rainFrames = (stat.rainFrames || 0) + 1; if (!rain.cv) try { rainLay(0); } catch (e) { rainFail(e); }
     }
+    // a frame of the map's own that has not drawn the scene (names that fade, work the pumps still have, models on their way: draw): the rain in it falls on all the same
+    function rainRest(t) { if (rain.k && !rain.cv && !RM.matches && rainSeen()) rainStep(t); }
+    // its own loop. On a canvas of its own it always runs; else only while no frame of the map's is asked for: those hold the rain (rainFrame, rainRest), and start this again as they end
+    function rainTick(t) { rain.raf = 0; if (!rain.k || RM.matches || !rainSeen() || (!rain.cv && raf)) return; rainStep(t); if (!rain.raf && (rain.cv || !raf)) rain.raf = requestAnimationFrame(rainTick); }
     function rainGo() { if (rain.k && !rain.raf && !RM.matches && rainSeen() && (rain.cv || !raf)) { if (rain.cv) rain.last = 0; rain.raf = requestAnimationFrame(rainTick); } }
     RM.addEventListener('change', () => { if (rain.k) { rainDraw(0); rainGo(); } }, { signal: sig });
 
@@ -3096,7 +3099,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
 
     // ---- the frame loop: drawn on demand ----
     function kick() { if (!raf && !hid()) { lastT = now(); raf = requestAnimationFrame(frame); } }   // (a hidden page: no frame asked for, whatever the pumps make meanwhile; shown again, the listener at the end asks)
-    function prOf() { const f = T.pr || SW.pr; return f ? Math.min(dpr, clamp(f, 1, 3)) : Math.min(dpr, coarse && !SW.capOld ? (Q.level >= 6 ? 1.5 : sharpCan() || rainBig() ? 3 : 2) : Q.cap[moving ? 0 : 1]); } // the pixel ratio for the frame: the speed test's when it set one, else the governor's cap (lighter while the map moves; on a touch screen the lighter one always, so a touch resizes no canvas; three where its sharp frames are on: SP, and in the rain: rainBig)
+    function prOf() { const f = T.pr || SW.pr; return f ? Math.min(dpr, clamp(f, 1, 3)) : Math.min(dpr, coarse && !SW.capOld ? (Q.level >= 6 ? 1.5 : sharpCan() ? 3 : 2) : Q.cap[moving ? 0 : 1]); } // the pixel ratio for the frame: the speed test's when it set one, else the governor's cap (lighter while the map moves; on a touch screen the lighter one always, so a touch resizes no canvas; three where its sharp frames are on: SP)
     // ---- sharp at rest on a phone (SHARP; ?m3d-sharp=off: ratio 2 always, as before) ----
     // The canvas and the names' keep the screen's full size (up to 3) all the while, so a finger down or up resizes nothing. What changes is the scene's own
     // picture in the last stage (js/map3d/post.js): at ratio 2, enlarged onto the canvas, while the map moves or anything in the scene animates (a frame costs
@@ -3163,7 +3166,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (PH && raf) lastT = t;   // (something in this frame asked for the next already, kick: no second chain below; and the next frame's step in time is counted from this frame, not from the middle of it, where kick set lastT)
       if (!hid() && (busy || anim || needs || addQ.some(a => !a.rest || !moving) || (upQ.length && !moving) || (byFrame() && pumpWork()) || lvDue() || arDue() || (coarse && ptrs.size && sawMv))) { if (!(PH && raf)) raf = requestAnimationFrame(frame); }   // (a finger at rest on the map: the pumps' turns go on while there is work; on a touch screen a finger that moved: the next frame, so the governor judges frames, not the finger's pauses)
       else { probe(); if (SHARP) { if (!SP.on) sharpArm(); else if (only) sharpAsk(); } if (me && !meTimer) meTimer = setTimeout(() => { meTimer = 0; if (!dead) kick(); }, 33); if (amb && !ambTimer) ambArm(AMB_GAP - 5); } // the location dot's pulse alone: a frame every 33 ms at most, and the ambient motion goes on
-      if (!raf) rainGo();   // (no frame of the map's coming: the rain falls on by itself)
+      if (stat.drawn < t0) rainRest(t); if (!raf) rainGo();   // (the scene not drawn in this frame: the rain falls on over the one before; no frame of the map's coming: by itself)
       rafOwn = raf; // (the frame the next one is asked for by)
       if (tm) { const ms = [1, 2, 3, 4, 5].map(k => tm[k] - tm[k - 1]); if (direct && fAcc) { fAcc.ms = fAcc.ms.map((v, k) => v + ms[k]); fAcc.asked = !!raf || !coarse; EVa.direct = (EVa.direct || 0) + 1; } else fAcc = { t0: tm[0], sh: tm.sh, mode: ptrs.size > 1 ? 'pinch' : ptrs.size ? 'drag' : busy && (m0 === 'fly' || m0 === 'smooth' || m0 === 'inertia') ? m0 : only ? 'ambient' : anim || busy ? 'anim' : 'still', asked: !!raf || !coarse, ms }; onDraw(t, mv || !!anim, only, rec); }
       if (busy && o.onMove) o.onMove();

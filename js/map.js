@@ -221,7 +221,8 @@
     function panBy(dx, dy) { const k = kNow(); cam.x -= dx / k; cam.y -= dy / k; clampCam(cam); Object.assign(goal, cam); userMoved = true; }
 
     // ---- the frame loop ----
-    function kick() { if (!raf) { lastT = now(); raf = requestAnimationFrame(frame); } }
+    let held = false; // the year story has the whole screen (hold, called through the app's mapHold): no frame is drawn or asked for until it lets go
+    function kick() { if (!raf && !held) { lastT = now(); raf = requestAnimationFrame(frame); } }
     function frame(t) {
       raf = 0; const dt = Math.min(50, t - lastT || 16); lastT = t;
       let busy = false;
@@ -1110,6 +1111,7 @@
     return {
       get cam() { return cam; }, get k() { return kNow(); }, get W() { return W; }, get H() { return H; },
       get userMoved() { return userMoved; }, set userMoved(v) { userMoved = v; },
+      hold: on => { on = !!on; if (on === held) return; held = on; if (on) { if (raf) { cancelAnimationFrame(raf); raf = 0; } } else kick(); }, // (what changed meanwhile is drawn by the frame the release asks for)
       resize, redraw: kick, invalidate: () => { dirty = true; kick(); }, refreshPalette: () => { refreshPalette(); dirty = true; kick(); },
       fitView, toScreen, toMap, hitTest, roadDebug: () => dbg, get terrainCd() { return cache.cd; }, get lite() { return lite; }, hoodBBox: i => BB[i], regionBBox: r => REGION_BB[r] || REGION_BB.all, subs: subsOf, subIndexAt,
       landmarks: LANDS, bbox: BB,

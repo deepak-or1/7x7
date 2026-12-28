@@ -353,7 +353,7 @@ ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.
         O.uW.value.set(wetK, 0.012 + fd * 0.0006); }
       if (ink > 0) { inkM.uniforms.uPx.value.set(1 / T.w, 1 / T.h); inkM.uniforms.uInk.value.set(Math.max(1, Math.round(2 * k)), kl); pass(inkM, T.k); }   // (the ring a whole number of pixels: its readings fall on the middles of pixels)
       const u = out.uniforms; u.tK.value = T.k.texture; u.tC.value = pic; u.tH.value = T.h1.texture; u.tQ.value = T.q1.texture; u.tG.value = T.g1.texture; u.tE.value = T.e1.texture; u.uPx.value.set(1 / T.w, 1 / T.h);
-      u.uK.value.set(ao, ink, foc, glow); u.uT.value.set(tone, fd, k / kl, k); const fg = scene.fog; if (fg && fg.isFog) u.uF.value.set(fg.near, Math.max(fg.far, fg.near + 1e-3), 1 - Math.min(1, Math.max(0, bank || 0))); else u.uF.value.set(1e9, 2e9, 1);
+      u.uK.value.set(ao, ink, M3D.close ? foc * M3D.close.focus(camera.matrixWorld.elements, fd) : foc, glow); u.uT.value.set(tone, fd, k / kl, k); const fg = scene.fog; if (fg && fg.isFog) u.uF.value.set(fg.near, Math.max(fg.far, fg.near + 1e-3), 1 - Math.min(1, Math.max(0, bank || 0))); else u.uF.value.set(1e9, 2e9, 1);
       if (light) { pass(out, T.o); copy.uniforms.tC.value = T.o.texture; pass(copy, null); } else pass(out, null); last = true; frames++; ir.calls = c0 + np; ir.triangles = t0 + np;   // (the renderer counts its last draw only: the frame's count is the scene's and one for each pass, for stats())
       // the first frame through the stage: did the device take it? (one question of the GPU, once: a picture it could not make, or a shader
       // it could not build, and every later frame is drawn as before)

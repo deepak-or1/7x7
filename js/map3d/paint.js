@@ -320,13 +320,14 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
     // there is: 0 at night and by golden hour or under cloud, where three's filter stays as it was), the mean of a square three steps wide, a
     // step ?m3d-pgshs texels (2; 0 leaves three's filter), read at 16 texels and weighted by where the point lies between them, so the shade
     // changes evenly from one texel to the next. No more readings than before (16 for 17); ?m3d-sun=high leaves the shader untouched.
-    const SHS = LOW ? qn('gshs', 2) : 0;
+    const SHS = LOW ? qn('gshs', 2) : 0, CL = window.M3D.close || null;   // (CL: San Francisco close up, js/map3d/close.js: a crisper edge there, its place on the map asked of m3dHome)
+    if (CL) C.common += CL.HEAD();
     if (SHS > 0) {
       const tap = (i, j) => `texture2DCompare( shadowMap, m3dB + vec2( ${i}.0, ${j}.0 ) * m3dP, shadowCoord.z )`, row = j => `dot( m3dX, vec4( ${[-1, 0, 1, 2].map(i => tap(i, j)).join(', ')} ) )`;
       sub('shadowmap_pars_fragment', 'vec2 texelSize = vec2( 1.0 ) / shadowMapSize;\n\t\t\tfloat dx0 = - texelSize.x * shadowRadius;', `vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
-			float m3dK = clamp( ( shadowRadius - 2.5 ) / ${(LOW.r - 2.5).toFixed(3)}, 0.0, 1.0 ), m3dSh = 1.0;
+${CL ? CL.TAP.slice(1) + '\n' : ''}			float m3dK = clamp( ( shadowRadius - 2.5 ) / ${(LOW.r - 2.5).toFixed(3)}, 0.0, 1.0 ), m3dSh = 1.0;${CL ? ` m3dK = max( m3dK, m3dHm ); float m3dStp = mix( ${SHS.toFixed(3)}, ${CL.EDGE.toFixed(3)}, m3dHm );` : ''}
 			if ( m3dK > 0.0 ) {
-				vec2 m3dP = texelSize * ${SHS.toFixed(3)}, m3dF = fract( shadowCoord.xy / m3dP - ${(0.5 / SHS).toFixed(4)} ), m3dB = shadowCoord.xy - m3dF * m3dP;
+				vec2 m3dP = texelSize * ${CL ? 'm3dStp' : SHS.toFixed(3)}, m3dF = fract( shadowCoord.xy / m3dP - ${CL ? '0.5 / m3dStp' : (0.5 / SHS).toFixed(4)} ), m3dB = shadowCoord.xy - m3dF * m3dP;
 				vec4 m3dX = vec4( 1.0 - m3dF.x, 1.0, 1.0, m3dF.x );
 				m3dSh = ( ( 1.0 - m3dF.y ) * ${row(-1)} + ${row(0)} + ${row(1)} + m3dF.y * ${row(2)} ) * ( 1.0 / 9.0 );
 			}
@@ -378,6 +379,7 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
 #endif
   } }
 #endif`;
+    if (CL) C.lights_fragment_end += CL.SHADE;
     // A second, shorter depth interval separates headlands at low angles.
     // The existing fog still determines the horizon. Preserve water and the overview.
     // the pop's depth: the skyline in layers. What stands nearer than the middle of the view is crisper; behind it each row of towers goes a step paler towards the hour's haze, most at its foot, as

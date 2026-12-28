@@ -1,12 +1,14 @@
 // Las Vegas: Harry Reid airport and Allegiant Stadium (?m3d-lvair=old: nothing here, and both as they were: a painted airfield with the terminals flat on it, and the stadium among the real outlines, js/map3d/real.js BOWL).
 // Loaded after js/map3d/icons-lv2.js. Two models of true size, each one mesh, and the airfield's paint, which goes into the valley floor's own shader (js/map3d/paint.js LVCITY) in place of the airfield there: no draw call but the two models'.
 // If this file does not load, all is as it was; if its paint no longer fits that shader, if a graphics chip cannot make it, or if a model cannot be built, what was there before stands again (undo, back, below).
+// ?m3d-lvair2=old (FIX, below): the airport as it was first merged: dark asphalt past the west end of runway 08L, over the taxiway there; the southernmost private apron 1.5 m over the floor where it runs on past the plate; the painted city's street lamps shining on through an apron; the city's trees on the aprons; a lit crack 3 m wide between two of them.
 // Where it comes from. OpenStreetMap (© OpenStreetMap contributors, credited in the app under Settings): the runways' middle lines and their displaced thresholds at the north ends of the 1/19 pair, every taxiway and taxilane, the aprons, the outlines of Terminal 1, its A, B and C
 // gates and its garage, of Concourse D, Terminal 3 and three cargo buildings, the control tower's place and height (109 m), the gates' places, and the heights 10 m (Terminal 1 and its gates), 18 m (Terminal 3) and 8 m (cargo). The laser scan (js/map3d/scan.js): the ticketing hall, 28.2 m.
 // The stadium: the outline of its clear roof and the lettering's place from OpenStreetMap, its walls and its height from the scan (js/map3d/real.js BOWL). In no data here, so estimated: Concourse D's height, the concrete round Terminal 1's gates and the asphalt before the
 // terminals' doors, the shapes of the roofs, the tower's outline, which gates have an aeroplane, the light masts, and all the colours.
 (() => {
   const M3D = window.M3D, land = M3D && M3D.land, PT = M3D && M3D.paint, Q = location.search; if (!land || !PT || !land.VALLEY || !M3D.lvFloor || !window.Geom || /[?&]m3d-lvair=old(?:&|$)/.test(Q)) return;
+  const FIX = !/[?&]m3d-lvair2=old(?:&|$)/.test(Q);
   const X = M3D.extra = M3D.extra || [], U = land.UNIT_M, D2R = Math.PI / 180, TAU = Math.PI * 2, V = M3D.hx(), GM = 146.19, F = U / GM;   // (GM: how many real metres a map unit is here, east and north alike)
   const lerp = (a, b, t) => a + (b - a) * t, hash = i => { const s = Math.sin(i * 12.9898) * 43758.5453; return s - Math.floor(s); }, tell = (k, id, v) => { (M3D[k] = M3D[k] || {})[id] = v; };
 
@@ -20,7 +22,9 @@
   const MASTS = ']gDgOqE{Ksi@j@_KDwIyDHnL~MlBvvApTgIcElCiJwIyDov@tTsLmAyL@{LA';
   const AIR = [-115.1496, 36.0850], A0 = window.Geom.proj(AIR), ints = s => { const r = []; for (let i = 0; i < s.length;) { let b, v = 0, k = 0; do { b = s.charCodeAt(i++) - 63; v |= (b & 31) << k; k += 5; } while (b > 31); r.push(v & 1 ? ~(v >> 1) : v >> 1); } return r; };
   const rings = (s, two) => { const a = ints(s), r = []; let x = 0, z = 0; for (let i = 0; i < a.length;) { const n = two ? a[i] >> 1 : a[i], l = { lane: two && a[i] & 1, p: [] }; i++; for (let k = 0; k < n; k++) l.p.push([x += a[i++], z += a[i++]]); r.push(two ? l : l.p); } return r; };
-  const once = f => { let v; return () => v || (v = f()); }, aprons = once(() => rings(APRON)), ways = once(() => rings(WAYS, true)), walls = once(() => rings(WALLS));
+  const CRACK = [[-1510, -606], [-1353, -606], [-1353, -601], [-1510, -601]];   // (two private aprons whose outlines stop 3 m short of each other, where the city's walkway and its lamps showed through)
+  const IN8 = [[[-1897, 961], [-1877, 961]], [[-1877, 961], [-1835, 959]]];   // (the two taxiways by the west end of runway 08L, whose lines stop 23 m and 43 m short of it: on to it)
+  const once = f => { let v; return () => v || (v = f()); }, aprons = once(() => rings(APRON).concat(FIX ? [CRACK] : [])), ways = once(() => rings(WAYS, true).concat(FIX ? IN8.map(p => ({ lane: 0, p })) : [])), walls = once(() => rings(WALLS));
 
   // ================= the airfield's paint =================
   // The two pairs of runways, in metres: the middle, half the length, and how far in from the north end the threshold lies; the 1/19 pair in a frame of its own (DN: the way it runs, to the north end, 24.83 degrees; across it to the right). Widths 46 m
@@ -83,9 +87,9 @@ float lvaGl(vec2 p, float n, float px) { const float w = 0.032, h = 0.080; if (n
   if (n < 2.5) return max(max(lvaO(p, vec2(0.0, 0.040), vec2(w, 0.040), px) * max(step(p.x, w * 2.0) * step(0.040, p.y), step(0.0, p.x) * step(0.012, p.y)), lvaSeg(p, vec2(w - 0.006, 0.014), vec2(-w, -h), px)), lvaSeg(p, vec2(-w, -h), vec2(w, -h), px));
   float s = lvaSeg(p, vec2(-w, h), vec2(-w, -h), px); if (n < 10.5) return max(s, lvaSeg(p, vec2(-w, -h), vec2(w, -h), px));
   return max(s, max(max(lvaSeg(p, vec2(-w, h), vec2(w - 0.012, h), px), lvaSeg(p, vec2(-w, 0.0), vec2(w - 0.012, 0.0), px)), max(max(lvaSeg(p, vec2(w - 0.012, h), vec2(w, h - 0.016), px), lvaSeg(p, vec2(w, h - 0.016), vec2(w, 0.016), px)), max(lvaSeg(p, vec2(w, 0.016), vec2(w - 0.012, 0.0), px), lvaSeg(p, vec2(0.0), vec2(w, -h), px))))); }
-// a runway: q along and across it from its middle, hl: half its length; no: its number at the -x end and its letter, at the +x end and its letter; dt: how far in from the +x end its threshold is (arrows lead up to it)
-void lvaRwy(inout vec3 c, vec2 q, vec2 px, float hl, float dt, vec4 no, float g) { vec2 a = abs(q); float hw = ${HW}, pm = max(px.x, px.y); if (a.x > hl + 0.6 || a.y > hw + 0.3) return;
-  float e0 = hl - a.x, e = q.x > 0.0 ? e0 - dt : e0; c = mix(c, vec3(0.165, 0.16, 0.155), 0.92 * lvBox(q, vec2(hl + 0.42, hw + 0.062), px));   // (dark asphalt beside it and past its ends)
+// a runway: q along and across it from its middle, hl: half its length; no: its number at the -x end and its letter, at the +x end and its letter; dt: how far in from the +x end its threshold is (arrows lead up to it)${FIX ? '; pad: how far the asphalt goes on past the -x end' : ''}
+void lvaRwy(inout vec3 c, vec2 q, vec2 px, float hl, float dt, vec4 no, float g${FIX ? ', float pad' : ''}) { vec2 a = abs(q); float hw = ${HW}, pm = max(px.x, px.y); if (a.x > hl + 0.6 || a.y > hw + 0.3) return;
+  float e0 = hl - a.x, e = q.x > 0.0 ? e0 - dt : e0; c = mix(c, vec3(0.165, 0.16, 0.155), 0.92 * lvBox(q, vec2(hl + ${FIX ? '(q.x < 0.0 ? pad : 0.42)' : '0.42'}, hw + 0.062), px));   // (dark asphalt beside it and past its ends)
   float on = lvBox(q, vec2(hl, hw), px); vec3 s = vec3(0.285, 0.279, 0.268) * (0.93 + 0.14 * g); s *= 1.0 - 0.09 * lvCov((fract(a.y / 0.0522) - 0.5) * 0.0522, 0.0016, px.y);
   s *= 1.0 - 0.42 * smoothstep(0.7, 1.6, e) * (1.0 - smoothstep(3.0, 5.2, e)) * exp(-a.y * a.y / 0.0030) * (0.7 + 0.6 * g);   // (the tyres' black where they come down)
   float m = lvCov(a.y - hw + 0.007, 0.0042, px.y);
@@ -96,6 +100,7 @@ void lvaRwy(inout vec3 c, vec2 q, vec2 px, float hl, float dt, vec4 no, float g)
   s = mix(s, vec3(0.80, 0.79, 0.76), 0.92 * m); c = mix(c, s, on); }
 `;
   // the ground of it, in place of the airfield LVCITY has: gravel, aprons, taxiways, runways, and by night their lamps. The px of each frame is worked out before anything branches, and so is the aprons' picture (lvaA): nothing past its edge, where its coarsest copies would tint the far valley
+  const PAD = v => FIX ? ', ' + f4(v) : '';   // (none past the west end of 08L: a taxiway comes in there)
   const W8 = r => `w - ${v2(ux(r[0]), uz(r[1]))}`, H = r => f4(r[2] / GM), D = r => f4((r[3] || 0) / GM), Q1 = `q - ${v2(RD[0], RD[1])}`, LIT = (p, r) => `lvRwy(${p}, vec2(${H(r)}, 0.175), 1.0, pg)`;
   const BODY = `if (port > 0.0) { vec2 q = lvaP; vec3 wy = uLvaK > 0.5 ? lvaWay(w, pg, night) : vec3(9.0, 9.0, 0.0); float ck = lvaC(lvaA.r, pm), hd = lvaC(lvaA.g, pm);
     vec3 ap = mix(vec3(0.53, 0.485, 0.42), vec3(0.455, 0.41, 0.345), g1) * (0.95 + 0.1 * g3); float sd = min(lvaF, max(max(air.x, air.y), 0.72 * (air.x + air.y) + 2.2) + 0.45);
@@ -103,8 +108,8 @@ void lvaRwy(inout vec3 c, vec2 q, vec2 px, float hl, float dt, vec4 no, float g)
     vec2 jp = (fract(w / 0.21) - 0.5) * 0.21; vec3 con = vec3(0.465, 0.465, 0.455) * (0.92 + 0.16 * g2); con *= 1.0 - 0.10 * max(lvCov(jp.x, 0.0022, px.x), lvCov(jp.y, 0.0022, px.y)); con = mix(con, vec3(0.33, 0.32, 0.30), 0.35 * smoothstep(0.45, 0.8, g3));
     ap = mix(ap, con, ck); vec2 tw = clamp((vec2(0.0787, 0.1147) - wy.x) / pm + 0.5, 0.0, 1.0);
     ap = mix(ap, vec3(0.33, 0.315, 0.29), 0.75 * tw.y * (1.0 - ck)); ap = mix(ap, vec3(0.255, 0.247, 0.234) * (0.94 + 0.12 * g3), max(0.95 * tw.x, 0.40 * clamp((0.050 - wy.y) / pm + 0.5, 0.0, 1.0))); ap = mix(ap, vec3(0.86, 0.60, 0.10), 0.95 * lvCov(wy.y, 0.0050, pm));
-    if (uLvaK > 0.5) { lvaRwy(ap, ${W8(l8)}, px, ${H(l8)}, 0.0, vec4(8.0, 10.0, 26.0, 11.0), g3); lvaRwy(ap, ${W8(r8)}, px, ${H(r8)}, 0.0, vec4(8.0, 11.0, 26.0, 10.0), g3);
-    lvaRwy(ap, q, pn, ${H(l1)}, ${D(l1)}, vec4(1.0, 10.0, 19.0, 11.0), g3); lvaRwy(ap, ${Q1}, pn, ${H(r1)}, ${D(r1)}, vec4(1.0, 11.0, 19.0, 10.0), g3); } c = mix(c, ap, port);
+    if (uLvaK > 0.5) { lvaRwy(ap, ${W8(l8)}, px, ${H(l8)}, 0.0, vec4(8.0, 10.0, 26.0, 11.0), g3${PAD(0)}); lvaRwy(ap, ${W8(r8)}, px, ${H(r8)}, 0.0, vec4(8.0, 11.0, 26.0, 10.0), g3${PAD(0.42)});
+    lvaRwy(ap, q, pn, ${H(l1)}, ${D(l1)}, vec4(1.0, 10.0, 19.0, 11.0), g3${PAD(0.42)}); lvaRwy(ap, ${Q1}, pn, ${H(r1)}, ${D(r1)}, vec4(1.0, 11.0, 19.0, 10.0), g3${PAD(0.42)}); } c = mix(c, ap, port);
     if (night > 0.0 && uLvaK > 0.5) { vec3 fl = ${LIT(W8(l8), l8)} + ${LIT(W8(r8), r8)} + ${LIT('q', l1)} + ${LIT(Q1, r1)};
       em += night * port * ((fl + vec3(0.16, 0.36, 1.0) * 0.8 * wy.z) * 0.8 + vec3(1.0, 0.68, 0.36) * (0.020 * ck * smoothstep(0.02, 0.4, lvaA.b) * (0.5 + 0.5 * g2) + 0.085 * lvaA.b * max(ck, 0.4))); }
     }
@@ -114,14 +119,22 @@ void lvaRwy(inout vec3 c, vec2 q, vec2 px, float hl, float dt, vec4 no, float g)
   const LOT0 = '// whether a lot of the shops lies at w', LOT = 'on *= step(0.35, max(max(f.x, f.y), 0.72 * (f.x + f.y) + 2.2));', HOME = 'if (homes > 0.5) kp *= step(0.10, lvPark(lc, 0.3))';   // (the painted lots and houses round it: whole, or not there; SOFT: a lot by its fence goes over into the sand)
   const was = { city: PT.LVCITY, floor: M3D.lvFloor }; let painted = false;
   const repaint = s => { const one = (a, b) => { const i = s.indexOf(a); if (i < 0 || s.indexOf(a, i + 1) >= 0) throw new Error('no place for the airfield in the valley\'s paint: ' + a.slice(0, 40)); s = s.slice(0, i) + b + s.slice(i + a.length); };
-    one(LOT0, LVA + LOT0); one(LOT, LOT.replace('max(max(', 'min(lvaOut(m), max(max(').replace(' + 2.2));', ' + 2.2)));')); one(HOME, HOME + ' * step(0.12, lvaOut(lc))'); one(SOFT, SOFT + ' || lvaF < 1.2'); one(LAMPS, `min(${LAMPS}, smoothstep(-0.1, 0.5, lvaF))`);
+    one(LOT0, LVA + LOT0); one(LOT, LOT.replace('max(max(', 'min(lvaOut(m), max(max(').replace(' + 2.2));', ' + 2.2)));')); one(HOME, HOME + ' * step(0.12, lvaOut(lc))'); one(SOFT, SOFT + ' || lvaF < 1.2'); one(LAMPS, `min(${LAMPS}, ${FIX ? 'min(smoothstep(0.0, 0.5, lvaF), 1.0 - lvaC(lvaA.r, pm))' : 'smoothstep(-0.1, 0.5, lvaF)'})`);   // (none of the painted city's lamps inside the fence, nor on an apron outside it)
     one(FIELD, FIELD + `\n  vec2 lvaP = lvaN(w), pn = max(fwidth(lvaP), vec2(1e-4)); float lvaF = lvaOut(w); vec2 lvaU = (w - ${v2(ux(GO[0]), uz(GO[1]))}) * ${v2(GM / (MW * MS), GM / (MH * MS))}; vec4 lvaA = texture2D(uLvaM, lvaU) * step(abs(lvaU.x - 0.5), 0.5) * step(abs(lvaU.y - 0.5), 0.5); port = max(port, max(1.0 - smoothstep(-0.01, 0.01 + pm, lvaF), lvaC(lvaA.r, pm)));`);
     const a = s.indexOf('if (port > 0.0) { float t1 = 1.0;'), z = s.indexOf('    // by night: the big streets\' lamps in a line', a); if (a < 0 || z < 0) throw new Error('the airfield in the valley\'s paint is not where it was'); return s.slice(0, a) + BODY + s.slice(z); };
+  // M3D.lvOn(x, z, r): whether a point, in map units, is within r of an apron, a taxiway's edge or the ground inside the fence of the runways' west side: no tree or house the map makes up stands there (js/map3d.js, the city fabric's road). Asked in Las Vegas only
+  const paved = once(() => aprons().concat(YARD.map(pts)));
+  if (FIX) M3D.lvOn = (x, z, r) => { const e = (x - A0[0]) * GM, s = (z - A0[1]) * GM, m = Math.max(0, r) * GM, p = [x, z]; if (e < -2200 - m || e > 2700 + m || s < -1800 - m || s > 1500 + m) return false; if (FENCE.every(f => f(p) > -m / GM)) return true;
+    const seg = (a, b) => { const u = b[0] - a[0], v = b[1] - a[1], t = Math.max(0, Math.min(1, ((e - a[0]) * u + (s - a[1]) * v) / (u * u + v * v || 1))); return Math.hypot(a[0] + u * t - e, a[1] + v * t - s); };
+    for (const { p: L } of ways()) for (let i = 0; i < L.length - 1; i++) if (seg(L[i], L[i + 1]) < 16.8 + m) return true;
+    for (const R of paved()) { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const a = R[i], b = R[j]; if ((a[1] > s) !== (b[1] > s) && e < (b[0] - a[0]) * (s - a[1]) / (b[1] - a[1]) + a[0]) c = !c; if (seg(a, b) < m) return true; } if (c) return true; } return false; };
   // (corner) The west side of the airfield lies under the plate of the Strip's southern place, which is wider than the Strip: the floor goes on over that corner, inside the fence and over the private aprons west of it, 1 m over the plate, in the same mesh. (While that place is the one selected it rises over it,
   // and the runways end at its wall; under the quiz, a lens or a filter the place's colour is what is asked for, and the floor's own triangles alone are drawn, as on plain ground and until the airfield is there: userData.own, js/map3d.js updateScene)
   const clip = (P, f) => { const r = []; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], a = f(p), b = f(q); if (a >= 0) r.push(p); if (a > 0 !== b > 0 && a !== b) { const t = a / (a - b); r.push(p.map((v, k) => lerp(v, q[k], t))); } } return r; };
   const across = p => (p[0] - O1[0]) * -DN[1] + (p[1] - O1[1]) * DN[0], FENCE = [p => across(p) + WEST, p => p[1] - uz(-1755), p => uz(1417) - p[1], p => 3.5 - across(p)];
   let tops = [];
+  // (how far a point is inside the south edge, that is the one that runs on under the airfield's west side, of the southernmost of those plates)
+  const southOf = T => { let e = null; for (const t of T) for (let i = 0; i < t.length; i++) { const a = t[i], b = t[(i + 1) % t.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > 3 && Math.abs(b[1] - a[1]) < 0.05 * l && Math.min(a[0], b[0]) < ux(-1910) && Math.max(a[0], b[0]) > ux(-1910) && (!e || a[1] > e[1])) e = a[0] < b[0] ? [a[0], a[1], (b[0] - a[0]) / l, (b[1] - a[1]) / l] : [b[0], b[1], (a[0] - b[0]) / l, (a[1] - b[1]) / l]; } return e && (p => (p[0] - e[0]) * e[3] - (p[1] - e[1]) * e[2]); };
   const corner = function* (g) { const P = Array.from(g.attributes.position.array), N = Array.from(g.attributes.normal.array), I = Array.from(g.index.array), own = I.length, y = land.LOW_V + 0.010;
     const add = (R, flat, fence = FENCE) => { const r = fence.reduce((q, f) => q.length > 2 ? clip(q, f) : q, R); if (r.length < 3) return; const n = P.length / 3; for (const p of r) { P.push(p[0], p[2], p[1]); N.push(0, 1, 0); }
       for (const f of flat ? land.tri2(r, []) : r.slice(2).map((_, i) => [0, i + 1, i + 2])) { const [a, b, c] = f.map(k => r[k]), up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) > 0; I.push(n + f[0], n + f[up ? 1 : 2], n + f[up ? 2 : 1]); } };
@@ -129,11 +142,12 @@ void lvaRwy(inout vec3 c, vec2 q, vec2 px, float hl, float dt, vec4 no, float g)
     // (past the plate's edge it slopes down to the floor over 100 m, so that no step shows across a runway; only round a place the airfield crosses: its neighbour's, north of the road, would lie over it)
     for (const t of tops) { yield; const n0 = P.length; add(t.map(p => [p[0], p[1], y]), true); if (P.length === n0) continue; const n = t.length, s = t.reduce((v, p, i) => { const q = t[(i + 1) % n]; return v + p[0] * q[1] - q[0] * p[1]; }, 0) > 0 ? 1 : -1, w = t.map((p, i) => { const u = t[(i + n - 1) % n], v = t[(i + 1) % n], l = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1; return [p[0] + (v[1] - u[1]) / l * s * 0.7, p[1] - (v[0] - u[0]) / l * s * 0.7, land.LOW_V + 0.0006]; }); t.forEach((p, i) => { const j = (i + 1) % n; add([[p[0], p[1], y], [t[j][0], t[j][1], y], w[j], w[i]], false, SKIRT); }); }
     // the private aprons west of the fence, and the ways to their hangars that no apron holds
-    const m = (e, s) => [ux(e), uz(s), y], off = p => across(m(p[0], p[1])) < -WEST - 0.05 && p[0] < -980 && p[1] < 640; for (const r of aprons()) if (r.some(off)) { yield; add(r.map(p => m(p[0], p[1])), true, [EDGE]); }
+    const m = (e, s) => [ux(e), uz(s), y], off = p => across(m(p[0], p[1])) < -WEST - 0.05 && p[0] < -980 && p[1] < 640; const DOWN = 0.2, S = FIX && southOf(tops); for (const r of aprons()) if (r.some(off)) { yield; const R = r.map(p => m(p[0], p[1])); add(R, true, S ? [EDGE, S] : [EDGE]);
+      if (S) add(clip(clip(R, p => -S(p)), p => S(p) + DOWN).map(p => [p[0], p[1], lerp(y, land.LOW_V + 0.0006, Math.min(1, -S(p) / DOWN))]), true, [EDGE]); }   // (past the plate's south edge down to the floor, which has the same paint, over 29 m: no rim stands over it)
     let q = 0; for (const { p: L } of ways()) { if (!(++q & 31)) yield; for (let i = 0; i < L.length - 1; i++) { const a = L[i], b = L[i + 1]; if (!off(a) && !off(b)) continue; const l = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (b[0] - a[0]) / l * 16, z = (b[1] - a[1]) / l * 16; add([m(a[0] - x - z, a[1] - z + x), m(b[0] + x - z, b[1] + z + x), m(b[0] + x + z, b[1] + z - x), m(a[0] - x + z, a[1] - z - x)], false, [EDGE]); } }
     const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); o.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N), 3)); o.setIndex(I); o.computeBoundingSphere(); o.userData = Object.assign(g.userData, { own }); return o; };
   const warn = (s, e) => console.warn('3D map, ' + s + ': ' + (e && e.message || e));
-  const undo = () => { painted = false; PT.LVCITY = was.city; M3D.lvFloor = was.floor; }, forget = id => { for (const l of [M3D.lmSmall, M3D.lmPlan, M3D.lmBare, M3D.lvR]) if (l) delete l[id]; };
+  const undo = () => { painted = false; M3D.lvOn = null; PT.LVCITY = was.city; M3D.lvFloor = was.floor; }, forget = id => { for (const l of [M3D.lmSmall, M3D.lmPlan, M3D.lmBare, M3D.lvR]) if (l) delete l[id]; };
   const floor = t => { const g = was.floor(t); if (painted) { tops = t; Object.assign(g.userData, { uni: UNI, city: was.city }); } return g; };
   // The paint turned out not to be one the graphics chip can make, which is known only once it is asked for, or a part of the airfield could not be made: the older text and the older floor again, neither model, and the real outlines they stood for (js/map3d.js lvBack; ics: the map's models, boxes: the ground each
   // keeps clear; the trees' own circles (lmBare) are moved off the map: the generator that has them is made once)

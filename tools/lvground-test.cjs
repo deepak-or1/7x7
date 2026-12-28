@@ -97,7 +97,7 @@ test('golf: the map reads back what the tool packed, and refuses a list cut shor
 });
 
 test('golf: the file in the repository holds the five courses whole, each named as the parks\' own, and no tree stands on what is mown, on sand or in water', () => {
-  const w = map(), cs = w.M3D.lvGolf.read(w.M3D.lvGroundData), parks = fs.readFileSync(path.join(root, 'js/map3d/parkdata.js'), 'utf8'); assert.equal(cs.length, 5); for (const c of cs) { assert.ok(parks.includes(JSON.stringify(c.name)), c.name); const n = k => c.areas.filter(a => a.kind === k).length;
+  const w = map(), cs = w.M3D.lvGolf.read(w.M3D.lvGroundData), parks = fs.readFileSync(path.join(root, 'js/map3d/parkdata.js'), 'utf8'); assert.equal(cs.length, 5); for (const c of cs) { assert.ok(c.out.slice(1).every(h => h.every(q => inR(c.out[0], q[0], q[1]))), c.name + ': one outline, and holes in it'); assert.ok(parks.includes(JSON.stringify(c.name)), c.name); const n = k => c.areas.filter(a => a.kind === k).length;
     assert.ok(n(G.fairway) >= 15 && n(G.green) >= 14 && n(G.tee) >= 25 && n(G.sand) >= 20, c.name); assert.ok(c.pins.length === (c.name === 'Las Vegas Golf Center' ? 0 : 18), c.name); assert.ok(c.trees.length > 150, c.name);
     let bad = 0; for (const t of c.trees) if (!inP(c.out, t.p[0], t.p[1]) || c.areas.some(a => a.kind !== G.desert && inP(a.r, t.p[0], t.p[1]))) bad++; assert.ok(bad <= c.trees.length * .005, `${c.name}: ${bad} trees where none should be`); }
 });
@@ -110,5 +110,61 @@ test('golf: a course is cut at a place\'s edge with nothing lost and nothing twi
 test('golf: ?m3d-lvgolf=old, and each older look it has no ground in, leaves the courses as they were; the plain address has them', () => {
   const src = fs.readFileSync(path.join(root, 'js/map3d.js'), 'utf8'), m = /const gf = \{[^\n]*?bad: ([^\n]*?), timer:/.exec(src); assert.ok(m, 'the switch is read'); const bad = (search, o = {}) => vm.runInNewContext(m[1], Object.assign({ location: { search }, qsv: k => { const q = new RegExp('[?&]m3d-' + k + '=([^&]*)').exec(search); return q ? q[1] : null; }, land: { VALLEY: true }, PARKS: true, LOOK: { v: 'vivid' }, M3D: { lvFix: true } }, o));
   assert.equal(bad(''), false); assert.equal(bad('?m3d-lvgolf=old'), true); assert.equal(bad('?m3d=1&m3d-lvfix5=old'), true); assert.equal(bad('?m3d-lvedge=old'), true); assert.equal(bad('', { PARKS: false }), true); assert.equal(bad('', { land: { VALLEY: false } }), true);
-  assert.match(src, /M3D\.golfOn = !gf\.bad; M3D\.golfCut = null/); assert.match(src, /function gfStep\(c, dt\) \{ if \(gf\.bad\) return false;/); const parks = fs.readFileSync(path.join(root, 'js/map3d/parks.js'), 'utf8'); assert.match(parks, /p\.deep && M3D\.golfOn\) continue/); assert.match(parks, /p\.deep && M3D\.golfCut \?/);
+  assert.match(src, /M3D\.golfOn = !gf\.bad; M3D\.golfCut = null/); assert.match(src, /function gfStep\(c, dt\) \{ if \(gf\.bad\) return false;/); const parks = fs.readFileSync(path.join(root, 'js/map3d/parks.js'), 'utf8'); assert.match(parks, /to = k === 3 && p\.deep && M3D\.golfOn \? old : T;/); assert.match(parks, /p\.deep && M3D\.golfCut \?/);
+});
+
+// js/map3d.js's own lines of the courses (gf, lvFile, gfFail to gfStep) run here on a page, a graphics card, parks and a maker of courses of our own: what is asked for, made, given back and drawn again, and when
+const map3d = fs.readFileSync(path.join(root, 'js/map3d.js'), 'utf8'), REAL = /let rbWait = (.*?);/.exec(map3d)[1];
+function page(o = {}) {
+  const tags = [], el = src => { const on = { load: [], error: [] }; return { src, addEventListener: (k, f) => on[k].push(f), remove() { tags.splice(tags.indexOf(this), 1); }, come(k = 'load') { on[k].forEach(f => f()); } }; };
+  const document = { querySelector: q => tags.find(t => q === `script[src="${t.src}"]`) || null, createElement: k => (k === 'canvas' ? { getContext: () => ({ drawImage() {} }) } : el('')), head: { appendChild: t => tags.push(t) } }, timers = [], warned = [], n = { repaint: 0, plans: 0, disposed: 0 };
+  const course = { name: 'A', box: [3000, 0, 3010, 10], out: ['its outline'] }, G = { courses: null, ready: false, step: '', *plan() { n.plans++; G.courses = [course]; yield; if (o.fails) throw new Error('no course'); G.ready = true; }, view: () => G.turned, free() { G.courses = null; G.ready = false; }, dispose() { n.disposed++; }, has: () => false };
+  const M3D = Object.assign({ lvFix: true }, o.files === false ? {} : { lvGolf: { make: (T, env) => { assert.equal(env.solid(3001, 1, 1), !!o.built); return G; } }, lvGroundData: { golf: {} } }), cut = () => !!M3D.golfCut && !!M3D.golfCut('A'), at = [map3d.indexOf('    const gf = {'), map3d.indexOf('    // what only Las Vegas needs, given back')]; assert.ok(at[0] > 0 && at[1] > at[0]);
+  // what the lines find round them: S, all of it open to a test
+  const S = { M3D, document, dead: false, needs: false, shadowDirty: false, lmShade: false, moving: false, quiz: false, ready: true, tiles: [], dark: false, scatter: null, pkLens: false, pkMood: false, rbWait: false, rb: { gen: o.built ? { solid: () => true } : null }, area: { id: 'vegas' }, qsv: () => null, location: { search: '' }, land: { VALLEY: true, VEGAS_X: 2900, LOW_V: 0 }, PARKS: true, LOOK: { v: 'vivid' }, console: { warn: q => warned.push(q) },
+    setTimeout: f => (timers.push(f), 1), clearTimeout() {}, kick() {}, worked() {}, now: () => performance.now(), lvDue: () => false, RM: { matches: false }, cur: { cx: 0, cz: 0 }, lightDir: {}, Q: { fab: 1, fabShadow: true }, HOODS: [], camera: {}, scene: {}, landG: { add() {} }, fabU: {}, coarse: true, THREE: { CanvasTexture: class { dispose() {} }, Vector2: class {} }, renderer: { copyTextureToTexture() {}, getContext: () => ({ isContextLost: () => false }) },
+    pk: { ready: true, job: null, cj: 'a chunk in the making', key: 'k', chunks: new Map([[500 * 65536, 1], [10 * 65536, 2]]), tex: [{}, {}], repaint() { n.repaint++; n.painted = cut(); }, P: { boxes: () => [null, { box: [3000, 0, 3100, 100], w: 100, h: 100 }], paint: () => () => true } } };
+  const T = new Function('S', `with (S) { ${map3d.slice(...at)} return { gf, lvFile, fail: gfFail, free: gfFree, step: gfStep }; }`)(S), frame = (dt = 50) => { S.shadowDirty = S.lmShade = false; T.step({}, dt); return S.shadowDirty ? 'now' : S.lmShade ? 'at rest' : ''; };   // (frame: one of the map's; when it asks for the shadows)
+  return Object.assign(T, { S, M3D, G, tags, warned, n, cut, frame, run(k = 40) { for (; k > 0; k--) { frame(); for (const f of timers.splice(0)) f(); } } });
+}
+
+test('golf: a file two ask for is asked for once; one that comes and holds nothing, or does not come, is told to both and asked for anew by the next', () => {
+  for (const [how, k] of [['load', 'ok'], ['error', 'no']]) { const p = page({ files: false }), said = [], ask = w => p.lvFile('lvGround', 'g.js', () => said.push(w + ' ok'), () => said.push(w + ' no')); ask('a'); ask('b'); assert.equal(p.tags.length, 1); p.tags[0].come(how); assert.deepEqual(said, ['a ' + k, 'b ' + k]); assert.equal(p.tags.length, 0);
+    ask('c'); assert.equal(p.tags.length, 1, 'asked for anew'); assert.equal(said.length, 2); p.M3D.lvGround = {}; p.tags[0].come(); assert.deepEqual(said.slice(2), ['c ok']); assert.equal(p.tags.length, 1, 'what holds something stays'); ask('d'); assert.equal(said[3], 'd ok'); assert.equal(p.tags.length, 1); }
+  const p = page({ files: false }); p.frame(); assert.deepEqual(p.tags.map(t => t.src), ['js/map3d/lvgrounddata.js', 'js/map3d/lvground.js']); for (const t of [...p.tags]) t.come(); assert.equal(p.gf.bad, true); assert.equal(p.M3D.golfOn, false, 'the plain greens and their trees');
+});
+
+test('golf: without the real buildings, by ?m3d-real=off or a failure, the courses are made all the same; while those are still to come they wait', () => {
+  const wait = search => vm.runInNewContext(REAL, { RB: {}, location: { search } }); assert.equal(wait('?map=3d'), true); assert.equal(wait('?map=3d&m3d-real=off'), false);
+  for (const built of [false, true]) { const p = page({ built }); p.S.rbWait = true; p.run(); assert.equal(p.n.plans, 0); p.S.rbWait = false; p.run(); assert.equal(p.n.plans, 1); assert.ok(p.G.ready && p.gf.k === 1 && p.gf.cut === 2 && p.M3D.golfOn); assert.equal(p.warned.length, 0); }
+});
+
+test('golf: a failure leaves whole greens and their own trees, before the green was cut and after', () => {
+  const a = page({ fails: true }); a.run(); assert.equal(a.gf.bad, true); assert.equal(a.M3D.golfOn, false); assert.equal(a.n.repaint, 0, 'nothing to paint again');
+  const p = page(); p.run(); assert.equal(p.gf.cut, 2); assert.ok(p.cut()); p.fail('late'); assert.equal(p.M3D.golfOn, false); assert.equal(p.gf.cut, 0); assert.equal(p.M3D.golfCut, null); assert.equal(p.n.repaint, 1); assert.equal(p.n.painted, false, 'painted whole');
+  assert.equal(p.n.disposed, 1); assert.equal(p.S.pk.cj, null, 'the trees in the making too'); assert.equal(p.S.pk.key, ''); assert.deepEqual([...p.S.pk.chunks.values()], [2], 'the Bay\'s trees stay'); p.fail('again'); assert.equal(p.n.repaint, 1); assert.equal(p.warned.length, 1);
+});
+
+test('golf: given back, a green that was cut stays cut whoever paints the parks again meanwhile; one half cut, or lost with the graphics card\'s memory, is cut anew', () => {
+  const p = page(); p.run(); p.S.area.id = 'bay'; p.run(5); p.free(); assert.equal(p.gf.cut, 2); p.S.pk.repaint(); assert.equal(p.n.painted, true); p.S.area.id = 'vegas'; p.run(); assert.equal(p.n.plans, 2); assert.ok(p.G.ready); assert.equal(p.gf.cut, 2); p.free(true); assert.equal(p.gf.cut, 0); assert.equal(p.M3D.golfCut, null);
+  p.run(); assert.equal(p.gf.cut, 2); assert.ok(p.cut()); p.gf.cut = 1; p.free(); assert.equal(p.gf.cut, 0); assert.equal(p.M3D.golfCut, null);
+});
+
+test('golf: the shadows are drawn again once the courses\' trees have all come up or gone, and while the map moves only at the next rest', () => {
+  for (const moving of [false, true]) { const p = page(), said = moving ? 'at rest' : 'now'; p.run(1); p.S.pkLens = true; p.run(10); p.S.pkLens = false; p.S.moving = moving; assert.equal(p.gf.k, 0); const up = Array.from({ length: 9 }, () => p.frame()); assert.deepEqual(up, ['', '', '', '', '', '', '', said, '']); assert.equal(p.gf.k, 1, 'and there it stays'); p.G.turned = true; assert.equal(p.frame(), said, 'other trees near the camera'); p.G.turned = false;
+    p.S.pkLens = true; assert.deepEqual(Array.from({ length: 5 }, () => p.frame(62.5)), ['', '', '', said, '']); assert.equal(p.gf.plain, true, 'under a lens the plain green\'s own trees'); p.S.pkLens = false; p.frame(); assert.equal(p.gf.plain, false); }
+});
+
+test('golf: where the courses are drawn whole the plain green\'s few trees are kept apart for a lens, the same ones, and the parks round it keep theirs', () => {
+  const w = map(), c = vm.createContext({ window: w, Geom: w.Geom, console, performance, atob, location: { search: '' } }); w.M3D.lvFix = {}; for (const f of ['js/map3d/parkdata.js', 'js/map3d/parks.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), c, { filename: f });
+  const P = w.M3D.parks.make(w.M3D.parkData, { HOODS: [], hoodAt: () => -1, landAt: () => true, landY: () => 0 }); while (!P.prep(50)); const rows = t => { const l = []; for (let i = 0; i < t.length; i += 8) l.push([...t.subarray(i, i + 8)].join()); return l; }; let few = 0;
+  for (const q of P.parks.filter(q => q.deep)) for (let i = Math.floor(q.x0 / 6); i <= Math.floor(q.x1 / 6); i++) for (let j = Math.floor(q.z0 / 6); j <= Math.floor(q.z1 / 6); j++) { const made = on => { w.M3D.golfOn = on; const g = P.chunk(i, j); for (let r; ;) if ((r = g.next()).done) return r.value; }, a = made(false), b = made(true); assert.equal(a.old, null); const old = b.old ? rows(b.old.t) : []; if (b.old) assert.equal(b.old.n, old.length); few += old.length;
+    assert.ok(old.every(t => t.endsWith(',3'))); assert.equal(b.n + old.length, a.n); assert.deepEqual([...rows(b.t), ...old].sort(), rows(a.t).sort()); }
+  assert.ok(few > 100, few + ' trees');
+});
+
+test('golf: only the courses in the picture are drawn, each a little before it comes in', () => {
+  // (three.js's own view test is not here: a picture that shows a rectangle of the ground stands in for it)
+  const V = class { set(x, y, z) { Object.assign(this, { x, y, z }); } }, T = { Matrix4: class { multiplyMatrices(p) { this.shows = p; return this; } }, Box3: class { constructor() { this.min = new V(); this.max = new V(); } }, Frustum: class { setFromProjectionMatrix(m) { this.r = m.shows; return this; } intersectsBox(b) { const r = this.r; return b.max.x > r[0] && b.min.x < r[2] && b.max.z > r[1] && b.min.z < r[3]; } } };
+  const cs = [[0, 0, 10, 10], [20, 0, 30, 10], [40, 0, 50, 10]].map((box, i) => ({ name: 'ABC'[i], box })), seen = (...r) => map().M3D.lvGolf.seen(T, { projectionMatrix: r }, cs).map(c => c.name).join(''); assert.equal(seen(12, 2, 18, 8), ''); assert.equal(seen(12, 2, 19.5, 8), 'B'); assert.equal(seen(5, 2, 25, 8), 'AB'); assert.equal(seen(10.5, 2, 45, 8), 'ABC'); assert.equal(seen(0, 12, 50, 20), '');
 });

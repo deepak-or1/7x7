@@ -49,6 +49,7 @@ test('one of the Strip\'s own streets is not drawn twice: what crosses it stops 
 
 test('a street is as wide as its lanes, or its kind, says, within reason; the pieces of one street are made one', () => {
   near(wide({ highway: 'secondary', lanes: '4' }), 7); assert.ok(wide({ highway: 'primary', lanes: '9' }) < 9); assert.ok(wide({ highway: 'residential' }) < wide({ highway: 'primary' })); assert.ok(wide({ highway: 'primary', oneway: 'yes' }) < wide({ highway: 'primary' })); assert.ok(wide({ highway: 'primary_link', lanes: 'x' }) > 2);
+  for (const highway of ['secondary', 'residential', 'primary_link']) for (const lanes of [3, ['3'], true, { valueOf: () => 3 }]) assert.equal(wide({ highway, lanes }), wide({ highway }), 'lanes that are no string');
   const c = chain([{ hw: 4, p: [[100, 0], [50, 0]] }, { hw: 4, p: [[0, 0], [50, 0]] }, { hw: 4, p: [[50, 0], [50, 90]] }, { hw: 6, p: [[100, 0], [150, 0]] }]); assert.equal(c.length, 3); assert.equal(c.reduce((s, w) => s + w.p.length, 0), 7); assert.ok(c.some(w => w.p.length === 3 && w.p.every(q => q[1] === 0)));
   const ringed = chain([{ hw: 4, p: [[0, 0], [9, 0], [9, 9]] }, { hw: 4, p: [[9, 9], [0, 9], [0, 0]] }]); assert.ok(ringed.length >= 1 && ringed.reduce((s, w) => s + w.p.length, 0) >= 5);
 });
@@ -67,6 +68,7 @@ test('beside a freeway: a short stretch of street between two ramps is left out,
   // (past the last crossing, up to the ramp: a stub goes, but not where the street goes on beyond the ramp; a dead end that no ramp has cut stays)
   const cross = s([350, -300], [350, 300]), stub = C([s([0, 0], [410, 0]), cross], band([390, 500])); near(xs(stub)[0][1], 350); assert.equal(stub.ways.length, 2); assert.equal(C([s([0, 0], [900, 0]), cross], band([390, 410])).gone, 0); assert.equal(C([s([0, 0], [390, 0]), cross], () => false).gone, 0);
   // (a drive that comes out on it, or one of the map's own streets at its end, holds a stretch up to there)
+  const held = C([s([0, 0], [300, 0])], band([-50, 100], [260, 400]), [{ hw: 3, aisle: false, p: [[150, 0], [150, 80]] }]); assert.equal(held.gone, 1); near(held.metres, 50, 10); assert.equal(held.ways.length, 1); near(xs(held)[0][0], 150); near(xs(held)[0][1], 300);   // (the 50 m before the drive go, the 110 past it stay, on under the ramp as every street does)
   assert.deepEqual(C([s([0, 0], [300, 0])], band([-50, 100], [200, 400]), [{ hw: 3, aisle: false, p: [[150, 0], [150, 80]] }]).ways.length, 0); assert.equal(C([s([0, 0], [300, 0])], band([-50, 100]), [], [], [[[320, -200, 15], [320, 200, 15]]]).gone, 0);
 });
 
@@ -87,6 +89,10 @@ test('one street cut by a short bridge is joined over it, two drives that face e
   assert.equal(joins([a, { hw: 5, aisle: false, p: [[140, 0], [240, 0]] }], [], 2).length, 0); assert.equal(reached([a], [], [], [], all).length, 0); assert.equal(reached([a], [{ hw: 3, aisle: false, p: [[50, 80], [50, 0]] }], [], [], all).length, 1); assert.equal(reached([a], [], [], [], x => x < 100).length, 1);
 });
 
+test('an answer with more than 20000 streets stops the tool', () => {
+  const none = { type: 'way', tags: { highway: 'residential' } }; assert.equal(one(Array(20000).fill(none)).n.all, 20000); assert.throws(() => one(Array(20001).fill(none)), /vegas-streets\.json: more than 20000 street ways/); assert.equal(one(Array(20001).fill({ type: 'way', tags: { highway: 'footway' } })).n.all, 0, 'what is no street is not counted');
+});
+
 test('a broken answer adds no street', () => {
   assert.equal(one([street('primary', [[0, 0], [NaN, 5]]), { type: 'way', tags: { highway: 'primary' } }, null, 5, { type: 'way', tags: 7, geometry: 'x' }, { type: 'node', tags: { highway: 'primary' }, geometry: geo([[0, 0], [9, 9]]) }]).ways.length, 0);
 });
@@ -94,6 +100,20 @@ test('a broken answer adds no street', () => {
 test('the streets are a list of their own, and ?m3d-lvstreets=old leaves the drives as they are without it', () => {
   const a = map().M3D, b = map('?map=3d&m3d-lvstreets=old').M3D, A = a.lvGround.read(a.lvGroundData), B = b.lvGround.read(b.lvGroundData), n = a.lvGroundData.streets.ways, plain = v => JSON.stringify(v); assert.ok(n > 400); assert.equal(B.ways.length, a.lvGroundData.ways); assert.equal(A.ways.length, B.ways.length + n); assert.equal(plain(A.ways.slice(0, B.ways.length)), plain(B.ways)); assert.equal(plain(A.areas), plain(B.areas)); assert.ok(A.ways.slice(B.ways.length).every(w => w.st) && !B.ways.some(w => w.st));
   const none = Object.assign({}, a.lvGroundData); delete none.streets; assert.equal(a.lvGround.read(none).ways.length, B.ways.length);
+  // and what is planned of them. Metres east and south of a place's corner; the squares a drive is looked for in are 24 m wide, one corner of them at 480, 480. A short drive leaves another at 461, 461 and ends at 475, 475, 1.4 m from a long one that runs slantwise past that corner and is
+  // filed only in the squares on either side: before the streets it was looked for 4 m round the end, was not found, and the short drive was left out as a stub; with them it is looked for further off. The street, 300 m east, touches none of the three
+  const plan = (search, streets) => { const { Geom, M3D } = map(search), U = Geom.UNIT_M, [X, Z] = Geom.proj(O), z0 = Z - 8, way = (...p) => ({ hw: 3, aisle: false, p: p.map(([x, y]) => { const g = Geom.unproj(X + x / U, z0 + y / U); return [(g[0] - O[0]) * KX, (g[1] - O[1]) * KY]; }) }), e = 169.35, b64 = l => pack({ ways: l, areas: [] }).toString('base64');
+    const data = { origin: O, ways: 3, areas: 0, data: b64([way([476 - e, 476 + e], [476 + e, 476 - e]), way([200, 461], [461.5, 461]), way([461, 461], [475, 475])]) }; if (streets) data.streets = { ways: 1, areas: 0, data: b64([way([800, 100], [800, 900])]) }; let lines = null;
+    const net = M3D.lvGround.make(data, { tops: [[3, [[[[X, z0], [X + 8, z0], [X + 8, Z], [X, Z]]]]]], hAt: () => .07, built: () => [], solid: () => false, tris: () => [], ways: [], road: () => false, wet: () => false, lots: [], bake: function* (w, l, L) { lines = L.flatMap(q => [...q]); return { at: () => null, road: function* () { return () => 9; } }; } }), g = net.plan(); while (!g.next().done); return { stubs: net.stubs, lines: plain(lines), n: lines.length / 6 }; };
+  const old = plan('?m3d-lvstreets=old', true), now = plan('', true); assert.deepEqual(old, plan('?m3d-lvstreets=old', false)); assert.equal(old.stubs, 1, 'left out as it was'); assert.equal(old.n, 2); assert.equal(now.stubs, 0); assert.equal(now.n, 4);
+});
+
+test('a list of streets that cannot be read is left out, and said so once; the drives and the gardens stay', t => {
+  const warn = t.mock.method(console, 'warn', () => {}), old = map('?m3d-lvstreets=old').M3D, want = JSON.stringify(old.lvGround.read(old.lvGroundData)); assert.equal(warn.mock.callCount(), 0);
+  for (const [why, bad] of [['cut short', s => ({ data: s.data.slice(0, s.data.length >> 3 << 2) })], ['no base64', () => ({ data: '***' })], ['a street too few', s => ({ ways: s.ways + 1 })], ['nothing', () => ({ data: undefined })]]) {
+    const { lvGround: V, lvGroundData: D } = map().M3D, data = Object.assign({}, D, { streets: Object.assign({}, D.streets, bad(D.streets)) }); warn.mock.resetCalls(); for (let k = 0; k < 2; k++) assert.equal(JSON.stringify(V.read(data)), want, why);
+    assert.equal(warn.mock.callCount(), 1, why); assert.match(warn.mock.calls[0].arguments[0], /^3D map, the side streets left out: ./); assert.throws(() => V.read(Object.assign({}, D, { data: D.data.slice(0, 1000) })), /cut short/, 'the drives themselves');
+  }
 });
 
 test('the map reads back what the tool packed, and refuses a list cut short', () => {

@@ -216,8 +216,8 @@
             if (++w > 63) { w = 0; yield; } const R = rng(mix32(s ^ 0x1234, gx, gz)); if (R() > (p.ha >= 20 ? 0.05 : 0.16)) continue; const x = (gx + R()) * ls, z = (gz + R()) * ls; if (grove(x, z, s) >= cut) continue; put(p, x, z, 6 + R() * 3, 1.8 + R() * 0.5, R()); }
         }
       }
-      // the squares' own trees, each where its square has it, on its paving
-      if (SQ) for (const [x, z, r, hk, tint] of SQ.trees) if (own(x, z)) { const g = stand(x, z); if (g) T.push(x, M3D.sqTop(x, z, g[0]), z, r * M, hk, g[1], tint, 0); }
+      // the squares' own trees, each where its square has it, on its paving (ask: one from a list of its own, js/map3d/icons-eb2.js's woods, planted only clear of the roads, the houses and the decks as they are drawn here)
+      if (SQ) for (const [x, z, r, hk, tint, ask] of SQ.trees) if (own(x, z) && (!ask || clear(x, z, r * M))) { const g = stand(x, z); if (g && !(ask && env.over && g[0] + r * M * hk > env.over(x, z, r * M))) T.push(x, M3D.sqTop(x, z, g[0]), z, r * M, hk, g[1], tint, 0); }
       // the groves first (a crown of 12 m radius or more), then the single trees: a chunk far from the middle of the view draws its groves only (nb of them)
       const big = [], small = []; for (let q = 0; q < T.length; q += NT) (T[q + 3] >= 12 * M ? big : small).push(...T.slice(q, q + NT));
       return { ix, iz, t: new Float32Array(big.concat(small)), n: T.length / NT, nb: big.length / NT, tested };

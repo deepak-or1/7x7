@@ -86,3 +86,29 @@ test('no palm and no shrub stands under a roof, however high, and no crown reach
   assert.ok(b.palm.every(x => x > x2 && far(x) > 3.3), 'a palm'); assert.ok(b.shrub.every(x => x > x2), 'a shrub'); assert.ok(b.shrub.some(x => far(x) < 3), 'shrubs may stand by a wall'); assert.ok(b.palm.every(x => a.palm.includes(x)), 'the others stand where they stood');
   assert.ok(run({ wall: (x, z, r) => (x > x3 - r ? 12 : 0) }).palm.every(x => x < x3));
 });
+
+// ---- the golf courses ----
+const { packGolf, G } = require('./lvground3d.js'), inR = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }, inP = (rs, x, y) => inR(rs[0], x, y) && !rs.slice(1).some(h => inR(h, x, y));
+
+test('golf: the map reads back what the tool packed, and refuses a list cut short', () => {
+  const w = map(), box = (a, b, c, d) => [[a, b], [c, b], [c, d], [a, d]], one = { name: 'A', out: [box(0, 0, 400, 300)], areas: [{ kind: G.fairway, r: [box(20, 20, 60, 200)] }, { kind: G.sand, r: [box(70, 20, 80, 30)] }], lines: [{ hw: 1.2, p: [[5, 5], [100, 90.5]] }], pins: [[40, 190]], trees: [{ palm: true, r: 0, p: [200, 200] }, { palm: false, r: 3, p: [210, 180] }] };
+  const bytes = packGolf([one]), data = { origin: O, golf: { names: ['A'], trees: 2, data: bytes.toString('base64') } }, [c] = w.M3D.lvGolf.read(data); assert.equal(c.name, 'A'); assert.deepEqual([...c.areas.map(a => a.kind)], [G.fairway, G.sand]); near(c.lines[0].hw, 1.2, .01); assert.deepEqual([...c.trees.map(t => t.palm + ' ' + t.r)].sort(), ['false 3', 'true 0']);
+  const p = w.Geom.proj([O[0] + 100 / KX, O[1] + 90.5 / KY]); near(c.lines[0].p[1][0], p[0], 1e-4); near(c.lines[0].p[1][1], p[1], 1e-4); assert.throws(() => w.M3D.lvGolf.read({ origin: O, golf: Object.assign({}, data.golf, { data: bytes.subarray(0, bytes.length - 3).toString('base64') }) }), /cut short/); assert.throws(() => w.M3D.lvGolf.read({ origin: O, golf: Object.assign({}, data.golf, { trees: 5 }) }), /cut short/);
+});
+
+test('golf: the file in the repository holds the five courses whole, each named as the parks\' own, and no tree stands on what is mown, on sand or in water', () => {
+  const w = map(), cs = w.M3D.lvGolf.read(w.M3D.lvGroundData), parks = fs.readFileSync(path.join(root, 'js/map3d/parkdata.js'), 'utf8'); assert.equal(cs.length, 5); for (const c of cs) { assert.ok(parks.includes(JSON.stringify(c.name)), c.name); const n = k => c.areas.filter(a => a.kind === k).length;
+    assert.ok(n(G.fairway) >= 15 && n(G.green) >= 14 && n(G.tee) >= 25 && n(G.sand) >= 20, c.name); assert.ok(c.pins.length === (c.name === 'Las Vegas Golf Center' ? 0 : 18), c.name); assert.ok(c.trees.length > 150, c.name);
+    let bad = 0; for (const t of c.trees) if (!inP(c.out, t.p[0], t.p[1]) || c.areas.some(a => a.kind !== G.desert && inP(a.r, t.p[0], t.p[1]))) bad++; assert.ok(bad <= c.trees.length * .005, `${c.name}: ${bad} trees where none should be`); }
+});
+
+test('golf: a course is cut at a place\'s edge with nothing lost and nothing twice', () => {
+  // (tri2 is three.js's: the square with its hole is given to it here already cut in triangles)
+  const w = map(); w.M3D.land.tri2 = () => [[0, 1, 4], [1, 5, 4], [1, 2, 5], [2, 6, 5], [2, 3, 6], [3, 7, 6], [3, 0, 7], [0, 4, 7]]; const out = [sq(4000, 0, 4010, 10), sq(4004, 4, 4006, 6)], tops = [[7, [[[3998, 2], [4005, 2], [4005, 8]], [[3998, 2], [4005, 8], [3998, 8]]]]], ps = w.M3D.lvGolf.pieces(out, tops, 9), ar = P => Math.abs(P.reduce((s, p, i) => { const q = P[(i + 1) % P.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2), sum = k => ps.filter(p => p[0] === k).reduce((s, p) => s + ar(p[1]), 0); near(sum(7), 28, .01); near(sum(9), 68, .01);
+});
+
+test('golf: ?m3d-lvgolf=old, and each older look it has no ground in, leaves the courses as they were; the plain address has them', () => {
+  const src = fs.readFileSync(path.join(root, 'js/map3d.js'), 'utf8'), m = /const gf = \{[^\n]*?bad: ([^\n]*?), timer:/.exec(src); assert.ok(m, 'the switch is read'); const bad = (search, o = {}) => vm.runInNewContext(m[1], Object.assign({ location: { search }, qsv: k => { const q = new RegExp('[?&]m3d-' + k + '=([^&]*)').exec(search); return q ? q[1] : null; }, land: { VALLEY: true }, PARKS: true, LOOK: { v: 'vivid' }, M3D: { lvFix: true } }, o));
+  assert.equal(bad(''), false); assert.equal(bad('?m3d-lvgolf=old'), true); assert.equal(bad('?m3d=1&m3d-lvfix5=old'), true); assert.equal(bad('?m3d-lvedge=old'), true); assert.equal(bad('', { PARKS: false }), true); assert.equal(bad('', { land: { VALLEY: false } }), true);
+  assert.match(src, /M3D\.golfOn = !gf\.bad; M3D\.golfCut = null/); assert.match(src, /function gfStep\(c, dt\) \{ if \(gf\.bad\) return false;/); const parks = fs.readFileSync(path.join(root, 'js/map3d/parks.js'), 'utf8'); assert.match(parks, /p\.deep && M3D\.golfOn\) continue/); assert.match(parks, /p\.deep && M3D\.golfCut \?/);
+});

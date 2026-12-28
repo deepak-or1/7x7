@@ -22,6 +22,7 @@
 
   // ---------- the builder: flat triangles with a material name, a window UV and a glow factor per vertex ----------
   const CELL = 1 / 8; // the window texture is 8 x 8 cells; cell (0, 0) is always lit (solid glows sample its middle)
+  const PHONE_OLD = typeof location !== 'undefined' && /[?&]m3d-phone=old(?:&|$)/.test(location.search);   // (the phone's smoothness, js/map3d.js PH: the map before it)
   class Builder {
     constructor() { this.pos = []; this.nor = []; this.uv = []; this.glow = []; this.mat = []; this.sh = []; this.names = []; this.lights = []; this.stack = []; this.M = new THREE.Matrix4(); this.v3 = new THREE.Vector3(); }
     id(name) { let i = this.names.indexOf(name); if (i < 0) { i = this.names.length; this.names.push(name); } return i; }
@@ -113,7 +114,11 @@
       g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2)); g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(this.glow), 1));
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
       g.computeBoundingSphere(); g.computeBoundingBox();
-      return { geometry: g, mat: Uint8Array.from(this.mat), shade: Float32Array.from(this.sh), names: this.names.slice(), lights: this.lights, tris: n / 3 };
+      const out = { geometry: g, mat: Uint8Array.from(this.mat), shade: Float32Array.from(this.sh), names: this.names.slice(), lights: this.lights, tris: n / 3 };
+      // (the lists it was made from are let go here: a model is finished once, and some builders are kept alive long after by a small function that can see them (the bridges', by nearParts;
+      // each square's, by its lamplight), 63 MB of plain lists in all. ?m3d-phone=old: kept, as before)
+      if (!PHONE_OLD) for (const k of ['pos', 'nor', 'uv', 'glow', 'mat', 'sh']) this[k] = [];
+      return out;
     }
   }
 

@@ -799,8 +799,8 @@ window.Lookback = (() => {
   }
   function storyCards(R) { // a card: { id, pal (its colours), html, enter (what it plays once it is on screen) }
     const s = R.s, name = A.esc(periodName(R.p)), parts = ledeParts(R), map = !!mapFit(R), out = [], add = (id, pal, html, enter) => out.push({ id, pal, html, enter });
-    // the cover: the camera flies the year over its map and its numbers count along (flyYear), so a screen reader gets the sentence once, still
-    add('cover', 'night', `<p class="lk-syeb">Your year on the map</p><h2 class="lk-syyr">${name}</h2>${map ? `<div class="lk-syplay"><canvas class="lk-symap" data-lk-pal="night" data-lk-play aria-hidden="true"></canvas><span class="lk-symon" aria-hidden="true"></span></div><div class="lk-syrule" aria-hidden="true">${R.months.map(m => `<i class="on">${A.esc(dayOf(m.k + '-01', { month: 'narrow' }))}</i>`).join('')}</div>` : ''}<p class="sr">${parts.map(([n, t]) => `${n} ${t}.`).join(' ')}</p><p class="lk-syld" aria-hidden="true">${parts.map(([n, t, k]) => `<b data-lk-n="${k}">${n}</b> ${t}.`).join(' ')}</p>`, map ? b => flyYear(b, R) : null);
+    // the cover: its map plays the year and its numbers count along (playYear), so a screen reader gets the sentence once, still
+    add('cover', 'night', `<p class="lk-syeb">Your year on the map</p><h2 class="lk-syyr">${name}</h2>${map ? `<div class="lk-syplay"><canvas class="lk-symap" data-lk-pal="night" data-lk-play aria-hidden="true"></canvas><span class="lk-symon" aria-hidden="true"></span></div><div class="lk-syrule" aria-hidden="true">${R.months.map(m => `<i class="on">${A.esc(dayOf(m.k + '-01', { month: 'narrow' }))}</i>`).join('')}</div>` : ''}<p class="sr">${parts.map(([n, t]) => `${n} ${t}.`).join(' ')}</p><p class="lk-syld" aria-hidden="true">${parts.map(([n, t, k]) => `<b data-lk-n="${k}">${n}</b> ${t}.`).join(' ')}</p>`, map ? b => playYear(b, R) : null);
     if (s.hoods.length) add('ground', 'paper', `<p class="lk-syeb">New ground</p><h2 class="lk-sybig"><b>${s.hoods.length}</b><span>new<br>${s.hoods.length === 1 ? 'neighborhood' : 'neighborhoods'}</span></h2>${map ? `<canvas class="lk-symap framed" data-lk-pal="paper" aria-hidden="true"></canvas>` : ''}${R.expl ? `<div class="lk-syprog"><div class="bar" aria-hidden="true"><i style="width:${(R.expl.n / R.expl.total * 100).toFixed(0)}%"></i></div><p><b>${R.expl.n} of ${R.expl.total}</b>${A.esc(R.expl.text.slice(String(R.expl.n + ' of ' + R.expl.total).length))}.${R.expl.left ? ` ${R.expl.left} to go.` : ''}</p></div>` : ''}<div class="lk-systamps">${s.hoods.slice(0, 5).map(h => `<span class="lk-stamp">${A.esc(hoodShort(h))}</span>`).join('')}${s.hoods.length > 5 ? `<small>+${s.hoods.length - 5} more</small>` : ''}</div>`);
     if (R.nmix > 1) { const max = R.mixed[0][1]; add('mix', 'hot', `<p class="lk-syeb">Your kind of year</p><h2 class="lk-syh2">${A.esc(R.line || plural(R.nmix, 'spot') + ', by kind.')}</h2><div class="lk-symix"><div>${R.mixed.slice(0, 7).map(([k, n], i) => `<p><i aria-hidden="true">${A.KINDS[k].e}</i><span>${cap(noun(k))}</span><u style="width:${(n / max * 100).toFixed(0)}%;--i:${i}"><b>${n}</b></u></p>`).join('')}</div></div><p class="lk-syfoot">${[s.spots && plural(s.spots, 'new spot'), s.visits && plural(s.visits, 'visit') + ' in all'].filter(Boolean).join(', ')}.</p>`); }
     if (R.rated.length) { const pool = R.five ? R.rated.filter(e => e.rating === 5) : R.rated, pick = pool.filter(hasPhoto).concat(pool.filter(e => !hasPhoto(e))).slice(0, 3); add('five', 'sand', `<p class="lk-syeb">${R.five ? 'The five-stars' : 'Top rated'}</p><h2 class="lk-syh2">${R.five ? `<b>${R.five}</b> ${R.five === 1 ? 'spot' : 'spots'} got all five.` : 'The best of the year.'}</h2><div class="lk-syprints n${pick.length}">${pick.map(printHtml).join('')}</div>`); } // the spots whose photo is known to be there first
@@ -831,11 +831,11 @@ window.Lookback = (() => {
     el.innerHTML = `<div class="lk-syc" tabindex="-1"><div class="lk-syt" aria-hidden="true"></div><div class="lk-syh"><b>Seven by Seven<em>.</em></b><span>${name} recap</span><button type="button" data-sy="close" aria-label="Close the recap">${X_SVG}</button></div><div class="lk-syb" aria-live="polite"></div><div class="lk-syn"><button type="button" data-sy="prev" aria-label="Previous card">${GO_SVG}</button><span class="lk-syno"></span><button type="button" data-sy="next" aria-label="Next card"><span></span>${GO_SVG}</button></div></div>`;
     document.body.appendChild(el); const app = document.getElementById('app'); if (app) app.inert = true; // the app under it: out of the tab order and of a screen reader's reach
     const me = sy = { el, R, p, cards: storyCards(R), i: 0, back: back && back.isConnected ? back : null, need: photosOn() && ownersOf(R.s.ents).some(o => !known.has(o)) }; // need: its cards are made without some photo list
-    delete PFS.cover; delete PFS.day; flyErr = ''; me.pf = { pre, open: 0, first: 0 }; requestAnimationFrame(() => requestAnimationFrame(() => { me.pf.first = pnow() - t0; })); // (pfShow; asked for before the first card, so the cover's map is not in it)
+    delete PFS.cover; delete PFS.day; me.pf = { pre, open: 0, first: 0 }; requestAnimationFrame(() => requestAnimationFrame(() => { me.pf.first = pnow() - t0; })); // (pfShow; asked for before the first card, so the cover's map is not in it)
     el.addEventListener('click', syClick); showCard(0); el.firstChild.focus({ preventScroll: true });
     me.pf.open = pnow() - t0;
     if (A.mapHold) A.mapHold(true); // the 3D map draws nothing and builds nothing while the story has the screen (closeStory lets it go); last, so a story that failed to open holds nothing
-    me.tm = setTimeout(syLists, 12000); // the photo lists the later cards use: once the cover has played (flyYear), with the second card (showCard), or by this timer at the latest; not on top of the play
+    me.tm = setTimeout(syLists, 12000); // the photo lists the later cards use: once the cover has played (playYear), with the second card (showCard), or by this timer at the latest; not on top of the play
   }
   function marks() { // the bars along the top, the count and the two arrows, for the card on show
     const el = sy.el, i = sy.i, n = sy.cards.length, q = s => el.querySelector(s);
@@ -887,7 +887,7 @@ window.Lookback = (() => {
   // What a play cost on this device, kept as numbers only and shown by three quick taps on the story's top line (pfShow): the gaps
   // between frames, the time this file's own code took in each, a timer's heartbeat (in a long gap: was the main thread held, or
   // only the screen late), and what else went on meanwhile. It is there to find why a phone lags, and is no part of the recap
-  const pnow = () => performance.now(), PFS = {}, PFV = 'recap15'; let PR = null, pfKind = '', pfSetup = 0, pfNote = '', flyErr = '', tapAt = 0, pfTaps = 0, pfTapT = 0;
+  const pnow = () => performance.now(), PFS = {}, PFV = 'recap16'; let PR = null, pfKind = '', pfSetup = 0, pfNote = '', tapAt = 0, pfTaps = 0, pfTapT = 0;
   const pfq = (a, q) => { if (!a.length) return 0; const l = a.slice().sort((x, y) => x - y); return l[Math.min(l.length - 1, Math.floor(l.length * q))]; }, r1 = x => Math.round(x * 10) / 10;
   function pfEnd(r, how) {
     if (r.done) return; r.done = true; if (PR === r) PR = null;
@@ -905,7 +905,7 @@ window.Lookback = (() => {
     const env = `${dev} ${ver}; dpr ${window.devicePixelRatio}; ${innerWidth}x${innerHeight}; canvas ${cv ? cv.width + 'x' + cv.height : 'none'}; 3D map ${A.mapIs3d ? (A.mapIs3d() ? 'on' : 'off') : '?'}; motion ${reduced() ? 'reduced' : 'full'}; ${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'home-screen app' : 'browser tab'}; photos ${photosOn() ? known.size + ' lists' : 'off'}`;
     const o = sy.pf || {}, pre = document.createElement('pre'); pre.className = 'lk-pf';
     pre.style.cssText = 'position:absolute;left:10px;right:10px;bottom:64px;z-index:9;margin:0;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.88);color:#fff;font:10.5px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;text-align:left;-webkit-user-select:text;user-select:text';
-    pre.textContent = [`Seven by Seven story timing (${PFV})`, env, `tap to story ${Math.round((o.pre || 0) + (o.open || 0))}ms (page ${Math.round(o.pre || 0)}, story ${Math.round(o.open || 0)}); on screen after ${Math.round(o.first || 0)}ms`, PR ? 'a play is still running: tap three times again once it has ended' : '', flyErr ? `the flight could not be set up (${flyErr}): the earlier play ran` : '', PFS.cover || 'cover: no play recorded', PFS.day || ''].filter(Boolean).join('\n');
+    pre.textContent = [`Seven by Seven story timing (${PFV})`, env, `tap to story ${Math.round((o.pre || 0) + (o.open || 0))}ms (page ${Math.round(o.pre || 0)}, story ${Math.round(o.open || 0)}); on screen after ${Math.round(o.first || 0)}ms`, PR ? 'a play is still running: tap three times again once it has ended' : '', PFS.cover || 'cover: no play recorded', PFS.day || ''].filter(Boolean).join('\n');
     sy.el.firstChild.appendChild(pre);
   }
   function runPlay(frame, end) {
@@ -1003,227 +1003,6 @@ window.Lookback = (() => {
       return !(over && !flash.length && !deep.size && dj >= di && ms >= PLAY + DROP);
     }, (cut, ran) => { coast.width = base.width = 0; for (const o of news) if (o.hot) o.hot.width = o.glow.width = o.edge.width = 0; if (cut) still(); if (ran) syLists(); }); // cut short with its card still up: the page's side at its end (remap draws the map)
     }, cut => { if (cut) still(); });
-  }
-  // The cover as a flight. The camera flies the year: from the whole area in to the first outing, on from stop to stop in date order,
-  // and back out to the whole year. Nothing is drawn while it plays. Every picture is made once, before the first frame: the ground
-  // of the whole view (`base`, FLY.SB times the size it has when the camera is wide), and for each stop a sharp picture of the ground
-  // around it at the zoom the camera holds there (`plate`, as it was before the stop) with the same ground after the stop over the
-  // places that light up (`after`), plus those places alone at the wide size (`lit`). They are canvases laid in one element, the
-  // world; the camera is a transform on the world, and lighting up, the dots, the line flown and the captions are opacities and
-  // transforms of small elements. All of them are Web Animations on one clock, so the screen's compositor plays them, not this code:
-  // a phone that fell behind drawing shapes in every frame (playYear, which stays as the play where this one cannot run) has none to draw
-  const FLY = { SB: 2, DPR: 2, ZMAX: 8, ZMIN: 1.9, M: 1.16, DRIFT: 1.035, RHO: 1.25, NMAX: 6, FAR: 2, NEAR: .6, T0: 300, IN: 900, OUT: 1350, HOLD: 500, VMAX: 40, LEGMIN: 380, LEGMAX: 820, TMAX: 10000, NMIN: 4, PX: 2.6e6, LIT: 380, DROP: 300, TAIL: 300, XF: 320 };
-  const bez = (x1, y1, x2, y2) => t => { if (t <= 0) return 0; if (t >= 1) return 1; let u = t; for (let i = 0; i < 8; i++) { const x = 3 * (1 - u) * (1 - u) * u * x1 + 3 * (1 - u) * u * u * x2 + u * u * u - t, dx = 3 * (1 - u) * (1 - u) * x1 + 6 * (1 - u) * u * (x2 - x1) + 3 * u * u * (1 - x2); if (Math.abs(dx) < 1e-6) break; u = Math.max(0, Math.min(1, u - x / dx)); } return 3 * (1 - u) * (1 - u) * u * y1 + 3 * (1 - u) * u * u * y2 + u * u * u; };
-  // smooth and efficient zooming and panning (van Wijk and Nuij 2003, as d3.interpolateZoom): from one view to another, each [x, y, width]
-  function zoomPath(p0, p1, rho) {
-    const [x0, y0, w0] = p0, [x1, y1, w1] = p1, dx = x1 - x0, dy = y1 - y0, d2 = dx * dx + dy * dy, r2 = rho * rho, r4 = r2 * r2;
-    if (d2 < 1e-9) { const S = Math.log(w1 / w0) / rho; return { S: Math.abs(S), at: t => [x0 + t * dx, y0 + t * dy, w0 * Math.exp(rho * t * S)] }; }
-    const d1 = Math.sqrt(d2), b0 = (w1 * w1 - w0 * w0 + r4 * d2) / (2 * w0 * r2 * d1), b1 = (w1 * w1 - w0 * w0 - r4 * d2) / (2 * w1 * r2 * d1), q0 = Math.log(Math.sqrt(b0 * b0 + 1) - b0), q1 = Math.log(Math.sqrt(b1 * b1 + 1) - b1), S = (q1 - q0) / rho, c0 = Math.cosh(q0), s0 = Math.sinh(q0);
-    return { S: Math.abs(S), at: t => { if (t >= 1) return [x1, y1, w1]; const s = t * S, u = w0 / (r2 * d1) * (c0 * Math.tanh(rho * s + q0) - s0); return [x0 + u * dx, y0 + u * dy, w0 * c0 / Math.cosh(rho * s + q0)]; } };
-  }
-  // The flight's plan: { stops, rest }. A stop is where the camera holds: its entries (its, in date order), the new places that light up
-  // there (hoods), its dots, the view the camera takes (c, z) and its caption. rest: the entries of no stop, lit on the way back out.
-  // Each day's entries are an outing (two, when they lie far apart), outings a day or two apart in one part of town are one moment,
-  // and the stops are the nmax moments that say most (new places, spots, the biggest day) and lie apart in place and date, the first
-  // outing always one; no two within FLY.NEAR km, where the camera would have nowhere to fly. They are flown in the order of their first day
-  function flyPlan(R, v, Wc, Hc, nmax) {
-    const g = geo(), km = Geom.UNIT_M / 1000, k0 = v.k, mid = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
-    const view = [v.cx - Wc / 2 / k0, v.cy - Hc / 2 / k0, v.cx + Wc / 2 / k0, v.cy + Hc / 2 / k0], inV = p => p[0] > view[0] && p[0] < view[2] && p[1] > view[1] && p[1] < view[3];
-    const items = [];
-    for (const x of R.stops) { const e = x.e, a = x.q && Geom.proj(x.q), ok = !!a && isFinite(a[0]) && isFinite(a[1]), h = g.hoods.get(e.hood), p = ok ? a : h ? mid(h.bb) : null; items.push({ date: e.date, hood: e.hood, p, dot: ok && v.f.ok(a) && inV(a), fresh: !e.n, spot: true }); }
-    for (const e of R.s.ents) if (e.t === 'place') { const h = g.hoods.get(e.hood); items.push({ date: e.date, hood: e.hood, p: h ? mid(h.bb) : null, spot: false, dot: false }); }
-    for (const it of items) { it.t = dayNo(it.date); it.on = !!it.p && inV(it.p); }
-    const on = items.filter(it => it.on); if (!on.length) return null;
-    const cen = its => [its.reduce((t, d) => t + d.p[0], 0) / its.length, its.reduce((t, d) => t + d.p[1], 0) / its.length], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * km;
-    const parts = [], days = [...new Set(on.map(it => it.date))].sort();
-    for (const d of days) { const left = on.filter(it => it.date === d); while (left.length) { const part = [left.shift()]; for (let grew = true; grew;) { grew = false; for (let i = 0; i < left.length; i++) if (part.some(q => far(q.p, left[i].p) < 9)) { part.push(left.splice(i--, 1)[0]); grew = true; } } parts.push(part); } }
-    const moms = []; for (const part of parts) { const c = cen(part), m = moms.slice().reverse().find(m => part[0].t - m.t1 <= 2 && part[0].t - m.t0 <= 3 && far(cen(m.its), c) < 4); if (m) { m.its.push(...part); m.t1 = part[0].t; } else moms.push({ its: part, t0: part[0].t, t1: part[0].t }); }
-    for (const m of moms) { const ds = new Set(m.its.map(it => it.date)), hs = new Set(m.its.map(it => it.hood).filter(h => R.now.has(h) && ds.has(R.s.first.get(h)))), spots = new Set(m.its.filter(it => it.dot).map(it => it.p.join())); m.c = cen(m.its); m.w = 1.2 * hs.size + .6 * spots.size + (R.day && ds.has(R.day.date) ? 1.5 : 0) + .4; }
-    const picked = [moms[0]], apart = (a, b) => Math.hypot(far(a.c, b.c) / 6, (a.t0 - b.t0) / 14);
-    while (picked.length < Math.min(nmax, moms.length)) { let best = null, bs = 0; for (const m of moms) { if (picked.includes(m)) continue; const s = picked.some(q => far(m.c, q.c) < FLY.NEAR) ? 0 : m.w * Math.min(FLY.FAR, Math.min(...picked.map(q => apart(m, q)))); if (s > bs) { bs = s; best = m; } } if (!best) break; picked.push(best); }
-    const groups = picked.map(m => m.its);
-    const first = l => Math.min(...l.map(it => it.t)); groups.sort((a, b) => first(a) - first(b));
-    const litBy = new Set(), dotBy = new Set(), mark = it => { if (R.now.has(it.hood) && !litBy.has(it.hood) && g.hoods.has(it.hood)) { litBy.add(it.hood); it.lights = true; } if (it.dot) { const key = it.p[0].toFixed(1) + ',' + it.p[1].toFixed(1); if (!dotBy.has(key)) { dotBy.add(key); it.drops = true; } } };
-    const fmt = ds => { const a = ds[0], b = ds[ds.length - 1]; return ds.length === 1 ? short(a) : a.slice(0, 7) === b.slice(0, 7) ? `${short(a)} ${ds.length === 2 && dayNo(b) - dayNo(a) > 1 ? '&' : '–'} ${+b.slice(8, 10)}` : `${short(a)} – ${short(b)}`; };
-    const stops = groups.map(l => {
-      const its = l.slice().sort((a, b) => a.t - b.t); its.forEach(mark); const hoods = its.filter(it => it.lights).map(it => it.hood), dots = its.filter(it => it.drops), seen = its.filter(it => it.on);
-      // what the camera frames: the stop's spots and the places that light up here, in the part of the frame under the caption
-      // (the camera comes in to at least FLY.ZMIN, which may leave part of a wide place out of the frame, but never one of the stop's spots)
-      const grow = (o, b) => o ? [Math.min(o[0], b[0]), Math.min(o[1], b[1]), Math.max(o[2], b[2]), Math.max(o[3], b[3])] : b.slice(); let bb = null, bp = null;
-      for (const it of seen) { const b = [it.p[0], it.p[1], it.p[0], it.p[1]]; bp = grow(bp, b); bb = grow(bb, b); }
-      for (const h of hoods) { const b = g.hoods.get(h).bb; if (b[0] < view[2] && b[2] > view[0] && b[1] < view[3] && b[3] > view[1]) bb = grow(bb, [Math.max(b[0], view[0]), Math.max(b[1], view[1]), Math.min(b[2], view[2]), Math.min(b[3], view[3])]); }
-      const top = 74, side = 34, bot = 34, fit = b => Math.min((Wc - side * 2) / (Math.max(b[2] - b[0], 1e-6) * k0), (Hc - top - bot) / (Math.max(b[3] - b[1], 1e-6) * k0));
-      const za = fit(bb), z = Math.max(1, Math.min(FLY.ZMAX, za >= FLY.ZMIN ? za : Math.max(za, Math.min(FLY.ZMIN, fit(bp)))));
-      const hw = Wc / 2 / (k0 * z), hh = Hc / 2 / (k0 * z), m = mid(z > za * 1.001 && za < FLY.ZMIN ? bp : bb), cx = Math.max(view[0] + hw, Math.min(view[2] - hw, m[0])), cy = Math.max(view[1] + hh, Math.min(view[3] - hh, m[1] - (top - bot) / 2 / (k0 * z)));
-      const per = new Map(); for (const it of seen) per.set(it.hood, (per.get(it.hood) || 0) + 1); const names = [...per].sort((a, b) => hoods.includes(b[0]) - hoods.includes(a[0]) || b[1] - a[1]).map(x => hoodShort(x[0])), // (the caption names the places new here first)
-       dates = [...new Set(its.map(it => it.date))].sort();
-      const mdl = cen(dots.length ? dots : seen), anchor = dots.length ? dots.reduce((b, d) => far(d.p, mdl) < far(b.p, mdl) ? d : b).p : mdl; // the line flown runs through one of the stop's own dots
-      return { its, hoods, dots, c: [cx, cy], z, anchor, dates, date: fmt(dates), names };
-    });
-    const rest = items.filter(it => !groups.some(l => l.includes(it))).sort((a, b) => a.t - b.t); rest.forEach(mark);
-    return { stops, rest };
-  }
-  function flyYear(body, R) {
-    const cv = body.querySelector('canvas.lk-symap'), host = body.querySelector('.lk-syplay'); if (!cv) return;
-    const Wc = cv.clientWidth, Hc = cv.clientHeight, v = host && Wc && Hc && !reduced() && typeof cv.animate === 'function' && document.timeline ? mapView(R, Wc, Hc, { mh: .88 }) : null;
-    let can = false; try { can = !!(v && flyPlan(R, v, Wc, Hc, FLY.NMAX)); } catch (e) { flyErr = String(e && e.message || e).slice(0, 120); }
-    if (!can) { playYear(body, R); return; } // reduced motion (the still map), no Web Animations, or nothing of the year in sight
-    const chip = body.querySelector('.lk-symon'), ticks = [...body.querySelectorAll('.lk-syrule i')], ld = body.querySelector('.lk-syld'); if (chip) chip.classList.add('gone');
-    const nums = [...body.querySelectorAll('[data-lk-n]')].map(el => ({ el, key: el.dataset.lkN, at: [], shown: -1, last: el.textContent }));
-    if (ld) ld.style.minHeight = ld.offsetHeight + 'px';
-    nums.forEach(o => { o.el.style.cssText = 'display:inline-block;text-align:right;transform-origin:60% 70%;min-width:' + Math.ceil(o.el.getBoundingClientRect().width * 100) / 100 + 'px'; });
-    ticks.forEach(t => t.classList.remove('on')); nums.forEach(o => { o.el.textContent = '0'; });
-    const still = () => { nums.forEach(o => { o.el.textContent = o.last; }); ticks.forEach(t => { t.classList.add('on'); t.classList.remove('now'); }); }; // the page's side at its end
-    const anims = [], made = []; let fly = null, hbT = 0; // (out here for the way out, should the setup fail)
-    const free = () => { clearInterval(hbT); anims.forEach(a => a.cancel()); cv.style.zIndex = ''; if (fly) fly.remove(); made.forEach(x => { x.width = x.height = 0; }); };
-    soon(() => { try {
-    const s0 = pnow(), F = FLY, pal = NIGHT, g = geo(), k0 = v.k, SB = F.SB, DPR = Math.min(F.DPR, Math.sqrt(F.PX / (Wc * Hc * SB * SB))), hoodsAll = [...g.hoods]; // (DPR: the pictures' px a CSS px; lower on a card so large that the base would pass F.PX px)
-    const tint = name => mix(pal.hot, pal.land, pal.lo + (pal.hi - pal.lo) * Math.min(1, ((R.per.get(name) || 1) - 1) / 4));
-    const vx0 = v.cx - Wc / 2 / k0, vy0 = v.cy - Hc / 2 / k0, toL = p => [(p[0] - vx0) * k0 * SB, (p[1] - vy0) * k0 * SB]; // a map point in the world's own px (the base's CSS px)
-    // ---- the clock: the camera's path. A leg takes as long as keeps what is on screen from moving faster than F.VMAX px a frame;
-    // the stops are as many as F.NMAX, fewer when the whole flight would run past F.TMAX ----
-    const w0 = Wc / k0, wOf = z => Wc / (k0 * z), wide = [v.cx, v.cy, w0], ease = bez(.37, 0, .5, 1), diag = Math.hypot(Wc, Hc);
-    const clock = stops => {
-      const segs = []; let t = F.T0;
-      const leg = (p0, p1, T, ez) => {
-        const zp = zoomPath(p0, p1, F.RHO), dx = p1[0] - p0[0], dy = p1[1] - p0[1], d2 = dx * dx + dy * dy; let T1 = T;
-        if (!T1) { let pk = 0, a = zp.at(0); for (let i = 1; i <= 60; i++) { const b = zp.at(ez(i / 60)), z = Wc / (k0 * (a[2] + b[2]) / 2); pk = Math.max(pk, Math.hypot(b[0] - a[0], b[1] - a[1]) * k0 * z + Math.abs(Math.log(b[2] / a[2])) * diag / 2); a = b; } T1 = Math.round(Math.max(F.LEGMIN, Math.min(F.LEGMAX, 1000 * pk / F.VMAX))); } // (pk: its top speed were it to take a second)
-        segs.push({ t0: t, t1: t + T1, at: u => zp.at(ez(u)), far: u => d2 > 1e-9 ? Math.max(0, Math.min(1, ((zp.at(ez(u))[0] - p0[0]) * dx + (zp.at(ez(u))[1] - p0[1]) * dy) / d2)) : ez(u) }); t += T1; return segs[segs.length - 1];
-      };
-      stops.forEach((st, i) => {
-        const arrive = [st.c[0], st.c[1], wOf(st.z)], leave = [st.c[0], st.c[1], wOf(st.z * F.DRIFT)], prev = stops[i - 1];
-        st.leg = i ? leg([prev.c[0], prev.c[1], wOf(prev.z * F.DRIFT)], arrive, 0, ease) : leg(wide, arrive, F.IN, bez(.6, 0, .2, 1));
-        st.ta = t; const hold = F.HOLD + Math.min(110, st.dots.length * 12 + st.hoods.length * 16); segs.push({ t0: t, t1: t + hold, at: u => [st.c[0], st.c[1], arrive[2] + (leave[2] - arrive[2]) * u] }); t += hold; st.tl = t;
-      });
-      const last = stops[stops.length - 1], out = leg([last.c[0], last.c[1], wOf(last.z * F.DRIFT)], wide, F.OUT, bez(.45, 0, .2, 1)); return { segs, out, tEnd: t, T: t + F.TAIL + F.XF };
-    };
-    let plan, stops, ck; for (let n = F.NMAX; ; n--) { plan = flyPlan(R, v, Wc, Hc, n); stops = plan.stops; ck = clock(stops); if (ck.T <= F.TMAX || n <= F.NMIN || stops.length < n) break; }
-    const { segs, out, tEnd, T } = ck, last = stops[stops.length - 1];
-    let bytes = 0; const layer = (W, H, o) => { const x = document.createElement('canvas'); x.width = W; x.height = H; bytes += W * H * 4; made.push(x); return [x, x.getContext('2d', o)]; };
-    // s: bitmap px a map unit; (ox, oy): the map point at the bitmap's corner; lw: a CSS px of line in bitmap px. As paintMap draws it, with `lit` for the new places
-    const paint = (c, s, ox, oy, W, H, lit, lw) => {
-      c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = pal.water; c.fillRect(0, 0, W, H); c.setTransform(s, 0, 0, s, -ox * s, -oy * s);
-      c.fillStyle = pal.other; c.fill(g.other); c.fillStyle = pal.water; c.fill(g.water);
-      const x1 = ox + W / s, y1 = oy + H / s, seen = hoodsAll.filter(([, h]) => h.bb[0] < x1 && h.bb[2] > ox && h.bb[1] < y1 && h.bb[3] > oy);
-      for (const [name, h] of seen) { c.fillStyle = lit.has(name) ? tint(name) : R.before.has(name) ? pal.before : pal.land; c.fill(h.path); }
-      c.lineWidth = .9 * lw / s; c.strokeStyle = pal.seam; for (const [, h] of seen) c.stroke(h.path);
-      c.lineWidth = 1.5 * lw / s; c.strokeStyle = pal.edge; for (const [name, h] of seen) if (lit.has(name)) c.stroke(h.path);
-      c.lineWidth = lw / s; c.strokeStyle = pal.coast; c.stroke(g.coast); c.setTransform(1, 0, 0, 1, 0, 0);
-    };
-    const feather = (c, W, H, f) => { c.globalCompositeOperation = 'destination-in'; for (const horiz of [true, false]) { const L = horiz ? W : H, gr = horiz ? c.createLinearGradient(0, 0, W, 0) : c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(f / L, '#000'); gr.addColorStop(1 - f / L, '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(0, 0, W, H); } c.globalCompositeOperation = 'source-over'; };
-    const world = document.createElement('div'); fly = document.createElement('div'); fly.className = 'lk-fly'; fly.setAttribute('aria-hidden', 'true'); world.className = 'lk-flyw'; fly.appendChild(world); host.appendChild(fly); if (getComputedStyle(fly).position !== 'absolute') throw new Error('its styles are not here'); // (a stylesheet older than this file, kept by the browser for some minutes after an update)
-    drawOn(cv, R, { mh: .88 }); // the year as it ends: the still map of today's cover, kept unseen over the flight until it fades in at the end
-    const put = (el, L, sc, to = world) => { el.style.transform = `translate(${L[0].toFixed(3)}px,${L[1].toFixed(3)}px)` + (sc && sc !== 1 ? ` scale(${sc.toFixed(6)})` : ''); to.appendChild(el); return el; };
-    const size = (x, W, H) => { x.style.width = W / DPR + 'px'; x.style.height = H / DPR + 'px'; return x; };
-    // the base: the whole wide view, nothing lit
-    const sb = k0 * SB * DPR, BW = Math.round(Wc * SB * DPR), BH = Math.round(Hc * SB * DPR), [base, bc] = layer(BW, BH, { alpha: false }); paint(bc, sb, vx0, vy0, BW, BH, new Set(), SB * DPR); put(size(base, BW, BH), [0, 0]);
-    // each stop's pictures, with the places lit so far
-    const litSet = new Set(), gz = z => Math.pow(z, .22), GMAX = gz(F.ZMAX);
-    const PW = Math.round(Wc * F.M * F.DRIFT * DPR), PH = Math.round(Hc * F.M * F.DRIFT * DPR), [tmp, tc] = layer(PW, PH); bytes -= PW * PH * 4; // (tmp: a canvas to draw on, let go at the end of the setup)
-    const litLayer = (names, q = 1) => { // those places alone, lit, at q of the base's size: a stop's lie under every later stop's plate and over its own
-      const boxes = names.map(h => g.hoods.get(h).bb); if (!boxes.length) return null; const s = sb * q, pick = new Set(names);
-      const bb = boxes.reduce((b, x) => [Math.min(b[0], x[0]), Math.min(b[1], x[1]), Math.max(b[2], x[2]), Math.max(b[3], x[3])]), x0 = Math.max(0, Math.floor((bb[0] - vx0) * s) - 4), y0 = Math.max(0, Math.floor((bb[1] - vy0) * s) - 4), w = Math.min(Math.ceil(BW * q), Math.ceil((bb[2] - vx0) * s) + 4) - x0, h = Math.min(Math.ceil(BH * q), Math.ceil((bb[3] - vy0) * s) + 4) - y0; if (!(w > 0 && h > 0)) return null;
-      const [l, lc] = layer(w, h), wl = SB * DPR; lc.setTransform(s, 0, 0, s, -(vx0 * s + x0), -(vy0 * s + y0));
-      // filled in the map's own order of places, as the still map fills them: a place that comes after one of these and lies over it (an island that is a place of its own inside a town's outline) is cut out of this picture, and shows as whatever it is
-      let on = false; for (const [n, hd] of hoodsAll) { if (pick.has(n)) { on = true; lc.globalCompositeOperation = 'source-over'; lc.fillStyle = tint(n); lc.fill(hd.path); } else if (on && hd.bb[0] < bb[2] && hd.bb[2] > bb[0] && hd.bb[1] < bb[3] && hd.bb[3] > bb[1]) { lc.globalCompositeOperation = 'destination-out'; lc.fillStyle = '#000'; lc.fill(hd.path); } }
-      lc.globalCompositeOperation = 'source-over'; lc.lineWidth = 1.5 * wl / sb; lc.strokeStyle = pal.edge; for (const n of names) lc.stroke(g.hoods.get(n).path);
-      lc.globalCompositeOperation = 'source-atop'; lc.lineWidth = wl / sb; lc.strokeStyle = pal.coast; lc.stroke(g.coast); lc.globalCompositeOperation = 'source-over';
-      l.style.width = w / (DPR * q) + 'px'; l.style.height = h / (DPR * q) + 'px'; const el = put(l, [x0 / (DPR * q), y0 / (DPR * q)]); el.style.opacity = 0; return el;
-    };
-    for (const st of stops) {
-      const zr = st.z * F.DRIFT, sp = k0 * zr * DPR, ox = st.c[0] - PW / 2 / sp, oy = st.c[1] - PH / 2 / sp, close = zr > SB * 1.05, lw = DPR * gz(zr), boxes = st.hoods.map(h => g.hoods.get(h).bb);
-      if (close) { const [p, pc] = layer(PW, PH); paint(pc, sp, ox, oy, PW, PH, litSet, lw); feather(pc, PW, PH, Math.round(PW * .06)); st.plate = put(size(p, PW, PH), toL([ox, oy]), SB / zr); st.plate.style.opacity = 0; }
-      for (const h of st.hoods) litSet.add(h);
-      st.lit = litLayer(st.hoods);
-      if (boxes.length) {
-        const bb = boxes.reduce((b, x) => [Math.min(b[0], x[0]), Math.min(b[1], x[1]), Math.max(b[2], x[2]), Math.max(b[3], x[3])]);
-        if (close) { // the ground after the stop, over the box of its new places (wider by what the wide picture's edge takes at this zoom)
-          paint(tc, sp, ox, oy, PW, PH, litSet, lw); feather(tc, PW, PH, Math.round(PW * .06));
-          const pad = Math.ceil(2.5 * zr * DPR / SB) + 4, x0 = Math.max(0, Math.floor((bb[0] - ox) * sp) - pad), y0 = Math.max(0, Math.floor((bb[1] - oy) * sp) - pad), w = Math.min(PW, Math.ceil((bb[2] - ox) * sp) + pad) - x0, h = Math.min(PH, Math.ceil((bb[3] - oy) * sp) + pad) - y0;
-          if (w > 0 && h > 0) { const [a, ac] = layer(w, h); ac.drawImage(tmp, x0, y0, w, h, 0, 0, w, h); st.after = put(size(a, w, h), toL([ox + x0 / sp, oy + y0 / sp]), SB / zr); st.after.style.opacity = 0; }
-        }
-      }
-    }
-    tmp.width = 0;
-    // the entries of no stop: lit in a few batches, in date order, while the camera comes back out
-    const rest = plan.rest, K = Math.min(6, Math.ceil(rest.length / 3)), batches = []; for (let b = 0; b < K; b++) { const its = rest.slice(Math.floor(b * rest.length / K), Math.floor((b + 1) * rest.length / K)); batches.push({ its, lit: litLayer(its.filter(it => it.lights).map(it => it.hood), .5) }); } // (at half the size: they are seen from far, and a batch's places can lie all over the view)
-    const s1 = pnow();
-    const cam = ms => { let sg = segs[0]; for (const x of segs) if (ms >= x.t0) sg = x; const u = Math.max(0, Math.min(1, (ms - sg.t0) / (sg.t1 - sg.t0))), q = ms < segs[0].t0 ? wide : sg.at(u), z = Math.max(1, Math.min(F.ZMAX * F.DRIFT, Wc / (k0 * q[2]))), hw = Wc / 2 / (k0 * z), hh = Hc / 2 / (k0 * z); return { x: Math.max(vx0 + hw, Math.min(vx0 + w0 - hw, q[0])), y: Math.max(vy0 + hh, Math.min(vy0 + Hc / k0 - hh, q[1])), z, f: sg.far ? sg.far(u) : 1, sg }; };
-    const kf = (el, frames) => { const a = el.animate(frames, { duration: T, fill: 'both' }); a.pause(); anims.push(a); return a; };
-    const track = (el, prop, pts) => { const fr = []; if (pts[0][0] > 0) fr.push({ [prop]: pts[0][1], offset: 0 }); for (const [ms, val, ez] of pts) fr.push({ [prop]: val, offset: Math.max(0, Math.min(1, ms / T)), easing: ez || 'linear' }); if (pts[pts.length - 1][0] < T) fr.push({ [prop]: pts[pts.length - 1][1], offset: 1 }); return kf(el, fr); };
-    // the camera, a frame at a time; the same samples give what keeps its size on screen (the dots, the line) its scale against the world's
-    const N = Math.ceil(T / (1000 / 60)), camF = [], camS = [], dotF = [], legF = stops.map(() => []), covF = stops.map(() => []), aftF = stops.map(() => []), sm = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x), litE = bez(.22, 1, .36, 1), R1 = 2.7 * 1.55, R2 = 2.7, D = 2 * R1 * GMAX, LH = 4;
-    stops.forEach((st, j) => { if (!j) return; const a = toL(stops[j - 1].anchor), b = toL(st.anchor); st.legLen = Math.hypot(b[0] - a[0], b[1] - a[1]); st.legAt = `translate(${a[0].toFixed(2)}px,${a[1].toFixed(2)}px) rotate(${Math.atan2(b[1] - a[1], b[0] - a[0]).toFixed(5)}rad)`; });
-    for (let i = 0; i <= N; i++) {
-      const ms = Math.min(T, i * 1000 / 60), c = cam(ms), s = c.z / SB, L = toL([c.x, c.y]), off = ms / T;
-      camS.push([+(c.x * k0).toFixed(2), +(c.y * k0).toFixed(2), +c.z.toFixed(4)]);
-      camF.push({ transform: `translate(${(Wc / 2 - L[0] * s).toFixed(3)}px,${(Hc / 2 - L[1] * s).toFixed(3)}px) scale(${s.toFixed(6)})`, offset: off });
-      dotF.push([gz(c.z) / GMAX / s]);
-      const sy = 1.5 * Math.pow(c.z, .25) / (LH * s);
-      // a stop's sharp pictures show while they cover what the camera sees: near its zoom, and over it. Under them the base is soft at that zoom
-      // (gate: only from the leg that flies to it until the leg that leaves it, so no later stop's picture shows early)
-      stops.forEach((st, j) => { if (!st.plate) return; const d = Math.max(Math.abs(c.x - st.c[0]) * k0 * c.z / Wc, Math.abs(c.y - st.c[1]) * k0 * c.z / Hc), nx = stops[j + 1] ? stops[j + 1].leg : out, gate = sm((ms - st.leg.t0) / ((st.leg.t1 - st.leg.t0) * .6)) * (1 - sm((ms - nx.t0 - (nx.t1 - nx.t0) * .4) / ((nx.t1 - nx.t0) * .6))), a = gate * sm((c.z / st.z - .5) / .3) * (1 - sm((d - .2) / .5)); covF[j].push(a); aftF[j].push(a * litE((ms - st.ta - 40) / F.LIT)); });
-      stops.forEach((st, j) => { if (!j) return; const done = ms >= st.leg.t1 ? 1 : ms <= st.leg.t0 ? 0 : c.f; legF[j].push([done, sy]); });
-    }
-    kf(world, camF);
-    // A track sampled a frame at a time, kept only where a straight run between two kept frames would be off by more than tol[k] (a
-    // share of the value, or with abs the value itself): the fewer keyframes an animation holds, the less it costs to hand over
-    const thin = (vals, tol, abs) => { const keep = [0], ok = (a, b) => { for (let i = a + 1; i < b; i++) for (let k = 0; k < tol.length; k++) { const x = vals[a][k] + (vals[b][k] - vals[a][k]) * (i - a) / (b - a), d = Math.abs(x - vals[i][k]); if (d > (abs ? tol[k] : tol[k] * Math.max(1e-6, Math.abs(vals[i][k])))) return false; } return true; }; let a = 0; for (let b = 2; b < vals.length; b++) if (b - a > 40 || !ok(a, b)) { keep.push(b - 1); a = b - 1; } keep.push(vals.length - 1); return keep; };
-    const offAt = i => Math.min(T, i * 1000 / 60) / T;
-    const sampled = (el, vals) => kf(el, thin(vals.map(x => [x]), [.008], true).map(i => ({ opacity: +vals[i].toFixed(4), offset: offAt(i) })));
-    const io = 'cubic-bezier(.4,0,.2,1)', outE = 'cubic-bezier(.22,1,.36,1)', back = 'cubic-bezier(.34,1.56,.64,1)', count = { days: [], spots: [], visits: [], hoods: [] }, seenDay = new Set(), legs = [], caps = [];
-    const sched = (its, t0, step, h0, hstep) => { let k = 0; its.forEach((it, j) => { const at = t0 + j * step; it.at = at; if (!seenDay.has(it.date)) { seenDay.add(it.date); count.days.push(at); } if (it.spot) { count.visits.push(at); if (it.fresh) count.spots.push(at); } if (it.lights) count.hoods.push(h0 + k++ * hstep); }); };
-    const shade = document.createElement('i'); shade.className = 'lk-flysh'; fly.appendChild(shade); track(shade, 'opacity', [[stops[0].ta - 400, 0, io], [stops[0].ta, 1], [last.tl, 1, io], [last.tl + 300, 0]]);
-    stops.forEach((st, i) => {
-      const tl = st.ta + 40;
-      if (st.plate) sampled(st.plate, covF[i]);
-      if (st.lit) track(st.lit, 'opacity', [[tl, 0, outE], [tl + F.LIT, 1]]);
-      if (st.after) sampled(st.after, aftF[i]);
-      if (i) { const l = document.createElement('i'); l.className = 'lk-flyl'; l.style.width = st.legLen.toFixed(2) + 'px'; world.appendChild(l); kf(l, thin(legF[i], [.0006, .004 * legF[i].reduce((m, x) => Math.max(m, x[1]), 0)], true).map(k => ({ transform: `${st.legAt} scale(${legF[i][k][0].toFixed(5)},${legF[i][k][1].toFixed(5)})`, offset: offAt(k) }))); legs.push(l); }
-      // its entries in date order: a dot drops for each spot, and the numbers count them
-      sched(st.its, st.ta + 90, Math.min(70, 330 / Math.max(1, st.its.length)), tl + 60, 70);
-      const cap = document.createElement('p'); cap.className = 'lk-flycap'; const name = n => `${A.esc(st.names.slice(0, n).join(' & '))}${st.names.length > n ? `<em> +${st.names.length - n}</em>` : ''}`; cap.innerHTML = `<small>${A.esc(st.date)}</small><b>${name(2)}</b>`; fly.appendChild(cap); caps.push(cap);
-      const cb = cap.lastChild; if (cb.scrollWidth > cb.clientWidth + 1) cb.innerHTML = name(1); st.cap = cb.textContent; // two names when they fit
-      track(cap, 'opacity', [[st.ta - 210, 0, io], [st.ta + 30, 1], [st.tl - 20, 1, io], [st.tl + 170, 0]]); track(cap, 'transform', [[st.ta - 210, 'translateY(7px)', outE], [st.ta + 90, 'translateY(0px)'], [st.tl - 20, 'translateY(0px)', io], [st.tl + 170, 'translateY(-5px)']]);
-    });
-    // the dots over the line: each keeps its size on screen whatever the zoom, and drops in at its moment
-    batches.forEach((bt, b) => { const tb = out.t0 + F.OUT * (.2 + .6 * b / K), span = F.OUT * .6 / K, nl = bt.its.filter(it => it.lights).length; if (bt.lit) track(bt.lit, 'opacity', [[tb, 0, outE], [tb + 340, 1]]); sched(bt.its, tb + 40, span / bt.its.length, tb + 60, Math.min(70, span / Math.max(1, nl))); });
-    for (const it of stops.flatMap(st => st.dots).concat(rest.filter(it => it.drops))) {
-      const d = document.createElement('i'), L = toL(it.p), vals = dotF.map((x, i) => { const u = (Math.min(T, i * 1000 / 60) - it.at) / F.DROP; return [u <= 0 ? 0 : x[0] * (u >= 1 ? 1 : Math.max(0, backOut(u)))]; });
-      d.className = 'lk-flyd'; d.style.cssText = `width:${D.toFixed(2)}px;height:${D.toFixed(2)}px;left:${(L[0] - D / 2).toFixed(2)}px;top:${(L[1] - D / 2).toFixed(2)}px;border-width:${((R1 - R2) * GMAX).toFixed(2)}px`; world.appendChild(d);
-      kf(d, thin(vals, [.0015], true).map(i => ({ transform: `scale(${vals[i][0].toFixed(5)})`, offset: offAt(i) }))); // its drop and its size against the world's zoom, in one
-    }
-    for (const l of legs) track(l, 'opacity', [[tEnd + 40, .5, io], [tEnd + F.TAIL + 40, 0]]);
-    cv.style.zIndex = 1; track(fly, 'opacity', [[0, 0, io], [260, 1]]); track(cv, 'opacity', [[T - F.XF, 0, io], [T, 1]]); // the flight fades in over the empty frame; at the end the still map fades in over the flight (one picture's opacity, not the whole flight's)
-    // the ruler: the months before the first day out run by on the way in, a month lights at its first stop, the rest on the way out
-    const mOf = d => +d.slice(5, 7) - 1, mAt = new Array(12).fill(-1); for (const st of stops) for (const d of st.dates) if (d.startsWith(R.p) && mAt[mOf(d)] < 0) mAt[mOf(d)] = st.ta - 120;
-    const m0 = mAt.findIndex(x => x >= 0); let pt = F.T0 + 80;
-    ticks.forEach((tk, i) => { let at = i < m0 ? F.T0 + 80 + i * Math.min(70, (F.IN - 300) / Math.max(1, m0)) : mAt[i] >= 0 ? mAt[i] : Math.max(pt + 70, mAt.slice(i).some(x => x >= 0) ? pt + 70 : last.tl + 80); at = Math.max(at, pt + (i ? 50 : 0)); pt = at; const a = tk.animate([{ borderTopColor: '#2a3a4a', color: 'rgba(253,251,246,.38)' }, { borderTopColor: '#e85a1f', color: 'rgba(253,251,246,.7)' }], { delay: at, duration: 260, easing: io, fill: 'both' }); a.pause(); anims.push(a); }); // (colours are not the compositor's: each runs only while it changes, as a running one asks the page for every frame)
-    // the numbers: counted from the clock; each lands (a small swell) as the camera comes back out
-    for (const o of nums) o.at = (own(count, o.key) || []).slice().sort((a, b) => a - b);
-    nums.forEach((o, i) => track(o.el, 'transform', [[tEnd - 260 + i * 120, 'scale(1)', outE], [tEnd - 110 + i * 120, 'scale(1.16)', io], [tEnd + 220 + i * 120, 'scale(1)']]));
-    const update = ms => { for (const o of nums) { let n = 0; while (n < o.at.length && o.at[n] <= ms) n++; const txt = ms >= tEnd ? o.last : String(Math.min(n, +o.last || n)); if (txt !== o.shown) { o.shown = txt; o.el.textContent = txt; } } };
-    update(0);
-    // the readout (pfShow): what the setup made and, once it flies, how long the main thread was held at most (a timer's heartbeat)
-    const r = PR = { kind: 'cover', heard: 0, views: 0, resize: 0 }, setup = pnow() - s0, dots = world.querySelectorAll('.lk-flyd').length; let waited = 0, t0 = 0, hold = 0, hbL = 0;
-    const report = how => { if (PR === r) PR = null; if (PFS.cover) return; PFS.cover = [`cover, the flight (its first play): ${how}; clock ${r1(T / 1000)}s${t0 ? `, ${r1((pnow() - t0) / 1000)}s flown` : ', never started'}; waited ${Math.round(waited)}ms`,
-      `made once in ${Math.round(setup)}ms (drawing ${Math.round(s1 - s0)}): ${made.length - 1} pictures, ${r1(bytes / 1048576)}MB at ${r1(DPR)}x; ${anims.length} animations, ${dots} dots; ${stops.length} stops at zoom ${stops.map(st => r1(st.z)).join(' ')}, ${rest.length} entries lit on the way out`,
-      `main thread while it flew: longest hold ${Math.round(hold)}ms; photo lists ${r.heard}, app renders ${r.views}, resizes ${r.resize}`, 'days out by month ' + Array.from({ length: 12 }, (_, i) => R.days.filter(d => +d.slice(5, 7) === i + 1).length).join(' ')].join('\n'); };
-    const p = play = { raf: 0, tm: 0, end: cut => { clearTimeout(p.tm); report(cut ? 'cut to its end' : 'stopped'); free(); if (cut) still(); } }; // cut short with its card still up: the still map is in the canvas already
-    // The clock starts on a later frame: once two frames in a row came in time (the pictures have reached the screen by then), or
-    // after WAIT ms. From there the animations run by themselves
-    const master = anims[0]; let n = 0, calm = 0, lastT = 0, t1 = 0;
-    const tick = now => {
-      if (play !== p) return;
-      if (!t1) t1 = now; const gap = now - lastT; lastT = now; if (n++ > 1 && ((calm = gap <= STEP ? calm + 1 : 0) > 1 || now - t1 > WAIT)) { const at = document.timeline.currentTime; anims.forEach(a => { a.startTime = at; }); waited = now - t1; t0 = hbL = pnow(); hbT = setInterval(() => { const x = pnow(); hold = Math.max(hold, x - hbL - 50); hbL = x; }, 50); beat(); return; } p.raf = requestAnimationFrame(tick);
-    };
-    // once it runs, no frame of it is this code's: a timer wakes at each moment a number changes, reads the clock and writes the number
-    const beats = [...new Set(nums.flatMap(o => o.at).concat([tEnd, T]).map(x => Math.ceil(x)))].sort((x, y) => x - y);
-    const beat = () => { if (play !== p) return; const ms = master.currentTime == null ? T : master.currentTime; update(ms); if (ms >= T) { play = null; report('ran to its end'); free(); still(); syLists(); return; } const next = beats.find(x => x > ms); p.tm = setTimeout(beat, Math.max(4, (next == null ? T : next) - ms + 2)); };
-    p.raf = requestAnimationFrame(tick);
-    } catch (e) { // the setup failed (a browser that takes these animations otherwise): the page's side as it was, and the earlier play runs
-      if (PR && PR.kind === 'cover') PR = null; free(); still(); if (chip) chip.classList.remove('gone'); flyErr = String(e && e.message || e).slice(0, 120); playYear(body, R);
-    } }, cut => { if (cut) still(); });
   }
   // The day to remember: the day's spots that have a position, numbered in the order they were made, the dashed line running from one
   // to the next. The ground (the day's neighborhoods tinted and named) is drawn once; a frame copies it and draws the line and the pins

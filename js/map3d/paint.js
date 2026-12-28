@@ -920,6 +920,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
     // (the two landmarks' grounds, js/map3d/icons-lm5.js: their stone and bronze alone; the benches, the play frames, the posts, the planting, the parked cars and the steel sculpture have the lamps' own light only)
     huntingtonpark: [FW, 0.3, 0.45, { hpWood: 0, hpPlay: 0, hpRed: 0, hpBlue: 0, hpPost: 0 }], legiongrounds: [FW, 0.3, 0.45, { lgPost: 0, lgRed: 0, lgHeath: 0, lgPane: 0, lgCarW: 0, lgCarK: 0, lgCarB: 0, lgCarR: 0, lgCarG: 0 }],
     chinatown: 0,   // (js/map3d/chinatown.js: its lanterns and signs give their own light)
+    sfpark: 0,   // (js/map3d/sfpark.js: its lamps, its domes and its screen give their own light)
     // the park structures of ?m3d-parkbits: the Temple of Music, the Murphy Windmill, McLaren Park's water tower and tanks
     musicconcourse: [FA, 0.2, 1, { sqTemple: ['#ffd9a0', 0.5, 1.4], sqTempleL: ['#ffe2b0', 0.5, 1.4], sqTempleS: ['#ffce90', 0.4, 1.2], ...NOL('Gravel Walk Stone StoneS Dark Door Spray') }], murphywindmill: [FA, 0.45, 0.8, { muPath: 0, muSpar: 0 }], mclarentower: [FC, 0.3, 0.6], mclarentanks: [FW, 0.14, 0.9, { mkPad: 0 }],
     davidsoncross: 0, bison: 0, tunneltops: 0,                                              // dark in life: the cross on its hill, the paddock, the park

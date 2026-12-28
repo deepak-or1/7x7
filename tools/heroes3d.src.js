@@ -18,6 +18,7 @@
 (function () {
   'use strict';
   const M3D = window.M3D = window.M3D || {}, Geom = window.Geom; if (!Geom || !Geom.UNIT_M) return;
+  const park = () => !!(M3D.lmTown && M3D.lmTown.sfpark);   // (js/map3d/sfpark.js: is there a model of Salesforce Park to lie on the Transit Center. Asked as the outlines are matched and drawn: yes from when that file is read, before the model is made; not with ?m3d-sfpark=old, nor should the file be missing, nor once its model has failed, after which the outlines are matched again: js/map3d.js arGone, standAgain)
   const LM4_OLD = /[?&]m3d-lm4=old(?:&|$)/.test(location.search);   // ?m3d-lm4=old: the Marriott Marquis as it was (with the three landmarks made again beside it, js/map3d/icons-sf.js)
   const LM5_OLD = /[?&]m3d-lm5=old(?:&|$)/.test(location.search);   // ?m3d-lm5=old: the San Francisco Federal Building as it was (with the Legion of Honor and Grace Cathedral, js/map3d/icons-lm5.js)
   const ON = !/[?&]m3d-heroes=off(?:&|$)/.test(location.search), K = 1 / Geom.UNIT_M, UP = [0, 1, 0];
@@ -347,8 +348,11 @@
       // the Art Deco top: a stout corner block with a low point on every step, a pale coping, and tall piers up the middle of the front
       const pin = (rr, m, w, h) => { for (const p of rr) { const q = B.ngon(p, w, 4, 0.785); B.block(q, m - 7, m + h, 0, 15, 'pb'); B.wall(scl(q, 0.72), m + h, m + h + w, 'pb', { s: 0.3, kind: 2 }); B.lid(scl(q, 0.22), m + h + w, 'pb', { plain: 1 }); } }; pin(B.box(f, 0, 8, 11, 6), H * 0.89, 1.9, 0.5); pin(B.box(f, 0, 8, 8.1, 4.6), H * 0.97, 1.6, 0.5); pin(B.box(f, 0, 8, 4.7, 3.2), H, 1.4, 0.7);
       B.skirt(scl(r, 1.012), H * 0.74 - 1.4, H * 0.74 + 1.2, 15, 'pb'); for (let i = -3; i <= 3; i++) B.pier(B.at(f, i * 3.6, 0), [-f.w[0], -f.w[1]], 1.1, 0.8, B.bot, H * (0.74 + 0.02 * (3 - Math.abs(i))) + 2, 'pb', 15); },
-    // the Salesforce Transit Center: the white skin round its sides, the park on its roof and the park's trees
-    deck(B, r, H) { const f = B.fr(r, cen(r)), n = Math.floor(f.l / 26); B.wall(r, 4, H, 'wh', { kind: 2 }); B.lid(r, H, 'gn');
+    // the Salesforce Transit Center: the white skin round its sides, the park on its roof and the park's trees. With js/map3d/sfpark.js, which lays the park and its screen over it, only a body a hand smaller all round, with a few
+    // low mounds of a darker green on it, all under the park's own ground: what is left of the park where that is not drawn (from far off, while the buildings rise). Without that model: as it was
+    deck(B, r, H) { const f = B.fr(r, cen(r)), n = Math.floor(f.l / 26); if (park()) { const q = inset(r, 1.5 * K), c = cen(r), a = 44.904 * Math.PI / 180, g = { m: c, u: [Math.cos(a), -Math.sin(a)], w: [Math.sin(a), Math.cos(a)] }; B.wall(q, 5.2, H - 1.5, 'wh', { kind: 2 }); B.lid(q, H - 1.5, 'gn');
+        for (const [u, v] of [[-144, -8], [-106, -14], [-51, -9], [-19, -12], [5, -10], [26, -8], [12, 9], [37, 11], [61, -8], [61, 10], [88, 11], [113, -8], [114, 9], [156, -8], [155, 11], [189, -9], [189, 11], [209, -17], [209, 17]]) B.wall(B.ngon(B.at(g, u, v), 3, 5, u), H - 1.5, H - 0.3, 'tg', { s: 0.1, kind: 2 }); return; }
+      B.wall(r, 4, H, 'wh', { kind: 2 }); B.lid(r, H, 'gn');
       for (let i = 0; i < n; i++) { const q = B.ngon(B.at(f, (i + 0.5 - n / 2) * 26, i & 1 ? 9 : -9), 5, 5, i); B.wall(q, H, H + 5, 'tg', { s: 0.1, kind: 2 }); } },
     // One Maritime Plaza: the dark slab and the crossed braces outside its long sides
     xbrace(B, r, H) { B.skin({ m: 'gz' }); const n = r.length, P = (q, m) => [q[0], B.Y(m), q[1]];
@@ -606,7 +610,7 @@
   };
 
   // ---- the table: [name, the outline or outlines that take the shape, the shape (a skin's options, or [a shape of F, options], or 0: not
-  // drawn), and what else goes with it: [[outline or outlines, shape], ...]] ----
+  // drawn), and what else goes with it: [[outline or outlines, shape], ...], and (one entry has it) a question: the entry counts only where the answer is yes] ----
   const T101 = [-122.39798, 37.79289], T201 = [-122.392046, 37.791294];
   const TABLE = [
     ['181 Fremont', K(6788), ['f181']],
@@ -650,6 +654,7 @@
     ['201 Spear', K(6697), ['spear', { on: 8.5 }], [[K(6698), 0], [K(6699), ['spear', { terr: 1, to: T201, H: 21 }]]]],   // (the tower, the strip at its south-east end, drawn with it, and the low wing: the data's 16 m, in life about five storeys)
     // lower, or not asked for by name
     ['Salesforce Transit Center', K(6805), ['deck']],
+    ['what stands on the park over the Transit Center (js/map3d/sfpark.js has its own)', KS(6794, 6797, 6799, 6802, 6803), 0, [], park],
     ['One Maritime Plaza', K(5817), ['xbrace'], [[K(5818), 0]]],
     ['388 Market', K(6930), { m: 'rg' }],
     ['One Bush Plaza', K(6027), { m: 'ob' }],
@@ -853,7 +858,7 @@
       for (const b of l) { if (b.h !== k[2] || b.n !== k[3] || b.hero !== undefined || !inRing(b.p, b.n, p[0], p[1])) continue; const d = Math.abs(b.area / (K * K) / k[4] - 1); if (d < bd) { bd = d; best = b; } }
       if (best) { const sc = SC && SCAN.find(q => q[0][0] === k[0] && q[0][1] === k[1]); best.hero = sc && (FULL || sc[3]) && sc[2] || shape; if (SC) best.heroH = sc ? sc[1] : 0; row.got++; const i = LIT.findIndex(l => l.name === row.name && (!l.of || (typeof l.of[0] === 'number' ? [l.of] : l.of).some(q => q[0] === k[0] && q[1] === k[1]))); if (i >= 0) { best.lit = i + 1; row.lit = (row.lit || 0) + 1; } } };
     const all = (ks, shape, row) => { if (typeof ks[0] === 'number') one(ks, shape, row); else for (const k of ks) one(k, shape, row); };
-    try { for (const e of TABLE) { const row = { name: e[0], want: 0, got: 0 }; try { all(e[1], own(e), row); for (const x of e[3] || []) all(x[0], own([0, x[0], x[1]]), row); } catch (err) { row.err = String(err && err.message || err); } found.push(row); } }
+    try { for (const e of TABLE) { if (e[4] && !e[4]()) continue; const row = { name: e[0], want: 0, got: 0 }; try { all(e[1], own(e), row); for (const x of e[3] || []) all(x[0], own([0, x[0], x[1]]), row); } catch (err) { row.err = String(err && err.message || err); } found.push(row); } }
     catch (e) { ok = false; for (const l of grid.values()) for (const b of l) b.hero = undefined; console.warn('3D map, the named buildings left out: ' + (e && e.message || e)); }
   }
   // put(b, …): as real.js makes the shape of outline b (b.hero set): true when the building is made here (or is not drawn), false to have the outline as the look

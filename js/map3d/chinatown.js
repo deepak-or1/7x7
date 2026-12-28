@@ -34,16 +34,16 @@
 
   // ---- the real walls that look on a street ----
   let G = () => 0, B = [];
-  function read() {
+  function* read() {
     B = []; const under = M3D.groundAt, gr = (x, z) => { const h = under ? under(x, z) * U : 0; return Number.isFinite(h) ? h : 0; }, g0 = gr(p0[0], p0[1]), raw = (u, v) => { const q = xz(u, v); return gr(q[0], q[1]) - g0; };
     G = (u, v) => { const h = raw(u, v), l = [h, raw(u - 7, v), raw(u + 7, v), raw(u, v - 7), raw(u, v + 7)].sort((a, b) => a - b); return Math.abs(h - l[2]) > 4 ? l[2] : h; };   // (over the hairline between two places it is the low land's: as icons-squares.js)
-    let D = null; try { D = M3D.real.rings(); } catch (e) { /* (the building data missing or not whole: real.js says so) */ } if (!D || !D.list || !D.origin) return;   // (no real buildings: nothing to hang on, and none of the model is drawn: js/map3d.js townUp)
+    let D = null; try { D = yield* M3D.real.rings(); } catch (e) { /* (the building data missing or not whole: real.js says so) */ } if (!D || !D.list || !D.origin) return;   // (no real buildings: nothing to hang on, and none of the model is drawn: js/map3d.js townUp)
     const o = D.origin, kx = 1 / (111320 * Math.cos(o[1] * D2R)), near = (lon, lat) => { const q = at(lon, lat); return q[0] > -240 && q[0] < 60 && q[1] > V0 - 20 && q[1] < BUSH + 20; };
-    D.list.forEach((b, i) => { const P = []; if (!b || !b.pts || b.pts.length < 6 || b.base > 0 || !near(o[0] + b.pts[0] * kx, o[1] + b.pts[1] / 111320)) return; for (let k = 0; k < b.pts.length; k += 2) P.push(at(o[0] + b.pts[k] * kx, o[1] + b.pts[k + 1] / 111320)); let ar = 0, cu = 0, cv = 0; P.forEach((p, k) => { const q = P[(k + 1) % P.length]; ar += p[0] * q[1] - q[0] * p[1]; cu += p[0] / P.length; cv += p[1] / P.length; }); if (ar < 0) P.reverse();
+    yield* M3D.each(D.list, 1024, (b, i) => { const P = []; if (!b || !b.pts || b.pts.length < 6 || b.base > 0 || !near(o[0] + b.pts[0] * kx, o[1] + b.pts[1] / 111320)) return; for (let k = 0; k < b.pts.length; k += 2) P.push(at(o[0] + b.pts[k] * kx, o[1] + b.pts[k + 1] / 111320)); let ar = 0, cu = 0, cv = 0; P.forEach((p, k) => { const q = P[(k + 1) % P.length]; ar += p[0] * q[1] - q[0] * p[1]; cu += p[0] / P.length; cv += p[1] / P.length; }); if (ar < 0) P.reverse();
       const all = D.scan && D.scan[i], as = D.as(b, all), s = as.whole ? all : null, h = as.h > 0 ? as.h : b.h;   // (h: how high its walls are drawn, whichever heights and roofs are asked for, ?m3d-scan; s: the scan's parts and gable, where those are drawn)
       if (h > 0 && Number.isFinite(cu + cv + ar)) B.push({ P, cu, cv, g: G(cu, cv), h, flat: !s, e: s && s.g ? Math.min(h, s.g[1]) : h, up: () => { const q = (x, y) => at(o[0] + x * kx, o[1] + y / 111320), R = [], c = s ? Math.cos(s.a) : 1, d = s ? Math.sin(s.a) : 0; for (const m of s && s.m || []) { const Q = []; for (let k = 0; k < m[2].length; k += 2) Q.push(q(m[2][k], m[2][k + 1])); R.push([m[1], Q]); }
           for (const w of s && s.w || []) R.push([w.y1, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => q(w.x + i * w.hx * c - j * w.hy * d, w.y + i * w.hx * d + j * w.hy * c))]); return R; }, seed: Math.abs(Math.round(cu * 7 + cv * 13)) }); });
-    B = B.filter(q => !UNDRAWN.some(([u, v]) => inside(q.P, u + Q0[0], v + Q0[1])));
+    yield; B = B.filter(q => !UNDRAWN.some(([u, v]) => inside(q.P, u + Q0[0], v + Q0[1])));
     for (const k in PLACE) { const [u, v] = [PLACE[k][0] + Q0[0], PLACE[k][1] + Q0[1]], b = B.find(q => inside(q.P, u, v)); if (b) b.name = k; }
   }
   const inside = (P, u, v) => { let r = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > v) !== (b[1] > v) && u < (b[0] - a[0]) * (v - a[1]) / (b[1] - a[1]) + a[0]) r = !r; } return r; };
@@ -86,23 +86,23 @@
   // where the strings hang: every gap metres of a street, not over a crossing, from wall to wall, both of them real and reaching at least 0.8 m over the string's ends, which hang high metres over the street, or as low as least on a lower wall.
   // Where there are no two such walls it hangs a little way along the street, or not at all. (roofAt: how high a building stands a metre in from its wall at v, its own ground at 0: its walls, or a part of it that stands on them there, a corner's tower or a wing)
   const roofAt = (w, u, v) => { const x = u - w.n[0] * 1.2, y = v - w.n[1] * 1.2; return w.b.up().reduce((h, [top, Q]) => top > h && inside(Q, x, y) ? top : h, w.b.e); };
-  function strings(mid, W, v0, v1, gap, high, least) { const out = [], end = (side, v, g) => { const w = wallAt(W, side, v); if (!w) return null; const u = lerp(w.a[0], w.c[0], (v - w.a[1]) / (w.c[1] - w.a[1])), h = Math.min(high, (w.b.g - g) / HX + roofAt(w, u, v) - 0.8); return h < least ? null : [u, g + h * HX, v]; };
-    for (let v = v1, last = Infinity; v >= v0; v -= gap) for (const s of [0, 0.2, -0.2, 0.4, -0.4]) { const y = v + s * gap; if (y > v1 || y < v0 || last - y < gap * 0.55 || !clearOf(y, 9.5)) continue; const g = G(mid(y), y), p = end(1, y, g), q = p && end(-1, y, g); if (q) { out.push([p, q]); last = y; break; } } return out; }
+  function* strings(mid, W, v0, v1, gap, high, least) { const out = [], end = (side, v, g) => { const w = wallAt(W, side, v); if (!w) return null; const u = lerp(w.a[0], w.c[0], (v - w.a[1]) / (w.c[1] - w.a[1])), h = Math.min(high, (w.b.g - g) / HX + roofAt(w, u, v) - 0.8); return h < least ? null : [u, g + h * HX, v]; };
+    for (let v = v1, last = Infinity; v >= v0; v -= gap) { yield; for (const s of [0, 0.2, -0.2, 0.4, -0.4]) { const y = v + s * gap; if (y > v1 || y < v0 || last - y < gap * 0.55 || !clearOf(y, 9.5)) continue; const g = G(mid(y), y), p = end(1, y, g), q = p && end(-1, y, g); if (q) { out.push([p, q]); last = y; break; } } } return out; }
 
   // ---- the named buildings ----
   // a corner tower of Sing Chong or Sing Fat over the real one's walls (its box by the scan): eaves round it at each stage, red corner posts between, a pointed tiled roof on top. In the frame of its middle, the building's ground at 0
   function tower(tiers, near) { tiers.forEach(([w, d, y], i) => { const last = i === tiers.length - 1, nx = tiers[i + 1]; if (last) { roof(w + 1.7, d + 1.7, 0.3, 0.3, y, 3.4, 1.3, near ? 4 : 2, near); knob(y + 3.4); return; }
       roof(w + 2, d + 2, nx[0] - 0.05, nx[1] - 0.05, y, 1.5, 1.2, near ? 4 : 2, near); b.box('ctCream', 0, y + 0.4, 0, nx[0] * 2 + 0.16, nx[1] * 2 + 0.16, nx[2] - y - 0.4, { win: [2, 1], glow: 0.9, cap: false }); if (near) for (const e of [-1, 1]) for (const f of [-1, 1]) b.box('ctRed', e * nx[0], y + 0.8, f * nx[1], 0.6, 0.6, nx[2] - y - 0.8, O); }); }
-  function buildings(near) {
-    const W = walls(GRANT, V0, BUSH, 9.5), Sx = walls(STOCKTON, V0, SAC, 15), by = n => B.find(q => q.name === n), stand = (n, on, u, v, fn) => { const q = by(n); if (q) up(u + Q0[0], q.g + (q.flat ? q.h - on : 0) * HX, v + Q0[1], 0, fn); }, front = (n, l) => l.filter(w => w.b.name === n && w.L > 5);
+  function* buildings(near) {
+    yield; const W = walls(GRANT, V0, BUSH, 9.5); yield; const Sx = walls(STOCKTON, V0, SAC, 15), by = n => B.find(q => q.name === n), stand = (n, on, u, v, fn) => { const q = by(n); if (q) up(u + Q0[0], q.g + (q.flat ? q.h - on : 0) * HX, v + Q0[1], 0, fn); }, front = (n, l) => l.filter(w => w.b.name === n && w.L > 5);
     // (stand: on, how high the part of the roof is that holds it, by the scan; where the scan's parts are not drawn it stands on the walls' top)
     // Sing Chong, the north-west corner of Grant Avenue and California Street, and Sing Fat, the south-west one, both of 1908: the scan has a tower on the corner of each, 23 and 24 m
-    stand('singChong', 15.5, -24.1, 110.5, () => tower([[3.1, 3.3, 15.6], [3.1, 3.3, 19.4], [2.7, 2.9, 23.1]], near)); stand('singFat', 14.5, -24.7, 141.9, () => tower([[3.1, 3.2, 14.6], [3.1, 3.2, 19.4], [2.7, 2.6, 24.3]], near));
-    const cal = CROSS[2]; for (const n of ['singChong', 'singFat']) for (const w of front(n, W).concat(front(n, walls2(n, cal)))) { eave(w, w.b.h - 0.9, 1.5, 0.9, near ? 4 : 2); if (near) balcony(w, 7.6, 0.9, n === 'singFat' ? 'ctGreen' : 'ctRed', 'ctGold'); }
-    if (!FULL) return; exchange(near);
+    yield; stand('singChong', 15.5, -24.1, 110.5, () => tower([[3.1, 3.3, 15.6], [3.1, 3.3, 19.4], [2.7, 2.9, 23.1]], near)); yield; stand('singFat', 14.5, -24.7, 141.9, () => tower([[3.1, 3.2, 14.6], [3.1, 3.2, 19.4], [2.7, 2.6, 24.3]], near));
+    const cal = CROSS[2]; for (const n of ['singChong', 'singFat']) for (const w of front(n, W).concat(front(n, walls2(n, cal)))) { yield; eave(w, w.b.h - 0.9, 1.5, 0.9, near ? 4 : 2); if (near) balcony(w, 7.6, 0.9, n === 'singFat' ? 'ctGreen' : 'ctRed', 'ctGold'); }
+    if (!FULL) return; yield; exchange(near);
     // the Chinese Six Companies' hall, 843 Stockton Street (three storeys of 1908: eaves over its porch and under its roof, a painted balcony between), and the Kong Chow Temple over the post office at Clay and Stockton streets
-    for (const w of front('six', Sx)) { eave(w, 4.2, 1.6, 0.9, near ? 4 : 2); eave(w, w.b.h - 0.9, 1.9, 1.1, near ? 4 : 2, 1.7); if (near) balcony(w, 6.2, 0.9, 'ctRed', 'ctGold', 0.05, 0.95, 3); }
-    for (const w of front('kong', Sx)) eave(w, w.b.h - 0.7, 1.6, 0.9, near ? 4 : 2); stand('kong', 16.7, -175.6, -53, () => { roof(10.8, 3.5, 8.4, 0.001, 16.7, 2.6, 1.2, near ? 4 : 2, near); ridge(8.4, 19.3); });
+    yield; for (const w of front('six', Sx)) { eave(w, 4.2, 1.6, 0.9, near ? 4 : 2); eave(w, w.b.h - 0.9, 1.9, 1.1, near ? 4 : 2, 1.7); if (near) balcony(w, 6.2, 0.9, 'ctRed', 'ctGold', 0.05, 0.95, 3); }
+    yield; for (const w of front('kong', Sx)) eave(w, w.b.h - 0.7, 1.6, 0.9, near ? 4 : 2); yield; stand('kong', 16.7, -175.6, -53, () => { roof(10.8, 3.5, 8.4, 0.001, 16.7, 2.6, 1.2, near ? 4 : 2, near); ridge(8.4, 19.3); });
   }
   // the old telephone exchange of 1909, 743 Washington Street, a bank since: one low storey behind red columns, and over it a pagoda's roof in three tiers of green tiles with a red band between each two, its front to the north. js/map3d/buildings.js has no
   // outline for it: it stands in the 7.6 m that the two beside it leave free (37.79507, -122.40626), 6.8 m wide at its eaves and lower than both, on the ground at its middle, its walls going on down as theirs do
@@ -124,30 +124,30 @@
     for (const z of [-1, 1]) { face(m, [P(-d, z * e, 0), P(d, z * e, 0), P(d, z * e, H), P(-d, z * e, H)], q(z, 400), 0.55); face(pale, [P(-d * 0.45, z * (e + 0.05), H * 0.1), P(d * 0.45, z * (e + 0.05), H * 0.1), P(d * 0.45, z * (e + 0.05), H * 0.9), P(-d * 0.45, z * (e + 0.05), H * 0.9)], q(z, 400), 0.8); }
     face(m, [P(d, -e, 0), P(d, e, 0), P(d, e, H), P(d, -e, H)], [n[0] * 400, 0, n[1] * 400], 0.55); face(m, [P(-d, -e, H), P(d, -e, H), P(d, e, H), P(-d, e, H)], [0, 400, 0], 0.3); }
 
-  function build(to) {
-    b = to; read(); b.box('ctStone', 0, -120, 0, 1, 1, 1, O);   // (a foot far below keeps the model at the height of its own point: js/map3d/models.js icons)
-    const W = walls(GRANT, V0 + 6, BUSH - 4, 9.5), Sx = walls(STOCKTON, V0 + 6, SAC - 4, 15), Wv = FULL ? walls(WAVERLY, WASH + 4, SAC - 4, 9).filter(w => w.side > 0 && w.b.h > 7.5 && w.b.name !== 'wchurch') : [];
-    const plain = w => !/church|stmarys|six/.test(w.b.name || ''), shops = [...W, ...Sx].filter(plain), lines = strings(GRANT, W, V0 + 8, BUSH - 11, 14.5, 8.6, 6), linesS = FULL ? strings(STOCKTON, Sx, V0 + 12, SAC - 12, 25, 9.4, 7.5) : [];
+  function* build(to) {
+    b = to; yield* read(); b.box('ctStone', 0, -120, 0, 1, 1, 1, O);   // (a foot far below keeps the model at the height of its own point: js/map3d/models.js icons)
+    yield; const W = walls(GRANT, V0 + 6, BUSH - 4, 9.5), Sx = walls(STOCKTON, V0 + 6, SAC - 4, 15); yield; const Wv = FULL ? walls(WAVERLY, WASH + 4, SAC - 4, 9).filter(w => w.side > 0 && w.b.h > 7.5 && w.b.name !== 'wchurch') : [];
+    yield; const plain = w => !/church|stmarys|six/.test(w.b.name || ''), shops = [...W, ...Sx].filter(plain), lines = yield* strings(GRANT, W, V0 + 8, BUSH - 11, 14.5, 8.6, 6), linesS = FULL ? yield* strings(STOCKTON, Sx, V0 + 12, SAC - 12, 25, 9.4, 7.5) : [];
     // from afar: a stripe of colour over the shops of each building, the strings as red bands, the tiled roofs plain
-    for (const w of shops) { const Y = w.b.g, P = (t, d, y) => { const q = on(w, t, d); return [q[0], Y + y * HX, q[1]]; }; face(TRIM[w.seed % 3], [P(0, 0.05, 4.6), P(1, 0.05, 4.6), P(1, 1.8, 3), P(0, 1.8, 3)], [w.n[0] * 300, 300, w.n[1] * 300], 0.2); }
-    for (const [p, q] of lines) garland(p, q, 1.2, 1.7); for (const [p, q] of linesS) garland(p, q, 1.6, 1.8); for (const w of Wv) { const P = (t, y) => { const q = on(w, t, 0.9); return [q[0], w.b.g + y * HX, q[1]]; }; face(TRIM[w.seed % 3], [P(0, 4), P(1, 4), P(1, 10), P(0, 10)], [w.n[0] * 400, 0, w.n[1] * 400], 0.1); }
-    buildings(false); const far = b.pos.length / 3; b.lights.length = 0;
+    yield; for (const w of shops) { if (w.seed % 6 === 0) yield; const Y = w.b.g, P = (t, d, y) => { const q = on(w, t, d); return [q[0], Y + y * HX, q[1]]; }; face(TRIM[w.seed % 3], [P(0, 0.05, 4.6), P(1, 0.05, 4.6), P(1, 1.8, 3), P(0, 1.8, 3)], [w.n[0] * 300, 300, w.n[1] * 300], 0.2); }
+    yield; for (const [p, q] of lines) garland(p, q, 1.2, 1.7); yield; for (const [p, q] of linesS) garland(p, q, 1.6, 1.8); yield; for (const w of Wv) { const P = (t, y) => { const q = on(w, t, 0.9); return [q[0], w.b.g + y * HX, q[1]]; }; face(TRIM[w.seed % 3], [P(0, 4), P(1, 4), P(1, 10), P(0, 10)], [w.n[0] * 400, 0, w.n[1] * 400], 0.1); }
+    yield; yield* buildings(false); const far = b.pos.length / 3; b.lights.length = 0;
     // close in
-    b.box('ctStone', 0, -120, 0, 1, 1, 1, O); for (const w of shops) { awnings(w, 1.75); if (w.b.name) continue; const f = Math.floor((w.b.h - 4.4) / 3.5); if (f < 1 || w.seed % 5 === 0) continue; const m0 = TRIM[(w.seed >> 1) % 3], m1 = m0 === 'ctGold' ? 'ctRed' : 'ctGold'; balcony(w, 4.9 + 3.4 * (f > 2 ? 1 : f - 1), 0.9, m0, m1); }
-    for (const [p, q] of lines) string(p, q, 5, 0.95, 1.2); for (const [p, q] of linesS) string(p, q, 8, 1, 1.7);
-    for (const w of Wv) { const f = Math.min(4, Math.floor((w.b.h - 3.2) / 3.3)), k = w.seed % 3; for (let i = 0; i < f; i++) balcony(w, 3.9 + 3.3 * i, 1.15, TRIM[k], TRIM[(k + (k === 1 ? 1 : 2)) % 3] === TRIM[k] ? 'ctCream' : TRIM[(k + 2) % 3], 0.05, 0.95, 3.2); if (f && w.L > 6 && w.seed % 2) { const q = on(w, 0.5, 1.2); b.light([q[0], w.b.g + 5 * HX, q[1]], 'warm', 0.26); } }
-    buildings(true);
-    const posts = []; if (FULL) { for (let v = BUSH - 20, i = 0; v > V0 + 10; v -= 21.75, i++) if (clearOf(v, 9)) for (const s of i % 2 ? [-1] : [1]) { const u = GRANT(v) + s * 4.3; posts.push([u, G(u, v), v]); } for (const p of posts) { post(...p, false); b.light([p[0], p[1] + 5.4 * HX, p[2]], 'warm', 0.24); }
-      for (const w of shops) { if (w.b.h < 8 || w.b.name) continue; const m = Math.max(1, Math.round(w.L / 11)); for (let i = 0; i < m; i++) { const q = w.seed * 3 + i * 7; if (q % 4 === 0) continue; blade(w, (i + 0.5) / m + ((q % 5) - 2) * 0.03, 4.9, Math.min(4.6, w.b.h - 6) * (0.75 + (q % 3) * 0.12), SIGN[q % 7]); } } }
-    const small = b.pos.length / 3; for (const p of posts) post(...p, true);   // (the dragons themselves: under a few pixels from any further off)
-    (M3D.lmSmall = M3D.lmSmall || {}).chinatown = [small, 62, far, 30];
-    if (M3D.real) { const CS = M3D.real.CS, on = new Map(); for (const q of new Set([...W, ...Sx, ...Wv].map(w => w.b).concat(B.filter(q => q.name)))) { const k = xz(q.cu, q.cv).map(a => Math.floor(a / CS)); on.set(k.join(), k); } M3D.lmTown.chinatown.on = [...on.values()]; }   // (the squares of js/map3d/real.js the dressed buildings stand in: the model waits for them, js/map3d.js townUp)
+    yield; b.box('ctStone', 0, -120, 0, 1, 1, 1, O); for (const w of shops) { yield; awnings(w, 1.75); if (w.b.name) continue; const f = Math.floor((w.b.h - 4.4) / 3.5); if (f < 1 || w.seed % 5 === 0) continue; const m0 = TRIM[(w.seed >> 1) % 3], m1 = m0 === 'ctGold' ? 'ctRed' : 'ctGold'; balcony(w, 4.9 + 3.4 * (f > 2 ? 1 : f - 1), 0.9, m0, m1); }
+    yield; for (const [p, q] of lines) { yield; string(p, q, 5, 0.95, 1.2); } for (const [p, q] of linesS) { yield; string(p, q, 8, 1, 1.7); }
+    yield; for (const w of Wv) { yield; const f = Math.min(4, Math.floor((w.b.h - 3.2) / 3.3)), k = w.seed % 3; for (let i = 0; i < f; i++) balcony(w, 3.9 + 3.3 * i, 1.15, TRIM[k], TRIM[(k + (k === 1 ? 1 : 2)) % 3] === TRIM[k] ? 'ctCream' : TRIM[(k + 2) % 3], 0.05, 0.95, 3.2); if (f && w.L > 6 && w.seed % 2) { const q = on(w, 0.5, 1.2); b.light([q[0], w.b.g + 5 * HX, q[1]], 'warm', 0.26); } }
+    yield; yield* buildings(true);
+    yield; const posts = []; if (FULL) { for (let v = BUSH - 20, i = 0; v > V0 + 10; v -= 21.75, i++) if (clearOf(v, 9)) for (const s of i % 2 ? [-1] : [1]) { const u = GRANT(v) + s * 4.3; posts.push([u, G(u, v), v]); } for (const p of posts) { yield; post(...p, false); b.light([p[0], p[1] + 5.4 * HX, p[2]], 'warm', 0.24); }
+      for (const w of shops) { yield; if (w.b.h < 8 || w.b.name) continue; const m = Math.max(1, Math.round(w.L / 11)); for (let i = 0; i < m; i++) { const q = w.seed * 3 + i * 7; if (q % 4 === 0) continue; blade(w, (i + 0.5) / m + ((q % 5) - 2) * 0.03, 4.9, Math.min(4.6, w.b.h - 6) * (0.75 + (q % 3) * 0.12), SIGN[q % 7]); } } }
+    yield; const small = b.pos.length / 3; for (const p of posts) { yield; post(...p, true); }   // (the dragons themselves: under a few pixels from any further off)
+    yield; (M3D.lmSmall = M3D.lmSmall || {}).chinatown = [small, 62, far, 30];
+    yield; if (M3D.real) { const CS = M3D.real.CS, on = new Map(); for (const q of new Set([...W, ...Sx, ...Wv].map(w => w.b).concat(B.filter(q => q.name)))) { const k = xz(q.cu, q.cv).map(a => Math.floor(a / CS)); on.set(k.join(), k); } M3D.lmTown.chinatown.on = [...on.values()]; }   // (the squares of js/map3d/real.js the dressed buildings stand in: the model waits for them, js/map3d.js townUp)
   }
   const done = () => { b = null; B = []; G = () => 0; };   // (the outlines read for it are let go: with one of them, or with the ground's heights, the whole list would stay)
   const bare = () => { for (const l of [M3D.lmSmall, M3D.lmTown, M3D.lmFeet, M3D.lmOpen]) if (l) delete l.chinatown; };
   (M3D.lmOpen = M3D.lmOpen || {}).chinatown = true; (M3D.lmFeet = M3D.lmFeet || {}).chinatown = () => false;   // (it clears no building, tree or walker)
   { const l = []; for (let v = V0; v <= BUSH; v += 60) { l.push([GRANT(v), v]); if (v < SAC + 30) l.push([STOCKTON(v), v]); } (M3D.lmTown = M3D.lmTown || {}).chinatown = { r: 75 / U, at: l.map(([u, v]) => xz(u, v).map((q, i) => q - p0[i])) }; }   // (it hangs on the real buildings, so it is drawn only where they stand, whole and risen, and only while some of it is in the view: js/map3d.js updateScene, townUp and townZ)
-  X.push({ id: 'chinatown', lon: AT[0], lat: AT[1], ex: 1, ry: RY, label: '', flat: true, core: 58, lids: [], mats: M, build(to) { try { build(to); } catch (e) { bare(); throw e; } finally { done(); } } });
+  X.push({ id: 'chinatown', lon: AT[0], lat: AT[1], ex: 1, ry: RY, label: '', flat: true, core: 58, lids: [], mats: M, * build(to) { try { yield* build(to); } catch (e) { bare(); throw e; } finally { done(); } } });
 
   // ---- the Dragon Gate, in place of the plainer one of js/map3d/icons-sf.js, on the same point: three openings between stone pillars, the middle one wide and high for the cars, each under a green-tiled roof with its corners turned up, gold beams
   // and a plain panel under the middle one, two dragons and a ball on its ridge, a stone lion at each side. 12.6 m across, as wide as the street between its corner buildings here (js/map3d/buildings.js) ----

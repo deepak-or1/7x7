@@ -875,8 +875,8 @@ window.Lookback = (() => {
   // Smooth before all else. A map's ground is drawn once, off screen; a frame copies that picture and draws only what is moving, reads
   // nothing from the page, and writes to it only when a month or a number changes. One requestAnimationFrame loop at a time (play),
   // gone when it has drawn its last frame, the card changes or the story closes. Both canvases are 2 px a CSS px, whatever the screen
-  const PLAY = 3600, FLASH = 480, DROP = 300; // the year in ms; a place's flash as it lights up; a dot's drop
-  const backOut = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }, easeOut = t => 1 - Math.pow(1 - t, 3);
+  const PLAY = 3600, FLASH = 760, RISE = .34, DROP = 300, DEEP = 110; // the year in ms; a place's lighting up, and the share of it spent rising to its glow; a dot's drop; how fast a place's colour follows its visits (ms to cover about two thirds of the way)
+  const backOut = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }, easeOut = t => 1 - Math.pow(1 - t, 3), smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
   let play = null; // { raf, end(still) }
   function stopPlay(still) { const p = play; if (!p) return; play = null; cancelAnimationFrame(p.raf); p.end(!!still); } // still: the card stays (a resize, the theme), so it takes its end state
   // frame(ms played) returns false once it has drawn its last. The play has its own clock, which a frame moves on by the time since the
@@ -887,7 +887,7 @@ window.Lookback = (() => {
   // What a play cost on this device, kept as numbers only and shown by three quick taps on the story's top line (pfShow): the gaps
   // between frames, the time this file's own code took in each, a timer's heartbeat (in a long gap: was the main thread held, or
   // only the screen late), and what else went on meanwhile. It is there to find why a phone lags, and is no part of the recap
-  const pnow = () => performance.now(), PFS = {}, PFV = 'recap12'; let PR = null, pfKind = '', pfSetup = 0, pfNote = '', tapAt = 0, pfTaps = 0, pfTapT = 0;
+  const pnow = () => performance.now(), PFS = {}, PFV = 'recap16'; let PR = null, pfKind = '', pfSetup = 0, pfNote = '', tapAt = 0, pfTaps = 0, pfTapT = 0;
   const pfq = (a, q) => { if (!a.length) return 0; const l = a.slice().sort((x, y) => x - y); return l[Math.min(l.length - 1, Math.floor(l.length * q))]; }, r1 = x => Math.round(x * 10) / 10;
   function pfEnd(r, how) {
     if (r.done) return; r.done = true; if (PR === r) PR = null;
@@ -896,8 +896,8 @@ window.Lookback = (() => {
     const worst = l => l.filter(x => x.gap > 34).sort((a, b) => b.gap - a.gap).slice(0, 4).map(x => `${Math.round(x.gap)}@${r1(x.ms / 1000)}s(own before ${r1(x.own)} timer ${Math.round(stall(x))})`).join(' ');
     if (PFS[r.kind]) return; PFS[r.kind] = [`${r.kind} (its first play): ${how}; clock ${r1((pl.length ? pl[pl.length - 1].ms : 0) / 1000)}s in ${r1((pl.length ? pl[pl.length - 1].t - pl[0].t : 0) / 1000)}s real; ${pl.length} frames; waited ${Math.round(r.wait)}ms (${w.length} frames, max gap ${Math.round(Math.max(0, ...w.map(x => x.gap)))})`,
       `gaps ms: med ${r1(pfq(g, .5))} p95 ${r1(pfq(g, .95))} max ${Math.round(Math.max(0, ...g))}; over 34: ${g.filter(x => x > 34).length}, over 50: ${g.filter(x => x > 50).length}, over 100: ${g.filter(x => x > 100).length}`,
-      `own ms a frame: med ${r1(pfq(o, .5))} max ${r1(Math.max(0, ...o))} sum ${Math.round(sum(o))} (patch ${Math.round(r.patch)} draw ${Math.round(r.draw)} text ${Math.round(r.text)}); map made in ${Math.round(r.setup)}`,
-      `worst: ${worst(pl) || 'none over 34'}`, `worst while waiting: ${worst(w) || 'none over 34'}`, `meanwhile: photo lists ${r.heard}, app renders ${r.views}, resizes ${r.resize}`, r.note ? `map: ${r.m1 < 0 ? 'never moves' : `first moves at ${r1(r.m1 / 1000)}s, longest still ${r1(Math.max(r.still, how === 'ran to its end' ? PLAY - r.m0 : 0) / 1000)}s`}; ${r.note}` : ''].filter(Boolean).join('\n');
+      `own ms a frame: med ${r1(pfq(o, .5))} max ${r1(Math.max(0, ...o))} sum ${Math.round(sum(o))} (state ${Math.round(r.patch)} draw ${Math.round(r.draw)} text ${Math.round(r.text)}); every shape drawn once in ${Math.round(r.setup)}`,
+      `worst: ${worst(pl) || 'none over 34'}`, `worst while waiting: ${worst(w) || 'none over 34'}`, `meanwhile: photo lists ${r.heard}, app renders ${r.views}, resizes ${r.resize}`, r.drawn ? `drawing: ${r.drawn} frames drawn, ${r1(r.stamps / r.drawn)} pictures stamped in each, no shape drawn` : '', r.note ? `map: ${r.m1 < 0 ? 'never moves' : `first moves at ${r1(r.m1 / 1000)}s, longest still ${r1(Math.max(r.still, how === 'ran to its end' ? PLAY - r.m0 : 0) / 1000)}s`}; ${r.note}` : ''].filter(Boolean).join('\n');
   }
   function pfShow() {
     if (!sy) return; const old = sy.el.querySelector('.lk-pf'); if (old) { old.remove(); return; }
@@ -909,7 +909,7 @@ window.Lookback = (() => {
     sy.el.firstChild.appendChild(pre);
   }
   function runPlay(frame, end) {
-    const r = PR = { kind: pfKind || 'play', f: [], hb: [], own: [], wait: 0, patch: 0, draw: 0, text: 0, setup: pfSetup, heard: 0, views: 0, resize: 0, m0: 0, m1: -1, still: 0, note: pfNote }; pfKind = ''; pfSetup = 0; pfNote = '';
+    const r = PR = { kind: pfKind || 'play', f: [], hb: [], own: [], wait: 0, patch: 0, draw: 0, text: 0, setup: pfSetup, heard: 0, views: 0, resize: 0, m0: 0, m1: -1, still: 0, note: pfNote, drawn: 0, stamps: 0 }; pfKind = ''; pfSetup = 0; pfNote = '';
     const p = play = { raf: 0, end: (cut, done) => { pfEnd(r, done ? 'ran to its end' : cut ? 'cut to its end' : 'stopped'); end(cut, done); } }; let last = 0, ms = 0, n = 0, calm = 0, go = false, t1 = 0, own = 0;
     const beat = () => { if (play !== p) return; if (r.hb.length < 4000) r.hb.push(pnow()); setTimeout(beat, 8); }; beat();
     const tick = now => {
@@ -923,9 +923,9 @@ window.Lookback = (() => {
   function soon(fn, end) { const p = play = { raf: 0, end }; p.raf = requestAnimationFrame(() => { p.raf = requestAnimationFrame(() => { if (play !== p) return; play = null; fn(); }); }); } // fn two frames on, unless the play is stopped first (then end, as runPlay's)
   const layerOf = (W, H) => { const x = document.createElement('canvas'); x.width = W; x.height = H; return x; };
   // The cover: the months tick by in PLAY ms, each place lights up on the day it was first explored (a flash that settles), each visit
-  // drops a dot and deepens its place, and the sentence's numbers count along. `base` is the picture so far: when a place settles or
-  // deepens, its box in it is drawn again exactly as the still map (paintMap) draws it, from `ground` (water and the land around),
-  // the places in that box and `coast`. So the last frame is the still map, and no frame draws more than what is flashing and the dots
+  // drops a dot and deepens its place, and the sentence's numbers count along. Every shape is drawn once, before the play: `base` (the
+  // ground and each place at rest), `coast`, and three small pictures of each new place. A frame stamps those pictures and draws the
+  // dots that are dropping, nothing else; stamped at full strength they make the still map (paintMap), which is what the last frame is
   function playYear(body, R) {
     const cv = body.querySelector('canvas.lk-symap'); if (!cv) return;
     const Wc = cv.clientWidth, Hc = cv.clientHeight, v = Wc && Hc && !reduced() ? mapView(R, Wc, Hc, { mh: .88 }) : null; if (!v) { drawOn(cv, R, { mh: .88 }); syLists(); return; }
@@ -933,13 +933,14 @@ window.Lookback = (() => {
     // A date's place in the play. By the calendar alone a year whose days out fall in a few months stands still through the empty
     // ones and then does everything at once (logged from October: nothing for three quarters of the play). So the days out are
     // spread evenly, EVEN of the way: each takes the same share of the play, and the empty months run by quickly between them
-    const EVEN = .85, ks = [0, ...[...new Set(R.days.map(cal))].filter(f => f > 0).sort((p, q) => p - q), 1]; // (a day out on the first of January is the 0 the list starts with)
+    const EVEN = .93, ks = [0, ...[...new Set(R.days.map(cal))].filter(f => f > 0).sort((p, q) => p - q), 1]; // (a day out on the first of January is the 0 the list starts with)
     const fr = d => { const f = cal(d); let i = 1; while (i < ks.length - 1 && ks[i] <= f) i++; const a = ks[i - 1], b = ks[i]; return (1 - EVEN) * f + EVEN * (i - 1 + (b > a ? (f - a) / (b - a) : 1)) / (ks.length - 1); };
     // the page's side: the month over the map, the ruler under it, the numbers (each counts the dates that have gone by)
     const chip = body.querySelector('.lk-symon'), ticks = [...body.querySelectorAll('.lk-syrule i')], names = R.months.map(mo => mon(mo.k)), monF = R.months.map(mo => fr(mo.k + '-01')), ld = body.querySelector('.lk-syld');
     const dates = { days: R.days.map(fr), spots: R.stops.filter(x => !x.e.n).map(x => fr(x.e.date)), visits: R.stops.map(x => fr(x.e.date)), hoods: R.s.hoods.map(h => fr(R.s.first.get(h))).sort((p, q) => p - q) };
     const nums = [...body.querySelectorAll('[data-lk-n]')].map(el => ({ el, at: own(dates, el.dataset.lkN) || [], i: 0, shown: 0, last: el.textContent }));
     if (ld) ld.style.minHeight = ld.offsetHeight + 'px'; // the sentence keeps the height it ends with, so the map above it keeps its size while the numbers grow
+    nums.forEach(o => { o.el.style.cssText = 'display:inline-block;text-align:right;min-width:' + Math.ceil(o.el.getBoundingClientRect().width * 100) / 100 + 'px'; }); // each number keeps the width it ends with: the words after it stay where they are while it counts
     ticks.forEach(t => t.classList.remove('on')); nums.forEach(o => { o.el.textContent = '0'; });
     const still = () => { nums.forEach(o => { o.el.textContent = o.last; }); ticks.forEach(t => { t.classList.add('on'); t.classList.remove('now'); }); if (chip) chip.classList.add('gone'); }; // the page's side at its end
     // the map itself is made two frames on, once the card is on screen: its ground, its coast and every place in sight are drawn once
@@ -947,52 +948,60 @@ window.Lookback = (() => {
     soon(() => {
     const s0 = pnow();
     const dpr = 2, pal = NIGHT, g = geo(), { k, cx, cy } = v, W = cv.width = Math.round(Wc * dpr), H = cv.height = Math.round(Hc * dpr), c = cv.getContext('2d', { alpha: false }); // (the map covers all of it)
-    const ground = layerOf(W, H), coast = layerOf(W, H), base = layerOf(W, H), gc = ground.getContext('2d'), cc = coast.getContext('2d'), bc = base.getContext('2d');
-    const onMap = x => x.setTransform(k * dpr, 0, 0, k * dpr, (Wc / 2 - cx * k) * dpr, (Hc / 2 - cy * k) * dpr), flat = x => x.setTransform(1, 0, 0, 1, 0, 0);
-    const hot = hex(pal.hot), land = hex(pal.land), glow = hex(pal.flash), tone = n => pal.lo + (pal.hi - pal.lo) * Math.min(1, ((n || 1) - 1) / 4), rgb = a => `rgb(${Math.round(a[0])},${Math.round(a[1])},${Math.round(a[2])})`;
-    const tint = n => { const t = tone(n); return hot.map((x, i) => Math.round(x * t + land[i] * (1 - t))); }; // a place's fill after n visits, as paintMap mixes it
-    // the places in sight: f is when a new one lights up (2: never), n its visits so far, set once its flash has settled into base
-    const places = v.seen.map(([name, h]) => ({ path: h.path, bb: h.bb, f: R.now.has(name) ? fr(R.s.first.get(name)) : 2, rest: R.before.has(name) ? pal.before : pal.land, n: 0, set: false, fill: '', near: null })), byName = new Map(v.seen.map(([name], i) => [name, places[i]]));
-    const news = places.filter(o => o.f <= 1).sort((a, b) => a.f - b.f), px = (x, y) => [((x - cx) * k + Wc / 2) * dpr, ((y - cy) * k + Hc / 2) * dpr], PAD = 16, m = PAD * 2 / (k * dpr); // a box is PAD px wider than its place (a mitred corner of the edge reaches up to 15 px out), and takes in the places within PAD px of it
-    for (const o of news) o.near = places.filter(q => q.bb[0] < o.bb[2] + m && q.bb[2] > o.bb[0] - m && q.bb[1] < o.bb[3] + m && q.bb[3] > o.bb[1] - m);
+    const coast = layerOf(W, H), base = layerOf(W, H), bc = base.getContext('2d'), tc = coast.getContext('2d'); // base: the ground and every place at rest, drawn once; coast: what lies over the places, the coast and then each dot once it has landed
+    const onMap = (x, ox = 0, oy = 0) => x.setTransform(k * dpr, 0, 0, k * dpr, (Wc / 2 - cx * k) * dpr - ox, (Hc / 2 - cy * k) * dpr - oy), flat = x => x.setTransform(1, 0, 0, 1, 0, 0); // (ox, oy: for a picture whose corner is there on the map)
+    const tone = n => pal.lo + (pal.hi - pal.lo) * Math.min(1, ((n || 1) - 1) / 4); // how much of the hot colour a place has after n visits, as paintMap mixes it
+    const lean = (o, a) => { const d = tone(o.n) - o.t; if (Math.abs(d) < .004) { o.t = tone(o.n); return false; } o.t += d * a; return true; }; // a place's colour a step nearer the one its visits give it: true while it has not arrived
+    // the places in sight: f is when a new one lights up (2: never), n its visits so far, t how hot it is now, set once it has lit up; hot, glow and edge are its three pictures, with their corner at (x, y)
+    const places = v.seen.map(([name, h]) => ({ path: h.path, bb: h.bb, f: R.now.has(name) ? fr(R.s.first.get(name)) : 2, rest: R.before.has(name) ? pal.before : pal.land, n: 0, set: false, t: 0, up: 0, g: 0, x: 0, y: 0, hot: null, glow: null, edge: null })), byName = new Map(v.seen.map(([name], i) => [name, places[i]]));
+    const news = places.filter(o => o.f <= 1).sort((a, b) => a.f - b.f), px = (x, y) => [((x - cx) * k + Wc / 2) * dpr, ((y - cy) * k + Hc / 2) * dpr], PAD = 16, R1 = 2.7 * 1.55, R2 = 2.7; // a picture is PAD px wider than its place (a mitred corner of the edge reaches up to 15 px out)
+    // No shape is drawn while the year plays. Each new place is drawn here, once, as three small pictures (filled with the hot colour, filled
+    // with the glow, and its edge), and a frame only stamps those at the strength the moment asks for. Filling and stroking a place's outline
+    // in every frame, as this did, kept a phone's drawing behind its frames: each came on time and the picture was still choppy
+    for (const o of news) {
+      const a = px(o.bb[0], o.bb[1]), b = px(o.bb[2], o.bb[3]), x0 = Math.max(0, Math.floor(a[0]) - PAD), y0 = Math.max(0, Math.floor(a[1]) - PAD), w = Math.min(W, Math.ceil(b[0]) + PAD) - x0, h = Math.min(H, Math.ceil(b[1]) + PAD) - y0;
+      o.g = Math.max(.3, .85 - 5 * Math.abs((b[0] - a[0]) * (b[1] - a[1])) / (W * H)); if (w <= 0 || h <= 0) continue; // g: how far towards the glow it goes; a place that takes up much of the picture goes less far
+      const pic = paint => { const l = layerOf(w, h), x = l.getContext('2d'); onMap(x, x0, y0); paint(x); return l; }; o.x = x0; o.y = y0;
+      const at = places.indexOf(o), over = places.filter((q, j) => j > at && q.bb[0] < o.bb[2] && q.bb[2] > o.bb[0] && q.bb[1] < o.bb[3] && q.bb[3] > o.bb[1]); // the still map fills the places in their order, so one that comes later lies over this one where they overlap (an island that is a place of its own inside a town's outline): cut out of this one's fill
+      const fill = col => pic(x => { x.fillStyle = col; x.fill(o.path); x.globalCompositeOperation = 'destination-out'; for (const q of over) x.fill(q.path); });
+      o.hot = fill(pal.hot); o.glow = fill(pal.flash); o.edge = pic(x => { x.lineWidth = 1.5 / k; x.strokeStyle = pal.edge; x.stroke(o.path); });
+    }
     const drops = R.stops.map(x => { const o = byName.get(x.e.hood), a = x.q && Geom.proj(x.q), on = !!a && isFinite(a[0]) && isFinite(a[1]) && v.f.ok(a); return { f: fr(x.e.date), o: o && o.f <= 1 ? o : null, x: on ? (a[0] - cx) * k + Wc / 2 : NaN, y: on ? (a[1] - cy) * k + Hc / 2 : NaN }; }); // oldest first
-    gc.fillStyle = pal.water; gc.fillRect(0, 0, W, H); onMap(gc); gc.fillStyle = pal.other; gc.fill(g.other); gc.fillStyle = pal.water; gc.fill(g.water);
-    onMap(cc); cc.lineWidth = 1 / k; cc.strokeStyle = pal.coast; cc.stroke(g.coast);
-    bc.drawImage(ground, 0, 0); onMap(bc); for (const o of places) { bc.fillStyle = o.rest; bc.fill(o.path); } bc.lineWidth = .9 / k; bc.strokeStyle = pal.seam; for (const o of places) bc.stroke(o.path); flat(bc); bc.drawImage(coast, 0, 0);
-    const patch = o => { // one place's box of base again: ground, the places in it, their seams, the edges of the settled ones, the coast
-      const a = px(o.bb[0], o.bb[1]), b = px(o.bb[2], o.bb[3]), x0 = Math.max(0, Math.floor(a[0]) - PAD), y0 = Math.max(0, Math.floor(a[1]) - PAD), w = Math.min(W, Math.ceil(b[0]) + PAD) - x0, h = Math.min(H, Math.ceil(b[1]) + PAD) - y0; if (w <= 0 || h <= 0) return;
-      flat(bc); bc.save(); bc.beginPath(); bc.rect(x0, y0, w, h); bc.clip(); bc.drawImage(ground, x0, y0, w, h, x0, y0, w, h); onMap(bc);
-      for (const q of o.near) { bc.fillStyle = q.set ? q.fill : q.rest; bc.fill(q.path); }
-      bc.lineWidth = .9 / k; bc.strokeStyle = pal.seam; for (const q of o.near) bc.stroke(q.path);
-      bc.lineWidth = 1.5 / k; bc.strokeStyle = pal.edge; for (const q of o.near) if (q.set) bc.stroke(q.path);
-      flat(bc); bc.drawImage(coast, x0, y0, w, h, x0, y0, w, h); bc.restore();
-    };
-    flat(c); c.drawImage(base, 0, 0);
-    const R1 = 2.7 * 1.55, R2 = 2.7, flash = [], stale = new Set(); let hi = 0, di = 0, mi = -1, over = false, moved = true; // stale: the places whose box of base is to be drawn again this frame, once each
+    bc.fillStyle = pal.water; bc.fillRect(0, 0, W, H); onMap(bc); bc.fillStyle = pal.other; bc.fill(g.other); bc.fillStyle = pal.water; bc.fill(g.water);
+    for (const o of places) { bc.fillStyle = o.rest; bc.fill(o.path); } bc.lineWidth = .9 / k; bc.strokeStyle = pal.seam; for (const o of places) bc.stroke(o.path);
+    onMap(tc); tc.lineWidth = 1 / k; tc.strokeStyle = pal.coast; tc.stroke(g.coast); tc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const dot = (x, d, s) => { x.fillStyle = pal.ring; x.beginPath(); x.arc(d.x, d.y, R1 * s, 0, 7); x.fill(); x.fillStyle = pal.dot; x.beginPath(); x.arc(d.x, d.y, R2 * s, 0, 7); x.fill(); };
+    // the drawing above is only asked for here: reading one pixel of each picture has it done now, before the play starts, and not during its first frames
+    const probe = layerOf(1, 1).getContext('2d', { willReadFrequently: true }), done = () => { const t = pnow(); probe.drawImage(cv, 0, 0, 1, 1); probe.getImageData(0, 0, 1, 1); return pnow() - t; };
+    flat(c); c.drawImage(base, 0, 0); c.drawImage(coast, 0, 0); for (const o of news) if (o.hot) for (const l of [o.hot, o.glow, o.edge]) probe.drawImage(l, 0, 0, 1, 1); done();
+    const flash = [], lit = [], deep = new Set(), named = new Set(R.days.map(d => +d.slice(5, 7) - 1)); let hi = 0, di = 0, dj = 0, mi = -1, over = false, moved = true, pm = 0; // flash: the places lighting up; lit: every place that has begun to, oldest first; deep: the lit ones whose colour is still on its way after a visit; dj: the dots before it have landed and are in coast; named: the months that have a day out
     pfKind = 'cover'; pfSetup = pnow() - s0; pfNote = 'days out by month ' + Array.from({ length: 12 }, (_, i) => R.days.filter(d => +d.slice(5, 7) === i + 1).length).join(' ');
     runPlay(ms => {
-      const cur = Math.min(1, ms / PLAY);
-      while (hi < news.length && news[hi].f <= cur) flash.push(news[hi++]);
-      const d0 = di; while (di < drops.length && drops[di].f <= cur) { const o = drops[di++].o; if (o && o.n++ < 5 && o.set) stale.add(o); } // a visit deepens its place, up to the fifth
-      for (let i = 0; i < flash.length; i++) if (ms - flash[i].f * PLAY >= FLASH) { flash[i].set = true; stale.add(flash[i]); flash.splice(i--, 1); }
-      const moving = !!(di !== d0 || stale.size || flash.length || (di && ms - drops[di - 1].f * PLAY < DROP)), draw = moving || moved; moved = moving; // (di !== d0: a dot that became due in a long gap between frames is still drawn) nothing lighting up, settling or dropping, and the frame before drew it at rest: the canvas keeps its picture
-      const q0 = pnow();
-      if (stale.size) { for (const o of stale) o.fill = rgb(tint(o.n)); for (const o of stale) patch(o); stale.clear(); }
+      const cur = Math.min(1, ms / PLAY), q0 = pnow(), a = 1 - Math.exp(-(ms - pm) / DEEP); pm = ms;
+      while (hi < news.length && news[hi].f <= cur) { const o = news[hi++]; o.t = tone(o.n); flash.push(o); lit.push(o); }
+      const d0 = di; while (di < drops.length && drops[di].f <= cur) { const o = drops[di++].o; if (o && o.n++ < 5 && o.set) deep.add(o); } // a visit deepens its place, up to the fifth: its colour goes there over some frames
+      let turned = false; for (const o of flash) lean(o, a);
+      for (let i = 0; i < flash.length; i++) if (ms - flash[i].f * PLAY >= FLASH) { flash[i].set = true; deep.add(flash[i]); flash.splice(i--, 1); turned = true; }
+      for (const o of deep) { if (!lean(o, a)) deep.delete(o); turned = true; }
+      while (dj < di && ms - drops[dj].f * PLAY >= DROP) { const d = drops[dj++]; if (d.x === d.x) dot(tc, d, 1); turned = true; } // a dot that has landed goes into coast, once (the dots are oldest first, so they land in their order)
+      const moving = !!(di !== d0 || turned || flash.length || dj < di), draw = moving || moved; moved = moving; // (di !== d0: a dot that became due in a long gap between frames is still drawn) nothing lighting up, deepening or dropping, and the frame before drew it at rest: the canvas keeps its picture
       const q1 = pnow();
-      if (draw) {
-        flat(c); c.drawImage(base, 0, 0);
-        if (flash.length) { onMap(c); for (const o of flash) { const t = Math.max(0, (ms - o.f * PLAY) / FLASH), to = tint(o.n); c.fillStyle = rgb(glow.map((x, i) => x * (1 - t) + to[i] * t)); c.fill(o.path); } c.lineWidth = 1.5 / k; c.strokeStyle = pal.edge; for (const o of flash) c.stroke(o.path); }
-        c.setTransform(dpr, 0, 0, dpr, 0, 0);
-        for (let i = 0; i < di; i++) { const d = drops[i]; if (d.x !== d.x) continue; const age = ms - d.f * PLAY, s = age >= DROP ? 1 : Math.max(0, backOut(age / DROP)); c.fillStyle = pal.ring; c.beginPath(); c.arc(d.x, d.y, R1 * s, 0, 7); c.fill(); c.fillStyle = pal.dot; c.beginPath(); c.arc(d.x, d.y, R2 * s, 0, 7); c.fill(); }
+      if (draw) { // the ground, each lit place's hot picture as strong as its colour asks and its glow over it while it lights up, the edges, the coast and landed dots, the dots still dropping
+        flat(c); c.drawImage(base, 0, 0); let n = 2;
+        for (const o of lit) { if (!o.hot) continue; let up = 1, gl = 0; if (!o.set) { const u = Math.max(0, (ms - o.f * PLAY) / FLASH); up = smooth(u / RISE); gl = up * (1 - smooth((u - RISE) / (1 - RISE))) * o.g; } o.up = up; const h = (up - gl) * o.t / (1 - gl); if (h > .003) { c.globalAlpha = h; c.drawImage(o.hot, o.x, o.y); n++; } if (gl > .003) { c.globalAlpha = gl; c.drawImage(o.glow, o.x, o.y); n++; } } // (up: how far it has come in over its resting colour; gl: how much of the glow is in it; together they give the colour the eased mix had)
+        for (const o of lit) if (o.hot && o.up > .003) { c.globalAlpha = o.up; c.drawImage(o.edge, o.x, o.y); n++; }
+        c.globalAlpha = 1; c.drawImage(coast, 0, 0); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        for (let i = dj; i < di; i++) { const d = drops[i]; if (d.x === d.x) dot(c, d, Math.max(0, backOut(Math.min(1, (ms - d.f * PLAY) / DROP)))); }
+        if (PR) { PR.drawn++; PR.stamps += n; } // (the readout)
       }
       const q2 = pnow();
       let mo = mi; while (mo < 11 && monF[mo + 1] <= cur) mo++;
-      if (mo !== mi) { for (let i = Math.max(0, mi); i <= mo; i++) if (ticks[i]) ticks[i].classList.add('on'); if (ticks[mi]) ticks[mi].classList.remove('now'); if (ticks[mo]) ticks[mo].classList.add('now'); mi = mo; if (chip) chip.textContent = names[mo]; }
+      if (mo !== mi) { for (let i = Math.max(0, mi); i <= mo; i++) if (ticks[i]) ticks[i].classList.add('on'); if (ticks[mi]) ticks[mi].classList.remove('now'); if (ticks[mo]) ticks[mo].classList.add('now'); mi = mo; let nm = mo; while (nm >= 0 && !named.has(nm)) nm--; if (chip && nm >= 0) chip.textContent = names[nm]; } // (the name is of the latest month that has a day out: the empty ones the play runs through light their ticks and are not named, as ten names in half a second flicker)
       for (const o of nums) { while (o.i < o.at.length && o.at[o.i] <= cur) o.i++; if (o.i !== o.shown) { o.shown = o.i; o.el.textContent = o.i; } }
       if (cur >= 1 && !over) { over = true; if (chip) chip.classList.add('gone'); if (ticks[mi]) ticks[mi].classList.remove('now'); }
       if (PR) { PR.patch += q1 - q0; PR.draw += q2 - q1; PR.text += pnow() - q2; if (moving && ms <= PLAY) { if (PR.m1 < 0) PR.m1 = ms; PR.still = Math.max(PR.still, ms - PR.m0); PR.m0 = ms; } }
-      return !(over && !flash.length && ms >= PLAY + DROP);
-    }, (cut, done) => { ground.width = coast.width = base.width = 0; if (cut) still(); if (done) syLists(); }); // cut short with its card still up: the page's side at its end (remap draws the map)
+      return !(over && !flash.length && !deep.size && dj >= di && ms >= PLAY + DROP);
+    }, (cut, ran) => { coast.width = base.width = 0; for (const o of news) if (o.hot) o.hot.width = o.glow.width = o.edge.width = 0; if (cut) still(); if (ran) syLists(); }); // cut short with its card still up: the page's side at its end (remap draws the map)
     }, cut => { if (cut) still(); });
   }
   // The day to remember: the day's spots that have a position, numbered in the order they were made, the dashed line running from one

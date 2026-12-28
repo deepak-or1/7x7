@@ -1244,6 +1244,18 @@ button.lk-rec:hover b { color: var(--accent-deep, var(--accent)); }
 @keyframes lk-fl { from { opacity: 0; translate: -40px 0; } } @keyframes lk-fr { from { opacity: 0; translate: 40px 0; } }
 /* the cover: the year played on its map, the month over it, the ruler of months under it */
 .lk-syplay { position: relative; flex: 1 1 0; min-height: 0; margin-top: 14px; } .lk-syplay .lk-symap { position: absolute; inset: 0; height: 100%; margin: 0; }
+/* the cover as a flight (flyYear): the world the camera moves, its pictures, the line flown, the dots and the captions */
+.lk-fly { position: absolute; inset: 0; overflow: hidden; border-radius: 18px; background: #0f1820; contain: strict; pointer-events: none; }
+.lk-flyw { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }
+.lk-flyw > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.lk-flyw > canvas { display: block; max-width: none; will-change: opacity; }
+.lk-flyw > .lk-flyl { height: 4px; top: -2px; transform-origin: 0 50%; background: #fdfbf6; opacity: .5; }
+.lk-flyw > .lk-flyd { box-sizing: border-box; border: 0 solid #15202b; border-radius: 50%; background: #fdfbf6; transform-origin: 50% 50%; transform: scale(0); }
+.lk-flysh { position: absolute; inset: 0 0 auto; height: 112px; background: linear-gradient(rgba(15, 24, 32, .8), rgba(15, 24, 32, .42) 55%, rgba(15, 24, 32, 0)); opacity: 0; }
+.lk-flycap { position: absolute; left: 14px; right: 14px; top: 12px; margin: 0; opacity: 0; }
+.lk-flycap small { display: block; font: 700 11.5px/1.2 var(--display); letter-spacing: .12em; text-transform: uppercase; color: #ff8a55; }
+.lk-flycap b { display: block; margin-top: 3px; font: 800 23px/1.12 var(--display); letter-spacing: -.02em; color: #fdfbf6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 10px rgba(15, 24, 32, .9); }
+.lk-flycap em { font-style: normal; font-weight: 700; font-size: 15px; letter-spacing: 0; color: rgba(253, 251, 246, .62); }
 .lk-symon { position: absolute; left: 14px; top: 11px; font: 800 24px/1 var(--display); letter-spacing: -.02em; color: #fdfbf6; text-shadow: 0 1px 10px rgba(15, 24, 32, .9); transition: opacity .45s; } .lk-symon.gone { opacity: 0; }
 .lk-syrule { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin-top: 10px; } .lk-syrule i { padding-top: 5px; border-top: 3px solid #2a3a4a; font: 700 10.5px/1 var(--sans); text-align: center; color: rgba(253, 251, 246, .38); }
 .lk-syrule i.on { border-top-color: #e85a1f; color: rgba(253, 251, 246, .7); } .lk-syrule i.now { color: #fff; }

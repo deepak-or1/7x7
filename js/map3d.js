@@ -160,7 +160,10 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-28 east bay landmarks';   /
     // the canvas is opaque: until the scene is ready it shows the theme's water, never black
     try { clearTo(getComputedStyle(document.documentElement).getPropertyValue('--water').trim() || '#888888'); renderer.clear(); } catch (e) {}
     // From here a throw undoes what was done (the catch at the end) and the app makes the flat map; dead stops what was already started
-    const ac = new AbortController(), sig = ac.signal; let dead = false, ro = null, cutBack = null;   // (cutBack: js/map3d/tunnels.js as it was, while this map has its hand in it: rdMakeWay)
+    const ac = new AbortController(), sig = ac.signal; let dead = false, held = false, ro = null, cutBack = null;   // (cutBack: js/map3d/tunnels.js as it was, while this map has its hand in it: rdMakeWay)
+    // held: something covers the whole map and has the screen to itself (the year's story, js/lookback.js): as on a hidden page no frame is
+    // drawn and no pump takes a turn, so what plays over the map has the main thread; hold(false) asks for the frame that was owed
+    const hid = () => document.hidden || held;
     try {
     adoptMats();
     const G = window.GEO, Geom = window.Geom, HOODS = G.hoods, proj = Geom.proj, REGS = window.REGIONS || {}, SHORT = window.SHORT || {}, SUBD = window.SUBAREAS || {};
@@ -212,7 +215,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-28 east bay landmarks';   /
     const stat = { t0: now(), firstFrame: 0, build: { relief: now() - tRelief }, blocks: '', frames: 0, lastMs: 0, amb: 0, shadowDraws: 0, shadowAt: 0, busyAt: 0 };
     let ambUntil = 0, ambT = 0, ambLast = 0, ambTimer = 0, ambTick = false, olAnim = true, sunAt = 0, sunKey = '', fogLens = false, skyS = null, skyKey = '', skyDirty = false, skyTm = 0; // ambient motion: until when it runs, its own seconds, the timer of its next frame
     const poke = () => { ambUntil = now() + AMB_MS; };                    // a touch (or a move the app asked for): the ambient motion runs on from here
-    const ambOn = () => AMBIENT && ready && Q.life && !RM.matches && !document.hidden && now() < ambUntil; // the governor's first step gives it up
+    const ambOn = () => AMBIENT && ready && Q.life && !RM.matches && !hid() && now() < ambUntil; // the governor's first step gives it up
     const insets = () => o.insets ? o.insets() : { top: 0, right: 0, bottom: 0, left: 0 };
     const kNow = () => W / cur.w;
     const hoodPx = i => (BB[i][2] - BB[i][0]) * kNow() * DETAIL[i];
@@ -319,7 +322,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-28 east bay landmarks';   /
     // the look follows the sky while the map rests: once a minute (none while the page is hidden) the state is looked at again and, when its key
     // changed, a frame is asked for (draw makes the new look there, never under a gesture); the weather is asked for again when js/sky.js's is old
     function skyArm() {
-      clearTimeout(skyTm); skyTm = 0; if (!skyS || dead || document.hidden) return;
+      clearTimeout(skyTm); skyTm = 0; if (!skyS || dead || hid()) return;
       skyTm = setTimeout(() => { skyTm = 0; if (dead) return; const S = o.sky ? o.sky(area.id) : null; if (S && window.Sky) Sky.weather(area.id); if (!S || S.key !== skyKey) { skyDirty = true; kick(); } else skyArm(); }, 60000);
     }
     // ---- the rain (the Sky appearance): fine slanted streaks, two depths, on a canvas of their own laid over the scene and under the names. It
@@ -327,7 +330,7 @@ window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-28 east bay landmarks';   /
     // page is shown; under reduced motion one still frame. The scene is never drawn for it, so the map still sleeps at rest
     const rain = { cv: null, g: null, k: 0, drops: [], W: 0, H: 0, dpr: 1, raf: 0, last: 0, seed: 1234567, mo: null };
     const rainRnd = () => (rain.seed = (rain.seed * 48271) % 2147483647) / 2147483647, RAIN_SLANT = 0.2, RAIN_GAP = 1000 / 24;
-    const rainSeen = () => !dead && !document.hidden && !(isPhone() && document.documentElement.classList.contains('sheet-full'));
+    const rainSeen = () => !dead && !hid() && !(isPhone() && document.documentElement.classList.contains('sheet-full'));
     function rainSet(k) {
       k = clamp(+k || 0, 0, 1);
       if (!k) { if (rain.cv) { cancelAnimationFrame(rain.raf); rain.raf = 0; rain.cv.remove(); rain.cv = null; if (rain.mo) { rain.mo.disconnect(); rain.mo = null; } } rain.k = 0; return; }
@@ -923,7 +926,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
             rb.gen = RB.make(M3D.buildingData, { inTop: (x, z) => { const i = hoodAt(x, z); if (i >= 0 && inPolys(tiles[i].tops, x, z)) return i; const u = csUp(x, z); return u >= 0 ? u : csLand(x, z, i) ? HOODS.length : -1; }, inTopOf: (i, x, z) => i < HOODS.length ? inPolys(tiles[i].tops, x, z) || csUp(x, z) === i : csLand(x, z, hoodAt(x, z)), clear: b => away.every(ic => RB.clear(ic, b)), nearTop: (i, x, z, d) => i < HOODS.length && nearPolys(tiles[i].tops, x, z, d), by: (x, z, d) => { let m = -1; HOODS.forEach((q, j) => { const b = BB[j]; if (x > b[0] - d && x < b[2] + d && z > b[1] - d && z < b[3] + d) { const e = polysOff(tiles[j].tops, x, z); if (e < d) { d = e; m = j; } } }); return m; },
               at: (x, z) => { const i = hoodAt(x, z); if (i >= 0 && inPolys(tiles[i].tops, x, z)) return i; const u = csUp(x, z); return u >= 0 ? u : i >= 0 ? -2 - i : -1; }, shown: () => !!(cs && cs.shown), low: csDry, inland: (x, z, r) => { if (cs && cs.shown) return true; if (hoodAt(x, z) < 0) return false; let n = 0; for (let k = 0; k < 16 && n < 2; k++) if (hoodAt(x + r * Math.cos(k * Math.PI / 8), z + r * Math.sin(k * Math.PI / 8)) < 0) n++; return n < 2; },   // (inland: with no coast on screen, only well inside the places' own outlines; one point of the ring may fall in a seam between two of them)
               lift: liftOf, hAt: (i, x, z) => i < HOODS.length ? hAt(i, x, z) : RB.EDGES && land.VALLEY && x > land.VEGAS_X ? land.LOW_V : csY(x, z), valley: (x, z) => land.VALLEY && x > land.VEGAS_X, drawn, boxes, named: LMKEEP && ((x, z) => (hoodAt(x, z) >= 0 && !csWet(x, z, 0)) || csDry(x, z)),   // (a real building on a place's built-up waterfront: that place's, rising with it as its ground does; on other real land beyond every block, a pier's shed: on that low land or deck, under the texel after the places': the land's colour, never lifted; csPaint)
-              get look() { return LOOK.v; }, road: (x, z, r) => rdNear(x, z, r) || (r > 0 && csWet(x, z, 0)), pier: csPier, pierPlace: HOODS.length }); rb.gl = RB.gl(THREE, fabU, LOOK.v); if (pk) { pk.chunks.clear(); pk.key = ''; }   // (trees made before: again, clear of them)
+              get look() { return LOOK.v; }, road: (x, z, r) => rdNear(x, z, r) || (r > 0 && csWet(x, z, 0)), ways: rdWays, pier: csPier, pierPlace: HOODS.length }); rb.gl = RB.gl(THREE, fabU, LOOK.v); if (pk) { pk.chunks.clear(); pk.key = ''; }   // (trees made before: again, clear of them)
             for (const id in M3D.lmPlan || {}) { const j = icons.findIndex(ic => ic.id === id), ic = icons[j]; if (ic) M3D.lmPlan[id].forEach((q, i) => { const r = q.map((v, k) => (k % 2 ? ic.z : ic.x) + v / land.UNIT_M); if (i) boxes.push(r); else boxes[j] = r; }); }   // (M3D.lmPlan, icons-sf.js: a model that stands on its own real outlines, turned to the streets, clears just those: rectangles in metres from its point, in place of its square plan; asked of when a building is first settled, later than this)
             rb.tallU = Object.assign({}, fabU, { uGrow: { value: 0 }, uFocus: { value: new THREE.Vector4(0, 0, 1e6, 2e6) } }); rb.tallGl = RB.gl(THREE, rb.tallU, LOOK.v); // the tall ones: their own rise (from the city-wide view), everywhere in sight
             if (LOOK.v !== '0') { rb.plain = RB.gl(THREE, fabU, '0'); rb.plainTall = RB.gl(THREE, rb.tallU, '0'); }   // (the plain ones, should the look's shaders fail here: lookGiveUp; warmed by warmUp)
@@ -931,7 +934,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
             const slot = rb.slots.pop(), d = rb.gl.mesh({ ix: 0, iz: 0, n: 3, ...RB.pack([cur.cx, 0, cur.cz, cur.cx + 0.01, 0, cur.cz, cur.cx, 0.01, cur.cz], [0, 1, 0, 0, 1, 0, 0, 1, 0], new Float32Array(12), new Float32Array(12), 3), idx: new Uint16Array([0, 1, 2]), y0: 0, y1: 0.01 }, slot);
             placeData[(TW + slot) * 4] = 0; d.frustumCulled = false; d.castShadow = false;
             const seq = [() => landG.add(d), () => { d.castShadow = true; shadowDirty = true; }, () => { landG.remove(d); d.geometry.dispose(); rb.slots.push(slot); }];
-            let q = 0; const go = () => { if (dead) return; if (!SW.warmOff && (ptrs.size || fly)) return void setTimeout(go, 120); const t1 = now(); seq[q++](); needs = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } lastT = now(); frame(lastT, true); stat.build['realWarm' + q] = now() - t1; if (q < seq.length) setTimeout(go, 120); }; setTimeout(go, 120);
+            let q = 0; const go = () => { if (dead) return; if (held || (!SW.warmOff && (ptrs.size || fly))) return void setTimeout(go, 120); const t1 = now(); seq[q++](); needs = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } lastT = now(); frame(lastT, true); stat.build['realWarm' + q] = now() - t1; if (q < seq.length) setTimeout(go, 120); }; setTimeout(go, 120);
           } catch (e) { rb.gen = rb.gl = null; RB.whole = {}; console.warn('3D map, the real buildings left out: ' + (e && e.message || e)); }
           rbWait = false; stat.build.real = now() - t0;
         },
@@ -954,7 +957,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         () => { // the relief's full meshes (js/map3d/relief.js): the places the fine grid covers, a place at a time, then one mesh of them all, drawn instead of their far ones when the map is close (setFine)
           if (!RL || !RL.fineList.length) return; const S2 = land.sink(), list = RL.fineList.slice(), t0 = now(); let q = 0, u = 0, spent = 0; fineBusy = true;
           const go = () => {
-            if (dead) return; const t1 = now();
+            if (dead) return; if (held) return void setTimeout(go, 250); const t1 = now();
             try {
               if (!RL) throw new Error('no relief'); while (q < list.length && now() - t1 < (moving ? 3 : 7)) { const i = list[q++]; tiles[i].fine = RL.buildFine(S2, i, blockRings); }
               while (roads && q === list.length && u < q && now() - t1 < (moving ? 3 : 7)) { if (lipUp(S2, list[u], roads.near) >= 0) u++; } spent += now() - t1; if (q < list.length || (roads && u < q)) return void setTimeout(go, moving ? 24 : 8);
@@ -982,7 +985,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
             const d = fab.gl.mesh({ ix: 0, iz: 0, nb: 1, nt: 1, b: new Float32Array([cur.cx, 0, cur.cz, 0, 1, 1, 1, 0, 0, 0, 0]), t: new Float32Array([cur.cx, 0, cur.cz, 1, 0, 0, 0]) }, fab.slots.shift());
             for (const m of [d.b, d.t]) { m.frustumCulled = false; m.castShadow = false; }
             const seq = [() => landG.add(d.b), () => landG.add(d.t), () => { d.b.castShadow = d.t.castShadow = true; shadowDirty = true; }, () => { for (const m of [d.b, d.t]) { landG.remove(m); fabFree(m); } }];
-            let q = 0; const go = () => { if (dead) return; if (!SW.warmOff && (ptrs.size || fly)) return void setTimeout(go, 120); const t1 = now(); seq[q++](); needs = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } lastT = now(); frame(lastT, true); stat.build['warm' + q] = now() - t1; if (q < seq.length) setTimeout(go, 120); }; setTimeout(go, 120);
+            let q = 0; const go = () => { if (dead) return; if (held || (!SW.warmOff && (ptrs.size || fly))) return void setTimeout(go, 120); const t1 = now(); seq[q++](); needs = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } lastT = now(); frame(lastT, true); stat.build['warm' + q] = now() - t1; if (q < seq.length) setTimeout(go, 120); }; setTimeout(go, 120);
           } } catch (e) { fab.gl = null; console.warn('3D map, the city fabric left out: ' + (e && e.stack || e)); }
           stat.build.fabric = now() - t0; needs = true; kick();
         },
@@ -991,7 +994,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       let k = 0;
       function extra(name, fn) { return () => { const t0 = now(); if (AIR) try { fn(); } catch (e) { console.warn('3D map, ' + name + ' left out: ' + (e && e.stack || e)); } stat.build[name] = now() - t0; needs = true; kick(); }; }
       const next = () => {
-        if (dead) return;
+        if (dead) return; if (held) return void setTimeout(next, 250);
         try { steps[k++](); } catch (e) { giveUp(e); return; }
         if (k < steps.length) setTimeout(next, k === 4 ? 60 : k > 4 ? 30 : 0); // after the first frame: a breath between the steps
       };
@@ -1220,7 +1223,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     function pumpsGo() { if (stWork()) armIdle(); if (rdWork() && !rd.timer) rd.timer = pumpT(rdPump); if (fab.queue.length && !fab.timer) fab.timer = pumpT(fabPump); if (pkBusy() && !pk.timer) pk.timer = pumpT(pkPump); if (rb.queue.length && !rb.timer) rb.timer = pumpT(rbPump); if (rb.tallGo && rb.gen && rb.tallNext < rb.gen.tallCount && rb.slots.length && !rb.tallTimer) rb.tallTimer = pumpT(tallPump); } // at rest again: the timers of the queues with work
     function armIdle(ms) { if (!idleT && !dead) idleT = setTimeout(idleTurn, ms == null ? 100 : ms); }
     function idleTurn() { // no frame for 100 ms: one pump's turn, the next in line with work, until 4 ms have passed (a chunk made asks for a frame: from then on draw gives the turns)
-      idleT = 0; if (dead || !pumpWork()) return; const since = now() - lastDraw; if (since < 100) return armIdle(101 - since);
+      idleT = 0; if (dead || !pumpWork()) return; if (held) return armIdle(250); const since = now() - lastDraw; if (since < 100) return armIdle(101 - since);
       const t0 = now(), P3 = [[fabPump, () => fab.gen && fab.queue.length], [rbPump, () => rb.gen && rb.queue.length], [tallPump, () => rb.tallGo && rb.gen && rb.tallGl && ((rb.tallNext < rb.gen.tallCount && rb.slots.length) || rb.redo)], [pkPump, pkBusy], [rdPump, rdWork], [stPump, stWork]];
       for (let q = 0; q < P3.length; q++) { const e = P3[(pumpI + q) % P3.length]; if (e[1]()) { pumpI = (pumpI + q + 1) % P3.length; e[0](t0 + (FWR && e[0] === rdPump ? rd.net.flat ? 12 : 22 : 4)); break; } }
       if (EVa) EVa.pumpTimers = (EVa.pumpTimers || 0) + now() - t0; clearTimeout(idleT); idleT = 0; if (pumpWork()) armIdle(16); // (the pump's own re-arm asked for the usual 100 ms: the next turn is 16 ms away)
@@ -1253,7 +1256,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       for (const gp of [() => rb.plain, () => fab.plain]) for (const k of ['mat', 'depth', 'bld', 'bldDepth', 'tree', 'treeDepth']) list.push(() => { const g = gp(), m = g && g.mats[k]; if (!m || LOOK.v === '0') return null; const geo = new THREE.BufferGeometry(); return Object.assign(new THREE.Mesh(geo, m), { done: () => geo.dispose() }); });   // (the plain buildings' programs, should a look's fail: lookGiveUp)
       if (fab.gl && fab.gl.rows) for (const k of Object.keys(fab.gl.rows.mats).concat('treeS', 'treeSDepth')) list.unshift(() => { const m = fab.gl && fab.gl.mats[k]; if (!m) return null; const geo = new THREE.BufferGeometry(), fog = scene.fog, shade = m.isMeshDepthMaterial; if (shade) { m.side = k === 'treeSDepth' ? THREE.DoubleSide : THREE.BackSide; scene.fog = null; } return Object.assign(new THREE.Mesh(geo, m), { done: () => { geo.dispose(); if (shade) scene.fog = fog; } }); });   // (the rows of houses, first: they come with the first chunks; what draws their shadows as the shadow pass asks for it, without fog and with the side it draws: another program otherwise, which nothing would use)
       let q = 0; stat.build.warmPlan = list.length; stat.build.warmAll = 0; upQ.push(rim); if (wash) upQ.push(wash.mesh); upQ.push(...upAway()); if (LVW) { const away = area.id === 'vegas' ? [] : [setting, ...cityParts.filter(o => o.mesh && lvTail.includes(o.mesh.material)).map(o => o.mesh)]; const ahead = [() => { if (POST) POST.warm(false); return null; }, ...away.map(m => () => m)]; if (away.length) list.push(...ahead); else list.unshift(...ahead); /* (seen from the Bay: after all of its own, whose rows of houses come first) */ list.push(() => { if (POST) POST.warm(true); upQ.push(...away); needs = true; kick(); return null; }); stat.build.warmPlan = list.length; } needs = true; kick(); // (the blocks' rim and the wash show only from close in: their buffers now, a frame at rest each; the areas away: upAway)
-      const go = () => { if (dead) return; if (ptrs.size || fly || moving) return void setTimeout(go, 150); const t1 = now(), o = list[q++](); if (o) { try { renderer.compile(o, camera, scene); } catch (e) {} if (o.done) o.done(); }
+      const go = () => { if (dead) return; if (ptrs.size || fly || moving || held) return void setTimeout(go, 150); const t1 = now(), o = list[q++](); if (o) { try { renderer.compile(o, camera, scene); } catch (e) {} if (o.done) o.done(); }
         const ms = now() - t1; stat.build['warmC' + q] = ms; stat.build.warmAll += ms; if (q < list.length) setTimeout(go, 40); else stat.build.warmEnd = Math.round(now() - stat.firstFrame); };
       setTimeout(go, 40);
     }
@@ -1322,7 +1325,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
           pk.job = null; pk.gl = MP.gl(THREE, pk.U, PK_CAP); const m = pk.gl.mesh; m.visible = false; m.castShadow = false; landG.add(m); pkDark = null; pk.ready = true; pk.warming = true;   // (hidden, and no shadow, until the warm-up below shows it: its two programs made one a frame)
           // the trees' two shaders made now, one a frame, on a tree of no size nobody sees (as the fabric's): not in the middle of a flight
           const seq = [() => { pk.gl.fill([{ t: new Float32Array(MP.NT), n: 1, born: 0 }]); m.visible = true; m.castShadow = false; }, () => { m.castShadow = true; shadowDirty = true; }, () => { pk.warming = false; pk.key = ''; pk.n = pk.gl.fill([]); }];
-          let w = 0; const go = () => { if (dead || !pk) return; if (!SW.warmOff && (ptrs.size || fly)) return void setTimeout(go, 120); try { seq[w++](); } catch (e) { return void parksGiveUp(e); } needs = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } lastT = now(); frame(lastT, true); if (w < seq.length) setTimeout(go, 120); }; setTimeout(go, 120);
+          let w = 0; const go = () => { if (dead || !pk) return; if (held || (!SW.warmOff && (ptrs.size || fly))) return void setTimeout(go, 120); try { seq[w++](); } catch (e) { return void parksGiveUp(e); } needs = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } lastT = now(); frame(lastT, true); if (w < seq.length) setTimeout(go, 120); }; setTimeout(go, 120);
         } catch (e) { return void parksGiveUp(e); }
         stat.build.parksDone = Math.round(now() - pk.t0); stat.build.parkSlices = pk.slices; stat.build.parkSlowest = Math.round(pk.slowest * 10) / 10; stat.build.parkSlowestAt = pk.slowAt; stat.build.parkLast = Math.round((now() - t1) * 10) / 10; needs = true; kick();
       };
@@ -1597,7 +1600,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (!csT) csT = setTimeout(csPump, 16);
     }
     function csPump(end) {
-      if (!end) csT = 0; if (!cs || dead || !cs.job) return; if (!end && document.hidden) { csT = setTimeout(csPump, 250); return; }   // (a hidden page: nothing made, no frame asked for)
+      if (!end) csT = 0; if (!cs || dead || !cs.job) return; if (!end && hid()) { csT = setTimeout(csPump, 250); return; }   // (a hidden page: nothing made, no frame asked for)
       // (until its questions can be asked, a dozen milliseconds of work in all, its own turns go on beside the frames: what is built meanwhile would be built again;
       // a step that waits, for the close relief, ends the turn and the next comes a tenth of a second later)
       let did = false; if (!(moving || ptrs.size || fly || gov.probing || (!end && byFrame() && cs.C.asked && !(ambOn() && now() - stat.busyAt > 150)) || now() < cs.wake)) {   /* (frames of the ambient motion alone are frames at rest: its own turns go on between them, else it took half a minute to appear) */ const t0 = now(), stop = Math.min(end || Infinity, t0 + (end ? 1.5 : 3));   /* (inside a frame that is drawn, as the ambient motion's: half as much, so it keeps its pace) */
@@ -1607,7 +1610,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     }
     function csDone() { // made: a mesh per part of its vertices (the land's own program); they join one a frame at rest, their positions sent as each joins (addLater)
       const MC = window.M3D.coast, c = cs, job = MC.glJob(THREE, c.C, csMat, PARKS, waterMat, wbox.concat(10 / wcv.width, 1 - 10 / wcv.height), seaMesh); let a = 0;
-      const slice = () => { if (cs !== c || dead) return; if (moving || ptrs.size || fly || document.hidden) return void setTimeout(slice, document.hidden ? 250 : 60); const t2 = now(); try { if (!LK) throw new Error('no look');
+      const slice = () => { if (cs !== c || dead) return; if (moving || ptrs.size || fly || hid()) return void setTimeout(slice, hid() ? 250 : 60); const t2 = now(); try { if (!LK) throw new Error('no look');
         if (!c.gl) { const r = job.next(); stat.build.coastGlMs = Math.max(stat.build.coastGlMs || 0, +(now() - t2).toFixed(1)); if (r.done) c.gl = r.value; return void setTimeout(slice, 4); }   // (its meshes made a step a turn: the longest step's time)
         const k = dark ? 1 : 0, pal = MC.PAL.map((p, q) => p ? lin(RK ? richHex(p[k], RK.land) : p[k]) : q === MC.WATER ? lin(LK.water) : q === MC.SHOAL ? lin(dark ? mixHex(LK.water, '#003048', .35) : mixHex(LK.water, LK.shallow, .1)) : q === MC.LAKEF ? lin(mixHex(LK.water, LK.shallow, .6)) : LK.land); if (!c.gl.paint(pal, a, a += 60000)) { stat.build.coastPaintMs = (stat.build.coastPaintMs || 0) + now() - t2; return void setTimeout(slice, 4); } } catch (e) { return csGiveUp(e); }
         paintAll = true; { const j = HOODS.length * 4; placeData[j] = LK.land[0]; placeData[j + 1] = LK.land[1]; placeData[j + 2] = LK.land[2]; placeData[j + 3] = 0; placeTex.needsUpdate = true; } csMat.roughness = LK.tileRough; stat.build.coast = Math.round(now() - c.t0); stat.build.coastMs = Math.round(c.ms); stat.build.coastWorst = +c.worst.toFixed(1);   // (painted, the places' colours with them, before its colours are sent: in slices of its vertices, a turn each, never in a frame)
@@ -1619,8 +1622,8 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     function csJoin() { const c = cs; c.joinWait = false; csBlocks(); if (cs !== c) return; if (HAIRY || GLI) for (const p of c.gl.parts) for (const m of p.m) m.onBeforeRender = r => { const t = r.getRenderTarget(); if (t) hairU.value.set(t.width, t.height); else r.getDrawingBufferSize(hairU.value); }; let nj = 0; for (const p of c.gl.parts) addLater(p.m, () => { if (cs !== c) return false; c.joined = ++nj === c.gl.parts.length; return true; }, p.bytes, true); needs = true; kick(); }
     // with the governor stepped down (the ambient motion given up: a device at its limit) the coast's turn-on, its uploads and steps and what it makes
     // again, waits until the map has rested CS_QUIET, so it draws no frame soon after a gesture (a timer, no frame, wakes it then); else as at any rest
-    const CS_QUIET = 2000, csQuiet = () => !document.hidden && (Q.life || !!(cs && cs.quiet) || (now() - stat.busyAt > CS_QUIET && (!cs || (cs.quiet = true))));   // (a hidden page: never; what is left waits for it to be shown. Once rested that long it stays so until the next gesture, csStep: the frames its own steps draw are not a gesture, else each step waited the whole time again and it never came on)
-    function csWait() { if (!cs || cs.qT) return; cs.qT = setTimeout(() => { if (!cs || dead) return; cs.qT = 0; if (ptrs.size || moving || !csQuiet() || document.hidden) return csWait(); if (cs.joinWait) csJoin(); needs = true; kick(); }, document.hidden ? 250 : Math.max(50, CS_QUIET - (now() - stat.busyAt) + 20)); }
+    const CS_QUIET = 2000, csQuiet = () => !hid() && (Q.life || !!(cs && cs.quiet) || (now() - stat.busyAt > CS_QUIET && (!cs || (cs.quiet = true))));   // (a hidden page: never; what is left waits for it to be shown. Once rested that long it stays so until the next gesture, csStep: the frames its own steps draw are not a gesture, else each step waited the whole time again and it never came on)
+    function csWait() { if (!cs || cs.qT) return; cs.qT = setTimeout(() => { if (!cs || dead) return; cs.qT = 0; if (ptrs.size || moving || !csQuiet() || hid()) return csWait(); if (cs.joinWait) csJoin(); needs = true; kick(); }, hid() ? 250 : Math.max(50, CS_QUIET - (now() - stat.busyAt) + 20)); }
     const CS_D = 900;   // the camera's distance from which the coast's squares (all but its land and big flats) are drawn: those within clamp(d * 0.6, 14, 90) of the view's middle, the exact land within clamp(d * 0.5, 10, 60)
     function csPaint() { if (!COAST || !LK) return; { const j = HOODS.length * 4; placeData[j] = LK.land[0]; placeData[j + 1] = LK.land[1]; placeData[j + 2] = LK.land[2]; placeData[j + 3] = 0; placeTex.needsUpdate = true; } if (!cs || !cs.gl) return; try { const k = dark ? 1 : 0, MC = window.M3D.coast, pal = MC.PAL.map((p, q) => p ? lin(RK ? richHex(p[k], RK.land) : p[k]) : q === MC.WATER ? lin(LK.water) : q === MC.SHOAL ? lin(dark ? mixHex(LK.water, '#003048', .35) : mixHex(LK.water, LK.shallow, .1)) : q === MC.LAKEF ? lin(mixHex(LK.water, LK.shallow, .6)) : LK.land); csMat.roughness = LK.tileRough; cs.gl.paint(pal); csLampJoin(); } catch (e) { csGiveUp(e); } }
     // Turned on a step a frame at rest once its parts are sent (csStep), each with how to put it back: 1, 2 the old low land and flat water give up their
@@ -1687,7 +1690,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       yield; b.n = made.n; b.gl = M3D.eastbay.gl(THREE, { uPlace: fabU.uPlace, uTexW: fabU.uTexW });
       for (const m of b.gl.mats) { yield; const g = new THREE.BufferGeometry(), fog = scene.fog, shade = m.isMeshDepthMaterial; if (shade) { m.side = THREE.BackSide; scene.fog = null; } try { renderer.compile(new THREE.Mesh(g, m), camera, scene); } catch (e) {} if (shade) scene.fog = fog; g.dispose(); }   // (the shadows' as the shadow pass asks for it: warmUp)
       for (const k of ['port', 'lake']) { yield; const S = made[k], s = { k, gl: yield* b.gl.half(S), pts: pointsOf(S.pts, ebHold), y: Float32Array.from(S.pts, q => q.y), at: S.pts.map(q => q.pl != null ? q.pl : ebTop(q.x, q.z)) }; if (s.pts) s.pts.visible = false; b.sets.push(s); s.gl.shadows(Q.fabShadow); for (const m of s.gl.meshes.concat(s.pts || [])) { b.wait++; addLater([m], () => eb === b && (b.wait--, true), bytesOf([m]), true); needs = true; kick(); yield; } } }
-    function ebPump() { const b = eb; if (!b || !b.go || dead) return; if (moving || ptrs.size || fly || document.hidden || !cs) return void setTimeout(ebPump, document.hidden ? 250 : 60);
+    function ebPump() { const b = eb; if (!b || !b.go || dead) return; if (moving || ptrs.size || fly || hid() || !cs) return void setTimeout(ebPump, hid() ? 250 : 60);
       try { const stop = now() + 3; while (now() < stop) { const t1 = now(), r = b.go.next(), ms = now() - t1; b.ms += ms; b.worst = Math.max(b.worst, ms); if (eb !== b) return; if (r.done) { b.go = null; b.took = Math.round(now() - b.t0); needs = true; return kick(); } } } catch (e) { return ebGiveUp(e); } setTimeout(ebPump, 4); }
     function ebLift(i, h) { if (!eb || !eb.up) return; for (const s of eb.sets) { if (!s.pts) continue; const a = s.pts.geometry.attributes.position; let any = false; s.at.forEach((p, k) => { if (p === i) { a.array[k * 3 + 1] = s.y[k] + h; any = true; } }); if (any) a.needsUpdate = true; } }   // (its lights rise with the place they stand on, as its meshes do in their shader)
     const ebNear = c => !!c && !!cs && cs.on && area === AREAS[0] && c.d < 160 && cur.cx > EB_X && Math.hypot(cur.cx - EB_AT[0], cur.cz - EB_AT[1]) < 30 + c.d * 0.8, ebDue = () => !ebOff && (eb ? !eb.up : ebNear(C));
@@ -1748,7 +1751,9 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     }
     // the streets made up at the ramps' ends give way to the real buildings (js/map3d/real.js makeWay), in the roads' plan: just after js/map3d/tunnels.js cut, the one step of it that is handed the roads' lines while they can still be cut. That file's own cut
     // is put back as soon as it is called, or the roads or the map fail before (cutBack), so nothing of this map is held on to. It waits for the buildings (their step comes next after the roads'); without them (rb.gen), or without that file (no WebGL 2), those streets stay as they were
-    function rdMakeWay() { if (!TN || !TN.cut || !RB || RFLAT || /[?&]m3d-okback=old(?:&|$)/.test(location.search)) return; const cut = TN.cut, mine = TN.cut = function* (ctx) { if (cutBack) cutBack(); yield* cut(ctx); while (rbWait && !dead) yield 'turn'; if (!rb.gen) return;
+    // The same step keeps the list of those lines for the buildings beside a freeway (rdWays: { L, nodes: where they meet, wet: is a point in the water, earth: the height of the roads' earth where it lies over the ground, else -Infinity }, once the roads are laid; js/map3d/real.js roadside; ?m3d-roadside=old: not kept)
+    const rdWays = () => { const N = rd.net; return !roads || !N || !rd.L || !N.earthAt ? null : { L: rd.L, nodes: rd.nodes, wet: (x, z) => csWet(x, z, 0), earth: (x, z) => { try { const e = N.earthAt(x, z), i = hoodAt(x, z); return e > (i >= 0 ? hAt(i, x, z) : rdLow(x, z)) + 0.02 ? e : -Infinity; } catch (e) { rdFail(e); return -Infinity; } } }; };
+    function rdMakeWay() { const way = !/[?&]m3d-okback=old(?:&|$)/.test(location.search), side = !!FWR && !/[?&]m3d-roadside=old(?:&|$)/.test(location.search); if (!TN || !TN.cut || !RB || RFLAT || !way && !side) return; const cut = TN.cut, mine = TN.cut = function* (ctx) { if (cutBack) cutBack(); yield* cut(ctx); if (side) { rd.L = ctx.L; rd.nodes = ctx.nodes; } if (!way) return; while (rbWait && !dead) yield 'turn'; if (!rb.gen) return;
         const t0 = now(); try { yield* rb.gen.makeWay(ctx); } catch (e) { console.warn('3D map, the streets made up at the ramps\' ends ' + ((ctx.net.gaveWay || {}).begun ? 'make way for the real buildings only in part: ' : 'left as they were: ') + (e && e.stack || e)); } rd.t.way = Math.round(now() - t0); }; cutBack = () => { if (TN.cut === mine) TN.cut = cut; cutBack = null; }; }
     // (what the roads' plan waits for (env.wait), once each road has its height: a very short ramp whose made-up street is gone has kept a word for it till here, or the plan would have left it out as a scrap that leads nowhere; from here on it ends by itself; and San Francisco's painted streets, rdStreetsSoon)
     const rdWait = () => { const g = rd.net && rd.net.gaveWay; if (g) for (const e of g.scraps.splice(0)) e.ref2 = ''; return !!(rd.soon && rd.soon()); };
@@ -2688,7 +2693,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       shadowDirty = true; needs = true; kick();
     }
     try { if (M3D.logRoads && M3D.logRoads.make) LRo = M3D.logRoads.make({ THREE, parent: landG, o, placeU: fabU, ground: lrGround, h: hAt, drape: (i, segs) => RL && RL.has(i) ? RL.drape(i, segs) : null, unit: land.UNIT_M, decks: () => bridges ? bridges.list : null, deckRev: () => (!bridges ? 0 : bridges.off ? 2 : 1) + (cs && cs.shown ? 4 : 0), lift: lrLift, liftSum: () => { let v = 0; for (let i = 0; i < liftV.length; i++) v += liftV[i]; return v; }, hidden: lrHidden,
-      colors: () => ({ road: P.road, name: dark ? P.road : mixHex(P.road, '#000000', .2), paper: P.paper, ink: P.ink, accent: P.accent, halo: P.labelHalo, dark }), quiz: () => !!quiz, still: () => ready && !moving && !ptrs.size && !fly, quality: () => Q.level, kick: () => { needs = true; kick(); }, again: lrAgain, fail: lrFail,
+      colors: () => ({ road: P.road, name: dark ? P.road : mixHex(P.road, '#000000', .2), paper: P.paper, ink: P.ink, accent: P.accent, halo: P.labelHalo, dark }), quiz: () => !!quiz, still: () => ready && !held && !moving && !ptrs.size && !fly, quality: () => Q.level, kick: () => { needs = true; kick(); }, again: lrAgain, fail: lrFail,
       measure, printTex, makePrint, prSide, prR, tiltOf, PR_EDGE, PR_HOT, old: PR_OLD, RM }); } catch (e) { lrFail(e); }
     // A press on one of the open road's prints holds the map still; past 4 px (a mouse) or 8 px (a finger) it drags the pin, if the app says so
     // (o.onPinDrag(pid, 'start') not false): 'move' on every move, then 'end' on release, or 'cancel' on a pointer cancel, Escape or a second finger.
@@ -2781,7 +2786,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     }
 
     // ---- the frame loop: drawn on demand ----
-    function kick() { if (!raf && !document.hidden) { lastT = now(); raf = requestAnimationFrame(frame); } }   // (a hidden page: no frame asked for, whatever the pumps make meanwhile; shown again, the listener at the end asks)
+    function kick() { if (!raf && !hid()) { lastT = now(); raf = requestAnimationFrame(frame); } }   // (a hidden page: no frame asked for, whatever the pumps make meanwhile; shown again, the listener at the end asks)
     function prOf() { const f = T.pr || SW.pr; return f ? Math.min(dpr, clamp(f, 1, 3)) : Math.min(dpr, coarse && !SW.capOld ? (Q.level >= 6 ? 1.5 : sharpCan() ? 3 : 2) : Q.cap[moving ? 0 : 1]); } // the pixel ratio for the frame: the speed test's when it set one, else the governor's cap (lighter while the map moves; on a touch screen the lighter one always, so a touch resizes no canvas; three where its sharp frames are on: SP)
     // ---- sharp at rest on a phone (SHARP; ?m3d-sharp=off: ratio 2 always, as before) ----
     // The canvas and the names' keep the screen's full size (up to 3) all the while, so a finger down or up resizes nothing. What changes is the scene's own
@@ -2796,7 +2801,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     const sharpCan = () => SHARP && !SP.off && !SP.lost && !!POST && POST.live() && POST.sharpOk() && Q.level === 0 && Q.post !== false && !Q.postOff && !(gov.idle > SHARP_PACE || gov.cap > SHARP_PACE) && (pr > 2 || !moving);
     const bigC = () => SHARP && pr > 2 && !T.pr, prS = () => bigC() && !SP.on ? 2 : pr;   // the canvas is larger than a light frame; the pixel ratio the scene is drawn at
     function sharpDrop() { if (!bigC() || SP.off) return false; SP.off = true; SP.on = false; SP.fails++; SP.at = now(); SP.late = 0; POST.freeSharp(); needs = true; gov.ts.length = 0; gov.good = 0; gov.skip = 10; gov.at = now(); gov.probeAt = 0; return true; }
-    function sharpArm() { if (SP.tm || SP.on || !bigC() || !sharpCan()) return; SP.tm = setTimeout(() => { SP.tm = 0; if (dead || document.hidden || SP.on || moving || ptrs.size || fly) return; if (!gov.idle) probe();
+    function sharpArm() { if (SP.tm || SP.on || !bigC() || !sharpCan()) return; SP.tm = setTimeout(() => { SP.tm = 0; if (dead || hid() || SP.on || moving || ptrs.size || fly) return; if (!gov.idle) probe();
       if (raf || gov.probing || !gov.idle || now() - stat.busyAt < SHARP_MS) return sharpArm(); if (!bigC() || !sharpCan()) return; SP.on = true; if (EVa) EVa.sharp = 'on'; needs = true; kick(); }, Math.max(20, SHARP_MS - (now() - stat.busyAt))); }
     // each frame, before the scene is updated: the canvas's size as the rules above have it, and the sharp frames over from the first one with a finger down or anything moving
     function sharpStep(anim) {
@@ -2809,7 +2814,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     function sharpTold() { const gl = renderer.getContext(), f = SP.f; SP.f = null; let late = false; try { late = gl.getSyncParameter(f, gl.SYNC_STATUS) === gl.UNSIGNALED; gl.deleteSync(f); } catch (e) {} if (!SP.on) return; SP.late = Math.max(0, SP.late + (late ? 1 : -1)); if (SP.late >= 8) sharpDrop(); }
     function setPR(p) { if (p === pr) return; pr = p; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); lbl.width = Math.round(W * pr); lbl.height = Math.round(H * pr); needs = true; }
     // until a frame has drawn, an error in one is a 3D map that cannot run here: the flat map instead (giveUp); after that, as any error
-    function frame(t, direct) { if (dead) { raf = 0; return; } if (stat.firstFrame) return draw(t, direct); try { draw(t, direct); } catch (e) { giveUp(e); } } // direct: drawn in this task (resize, warm-up), not at a screen refresh
+    function frame(t, direct) { if (dead || (held && !direct)) { raf = 0; return; } if (stat.firstFrame) return draw(t, direct); try { draw(t, direct); } catch (e) { giveUp(e); } } // direct: drawn in this task (resize, warm-up), not at a screen refresh
     function draw(t, direct) {
       const asked = !direct && !!raf && raf === rafOwn, sawMv = ptrMv, m0 = mode, tm = onDraw ? [now()] : null, rec = tm ? frameRec(t - govT, direct) : null; ptrMv = false; if (tm) tm.sh = stat.shadowAt; // asked: this frame was asked for by the one before (as govern); tm, rec: the speed test's log (frameRec)
       raf = 0; const gap = t - lastT, dt = Math.min(50, gap || 16), fgap = direct ? Infinity : t - govT; lastT = t; if (!direct) govT = t; let busy = false; // fgap: the time between two screen refreshes that drew, for the governor (kick resets lastT on every touch)
@@ -2845,7 +2850,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (!only) { olAnim = drawOverlay(t, dt); anim = olAnim || anim; if (tm) EVa.names = lblA.size; } if (tm) tm[4] = now(); lastDraw = now(); if (byFrame()) { pumpTurn(); if (!direct && !moreT && stat.drawn < t0 && !moving && !needs && !ptrs.size && !fly && pumpWork()) moreT = setTimeout(moreTurn, 0); } if (tm) tm[5] = now(); stat.lastMs = now() - t0; stat.why = why | (olAnim ? 32 : 0) | (me ? 64 : 0) | (tick ? 128 : 0);
       if (firstFade && stat.firstFrame) { firstFade = false; if (glc.animate && !RM.matches) for (const el of [glc, lbl]) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out', fill: 'backwards' }); } // motion: the first frame fades in from the stage's water, started in the task that drew it (so it never shows at full first); no fill after, so nothing stays faded
       if ((mv || anim) && !only) stat.busyAt = now(); // (restMs)
-      if (!document.hidden && (busy || anim || needs || addQ.some(a => !a.rest || !moving) || (upQ.length && !moving) || (byFrame() && pumpWork()) || (coarse && ptrs.size && sawMv))) raf = requestAnimationFrame(frame); // (a finger at rest on the map: the pumps' turns go on while there is work; on a touch screen a finger that moved: the next frame, so the governor judges frames, not the finger's pauses)
+      if (!hid() && (busy || anim || needs || addQ.some(a => !a.rest || !moving) || (upQ.length && !moving) || (byFrame() && pumpWork()) || (coarse && ptrs.size && sawMv))) raf = requestAnimationFrame(frame); // (a finger at rest on the map: the pumps' turns go on while there is work; on a touch screen a finger that moved: the next frame, so the governor judges frames, not the finger's pauses)
       else { probe(); if (SHARP) { if (!SP.on) sharpArm(); else if (only) sharpAsk(); } if (me && !meTimer) meTimer = setTimeout(() => { meTimer = 0; if (!dead) kick(); }, 33); if (amb && !ambTimer) ambArm(AMB_GAP - 5); } // the location dot's pulse alone: a frame every 33 ms at most, and the ambient motion goes on
       rafOwn = raf; // (the frame the next one is asked for by)
       if (tm) { const ms = [1, 2, 3, 4, 5].map(k => tm[k] - tm[k - 1]); if (direct && fAcc) { fAcc.ms = fAcc.ms.map((v, k) => v + ms[k]); fAcc.asked = !!raf || !coarse; EVa.direct = (EVa.direct || 0) + 1; } else fAcc = { t0: tm[0], sh: tm.sh, mode: ptrs.size > 1 ? 'pinch' : ptrs.size ? 'drag' : busy && (m0 === 'fly' || m0 === 'smooth' || m0 === 'inertia') ? m0 : only ? 'ambient' : anim || busy ? 'anim' : 'still', asked: !!raf || !coarse, ms }; onDraw(t, mv || !!anim, only, rec); }
@@ -3057,6 +3062,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       is3d: true, get roadsDrawn() { return !!LRo; }, get logRoads() { return LRo; },   // roadsDrawn: the log's roads are drawn here (false: js/map3d/logroads.js is missing or failed, and the app says so on a road's page); logRoads: for tests and the console
       get cam() { return cam; }, get k() { return kNow(); }, get W() { return W; }, get H() { return H; },
       get userMoved() { return userMoved; }, set userMoved(v) { userMoved = v; },
+      hold: on => { on = !!on; if (on === held || dead) return; held = on; if (on) { if (raf) { cancelAnimationFrame(raf); raf = 0; } clearTimeout(ambTimer); ambTimer = 0; clearTimeout(skyTm); skyTm = 0; } else { if (ambOn()) ambTick = true; if (skyS) skyDirty = true; needs = true; kick(); } rainGo(); }, // held: see hid()
       resize, redraw: () => { needs = true; kick(); }, invalidate: () => { paintAll = true; needs = true; kick(); },
       refreshPalette: () => { refreshPalette(); if (ready) applyLook(); needs = true; kick(); },
       fitView, hitTest, hoodBBox: i => BB[i], regionBBox: r => base.regionBBox(r), subs: subsOf, subIndexAt: base.subIndexAt, landmarks: LANDS, bbox: BB,

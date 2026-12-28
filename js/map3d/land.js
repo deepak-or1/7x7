@@ -350,5 +350,40 @@
   // without the relief (js/map3d/relief.js not there, ?m3d-land=flat): land.at(r), the height of the ground r over a block's at sea level; land.lower(x, z), how high the top of the block
   // at a point stands over the sea against how high it stood (1: as before). The relief sets its own (relief.js make)
   const flat = { at: r => TOP0 + r, lower: (x, z) => { if (!WATER || x > VEGAS_X) return 1; const i = POLYS.findIndex(P => P && P.some(R => pip(R[0].map(proj), x, z))), y = i < 0 ? LAND_TOP : topOf(i); return i < 0 ? y / LAND_V : y / (y + SHIFT); } };
+  // ---- lists in little room: what a Map of arrays of numbers would hold, in a few typed arrays (js/map3d/street.js, coast.js; null with ?m3d-phone=old: there the Maps as they were) ----
+  // lists(): lists of whole numbers from 0 by a key (a whole number, a square of the map). add(k, v): v to the end of k's list; at(k): its first entry (0: none), next(e): the one after (0: no more), ref(e): the
+  // number there: the same numbers in the same order as in the Map's arrays. While it grows an entry is its number and where the next is; pack() (a generator, about a millisecond between two of its yields at the
+  // most) lays every list in one run, the last of each marked by its sign, and nothing is added after it. (A key is kept to 32 bits: no square of the map is so far out)
+  // rows(w): rows of w numbers, doubles as they came: add(a, b, c, d, e) gives the row's number, D holds them (another array once it has grown), trim() ends the growing
+  function lists() {
+    let cap = 1024, sh = 22, K = new Int32Array(cap), H = new Int32Array(cap), T = new Int32Array(cap), used = 0, V = new Int32Array(2048), N = new Int32Array(2048), m = 1;
+    const slot = k => { k |= 0; let s = Math.imul(k, 0x9E3779B1) >>> sh; while (H[s] !== 0 && K[s] !== k) s = (s + 1) & (cap - 1); return s; }, more = (a, n) => { const b = new Int32Array(n); b.set(a); return b; };
+    const grow = () => { const k0 = K, h0 = H, t0 = T; cap *= 2; sh--; K = new Int32Array(cap); H = new Int32Array(cap); T = new Int32Array(cap); for (let i = 0; i < k0.length; i++) if (h0[i]) { const s = slot(k0[i]); K[s] = k0[i]; H[s] = h0[i]; T[s] = t0[i]; } };
+    return { get size() { return used; }, get count() { return m - 1; }, get bytes() { return K.byteLength + H.byteLength + V.byteLength + (T ? T.byteLength + N.byteLength : 0); }, get packed() { return !T; },
+      add(k, v) { if (!T) throw new Error('these lists are packed'); if (m === V.length) { V = more(V, m * 2); N = more(N, m * 2); } let s = slot(k); if (!H[s]) { if (used > cap * 0.65) { grow(); s = slot(k); } used++; K[s] = k; H[s] = m; } else N[T[s]] = m; T[s] = m; V[m++] = v; },
+      at: k => H[slot(k)], has: k => H[slot(k)] !== 0, next: e => N ? N[e] : V[e] < 0 ? 0 : e + 1, ref: e => V[e] < 0 ? ~V[e] : V[e],
+      *pack() { if (!T) return; const V2 = new Int32Array(m), H2 = new Int32Array(cap); let o = 1; for (let s = 0; s < cap; s++) { if (!(s & 8191) && s) yield; let e = H[s]; if (!e) continue; H2[s] = o; for (; e; e = N[e]) V2[o++] = V[e]; V2[o - 1] = ~V2[o - 1]; } V = V2; H = H2; T = N = null; } };
+  }
+  function rows(w) { let n = 0; const R = { D: new Float64Array(256 * w), get n() { return n; }, add(a, b, c, d, e) { const o = n * w; if (o === R.D.length) { const D = new Float64Array(o * 2); D.set(R.D); R.D = D; } const D = R.D; D[o] = a; D[o + 1] = b; D[o + 2] = c; D[o + 3] = d; if (w > 4) D[o + 4] = e; return n++; }, trim() { R.D = R.D.slice(0, n * w); } }; return R; }
+  // coded(a) (a generator, as pack): the numbers of a Float32Array of which most are among 255 values: a byte each, the others in full. at(k) gives a[k], to the bit; asked in rising order it costs what the array did
+  function* coded(a) {
+    const n = a.length, B = new Uint32Array(a.buffer, a.byteOffset, n), seen = new Map(); for (let k = 0; k < n; k += 37) { if (k % 37888 === 0 && k) yield; seen.set(B[k], (seen.get(B[k]) || 0) + 1); }
+    const top = [...seen].filter(e => e[1] > 1).sort((p, q) => q[1] - p[1]).slice(0, 255), D = new Float32Array(255), DB = new Uint32Array(D.buffer), code = new Map(); top.forEach((e, i) => { DB[i] = e[0]; code.set(e[0], i); }); yield;
+    const C = new Uint8Array(n), R = new Uint32Array((n >> 8) + 1); let X = new Uint32Array(1024), m = 0, was = -1, wc = 0;
+    for (let k = 0; k < n; k++) { if (!(k & 255)) { R[k >> 8] = m; if (!(k & 8191) && k) yield; } const v = B[k]; if (v !== was) { was = v; wc = code.get(v); if (wc === undefined) wc = 255; } C[k] = wc; if (wc === 255) { if (m === X.length) { const Y = new Uint32Array(m * 2); Y.set(X); X = Y; } X[m++] = v; } }
+    const F = new Float32Array(X.slice(0, m).buffer); let b = -1, pk = 0, pr = 0;
+    return { length: n, bytes: C.byteLength + R.byteLength + F.byteLength + D.byteLength, at(k) { const c = C[k]; if (c !== 255) return D[c]; const q = k >> 8; if (q !== b || k < pk) { b = q; pk = q << 8; pr = R[q]; } while (pk < k) if (C[pk++] === 255) pr++; return F[pr]; } };
+  }
+  // tiled(nx, nz, on(k), arrays) (a generator): grids of nx by nz numbers of which only those round the points `on` says (and the points just after them, the corners of their squares) are asked again: the 16 by 16 squares that hold one.
+  // at(i, j): where that point's numbers are in each of G (as `arrays`), 0: in none, every grid's first number being a 0
+  function* tiled(nx, nz, on, arrays) {
+    const w = (nx + 15) >> 4, h = (nz + 15) >> 4, T = new Uint16Array(w * h); let n = 0; const take = (i, j) => { const t = (j >> 4) * w + (i >> 4); if (i < nx && j < nz && !T[t]) T[t] = ++n; };
+    for (let j = 0, k = 0, c = 0; j < nz; j++) { if ((c += nx) > 16384) { c = 0; yield; } for (let i = 0; i < nx; i++, k++) if (on(k)) { take(i, j); if ((i & 15) === 15) take(i + 1, j); if ((j & 15) === 15) take(i, j + 1); if ((i & 15) === 15 && (j & 15) === 15) take(i + 1, j + 1); } }
+    const G = arrays.map(a => new a.constructor((n + 1) * 256)); for (let t = 0, c = 0; t < T.length; t++) if (T[t]) { if (!(++c & 31)) yield; const a = t % w << 4, b = Math.floor(t / w) << 4; for (let j = 0; j < 16 && b + j < nz; j++) for (let i = 0; i < 16 && a + i < nx; i++) arrays.forEach((A, q) => { G[q][T[t] * 256 + j * 16 + i] = A[(b + j) * nx + a + i]; }); }
+    return { G, at: (i, j) => { const t = T[(j >> 4) * w + (i >> 4)]; return t ? t * 256 + (j & 15) * 16 + (i & 15) : 0; }, bytes: T.byteLength + G.reduce((a, g) => a + g.byteLength, 0) };
+  }
+  // flags(): yes or no by a whole number from 0, as a Map's get, set and clear: a byte each, in pages of 256
+  function flags() { let P = new Array(32768).fill(null), M = new Map(); return { get(k) { if (!(k >= 0 && k < 8388608)) return M.get(k); const p = P[k >> 8], v = p ? p[k & 255] : 0; return v ? v === 2 : undefined; }, set(k, v) { if (!(k >= 0 && k < 8388608)) return void M.set(k, v); (P[k >> 8] || (P[k >> 8] = new Uint8Array(256)))[k & 255] = v ? 2 : 1; }, clear() { P.fill(null); M.clear(); } }; }
+  window.M3D.packed = /[?&]m3d-phone=old(?:&|$)/.test(location.search) ? null : { lists, rows, coded, tiled, flags };
   window.M3D.land = { field: { grid, insideOf, insideBelow, distTo, contour, loopsOf, segsLite, ringSegs, simplify, sArea }, flat, at: flat.at, lower: flat.lower, topOf, plateOf, signature, covered, outlines, pack, unpack, blocks, buildTiles, buildLand, buildInland, extent, tri2, proj, sink, addBlock, KIND, WATER, VALLEY, VEGAS_X, LOW_V, LAND_TOP, LAND_V, FAR_DROP, SHIFT, DRY: WATER ? 0.006 : 0.04, lowAt, baseAt: x => x > VEGAS_X ? V0 : TOP0, TOP0, FLOOR, GAP, BEV, UNIT_M: Geom.UNIT_M, HX, EB };
 })();

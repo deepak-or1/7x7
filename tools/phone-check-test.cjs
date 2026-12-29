@@ -60,7 +60,7 @@ test('phone check: a page ended in the middle of a step is noted, the next step 
   let first = true; const { S, order } = run(p => p.id === 'far' && first ? (first = false, 'killed') : 'done', p => p.s / 2);
   assert.deepEqual(order, [...plain(ids), 'far']);
   const r = C.record(S); assert.equal(r.ended.length, 1); assert.equal(r.ended[0].step, 'far'); assert.equal(r.ended[0].told, false); assert.equal(r.steps.find(s => s.step === 'far').end, 'done');
-  assert.match(r.log, /THE PAGE WAS ENDED during step "far" \(try 1\), about 8 s into it; it was never told/);
+  assert.match(r.log, /THE PAGE WAS ENDED during step "far" \(try 1\), about 7 s into it; it was never told/);
 });
 
 test('phone check: a step that ends the page twice is given up, and a page that is always ended still comes to an end', () => {
@@ -119,9 +119,26 @@ test('phone check: a step tried again puts its rows in place of the ones it left
   for (const [what, ratio] of [['drag', 'own'], ['drag', '3'], ['drag', 'own']]) C.putRow(S, 'moving', { what, when: 'night', ratio }); assert.deepEqual(plain(S.rec.moving.map(r => r.ratio)), ['3', 'own']);
 });
 
+test('phone check: a long piece of the opening says what it was: the map\'s own pieces in it, one within another once, and what nobody told of', () => {
+  assert.equal(C.whatOf([1439, 3184], [[1460, 3150, 'the first picture drawn, its new shaders waited for'], [900, 300, 'making land']]), 'the first picture drawn, its new shaders waited for 3150');
+  assert.equal(C.whatOf([100, 400], [[110, 300, 'making real'], [150, 100, 'sorted'], [480, 200, 'a frame drawn']]), 'making real 200, sorted 100, a frame drawn 20'); assert.equal(C.whatOf([0, 100], [[0, 40, 'a']]), "a 40, not the map's own (the page, the browser) 60"); assert.equal(C.whatOf([0, 60], []), "not the map's own (the page, the browser) 60");
+  const { S } = run(() => 'done'); S.rec.opening = [{ load: 1, first: 2000, landmarks: 4000, buildings: 3900, settled: null, over50: 9, over200: 2, longest: [[1439, 3184, 'making real 900'], [5000, 210, '']], left: 'coast' }]; assert.match(C.record(S).log, /1 +2\.0 +4\.0 +3\.9 +- +9, 2; still being made: coast\n +3184 ms +at 1\.4 s +making real 900\n +210 ms/);
+});
+
+test('phone check: a row of the one-thing-off table stands beside the frame as it is, before and after it, and a disturbed one says so', () => {
+  const { S } = run(() => 'done'), row = (off, ms, was) => ({ view: 'downtown', when: 'night', as: 'moving', off, ms: [ms, ms], wait: 1, n: 12, size: [1, 1], q: 0, tris: 1, calls: 1, shadow: 2, was });
+  assert.equal(C.apart(row('x', 9, [15, 16])), false); assert.equal(C.apart(row('x', 9, [15, 40])), true); assert.equal(C.apart(row('x', 9, [4, 5.5])), false); assert.equal(C.apart({}), false);
+  S.rec.parts = [row('as it is', 15), row('no shadows', 9, [15, 16]), row('no glow', 41, [15, 40])]; const log = C.record(S).log; assert.match(log, /no shadows .*15\.0 \/ 16\.0 +-6\.5/); assert.match(log, /no glow .*15\.0 \/ 40\.0 +DISTURBED/); assert.doesNotMatch(log.split('\n').find(l => /as it is  /.test(l) && /night/.test(l)), /DISTURBED/);
+});
+
 test('phone check: of an error that is not its own only the name is kept', () => {
   const e = m => new Error(m); for (const m of ['cut at its time limit', C.LOST, 'no 3D map']) assert.equal(C.endOf(e(m)), m);
   assert.equal(C.endOf(new TypeError(`cannot open ?log=${KEY}`)), 'TypeError'); assert.equal(C.endOf(e(KEY)), 'Error'); assert.equal(C.endOf(KEY), 'Error'); assert.equal(C.endOf(null), 'Error');
+});
+
+test('phone check: the table is measured with the map held, once nothing is being made, and lets it go again', () => {
+  const src = FILE.slice(FILE.indexOf('async function parts('), FILE.indexOf('// ---- moving: a finger')); assert.ok(src.indexOf('settle(12000, 12000)') < src.indexOf('m.hold(true)')); assert.ok(/finally \{ m\.hold\(false\); \}/.test(src)); assert.ok(/r\.was = \[was, after\]/.test(src));
+  assert.ok(/settle\(filled \? ms : Math\.max\(ms, 20000\)\)/.test(FILE), 'the first view of a load waits for the whole of it'); assert.ok(/b\('opening', s\.opening\)/.test(FILE)); assert.ok(/opening: !allMade/.test(readFileSync(__dirname + '/../js/map3d.js', 'utf8')));
 });
 
 test('phone check: the record is under its size however much was measured, and the database takes its names', () => {

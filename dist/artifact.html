@@ -6121,6 +6121,8 @@ window.Sync = (() => {
   const base = ((window.SYNC_CONFIG && window.SYNC_CONFIG.databaseURL) || '').replace(/\/+$/, '');
   const url = key => `${base}/logs/${encodeURIComponent(key)}.json`;
   const err = (code, message) => Object.assign(new Error(message || code), { code });
+  // why a save was not taken: no right to write here; refused, as it would be again (any other 4xx but a timeout and too many requests); or not now
+  const notSaved = n => n === 401 || n === 403 ? 'invalid_argument' : n >= 400 && n < 500 && n !== 408 && n !== 429 ? 'refused' : 'unavailable';
   function ready() { return /^https:\/\//.test(base) && typeof EventSource === 'function'; }
   // onData(record | null) fires with the whole record on connect and after every change made anywhere.
   function connect(key, onData, onError) {
@@ -6143,11 +6145,11 @@ window.Sync = (() => {
     open();
     return {
       set: payload => fetch(url(key), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
-        .then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'save failed ' + r.status); }),
+        .then(r => { if (!r.ok) throw err(notSaved(r.status), 'save failed ' + r.status); }),
       // only these parts of the record (see changes): { 'spots/<id>': spot | null, 'hoods/<slug>': …, updatedAt }; a null removes its part,
       // and whatever the patch does not name stays as the database has it
       patch: fields => fetch(url(key), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fields) })
-        .then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'save failed ' + r.status); }),
+        .then(r => { if (!r.ok) throw err(notSaved(r.status), 'save failed ' + r.status); }),
       read: refetch, // the record once more, shown like any other
       close: () => { closed = true; if (es) es.close(); },
     };
@@ -13831,7 +13833,7 @@ window.Push = (() => {
     // on its page still: on to the road's; moved on meanwhile (the road's lookup can take a minute): left where they are
     if (!await removeSpot(id, Object.assign({ quiet: true, wait: true }, here ? { to: { road: rid } } : { stay: true }))) {
       // the spot's delete was not saved: it is still in the shared log with its photos, so it is put back here and the copies come off the road
-      if (!Object.hasOwn(state.spots, id) && !keptIn(id)) { state.spots[id] = u.sp; reflag(); map.redraw(); }
+      if (!Object.hasOwn(state.spots, id) && !keptIn(id)) { state.spots[id] = u.sp; reflag(); map.redraw(); keepLog(); } // (kept: the copy on this device still had it deleted)
       await offRoad(u); if (here && Object.hasOwn(state.spots, id)) go({ spot: id }, { replace: true, fly: false }); else render();
       toast('Could not save the move. Nothing was moved.', 5000); return;
     }
@@ -13859,7 +13861,7 @@ window.Push = (() => {
     if (u.made.some(g => Photos.owed(g.from))) { toast('Cannot undo yet. Try again in a moment.', 12000, { label: 'Undo', run: () => unmove(u) }); return; }
     toast('Putting it back…', 600000);
     state.spots[u.id] = u.sp; reflag(); go({ spot: u.id }, { replace: true, fly: false }); map.redraw();
-    if (await persist() === false) { toast('Could not put it back. Try again.', 9000, { label: 'Retry', run: () => { delete state.spots[u.id]; unmove(u); } }); return; }
+    if (await persist() === false) { toast('Could not put it back. Try again.', 9000, { label: 'Retry', run: () => { delete state.spots[u.id]; keepLog(); unmove(u); } }); return; }
     const rd = liveRoad(u.rid), to = ownerKey.road(u.rid);
     if (!rd) { toast(`${u.sp.name} is back in your log`, 4200); return; } // the road went meanwhile, its photos with it
     try { await copyAll(u.made.map(g => [to, g.from, g.ids])); }
@@ -14778,27 +14780,56 @@ window.Push = (() => {
   // that record held it, or held another device's later word on the same entry: its changes wait in landed, counted as saved and
   // not laid over anything, and the record is read once more and believed.
   let seen = null, read = null, adopted = null, again = 0, wait = 5000, reads = 0, landed = null;
+  // logKey: the shared log open now (connectSync). owed: what a visit before this one changed and could not send, until the first record
+  // is read. barred: the database refused a save, and has taken none since. leaving: Switch logs was tapped. keptAs: the log as keepLog last wrote it
+  let logKey = null, owed = null, barred = false, leaving = false, keptAs = '';
   const clone = o => JSON.parse(JSON.stringify(o || {}));
   const snapshot = () => { const spots = {}; for (const id in state.spots) { const { _xy, ...rest } = state.spots[id]; spots[id] = rest; } return { hoods: { ...state.done }, want: { ...state.want }, spots, ...(state.pv ? { pv: 1 } : {}) }; }; // pv: the photos already in the log have been made visits (visitsFromPhotos)
-  const unsaved = () => state.store === 'sync' && seen ? Sync.changes(landed ? Sync.lay(Sync.record(seen), landed) : seen, snapshot()) : {}; // what this device changed and the database has not taken yet
+  const held = () => landed ? Sync.lay(Sync.record(seen), landed) : seen; // the log as the database is known to hold it
+  const unsaved = () => state.store === 'sync' && seen ? Sync.changes(held(), snapshot()) : {}; // what this device changed and the database has not taken yet
+  // the part of it that may go out now. Another device may have changed an owed entry since, and only the record tells: until it is read
+  // an owed change waits (connectSync), unless the entry was changed again in this visit
+  const still = (ch, k) => Object.hasOwn(ch, k) && JSON.stringify(ch[k]) === JSON.stringify(owed[k]);
+  const toSend = () => { const ch = unsaved(); if (owed) for (const k of Object.keys(owed)) if (still(ch, k)) delete ch[k]; return ch; };
+  // The log's copy on this device (sbs-explored) is kept with two items beside it. sbs-explored-key = { k, at }: the log it is a copy of,
+  // so it is never shown in another log or sent to one. sbs-explored-seen = { k, at, r }: held() at the same moment, so that after a
+  // restart the two still differ by this device's unsent changes and nothing else (loadLocal). Hence always written together, at every
+  // save, every answer to one and every record read; at is the copy's own updatedAt, and one that does not match (older code wrote the
+  // copy since, or the app was ended between two of these lines) says the item is not about this copy. seen goes first and comes back
+  // last: when any write fails (storage full) there is none, and a restart takes the copy as the log last read. Nor
+  // is there one after a save the database refused (barred): sent again at every start, it would hold up the others for good. No shared
+  // log: the copy alone. The copy of a log left by a link to another waits in sbs-explored-aside (loadLocal).
+  function keepLog(payload = { ...snapshot(), updatedAt: new Date().toISOString() }) {
+    const put = (k, v) => localStorage.setItem(k, JSON.stringify(v)), at = payload.updatedAt, shared = state.store === 'sync' && logKey && seen;
+    try {
+      if (shared) localStorage.removeItem('sbs-explored-seen');
+      put('sbs-explored', payload); if (!shared) return;
+      put('sbs-explored-key', { k: logKey, at }); if (!barred) put('sbs-explored-seen', { k: logKey, at, r: held() });
+      keptAs = JSON.stringify(snapshot());
+    } catch (e) {}
+  }
+  // the app put away or closed: the copy is the log as last shown, whatever changed it since the last save (and nothing is written when nothing did: another tab may have written since)
+  const keepShown = () => { if (state.store === 'sync' && logKey && seen && !leaving && JSON.stringify(snapshot()) !== keptAs) keepLog(); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keepShown(); }); window.addEventListener('pagehide', keepShown);
   function resave() { // a save that failed, or changes made while a newer record was on its way: sent once more
-    if (state.store !== 'sync' || !docRef || !state.canWrite || !Object.keys(unsaved()).length) return;
+    if (state.store !== 'sync' || !docRef || !state.canWrite || !Object.keys(toSend()).length) return;
     persist().then(ok => { const el = $('savestate'); if (ok && el && /^Could not save/.test(el.textContent)) el.textContent = 'Saved'; });
   }
   window.addEventListener('online', resave);
   function persist() {
     reflag(); const payload = { ...snapshot(), updatedAt: new Date().toISOString() };
-    if (state.store !== 'db') { try { localStorage.setItem('sbs-explored', JSON.stringify(payload)); } catch (e) {} }
+    if (state.store !== 'db') keepLog(payload);
     if (docRef && state.store === 'sync' && seen) {
       writing = writing.then(() => { // worked out when its turn comes, so the saves waiting behind one another send each change once
-        const ch = unsaved(); if (!Object.keys(ch).length) return true;
+        const ch = toSend(); if (!Object.keys(ch).length) return true;
         const at = reads;
         return docRef.patch({ ...ch, updatedAt: new Date().toISOString() }).then(() => {
           if (at === reads || Sync.same(Sync.lay(Sync.record(seen), ch), seen)) { Sync.lay(seen, ch); if (read) Sync.lay(read, ch); if (landed) { for (const k of Object.keys(ch)) delete landed[k]; if (!Object.keys(landed).length) landed = null; } } // no record since, or one that holds this save
           else { landed = { ...landed, ...ch }; docRef.read(); }
-          clearTimeout(again); wait = 5000; return true;
+          barred = false; keepLog(); clearTimeout(again); wait = 5000; return true;
         });
       }).then(ok => ok, e => {
+        if (e && (e.code === 'invalid_argument' || e.code === 'refused')) { barred = true; try { localStorage.removeItem('sbs-explored-seen'); } catch (x) {} } // it would be refused again: a restart drops it
         if (e && e.code === 'invalid_argument') { state.canWrite = false; render(); }
         else { clearTimeout(again); again = setTimeout(resave, wait); wait = Math.min(wait * 2, 120000); } // the changes stay unsaved here and are sent again: then, when the phone is back online, or with the next record read
         setSaveState('Could not save. Try again in a moment.'); console.warn('save failed', e); return false;
@@ -14894,8 +14925,35 @@ window.Push = (() => {
   const walkedEv = new Set();
   let noteTimer = null;
   function noteInput(name, text) { const k = slug(name); if (!state.done[k]) return; state.done[k].note = text; setSaveState('Saving…'); clearTimeout(noteTimer); noteTimer = setTimeout(async () => { if (await persist() !== false) setSaveState('Saved'); }, 700); }
-  let local = null;
-  function loadLocal() { try { local = JSON.parse(localStorage.getItem('sbs-explored') || 'null'); } catch (e) {} if (local && local.hoods) adopt(local); }
+  // the copy on this device, taken before the record is read: only when it is a copy of the log being opened (keepLog). One with no key
+  // of its own, from older code, is of the log this device had open last (sbs-log-key, not yet the link's: syncKey runs later). One whose
+  // key was written for an earlier copy, and is not of that log, could be of either: it is left out. A copy of another log is set aside,
+  // with what the database held of it: sbs-explored-aside = { k, copy, seen }, the items as they were, one log at a time. It comes back
+  // when that log is opened again. kept: the log as the database held it then, read the way the copy is (adopt), so that a rule changed
+  // since in a new version is no change of this device's.
+  let local = null, kept = null;
+  function loadLocal() {
+    const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, parse = t => { try { return JSON.parse(t || 'null'); } catch (e) { return null; } }, put = (k, v) => localStorage.setItem(k, JSON.stringify(v)), drop = k => localStorage.removeItem(k);
+    const copy = get('sbs-explored'); local = parse(copy);
+    if (!(window.claude && window.claude.use) && window.Sync && Sync.ready()) {
+      const last = get('sbs-log-key') || null, open = linkKey() || last, tag = parse(get('sbs-explored-key')), aside = parse(get('sbs-explored-aside')); let seenAs = get('sbs-explored-seen'), free = true, swapped = false;
+      if (local) {
+        const at = local.updatedAt, tagged = !!tag && tag.at === at, k = tagged ? tag.k : last, known = tagged || !tag || tag.k === last;
+        if (known && k !== open) {
+          try { put('sbs-explored-aside', { k, copy, seen: seenAs }); swapped = true; for (const x of ['sbs-explored-seen', 'sbs-explored', 'sbs-explored-key']) drop(x); }
+          catch (e) { free = swapped; if (!swapped && !tagged) try { put('sbs-explored-key', { k, at }); } catch (x) { try { drop('sbs-explored'); } catch (y) {} } } // no room to set it aside: it stays, under its key (the next visit finds the link's key stored); no room even for that, and it goes
+        }
+        if (!known || k !== open) local = null;
+      }
+      if (!local && free && open && aside && aside.k === open && typeof aside.copy === 'string') { // the log being opened was set aside
+        local = parse(aside.copy); seenAs = aside.seen;
+        try { if (!swapped) drop('sbs-explored-aside'); drop('sbs-explored-seen'); localStorage.setItem('sbs-explored', aside.copy); put('sbs-explored-key', { k: open, at: local && local.updatedAt }); if (typeof seenAs === 'string') localStorage.setItem('sbs-explored-seen', seenAs); } catch (e) {}
+      }
+      const was = parse(seenAs), at = local && local.updatedAt;
+      if (local && local.hoods && open && was && was.k === open && at && was.at === at && was.r && typeof was.r === 'object') { adopt(was.r); kept = Sync.record(adopted); }
+    }
+    if (local && local.hoods) adopt(local);
+  }
   async function connectStore() {
     if (!window.claude || !window.claude.use) { connectSync(); if (!roadApi) roadBootCheck(true); return; } // no roads here (no shared log): a #road-- link ends as the first screen
     roadBootCheck(true); // (roads exist on the hosted shared log only)
@@ -14939,9 +14997,10 @@ window.Push = (() => {
     return a;
   }
   function keepPrevKey(next) { try { const a = [localStorage.getItem('sbs-log-key'), ...prevKeys()].filter((k, i, s) => k && KEY_RE.test(k) && k !== next && s.indexOf(k) === i).slice(0, 5); localStorage.setItem('sbs-log-keys-prev', JSON.stringify(a)); } catch (e) {} }
+  const linkKey = () => { let k = null; try { k = new URLSearchParams(location.search).get('log'); } catch (e) {} return k && KEY_RE.test(k) ? k : null; }; // the key the address names
   function syncKey() {
-    let k = null; try { k = new URLSearchParams(location.search).get('log'); } catch (e) {}
-    if (k && KEY_RE.test(k)) { keepPrevKey(k); try { localStorage.setItem('sbs-log-key', k); } catch (e) {} return k; }
+    let k = linkKey();
+    if (k) { keepPrevKey(k); try { localStorage.setItem('sbs-log-key', k); } catch (e) {} return k; }
     try { k = localStorage.getItem('sbs-log-key'); } catch (e) {}
     if (!k) { k = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).replace(/-/g, ''); try { localStorage.setItem('sbs-log-key', k); } catch (e) {} }
     try { const u = new URL(location.href); u.searchParams.set('log', k); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) {}
@@ -14955,8 +15014,8 @@ window.Push = (() => {
   }
   const keyOf = raw => { let k = String(raw || '').trim(); try { const u = new URL(k); k = u.searchParams.get('log') || ''; } catch (e) { const m = k.match(/log=([A-Za-z0-9_-]+)/); if (m) k = m[1]; } return KEY_RE.test(k) ? k : null; };
   function switchLog(k) {
-    const gone = pushLeave(feedKey, k), next = () => { location.href = location.pathname + '?log=' + k; };
-    keepPrevKey(k); try { localStorage.setItem('sbs-log-key', k); localStorage.removeItem('sbs-explored'); } catch (e) {}
+    leaving = true; const gone = pushLeave(feedKey, k), next = () => { location.href = location.pathname + '?log=' + k; };
+    keepPrevKey(k); try { localStorage.setItem('sbs-log-key', k); for (const x of ['sbs-explored', 'sbs-explored-key', 'sbs-explored-seen']) localStorage.removeItem(x); } catch (e) {}
     if (gone) gone.then(next); else next();
   }
   // joining another log: the link goes in an in-page dialog that says first that this device switches logs, and that the log it
@@ -15213,7 +15272,8 @@ window.Push = (() => {
   function connectSync() {
     if (!window.Sync || !Sync.ready()) { state.store = 'local'; return; }
     let left = null; try { left = localStorage.getItem('sbs-log-key'); } catch (e) {} // the log this device had open: a link may name another
-    const key = syncKey(); state.store = 'sync'; seen = Sync.record(snapshot()); // until the record is read: the log as this device last kept it, so a save made before then sends only what was changed
+    const key = logKey = syncKey(); state.store = 'sync'; seen = kept || Sync.record(snapshot()); // until the record is read: the log as the database was last known to hold it (loadLocal), else as this device last kept it, so a save made before then sends only what was changed
+    owed = kept ? unsaved() : null; keptAs = JSON.stringify(snapshot());
     if (Sync.events) { feed = Sync.events(key); feedKey = key; }
     if (window.Photos && Sync.photos) Photos.init(photoOpts = { api: Sync.photos(key), toast, canWrite: () => state.canWrite, who, onAdded: photoAdded, onTaken: photoTaken });
     if (window.Trash && Sync.trash) Trash.connect(Sync.trash(key)); // Recently deleted, beside the log (js/trash.js); after Photos.init, whose hooks it sets
@@ -15240,13 +15300,20 @@ window.Push = (() => {
       if (data && !pvAsked) { pvAsked = true; setTimeout(() => { visitsFromPhotos().catch(e => console.warn('visits from photos', e)); }, 5000); } // the log is in: a few seconds on, the photos already in it, once (see visitsFromPhotos)
       if (data) {
         const mine = unsaved(), first = !read, was = { done: state.done, want: state.want, spots: state.spots }, before = snapshot();
+        const asRead = () => { const r = Sync.record(adopted); if (data.pv === 1) r.pv = 1; else delete r.pv; return r; }; // (adopt keeps this device's own pv mark; a record without it gets it back with the next save)
+        if (owed) { // the first record since a restart: an entry the database changed after this device last knew it is shown as it is there, and the owed change of it is let go (it may even be the one that was changed: a save that arrived and was never answered)
+          adopt(data); const theirs = Sync.changes(seen, asRead());
+          for (const k of Object.keys(owed)) if (Object.hasOwn(theirs, k) && still(mine, k)) { const a = mine[k] && mine[k].also; delete mine[k]; if (Array.isArray(a)) for (const x of a) if (mine['spots/' + x] === null) delete mine['spots/' + x]; } // (with it the deletes of the entries folded into it: what they said is nowhere else)
+          owed = null;
+        }
         const f = adopt(data, mine); reads++; landed = null; // the record, with what this device has not saved yet kept over it
-        read = Sync.record(data); seen = Sync.record(adopted); if (data.pv === 1) seen.pv = 1; else delete seen.pv; // (adopt keeps this device's own pv mark; a record without it gets it back with the next save)
+        read = Sync.record(data); seen = asRead();
+        keepLog(); // the copy on this device moves on with seen
         if (f.length) saveFolded(f); else resave(); // doubles in the log as it arrived: folded and saved once; changes of this device's own the record lacks: sent again
         if (!first && !state.bootLoc && Sync.same(snapshot(), before)) { state.done = was.done; state.want = was.want; state.spots = was.spots; reflag(); return; } // it changes nothing shown here (another device's save crossing ours): the log's own objects stay, an open form still writes to them, and nothing is drawn again
       } else {
-        read = Sync.record(null); seen = Sync.record(null); // no record yet: the first save sends all there is
-        if (!seeded) { seeded = true; if (local && local.hoods && Object.keys(local.hoods).length) persist(); }
+        read = Sync.record(null); seen = Sync.record(null); owed = null; // no record yet: the first save sends all there is
+        if (!seeded) { seeded = true; if (local && local.hoods && Object.keys(local.hoods).length) persist(); else resave(); }
       }
       if (state.lens === 'done') recolor(false); map.redraw();
       const boot = state.bootLoc; state.bootLoc = null;

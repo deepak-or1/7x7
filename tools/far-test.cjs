@@ -68,10 +68,10 @@ const FARLINE = cut('      if (M3D.far) M3D.far.ratio(', '\n'), MOON = { key: { 
 function wired(search = '') {
   const w = load(search), log = { steps: 0, painted: [] }; if (w.far) { w.far.texture(w.THREE); w.imgs[0].onload(); const step = w.far.step; w.far.step = (s, dt) => { log.steps++; return step(s, dt); }; }
   class Color { set(v) { this.v = v; return this; } copy(c) { this.v = c.v; return this; } lerp(c, t) { this.v += (c.v - this.v) * t; return this; } } const light = () => ({ color: new Color(), groundColor: new Color(), intensity: 0 });
-  const env = { far: w.far, log, THREE: { Color }, hemi: light(), key: light(), waterU: { uSunC: { value: new Color() } } };
-  const m = new Function('env', `'use strict'; const { far, log, THREE, hemi, key, waterU } = env, M3D = { far }, FOV = 30, H = 0, RM = { matches: false }, lerp = (a, b, t) => a + (b - a) * t, streetReady = () => {}, planeAt = () => [0, 0], HOODS = [{ region: 'sf' }, { region: 'sf' }], BB = [[-1, -1, 1, 1], [-1, -1, 1, 1]], farA = [1], subF = [], subFactor = () => 0, flagNow = [0, 0], alphaNow = [1, 1], tiles = [1, 1], tileCol = {}, o = {};
+  const env = { far: w.far, log, old: /m3d-fast=old/.test(search), THREE: { Color }, hemi: light(), key: light(), waterU: { uSunC: { value: new Color() } } };
+  const m = new Function('env', `'use strict'; const CUT = !env.old, { far, log, THREE, hemi, key, waterU } = env, M3D = { far }, FOV = 30, H = 0, RM = { matches: false }, lerp = (a, b, t) => a + (b - a) * t, streetReady = () => {}, planeAt = () => [0, 0], HOODS = [{ region: 'sf' }, { region: 'sf' }], BB = [[-1, -1, 1, 1], [-1, -1, 1, 1]], farA = [1], subF = [], subFactor = () => 0, flagNow = [0, 0], alphaNow = [1, 1], tiles = [1, 1], tileCol = {}, o = {};
     let size = 874, pr = 2, dpr = 3, C = { d: 126 }, W = 402, area = { id: 'bay' }, dark = true, quiz = null, pkLens = false, pkMood = false, skyS = null, LK = { own: null }, paintAll = false, needs = false, EVa = null, viewBB = null, userMoved = false, region = 'all', sel = -1, hover = -1, press = -1;
-    const prS = () => pr, paintTile = i => { if (i === 0) log.painted.push(far ? far.F.w : 0); };
+    const prS = () => pr, sendPart = () => {}, paintTile = i => { if (i === 0) log.painted.push(far ? far.F.w : 0); };
     ${WIRE.replace(/\bH\b/g, 'size')}
     return { frame(dt = 16) { needs = false; const on = prepare(dt); ${FARLINE.trim()} return on; }, farSun: () => farSun(LK), RM, o, get needs() { return needs; }, get mood() { return pkMood; },
       set(v) { ({ dark = dark, size = size, pr = pr, dpr = dpr, LK = LK, area = area, quiz = quiz, pkLens = pkLens } = v); if (v.d) C = { d: v.d }; if (v.look) paintAll = true; if ('alphaFor' in v) o.alphaFor = v.alphaFor; } }; `)(env);
@@ -92,13 +92,18 @@ test('a switch that takes effect at once is painted at once: light to dark, Las 
   m.RM.matches = true; m.settle(); m.set({ pkLens: true }); m.frame(); assert.deepEqual(m.log.painted, [0]); m.set({ pkLens: false }); m.settle(); m.set({ alphaFor: i => i ? 0.2 : 1 }); m.frame(); assert.deepEqual(m.log.painted, [0], 'a filter: in the frame that finds it'); assert.ok(m.mood);
 });
 
+test('what comes to nothing is skipped only where the pixels beside it agree, and ?m3d-fast=old skips nothing', () => {
+  const now = Object.values(load().far).filter(v => typeof v === 'string').join('\n'), old = Object.values(load('?map=3d&m3d-fast=old').far).filter(v => typeof v === 'string').join('\n'); assert.ok(old.length < now.length);
+  for (const v of ['fnd', 'fin', 'rq', 'uq', 'on']) { assert.ok(now.includes(`if (${v} + fwidth(${v}) > 0.0)`), v); assert.ok(!old.includes(`fwidth(${v})`), v); } assert.equal(now.split('if (h < 1.0 - keep) return 0.0;').length, 2); assert.ok(!old.includes('return 0.0; float h2'));
+});
+
 test('how strong the look is goes by the distance and the height of the map, never by how finely it is drawn', () => {
   const m = wired(), all = () => JSON.stringify([m.far.F, m.far.W]); for (const dark of [true, false]) { m.set({ dark, pr: 2 }); m.settle(); const at2 = all(); assert.ok(Math.abs(m.far.F.x - 2 * Math.tan(Math.PI / 12) / (874 * 2)) < 1e-12, 'a pixel of ratio 2');
     for (const pr of [3, 1.5, 1]) { m.set({ pr }); m.frame(); assert.equal(all(), at2, 'drawn at ratio ' + pr); assert.equal(m.far.R.x, pr / 2); assert.equal(m.needs, false); } }
   const x = m.far.F.x; m.set({ size: 437 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 2) < 1e-9, 'half as high: twice the size');
   // (the screen's own ratio, 2 at most, is what it goes by: a screen of ratio 1 has pixels twice the size, one of 1.5 a third larger, and no ratio a frame is drawn at changes that)
-  m.set({ size: 874, dpr: 1, pr: 1 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 2) < 1e-9, 'a screen of ratio 1'); assert.equal(m.far.R.x, 1); m.set({ pr: 0.75 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 2) < 1e-9, 'drawn less finely'); assert.equal(m.far.R.x, 0.75);
-  m.set({ dpr: 1.5, pr: 1.5 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 4 / 3) < 1e-9, 'a screen of ratio 1.5'); m.set({ dpr: 3, pr: 3 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 1) < 1e-9, 'a phone of ratio 3 goes by 2'); assert.equal(m.far.R.x, 1.5);
+  m.set({ size: 874, dpr: 1, pr: 1 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 2) < 1e-9, 'a screen of ratio 1'); assert.equal(m.far.R.x, 1); assert.equal(m.far.R.y, 1, 'its small lights as wide and as bright as on any other'); m.set({ pr: 0.75 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 2) < 1e-9, 'drawn less finely'); assert.equal(m.far.R.x, 0.75); assert.equal(m.far.R.y, 0.75);
+  m.set({ dpr: 1.5, pr: 1.5 }); m.frame(); assert.equal(m.far.R.y, 1); m.set({ pr: 1.2 }); m.frame(); assert.ok(Math.abs(m.far.R.y - 0.8) < 1e-9, 'drawn less finely than the screen'); m.set({ pr: 1.5 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 4 / 3) < 1e-9, 'a screen of ratio 1.5'); m.set({ dpr: 3, pr: 3 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 1) < 1e-9, 'a phone of ratio 3 goes by 2'); assert.equal(m.far.R.x, 1.5);
   m.set({ pr: 2 }); m.frame(); assert.deepEqual(m.far.R, { x: 1, y: 1 }); m.set({ pr: 3 }); m.frame(); assert.equal(m.far.R.y, 1); m.set({ pr: 1 }); m.frame(); assert.equal(m.far.R.y, 0.625);
   let rest = Object.values(m.far).filter(v => typeof v === 'string').join('\n').replace('uniform vec2 m3dFp;', ''); for (const [t, n] of [['length(d) * m3dFp.y)) * (m3dFp.y * m3dFp.y)', 1], ['fwidth(gSt) * m3dFp.x;', 1], ['fPx * 0.8 / m3dFp.x + 0.001', 1]]) { assert.equal(rest.split(t).length - 1, n, t); rest = rest.replace(t, ''); } assert.ok(!rest.includes('m3dFp'), 'the real pixel is for the edges only');
 });
@@ -108,6 +113,8 @@ test('the light goes with the night: the moon, or under a lens the older night\'
   assert.deepEqual(m.farSun(), OWN.key); assert.equal(m.env.key.color.v, 20); assert.equal(m.env.waterU.uSunC.value.v, 20); assert.equal(m.env.hemi.intensity, 1);
   m.set({ pkLens: false }); m.settle(); m.env.key.intensity = 7; m.set({ area: { id: 'vegas' }, LK: Object.assign({ own: null }, MOON) }); assert.doesNotThrow(() => m.frame()); assert.equal(m.far.F.w, 0); assert.equal(m.env.key.intensity, 7, 'Las Vegas: left alone'); assert.deepEqual(m.farSun(), MOON.key);
   assert.ok(cut('      { const ky = farSun(L), az = ', '\n').includes('el = ky.el'), 'the shadows\' light stands there');
+  // it turns a little each frame, as its colours do, never in a step; with ?m3d-fast=old too
+  const stands = q => { const m = wired(q), at = new Set(), col = new Set(); m.set({ LK: Object.assign({ own: OWN }, MOON) }); m.settle(); m.set({ pkLens: true }); do { m.frame(); at.add(m.farSun().az); col.add(m.env.key.color.v); } while (m.far.F.w > 0); return [at.size, col.size]; }, [a, b] = stands(''), [a0, b0] = stands('?m3d-fast=old'); assert.ok(a > 8 && b > 8 && a0 === a && b0 === b);
 });
 
 test('the page asks ahead for the picture where it is drawn from, and nowhere else', () => {

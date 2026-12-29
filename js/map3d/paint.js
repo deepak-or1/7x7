@@ -49,6 +49,7 @@
   // G's new detail is left out first). A plain object, not a THREE.Vector4: THREE.UniformsUtils.clone copies it by reference, so one write reaches all
   // (z and w: the night's middle distances, see NM below)
   const SH = { x: 0, y: 1, z: 0, w: 0 };
+  const FR = window.M3D.far || null, FRN = !!FR && FR.N;   // (js/map3d/far.js: the night and the day from afar; null with ?m3d-night=old&m3d-far=old: nothing below changes)
   // The night between the whole city and a few blocks (?m3d-nightmid=0: as it was, to compare). From the whole city the places' colours are the map, so
   // they stand bright; close in the ground is streets and the lit windows lead. Between the two the bright ground stayed while the houses on it were
   // already night: dark blocks on a poster. So the ground's tone now goes with the camera's distance. Two amounts, both 0 by day, in the quiz and with the
@@ -125,9 +126,9 @@ float ${P}bank(float A) { float m = ${P}n1(A / 15.0, 24.0), t = smoothstep(0.3, 
 
   // ---- the look's numbers, laid over the light theme's (js/map3d.js refreshPalette) ----
   let MW = null;   // (main's own water, deep to shallow, as this refresh had it before the look: the overview's calm eases towards it)
-  function look(L, f, S, dark) {
+  function look(L, f, S, dark, was) {   // (was: by night main's own light, for Las Vegas, a lens and the quiz)
     MW = [L.deep, L.water, L.shallow];
-    if (dark) { nightLook(L, f); return; }
+    if (dark) { nightLook(L, f); if (FRN && !was) { L.key = Object.assign({}, FR.MOON.key); L.hemi = Object.assign({}, FR.MOON.hemi); } return; }
     const T = { key: L.key, hemi: L.hemi, castA: L.castA }, low = dark ? null : LOW;   // (today's light at this hour, before the look's own)
     L.haze = COL.haze; L.zenith = COL.zenith; L.glowK = 0;
     L.key = { c: COL.keyC, i: COL.keyI, az: dark ? T.key.az : qn('gaz', low ? low.az : COL.keyAz), el: dark ? T.key.el : qn('gel', low ? low.el : COL.keyEl) }; L.hemi = { sky: COL.hemiSky, ground: COL.hemiGround, i: COL.hemiI };   // (by day the look's own sun, in the south, so the faces most views see are the lit ones: main's daytime light comes from the north and leaves them in shade; js/map3d.js skyLook still swings it to the real sun at golden hour and lifts it under cloud. By night main's light. Dials ?m3d-pgaz, ?m3d-pgel)
@@ -475,6 +476,19 @@ ${LVBACK} }` : LVFOOT}
     if (m3d_dst.x > 0.5) { float lk = exp(-max(m3dWorld(-vViewPosition).y - 0.07, 0.0) / 0.40) * smoothstep(9.0, 34.0, vFogDepth); vec3 lw = vec3(0.3, 0.59, 0.11), ld = m3dDust(mix(max(lv0, 0.0), mix(vec3(0.72, 0.62, 0.50), vec3(0.80, 0.52, 0.40), smoothstep(0.0, 0.32, m3d_k3.y)) * mix(1.0, 0.0, m3dS.x) + vec3(0.075, 0.060, 0.085) * m3dS.x, 0.30 + 0.25 * smoothstep(20.0, 60.0, vFogDepth)), vFogDepth); gl_FragColor.rgb = mix(gl_FragColor.rgb, ld * clamp(dot(gl_FragColor.rgb, lw) / max(dot(ld, lw), 0.02), 1.0, 1.6), 0.85 * lk); }   // (the low buildings some way off, and the feet of the towers: the valley's warm dust, not the bay's blue air, so they sit in the desert, and no darker than that air left them; the towers stand clear of it)
 #endif
 ` : ''}   // (the town: a little more of the haze between the near and the far rows of towers, so the skyline reads in layers)\n }`);   // (G: the sea's haze a little further off than the land's: the far sea a hazy blue up to the horizon, not a pale band)
+    if (FR) {   // (the night, and the day from afar: js/map3d/far.js)
+      const LPF = 'lights_physical_fragment', M = 'PhysicalMaterial material;', NB = '#if defined(PAINT_TERRAIN) || defined(M3D_WIN)\n';
+      for (const id in THREE.ShaderLib) { const u = THREE.ShaderLib[id].uniforms; if (u) { u.m3dCl = { value: FR.texture(THREE) }; u.m3dFv = { value: FR.F }; u.m3dFw = { value: FR.W }; u.m3dFp = { value: FR.R }; if (FRN) u.m3dSu = { value: SS }; } }
+      C.common += FR.COMMON; C.project_vertex += '\n#if defined(M3D_WIN) && !defined(m3dPl)\nm3dPl = fpl.rgb;\n#endif\n';
+      if (FRN) {   // the paint of the ground and the buildings is worked out as the day's (m3dS.x, here a copy of the shared m3dSu, stands at 0 while it is) and the night is all in the light: a brick wall is a brick wall in the moon
+        sub('common', 'uniform vec4 m3dS;', 'uniform vec4 m3dSu; vec4 m3dS;');
+        C.uv_vertex = 'm3dS = m3dSu;\n#ifdef M3D_WIN\nm3dS.x *= 1.0 - m3dFv.w;\n#endif\n' + C.uv_vertex;
+        C.clipping_planes_fragment = 'm3dS = m3dSu;\n' + NB + 'm3dS.x *= 1.0 - m3dFv.w;\n#endif\n' + C.clipping_planes_fragment;
+        C.alphamap_fragment = NB + 'm3dS = m3dSu; totalEmissiveRadiance *= mix(vec3(1.0), ' + FR.GLASS + ', m3dFv.w);\n#endif\n' + C.alphamap_fragment;
+        sub(LPF, NFAR, NFAR + FR.NIGHTF);
+      }
+      if (FR.D) { C.fog_fragment += FR.HAZE; sub(LPF, M, FR.DAYF + M); }
+    }
     if (miss.length) throw new Error('3D map, the painted look: no place for it in ' + miss.join(', '));
   }
 
@@ -499,12 +513,12 @@ ${LVBACK} }` : LVFOOT}
     const bank = new THREE.TextureLoader().load('js/map3d/bank.png');
     bank.wrapS = THREE.RepeatWrapping; bank.generateMipmaps = false; bank.minFilter = THREE.LinearFilter;   // (no smaller copies: the bearing it is read at jumps a whole turn due south, and a smaller copy picked from that jump drew a thin line up the sky there; it is drawn at about its own size)
     const U = { uBank: {value:bank}, uFlat: { value: 0 }, uF: { value: new THREE.Vector3() }, uR: { value: new THREE.Vector3() }, uU: { value: new THREE.Vector3() }, uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uT: { value: 0 },
-      uBand: { value: new THREE.Color(0, 0, 0) }, uBandK: { value: 0 }, uBandDir: { value: new THREE.Vector2(-1, 0) }, uDither: { value: 0 }, uSpan: { value: 1 }, uSoft: { value: 0 }, m3dS: { value: SS }, m3dP: { value: PC }, m3dG: { value: SH } }; if (LVH) U.uDrop = { value: 0 };
+      uBand: { value: new THREE.Color(0, 0, 0) }, uBandK: { value: 0 }, uBandDir: { value: new THREE.Vector2(-1, 0) }, uDither: { value: 0 }, uSpan: { value: 1 }, uSoft: { value: 0 }, m3dS: { value: SS }, m3dP: { value: PC }, m3dG: { value: SH } }; if (LVH) U.uDrop = { value: 0 }; if (FRN) { U.m3dFv = { value: FR.F }; U.m3dFw = { value: FR.W }; }
     const mat = new THREE.ShaderMaterial({ uniforms: U, depthTest: true, depthWrite: false, fog: false,
       vertexShader: 'uniform vec3 uF; uniform vec3 uR; uniform vec3 uU; varying vec3 vDir;\nvoid main(){ vDir = uF + uR * position.x + uU * position.y; gl_Position = vec4(position.xy, 1.0, 1.0); }',
       fragmentShader: `uniform sampler2D uBank; uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uGlow; uniform vec3 uSun; uniform vec3 uR; uniform vec3 uF; uniform vec3 uU; uniform float uT; uniform float uFlat; uniform vec3 uBand; uniform float uBandK; uniform vec2 uBandDir; uniform float uDither; uniform float uSpan; uniform float uSoft; varying vec3 vDir;
 ${LVH ? 'uniform float uDrop;\n' : ''}uniform vec4 m3dS; uniform vec4 m3dG; uniform vec3 m3dP[${P_.length}];
-${PDEF}
+${PDEF}${FRN ? '\nuniform vec4 m3dFv; uniform vec4 m3dFw;' + FR.DOME : ''}
 float E0 = -0.2;   // the clouds' base, degrees over the horizon (set in main: further under it in a steep view, as G's)
 float h11(float n) { return fract(sin(n * 127.1 + 31.7) * 43758.5453); }
 vec2 h22(vec2 p) { vec3 a = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
@@ -523,7 +537,7 @@ void main(){ vec3 d = normalize(vDir);${LVH ? ' if (uDrop > 0.0) d = normalize(d
   float hz = mix(0.45, 1.0, gFit);
   vec3 c = mix(uHorizon, m3d_sm, smoothstep(0.0, 0.058 * hz, e)); c = mix(c, uZenith, smoothstep(0.015 * hz, 0.133 * uSpan, e));
   float s = max(dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)), 0.0);   // (main's glow: by day on the sun's side a few degrees up, by night the towns' all round from the horizon)
-  c += uGlow * mix(pow(s, 4.0) * e * 20.0 * exp(1.0 - e * 20.0), (0.6 + 0.4 * s) * exp(-e * 9.0), uFlat) * mix(1.0, smoothstep(0.0, 0.05, e), uSoft);
+  c += uGlow * mix(pow(s, 4.0) * e * 20.0 * exp(1.0 - e * 20.0), (0.6 + 0.4 * s) * exp(-e * 9.0), uFlat) * mix(1.0, smoothstep(0.0, 0.05, e), uSoft);${FRN ? FR.SKY : ''}
   float sb = max(dot(normalize(d.xz + 1e-5), uBandDir), 0.0), hb = smoothstep(0.0, 0.045, e) * exp(-max(e - 0.045, 0.0) * 13.0);   // (main's twilight band)
   c = mix(c, uBand, clamp(pow(sb, 1.2) * hb * uBandK, 0.0, 1.0));
   float el = asin(clamp(d.y, -1.0, 1.0)) * 57.29578, px = max(length(vec2(dFdx(el), dFdy(el))), 0.0001), A = mod(atan(d.x, -d.z) * 57.29578 + 180.0 + uT * 0.015, 360.0);
@@ -937,6 +951,7 @@ ${DT ? `      // five roofs, by building: terracotta, warm tar, slate blue, sage
   if (LVF) { Object.assign(FLOODS.eiffel[3], { lvEiffel: ['#ffc27a', 0.6, 3], lvEiffelDk: ['#ffb868', 0.5, 3] }); FLOODS.nyny[3].lvStatue = ['#d2ffe8', 1.3, 0.3, 0.06]; FLOODS.bellagio[3] = { lvCupola: ['#fff0d2', 0.22, 0.5, 0.9] }; }
   if (!LVO) Object.assign(FLOODS, { planethw: ['#ffc060', 0.5, 0.6], linq: ['#ffd070', 0.42, 0.7], flamingo: ['#ff8ac8', 0.42, 0.9], horseshoe: ['#7a9cff', 0.4, 1], circus: ['#ffc8a0', 0.4, 0.6], parkmgm: ['#ffe6c0', 0.42, 0.7], sahara: ['#ffe0c0', 0.4, 0.7], fashionshow: ['#c8b8ff', 0.4, 1], mirage: ['#ffe2b8', 0.26, 0.3], tmobile: ['#ffd0a0', 0.4, 0.8], strathotel: ['#ffcf88', 0.42, 0.8] });
   if (LVF) FLOODS.mgm = FLOOD_LV.concat([{ lvLion: ['#ffd692', 1.2, 0.3, 0.1], lvLionDk: ['#ffc878', 1, 0.3, 0.1], lvLionStone: ['#ffe2b0', 0.6, 0.3] }]);
+  if (FRN) { /* (the lit landmarks a little fuller beside the lit city) */ FLOODS.pyramid[0] = '#ffe4bd'; FLOODS.pyramid[1] = 0.62; FLOODS.pyramid[2] = 1.3; FLOODS.ferry[1] = 1; FLOODS.cityhall[1] = 0.85; FLOODS.cityhall[2] = 0.5; FLOODS.sutro[1] = 0.4; }
 if (window.M3D.land && window.M3D.land.EB) FLOODS.portcranes = ['#ffd08c', 0.62, 0.9];   // (the port's cranes stand in the yard's own warm light)
 // the light of landmark id, for its geometry g (names, mat: its materials; day: their day colours, linear; lin: hex to linear): four numbers a corner, or null where it has none
   function light(id, g, names, mat, day, lin, away) {
@@ -953,7 +968,7 @@ if (window.M3D.land && window.M3D.land.EB) FLOODS.portcranes = ['#ffd08c', 0.62,
   // (with the pop, whose night glow is about four times as strong and starts lower (js/map3d/post.js), the brightest of this light is eased under what that glow takes for a lamp, by its brightness alone: Coit Tower's foot went to blank white)
   if (SFG) FLOODS.cityhall.push({ sfDome: ['#ffcc80', 0.45, 0.3, 0.55, 1], sfGold: ['#ffd27a', 1.6, 3] });   // (the fifth number: also on what has a light of its own, as the dome has; without it that gets none of this; warm gold, from the dome's foot up and weaker towards the lantern, so its ribs still read. City Hall's dome lit as a whole, as it is in life: from across the city it is what the building is known by, and by its few small lamps alone it was a dim spot)
   const FLOODF = !FLOOD ? '' : !PO ? `if (uFlood > 0.0) totalEmissiveRadiance += vFlood.rgb * exp(-max(vFlood.a * 32.0, 0.0)) * uFlood * clamp(diffuseColor.rgb / max(vColor.rgb, vec3(0.01)), 0.0, 1.2);`
-    : `if (uFlood > 0.0) { vec3 fl = vFlood.rgb * exp(-max(vFlood.a * 32.0, 0.0)) * uFlood * clamp(diffuseColor.rgb / max(vColor.rgb, vec3(0.01)), 0.0, 1.2); float fy = dot(fl, vec3(0.3, 0.59, 0.11)); if (fy > 0.26) fl *= (0.26 + 0.16 * (1.0 - exp((0.26 - fy) / 0.16))) / fy; totalEmissiveRadiance += fl; }`;
+    : `if (uFlood > 0.0) { vec3 fl = vFlood.rgb * exp(-max(vFlood.a * 32.0, 0.0)) * uFlood * clamp(diffuseColor.rgb / max(vColor.rgb, vec3(0.01)), 0.0, 1.2); float fy = dot(fl, vec3(0.3, 0.59, 0.11)); if (fy > 0.26) fl *= (0.26 + 0.16 * (1.0 - exp((0.26 - fy) / 0.16))) / fy; totalEmissiveRadiance += fl${FRN ? ' * (1.0 + 1.4 * m3dFv.w * smoothstep(0.012, 0.05, length(vViewPosition) * m3dFv.x))' : ''}; }`;
   const WHITEF = WHITE ? `if (m3dS.x < 0.5 && (twK < 1.5 || twK > 2.5)) { vec3 wo = outgoingLight; float wl = min(wo.r, min(wo.g, wo.b)), wm = smoothstep(0.50, 0.90, wl);
     wo = mix(wo, min(wo, vec3(0.55)) + 0.27 * (1.0 - exp(-max(wo - 0.55, 0.0) / 0.27)), smoothstep(0.35, 0.60, wl));   // (only what is near white: a strong colour, the Golden Gate's orange, and a glass face keep theirs)
 #if NUM_DIR_LIGHTS > 0
@@ -1142,9 +1157,9 @@ ${GLI ? `    float sheen0 = sheen, gust = smoothstep(.30,.66,m3dBr(gp/vec2(5.3,3
       totalEmissiveRadiance += vec3(0.92,0.30,0.062)*streak*0.92*m3d_k2.y;
     }
   }
-  if (m3dG.w > 0.0) {   // (NM: from above, with no horizon in the picture, the sea was one flat navy: the moon's sheen on it, in broad soft patches, more the flatter it is seen; and the town's light on the water along its shore)
+  ${FR ? FR.WATER : ''}${FRN ? 'if (m3dG.w + M3DFR > 0.0)' : 'if (m3dG.w > 0.0)'} {   // (NM: from above, with no horizon in the picture, the sea was one flat navy: the moon's sheen on it, in broad soft patches, more the flatter it is seen; and the town's light on the water along its shore)
     float patchy = m3dBr(gp / 14.0 + 3.0) * 0.6 + m3dBr(gp * vec2(1.0, 1.7) / 5.0 + 11.0) * 0.4, flat1 = 1.0 - smoothstep(0.12, 0.85, gV.y);
-    totalEmissiveRadiance += m3dG.w * (1.0 - sand) * (1.0 - 0.7 * m3dS.y) * (vec3(0.012, 0.028, 0.080) * (${qn('nsh', 0.6).toFixed(3)} * (0.12 + 0.95 * flat1) * (0.75 + 0.5 * smoothstep(0.3, 0.7, patchy)))
+    totalEmissiveRadiance += ${FRN ? '(m3dG.w + M3DFR)' : 'm3dG.w'} * (1.0 - sand) * (1.0 - 0.7 * m3dS.y) * (vec3(0.012, 0.028, 0.080) * (${qn('nsh', 0.6).toFixed(3)} * (0.12 + 0.95 * flat1) * (0.75 + 0.5 * smoothstep(0.3, 0.7, patchy)))
       + vec3(0.85, 0.36, 0.52) * (${qn('nsg', 0.015).toFixed(4)} * smoothstep(0.25, 1.0, sn) * smoothstep(0.32, 0.85, m3dTownK(gp)))); }
   if (m3dG.y > 0.5) { float sd = max(dot(gR, uSun), 0.0), sg = max(dot(reflect(-gV, normalize(vec3(-fs.x, 1.0, -fs.y))), uSun), 0.0);
     totalEmissiveRadiance += min(uSunC * (pow(sd, 40.0) * 0.07 * clamp(0.5 + 8.0 * dot(sl, vec2(1.0, 0.7)), 0.0, 1.5) + pow(sg, 300.0) * 0.55 * fk), vec3(0.28)) * ${GW.glit.toFixed(3)} * m3d_k1.z * (1.0 - sand);
@@ -1316,7 +1331,8 @@ float spHill = 0., spLawn = 0., spNo = 0., spSand = 0., spPave = 0., spTar = 0.,
   const NREAL = `if (m3dG.w > 0.0 && m3dKd < 0.5) { float hy = max(dot(vFab.rgb, vec3(0.3, 0.59, 0.11)), 1e-4), far = m3dG.w * smoothstep(26.0, 64.0, length(vViewPosition));
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0), vFab.rgb / hy, 0.85) * vec3(0.92, 1.0, 1.65) * (${qn('nrf', 0.075).toFixed(4)} * (0.75 + 0.5 * fract(m3dFt * 37.43))), ${qn('nrk', 0.8).toFixed(3)} * far); }`;
   // the freeways, their flat ribbons (x: across, -1 to 1) and their decks: asphalt, not blue, with one soft warm stream of lamps and traffic down the middle, uneven along the way
-  const NROAD = (x, p, k, out) => `if (m3dG.z > 0.0) { float rx = ${x}; vec2 rp = ${p}; float rn = m3dBr(rp / 1.5) * 0.6 + m3dBr(rp / 0.5 + 9.0) * 0.4;
+  // (kf: where the ribbon is under js/map3d/far.js's night, whose stream also runs where the road thins out)
+  const NROAD = (x, p, k, out, kf) => (FRN ? FR.NROAD(x, p, kf || k, out) : '') + `if (m3dG.z > 0.0) { float rx = ${x}; vec2 rp = ${p}; float rn = m3dBr(rp / 1.5) * 0.6 + m3dBr(rp / 0.5 + 9.0) * 0.4;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.026, 0.024, 0.046), m3dG.z * ${k}); ${out} += vec3(1.0, 0.46, 0.15) * (${qn('nrd', 0.14).toFixed(3)} * m3dG.z * ${k} * (0.35 + 1.0 * smoothstep(0.32, 0.68, rn)) * exp(-rx * rx * 3.2)); }
 `;
   // ---- the walls of the Las Vegas Strip (js/map3d/icons-lv2.js; ?m3d-vegas=old none of it is asked for) ----

@@ -916,7 +916,7 @@ float fg = uGrow * texture2D(uPlace, vec2((aB.w + 0.5) / uTexW, 0.75)).r * (1.0 
 vec3 transformed = step(0.02, fg) * vec3(position.x, aB.x + (position.y - aB.x) * fg * uRise + fpl.a, position.z);`;
     const uni = s => { for (const k in U) s.uniforms[k] = U[k]; };
     const mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.84 });
-    const NEW = look === 'a' || look === 'b' || look === 'c'; mat.customProgramCacheKey = () => 'm3d-real' + (NEW ? '-' + look : '') + (window.M3D.paint && window.M3D.paint.live ? '-p' : '') + (EON ? '-e' : '') + (RON ? '-r' : '') + (GON ? '-g' : '') + (window.M3D.paint && window.M3D.paint.live && window.M3D.paint.PO ? '-o' : '');
+    const NEW = look === 'a' || look === 'b' || look === 'c'; if (M3D.far) mat.defines.M3D_WIN = 1; mat.customProgramCacheKey = () => 'm3d-real' + (NEW ? '-' + look : '') + (window.M3D.paint && window.M3D.paint.live ? '-p' : '') + (EON ? '-e' : '') + (RON ? '-r' : '') + (GON ? '-g' : '') + (window.M3D.paint && window.M3D.paint.live && window.M3D.paint.PO ? '-o' : '');
     // the looks. K: how strongly the windows are drawn; G: how far a glass face goes to the glass colour; R: how dark the line
     // inside a roof's coping; c keeps the plain walls' faint floors and takes the roofs only
     const LK = { a: { K: 1, G: 0.5, R: 0.13 }, b: { K: 1.7, G: 0.8, R: 0.2 }, c: { K: 0, G: 0, R: 0.13 } }[look] || {}, fl = v => v.toFixed(3);
@@ -1093,7 +1093,7 @@ if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = $
     light=mix(warm,chill,step(.80,palette)*(.4+.6*office));
     float whole=step(.90,h2)*office*step(hh*.12,y); on=max(on,whole*step(.10,room));
     brightness=min(${(1.18 * PO.n).toFixed(3)}*(.34+.80*row)*(.40+.75*h1)*(1.+1.3*step(.88,fract(room*23.7))),1.5);
-    distant=.085*occ*(.36+office)*${PO.n.toFixed(3)}; }` : ''}
+    distant=.085*occ*(.36+office)*${PO.n.toFixed(3)}; }` : ''}${M3D.far ? M3D.far.WIN : ''}
   float local=on*brightness*mask*mid;
   // Recess the dark windows below the reflected sky. Fade mullions before they alias.
   float reveal=panes*mid*(.28+.72*office);

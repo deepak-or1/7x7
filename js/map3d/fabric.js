@@ -17,6 +17,7 @@
 (function () {
   'use strict';
   const PACK = window.M3D.packed || null;         // lists in little room (js/map3d/land.js); null with ?m3d-phone=old
+  const GLO = window.M3D && window.M3D.glow || null;   // (js/map3d/glow.js: the light in a window and on the wall round it, by night)
   const FARN = !!(window.M3D && window.M3D.far && window.M3D.far.N);   // (js/map3d/far.js, the night: a lit window has a lamp of its own colour)
   const CS = 12;                                  // the side of a chunk, in map units
   const CLEAR = 0.2;                              // the least room between a building and the edge of its block's top or a line between sections
@@ -767,7 +768,7 @@ if (vRow.z > .5) {
   c=mix(c,entry,door*detail);
   if (uWin.r > 0.) {
     float room = floor(x*3.+.5)+step(.46,y)*5.+vLot.y*173.;
-${FARN ? '    m3dTn = m3dTone(fract(room*.381+vLot.y*7.), step(.94,fract(room*.77)));\n' : ''}    homeLight = mix(.073,step(.59,fract(room*.618))*pane*(1.-.48*sash),detail);
+${FARN ? '    m3dTn = m3dTone(fract(room*.381+vLot.y*7.), step(.94,fract(room*.77)));\n' : ''}    homeLight = mix(.073,step(.59,fract(room*.618))*pane*(1.-.48*sash),detail);${GLO ? '\n    if (m3dFv.w > 0.) { vec2 gw = m3dHouse(vec2(wx*4.55,wy*7.4)/.68, fract(room*.271), detail); float go = step(.59,fract(room*.618))*detail, gp = pane*(1.-.48*sash); homeGlow = m3dHeat(m3dTn,gw.x)*(go*gp) + m3dTn*(go*.10*(1.-pane)*gw.y) + m3dTn*(.073*(1.-detail)); m3dGs = go*gp*smoothstep(.35,1.5,gw.x); }' : ''}
   }
   diffuseColor.rgb = c;
 } else` : ''}
@@ -821,12 +822,15 @@ bool top = normal.y > 0.5 || uv.x != 0.0; float ft = aInfo.y;
 vec3 fc = mix(fpl.rgb, uPale, top ? uRoofK : uWallK) * (0.9 + 0.2 * fract(ft * 7.31));
 if (top && fract(ft * 3.17) > 0.8) fc = mix(fc, fpl.rgb * 0.8, 0.55);
 vFab = fc; vWin = vec3((abs(normal.x) > 0.5 ? position.z * aSize.z : position.x * aSize.x) + ft * 9.0, position.y * aSize.y / aHx, top ? 0.0 : 1.0);`));
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFab; varying vec3 vWin; uniform vec3 uWin;' + (HS ? '\nvarying float vH; varying vec3 vLot;' + (rows ? ' varying vec4 vRow;' : '') : ''))
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFab; varying vec3 vWin; uniform vec3 uWin;' + (GLO ? '\nvec3 homeGlow = vec3(0.0); float rwBx(float x, float a, float b, float w) { return smoothstep(a - w, a + w, x) * (1.0 - smoothstep(b - w, b + w, x)); }' : '') + (HS ? '\nvarying float vH; varying vec3 vLot;' + (rows ? ' varying vec4 vRow;' : '') : ''))
         .replace('#include <color_fragment>', 'diffuseColor.rgb = vFab;' + HF + (PT && PT.FABF ? '\n' + PT.FABF : '') + (HS ? '\n// m3d-look\n' : ''))
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += ' + (FARN ? 'mix(uWin,m3dTn*(1.05*m3dFw.y),m3dFv.w)' : 'uWin') + '*homeLight; else ' : ''}if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(.077,.062), wi = floor(wc), wf = wc - wi;
+${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += ' + (FARN ? GLO ? 'mix(uWin*homeLight,homeGlow*(1.05*m3dFw.y),m3dFv.w)' : 'mix(uWin,m3dTn*(1.05*m3dFw.y),m3dFv.w)*homeLight' : 'uWin*homeLight') + '; else ' : ''}if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(.077,.062), wi = floor(wc), wf = wc - wi;
   float lit = step(0.6, fract(sin(dot(wi, vec2(12.9898, 78.233))) * 43758.5453)) * step(0.22, wf.x) * step(wf.x, 0.78) * step(0.3, wf.y) * step(wf.y, 0.74);
-  float fw = max(fwidth(wc.x), fwidth(wc.y)); totalEmissiveRadiance += uWin * mix(lit, 0.1, clamp(fw * 1.4 - 0.25, 0.0, 1.0)) * vWin.z; }`);
+  float fw = max(fwidth(wc.x), fwidth(wc.y))${GLO ? `, gf = clamp(fw * 1.4 - 0.25, 0.0, 1.0); vec2 ga = max(fwidth(wc) * 0.6, vec2(0.05)); vec3 gl = uWin * mix(lit, 0.1, gf);
+  if (m3dFv.w > 0.0) { float gh = fract(sin(dot(wi, vec2(12.9898, 78.233))) * 43758.5453), go = step(0.6, gh), gm = rwBx(wf.x, 0.22, 0.78, ga.x) * rwBx(wf.y, 0.30, 0.74, ga.y), gb = 0.45 + 0.9 * fract(gh * 31.0); vec2 gr = m3dHouse((wf - vec2(0.5, 0.52)) / vec2(0.28, 0.22), fract(gh * 77.0), 1.0 - gf); vec3 gt = m3dTone(fract(gh * 57.0), step(0.94, fract(gh * 17.0))) * m3dFw.y;
+    gl = mix(gl, mix((m3dHeat(gt, gr.x * gb * 1.15) * gm + gt * (gb * gr.y * (1.0 - gm)) * (diffuseColor.rgb * 0.7 + 0.02)) * go, gt * 0.1, gf), m3dFv.w); m3dGs = go * gm * (1.0 - gf) * vWin.z * smoothstep(0.35, 1.5, gr.x * gb * 1.15); }
+  totalEmissiveRadiance += gl * vWin.z; }` : '; totalEmissiveRadiance += uWin * mix(lit, 0.1, clamp(fw * 1.4 - 0.25, 0.0, 1.0)) * vWin.z; }'}`);
     };
     const tree = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.95 });
     // what the key light's shadow pass draws: the same shapes
@@ -1050,7 +1054,7 @@ const vec3 rwC[6] = ${pal(['#b4493a', '#3b6d95', '#3f8768', '#d8822c', '#8b9398'
 float rwB(vec2 p, vec2 c, vec2 h, vec2 a) { vec2 q = 1.0 - smoothstep(h - a, h + a, abs(p - c)); return q.x * q.y; }`)
         .replace('#include <color_fragment>', FRAG + (PT && PT.FABF ? '\n' + PT.FABF : '') + '\n// m3d-look\n')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (rwSl != 0.0) normal = normalize(normal + vZv * rwSl);')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += ' + (FARN ? 'mix(uWin, m3dTn * (1.1 * m3dFw.y), m3dFv.w)' : 'uWin') + ' * rwLit;');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += ' + (FARN ? 'mix(uWin, m3dTn * (1.1 * m3dFw.y), m3dFv.w)' : 'uWin') + ' * rwLit;' + (GLO ? '\nif (m3dFv.w > 0.0) { totalEmissiveRadiance += m3dTn * (rwHa * m3dFv.w * m3dFw.y) * (diffuseColor.rgb * 0.75 + 0.02); m3dGs = rwGs; }' : ''));
     }; return mat; };
     // what shows of a foundation of more than SEAT_F (FIX3): a storey of its own under the house, darker than its walls, a string course over it. To the street a garage door as wide as the house's own, with a row of windows over it where the drop is more than a storey; on the other sides, and all round a building in its own grounds, a
     // small window to every 3.4 m, as many rows of them as there are storeys. bE: how deep it goes at the row's corners, and bd how far down this point is, both in metres of the house
@@ -1064,7 +1068,7 @@ float rwB(vec2 p, vec2 c, vec2 h, vec2 a) { vec2 q = 1.0 - smoothstep(h - a, h +
     c = b * (kd == 2.0 || kd == 3.0 ? 0.95 : 1.0); rwLit = 0.0; }
 `;
     const FRAG = `
-float rwLit = 0.0, rwSl = 0.0;${FIX3 ? ' rJ = mod(floor(vRh.w / 256.0), 8.0);' : ''}
+float rwLit = 0.0, rwSl = 0.0;${GLO ? ' float rwHa = 0.0, rwGs = 0.0;' : ''}${FIX3 ? ' rJ = mod(floor(vRh.w / 256.0), 8.0);' : ''}
 { float kd = floor(vRow.z + 0.5), sd = vRs.x, cnt = vRs.y, ks = vRs.z, lk = floor(vRs.w * 0.5 + 0.01), one = vRs.w - 2.0 * lk, hw = vRg.z, H = vRow.w, dp = vRg.y, S = 1.0 - m3dS.x, ex = ${FIX3 ? 'mod(vRh.w, 256.0)' : 'vRh.w'}, grd = step(31.5, ex);${ROW_CLEAR ? ' bool civ = ex > 95.5; float hip = step(98.5, ex);' : ''}
   float j = clamp(floor(vRow.x), 0.0, cnt - 1.0), uh = vRow.x - j - 0.5;
 #ifdef ROW_FAR
@@ -1137,13 +1141,13 @@ float rwLit = 0.0, rwSl = 0.0;${FIX3 ? ' rJ = mod(floor(vRh.w / 256.0), 8.0);' :
     if (kd == 4.0) c *= 0.93; else { if (grd < 0.5) { if (kd == 3.0) c *= (vRow.x < 0.5 ? -rowEnd(ex, 0.0, cnt) : vRow.x > cnt - 0.5 ? (cnt > 1.5 ? rowEnd(ex, cnt - 1.0, cnt) : step(1.5, mod(ex, 4.0))) : 0.0) > 0.5 ? 0.94 / 0.96 : 0.94; else if (front < 0.5) c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.25) * 0.95; else if (ks < 0.5) c *= 1.0 - 0.20 * (1.0 - smoothstep(0.13 - fw.y, 0.13 + fw.y, v)); }
       c *= mix(1.0, 0.88, front) * (0.80 + 0.20 * smoothstep(0.0, 0.16, v)); c *= 1.0 - 0.16 * front * smoothstep(0.80, 0.93, v) * (1.0 - smoothstep(0.93, 0.95, v)); rwLit = 0.88 * (ks < 0.5 ? 0.034 : 0.048); }
   } else {
-    float det = 1.0 - smoothstep(0.085, 0.26, max(fw.x, fw.y * 1.1) / 0.6), front = kd < 1.5 || kd == 5.0 || kd == 6.0 ? 1.0 : 0.0, m = 0.0, pane = 0.0, room = 0.0, dark = 0.0, glow = 0.0; vec2 p = vec2(u, v);
+    float det = 1.0 - smoothstep(0.085, 0.26, max(fw.x, fw.y * 1.1) / 0.6), front = kd < 1.5 || kd == 5.0 || kd == 6.0 ? 1.0 : 0.0, m = 0.0, pane = 0.0, room = 0.0, dark = 0.0, glow = 0.0; vec2 p = vec2(u, v);${GLO ? ' vec2 rwQ = vec2(9.0);   // (where in its window the point is, -1 to 1 across and up it: each kind of wall sets it for its own)' : ''}
     vec3 dcol = vec3(0.0); float dr = 0.0;
     float FL = ks < 0.5 ? clamp(floor((hm - 1.3) / 3.2 + 0.5), 1.0, 7.0) : clamp(floor(hm / 3.1 + 0.5), 1.0, 7.0),   // (floors of a real house's height)
       b0 = ks < 0.5 ? 0.13 : 0.0, fy = (v - b0) / (0.93 - b0) * FL, fi = floor(fy), ft = fy - fi, afy = fw.y * FL / (0.93 - b0);
     ${ROW_CLEAR ? 'if (civ) { FL = clamp(floor(hm / 4.6 + 0.5), 1.0, 4.0); fy = v / 0.93 * FL; fi = floor(fy); ft = fy - fi; afy = fw.y * FL / 0.93; } ' : ''}if (grd > 0.5 && kd != 4.0) {   // a building in its own grounds: rows of sash windows on every side, a door in the long ones, a porch's line between the floors
       float L = kd > 2.5 ? dp : hw, q = kd > 2.5 ? vRg.w / dp : uh, aq = (kd > 2.5 ? fD : fA * hw) / L * 0.6 + 1e-4, n = ${ROW_CLEAR ? 'civ ? clamp(floor(L / 0.044), 2.0, 16.0) : ' : ''}clamp(floor(L / 0.024), 2.0, 24.0), odd = mod(n, 2.0), gx = q * n - 0.5 * (1.0 - odd), gi = floor(gx + 0.5), wx = (gx - gi) / n, in0 = step(0.0, fi) * step(fi, FL - 0.5) * step(abs(gi + 0.5 * (1.0 - odd)), n * 0.5 - 0.4);
-      det *= 1.0 - smoothstep(0.15, 0.45, aq * n); m = rwB(vec2(wx, ft), vec2(0.0, 0.5), vec2(0.25 / n, 0.30), vec2(aq, afy)) * in0; pane = rwB(vec2(wx, ft), vec2(0.0, 0.5), vec2(0.17 / n, 0.24), vec2(aq, afy)) * in0; glow = m; room = gi * 3.0 + fi;
+      det *= 1.0 - smoothstep(0.15, 0.45, aq * n); m = rwB(vec2(wx, ft), vec2(0.0, 0.5), vec2(0.25 / n, 0.30), vec2(aq, afy)) * in0; pane = rwB(vec2(wx, ft), vec2(0.0, 0.5), vec2(0.17 / n, 0.24), vec2(aq, afy)) * in0; glow = m; room = gi * 3.0 + fi;${GLO ? ' if (in0 > 0.5) rwQ = vec2(wx * n / 0.17, (ft - 0.5) / 0.24);' : ''}
       if (kd > 2.5 && fi < 0.5 && ${ROW_CLEAR ? '(civ ? abs(gi) : mod(gi + floor(sd * 7.0), 4.0))' : 'mod(gi + floor(sd * 7.0), 4.0)'} < 0.5) { dr = rwB(vec2(wx, ft), vec2(0.0, 0.36), vec2(0.2 / n, 0.38), vec2(aq, afy)) * in0; dcol = ex > 63.5 ? ${lin('#5b6f7c')} : ${lin('#4d5a4c')}; pane *= 1.0 - dr; }
       m = max(m, max(smoothstep(0.93 - fw.y, 0.93 + fw.y, v), ex > 63.5 ? 0.0 : 0.8 * step(0.5, fi) * (1.0 - smoothstep(0.05, 0.05 + afy * 1.5, ft)))); if (ex < 63.5) c *= 1.0 - 0.07 * det * step(0.5, fract(v * 30.0)) * (1.0 - smoothstep(0.010, 0.022, fw.y));
     } else if (kd == 4.0) {   // the gable over the front: shingles, a vent, a board along its edge
@@ -1152,17 +1156,17 @@ float rwLit = 0.0, rwSl = 0.0;${FIX3 ? ' rJ = mod(floor(vRh.w / 256.0), 8.0);' :
     } else if (kd == 3.0) {   // a side wall, where it shows over a lower neighbour or at the end of the row
       c *= 0.94; float q = vRg.w / dp, aq = fD / dp * 0.6 + 1e-4, cor = vRow.x < 0.5 ? -rowEnd(ex, 0.0, cnt) : vRow.x > cnt - 0.5 ? (cnt > 1.5 ? rowEnd(ex, cnt - 1.0, cnt) : step(1.5, mod(ex, 4.0))) : 0.0, lng = step(0.17, dp), n = cor > 0.5 ? clamp(floor(dp / 0.026), 3.0, 14.0) : lng > 0.5 ? clamp(floor(dp / 0.042), 5.0, 16.0) : 5.0, evn = 0.5 * (1.0 - mod(n, 2.0)); det *= 1.0 - smoothstep(0.15, 0.45, aq * n); float gx = q * n - evn, gi = floor(gx + 0.5), wx = (gx - gi) / n;   // (cor: it stands on a corner, a front in all but the door)
       if (cor > 0.5) { c /= 0.96; m = max(smoothstep(0.935 - fw.y, 0.935 + fw.y, v), ks < 0.5 ? 0.7 * step(0.5, fi) * (1.0 - smoothstep(0.03, 0.03 + afy * 1.5, ft)) : 0.0); }
-      if (abs(gi + evn) < (cor + lng > 0.5 ? n * 0.5 - 0.4 : 1.6) && fract(sd * 23.0 + gi * 0.38) < 0.85) { float mw = rwB(vec2(wx, ft), vec2(0.0, 0.5), vec2(0.21 / n, 0.29), vec2(aq, afy)) * step(0.0, fi) * step(fi, FL - 0.5) ; m = max(m, mw); pane = rwB(vec2(wx, ft), vec2(0.0, 0.5), vec2(0.145 / n, 0.235), vec2(aq, afy)) * step(0.5, mw); glow = mw; room = gi * 3.0 + fi; }
+      if (abs(gi + evn) < (cor + lng > 0.5 ? n * 0.5 - 0.4 : 1.6) && fract(sd * 23.0 + gi * 0.38) < 0.85) { float mw = rwB(vec2(wx, ft), vec2(0.0, 0.5), vec2(0.21 / n, 0.29), vec2(aq, afy)) * step(0.0, fi) * step(fi, FL - 0.5) ; m = max(m, mw); pane = rwB(vec2(wx, ft), vec2(0.0, 0.5), vec2(0.145 / n, 0.235), vec2(aq, afy)) * step(0.5, mw); glow = mw; room = gi * 3.0 + fi;${GLO ? ' if (fi > -0.5 && fi < FL - 0.5) rwQ = vec2(wx * n / 0.145, (ft - 0.5) / 0.235);' : ''} }
     } else if (front < 0.5) {   // the back: sash windows in two columns, a stair of wood
-      c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.25) * 0.95; float wx = abs(u) - 0.22; vec2 q = vec2(wx, ft); m = rwB(q, vec2(0.0, 0.5), vec2(0.115, 0.27), vec2(fw.x, afy)) * step(0.0, fi) * step(fi, FL - 0.5); pane = rwB(q, vec2(0.0, 0.5), vec2(0.085, 0.225), vec2(fw.x, afy)) * step(0.5, m); glow = m; room = step(0.0, u) * 5.0 + fi;
+      c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.25) * 0.95; float wx = abs(u) - 0.22; vec2 q = vec2(wx, ft); m = rwB(q, vec2(0.0, 0.5), vec2(0.115, 0.27), vec2(fw.x, afy)) * step(0.0, fi) * step(fi, FL - 0.5); pane = rwB(q, vec2(0.0, 0.5), vec2(0.085, 0.225), vec2(fw.x, afy)) * step(0.5, m); glow = m; room = step(0.0, u) * 5.0 + fi;${GLO ? ' if (fi > -0.5 && fi < FL - 0.5) rwQ = vec2(wx / 0.085, (ft - 0.5) / 0.225);' : ''}
     } else if (ks < 0.5) {
       // tall and narrow: a stoop, a door under a hood at one side, bays with three sashes a floor at the other, belts of trim between floors
       vec2 af = vec2(fw.x, afy); float in0 = step(0.0, fi) * step(fi, FL - 0.5);
       float w3 = min(abs(u - 0.17), abs(abs(u - 0.17) - 0.155)), mid = step(abs(u - 0.17), 0.09), hx = mix(0.036, 0.066, mid);
-      m = rwB(vec2(w3, ft), vec2(0.0, 0.47), vec2(hx + 0.017, 0.32), af) * in0; pane = rwB(vec2(w3, ft), vec2(0.0, 0.47), vec2(hx, 0.285), af) * in0; glow = m; room = fi * 3.0 + mid;
+      m = rwB(vec2(w3, ft), vec2(0.0, 0.47), vec2(hx + 0.017, 0.32), af) * in0; pane = rwB(vec2(w3, ft), vec2(0.0, 0.47), vec2(hx, 0.285), af) * in0; glow = m; room = fi * 3.0 + mid;${GLO ? ' if (in0 > 0.5) rwQ = vec2(w3 / hx, (ft - 0.47) / 0.285);' : ''}
       if (kd < 1.5) {
         float up = step(0.5, fi); vec2 q = vec2(u + 0.29, ft);
-        m = max(m, up * in0 * rwB(q, vec2(0.0, 0.47), vec2(0.105, 0.335), af)); float p2 = up * in0 * rwB(q, vec2(0.0, 0.47), vec2(0.075, 0.285), af); if (p2 > 0.5) room = 11.0 + fi; pane = max(pane, p2);
+        m = max(m, up * in0 * rwB(q, vec2(0.0, 0.47), vec2(0.105, 0.335), af)); float p2 = up * in0 * rwB(q, vec2(0.0, 0.47), vec2(0.075, 0.285), af); if (p2 > 0.5) ${GLO ? '{ room = 11.0 + fi; rwQ = vec2((u + 0.29) / 0.075, (ft - 0.47) / 0.285); }' : 'room = 11.0 + fi;'} pane = max(pane, p2);
         float hd = (1.0 - up) * step(0.0, v); m = max(m, hd * rwB(vec2(u + 0.29, fy), vec2(0.0, 0.36), vec2(0.155, 0.5), af)); dr = hd * rwB(vec2(u + 0.29, fy), vec2(0.0, 0.30), vec2(0.095, 0.44), af);
         dcol = a2 < 0.35 ? ${lin('#7a3326')} : a2 < 0.7 ? ${lin('#2f4a45')} : ${lin('#4a3326')}; dcol = mix(dcol, vec3(0.55, 0.42, 0.22), 0.5 * step(0.50, fy) * step(abs(u + 0.29), 0.06)); }
       float base = 1.0 - smoothstep(b0 - fw.y, b0 + fw.y, v); c *= 1.0 - 0.20 * base;
@@ -1180,7 +1184,7 @@ float rwLit = 0.0, rwSl = 0.0;${FIX3 ? ' rJ = mod(floor(vRh.w / 256.0), 8.0);' :
       if (kd < 1.5) { m = g0 * 0.8; dr = g1; dcol = a2 < 0.45 ? ivory * 0.92 : a2 < 0.7 ? ${lin('#9b7350')} : mix(wall, ivory, 0.35) * 0.82; dcol *= 1.0 - 0.20 * step(0.78, fract(vv * 13.0)) * det; float wy = max(ar * step(vv, 0.34), lk > 8.5 ? 0.0 : ac * step(0.33, vv) * step(vv, 0.47)) * step(0.0, v); if (wy > dr) { dr = wy; dcol = vec3(0.10, 0.075, 0.06); } }
       float tw = 0.25, xx = u - 0.14, x3 = abs(xx) < 0.095 ? xx : abs(xx) - 0.175; glow = rwB(vec2(xx, vv), vec2(0.0, 0.70), vec2(tw, 0.155), fw); m = max(m, glow); pane = rwB(vec2(x3, vv), vec2(0.0, 0.70), vec2(abs(xx) < 0.095 ? 0.083 : 0.052, 0.125), fw); room = fk * 11.0;
       if (lk > 8.5) { tw = lk > 10.5 ? 0.33 : 0.29; float th = lk > 10.5 ? 0.17 : 0.135, bar = abs(fract(xx / (tw * 0.66) + 0.5) - 0.5) * tw * 0.66; glow = rwB(vec2(xx, vv), vec2(0.0, 0.70), vec2(tw, th), fw); m = max(m, glow); pane = rwB(vec2(xx, vv), vec2(0.0, 0.70), vec2(tw - 0.018, th - 0.025), fw) * (1.0 - 0.85 * (1.0 - smoothstep(0.008, 0.008 + fw.x * 1.5, bar))); }   // (since the 1950s: one wide window in plain bars)
-      if (kd < 1.5) { m = max(m, rwB(p, vec2(-0.31, 0.71), vec2(0.10, 0.135), fw)); float p2 = rwB(p, vec2(-0.31, 0.71), vec2(0.072, 0.105), fw); if (p2 > 0.5) room = 7.0 + fk * 11.0; pane = max(pane, p2); }
+${GLO ? '      if (up > 0.5) rwQ = vec2(xx / tw, (vv - 0.70) / 0.13);\n' : ''}      if (kd < 1.5) { m = max(m, rwB(p, vec2(-0.31, 0.71), vec2(0.10, 0.135), fw)); float p2 = rwB(p, vec2(-0.31, 0.71), vec2(0.072, 0.105), fw); if (p2 > 0.5) ${GLO ? '{ room = 7.0 + fk * 11.0; rwQ = vec2((u + 0.31) / 0.072, (vv - 0.71) / 0.105); }' : 'room = 7.0 + fk * 11.0;'} pane = max(pane, p2); }
       fw = fo; p = pf; float cap = smoothstep(0.945 - fw.y, 0.945 + fw.y, v), bl = 1.0 - smoothstep(0.012, 0.012 + fw.y, abs(v - g - 0.005)); m = max(m, max(cap, bl * 0.7));
       c = mix(c, c * 0.86, step(kd, 1.5) * step(v, g) * step(0.6, a3) * det);
     }
@@ -1190,7 +1194,9 @@ float rwLit = 0.0, rwSl = 0.0;${FIX3 ? ' rJ = mod(floor(vRh.w / 256.0), 8.0);' :
       c = mix(c * mix(1.0, 0.88, front), mix(mix(c, ivory, m), mix(glass, ivory, 0.6 * sash), pane), det); c = mix(c, dcol * (kd < 6.5 ? mix(0.3, 1.0, S) : 1.0), dr * det); c *= 1.0 - 0.45 * dark * det;
       c *= 0.80 + 0.20 * smoothstep(0.0, 0.16, v); c *= 1.0 - 0.16 * front * smoothstep(0.80, 0.93, v) * (1.0 - smoothstep(0.93, 0.95, v));
       float lamp = 1.0 - smoothstep(0.17, 0.5, max(fw.x, fw.y * 1.1) / 0.6); if (kd == 3.0) lamp *= 1.0 - smoothstep(0.03, 0.09, fD / dp * 0.6);   // (a lit window is seen from further off than its frame)
-      float lt = fract(sd * 173.0 + ${FIX3 ? '(j + rJ)' : 'j'} * 0.618 + room * 0.381); ${FARN ? 'm3dTn = m3dTone(fract(lt * 31.0), step(0.93, fract(lt * 17.0))); ' : ''}rwLit = 0.88 * mix(ks < 0.5 ? 0.034 : 0.048, step(ks < 0.5 ? 0.67 : 0.42, lt) * (0.62 + 0.38 * step(0.84, lt)) * max(pane * (1.0 - 0.35 * sash), 0.6 * glow), lamp); }
+      float lt = fract(sd * 173.0 + ${FIX3 ? '(j + rJ)' : 'j'} * 0.618 + room * 0.381); ${FARN ? 'm3dTn = m3dTone(fract(lt * 31.0), step(0.93, fract(lt * 17.0))); ' : ''}rwLit = 0.88 * mix(ks < 0.5 ? 0.034 : 0.048, step(ks < 0.5 ? 0.67 : 0.42, lt) * (0.62 + 0.38 * step(0.84, lt)) * max(pane * (1.0 - 0.35 * sash), 0.6 * glow), lamp);${GLO ? `
+      if (m3dFv.w > 0.0) { float go = step(ks < 0.5 ? 0.67 : 0.42, lt), gb = 0.45 + 0.95 * fract(lt * 91.0); vec2 gr = m3dHouse(rwQ, fract(lt * 53.0 + sd * 7.0), 1.0 - smoothstep(0.05, 0.16, max(fw.x, fw.y * 1.1) / 0.6)); float gi = gr.x * gb * 1.1, gp = pane * (1.0 - 0.35 * sash);
+        vec3 gc = m3dHeat(m3dTn, gi) * (go * gp) + m3dTn * (0.13 * go * gb * glow * (1.0 - gp)); float gm = max(gc.r, max(gc.g, gc.b)); rwHa = go * gb * gr.y * (1.0 - pane) * lamp * ${(0.75 * GLO.K.spill).toFixed(3)}; rwGs = go * gp * lamp * smoothstep(0.35, 1.5, gi); rwLit = mix(rwLit, 0.95 * mix(ks < 0.5 ? 0.034 : 0.048, gm, lamp), m3dFv.w); m3dTn = mix(m3dTn, gc / max(gm, 1e-3), step(1e-3, gm) * lamp * m3dFv.w); }` : ''} }
   }
 ${FIX3 ? BASE : ''}  // What the records' outline has cut out of the house: a well in its side for light, or its back narrowed to a wing. The box is whole: here the eye's ray is followed down into the cut, to its walls and its floor
   float cut = grd > 0.5 ? 0.0 : mod(floor(ex / 4.0), 4.0), cw = one > 0.5 ? cnt * hw : hw;
@@ -1203,7 +1209,7 @@ ${FIX3 ? BASE : ''}  // What the records' outline has cut out of the house: a we
       vec3 yd = mix(vPl, ${lin('#8fa06a')}, 0.5), o; if (ty <= t) o = yd * (lw ? 0.30 : 0.62); else if (!lw && tx <= t && D.x < 0.0) o = yd * 0.78; else {
         bool ac = tx <= t; float al = ac ? (Q.z - B.z) / (B.w - B.z) - 0.5 : (Q.x - B.x) / (B.y - B.x) - 0.5, fl = fract((1.0 - dn) * FLH(hm, ks)); o = wall * (lw ? 0.52 : ac ? 0.80 : 0.68) * mix(1.0, lw ? 0.40 : 0.62, sqrt(dn));
         float wn = step(abs(al), ac ? 0.24 : 0.16) * step(abs(fl - 0.5), 0.27) * step(px, 0.004) * ((ac || D.z > 0.0) ? 1.0 : 0.0); o = mix(o, vec3(0.07, 0.11, 0.14), 0.85 * wn); }
-      o *= mix(0.45, 1.0, S); c = mix(c, o, in1); rwLit *= 1.0 - in1; } }
+      o *= mix(0.45, 1.0, S); c = mix(c, o, in1); rwLit *= 1.0 - in1;${GLO ? ' rwHa *= 1.0 - in1; rwGs *= 1.0 - in1;' : ''} } }
   // (the paint a little fuller and lighter the further off, against the air between: over so long a way that no house is seen to change)
   { float off = S * smoothstep(14.0, 70.0, length(vViewPosition)); c = max(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.0 + 0.34 * off), 0.0) * (1.0 + 0.12 * off); }
   diffuseColor.rgb = c;

@@ -559,6 +559,17 @@
   const spotSrc = id => ({ owner: ownerKey.spot(id), label: state.spots[id].name });
   const foldSrc = id => alsoOf(id).map(o => ({ owner: ownerKey.spot(o), label: state.spots[id].name })); // the photos of the entries folded into it
   const spotSrcs = id => [spotSrc(id)].concat(foldSrc(id));
+  // the page of the place a photo is from, for the chip that names it on a hero and in the viewer (js/photos.js `source`): a spot's (for an entry
+  // folded into another, that one's) or a section's. null when there is none, or it is the page in view (a folded entry's photos on its own spot)
+  const srcPage = owner => {
+    let l = null;
+    for (const id in state.spots) if (ownerKey.spot(id) === owner || alsoOf(id).some(o => ownerKey.spot(o) === owner)) { l = { spot: id }; break; }
+    const c = state.loc, h = c.hood; // a section's photos show only on its own place's page: no other place's sections are looked through
+    if (!l && h) subs(h).some(s => ownerKey.section(h, s.name) === owner && (l = { hood: h, sub: s.name }));
+    if (!l) return null;
+    const here = !state.view && !c.road && (l.spot ? l.spot === c.spot : !c.spot && l.sub === c.sub); // (by the spot alone: the place in state.loc may be a sync behind)
+    return here ? null : () => go(l, { tap: true });
+  };
   const vibeLook = hood => { const v = INFO[hood].vibe; return { c: `var(--${toneOf(hood)})`, e: VIBE_E[v] || '📍' }; };
   let stamped = null; // the spot (and status) whose stamp last landed: it thunks once per spot, not on every re-render
 
@@ -2447,7 +2458,7 @@
     let left = null; try { left = localStorage.getItem('sbs-log-key'); } catch (e) {} // the log this device had open: a link may name another
     const key = syncKey(); state.store = 'sync'; seen = Sync.record(snapshot()); // until the record is read: the log as this device last kept it, so a save made before then sends only what was changed
     if (Sync.events) { feed = Sync.events(key); feedKey = key; }
-    if (window.Photos && Sync.photos) Photos.init(photoOpts = { api: Sync.photos(key), toast, canWrite: () => state.canWrite, who, onAdded: photoAdded, onTaken: photoTaken });
+    if (window.Photos && Sync.photos) Photos.init(photoOpts = { api: Sync.photos(key), toast, canWrite: () => state.canWrite, who, onAdded: photoAdded, onTaken: photoTaken, source: srcPage });
     if (window.Trash && Sync.trash) Trash.connect(Sync.trash(key)); // Recently deleted, beside the log (js/trash.js); after Photos.init, whose hooks it sets
     if (window.Video) Video.init({ key, toast }); // videos on photos (js/video.js): its code is worked out from this key, never shown
     if (window.Push && Sync.push) { // phone notifications (js/push.js): this device's record beside this log follows the browser
@@ -2929,7 +2940,7 @@
     nextStamp: hood => window.Stamps ? Stamps.nextFor(hood) : null }); // the stamp a first visit to this place brings closest, and how many more it takes (js/stamps.js); null when it moves none
   if (window.FromPhotos) FromPhotos.init({ ...(ADD_NEW ? { addedSpot, addedPhotos, askStars, unrated, starIt, addDetent } : {}), state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone, commitSpot, removeSpot, stopPlacing, locate: (lon, lat) => { const [x, y] = Geom.proj([lon, lat]); return locateXY(x, y); }, onMap: (lon, lat) => !!boxAt(lon, lat), ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn: () => state.store === 'sync' && !!photoOpts, photoOpts: () => photoOpts, roadsOn, roads: () => state.roads, addRoad, savedRoad, areaOf: (lon, lat) => (boxAt(lon, lat) || {}).area || areaKey(state.loc.region), boxOf: (lon, lat) => (boxAt(lon, lat) || {}).b || null, roadNameKey, ROAD_NEAR: NEAR_M, roadIcon: x => roadIc(x.id ? roadMark(x.id) : x.r ? rowMark(x.r) : null) }); // roads: the outings' cards offer the roads they were taken on
   if (window.WhereTo) WhereTo.init({ state, panel, map, sheet, toast, Geom, U, KINDS, REGIONS, HOODS, IDX, AWAY, ICON, esc, setHead, render, go, locate, surprise, okLL, metres, isBm, isPhone, spotQuery, extBtn, areaKey, areaAt: (lon, lat) => (boxAt(lon, lat) || {}).area || null });
-  window.__sbs = { map, state, go, sheet, maps: { spotQuery, areaQuery, mapsLink, appleLink, spotApple, areaApple }, photos: window.Photos ? Object.assign(Object.create(window.Photos), { ownerKey }) : null, get photoOpts() { return photoOpts; }, visitsFromPhotos, roads: { get all() { return state.roads; }, add: r => addRoad(r, (r && okLL(r.lat, r.lon) && boxAt(r.lon, r.lat) || { area: 'bay' }).area), remove: id => removeRoad(id), pinsOf, setPin }, feed: { read: readFeed, get news() { return state.news; }, get hist() { return state.hist; } } }; // for tests and the console
+  window.__sbs = { map, state, go, sheet, maps: { spotQuery, areaQuery, mapsLink, appleLink, spotApple, areaApple }, photos: window.Photos ? Object.assign(Object.create(window.Photos), { ownerKey, srcPage }) : null, get photoOpts() { return photoOpts; }, visitsFromPhotos, roads: { get all() { return state.roads; }, add: r => addRoad(r, (r && okLL(r.lat, r.lon) && boxAt(r.lon, r.lat) || { area: 'bay' }).area), remove: id => removeRoad(id), pinsOf, setPin }, feed: { read: readFeed, get news() { return state.news; }, get hist() { return state.hist; } } }; // for tests and the console
   window.claude?.hot?.snapshot?.(() => ({ loc: state.loc }));
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 })();

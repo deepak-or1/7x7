@@ -29,6 +29,7 @@ window.Photos = (() => {
   const TRI = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1l7 4-7 4z"/></svg>';
   const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>';
   const CHEV = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const GO = '<svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>'; // on a chip that opens a page
   const SVG = { trash: CHEV('M4 7h16M10 3.5h4M6.5 7l.9 12.1A2 2 0 0 0 9.4 21h5.2a2 2 0 0 0 2-1.9L17.5 7M10 11v6M14 11v6'), crop: CHEV('M6 2.5V16a2 2 0 0 0 2 2h13.5M2.5 6H16a2 2 0 0 1 2 2v13.5'), rot: CHEV('M3.5 12.5a8 8 0 1 0 2.4-6.1M3.5 3.5v4.5H8') };
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const plural = n => n + (n === 1 ? ' photo' : ' photos');
@@ -37,7 +38,7 @@ window.Photos = (() => {
   const pad2 = n => String(n).padStart(2, '0');
   const V = () => window.Video || null;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  let api = null, toast = () => {}, canWrite = () => true, who = null, onAdded = null, onTaken = null, hidden = null, onDelete = null;
+  let api = null, toast = () => {}, canWrite = () => true, who = null, onAdded = null, onTaken = null, hidden = null, onDelete = null, source = null;
   // hidden(owner, id): a photo in Recently deleted (js/trash.js), shown nowhere and not counted toward the limit; onDelete(owner, id, isVideo):
   // what the lightbox's Delete does instead of deleting (it says so itself, or rejects)
   const shown = (o, id) => { try { return !(hidden && hidden(o, id)); } catch (err) { return true; } };
@@ -80,6 +81,7 @@ window.Photos = (() => {
     if (o.toast) toast = o.toast; if (o.canWrite) canWrite = o.canWrite;
     if ('who' in o) who = typeof o.who === 'function' ? o.who : null;
     if ('onAdded' in o) onAdded = o.onAdded; if ('onTaken' in o) onTaken = o.onTaken;
+    if ('source' in o) source = typeof o.source === 'function' ? o.source : null; // source(owner): what opens the page of the place a photo is from, or null when it has none (or is the page in view)
     if ('hidden' in o) hidden = typeof o.hidden === 'function' ? o.hidden : null; if ('onDelete' in o) onDelete = typeof o.onDelete === 'function' ? o.onDelete : null;
   }
 
@@ -559,6 +561,25 @@ window.Photos = (() => {
     picker.accept = vs === 'on' || vs === 'unknown' ? 'image/*,video/*' : 'image/*'; if (vs === 'unknown') v.check();
     pickFor = { owner, label }; picker.click();
   }
+  // the chip that names the place a photo is from (a photo of a spot, on its neighbourhood's page): a button that opens that place's page
+  // when init's `source` has one for it, else the same words as text, which a tap goes through to the photo. before: run first (the viewer closes).
+  // On a hero the button takes no touch itself (css), so a swipe that starts on it still moves the photos: the photo under it hands it the tap (chipTap)
+  function srcChip(c, p, before) {
+    let act = null; if (!p.own && source) try { act = source(p.owner); } catch (err) {}
+    const tag = typeof act === 'function' ? 'BUTTON' : 'SPAN';
+    if (c.tagName !== tag) { const n = document.createElement(tag); n.className = c.className; if (tag === 'BUTTON') n.type = 'button'; c.replaceWith(n); c = n; }
+    c.hidden = p.own; c.onclick = null; if (p.own) return c;
+    c.innerHTML = PIN + `<span>${esc(p.label)}</span>` + (tag === 'BUTTON' ? GO : '');
+    if (tag !== 'BUTTON') return c;
+    c.setAttribute('aria-label', 'Open ' + p.label);
+    c.onclick = ev => { ev.stopPropagation(); let f = null; try { f = source && source(p.owner); } catch (err) {} if (typeof f !== 'function') return; if (before) before(); f(); }; // asked again at the tap: the log may have changed since the chip was drawn
+    return c;
+  }
+  function chipTap(el, ev) { // a tap on the photo that fell on the chip (or within a finger of it) is the chip's; a key press on the photo (no position) never is
+    const c = el.querySelector('button.hero-src:not([hidden])'), x = ev.clientX, y = ev.clientY; if (!c || !(x || y)) return false;
+    const r = c.getBoundingClientRect(); if (x < r.left - 6 || x > r.right + 6 || y < r.top - 7 || y > r.bottom + 7) return false;
+    c.click(); return true;
+  }
   function draw(el) {
     const srcs = sourcesOf(el), own = srcs[0], e = entry(own.owner), list = combined(srcs), n = list.length;
     const cap = capOf(own.owner), full = count(own.owner, e) >= cap, write = el.dataset.w === '1' && canWrite() && !!api;
@@ -596,12 +617,12 @@ window.Photos = (() => {
         raf = 0; const i = at(), p = list[i]; need(list, i);
         el.querySelectorAll('.hero-dots i').forEach((d, j) => d.classList.toggle('on', j === i));
         const c = el.querySelector('.hero-count'); if (c) c.textContent = `${i + 1} / ${n}`;
-        const s = el.querySelector('.hero-src'); s.hidden = p.own; if (!p.own) s.innerHTML = PIN + `<span>${esc(p.label)}</span>`;
+        srcChip(el.querySelector('.hero-src'), p);
         const pv = el.querySelector('.hero-nav.prev'), nx = el.querySelector('.hero-nav.next'); if (pv) { pv.disabled = i === 0; nx.disabled = i === n - 1; }
         wantPv(el);
       };
       track.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(sync); }, { passive: true });
-      track.querySelectorAll('.hero-slide').forEach(b => b.addEventListener('click', () => open(srcs, +b.dataset.i)));
+      track.querySelectorAll('.hero-slide').forEach(b => b.addEventListener('click', ev => { if (!chipTap(el, ev)) open(srcs, +b.dataset.i); }));
       el.querySelectorAll('.hero-nav').forEach(b => b.addEventListener('click', () => track.scrollTo({ left: (at() + (b.classList.contains('next') ? 1 : -1)) * track.clientWidth, behavior: smooth() })));
       const j = keep ? list.findIndex(p => p.owner + '/' + p.id === keep) : -1, to = j >= 0 ? j : Math.min(oldI, n - 1); if (to > 0) track.scrollLeft = to * track.clientWidth; // a redraw stays on the photo it showed, or in its place if that one is gone
       adopt(el); sync();
@@ -776,7 +797,7 @@ window.Photos = (() => {
     const el = lb.el, n = list.length, p = list[lb.i];
     lb.rail.children[1].querySelector('img').alt = `${p.v ? 'Video' : 'Photo'} ${lb.i + 1} of ${n}, ${p.label}`;
     el.querySelector('.lb-n').textContent = `${lb.i + 1} of ${n}`;
-    const src = el.querySelector('.lb-src'); src.hidden = p.own; if (!p.own) src.innerHTML = PIN + `<span>${esc(p.label)}</span>`;
+    srcChip(el.querySelector('.lb-src'), p, () => close(true)); // its place's page: the viewer goes first
     el.querySelector('.lb-info').textContent = (p.v ? ['Video', clock(p.v.dur)] : []).concat(infoOf(p) || []).join(' · ');
     el.querySelector('.lb-edit').style.visibility = p.v ? 'hidden' : ''; el.querySelector('.lb-del').setAttribute('aria-label', p.v ? 'Delete video' : 'Delete photo'); // a video is not cropped or turned
     el.querySelector('.lb-prev').hidden = el.querySelector('.lb-next').hidden = n < 2;

@@ -574,6 +574,12 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 .hero-chip span { overflow: hidden; text-overflow: ellipsis; }
 .hero-badge { left: 12px; bottom: 12px; pointer-events: none; }
 .hero-src { left: 12px; top: 12px; pointer-events: none; }
+/* the same chip as a button: it opens the page of the place the photo is from (js/photos.js srcChip). On a hero it still takes no touch, so a
+   swipe that starts on it moves the photos; the photo under it hands it the tap (chipTap, with a finger's margin) */
+button.hero-src { padding-right: 7px; }
+button.lb-src::after { content: ""; position: absolute; inset: -9px -6px; }
+button.hero-src:focus-visible, button.lb-src:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.hero-src svg.go, .lb-src svg.go { width: 11px; height: 11px; margin-left: -2px; opacity: .85; }
 .hero-add { right: 12px; bottom: 12px; font-size: 13px; }
 .hero-add:not([disabled]):hover { background: rgba(8, 12, 16, .72); }
 .hero-add[disabled] { cursor: default; color: rgba(255, 255, 255, .8); }
@@ -603,6 +609,8 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 .lb-info:empty { display: none; }
 .lb-src { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--lb-chip); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .lb-src span { overflow: hidden; text-overflow: ellipsis; }
+button.lb-src { position: relative; border: 0; padding-right: 6px; color: var(--lb-ink); font-family: inherit; cursor: pointer; touch-action: manipulation; }
+button.lb-src:active { background: var(--lb-chip-hi); }
 .lb-src svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lb-btn { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--lb-chip); color: var(--lb-ink); display: grid; place-items: center; touch-action: manipulation; transition: background .15s, opacity .2s; }
 .lb-btn:hover { background: var(--lb-chip-hi); }

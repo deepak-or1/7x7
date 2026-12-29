@@ -87,6 +87,7 @@
   const spread = (p, n, d) => { const q = Float64Array.from(p.subarray(0, n * 2)), N = (i, j) => { const dx = q[j * 2] - q[i * 2], dz = q[j * 2 + 1] - q[i * 2 + 1], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l]; }; for (let k = 0; k < n; k++) { const u = N((k + n - 1) % n, k), v = N(k, (k + 1) % n), x = u[0] + v[0], z = u[1] + v[1], t = 2 * d / (x * x + z * z || 1); p[k * 2] = q[k * 2] + x * t; p[k * 2 + 1] = q[k * 2 + 1] + z * t; } };   // (a round plan's every side moved out by d)
   const bowled = b => LVE && b.strip && faced(b) === 'dark glass';
   // San Francisco's walls on a slope: where the ground falls away under one, its windows go on down it, storey by storey, and its street floor stands on the ground there, over a plinth (sloped and LOWF, below). ?m3d-sffix3=old: a blank band under the lowest windows, as it was
+  const GLO = M3D.glow || null;   // (js/map3d/glow.js: the windows' light by night)
   const FIX3 = !/[?&]m3d-sffix3=old(?:&|$)/.test(location.search), DN = 0.25;   // (DN: the ground under a wall's corner is sent in steps of this many metres)
   const BAY = 0.05;                               // a bay of a wall, in map units (about 7 m): every wall is given a whole number of them, so windows and shopfronts end at its corners
   const NV = 3, NB = 4, NW = 4;                   // numbers per vertex as made: position; aB [the ground it grows from, place, tint, the chunk's slot]; aW [along the wall, above the ground, 1 wall / 0 roof, the building's height]
@@ -1111,7 +1112,7 @@ if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = $
     light=mix(warm,chill,step(.80,palette)*(.4+.6*office));
     float whole=step(.90,h2)*office*step(hh*.12,y); on=max(on,whole*step(.10,room));
     brightness=min(${(1.18 * PO.n).toFixed(3)}*(.34+.80*row)*(.40+.75*h1)*(1.+1.3*step(.88,fract(room*23.7))),1.5);
-    distant=.085*occ*(.36+office)*${PO.n.toFixed(3)}; }` : ''}${M3D.far ? M3D.far.WIN : ''}
+    distant=.085*occ*(.36+office)*${PO.n.toFixed(3)}; }` : ''}${M3D.far ? M3D.far.WIN : ''}${GLO ? GLO.WIN : ''}
   float local=on*brightness*mask*mid;
   // Recess the dark windows below the reflected sky. Fade mullions before they alias.
   float reveal=panes*mid*(.28+.72*office);
@@ -1119,10 +1120,10 @@ if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 0.5 && m3dKd < 1.5) { float st = $
   float d=clamp(reveal*(mask*.45+band*.115),0.,.86);
   diffuseColor.rgb*=1.-d;
   totalEmissiveRadiance*=1.-.61*d;
-  totalEmissiveRadiance+=light*mix(distant,local,panes)*1.35;
+  totalEmissiveRadiance+=${GLO ? 'mix(light*(mix(distant,local,panes)*1.35),light*(distant*(1.-panes)*1.35)+gwL*(mid*panes),m3dFv.w)' : 'light*mix(distant,local,panes)*1.35'};
   // the street's band glows a little, in runs of shopfronts
   if (${DT ? 'm3dOwn < 0.5 || st < 3.5' : 'false'}) { float sx = vWin.x / 0.05, si = floor(sx), hb = ${floors('hh > .9 ? .13 + .05 * m3dOwn : hh > .3 ? .105 : .088')}, sh = fract(sin(si * 12.7 + floor(m3dFt * 97.) * 3.1) * 4375.85);   // (the shopfronts js/map3d/paint.js draws by day, some lit)
-    totalEmissiveRadiance += mix(vec3(1., .52, .17), vec3(1., .72, .42), sh) * .62 * step(.13, hh) * step(.3, sh) * m3dBox(sx - si, .14, .86, fwidth(sx)) * m3dBox(${FIX3 ? '(y + m3dSh)' : 'y'} / hb, .13, .66, fwidth(y / hb)); }
+    totalEmissiveRadiance += mix(vec3(1., .52, .17), vec3(1., .72, .42), sh) * .62 * step(.13, hh) * step(.3, sh) *${GLO ? ' mix(1., (.35 + .95 * smoothstep(.1, .66, ' + (FIX3 ? '(y + m3dSh)' : 'y') + ' / hb)) * (1.2 - 1.0 * abs(sx - si - .5)), m3dFv.w) *' : ''} m3dBox(sx - si, .14, .86, fwidth(sx)) * m3dBox(${FIX3 ? '(y + m3dSh)' : 'y'} / hb, .13, .66, fwidth(y / hb)); }
   else { float sb = vWin.x / 0.22, sf = fract(sb); totalEmissiveRadiance += uWin * .38 * step(0.2, hh) * step(0.012, y) * step(y, 0.05) * step(0.12, sf) * step(sf, 0.88) * step(0.45, fract(sin(floor(sb) * 91.7 + m3dFt * 40.0) * 4375.85)) * (1.0 - clamp(fwidth(sb) * 3.0 - 0.3, 0.0, 1.0)); } }
 if (uWin.r + uWin.g + uWin.b > 0.0 && m3dKd > 2.5 && floor(vWin.x / 2. + .05) == 10.) totalEmissiveRadiance += vec3(1., .66, .3) * .5;${LIT ? '\n' + LIT : ''}${OHALL}`);
     };

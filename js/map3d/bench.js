@@ -1,17 +1,18 @@
 // The 3D map's measuring tools, for a real phone: ?m3d-stats=1 shows a small readout of the frames the engine draws while the map
-// moves, and keeps a log of the long ones to copy; ?m3d-bench=1 runs a speed test by itself (about a minute) and ends with a table of results to copy. index.html loads this
-// file only with one of those in the address, after the 3D map's own files; it uses the engine's debug members (stats, bench, tune,
-// onDraw) and window.__sbs, nothing else. Without the switches it is not loaded, and nothing here runs.
+// moves, and keeps a log of the long ones to copy; ?m3d-bench=1 is the phone check: opened on a phone it measures the map by itself for about two minutes and sends the result beside the log. index.html loads this
+// file only with one of those in the address, after the 3D map's own files and before the app; it uses the engine's debug members (stats, bench, tune, onDraw, memory), window.__sbs and, for the phone check, what
+// the map's modules hand the engine (their materials). Without the switches it is not loaded, and nothing here runs.
 (function () {
   'use strict';
   const QS = location.search, BENCH = /[?&]m3d-bench=1(?:&|$)/.test(QS), STATS = /[?&]m3d-stats=1(?:&|$)/.test(QS);
   if (!BENCH && !STATS) return;
+  const M3D = window.M3D = window.M3D || {};
   const now = () => performance.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), frame = () => new Promise(r => { requestAnimationFrame(() => r()); setTimeout(r, 500); });
   const r1 = v => v == null || !isFinite(v) ? '-' : (+v).toFixed(1);
   const pct = (a, q) => { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * q))]; };
   const pad = (s, n) => { s = String(s); return s.length >= n ? s + ' ' : s + ' '.repeat(n - s.length); };
   const mk = (tag, s, text) => { const el = document.createElement(tag); el.style.cssText = s || ''; if (text != null) el.textContent = text; return el; };
-  // the device facts that head the speed test's results and the readout's log
+  // the device facts that head the phone check's log and the readout's
   const facts = () => { const sw = (QS.match(/[?&]m3d-[a-z0-9]+=[^&]*/gi) || []).map(s => s.slice(1)).join(' ');
     return ['switches in the address: ' + sw, 'commit: ' + (window.SBS_COMMIT || document.documentElement.getAttribute('data-commit') || 'not known (the page carries no build stamp)'), 'user agent: ' + navigator.userAgent, `screen ${screen.width}x${screen.height}, window ${innerWidth}x${innerHeight}, device pixel ratio ${window.devicePixelRatio || 1}`]; };
   // the screen's refresh: 60 requestAnimationFrame gaps (at most 6 s), and the line that reports their middle
@@ -19,10 +20,10 @@
   const refreshLine = g => { const mid = pct(g, .5); return `refresh rate: ${r1(1000 / mid)} Hz (middle of ${g.length} idle frame gaps: ${r1(mid)} ms)`; };
   // the engine's log of a frame (onDraw's fourth argument, js/map3d.js frameRec): the gap since the frame before at a screen refresh, what
   // moved the map, the time in each part of the draw that ran in it, the rest of the gap (outside the 3D draw: event handlers, timers, layout, paint, the GPU), what happened
-  // How many times this page was opened in this tab in the last two minutes (the times kept in the tab's own sessionStorage, nothing else, sent nowhere): a browser short of memory ends
+  // How many times this page was opened in this tab in the last two minutes (the times kept in the tab's own sessionStorage, nothing else; sent nowhere except in a phone check's result): a browser short of memory ends
   // the page and opens it again by itself, so three or more says it is doing that. Counted once, when this file loads
   const OPENS = (() => { try { const k = 'sbs-m3d-opens', t = Date.now(), l = JSON.parse(sessionStorage.getItem(k) || '[]').filter(x => typeof x === 'number' && t - x < 120000 && x <= t); l.push(t); sessionStorage.setItem(k, JSON.stringify(l.slice(-20))); return l.length; } catch (e) { return 0; } })();
-  // The last page with the readout on in this tab, as its readout last saw it (kept in the tab's own sessionStorage, sent nowhere). A page the browser ends for want of memory says nothing as
+  // The last page with the readout on in this tab, as its readout last saw it (kept in the tab's own sessionStorage; sent nowhere except in a phone check's result). A page the browser ends for want of memory says nothing as
   // it goes, so this is the only account of it: what it held, how long it had been open, and whether it was ever told it was closing (pagehide: a reload or a move to another page tells it; a
   // browser that ends the page does not). Read once, when this file loads; then this page's own is written at once, without figures (early), so that a page ended before its readout first
   // looked is not passed over for the one before it; with figures each time the readout asks the map what it holds, 2 s apart at least (lastSave), and at pagehide
@@ -117,121 +118,231 @@
     (async () => { await sleep(1000); const w0 = now(); rateBusy = true; while (now() - w0 < 15000) { const s = m.stats(true); if (!s.moving && !s.fabric.queue && !s.real.queue) { rateBusy = false; break; } await sleep(250); } rate = await refresh(); })();
   }
 
-  // ---- the speed test (?m3d-bench=1) ----
-  // (each: its name, what tune sets, whether a frame is drawn as at rest: on a phone sharp at rest, js/map3d.js SP, that is a larger picture than a moving one's; elsewhere the second row is left out)
-  const SETTINGS = [
-    ['as live at rest', null, true], ['as live while the map moves', null, false], ['pr 3', { pr: 3 }], ['pr 2', { pr: 2 }], ['pr 1.5', { pr: 1.5 }], ['pr 2, no shadows', { pr: 2, shadows: false }],
-    ['pr 2, no building shadows', { pr: 2, fabShadow: false }], ['pr 2, half the buildings', { pr: 2, fab: 0.5 }], ['pr 2, no ambient life', { pr: 2, life: false }],
-    ['pr 2, old shadow rule', { pr: 2, shadowHold: false }], ['pr 2, plain materials', { pr: 2, plain: true }],
-  ];
-  const BACK = { pr: 0, shadows: null, fabShadow: null, fab: null, life: null, shadowHold: null, plain: null }; // every tune field back to the normal rule
-  const VIEWS = [['the first screen', null], ['Noe Valley', { hood: 'Noe Valley' }], ['Financial District', { hood: 'Financial District' }], ['Center Strip, Las Vegas', { hood: 'Center Strip' }]];
-
-  function panel() {
-    const p = mk('div', 'position:fixed;z-index:9001;left:0;right:0;bottom:0;height:50vh;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));background:rgba(12,16,22,.94);color:#f4efe6;font:14px/1.4 system-ui,-apple-system,sans-serif;border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.35);');
-    p.className = 'm3d-bench';
-    const head = mk('div', 'font-weight:700;font-size:16px;', 'Speed test running, about a minute. Please don\'t touch the screen.'), line = mk('div', 'font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;opacity:.85;', 'Waiting for the 3D map…');
-    p.append(head, line); document.body.appendChild(p);
-    return { p, head, line };
-  }
   // every requestAnimationFrame gap from now until the returned stop() is called
   function recorder() { const g = []; let last = 0, on = true; const tick = t => { if (!on) return; if (last) g.push(t - last); last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick); return () => { on = false; return g; }; }
-  const gapLine = g => g.length ? `${g.length} frames, middle ${r1(pct(g, .5))} ms, 95th ${r1(pct(g, .95))}, worst ${r1(Math.max.apply(null, g))}, over 25 ms ${g.filter(x => x > 25).length}, over 50 ms ${g.filter(x => x > 50).length}` : 'no frames recorded';
 
-  async function run() {
-    const ui = panel(), out = [], t00 = now(); let hid = '', step = 'waiting for the map', m = null;
-    const say = s => { step = s; ui.line.textContent = s + `  (${Math.round((now() - t00) / 1000)} s)`; };
-    document.addEventListener('visibilitychange', () => { if (document.hidden && !hid) hid = step; });
-    const check = () => { if (hid) throw new Error('interrupted'); };
-    out.push('3D map speed test, ' + new Date().toISOString()); out.push(...facts());
-    const dpr = window.devicePixelRatio || 1;
-    say('Waiting for the 3D map');
-    m = await mapReady();
-    if (!m) { out.push('', 'The 3D map did not start here (the page shows the flat map), so there is nothing to measure.'); return finish(ui, out, hid); }
-    const S = window.__sbs, st = () => m.stats(true);
-    // the engine's log of every frame over 25 ms during a flight or the pan (col while one is recorded), listed under it
-    let col = null; const prevD = m.onDraw, wrap = (t, mv, only, rec) => { if (prevD) prevD(t, mv, only, rec); if (col && rec && rec.asked && rec.gap > 25 && rec.gap <= 1000) col.push(Object.assign({ t }, rec)); }; m.onDraw = wrap; // (over 1 s: the page hidden or paused, not counted)
-    const longs = (L, t0, w) => { w = w ? w + ': ' : ''; if (!L.length) return out.push(`    ${w}no frame over 25 ms in the engine's log`); out.push(`    ${w}${L.length > 1 ? 'the ' + L.length + ' frames' : 'one frame'} over 25 ms (time s from the start; ms):`, '    ' + LONG_HEAD); for (const r of L) out.push('    ' + longLine(r, t0)); };
-    // the test leaves the app as it found it: no history entries (push: false), the place, the camera and the saved area put back at the end,
-    // after an error or an interruption, and the saved area also if the page is closed mid-run
-    let prefs0 = null, cam0 = null, running = true; try { prefs0 = localStorage.getItem('sbs-prefs-v3'); } catch (e) {}
-    const loc0 = JSON.parse(JSON.stringify(S.state.loc));
-    const putBack = () => { try { if (prefs0 != null) localStorage.setItem('sbs-prefs-v3', prefs0); else localStorage.removeItem('sbs-prefs-v3'); } catch (e) {} };
-    window.addEventListener('pagehide', () => { if (running) putBack(); });
-    // the flight in progress has ended and the streaming queues are empty (then a breath for the new chunks to grow in), at most ms
-    const settle = async ms => { const t0 = now(); while (now() - t0 < ms) { const s = st(); if (!s.moving && !s.fabric.queue && !s.real.queue) { await sleep(700); return true; } await sleep(100); } return false; };
-    // a flight by the app's own navigation, every screen refresh recorded from just before it until it ends; the engine's long frames until
-    // the settle after it (the buildings made and growing in after arriving): L during the flight, A after it
-    const fly = async to => { const stop = recorder(), t0 = now(); col = []; S.go(to, { push: false }); let began = false, end = 0;
-      while (now() - t0 < 10000) { await sleep(40); const s = st(); if (s.moving) began = true; else if (began || now() - t0 > 1500) { end = now(); break; } }
-      const g = stop(), ms = (end || now()) - t0, ok = end ? await settle(10000 - (now() - t0)) : false, C = col, e = end || now(); col = null;
-      return { g, ms, ok, L: C.filter(r => r.t <= e), A: C.filter(r => r.t > e), t0 }; };
-    const flyLongs = f => { longs(f.L, f.t0, 'during the flight'); longs(f.A, f.t0, 'after arriving, while the town fills in'); };
-    try {
-      out.push('GPU: ' + (st().gpu || 'not given'));
-      say('Letting the first screen fill in'); const ok0 = await settle(10000); check();
-      say('Measuring the screen\'s refresh rate');
-      out.push(refreshLine(await refresh(() => hid))); check();
-      cam0 = Object.assign({}, m.cam);
-      for (const [name, to] of VIEWS) {
-        out.push('', `== ${name}`);
-        if (!to) { if (!ok0) out.push('  (did not settle within 10 s: measured anyway)'); }
-        else { say(`Flying to ${name}`); const f = await fly(to); check(); out.push(`  flight here (${Math.round(f.ms)} ms): ${gapLine(f.g)}`); flyLongs(f); if (!f.ok) out.push('  (did not settle within 10 s: measured anyway)'); }
-        const s = st(); out.push(`  at rest: quality ${s.quality}, pixel ratio ${s.pr}, ${s.triangles} triangles, ${s.calls} draw calls`);
-        out.push('  cost of one frame (ms, bench(30) after bench(8), each finished on the GPU):', '  ' + pad('setting', 28) + pad('middle', 8) + pad('95th', 8) + 'shadow redraws');
-        for (const [label, o, rest] of SETTINGS) {
-          if (o && o.pr === 3 && dpr < 3) { out.push('  ' + pad(label, 28) + 'skipped (the screen\'s ratio is below 3)'); continue; }
-          if (rest === false && !st().sharp.can) { out.push('  ' + pad(label, 28) + 'skipped (no sharp frames at rest here)'); continue; }
-          say(`${name}: ${label}`); m.tune(Object.assign({}, BACK, o || {})); await frame(); await frame(); check();
-          m.bench(8, rest); const d0 = st().shadowDraws, b = m.bench(30, rest), d1 = st().shadowDraws;
-          out.push('  ' + pad(label, 28) + pad(r1(b.p50), 8) + pad(r1(b.p95), 8) + (d1 - d0));
-          m.tune(BACK); await frame();
-        }
-        // the cost of a resolution switch: one frame drawn straight after the ratio changed, against one at the same ratio
-        say(`${name}: a resolution switch`);
-        const hi = Math.min(3, dpr), lo = hi >= 3 ? 2 : 1.5;
-        if (hi > lo) { const a = [], b = [], c = [];
-          for (let k = 0; k < 3; k++) { m.tune({ pr: hi }); m.bench(1); await frame(); let t = now(); m.tune({ pr: lo }); m.bench(1); a.push(now() - t); await frame(); t = now(); m.tune({ pr: hi }); m.bench(1); b.push(now() - t); await frame(); t = now(); m.bench(1); c.push(now() - t); await frame(); check(); }
-          out.push(`  resolution switch (middle of 3): to pr ${lo} ${r1(pct(a, .5))} ms, to pr ${hi} ${r1(pct(b, .5))} ms; the same frame with no switch at pr ${hi}: ${r1(pct(c, .5))} ms`); }
-        else out.push('  resolution switch: not measured (the screen\'s ratio is ' + dpr + ')');
-        m.tune(BACK); await frame();
+  // ---- the phone check (?m3d-bench=1) ----
+  // One link, opened on a phone, and nothing asked of whoever holds it: the page runs STEPS by itself in about two minutes, over a few loads of itself, sends what it measured beside the log and says
+  // so. Kept from load to load in the tab's own sessionStorage: where the plan is and the results so far (CK), and a mark a second (CB), so that a page the browser ended in the middle of a step is
+  // told by the next one, which notes it and goes on; that step is tried once more at the end, and then given up.
+  // It leaves nothing behind on the phone: while it runs no write to localStorage is let through (the prefs, the log's copy, its key), and the app has no shared log (window.Sync says it is not ready:
+  // no stream, no name asked for, no save). The one thing written is logs/<key>-bn/<run>, and only where the phone had a key before
+  const CK = 'sbs-m3d-check', CB = 'sbs-m3d-check-beat', OLD = 'm3d-night=old&m3d-far=old', TRIES = 2, LATE = 110, BUDGET = 200, LOADS = 16, MAX = 95000, LOST = 'the WebGL context was lost', CUT = 'cut at its time limit', NOMAP = 'no 3D map';
+  // q: the switches its load has in the address; top: it wants the governor at the top, so a load of its own where that has given something up; last: left till after the others once the run is LATE; s: about how
+  // long it takes, for the time left; max: it is cut there, in seconds
+  const STEPS = [
+    { id: 'open', what: 'opening, and the phone itself', q: '', s: 12, max: 25 },
+    { id: 'near', what: 'the cost of a frame close in', q: '', s: 22, max: 45 },
+    { id: 'far', what: 'the cost of a frame further out', q: '', s: 15, max: 35 },
+    { id: 'parts', what: 'what it is made of, downtown', q: '', s: 15, max: 35 },
+    { id: 'partsfar', what: 'what it is made of, half the city', q: '', s: 9, max: 25 },
+    { id: 'move', what: 'moving, as it is', q: '', top: true, s: 22, max: 40 },
+    { id: 'move3', what: 'moving, always at 3 pixels a point', q: '', top: true, last: true, s: 13, max: 30 },
+    { id: 'strip', what: 'the Las Vegas Strip', q: '', last: true, s: 9, max: 30 },
+    { id: 'old', what: 'the older night and zoomed-out look', q: OLD, s: 20, max: 40 },
+  ];
+  const newState = (run, at) => ({ v: 1, run, act: 0, load: 0, now: null, st: {}, done: false, sent: '', rec: { v: 1, run, at: new Date(at).toISOString(), state: 'running', build: '', phone: {}, ended: [], lost: [], hidden: 0, opening: [], cost: [], parts: [], moving: [], memory: [] } });
+  const runId = at => new Date(at).toISOString().replace(/[-:]|\.\d+/g, '');   // (20261229T031522Z: a name the database takes)
+  const inRun = search => /[?&]m3d-bench-run(?:[=&]|$)/.test(search), runOf = search => (/[?&]m3d-bench-run=([0-9TZ]+)/.exec(search) || [])[1] || '';
+  // is what the tab kept the run this page belongs to? By the address, which every load of a run carries; or, where the address names no run (the browser opened the first one again), by a mark less than a minute old
+  const mine = (S, beat, search, t) => !!(S && S.v === 1 && S.rec && S.st && (inRun(search) ? runOf(search) === S.run : !S.done && beat && t - beat.t < 60000));
+  // what a page does as it opens: 'on' with the run the tab kept; 'new': a fresh link starts one; 'cut': the address names a run the tab knows nothing of (a restored tab, a copied address, a browser that keeps nothing
+  // from load to load), and then nothing starts by itself, for the limits on time, loads and tries were kept there too
+  const start = (S, beat, search, t) => mine(S, beat, search, t) ? 'on' : inRun(search) ? 'cut' : 'new';
+  // a load begins: a step still under way was ended with its page
+  function arrive(S, beat, last) {
+    S.load++; if (beat && beat.act > S.act) S.act = beat.act; if (!S.now) return null;
+    const { id, at } = S.now, e = { step: id, attempt: S.st[id].tries, load: S.load - 1, after: beat && beat.t > at ? Math.round((beat.t - at) / 1000) : 0, told: !!(beat && beat.bye), hidden: !!(beat && beat.hid) };
+    if (last && !last.early) Object.assign(e, { geometry: mb(last.geo || 0), targets: mb(last.tg || 0), triangles: last.tris || 0 });   // (what that page held when it was last looked at, in MB)
+    S.rec.ended.push(e); S.st[id].end = 'ended'; S.now = null; return e;
+  }
+  const begin = (S, id, t) => { const s = S.st[id] || (S.st[id] = { tries: 0, end: '', s: 0 }); s.tries++; S.now = { id, at: t }; };
+  const finishStep = (S, id, end, s) => { S.st[id].end = end; S.st[id].s = Math.round(s); S.now = null; };
+  // how a step that threw ended: the check's own words, or of any other error its name alone (its message could hold anything, an address with a key in it too)
+  const endOf = e => [LOST, CUT, NOMAP].includes(e && e.message) ? e.message : String(e && e.name || 'Error').slice(0, 40);
+  // a row of measurements goes in; the same one from an earlier try of its step comes out
+  const putRow = (S, list, row) => { S.rec[list] = S.rec[list].filter(x => !['look', 'view', 'when', 'as', 'off', 'what', 'ratio'].every(k => x[k] === row[k])).concat(row); };
+  // the next step: the first not tried yet (those that can wait after the others, on a slow phone); then one whose page was ended or that lost its WebGL context, once more; none when there is none, or the time or the loads are used up
+  const next = S => S.act > BUDGET || S.load > LOADS ? null : STEPS.find(p => !S.st[p.id] && !(p.last && S.act > LATE)) || STEPS.find(p => !S.st[p.id]) || STEPS.find(p => (S.st[p.id].end === 'ended' || S.st[p.id].end === LOST) && S.st[p.id].tries < TRIES) || null;
+  const qOf = search => OLD.split('&').every(k => ('&' + search.slice(1) + '&').includes('&' + k + '&')) ? OLD : '';
+  // the switches of an address without those a run puts there
+  const plainOf = search => search.slice(1).split('&').filter(k => k && !/^m3d-bench-(?:run|load)(?:=|$)/.test(k) && !OLD.split('&').includes(k));
+  // the address of a step's load: this one's (its ?log= and any other switch stay), with the step's switches and the run; the load's number makes it another address each time
+  const address = (search, p, S) => '?' + plainOf(search).concat(p.q ? p.q.split('&') : [], 'm3d-bench-run=' + S.run, 'm3d-bench-load=' + (S.load + 1)).join('&');
+  function timeLeft(S) { const did = STEPS.filter(p => S.st[p.id] && S.st[p.id].end && S.st[p.id].end !== 'ended'), sum = l => l.reduce((a, p) => a + p.s, 0), k = did.length > 1 ? Math.min(2.5, Math.max(0.5, S.act / sum(did))) : 1, s = k * sum(STEPS.filter(p => !did.includes(p)));
+    return s > 150 ? 'About three minutes left' : s > 95 ? 'About two minutes left' : s > 40 ? 'About a minute left' : 'Less than a minute left'; }
+
+  // what is sent: the measurements, how each step ended, and the same as text, with the longest frames and the memory; cut to MAX bytes at the end of the text
+  const bytes = s => typeof TextEncoder === 'function' ? new TextEncoder().encode(s).length : s.length;
+  function record(S) {
+    const r = JSON.parse(JSON.stringify(S.rec)); r.steps = STEPS.map(p => { const s = S.st[p.id]; return Object.assign({ step: p.id, end: s ? s.end === 'ended' && s.tries >= TRIES ? 'given up: the page was ended ' + s.tries + ' times' : s.end || 'under way' : 'not reached' }, s ? { tries: s.tries, s: s.s } : null); });
+    r.loads = S.load; r.seconds = Math.round(S.act); r.log = logText(r); delete r.phone.facts; for (const w of r.moving) delete w.long; for (const k of r.memory) delete k.said;   // (those are in the text)
+    const over = bytes(JSON.stringify(r)) - MAX; if (over > 0) r.log = r.log.slice(0, Math.max(0, r.log.length - over - 200)) + '\n(cut)';
+    return r;
+  }
+  function logText(r) {
+    const o = ['3D map phone check, ' + r.at + ', ' + r.state], P = r.phone, sec = s => s == null ? '-' : r1(s / 1000);
+    if (P.facts) o.push(...P.facts); if (P.refresh) o.push('GPU: ' + (P.gpu || 'not given'), P.refresh + (P.lowPower ? '. About 30 a second with the map at rest: Low Power Mode, most likely' : ''));
+    o.push(`seconds used ${r.seconds}, page loads ${r.loads}, times hidden ${r.hidden}, screen kept awake: ${P.wake || '-'}`, 'steps: ' + r.steps.map(s => s.step + ' ' + s.end + (s.s ? ` (${s.s} s)` : '')).join('; '));
+    for (const e of r.ended) o.push(`THE PAGE WAS ENDED during step "${e.step}" (try ${e.attempt}), about ${e.after} s into it; ${e.why || (e.told ? 'it was told it was closing' : 'it was never told it was closing: the browser ended it')}${e.hidden ? '; it was hidden' : ''}` + (e.geometry ? `; it last held ${e.geometry} MB of geometry, ${e.targets} MB of render targets, ${e.triangles} triangles` : ''));
+    for (const l of r.lost) o.push(`WEBGL CONTEXT LOST during step "${l.step}"${l.back ? ', and given back' : ''}`);
+    o.push('', '== opening (seconds since the page was asked for; buildings: how long downtown\'s own took to be there once the check had gone to them)', '  ' + ['load', 'first picture', 'landmarks', 'buildings', 'settled', 'pieces over 50 ms: how many, the longest (ms at s)'].map((h, k) => pad(h, [6, 15, 11, 11, 9, 0][k])).join(''));
+    for (const l of r.opening) o.push('  ' + pad(l.load, 6) + pad(sec(l.first), 15) + pad(sec(l.landmarks), 11) + pad(sec(l.buildings), 11) + pad(sec(l.settled), 9) + `${l.over50}: ${(l.longest || []).map(g => g[1] + ' at ' + r1(g[0] / 1000)).join(', ')}` + (l.left ? '; still being made: ' + l.left : ''));
+    const HC = '  ' + pad('view', 24) + pad('when', 7) + pad('drawn as', 10) + pad('middle', 8) + pad('90th', 8) + pad('of it GPU', 10) + pad('frames', 7) + pad('picture', 11) + pad('q', 3) + pad('triangles', 10) + pad('calls', 6) + pad('shadow redraws', 15) + 'filled in after, s';
+    const cost = (c, name) => '  ' + pad(name, 24) + pad(c.when, 7) + pad(c.as, 10) + pad(r1(c.ms[0]), 8) + pad(r1(c.ms[1]), 8) + pad(r1(c.wait), 10) + pad(c.n, 7) + pad((c.size || []).join('x'), 11) + pad(c.q, 3) + pad(c.tris, 10) + pad(c.calls, 6) + pad(c.shadow, 15) + (c.made == null ? '' : sec(c.made)) + (c.left ? ' (still being made: ' + c.left + ')' : '');
+    const KEY = 'ms a frame, CPU and GPU together: from the start of the draw until the graphics card has finished it; "of it GPU": the wait for the card once everything was handed to it; "moving" as while a finger moves the map, "rest" as at rest';
+    for (const [look, title] of [['new', '== the cost of one frame'], ['old', '== the same with the older night and zoomed-out look (m3d-night=old, m3d-far=old)']]) { const l = r.cost.filter(c => c.look === look); if (l.length) o.push('', title, '  (' + KEY + ')', HC, ...l.map(c => cost(c, c.view))); }
+    for (const v of [...new Set(r.parts.map(c => c.view))]) o.push('', `== what a frame is made of: ${v}, one thing changed at a time`, HC.replace('view', 'what'), ...r.parts.filter(c => c.view === v).map(c => cost(c, c.off)));
+    if (r.moving.length) o.push('', '== moving (a finger played by the page; ms between two frames)', '  (ratio: own, as the map chooses it, or held at 3 pixels a point; quality: the governor\'s step at the start and the end, 0 the full look, 6 the least; pixels: the ratio the last frame before and the last frame of it were drawn at, s: the sharp picture of a map at rest)', '  ' + pad('what', 30) + pad('when', 7) + pad('ratio', 7) + pad('fps', 6) + pad('middle', 8) + pad('95th', 7) + pad('worst', 7) + pad('frames', 7) + pad('>25', 5) + pad('>50', 5) + pad('shadows', 8) + pad('quality', 9) + pad('pixels', 9) + 'middle ms of: ' + PARTS.join(', ') + ', outside');
+    const gs = g => g ? `${g.pr}${g.sharp ? 's' : ''}` : '-';
+    for (const w of r.moving) { o.push('  ' + pad(w.what, 30) + pad(w.when, 7) + pad(w.ratio, 7) + pad(r1(w.fps), 6) + pad(r1(w.gap[0]), 8) + pad(r1(w.gap[1]), 7) + pad(r1(w.gap[2]), 7) + pad(w.n, 7) + pad(w.o25, 5) + pad(w.o50, 5) + pad(w.shadow, 8) + pad(w.start.q + '>' + w.end.q, 9) + pad(gs(w.start) + '>' + gs(w.end), 9) + (w.ms || []).map(r1).join(' ') + (w.end.post ? '; the last stage was given up' : '') + (w.end.sharpOff ? '; sharp at rest was given up' : '')); }
+    if (r.moving.some(w => w.long && w.long.length)) { o.push('', 'the longest of those frames', LONG_KEY, '  ' + LONG_HEAD); for (const w of r.moving) if (w.long && w.long.length) o.push('  ' + w.what + ', ' + w.when + ', ' + w.ratio, ...w.long.map(l => '  ' + l)); }
+    for (const k of r.memory) o.push('', `== load ${k.load}, after step "${k.step}"`, ...k.said);
+    return o.join('\n');
+  }
+
+  // where it goes: beside the log, as js/sync.js names its siblings. The key is the one this browser had stored before (js/app.js) and no other: a log= in the address is whoever made the link's, and is not used.
+  // A key or a run's name of another shape has no place: an empty one would name every run there is
+  // the way back to the map: a log named in the address goes along only where the browser has none of its own, so a link cannot move a phone that has a log into another one
+  const backOf = (search, own) => { const k = own ? null : /[?&](log=[^&]*)/.exec(search || ''); return '?map=3d' + (k ? '&' + k[1] : ''); };
+  const keyIn = stored => typeof stored === 'string' && /^[A-Za-z0-9_-]{16,80}$/.test(stored) ? stored : null;
+  const placeOf = (key, run) => { const base = ((window.SYNC_CONFIG && window.SYNC_CONFIG.databaseURL) || '').replace(/\/+$/, ''); return /^https:\/\//.test(base) && keyIn(key) && /^\d{8}T\d{6}Z$/.test(run) ? `${base}/logs/${[key + '-bn', run].map(encodeURIComponent).join('/')}.json` : null; };
+  // 'sent', 'no key', or why not ('no database': no address to send to, or a name of the wrong shape)
+  async function send(rec, key) {
+    if (!key) return 'no key'; const u = placeOf(key, rec.run); if (!u) return 'no database';
+    const ac = typeof AbortController === 'function' ? new AbortController() : null, tm = setTimeout(() => ac && ac.abort(), 8000);
+    try { const r = await fetch(u, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec), signal: ac ? ac.signal : undefined }); return r.ok ? 'sent' : 'refused ' + r.status; } catch (e) { return 'no answer'; } finally { clearTimeout(tm); }
+  }
+  M3D.phoneCheck = { STEPS, OLD, MAX, BUDGET, TRIES, LATE, LOST, newState, runId, mine, start, plainOf, arrive, begin, finishStep, endOf, putRow, next, qOf, address, timeLeft, record, keyIn, placeOf, backOf, send };   // (for tools/phone-check-test.cjs)
+
+  if (BENCH) (() => {
+    // ---- before the app starts: what this page is, what it may not do, and what it keeps hold of ----
+    const SS = (() => { try { sessionStorage.setItem(CB + '-try', '1'); sessionStorage.removeItem(CB + '-try'); return sessionStorage; } catch (e) { return null; } })(), get = k => { try { return JSON.parse(SS.getItem(k)); } catch (e) { return null; } }, put = (k, v) => { try { SS.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+    let KEY0 = null; try { KEY0 = localStorage.getItem('sbs-log-key'); } catch (e) {} const KEY = keyIn(KEY0);
+    try { const P = Storage.prototype, L = window.localStorage; for (const k of ['setItem', 'removeItem', 'clear']) { const f = P[k]; P[k] = function (...a) { return this === L ? undefined : f.apply(this, a); }; } } catch (e) {}
+    { let v0; Object.defineProperty(window, 'Sync', { configurable: true, get: () => v0, set: v => { v0 = v && Object.assign({}, v, { ready: () => false }); } }); }
+    let S = get(CK); const beat0 = get(CB), t0 = Date.now(), kept = {}, how = start(S, beat0, QS, t0), cut = how === 'cut';
+    if (how !== 'on') { S = newState(runId(t0), t0); S.done = cut; if (!cut && beat0) put(CB, null); }   // (cut: a run already over, so nothing below measures, marks or sends; and nothing of it is kept)
+    let flat = false; try { flat = !!sessionStorage.getItem('sbs-map3d-off'); sessionStorage.removeItem('sbs-map3d-off'); } catch (e) {}   // (the 3D map gave up and the page came back as the flat one: the next load tries again)
+    const was = S.done ? null : arrive(S, S.load ? beat0 : null, LAST); if (was && flat) was.why = 'the 3D map gave up, and the page came back as the flat map';
+    const save = () => !cut && put(CK, S), canReload = save();
+    try { const u = new URL(location.href); if (!cut && runOf(QS) !== S.run) { u.searchParams.set('m3d-bench-run', S.run); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } } catch (e) {}   // (a page the browser opens again by itself is then known for this run's)
+    // the clock of the run: only what passes while the page is on screen counts, in steps of a second
+    let actAt = now(), step = null; const act = () => { const t = now(); if (!document.hidden) S.act += Math.min(5000, t - actAt) / 1000; actAt = t; return S.act; }, mark = bye => { act(); if (!S.done) put(CB, { t: Date.now(), act: S.act, hid: !!document.hidden, bye: !!bye }); };
+    mark(); setInterval(mark, 1000); window.addEventListener('pagehide', () => mark(true));
+    document.addEventListener('visibilitychange', e => { if (e.isTrusted && document.hidden) S.rec.hidden++; if (e.isTrusted) { mark(); if (!document.hidden && !S.done) wake(); } });
+    // the sky at a fixed noon or night, and clear, whatever the hour and the weather (js/sky.js, which it asks nothing of)
+    const TIMES = { day: Date.parse('2026-12-20T20:00:00Z'), night: Date.parse('2026-12-21T05:20:00Z') }; let when = 'day';
+    if (window.Sky) { const f = Sky.state; Sky.now = () => TIMES[when]; Sky.weather = () => Promise.resolve(null); Sky.state = (area, at) => { const s = f(area, at != null ? at : TIMES[when]); return Object.assign(s, { cloud: 0, rain: 0, fog: 0, fogAt: {}, wide: false, wx: 'clear', key: s.key.split('|').slice(0, -4).join('|') + '|0|0|0|0' }); }; }
+    // the materials of the sky, the water and the street life, taken as the engine makes them, so that each can be left out for a moment
+    const hold = (o, k, f) => { if (o && typeof o[k] === 'function') { const g = o[k]; o[k] = function (...a) { const r = g.apply(this, a); try { f(r, a); } catch (e) {} return r; }; } }, mats = o => { const l = []; if (o && o.traverse) o.traverse(q => { if (q.material) l.push(...[].concat(q.material)); }); return l; };
+    hold(M3D.paint, 'sky', r => { kept.sky = () => mats(r.mesh); }); hold(M3D.air, 'water', (r, a) => { kept.water = () => [a[1]].concat(kept.wash ? mats(kept.wash) : []); }); hold(M3D.air, 'wash', r => { kept.wash = r.mesh; });
+    hold(M3D.street, 'gl', r => { const l = []; kept.street = () => l.concat(...Object.keys(r.kinds).map(k => mats(r.kinds[k].mesh)), kept.trees ? mats(kept.trees) : []); hold(r, 'glow', g => l.push(g)); }); hold(M3D.parks, 'gl', (r, a) => { if (M3D.street && a[2] === M3D.street.CAPS.tree) kept.trees = r.mesh; });
+
+    // ---- the panel; and a sheet of glass over the page, so that a finger on it moves nothing ----
+    const glass = mk('div', 'position:fixed;inset:0;z-index:9000;touch-action:none;'), box = mk('div', 'position:fixed;z-index:9001;left:16px;right:16px;top:calc(env(safe-area-inset-top,0px) + 72px);margin:0 auto;max-width:420px;box-sizing:border-box;padding:14px 16px;border-radius:14px;background:#0c1016;color:#f4efe6;font:15px/1.45 system-ui,-apple-system,sans-serif;'), say = s => { if (box.firstChild.textContent !== s) box.firstChild.textContent = s; };
+    box.className = 'm3d-check'; box.setAttribute('role', 'status'); box.append(mk('div', '', 'Checking the map. Keep this page open.')); document.body.append(glass, box);
+    for (const k of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(k, e => { if (box.contains(e.target)) return; e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault(); }, { capture: true, passive: false });
+    const tell = () => say(`Checking the map. Step ${STEPS.filter(p => S.st[p.id]).length} of ${STEPS.length}. ${timeLeft(S)}. Keep this page open.`);
+    let lock = null; async function wake() { let s; try { if (!navigator.wakeLock) s = 'not offered here'; else { lock = await navigator.wakeLock.request('screen'); s = 'yes'; } } catch (e) { s = 'refused (' + (e && e.name) + ')'; } S.rec.phone.wake = s; }
+    if (!S.done) wake();
+
+    // ---- the page's own long pieces of work while it opens: the gaps over 50 ms between two screen refreshes ----
+    const jank = []; let jankOn = !S.done; { let l = now(); const f = () => { const t = now(); if (t - l > 50) jank.push([Math.round(l), Math.round(t - l)]); l = t; if (jankOn) requestAnimationFrame(f); }; requestAnimationFrame(f); }
+
+    // ---- the map ----
+    let m = null, bay = null, broken = false, until = 0; const app = () => window.__sbs, st = () => m.stats(true), over = () => act() > until, shown = async () => { while (document.hidden) await sleep(250); };
+    const canvas = () => document.querySelector('#stage canvas.m3d:not(.m3d-labels):not(.m3d-rain)'), names = () => document.querySelector('#stage canvas.m3d-labels'), gl = () => canvas().getContext('webgl2');
+    // before each measurement: on screen, in time, and with a WebGL context (a lost one is waited for, then the step ends: what comes after a loss is not the same map)
+    const ok = async () => { await shown(); if (over()) throw new Error(CUT); const g = gl(); if (g && g.isContextLost()) { broken = true; const l = { step, back: false }; S.rec.lost.push(l); save(); const t = now(); while (g.isContextLost() && now() - t < 6000) await sleep(100); l.back = !g.isContextLost(); throw new Error(LOST); } };
+    // what is still being made for the view on screen
+    const left = () => { const s = st(), l = [], b = (k, v) => { if (v) l.push(k); }; b('moving', s.moving); b('buildings', s.real.queue); b('houses', s.fabric.queue || s.fabric.waiting); b('roads', !m.roads); b('close ground', s.land.close && !s.land.closeReady); b('parks', m.parks && m.parks.busy); b('coast', m.coast && !m.coast.ready); b('landmarks', m.landmarksDue); b('streets', m.street && m.street.busy); b('golf', m.golf && m.golf.busy && s.area === 'vegas'); return l.join(', '); };
+    // wait for it, ms at most, and for what comes slowly (the coast takes half a minute of rests to make, and the streets' small things) no longer than slow: { left, made: how long until the view was filled in }
+    const SLOW = /^(?:coast|streets|roads|golf)$/, settle = async (ms, slow = 1000) => { const t = now(); let n = 0, l = '', made = null; while (now() - t < ms && !over()) { await sleep(80); l = left(); const quick = l.split(', ').filter(k => k && !SLOW.test(k)); if (quick.length) { n = 0; made = null; continue; } if (made == null) made = Math.round(now() - t); if (++n >= 3 && (!l || now() - t > slow)) break; } const M = memOf(m); if (M) lastSave(M, st()); return { left: l, made }; };
+    // the views, by their middle, width in map units (one is about 140 m) and heading; null: the bay as the app opens on it
+    const VIEWS = { downtown: ['downtown, close in', [-122.4015, 37.7905], 3.5, 2.13], street: ['a low street, close in', [-122.4335, 37.7765], 2.5, 0], two: ['about 2 km across', [-122.4100, 37.7880], 14, 0.4], half: ['half the city', [-122.4300, 37.7750], 45, 0], city: ['the whole city', [-122.4400, 37.7650], 95, 0], bay: ['the bay', null], strip: ['the Las Vegas Strip', [-115.1730, 36.1130], 8, 0] };
+    async function light(w) { const s = app().state; if (when === w && s.theme === 'sky') return; when = w; s.theme = 'sky'; document.dispatchEvent(new Event('visibilitychange')); const t = now(); while (now() - t < 2000 && st().dark !== (w === 'night')) await sleep(50); await sleep(350); }   // (the app looks at the sky again when the page is shown: its theme and the map's light both follow)
+    async function go(id, w, ms = id === 'downtown' ? 11000 : 4000) {
+      const v = VIEWS[id], a = id === 'strip' ? 'vegas' : 'all'; if ((m.area === 'vegas') !== (id === 'strip')) { app().go({ region: a }, { push: false }); await sleep(300); const t = now(); while (now() - t < 6000 && (st().moving || (m.area === 'vegas') !== (id === 'strip'))) await sleep(100); if (a === 'all' && !bay) bay = Object.assign({}, m.cam); }
+      await light(w); if (v[1]) { const p = Geom.proj(v[1]); m.jumpTo({ x: p[0] - v[2] / 2, y: p[1] - v[2] * m.H / m.W / 2, w: v[2], th: v[3], off: 0, hk: 0, hs: false, hp: null }); } else m.jumpTo(bay); await frame(); const l = await settle(ms), o = S.rec.opening[S.rec.opening.length - 1]; if (id === 'downtown' && o && o.load === S.load && o.buildings == null) o.buildings = l.made; return l; }
+    // one frame's cost: a few frames thrown away (a fifth of a second at least, for a card that had slowed its clock), then up to n, at most about a second of them, each finished on the graphics card before the clock is read (js/map3d.js bench: the map's own draw, then one pixel read
+    // back). The time inside that read is the wait for the card
+    let waits = null; const timed = () => { const g = gl(); if (g.sbsTimed) return; const f = g.readPixels; g.sbsTimed = true; g.readPixels = function (...a) { const t = now(), r = f.apply(g, a); if (waits) waits.push(now() - t); return r; }; };
+    function frames(rest, n) {
+      timed(); waits = []; const w = m.bench(4, rest), more = Math.min(30, Math.ceil(200 / Math.max(1, w.avg)) - 4); if (more > 0) m.bench(more, rest); const k = Math.min(n, Math.max(6, Math.round(1000 / Math.max(1, w.p50)))); waits = []; const d = st().shadowDraws, b = m.bench(k, rest), s = st(), p = s.post || {}, big = !!(rest && p.sharp), W2 = waits; waits = null;
+      return { ms: [+pct(b.times, .5).toFixed(1), +pct(b.times, .9).toFixed(1)], avg: b.avg, wait: +pct(W2, .5).toFixed(1), n: k, warm: Math.round(w.max), size: big ? p.sharp : p.last && p.size || [Math.round(s.size[0] * s.pr), Math.round(s.size[1] * s.pr)], q: s.quality, tris: s.triangles, calls: s.calls, shadow: s.shadowDraws - d }; }
+    async function cost(ids, w0, look, times) { let w = w0; for (const id of ids) { for (const x of times || [w, w === 'day' ? 'night' : 'day']) { const l = x === w || times ? await go(id, x) : (await light(x), await settle(2000, 300)); for (const rest of [false, true]) { await ok(); if (rest && !st().sharp.can) continue; putRow(S, 'cost', Object.assign({ look, view: VIEWS[id][0], when: x, as: rest ? 'rest' : 'moving' }, frames(rest, rest ? 12 : 20), l.left ? { left: l.left } : null, !rest && x === w ? { made: l.made } : null)); save(); await frame(); } w = x; } } }
+    // one thing changed at a time, from the frame of a moving map; that frame itself first and last, as a phone grows slower while it grows warm
+    const BACK = { pr: 0, shadows: null, fab: null, shadowHold: null, plain: null }, K = M3D.post && M3D.post.K || {}, K0 = Object.assign({}, K), dial = (...k) => [() => { for (const x of k) K[x] = 0; }, () => Object.assign(K, K0)], tune = o => [() => m.tune(o), () => m.tune(BACK)], hide = k => [() => { if (!kept[k]) return false; for (const q of kept[k]()) if (q.visible !== false) { q.visible = false; hid.push(q); } }, () => { for (const q of hid.splice(0)) q.visible = true; }], hid = [];
+    const INK = ['fillText', 'strokeText', 'fill', 'stroke', 'drawImage', 'fillRect'], blank = [() => { const c = names().getContext('2d'); for (const k of INK) c[k] = () => {}; }, () => { const c = names().getContext('2d'); for (const k of INK) delete c[k]; }];
+    const PARTS_OFF = [['as it is', [() => {}, () => {}]], ['3 pixels a point', tune({ pr: 3 })], ['2 pixels a point', tune({ pr: 2 })], ['1.5 pixels a point', tune({ pr: 1.5 })], ['no last stage at all', dial('ao', 'ink', 'focus', 'glow', 'tone')], ['no contact shade', dial('ao')], ['no ink lines', dial('ink')], ['no soft distance', dial('focus')], ['no glow', dial('glow')],
+      ['shadows drawn every frame', tune({ shadowHold: false })], ['no shadows', tune({ shadows: false })], ['no street life', hide('street')], ['no water', hide('water')], ['no sky', hide('sky')], ['names not drawn', blank], ['half the buildings', tune({ fab: 0.5 })], ['plain grey, no shading', tune({ plain: true })], ['as it is, again', [() => {}, () => {}]]];
+    async function parts(id, w, only) { const l = await go(id, w); for (const [off, [on, back]] of PARTS_OFF) { if ((only && !only.includes(off)) || (off === '3 pixels a point' && (window.devicePixelRatio || 1) < 3)) continue; await ok(); let r = null; try { if (on() !== false) { await frame(); r = frames(false, 12); } } finally { back(); } if (r) putRow(S, 'parts', Object.assign({ view: VIEWS[id][0], when: w, as: 'moving', off }, r, l.left ? { left: l.left } : null)); save(); await frame(); } }
+
+    // ---- moving: a finger, or two, played to the map through the events a real one sends, so what answers is the map's own code from the touch on ----
+    const touch = (k, id, x, y) => canvas().dispatchEvent(new PointerEvent('pointer' + k, { pointerId: 9000 + id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, button: k === 'move' ? -1 : 0, buttons: k === 'up' ? 0 : 1, width: 24, height: 24, bubbles: true, cancelable: true }));
+    const play = (ms, f) => new Promise(res => { const t = now(), tick = () => { const p = Math.min(1, (now() - t) / ms); f(p); if (p < 1 && !document.hidden) requestAnimationFrame(tick); else res(); }; requestAnimationFrame(tick); });   // (by the clock: a slow phone gets fewer moves over the same way)
+    async function swipes(n, dir) { const r = canvas().getBoundingClientRect(), y = r.top + r.height * 0.42, a = r.left + r.width * (dir < 0 ? 0.85 : 0.15), b = r.left + r.width * (dir < 0 ? 0.15 : 0.85); for (let i = 0; i < n; i++) { touch('down', 1, a, y); await play(480, p => touch('move', 1, a + (b - a) * p, y + 20 * p)); touch('up', 1, b, y + 20); await play(90, () => {}); } }
+    async function pinches(to) { const r = canvas().getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height * 0.42, out = to > m.cam.w, [a, b] = out ? [150, 32] : [32, 150], both = (k, d) => { touch(k, 1, x - d, y); touch(k, 2, x + d, y); };
+      for (let i = 0; i < 6 && (out ? m.cam.w < to : m.cam.w > to); i++) { both('down', a); await play(560, p => both('move', a + (b - a) * p)); both('up', b); await play(90, () => {}); } }
+    const govNow = () => { const s = st(); return { q: s.quality, pr: s.sharp.pr, sharp: s.sharp.on, sharpOff: s.sharp.off, post: !!(s.post && s.post.dropped), idle: s.gov.idle, cap: s.gov.cap }; };
+    const gaveUp = () => { const g = govNow(); return g.q > 0 || g.sharpOff || g.post; };   // (the governor has stepped down, or let the last stage or the sharp picture go)
+    async function ride(what, w, ratio, f) {
+      await ok(); await frame(); const start = govNow(), d = st().shadowDraws, rows = [], prev = m.onDraw, wrap = (t, mv, only, rec) => { if (prev) prev(t, mv, only, rec); if (rec && rec.asked && rec.gap <= 1000 && rec.mode !== 'still' && rec.mode !== 'ambient') rows.push(Object.assign({ t }, rec)); }; m.onDraw = wrap;
+      const stop = recorder(), t = now(); let g; try { await f(); } finally { g = stop(); if (m.onDraw === wrap) m.onDraw = prev; }
+      const mid = k => +pct(rows.map(k), .5).toFixed(1), sum = g.reduce((a, b) => a + b, 0);
+      if (g.length) putRow(S, 'moving', { what, when: w, ratio, fps: +(g.length / sum * 1000).toFixed(1), n: g.length, gap: [pct(g, .5), pct(g, .95), Math.max(...g)].map(v => +v.toFixed(1)), o25: g.filter(v => v > 25).length, o50: g.filter(v => v > 50).length, shadow: st().shadowDraws - d, start, end: govNow(), ms: rows.length ? PARTS.map(k => mid(r => r.ms[k])).concat(mid(outside)) : [], long: rows.filter(r => r.gap > 25).sort((a, b) => b.gap - a.gap).slice(0, 5).sort((a, b) => a.t - b.t).map(r => longLine(r, t)) }); save(); }
+    async function moving(ratio, all) {
+      if (ratio === '3') m.tune({ pr: 3 }); const pace = async () => { const t = now(); while (!st().gov.idle && now() - t < 2000) await sleep(100); };   // (the governor judges nothing before it knows the screen's own pace)
+      await go('downtown', all ? 'day' : 'night', 4000); await pace(); if (all) { await ride('drag downtown, new ground', 'day', ratio, () => swipes(3, -1)); await light('night'); await settle(2000, 0); }
+      await ride(all ? 'drag downtown, back again' : 'drag downtown', 'night', ratio, () => swipes(3, 1));
+      if (all) { const n = names(); n.style.display = 'none'; try { await ride('the same, names layer hidden', 'night', ratio, () => swipes(3, -1)); } finally { n.style.display = ''; } }
+      await go('bay', 'night', 2500); await ride('drag across the bay', 'night', ratio, async () => { await swipes(2, -1); await swipes(1, 1); });
+      await go('two', 'night', 3000); await ride('pinch out to the whole city', 'night', ratio, () => pinches(95)); if (all) { await settle(1500, 0); await ride('pinch back in', 'night', ratio, () => pinches(8)); } }
+
+    // ---- the steps ----
+    async function opening() { // this load's own opening, told once: when the first picture came, when each thing was there, what held the page up
+      const o = { load: S.load, first: 0, landmarks: null, buildings: null, settled: null, over50: 0, longest: [] }, T = now(); S.rec.opening.push(o); o.first = st().sinceNav; let l = '', n = 0;
+      while (now() - T < (S.load === 1 ? 9000 : 3500) && !over()) { const t = Math.round(now()); if (o.landmarks == null && !m.landmarksDue && m.landmarks.length) o.landmarks = t; l = left(); if (l) n = 0; else if (++n >= 3) { o.settled = t; break; } await sleep(100); }
+      jankOn = false; o.over50 = jank.length; o.longest = jank.slice().sort((a, b) => b[1] - a[1]).slice(0, 8); if (l) o.left = l; if (m.area !== 'vegas') bay = Object.assign({}, m.cam); save(); }
+    const RUN = {
+      async open() { const P = S.rec.phone, s = st(); S.rec.build = window.SBS_COMMIT || ''; m.hold(true); let g; try { g = await refresh(() => document.hidden); } finally { m.hold(false); } const hz = 1000 / pct(g, .5);   // (the map held meanwhile: no frame, and nothing made, which would read as a slow screen)
+        Object.assign(P, { facts: facts(), ua: navigator.userAgent, screen: [screen.width, screen.height], window: [innerWidth, innerHeight], dpr: window.devicePixelRatio || 1, gpu: s.gpu || '', hz: +hz.toFixed(1), lowPower: pct(g, .1) > 28, refresh: refreshLine(g), touch: matchMedia('(pointer: coarse)').matches, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, homeScreen: navigator.standalone === true || matchMedia('(display-mode: standalone)').matches, cores: navigator.hardwareConcurrency || 0 }); },
+      near: () => cost(['downtown', 'street', 'two'], 'night', 'new'), far: () => cost(['half', 'city', 'bay'], 'night', 'new'),
+      parts: () => parts('downtown', 'night'), partsfar: () => parts('half', 'night', ['as it is', '3 pixels a point', '1.5 pixels a point', 'no last stage at all', 'no shadows', 'no water', 'names not drawn', 'half the buildings', 'plain grey, no shading', 'as it is, again']),
+      move: () => moving('own', true), move3: async () => { try { await moving('3', false); } finally { m.tune(BACK); } },
+      old: () => cost(['downtown', 'half', 'city'], 'night', 'old', ['night']).then(() => cost(['city'], 'day', 'old', ['day'])), strip: () => cost(['strip'], 'night', 'new') };
+    const never = new Promise(() => {}), away = u => { save(); location.replace(u); return never; };
+    async function loop() {
+      for (let p; (p = next(S));) {
+        if (p.q !== qOf(location.search) || (p.top && m && gaveUp()) || broken) { if (!canReload) { begin(S, p.id, Date.now()); finishStep(S, p.id, 'not run: this browser keeps nothing between two loads', 0); continue; } return away(location.pathname + address(location.search, p, S)); }
+        step = p.id; begin(S, p.id, Date.now()); save(); mark(); tell(); const a0 = act(); let end = 'done'; until = Infinity;
+        try {
+          if (!m) { m = await mapReady(); if (!m) { broken = true; throw new Error(NOMAP); } timed(); until = act() + p.max; await opening(); if (m.area === 'vegas' && !bay) await go('bay', 'day'); }
+          until = act() + p.max; await RUN[p.id]();
+        } catch (e) { end = endOf(e); }
+        try { const M = m && memOf(m); if (M) { lastSave(M, st()); S.rec.memory = S.rec.memory.filter(x => x.load !== S.load).concat({ load: S.load, step: p.id, geometry: mb(M.geometry), highest: mb(M.geometryPeak), page: mb(pageOf(M)), targets: mb(M.targets), said: memLines(M).slice(0, -1) }); } } catch (e) {}   // (one a load: the last)
+        if (end === NOMAP) { S.rec.ended.push({ step: p.id, attempt: S.st[p.id].tries, load: S.load, after: Math.round(act() - a0), told: false, hidden: !!document.hidden, why: 'the 3D map did not start' }); finishStep(S, p.id, 'ended', act() - a0); } else finishStep(S, p.id, end, act() - a0);
+        step = null; save(); mark(); S.sent = await send(record(S), KEY); save();
       }
-      // the same four again, everything made on the first visit (as far as it was kept): what a first visit costs is the difference
-      out.push('', '== second visit (the same four views again)');
-      for (const [name, to] of VIEWS) { say(`Second visit: ${name}`); const f = await fly(to || loc0); check(); const s = st(); out.push(`  to ${name} (${Math.round(f.ms)} ms; then quality ${s.quality}, pixel ratio ${s.pr}): ${gapLine(f.g)}`); flyLongs(f); if (!f.ok) out.push('  (did not settle within 10 s)'); }
-      // a finger cannot be scripted: three seconds of a steady pan at the first screen instead, a little further every frame
-      out.push('', '== a steady pan at the first screen');
-      say('Flying back to the first screen'); const f = await fly(loc0); check(); out.push(`  flight back (${Math.round(f.ms)} ms): ${gapLine(f.g)}`); flyLongs(f);
-      say('A steady pan, 3 s');
-      const c0 = Object.assign({}, m.cam), stop = recorder(), t0 = now(); col = [];
-      await new Promise(res => { const tick = () => { const t = now() - t0; if (t >= 3000 || hid) return res(); m.flyToView({ x: c0.x + c0.w * 0.12 * t / 1000, y: c0.y, w: c0.w }, 120); requestAnimationFrame(tick); }; requestAnimationFrame(tick); setTimeout(res, 6000); });
-      const g = stop(), L = col; col = null; check(); out.push(`  pan (3 s, the camera moved by the engine's flyToView every frame): ${gapLine(g)}`); longs(L, t0);
-      const s = st(); out.push(`  quality at the end ${s.quality} (governor ${JSON.stringify(s.gov)}), shadow redraws since the page opened ${s.shadowDraws}`);
-    } catch (e) { if (!hid) out.push('', 'stopped by an error: ' + (e && e.message || e)); }
-    col = null; if (m.onDraw === wrap) m.onDraw = prevD; // the engine's listener as it was (unless another was chained on since: then it stays, and ours records nothing)
-    try { m.tune(BACK); } catch (e) {}
-    try { S.go(loc0, { push: false }); if (cam0) m.flyToView(cam0, 300); } catch (e) {}
-    putBack(); running = false;
-    out.push('', `run time ${Math.round((now() - t00) / 1000)} s`);
-    return finish(ui, out, hid);
-  }
-
-  function finish(ui, out, hid) {
-    if (hid) out.splice(1, 0, `INTERRUPTED: the page was hidden during "${hid}"; the results stop there.`);
-    const text = out.join('\n'); window.__m3dBench = text; console.log(text);
-    ui.head.textContent = hid ? 'Speed test interrupted' : 'Speed test done'; ui.line.remove();
-    const pre = mk('pre', 'flex:1;min-height:0;margin:0;overflow:auto;-webkit-overflow-scrolling:touch;white-space:pre;font:11px/1.35 ui-monospace,Menlo,Consolas,monospace;background:rgba(255,255,255,.06);padding:8px;border-radius:8px;user-select:text;-webkit-user-select:text;', text);
-    const row = mk('div', 'display:flex;gap:10px;'), copy = mk('button', 'flex:1;min-height:52px;font:700 17px system-ui,sans-serif;border:0;border-radius:12px;background:#f4efe6;color:#111;', 'Copy results'), close = mk('button', 'min-height:52px;padding:0 20px;font:600 15px system-ui,sans-serif;border:1px solid rgba(255,255,255,.4);border-radius:12px;background:transparent;color:#f4efe6;', 'Close');
-    copy.type = close.type = 'button'; row.append(copy, close); ui.p.append(pre, row);
-    // the copy inside the tap; where the clipboard refuses, the text in a box, selected, to copy by hand
-    const byHand = () => { const ta = mk('textarea', 'flex:1;min-height:0;font:11px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#fff;color:#111;border-radius:8px;'); ta.value = text; ta.readOnly = true; (ui.p.contains(pre) ? pre : ui.p.querySelector('textarea')).replaceWith(ta); ta.focus(); ta.select(); try { ta.setSelectionRange(0, text.length); } catch (e) {} copy.textContent = 'Selected: copy it by hand'; };
-    copy.addEventListener('click', () => { try { navigator.clipboard.writeText(text).then(() => { copy.textContent = 'Copied'; }, byHand); } catch (e) { byHand(); } });
-    close.addEventListener('click', () => ui.p.remove());
-    return text;
-  }
-
-  (async () => {
-    if (BENCH) run().catch(e => console.error('3D speed test: ' + (e && e.stack || e)));
-    if (STATS) { const m = await mapReady(); if (m) readout(m); }
+      S.rec.state = STEPS.every(p => S.st[p.id] && S.st[p.id].end === 'done') ? 'complete' : 'some of it missing';
+      const r = record(S); for (let k = 0; k < 3; k++) { S.sent = await send(r, KEY); if (S.sent === 'sent' || S.sent === 'no key') break; await sleep(1500); } S.done = true; save();
+    }
+    const btn = (t, main) => { const b = mk('button', `flex:1;min-height:48px;font:600 16px system-ui,-apple-system,sans-serif;border-radius:12px;${main ? 'border:0;background:#f4efe6;color:#111;' : 'border:1px solid rgba(255,255,255,.4);background:transparent;color:#f4efe6;'}`, t); b.type = 'button'; return b; }, buttons = (...b) => { const row = mk('div', 'display:flex;gap:10px;margin-top:12px;'); row.append(...b); box.append(row); };
+    const toMap = () => { location.href = location.pathname + backOf(location.search, !!KEY); };
+    function interrupted() {
+      say('The check was interrupted. Nothing is being measured or sent now.'); const again = btn('Run the check again', true), back = btn('Back to the map'); buttons(again, back); back.addEventListener('click', toMap);
+      again.addEventListener('click', () => { try { SS.removeItem(CK); SS.removeItem(CB); } catch (e) {} location.replace(location.pathname + '?' + plainOf(QS).join('&')); });
+    }
+    function theEnd() {
+      const r = record(S), text = r.log; window.__m3dBench = text; window.__m3dCheck = r; say(S.sent === 'sent' ? 'Done. The result was sent.' : 'Done. The result was not sent' + (S.sent === 'no key' ? ' (no logbook is saved in this browser)' : '') + '. Tap Copy and paste it in a message.');
+      const back = btn('Back to the map', S.sent === 'sent'), copy = btn('Copy', S.sent !== 'sent'); buttons(back, copy); try { if (lock) lock.release(); } catch (e) {}
+      back.addEventListener('click', toMap);
+      const byHand = () => { let ta = box.querySelector('textarea'); if (!ta) { ta = mk('textarea', 'width:100%;height:30vh;box-sizing:border-box;margin-top:12px;font:11px/1.35 ui-monospace,Menlo,monospace;background:#fff;color:#111;border-radius:8px;'); ta.value = text; ta.readOnly = true; box.append(ta); } selectAll(ta, text); copy.textContent = 'Selected: copy it'; };
+      copy.addEventListener('click', () => { try { navigator.clipboard.writeText(text).then(() => { copy.textContent = 'Copied'; }, byHand); } catch (e) { byHand(); } });
+    }
+    (S.done ? Promise.resolve() : loop()).catch(e => { console.error('3D phone check: ' + (e && e.stack || e)); S.done = true; save(); }).then(cut ? interrupted : theEnd);
   })();
+
+  if (STATS && !BENCH) (async () => { const m = await mapReady(); if (m) readout(m); })();
 })();

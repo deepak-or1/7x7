@@ -121,7 +121,7 @@ window.M3D.lmFacts = {
 //   icons-away.js fdb20104f423
 //   icons-eb2.js b890c1320369
 //   icons-lm5.js 796cb11d39e8
-//   icons-lv2.js c1dc9101ed4c
+//   icons-lv2.js fc835b20d5c9
 //   icons-lv3.js 6e8ccad61e7a
 //   icons-lv4.js 0e11a953398c
 //   icons-sf.js a010993ca58b

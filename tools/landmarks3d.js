@@ -4,7 +4,7 @@
 //   node tools/landmarks3d.js            writes the file
 //   node tools/landmarks3d.js --check    says whether it still holds, and writes nothing (exit code 1: it does not)
 //
-// Run it after any change to a landmark's model, its place or its size (js/map3d/models.js, icons-*.js, chinatown.js), or to the ground under one that lies on it (relief.js, terrain.js). It opens the map with every model made at
+// Run it after any change to a landmark's model, its place or its size (js/map3d/models.js, icons-*.js, chinatown.js, sfpark.js), or to the ground under one that lies on it (relief.js, terrain.js). It opens the map with every model made at
 // once (?m3d-lmlate=old) in headless Chrome, through tools/shot.js, and asks each for its size (js/map3d.js landmarkFacts). three.js comes from its CDN, as on the page; nothing else is asked of the network. A table that does not hold does no
 // lasting harm: the map says so in the console, and makes what stands round that landmark again (arFit).
 // The file ends with a stamp (stampOf): of itself, and of each file the sizes come from (FROM), as they were when it was made. tools/lmlate-test.cjs asks whether they still are, without a browser: a model changed and this not run after it fails there.
@@ -12,7 +12,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), { createHash } = require('crypto'), { spawnSync } = require('child_process');
 const root = path.join(__dirname, '..'), file = path.join(root, 'js/map3d/lmfacts.js'), check = process.argv.includes('--check');
-const FROM = /^(?:models|icons-.+|chinatown|land|relief|terrain|buildings|scan)\.js$/, sum = t => createHash('sha256').update(t.replace(/\r\n/g, '\n')).digest('hex').slice(0, 12), stampOf = text => {
+const FROM = /^(?:models|icons-.+|chinatown|sfpark|land|relief|terrain|buildings|scan)\.js$/, sum = t => createHash('sha256').update(t.replace(/\r\n/g, '\n')).digest('hex').slice(0, 12), stampOf = text => {
   const d = path.join(root, 'js/map3d'); return ['// Stamp (tools/landmarks3d.js)', 'this file ' + sum(text), ...fs.readdirSync(d).filter(f => FROM.test(f)).sort().map(f => f + ' ' + sum(fs.readFileSync(path.join(d, f), 'utf8')))].join('\n//   ') + '\n'; };   // (a line for each, so that two changes to two of them can be merged)
 module.exports = { file, stampOf }; if (require.main !== module) return;   // (for the test)
 const HEAD = `// The space each landmark of the 3D map takes up, known before its model is made (js/map3d.js, "the landmarks' models, made on arrival"). Made by tools/landmarks3d.js: run it again after a change to a model, never edit this.

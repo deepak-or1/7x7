@@ -311,7 +311,7 @@
       near: () => cost(['downtown', 'street', 'two'], 'night', 'new'), far: () => cost(['half', 'city', 'bay'], 'night', 'new'),
       parts: () => parts('downtown', 'night'), partsfar: () => parts('half', 'night', ['as it is', '3 pixels a point', '1.5 pixels a point', 'no last stage at all', 'no shadows', 'no water', 'names not drawn', 'half the buildings', 'plain grey, no shading', 'as it is, again']),
       move: () => moving('own', true), move3: async () => { try { await moving('3', false); } finally { m.tune(BACK); } },
-      old: () => cost(['downtown', 'half', 'city'], 'night', 'old', ['night']).then(() => cost(['city'], 'day', 'old', ['day'])), strip: () => cost(['strip'], 'night', 'new', ['night', 'day', 'night']) };   // (night twice: the first while Las Vegas's streets are still being made (its row says left: streets), the second after the day's, to tell the night's own cost from the making's)
+      old: () => cost(['downtown', 'half', 'city'], 'night', 'old', ['night']).then(() => cost(['city'], 'day', 'old', ['day'])), strip: () => cost(['strip'], 'night', 'new').then(() => cost(['strip'], 'night', 'again', ['night'])) };   // (night twice: the first while Las Vegas's streets are still being made (its row says left: streets), the second after the day's, as look 'again' so that it does not take the first one's place, to tell the night's own cost from the making's)
     const never = new Promise(() => {}), away = u => { save(); location.replace(u); return never; };
     async function loop() {
       for (let p; (p = next(S));) {

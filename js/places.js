@@ -5,12 +5,16 @@
   const G = window.GEO;
   const KIND_BY_OSM = {
     restaurant: 'food', fast_food: 'food', food_court: 'food', bakery: 'food', ice_cream: 'food', deli: 'food', butcher: 'food', greengrocer: 'food', supermarket: 'food', marketplace: 'food',
-    bar: 'drink', pub: 'drink', biergarten: 'drink', nightclub: 'drink', wine: 'drink', alcohol: 'drink', brewery: 'drink',
+    bar: 'drink', pub: 'drink', biergarten: 'drink', nightclub: 'drink', wine: 'drink', alcohol: 'drink', brewery: 'drink', winery: 'drink',
     cafe: 'coffee', coffee: 'coffee', tea: 'coffee',
-    viewpoint: 'view', attraction: 'view', monument: 'view', museum: 'view', artwork: 'view', gallery: 'view', theatre: 'view', cinema: 'view', beach: 'view', lighthouse: 'view',
+    viewpoint: 'view', attraction: 'view', monument: 'view', artwork: 'view', beach: 'view', lighthouse: 'view',
+    museum: 'fun', gallery: 'fun', theatre: 'fun', cinema: 'fun', casino: 'fun', arts_centre: 'fun', bowling_alley: 'fun', amusement_arcade: 'fun', theme_park: 'fun', zoo: 'fun', aquarium: 'fun', stadium: 'fun',
+    hotel: 'stay', motel: 'stay', hostel: 'stay', guest_house: 'stay', chalet: 'stay', camp_site: 'stay',
     park: 'park', garden: 'park', nature_reserve: 'park', playground: 'park', dog_park: 'park', wood: 'park', peak: 'park', trailhead: 'park',
     books: 'shop', clothes: 'shop', gift: 'shop', mall: 'shop', department_store: 'shop', boutique: 'shop', second_hand: 'shop', music: 'shop', florist: 'shop', hardware: 'shop', convenience: 'shop',
   };
+  // and its type within that category, where the map data says it plainly (js/app.js TYPES): a cinema is Fun · Movies. A bar or a cafe gets none
+  const TYPE_BY_OSM = { cinema: 'movies', museum: 'museum', gallery: 'museum', theatre: 'show', casino: 'casino', nightclub: 'club', winery: 'winery' };
   // a street, kept as a road (js/roads.js) rather than a place: only the highway kinds js/roads.js can build a road from. Footpaths,
   // steps, trails and the points on a street (a bus stop, a crossing) stay ordinary place rows, so they can still be logged as spots
   const CAR = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street'];
@@ -37,7 +41,7 @@
       const name = r.name || (r.display_name || '').split(',')[0]; if (!name) return null;
       const where = [[a.house_number, a.road].filter(Boolean).join(' '), a.neighbourhood || a.suburb, a.city || a.town || a.village].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(' · ');
       const kind = KIND_BY_OSM[r.type] || (r.category === 'shop' ? 'shop' : r.category === 'leisure' ? 'park' : r.category === 'tourism' ? 'view' : null);
-      return Object.assign({ name, where, lon, lat, kind, osm: (r.type || '').replace(/_/g, ' ') }, isRoad(r.category, r.type) ? { road: true } : null);
+      return Object.assign({ name, where, lon, lat, kind, type: TYPE_BY_OSM[r.type] || '', osm: (r.type || '').replace(/_/g, ' ') }, isRoad(r.category, r.type) ? { road: true } : null);
     }).filter(Boolean);
     return oneRoad(onePlace(out));
   }
@@ -104,7 +108,7 @@
       const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city; if (!name) return null;
       const where = [p.street && !p.name ? null : (p.housenumber ? p.housenumber + ' ' + (p.street || '') : p.street), p.district || p.locality, p.city].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
       const osm = p.osm_value || p.osm_key, kind = KIND_BY_OSM[osm] || (p.osm_key === 'shop' ? 'shop' : p.osm_key === 'leisure' ? 'park' : p.osm_key === 'tourism' ? 'view' : null);
-      return Object.assign({ name, where, lon, lat, kind, osm: (p.osm_value || '').replace(/_/g, ' ') }, isRoad(p.osm_key, p.osm_value) ? { road: true } : null);
+      return Object.assign({ name, where, lon, lat, kind, type: TYPE_BY_OSM[osm] || '', osm: (p.osm_value || '').replace(/_/g, ' ') }, isRoad(p.osm_key, p.osm_value) ? { road: true } : null);
     }).filter(Boolean);
     return o.streets ? out : oneRoad(onePlace(out)); // (streets: every stretch, for roadRows to merge by name and city)
   }
@@ -135,7 +139,7 @@
           const p = (f && f.properties) || {}, c = f && f.geometry && f.geometry.coordinates; if (!str(p.name) || NOT_A_PLACE.test(p.osm_key || '') || !Array.isArray(c)) return null;
           const osm = p.osm_value || p.osm_key, kind = KIND_BY_OSM[osm] || (p.osm_key === 'shop' ? 'shop' : p.osm_key === 'leisure' ? 'park' : p.osm_key === 'tourism' ? 'view' : null);
           const where = [p.housenumber && p.street ? p.housenumber + ' ' + p.street : p.street, p.district || p.locality, p.city].map(str).filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
-          return { name: str(p.name), where, lon: +c[0], lat: +c[1], kind, osm: str(p.osm_value).replace(/_/g, ' ') };
+          return { name: str(p.name), where, lon: +c[0], lat: +c[1], kind, type: TYPE_BY_OSM[osm] || '', osm: str(p.osm_value).replace(/_/g, ' ') };
         }).filter(Boolean);
         reverse.fails = 0; return out;
       } catch (e) { if ((reverse.fails = (reverse.fails || 0) + 1) < 2) throw e; reverse.photonDown = true; } // the second in a row: Nominatim, now
@@ -146,7 +150,7 @@
     if (!r || r.error || !str(r.name) || NOT_A_PLACE.test(r.category || '')) return [];
     const where = [[a.house_number, a.road].filter(Boolean).join(' '), a.neighbourhood || a.suburb, a.city || a.town || a.village].map(str).filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(' · ');
     const kind = KIND_BY_OSM[r.type] || (r.category === 'shop' ? 'shop' : r.category === 'leisure' ? 'park' : r.category === 'tourism' ? 'view' : null);
-    return [{ name: str(r.name), where, lon: +r.lon, lat: +r.lat, kind, osm: str(r.type).replace(/_/g, ' ') }];
+    return [{ name: str(r.name), where, lon: +r.lon, lat: +r.lat, kind, type: TYPE_BY_OSM[r.type] || '', osm: str(r.type).replace(/_/g, ' ') }];
   }
   // the town at a position (the search header's "near <town>", js/app.js): the city of the nearest things Photon's reverse lookup
   // knows there (Nominatim's, at town level, once Photon is marked down). One request, six seconds at most, the reply read no further

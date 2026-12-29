@@ -23,7 +23,11 @@
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }; // the local calendar day (toISOString is UTC: a day off in the evening or the early morning). Dates written by older code may be that UTC date, a day ahead in the evening, which is why js/lookback.js accepts stored dates up to tomorrow
   const niceDate = iso => { if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:$|T)/.test(iso)) return ''; const d = new Date(iso.slice(0, 10) + 'T12:00:00'); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }; // only a real date: this goes into HTML, and the log's dates are anyone's to write
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const KINDS = bare({ food: { label: 'Food', c: 'var(--k-food)', e: '🍜' }, drink: { label: 'Drinks', c: 'var(--k-drink)', e: '🍸' }, coffee: { label: 'Coffee', c: 'var(--k-coffee)', e: '☕' }, view: { label: 'View', c: 'var(--k-view)', e: '🌄' }, shop: { label: 'Shop', c: 'var(--k-shop)', e: '🛍️' }, park: { label: 'Park', c: 'var(--k-park)', e: '🌳' }, house: { label: 'House', c: 'var(--k-house)', e: '🏠' }, other: { label: 'Other', c: 'var(--k-other)', e: '📍' } });
+  const KINDS = bare({ food: { label: 'Food', c: 'var(--k-food)', e: '🍜' }, drink: { label: 'Drinks', c: 'var(--k-drink)', e: '🍸' }, coffee: { label: 'Coffee', c: 'var(--k-coffee)', e: '☕' }, view: { label: 'View', c: 'var(--k-view)', e: '🌄' }, shop: { label: 'Shop', c: 'var(--k-shop)', e: '🛍️' }, park: { label: 'Park', c: 'var(--k-park)', e: '🌳' }, house: { label: 'House', c: 'var(--k-house)', e: '🏠' }, fun: { label: 'Fun', c: 'var(--k-fun)', e: '🎟️' }, stay: { label: 'Stay', c: 'var(--k-stay)', e: '🛏️' }, other: { label: 'Other', c: 'var(--k-other)', e: '📍' } });
+  // a category's types, where unlike things share one: a spot may carry one (`type`), and is then ranked among its own type only. (`sub` is a section of a place)
+  const TYPES = bare({ drink: { bar: 'Bar', winery: 'Winery', club: 'Club' }, coffee: { cafe: 'Coffee shop', dessert: 'Dessert', tea: 'Tea & boba' }, fun: { movies: 'Movies', museum: 'Museum', show: 'Live show', event: 'Event', casino: 'Casino' } });
+  const kindOf = s => KINDS[s.kind] ? s.kind : 'other', typeOf = s => { const t = TYPES[kindOf(s)]; return t && typeof s.type === 'string' && Object.hasOwn(t, s.type) ? s.type : ''; }; // '' for none, or one its category does not have
+  const kindLabel = s => { const k = kindOf(s), t = typeOf(s); return KINDS[k].label + (t ? ' · ' + TYPES[k][t] : ''); }; // Drinks · Winery
   const VIBE_E = { fog: '🌫️', hills: '⛰️', water: '🌊', sun: '☀️', buzz: '✨', green: '🌿' }; // the cover emoji of a place and its sections
   const VERDICT = ['', 'Skip it', 'Meh', 'Solid', 'Great', 'Loved it']; // a spot's rating, in words
   const LENSES = { vibe: { label: 'Character', sub: 'Six kinds of place' }, fog: { label: 'Fog', sub: 'Sunbelt to permanent cloud' }, elev: { label: 'Hills', sub: 'Sea level to the summits' }, done: { label: 'Explored', sub: 'Where you have been' } };
@@ -478,7 +482,7 @@
     root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { if (b.hasAttribute('data-bm')) state.spotFilter = { status: 'bm' }; go(state.loc, { view: b.dataset.view, fly: false, replace: true, sheet: isPhone() ? 'full' : undefined }); }));
   }
   const rowSub = (hood, s, j) => { const n = Object.values(state.spots).filter(sp => sp.hood === hood && sp.sub === s.name).length; return `<li><button type="button" class="row" data-go='${attr({ hood, sub: s.name })}'>${s.star ? '<span class="ic starb" aria-label="Starred"></span>' : `<span class="ic sq" style="--c:${colorFor(IDX[hood])};opacity:${[1, .75, .5][j % 3]}"></span>`}<span class="nm">${esc(s.name)}<small>${s.star ? `<span class="why">${esc(s.star)}</span> · ` : ''}${esc(s.line)}</small></span><span class="rt">${n ? n + (n === 1 ? ' spot' : ' spots') : ''}<span class="chev"></span></span></button></li>`; };
-  const rowSpot = (id, withPlace) => { const sp = state.spots[id], k = KINDS[sp.kind] || KINDS.other; const meta = [k.label, withPlace ? (sp.sub || sp.hood) : sp.sub, sp.note].filter(Boolean).join(' · '); const rt = sp.status === 'want' ? 'not been yet' : (sp.rating > 0 ? '★'.repeat(Math.max(1, Math.min(5, Math.round(sp.rating) || 1))) : niceDate(sp.at)); return `<li><button type="button" class="row" data-go='${attr({ spot: id })}'><span class="ic" style="--c:${k.c};${sp.status === 'want' ? 'background:transparent;box-shadow:0 0 0 2px ' + k.c + ' inset' : ''}"></span><span class="nm">${esc(sp.name)}${isBm(sp) ? '<span class="bmk" role="img" aria-label="Bookmarked"></span>' : ''}<small>${esc(meta)}</small></span><span class="rt">${esc(rt)}</span></button></li>`; };
+  const rowSpot = (id, withPlace) => { const sp = state.spots[id], k = KINDS[sp.kind] || KINDS.other; const meta = [kindLabel(sp), withPlace ? (sp.sub || sp.hood) : sp.sub, sp.note].filter(Boolean).join(' · '); const rt = sp.status === 'want' ? 'not been yet' : (sp.rating > 0 ? '★'.repeat(Math.max(1, Math.min(5, Math.round(sp.rating) || 1))) : niceDate(sp.at)); return `<li><button type="button" class="row" data-go='${attr({ spot: id })}'><span class="ic" style="--c:${k.c};${sp.status === 'want' ? 'background:transparent;box-shadow:0 0 0 2px ' + k.c + ' inset' : ''}"></span><span class="nm">${esc(sp.name)}${isBm(sp) ? '<span class="bmk" role="img" aria-label="Bookmarked"></span>' : ''}<small>${esc(meta)}</small></span><span class="rt">${esc(rt)}</span></button></li>`; };
   const spotsIn = (hood, sub) => Object.keys(state.spots).filter(id => state.spots[id].hood === hood && (!sub || state.spots[id].sub === sub)).sort((a, b) => (state.spots[a].at < state.spots[b].at ? 1 : -1));
   // ---- Google Maps: a text query lands on the real place; a pinned, GPS or approximate spot keeps its coordinates
   // (a made-up name resolves to the wrong place). From place search, `where` is 'street · district · city'; the
@@ -738,20 +742,20 @@
     if (/h-map/.test(el.dataset.alt)) mountStreet(heroV);
   }
   if (ADD_NEW) panel.addEventListener('hero:drawn', heroDrawn);
-  const spotHero = (id, sp, alt) => { const k = KINDS[sp.kind] || KINDS.other; return hero(ownerKey.spot(id), sp.name, { c: k.c, e: k.e, badge: { e: k.e, t: k.label }, extras: foldSrc(id), art: heroArt(sp.hood, sp), alt }); };
+  const spotHero = (id, sp, alt) => { const k = KINDS[sp.kind] || KINDS.other; return hero(ownerKey.spot(id), sp.name, { c: k.c, e: k.e, badge: { e: k.e, t: kindLabel(sp) }, extras: foldSrc(id), art: heroArt(sp.hood, sp), alt }); };
   function renderSpot(id) {
     const sp = state.spots[id], k = KINDS[sp.kind] || KINDS.other;
     const tools = [];
     if (window.SpotShare && okLL(sp.lat, sp.lon) && !(window.claude && window.claude.use)) tools.push({ id: 'share', label: 'Share spot', icon: SpotShare.icon, run: () => sharePlace(state.spots[id], k.label) });
     if (!ADD_NEW || state.canWrite) tools.push({ id: 'edit', label: 'Edit', icon: ICON.edit, run: () => { const s = state.spots[id]; if (s && ADD_NEW) openDet(id); else if (s) startLog({ hood: s.hood, sub: s.sub, edit: id }); } });
-    setHead({ path: { crumbs: crumbsOf(state.loc), tag: `<i style="--c:${k.c}"></i>${k.label}` }, title: esc(sp.name), act: { cls: 'bmb', label: isBm(sp) ? 'Remove bookmark' : 'Bookmark', pressed: isBm(sp), html: ICON.bookmark, off: !state.canWrite, run: () => toggleBm(id) }, tools });
+    setHead({ path: { crumbs: crumbsOf(state.loc), tag: `<i style="--c:${k.c}"></i>${esc(kindLabel(sp))}` }, title: esc(sp.name), act: { cls: 'bmb', label: isBm(sp) ? 'Remove bookmark' : 'Bookmark', pressed: isBm(sp), html: ICON.bookmark, off: !state.canWrite, run: () => toggleBm(id) }, tools });
     const mq = spotQuery(sp), aq = spotApple(sp), want = sp.status === 'want', r = want ? 0 : Math.max(0, Math.min(5, sp.rating | 0)), by = cleanName(sp.by), too = want ? [] : okToo(sp.too, by), me = otherWho(sp);
     const dt = det && det.id === id && state.canWrite ? det : null, held = dt && detFocus(); if (dt) dt.drawing = true; // its details open for editing: what they show is left out of the page around them
     const sv = { key: 'spot:' + id + '@' + ll(sp.lat, sp.lon), name: sp.name, href: tapLink(mq, aq), q: mq, z: 17, lat: sp.lat, lon: sp.lon, zoom: 16, pin: { c: k.c, e: k.e } };
     const bar = window.FromPhotos ? FromPhotos.bar(id) : '', alt = heroAlt(sp, sv), top = !!alt && /h-map/.test(alt.cls); if (ADD_NEW) heroV = Object.assign({}, sv, { dots: spotDots(id), over: '.hero-chip' }); // over: the tags on the map's top, which its street names keep clear of
     if (!paint(`${ADD_NEW ? '' : bar}
       ${spotHero(id, sp, alt)}${ADD_NEW ? (dt && dt.first ? addedBanner(sp) : '') + rankCard(id) + bar + (dt ? detBlock(sp) : '') : '' /* the photo first, always; made lower while the details are open (css .sd) */}
-      ${sp.where ? `<p class="lead"><span class="kbody" hidden><i style="--c:${k.c}"></i>${esc(k.label)} · </span>${esc(sp.where)}</p>` : `<p class="lead kbody" hidden><i style="--c:${k.c}"></i>${esc(k.label)}</p>`}
+      ${sp.where ? `<p class="lead"><span class="kbody" hidden><i style="--c:${k.c}"></i>${esc(kindLabel(sp))} · </span>${esc(sp.where)}</p>` : `<p class="lead kbody" hidden><i style="--c:${k.c}"></i>${esc(kindLabel(sp))}</p>`}
       <div class="vrow${too.length ? ' vtwo' : ''}">${too.length ? voices(by, r, too, me, dt ? !dt.own && me || by : '') : r && (!dt || me && !dt.own) ? `<span class="vstars" role="img" aria-label="${r} of 5 stars"><span aria-hidden="true">${'★'.repeat(r)}<i>${'★'.repeat(5 - r)}</i></span></span><b class="vword">${VERDICT[r]}</b>` : ''}<span class="pstamp ${want ? 'want' : 'been'}">${want ? 'Not been yet' : window.Lookback ? esc(Lookback.stamp(sp)) : `Been${niceDate(sp.at) ? ' · ' + esc(niceDate(sp.at)) : ''}`}</span></div>
       ${ADD_NEW && !dt ? rankLine(id) : ''}${window.FromPhotos && !ADD_NEW ? FromPhotos.stars(id) : ''}${by ? `<p class="vby${too.length || me && !want && state.canWrite ? ' vmore' : ''}">Logged by ${esc(by)}${too.length ? ` · ${esc(andList(too.map(e => e.by)))} too` : ''}${me && !want && state.canWrite && !too.some(e => sameWho(e.by, me)) ? ` <button type="button" class="vtoo" id="me-too" aria-label="I have been here too">Me too</button>` : ''}</p>` : ''}${window.Lookback ? Lookback.spotBlock(id) : ''}
       ${sp.note && !dt ? `<p class="pull">${esc(sp.note)}</p>` : ''}
@@ -797,18 +801,21 @@
   const askStars = (sub, data, says) => `<div class="as" role="group" aria-label="How was it?"><span class="as-q"><b>How was it?</b><small>${sub}</small></span><span class="as-st">${[1, 2, 3, 4, 5].map(k => `<button type="button" ${data(k)} aria-label="${says} with ${k} star${k > 1 ? 's' : ''}: ${VERDICT[k]}">★</button>`).join('')}</span></div>`;
   const beenStars = () => askStars('A star marks it as been', k => `data-bs="${k}"`, 'Mark as been');
   const litStars = b => { for (let e = b; e; e = e.previousElementSibling) e.classList.add('on'); }; // up to the one tapped, while it saves
+  // the Type field, under the category's: a pill a type, for a category that has types; the one chosen, tapped again, is taken off
+  const typeField = s => { const T = TYPES[kindOf(s)]; return T ? `<div class="field"><label>Type</label><div class="sd-kinds sd-types" role="group" aria-label="Type">${Object.keys(T).map(t => `<button type="button" data-st="${t}" aria-pressed="${typeOf(s) === t}">${esc(T[t])}</button>`).join('')}</div></div>` : ''; };
+  const typeTap = b => b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.st;
   function detBlock(sp) {
     const been = sp.status !== 'want', n = !been ? 0 : det.own ? sp.rating | 0 : myStars(sp);
     return `<section class="sd" id="sd" aria-label="Details">
       <div class="field"><label for="sd-note">Caption</label><textarea id="sd-note" rows="2" maxlength="${NOTE_MAX}" placeholder="What to order, who to bring, what to skip">${esc(sp.note || '')}</textarea></div>
-      <div class="field"><label>Category</label><div class="sd-kinds" role="group" aria-label="Category">${Object.entries(KINDS).map(([k, v]) => `<button type="button" data-sk="${k}" aria-pressed="${(KINDS[sp.kind] ? sp.kind : 'other') === k}"><i style="--c:${v.c}"></i>${v.label}</button>`).join('')}</div></div>
+      <div class="field"><label>Category</label><div class="sd-kinds" role="group" aria-label="Category">${Object.entries(KINDS).map(([k, v]) => `<button type="button" data-sk="${k}" aria-pressed="${(KINDS[sp.kind] ? sp.kind : 'other') === k}"><i style="--c:${v.c}"></i>${v.label}</button>`).join('')}</div></div>${typeField(sp)}
       ${been ? `<div class="field"><label>${otherWho(sp) ? 'Your rating' : 'Rating'}</label><div class="sd-stars"><div class="rate" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map(k => `<button type="button" data-sr="${k}" class="${k <= n ? 'on' : ''}" aria-pressed="${k === n}" aria-label="${k} star${k > 1 ? 's' : ''}: ${VERDICT[k]}">★</button>`).join('')}</div><b class="vword">${VERDICT[n]}</b></div></div>
       <div class="field lf-when"><label for="sd-date">When</label><input type="date" id="sd-date" value="${esc(sp.at || today())}"></div>` : beenStars()}
       <div class="actions"><button type="button" class="btn primary" id="sd-done">Done</button><button type="button" class="sd-more" id="sd-more">Rename, move or more</button></div>
     </section>`;
   }
   // the control in the details that has the focus (and the caret in the caption), to give it back after a re-render
-  function detFocus() { const a = document.activeElement; if (!a || !a.closest('#sd')) return null; const s = a.id ? '#' + a.id : a.dataset.sk ? `[data-sk="${a.dataset.sk}"]` : a.dataset.sr || a.dataset.bs ? `[data-sr="${a.dataset.sr || a.dataset.bs}"]` : ''; return s && { s, at: a.id === 'sd-note' ? [a.selectionStart, a.selectionEnd] : null }; }
+  function detFocus() { const a = document.activeElement; if (!a || !a.closest('#sd')) return null; const s = a.id ? '#' + a.id : a.dataset.sk ? `[data-sk="${a.dataset.sk}"]` : a.dataset.st ? `[data-st="${a.dataset.st}"]` : a.dataset.sr || a.dataset.bs ? `[data-sr="${a.dataset.sr || a.dataset.bs}"]` : ''; return s && { s, at: a.id === 'sd-note' ? [a.selectionStart, a.selectionEnd] : null }; }
   const detLeft = d => { const ch = {}; if (d.note != null) ch.note = d.note; if (d.at != null && !(d.at && d.at < '1900')) ch.at = d.at || today(); d.note = d.at = null; return ch; }; // what was typed and is not saved yet, taken to be saved (a year half typed is not a date yet)
   // a caption or note box is as tall as its text, so no line of it is cut off; past GROW_MAX px it scrolls. Never shorter than its css min-height
   const growTa = ta => { if (!ta || !ta.style) return; const y = panel.scrollTop; ta.style.height = 'auto'; const h = ta.scrollHeight; if (h) ta.style.height = Math.min(h + 2, GROW_MAX) + 'px'; if (panel.scrollTop !== y) panel.scrollTop = y; }, GROW_MAX = 220; // + 2: its border (box-sizing: border-box); the page stays where it was scrolled to (measuring makes the box short for a moment)
@@ -819,6 +826,7 @@
     ta.addEventListener('input', () => { d.note = ta.value; d.typed = true; growTa(ta); detPhotos(); });
     ta.addEventListener('blur', () => { if (det === d && !d.drawing && d.note != null) saveDet(id, {}, true); });
     panel.querySelectorAll('#sd [data-sk]').forEach(b => b.addEventListener('click', () => saveDet(id, { kind: b.dataset.sk })));
+    panel.querySelectorAll('#sd [data-st]').forEach(b => b.addEventListener('click', () => saveDet(id, { type: typeTap(b) })));
     panel.querySelectorAll('#sd [data-sr]').forEach(b => b.addEventListener('click', () => saveDet(id, { star: +b.dataset.sr })));
     panel.querySelector('#sd-more').addEventListener('click', () => longForm(id));
     if (di) { di.addEventListener('change', () => { d.at = di.value; d.typed = true; detPhotos(); }); di.addEventListener('blur', () => { if (det !== d || d.drawing || d.at == null) return; if (di.value && di.value < '1900') di.value = state.spots[id] && state.spots[id].at || today(); saveDet(id, {}, true); }); }
@@ -833,9 +841,9 @@
     if (det && det.id === id) ch = Object.assign(detLeft(det), ch);
     if (needsName()) await beforeWrite();
     const sp = state.spots[id]; if (!sp || !state.canWrite) return;
-    const o = det && det.id === id ? det : null, d = editDraft(id); if (o && o.own) d.rating = sp.rating; const was = d.rating | 0; if (ch.kind) d.kind = ch.kind; if (ch.at) d.at = ch.at; if (ch.note != null) d.note = ch.note;
+    const o = det && det.id === id ? det : null, d = editDraft(id); if (o && o.own) d.rating = sp.rating; const was = d.rating | 0; if (ch.kind && ch.kind !== kindOf(d)) { d.kind = ch.kind; d.type = ''; } if (ch.type != null) d.type = ch.type; if (ch.at) d.at = ch.at; if (ch.note != null) d.note = ch.note;
     if (ch.star) { d.rating = ch.star; if (sp.status === 'want') { Object.assign(d, { status: 'been', at: today() }); if (o) o.own = true; } }
-    if (d.status === sp.status && d.kind === sp.kind && (d.rating | 0) === was && d.at === sp.at && (d.note || '').trim() === (sp.note || '').trim()) return; // nothing changed
+    if (d.status === sp.status && d.kind === sp.kind && typeOf(d) === typeOf(sp) && (d.rating | 0) === was && d.at === sp.at && (d.note || '').trim() === (sp.note || '').trim()) return; // nothing changed
     await commitSpot(d, d.name, { stay: true, own: !!o && o.own, say: r => { if (r.line !== 'Saved' || ch.at || ch.note != null) toast(r.line); }, draw: sid => {
       if (sid !== id) { if (det && det.id === id) det.id = sid; if (state.loc.spot === id) go({ spot: sid }, { replace: true, fly: false }); return; } // folded into another entry
       const s = state.spots[id]; if (!still || !det || det.id !== id) { if (state.view !== 'log') redrawSpot(); return; }
@@ -867,40 +875,49 @@
     det = { id, first: true, note: null, at: null, photos: photos || '', undo: undo || null, up: !!undo }; go({ spot: id }, Object.assign({ sheet: isPhone() ? 'full' : undefined }, o)); panel.scrollTop = 0; toastPlace(); if (window.Confetti && state.spots[id].status !== 'want') Confetti.burst({ count: 60, duration: 1.4 });
   }
   function addedPhotos(id, photos) { if (!det || det.id !== id) return false; det.photos = photos; det.up = false; detPhotos(); return !!panel.querySelector('#sd-undo'); }
-  // ---- a spot's place among those of its category. Stars first, high to low; within the same stars the order of the
-  // picks, then the ones never picked, newest first. One order for the log: `rating` (the logger's stars) and `rk`, a number on the
-  // spot, lower is better, that counts only between spots of one category with the same stars. commitSpot keeps it through an edit
-  // and drops it when the stars or the category change. A new place is a number between its neighbours', so theirs stay as they are;
-  // a pick gives one as well to the spots compared that had none (at most three), and to no other
-  let rk = null; // the question on screen: { id, ids: its peers, best first, lo, hi: where it can still go, n: picks made, beat, lost: the peers it was compared with, mode: 'ask' | 'none' (no peers) | 'skip' | 'save' | 'done', seen, t }
-  const RK_MAX = 3, rkOf = s => typeof s.rk === 'number' && isFinite(s.rk) ? s.rk : null, starNum = s => s.status === 'been' ? Math.max(0, Math.min(5, s.rating | 0)) : 0, kindOf = s => KINDS[s.kind] ? s.kind : 'other', canRank = s => starNum(s) > 0 && kindOf(s) !== 'other'; // (Other holds what has nothing in common, and a dropped pin starts there: it has no order)
-  function ranking(kind) { // the ids of a category's visited spots, best first
-    const S = state.spots, day = id => typeof S[id].at === 'string' ? S[id].at : '', cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-    return Object.keys(S).filter(id => S[id].status === 'been' && kindOf(S[id]) === kind).sort((a, b) => { const x = rkOf(S[a]), y = rkOf(S[b]); return starNum(S[b]) - starNum(S[a]) || (x != null && y != null ? x - y || cmp(a, b) : x != null ? -1 : y != null ? 1 : cmp(day(b), day(a)) || cmp(b, a)); });
+  // ---- a spot's place among those of its list: its category, or its type within it (a movie is not ranked against a museum). Only the
+  // picks make the order; stars are a separate thing. One order for the log: `rk`, a number on the spot, lower is better, that counts
+  // only within one list. A spot without one has no place yet. commitSpot keeps it through an edit and drops it when the spot leaves the
+  // list (its category, type or status changes). A new place is a number between its neighbours', so theirs stay as they are
+  let rk = null; // the question on screen: { id, list, ids: the list's other ranked spots, best first, lo, hi: where it can still go, n: picks made, beat, lost: those it was compared with, mode: 'ask' | 'skip' | 'save' | 'done', seen, t }
+  const rkOf = s => typeof s.rk === 'number' && isFinite(s.rk) ? s.rk : null, starNum = s => s.status === 'been' ? Math.max(0, Math.min(5, s.rating | 0)) : 0, canRank = s => s.status === 'been' && kindOf(s) !== 'other'; // (Other holds what has nothing in common, and a dropped pin starts there: it has no order)
+  const listOf = s => { const t = typeOf(s); return kindOf(s) + (t ? ':' + t : ''); }, listLabel = l => { const [k, t] = l.split(':'); return t ? TYPES[k][t] : KINDS[k].label; }; // 'drink' (Drinks), 'drink:winery' (Winery)
+  const cmpId = (a, b) => a < b ? -1 : a > b ? 1 : 0, inList = l => Object.keys(state.spots).filter(id => canRank(state.spots[id]) && listOf(state.spots[id]) === l);
+  function ranking(l) { // the ids of a list's ranked spots, best first (the same number twice, from an older log or two phones: more stars first)
+    const S = state.spots; return inList(l).filter(id => rkOf(S[id]) != null).sort((a, b) => rkOf(S[a]) - rkOf(S[b]) || starNum(S[b]) - starNum(S[a]) || cmpId(a, b));
   }
-  const peersOf = id => { const s = state.spots[id]; return ranking(kindOf(s)).filter(k => k !== id && starNum(state.spots[k]) === starNum(s)); };
-  const rankText = id => { const k = kindOf(state.spots[id]), l = ranking(k); return `No. ${l.indexOf(id) + 1} of ${l.length} in ${esc(KINDS[k].label)}`; };
+  function unranked(l) { // and of its others: most stars first, then newest
+    const S = state.spots, day = id => typeof S[id].at === 'string' ? S[id].at : ''; return inList(l).filter(id => rkOf(S[id]) == null).sort((a, b) => starNum(S[b]) - starNum(S[a]) || cmpId(day(b), day(a)) || cmpId(b, a));
+  }
+  const peersOf = id => ranking(listOf(state.spots[id])).filter(k => k !== id);
+  const rankText = id => { const k = listOf(state.spots[id]), l = ranking(k); return `No. ${l.indexOf(id) + 1} of ${l.length} in ${esc(listLabel(k))}`; };
   const rankPlace = s => [s.hood, s.sub].find(x => x && x !== s.name) || ''; // (Dolores Park, in Dolores Park)
-  const rankOpen = id => canRank(state.spots[id]) && rkOf(state.spots[id]) == null && peersOf(id).length > 0; // it could be ranked, and is not
-  function rankStart(id) { const ids = peersOf(id); rk = { id, ids, lo: 0, hi: ids.length, n: 0, beat: [], lost: [], mode: ids.length ? 'ask' : 'none', seen: false, t: performance.now() }; }
-  // a save changed this spot's stars, category or status: asked when it has stars for the first time (or the question was still open),
-  // else its old place is gone and Rank it is offered again
+  const rankOpen = id => canRank(state.spots[id]) && rkOf(state.spots[id]) == null; // it could be ranked, and is not
+  function rankStart(id) { const ids = peersOf(id); rk = { id, list: listOf(state.spots[id]), ids, lo: 0, hi: ids.length, n: 0, beat: [], lost: [], mode: 'ask', seen: false, t: performance.now() }; if (!ids.length) return rankSave(id); } // (the first of its list is No. 1: nothing to ask)
+  // a save put this spot in another list, or in none: the question comes by itself when a spot just added, or just been to, is in a list
+  // for the first time (or was being asked about), and has something to be compared with; else Rank it is offered
   function rankAfter(id, prev) {
-    const s = state.spots[id], mine = rk && rk.id === id ? rk : null; if (!s || prev && prev.status === s.status && kindOf(prev) === kindOf(s) && starNum(prev) === starNum(s)) return;
-    if (!canRank(s)) { if (mine) rk = null; } else if (!prev || !starNum(prev) || mine && (mine.mode === 'ask' || mine.mode === 'none')) rankStart(id); else if (mine) rk = null;
+    const s = state.spots[id], mine = rk && rk.id === id ? rk : null; if (!s || prev && prev.status === s.status && listOf(prev) === listOf(s)) return;
+    const open = !!mine && mine.mode === 'ask', first = !mine && (!prev || prev.status !== 'been' || !!det && det.id === id && det.first && rkOf(prev) == null); // (a pin starts in Other, a new bar among the untyped Drinks: asked once it is in a list with something to be compared with)
+    if (canRank(s) && (open || first) && peersOf(id).length) rankStart(id); else if (open) rk = null;
   }
   function rankCard(id) {
     const s = state.spots[id]; if (!canRank(s)) return ''; const mine = rk && rk.id === id; if (mine && !rk.seen) { rk.seen = true; rk.t = performance.now(); } // t: from when it is on screen, for a double tap on the star that led here
     if (mine && rk.mode === 'ask' && state.canWrite) {
-      if (rk.ids.some(k => !Object.hasOwn(state.spots, k) || kindOf(state.spots[k]) !== kindOf(s) || starNum(state.spots[k]) !== starNum(s))) { rankStart(id); rk.seen = true; } // (a sync changed one of them meanwhile)
-      if (rk.mode === 'ask') { const o = state.spots[rk.ids[(rk.lo + rk.hi) >> 1]], b = (v, nm, sub) => `<button type="button" data-rk="${v}"><b>${esc(nm)}</b><small>${esc(sub)}</small></button>`;
-        return `<section class="rk" id="rk" aria-label="Rank it"><p class="rk-q" id="rk-q"><b>Which ${esc(KINDS[kindOf(s)].label)} spot was better?</b><button type="button" class="sd-more" data-rk="skip">Skip</button></p><div class="rk-two" role="group" aria-labelledby="rk-q">${b('me', s.name, 'This spot')}${b('it', o.name, rankPlace(o) || 'In your log')}</div></section>`; }
+      const now = peersOf(id); if (rk.list !== listOf(s) || rk.ids.some(k => !now.includes(k))) { if (now.length) { rankStart(id); rk.seen = true; } else rk = null; } // (a sync changed one of them meanwhile)
+      if (rk) { const o = state.spots[rk.ids[(rk.lo + rk.hi) >> 1]], b = (v, nm, sub) => `<button type="button" data-rk="${v}"><b>${esc(nm)}</b><small>${esc(sub)}</small></button>`;
+        return `<section class="rk" id="rk" aria-label="Rank it"><p class="rk-q" id="rk-q"><b>Which ${esc(listLabel(rk.list))} spot was better?</b><button type="button" class="sd-more" data-rk="skip">Skip</button></p><div class="rk-two" role="group" aria-labelledby="rk-q">${b('me', s.name, 'This spot')}${b('it', o.name, rankPlace(o) || 'In your log')}</div></section>`; }
     }
-    if (mine && rk.mode === 'save') return `<p class="rk-1" id="rk" role="status" tabindex="-1">${ICON.rank}Ranking…</p>`;
+    if (mine && rk && rk.mode === 'save') return `<p class="rk-1" id="rk" role="status" tabindex="-1">${ICON.rank}Ranking…</p>`;
     if (!det || det.id !== id) return ''; // closed details: rankLine says it
-    return rankOpen(id) ? (state.canWrite ? '<p class="rk-1" id="rk"><button type="button" class="sd-more" data-rk="start">Rank it</button></p>' : '') : `<p class="rk-1" id="rk" role="status" tabindex="-1">${ICON.rank}${rankText(id)}</p>`;
+    return rankOpen(id) ? (state.canWrite ? `<p class="rk-1" id="rk">${rankBtn('Rank it')}</p>` : '') : `<p class="rk-1" id="rk" role="status" tabindex="-1">${ICON.rank}${rankText(id)}${againBtn(id)}</p>`;
   }
-  const rankLine = id => !canRank(state.spots[id]) || state.canWrite && rk && rk.id === id && (rk.mode === 'ask' || rk.mode === 'save') ? '' : `<p class="rk-line"><button type="button" class="rk-pos" data-rk="list" aria-label="${rankText(id)}: see the list">${ICON.rank}${rankText(id)}<span class="chev"></span></button>${state.canWrite && rankOpen(id) ? '<button type="button" class="sd-more" data-rk="start">Rank it</button>' : ''}</p>`;
+  const rankBtn = says => `<button type="button" class="sd-more" data-rk="start">${says}</button>`, againBtn = id => state.canWrite && peersOf(id).length ? rankBtn('Rank again') : ''; // (the only one ranked has nothing to be ranked against)
+  function rankLine(id) { // on the page itself: its place, or Rank it, and the way into the list
+    const s = state.spots[id]; if (!canRank(s) || state.canWrite && rk && rk.id === id && (rk.mode === 'ask' || rk.mode === 'save')) return '';
+    if (!rankOpen(id)) { const text = rankText(id); return `<p class="rk-line"><button type="button" class="rk-pos" data-rk="list" aria-label="${text}: see the list">${ICON.rank}${text}<span class="chev"></span></button>${againBtn(id)}</p>`; }
+    return `<p class="rk-line">${state.canWrite ? `<button type="button" class="rk-pos" data-rk="start">${ICON.rank}Rank it</button>` : ''}<button type="button" class="sd-more" data-rk="list">See the ${esc(listLabel(listOf(s)))} list</button></p>`;
+  }
   function wireRank(id) {
     panel.querySelectorAll('[data-rk]').forEach(b => { if (b._rk) return; b._rk = true; b.addEventListener('click', () => {
       const v = b.dataset.rk; if (v === 'list') { go(state.loc, { view: 'rank', fly: false, replace: true, sheet: isPhone() ? 'full' : undefined }); const c = panel.querySelector('.rk-rows [aria-current]'); panel.scrollTop = 0; if (c) c.scrollIntoView({ block: 'nearest' }); return; }
@@ -914,34 +931,34 @@
   // only the card changes, in place: the photo or the map above it is not drawn again
   function rankDraw(id) {
     const el = panel.querySelector('#rk'), held = !!el && el.contains(document.activeElement); if (!el || !det || det.id !== id) { redrawSpot(); return; }
-    el.outerHTML = rankCard(id); wireRank(id); detPhotos(); const f = held && (panel.querySelector('#rk .rk-two button') || panel.querySelector('#rk button') || panel.querySelector('#rk')); if (f) f.focus({ preventScroll: true });
+    el.outerHTML = rankCard(id); wireRank(id); detPhotos(); const f = held && (panel.querySelector('#rk .rk-two button') || panel.querySelector('#rk[tabindex]') || panel.querySelector('#rk button')); if (f) f.focus({ preventScroll: true });
   }
   function rankPick(id, v) { // one answer, 'me' or 'it': the next question, or the place it gives
     const q = rk; if (performance.now() - q.t < 350) return; // the second tap of a double tap is not an answer to the next question
     const mid = (q.lo + q.hi) >> 1, k = q.ids[mid]; if (v === 'me') { q.beat.push(k); q.hi = mid; } else { q.lost.push(k); q.lo = mid + 1; } q.n++; q.t = performance.now();
-    if (q.lo < q.hi && q.n < RK_MAX) rankDraw(id); else return rankSave(id);
+    if (q.lo < q.hi) rankDraw(id); else return rankSave(id);
   }
-  // a pick saves the whole entries of the spots compared that had no place, so the shared log is read first: one that another phone
+  // the place is a number among the others', and may number them afresh, so the shared log is read first: one that another phone ranked,
   // edited or deleted since is not put back as it was here. With no answer in 4 s, or offline, it goes on with the log as it is here
   const readLog = () => state.store === 'sync' && docRef && docRef.read ? Promise.race([docRef.read(), new Promise(r => setTimeout(r, 4000))]) : null;
   async function rankSave(id) {
     const q = rk, show = () => { if (state.loc.spot === id && !state.view) rankDraw(id); }; q.mode = 'save'; show();
     if (needsName()) await beforeWrite(); await readLog(); const S = state.spots; if (!state.canWrite || !Object.hasOwn(S, id)) { if (rk === q) { rk = null; show(); } return; }
-    const ids = canRank(S[id]) ? peersOf(id) : [], said = q.beat.concat(q.lost); // its peers as they are now: gone, or with other stars or another category meanwhile, is no peer
-    if (!ids.some(k => said.includes(k))) { if (rk === q) { if (canRank(S[id])) rankStart(id); else rk = null; show(); } return; } // none of those compared is left: asked again, if there is anything to ask
-    const lo = Math.max(...q.lost.map(k => ids.indexOf(k) + 1), 0), hi = Math.min(...q.beat.map(k => ids.indexOf(k)).filter(i => i >= 0), ids.length), at = lo < hi ? (lo + hi) >> 1 : lo, seq = []; // more than seven peers: three picks leave a few places open, and the middle one is taken
-    ids.forEach((k, i) => { if (i === at) seq.push(id); if (rkOf(S[k]) != null || said.includes(k)) seq.push(k); }); if (at >= ids.length) seq.push(id);
-    const has = k => k !== id && rkOf(S[k]) != null, keys = {};
-    for (let i = 0; i < seq.length; i++) { if (has(seq[i])) continue; let j = i; while (j < seq.length && !has(seq[j])) j++; const a = i ? rkOf(S[seq[i - 1]]) : null, b = j < seq.length ? rkOf(S[seq[j]]) : null, n = j - i;
-      for (let m = 0; m < n; m++) keys[seq[i + m]] = a != null && b != null ? a + (b - a) * (m + 1) / (n + 1) : a != null ? a + m + 1 : b != null ? b - n + m : m + 1; i = j; }
-    const val = k => keys[k] != null ? keys[k] : rkOf(S[k]); if (seq.some((k, i) => i && !(val(k) - val(seq[i - 1]) > 1e-9))) seq.forEach((k, i) => { keys[k] = i + 1; }); // no room left between two of them (or two phones gave the same number): numbered afresh
+    if (!canRank(S[id]) || listOf(S[id]) !== q.list) { if (rk === q) { rk = null; show(); } return; } // it left the list meanwhile
+    const ids = peersOf(id), said = q.beat.concat(q.lost); // the list as it is now: one that is gone, or in another list meanwhile, does not count
+    if (ids.length && !ids.some(k => said.includes(k))) { if (rk === q) { rankStart(id); show(); } return; } // none of those compared is left, but others are: asked again
+    const lo = Math.max(...q.lost.map(k => ids.indexOf(k) + 1), 0), hi = Math.min(...q.beat.map(k => ids.indexOf(k)).filter(i => i >= 0), ids.length), at = lo < hi ? (lo + hi) >> 1 : lo; // (lo < hi only when another phone ranked one in between: the middle)
+    const a = at ? rkOf(S[ids[at - 1]]) : null, b = at < ids.length ? rkOf(S[ids[at]]) : null, keys = { [id]: a != null && b != null ? (a + b) / 2 : a != null ? a + 1 : b != null ? b - 1 : 1 };
+    const seq = ids.slice(0, at).concat(id, ids.slice(at)), val = k => k === id ? keys[id] : rkOf(S[k]); if (seq.some((k, i) => i && !(val(k) - val(seq[i - 1]) > 1e-9))) seq.forEach((k, i) => { keys[k] = i + 1; }); // no room left between two of them (or the same number twice): numbered afresh
+    if (Object.keys(keys).length > 1 && state.store === 'sync' && typeof navigator !== 'undefined' && navigator.onLine === false) { if (rk === q) { rk = null; show(); } toast('Offline: this list cannot be ranked right now. Try again when you are back online.', 4000); return; } // numbering the others afresh writes them all: not on a log that could not be read (one deleted elsewhere would come back)
     q.mode = 'done'; const d = editDraft(id); await commitSpot(d, d.name, { stay: true, rk: keys, say: () => {}, draw: show });
   }
-  // the whole category in order, opened from a spot's own place in it
+  // the whole list in order, opened from a spot's own page; those without a place yet under it, unnumbered
   function renderRank(id) {
-    const k = kindOf(state.spots[id]), ids = ranking(k);
-    setHead({ eyebrow: 'Ranked', title: esc(KINDS[k].label), onBack: () => go(state.loc, { replace: true, fly: false }) });
-    panel.innerHTML = `<ol class="rows rk-rows">${ids.map((x, i) => { const s = state.spots[x], r = starNum(s); return `<li><button type="button" class="row" data-go='${attr({ spot: x })}'${x === id ? ' aria-current="true"' : ''}><span class="rk-n">${i + 1}</span><span class="nm">${esc(s.name)}<small>${esc(rankPlace(s))}</small></span><span class="rt"${r ? ` role="img" aria-label="${r} of 5 stars"` : ''}>${r ? '★'.repeat(r) : 'Not rated'}</span></button></li>`; }).join('')}</ol><p class="empty rk-how">Stars first, then your picks. A spot not ranked yet comes after the ranked ones with as many stars, newest first.</p>`;
+    const l = listOf(state.spots[id]), ids = ranking(l), rest = unranked(l);
+    const row = (x, n) => { const s = state.spots[x], r = starNum(s); return `<li><button type="button" class="row" data-go='${attr({ spot: x })}'${x === id ? ' aria-current="true"' : ''}><span class="rk-n">${n}</span><span class="nm">${esc(s.name)}<small>${esc(rankPlace(s))}</small></span><span class="rt"${r ? ` role="img" aria-label="${r} of 5 stars"` : ''}>${r ? '★'.repeat(r) : 'Not rated'}</span></button></li>`; };
+    setHead({ eyebrow: 'Ranked', title: esc(listLabel(l)), onBack: () => go(state.loc, { replace: true, fly: false }) });
+    panel.innerHTML = `${ids.length ? `<ol class="rows rk-rows">${ids.map((x, i) => row(x, i + 1)).join('')}</ol>` : ''}${rest.length ? `<h3>Not ranked yet</h3><ul class="rows rk-rows">${rest.map(x => row(x, '')).join('')}</ul>` : ''}<p class="empty rk-how">Your picks make the order. Stars do not change it.</p>`;
   }
   async function rateToo(id, n) { // Me too (n 0), or the viewer's own stars: their entry in spot.too, never the logger's rating
     const s = state.spots[id], me = s && otherWho(s); if (!me || !state.canWrite || s.status !== 'been') return;
@@ -2056,7 +2073,8 @@
       if (!((sp.rating | 0) > 0)) sp.rating = Math.max(0, ...others.map(s => Math.min(5, s.rating | 0)));
       if (been.some(s => s.bm === true)) sp.bm = true; else delete sp.bm; // a want-to-go entry's implied bookmark goes, as with Mark as been
     } else if (all.every(s => s.bm === false)) sp.bm = false; else delete sp.bm;
-    if (rkOf(sp) == null && starNum(sp)) { const t = others.find(s => rkOf(s) != null && starNum(s) === starNum(sp) && kindOf(s) === kindOf(sp)); if (t) sp.rk = t.rk; } // its place in its category (rank) stays with it
+    if (TYPES[kindOf(sp)] && !typeOf(sp)) { const t = others.find(s => typeOf(s) && kindOf(s) === kindOf(sp)); if (t) { sp.type = t.type; delete sp.rk; } } // the type one of them was given (its place, if any, was among the untyped)
+    if (rkOf(sp) == null && canRank(sp)) { const t = others.find(s => rkOf(s) != null && canRank(s) && listOf(s) === listOf(sp)); if (t) sp.rk = t.rk; } // its place in its list (rank) stays with it
     let note = typeof sp.note === 'string' ? sp.note.trim() : ''; const said = new Set([note]); // a note is left out only when it repeats one word for word
     for (const s of others) { const n = typeof s.note === 'string' ? s.note.trim() : '', who = cleanName(s.by); if (n && !said.has(n)) { said.add(n); note += (note ? ' · ' : '') + (who ? who + ': ' : '') + n; } }
     sp.note = note.slice(0, NOTE_MAX);
@@ -2595,6 +2613,7 @@
       ${placed ? '' : `<div class="actions" style="margin:0 0 14px"><button type="button" class="btn sm" id="lf-pin">${ICON.pin} Drop a pin on the map</button><button type="button" class="btn sm" id="lf-gps" ${d.locating ? 'disabled aria-busy="true"' : ''}>${d.locating ? 'Finding your location…' : 'Use my location'}</button></div>`}
       ${!d.id && !placed && window.FromPhotos ? FromPhotos.row() : ''}
       ${short ? `<p class="empty" id="lf-next" style="font-size:12.5px;margin-top:14px">Caption and category come next, on the spot itself.</p>` : `<div class="field"><label>Kind</label><div class="seg" id="lf-kind">${Object.entries(KINDS).map(([k, v]) => `<button type="button" data-k="${k}" aria-pressed="${d.kind === k}">${v.label}</button>`).join('')}</div></div>
+      <div id="lf-types">${typeField(d)}</div>
       <div class="field"${d.id && state.spots[d.id] && state.spots[d.id].status !== 'want' && otherWho(state.spots[d.id]) ? ' hidden' : ''}><label>Status</label><div class="seg" id="lf-status"><button type="button" data-s="been" aria-pressed="${d.status === 'been'}">Been</button><button type="button" data-s="want" aria-pressed="${d.status === 'want'}">Bookmark for later</button></div></div>
       <div class="two lf-been" id="lf-been" ${d.status === 'been' ? '' : 'hidden'}>
         <div class="field" style="margin:0"><label>${d.id && state.spots[d.id] && otherWho(state.spots[d.id]) ? 'Your rating' : 'Rating'}</label><div class="rate" id="lf-rate">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" class="${n <= d.rating ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</div></div>
@@ -2607,7 +2626,8 @@
     const form = panel.querySelector('#logform'), qi = panel.querySelector('#lf-q'), sug = panel.querySelector('#lf-sug');
     qi.addEventListener('input', () => { d.name = qi.value; if (short) form.querySelectorAll('#lf-actions [type=submit], #lf-actions [data-as]').forEach(b => { b.disabled = !qi.value.trim(); }); if (placed && d.src === 'search') return; clearTimeout(sugTimer); const v = qi.value.trim(); if (v.length < 2) { sug.hidden = true; return; } sugTimer = setTimeout(() => suggest(v, sug, qi, false), 280); });
     qi.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(sugTimer); const first = sug.querySelector('[data-i]'); if (first && !sug.hidden) first.click(); else if (qi.value.trim().length >= 2 && !(placed && d.src === 'search')) suggest(qi.value.trim(), sug, qi, true); } });
-    panel.querySelectorAll('#lf-kind [data-k]').forEach(b => b.addEventListener('click', () => { d.kind = b.dataset.k; panel.querySelectorAll('#lf-kind [data-k]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }));
+    panel.querySelectorAll('#lf-kind [data-k]').forEach(b => b.addEventListener('click', () => { if (d.kind !== b.dataset.k) d.type = ''; d.kind = b.dataset.k; panel.querySelectorAll('#lf-kind [data-k]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); const t = panel.querySelector('#lf-types'); if (t) { t.innerHTML = typeField(d); wireTypes(); } }));
+    const wireTypes = () => panel.querySelectorAll('#lf-types [data-st]').forEach(b => b.addEventListener('click', () => { d.type = typeTap(b); panel.querySelectorAll('#lf-types [data-st]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.st === d.type))); })); wireTypes();
     panel.querySelectorAll('#lf-status [data-s]').forEach(b => b.addEventListener('click', () => { d.status = b.dataset.s; panel.querySelectorAll('#lf-status [data-s]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); const bn = panel.querySelector('#lf-been'), was = bn.hidden; bn.hidden = d.status !== 'been'; if (was && !bn.hidden && window.Motion) Motion.reveal(bn); }));
     panel.querySelectorAll('#lf-rate [data-r]').forEach(b => b.addEventListener('click', () => { d.rating = d.rating === +b.dataset.r ? 0 : +b.dataset.r; panel.querAll = null; panel.querySelectorAll('#lf-rate [data-r]').forEach(x => x.classList.toggle('on', +x.dataset.r <= d.rating)); }));
     if (!short) { panel.querySelector('#lf-date').addEventListener('change', e => d.at = e.target.value || today()); { const n = panel.querySelector('#lf-note'); growTa(n); n.addEventListener('input', e => { d.note = e.target.value; growTa(n); }); } }
@@ -2653,7 +2673,7 @@
   function startPin() { addSlide(); state.placing = true; state.pending = null; stage.classList.add('placing'); if (isPhone()) sheet.set('peek'); setHead({ eyebrow: 'Drop a pin', title: 'Tap the map', onBack: () => { stopPlacing(); renderLogForm(); if (isPhone()) sheet.set(state.draft && state.draft.id ? 'full' : addDetent()); }, tools: [] }); toast('Tap the map where it is', 3200); map.redraw(); }
   // a place picked from place search (the form's suggestions, search's "More places"): its name, where and kind, and the place and
   // section it is in. r.src: a pasted link's place without a name is a pin ('pin'); everything else is a search pick
-  function pickPlace(d, r) { const [x, y] = Geom.proj([r.lon, r.lat]), w = locateXY(x, y); Object.assign(d, { name: r.name, lon: r.lon, lat: r.lat, x, y, where: r.where, src: r.src || 'search', hood: w.hood || d.hood, sub: w.sub, kind: r.kind || (ADD_NEW && !d.id ? 'other' : d.kind) }); }
+  function pickPlace(d, r) { const [x, y] = Geom.proj([r.lon, r.lat]), w = locateXY(x, y), was = kindOf(d), had = typeOf(d); Object.assign(d, { name: r.name, lon: r.lon, lat: r.lat, x, y, where: r.where, src: r.src || 'search', hood: w.hood || d.hood, sub: w.sub, kind: r.kind || (ADD_NEW && !d.id ? 'other' : d.kind) }); d.type = r.type || (was === kindOf(d) ? had : ''); } // (a cinema is Fun · Movies, js/places.js; a place that says no type leaves the spot's own, if its category stays)
   async function suggest(v, sug, qi, explicit) {
     const my = ++sugCtrl, d = state.draft; let res = []; if (!d) return; // the form was saved or left before the typing pause ended
     const bias = d.hood ? (() => { const bb = map.hoodBBox(IDX[d.hood]); return Geom.unproj((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2); })() : null;
@@ -2698,7 +2718,7 @@
   // the save itself, from the log form and from a place's guide (d: a draft with its place and position, name: its name, trimmed).
   // o.stay: the panel stays where it is, redrawn at once rather than after the save, and o.say(r) says what happened in place of the
   // usual toast (r: { sid, into, line }; not for a save that flags a place). Returns the id that stays (sid). o.draw(sid) redraws in place
-  // of render() (with o.stay), o.open(sid, into) opens the saved spot itself and returns true, o.rk: { id: place } (its place in its category, below), o.own: the
+  // of render() (with o.stay), o.open(sid, into) opens the saved spot itself and returns true, o.rk: { id: place } (its place in its list, below), o.own: the
   // spot's own stars are this viewer's, whoever logged it
   async function commitSpot(d, name, o = {}) {
     const id = d.id || ('s' + Date.now().toString(36)), prev = d.id ? state.spots[d.id] : null;
@@ -2708,8 +2728,8 @@
     const me = prev && !(ADD_NEW && (was === 'want' || o.own)) ? otherWho(prev) : '', too = prev ? okToo(prev.too, by) : []; // me: a named viewer who did not log it edits their own rating (spot.too), never the logger's. A bookmark has no visit yet: whoever's star makes it one gives the spot its own rating
     if (me && prev.status !== 'want') d.status = 'been'; // a visit someone else logged is theirs: another name adds a rating of their own, and cannot turn it back into a bookmark (which would drop the logger's stars)
     if (me && d.status === 'been') { const r = d.rating | 0, i = too.findIndex(e => sameWho(e.by, me)); if (i >= 0 || r) too.splice(i >= 0 ? i : too.length, i >= 0 ? 1 : 0, r ? { by: me, r } : { by: me }); }
-    state.spots[id] = { ...(by ? { by } : {}), ...bm, ...(prev && Array.isArray(prev.also) ? { also: prev.also } : {}), ...(too.length ? { too } : {}), name: name.slice(0, 80), kind: KINDS[d.kind] ? d.kind : 'other', status: d.status === 'want' ? 'want' : 'been', rating: d.status === 'been' ? (me ? prev.rating | 0 : d.rating | 0) : 0, note: (d.note || '').trim().slice(0, NOTE_MAX), lon: Number.isFinite(d.lon) ? +d.lon.toFixed(5) : prev ? prev.lon : null, lat: Number.isFinite(d.lat) ? +d.lat.toFixed(5) : prev ? prev.lat : null, hood: d.hood, sub: d.sub || null, at: d.at || (prev ? prev.at || '' : today()), where: (d.where || '').slice(0, 120), src: d.src || null };
-    { const s = state.spots[id]; if (prev && rkOf(prev) != null && prev.status === s.status && s.status === 'been' && kindOf(prev) === s.kind && starNum(prev) === s.rating) s.rk = prev.rk; for (const k in o.rk || {}) if (Object.hasOwn(state.spots, k)) state.spots[k].rk = o.rk[k]; } // its place in its category (rank), kept through an edit that changes neither (with ?add=old too)
+    state.spots[id] = { ...(by ? { by } : {}), ...bm, ...(prev && Array.isArray(prev.also) ? { also: prev.also } : {}), ...(too.length ? { too } : {}), name: name.slice(0, 80), kind: kindOf(d), ...(typeOf(d) ? { type: d.type } : {}), status: d.status === 'want' ? 'want' : 'been', rating: d.status === 'been' ? (me ? prev.rating | 0 : d.rating | 0) : 0, note: (d.note || '').trim().slice(0, NOTE_MAX), lon: Number.isFinite(d.lon) ? +d.lon.toFixed(5) : prev ? prev.lon : null, lat: Number.isFinite(d.lat) ? +d.lat.toFixed(5) : prev ? prev.lat : null, hood: d.hood, sub: d.sub || null, at: d.at || (prev ? prev.at || '' : today()), where: (d.where || '').slice(0, 120), src: d.src || null };
+    { const s = state.spots[id]; if (prev && rkOf(prev) != null && canRank(prev) && canRank(s) && listOf(prev) === listOf(s)) s.rk = prev.rk; for (const k in o.rk || {}) if (Object.hasOwn(state.spots, k)) state.spots[k].rk = o.rk[k]; } // its place in its list (rank), kept through any edit that leaves it in that list, its stars too (with ?add=old too)
     const said = window.Lookback ? Lookback.carry(prev, state.spots[id]) : ''; // the date edits the latest visit (js/lookback.js keeps spot.visits)
     // the same spot logged already (or an edit that made it the same as another): one entry, the first logged; sid is the one that stays
     const folded = mergeSpots(), fd = folded.find(f => f.gone.includes(id)), sid = fd ? fd.keep : id, s0 = state.spots[sid], into = sid !== id;

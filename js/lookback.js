@@ -575,7 +575,7 @@ window.Lookback = (() => {
     return { ents, places: ents.filter(e => e.t === 'place').length, spots: visits.filter(e => e.n === 0).length, visits: visits.length, top, hoods, first, placeBy };
   }
   const stars = r => '★'.repeat(r);
-  const NOUN = { food: 'food', drink: 'drinks', coffee: 'coffee', view: 'views', shop: 'shops', park: 'parks', house: 'houses', other: 'other' }; // the kinds, as the mix names them
+  const NOUN = { food: 'food', drink: 'drinks', coffee: 'coffee', view: 'views', shop: 'shops', park: 'parks', house: 'houses', fun: 'fun', stay: 'stays', other: 'other' }; // the kinds, as the mix names them
   const AREA = { sf: 'the City', marin: 'Marin', east: 'the East Bay', penin: 'the Peninsula', south: 'the South Bay', north: 'the North Bay' }; // a region in a sentence; an away region reads by its own label
   const noun = k => own(NOUN, k) || 'other', cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   const wday = d => dayOf(d, { weekday: 'short', month: 'short', day: 'numeric' }); // 'Sat, Dec 5'

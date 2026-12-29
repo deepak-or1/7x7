@@ -1345,7 +1345,7 @@ float spHill = 0., spLawn = 0., spNo = 0., spSand = 0., spPave = 0., spTar = 0.,
   // punched windows in stone; 9 tall windows with round heads, a cell the height of the row; 10 an arcade, a cell an arch; 11 piers with deep bays between; 12 a low
   // hall's wall, a cell its height: a lit shopfront under pilasters and a cornice; 13 spray, white in any light; 14 gold glass between broad pale piers; 15 a screen; 16 glass under level lines; 17 the Sphere's lamps; 18 glass in a white grid; 19 rows of round studs.
   // c: the wall's own cells; lit: what is left of the window texture's light (none: the lit windows are made here). Every line goes over to its even tone before it is under a pixel
-  const LVFACE = `
+  const LVG = FRN && window.M3D.glow || null, LVFACE = `
 float lvB(float f, float a, float b, float w) { float e = min(w, 0.3) + 0.0001; return mix(b - a, smoothstep(a - e, a + e, f) * (1.0 - smoothstep(b - e, b + e, f)), 1.0 - clamp(w * 1.7 - 0.2, 0.0, 1.0)); }
 float lvArch(vec2 f, vec2 w, float a, float y0, float y1, float ar) { float sp = y1 - a / ar, e = max(w.x, w.y * ar) * 0.7 + 1e-4, dx = abs(f.x - 0.5), d = f.y > sp ? length(vec2(dx, (f.y - sp) * ar)) - a : dx - a;
   return mix((1.0 - smoothstep(-e, e, d)) * smoothstep(y0 - w.y, y0 + w.y, f.y), 2.0 * a * (y1 - y0 - 0.2 * a / ar), smoothstep(0.35, 0.9, w.x)); }
@@ -1389,7 +1389,7 @@ void lvFace(float k, vec2 c, vec3 N, vec3 V, vec3 L, float wy, float gl, inout v
   else { vec2 q = c * vec2(1.0, 1.0); float a = m3dBr(q * 0.55 + 5.0), b = m3dBr(q.yx * 0.8 + 31.0); vec3 p = mix(mix(vec3(0.90, 0.10, 0.34), vec3(0.98, 0.56, 0.10), smoothstep(0.35, 0.6, a)), mix(vec3(0.10, 0.28, 0.86), vec3(0.08, 0.72, 0.78), smoothstep(0.4, 0.6, a)), smoothstep(0.42, 0.55, b));
     col = p * 0.62; em += p * (0.30 * day + 1.5 * night * gl); }
   if (k < 12.5 || k > 13.5 && k < 16.5 || k > 17.5 && k < 18.5) { if (k < 14.5 || k > 15.5) { float hs = m3dH(id * 1.37 + 11.0), h2 = m3dH(id * 2.11 + 5.0), lv = mix(on * 0.52, step(1.0 - on, hs) * mix(0.30, 1.0, h2), n);
-    em += (h2 > 0.84 ? vec3(0.80, 0.88, 1.0) : vec3(1.0, 0.60, 0.24)) * (win * lv * gl * night * 0.80); }
+    ${LVG ? LVG.LVPANE : 'em += (h2 > 0.84 ? vec3(0.80, 0.88, 1.0) : vec3(1.0, 0.60, 0.24)) * (win * lv * gl * night * 0.80);'} }
     col = mix(col, m3dForm(col, N, L, y, clamp(yf * 1.3, 0.0, 1.0)), k < 7.5 || k > 13.5 ? 0.45 : 1.0); if (k > 7.5 && k < 13.5) em += base * day * mix(0.10, 0.03, smoothstep(0.0, 0.5, s)); }
 }`;
   // the city on the valley's floor (js/map3d/icons-lv2.js lvFloor; js/map3d.js lvFloorMat): the valley's real mile grid of big streets, so Tropicana, Flamingo and Sahara run on where the Strip's own stop; half way

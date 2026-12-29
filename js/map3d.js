@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-29 salesforce park';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-29 las vegas fronts and signs';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -857,7 +857,7 @@ ${m === tileMat && M3D.twin && PT.TWIN ? PT.TWIN(M3D.twin, gd) : ''}  float air 
     // whose turn it is: at rest the landmarks have three in four, of the frames' and of the turns between them, and the roads and the coast, which are all that goes on beside them, the fourth
     const arMine = () => arWork() && !moving && ++ar.turn % 4 > 0;
     // (the switches that change a landmark's size or what is said of it, for which the table does not hold: with any of them the models are made as the page opens, as before, and only then given back and made again)
-    const AR_OTHER = /[?&]m3d-(?:alamo|chase|chinatown|coast|eastbay|eblm|flood|glitch|grid|ground|ladies|land|lm4|lm5|lombard|look|lvedge|lvfix\d?|lvsign|oracle|parkbits|parks|pier39|place|roads|scale|scan|sffix3?|sfglitch|sfpark(?==a)|shore|sink|small|squares|tall|twin|valley|vegas|water)=/.test(location.search);
+    const AR_OTHER = /[?&]m3d-(?:alamo|chase|chinatown|coast|eastbay|eblm|flood|glitch|grid|ground|ladies|land|lm4|lm5|lombard|look|lvedge|lvfix\d?|lvfronts|lvsign|oracle|parkbits|parks|pier39|place|roads|scale|scan|sffix3?|sfglitch|sfpark(?==a)|shore|sink|small|squares|tall|twin|valley|vegas|water)=/.test(location.search);
     const arKnown = () => ar.on && RL && !AR_OTHER && M3D.lmFacts || null;
     function arPlan() { if (!ar.on) return; for (const ic of icons) { if (M3D.lvLate && M3D.lvLate.parts.some(q => q.id === ic.id)) continue; const b = ic.geometry.boundingBox, up = !ic.fact; ic.ar = { ar: true, model: true, id: ic.id, ic, make: ic.make, vegas: ic.x > land.VEGAS_X, keep: (M3D.pits || []).some(q => q.id === ic.id), up, o: null, was: null, job: null, last: false };
         if (up) Object.assign(ic.ar, { o: { geometry: ic.mesh.geometry, mat: ic.mat, names: ic.names, shade: ic.shade, lights: ic.lights }, was: MD.standin([b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]) }); ar.parts.push(ic.ar); } }

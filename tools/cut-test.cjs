@@ -31,15 +31,18 @@ test('what a shader moves is allowed for: up with its place, down while it grows
 });
 
 // what js/map3d.js says of the meshes whose heights it writes again and again, as it says it
-const LIFT = +/\bLIFT = ([\d.]+)/.exec(map)[1], said = [...map.matchAll(/CUT\.know\((?:m|rim\.material), (\{[^{}]*\bmoves: true[^{}]*\})\)/g)].map(q => new Function('LIFT', 'lineW', 'return ' + q[1])(LIFT, { value: 0 }));
+const LIFT = +/\bLIFT = ([\d.]+)/.exec(map)[1], LOW = +/\bLIFT_LOW = ([\d.]+)/.exec(map)[1], MATS = ['tileMat', 'deckMat', 'fwMat', 'fwFade', 'lvDeck', 'lvWalk', 'csMat', 'landMat', 'builtMat', 'lvMat'];
+// (flat: the land without the waterfront's real height, where a place rises by all of LIFT)
+const knows = flat => { const o = {}; new Function('CUT', 'LIFT', 'LIFT_LOW', 'land', ...MATS, map.split('\n').find(q => /CUT\.know\(m, /.test(q) && q.includes('tileMat')))({ know(m, how) { o[m] = how; } }, LIFT, LOW, { WATER: !flat, VALLEY: !flat }, ...MATS); return o; };
+const rimHow = new Function('LIFT', 'lineW', 'return ' + /CUT\.know\(rim\.material, (\{[^{}]*\})\)/.exec(map)[1])(LIFT, { value: 0 }), said = [[knows().tileMat, LIFT], [rimHow, LIFT], [knows().csMat, LOW], [knows(true).csMat, LIFT]];
 test('a place raised when the boxes were made and settled back since, or the other way about, is sent wherever it is in view, with the margins the map itself gives; so is what lies lower by no more than low', () => {
-  assert.equal(said.length, 2, 'the ground with its decks, and the rim'); assert.equal((map.match(/moves: true/g) || []).length, 2); const PEAK = LIFT * 1.121, P = new Float64Array(16), O = [];   // (PEAK: as high as a place goes on its way up, js/map3d.js backOut)
+  assert.ok(said.every(q => q[0].moves), 'the ground with its decks, the rim and the coast'); assert.equal((map.match(/moves: true/g) || []).length, 3); const P = new Float64Array(16), O = [];
   const g = ground(110), sq = q => Math.floor(q / 110 / 10) * 1000 + Math.floor(q % 110 / 10); g.I = Uint32Array.from(Array.from({ length: 12100 }, (_, q) => q).sort((a, b) => sq(a) - sq(b) || a - b).flatMap(q => [...g.I.subarray(q * 6, q * 6 + 6)]));   // (laid out a small square at a time, as places are, so that a run has sides near every view)
   const gone = (was, is, how) => { const at = d => ({ P: g.P.map((q, k) => k % 3 === 1 ? q * 0.1 + (g.P[k + 1] > 30 && g.P[k + 1] < 70 ? d : 0) : q), I: g.I }), t = table(at(was)), h = at(is); let n = 0, all = 0; seed = 99;
     for (let q = 0; q < 90; q++) { const e = [rnd() * 100, 1.5 + rnd() * 3, 20 + rnd() * 60], m = mul(q % 4 ? persp(3 + rnd() * 4, 0.56, 0.1, 500) : ortho(2 + rnd() * 5, 2 + rnd() * 5, 300), look(e, [e[0] + rnd() * 16 - 8, 0, e[2] + rnd() * 16 - 8])), k0 = C.pick(t, C.sides(m, 1.004, P), 0, g.I.length, how, O), on = new Uint8Array(g.I.length / 3); for (let i = 0; i < k0; i++) on.fill(1, O[i * 2] / 3, (O[i * 2] + O[i * 2 + 1]) / 3);
       for (let k = 0; k < g.I.length; k += 3) if (!out(m, h, k)) { all++; if (!on[k / 3]) n++; } } assert.ok(all > 1000); return n; };
   assert.ok(gone(LIFT, 0, {}) > 0 && gone(0, LIFT, {}) > 0, 'without a margin some of it is missing: the views try it'); assert.equal(gone(LIFT, 0, { low: LIFT }), 0); assert.equal(gone(0, LIFT, { up: LIFT }), 0);
-  for (const how of said) for (const [was, is] of [[LIFT, 0], [PEAK, 0], [0, PEAK], [PEAK, LIFT]]) assert.equal(gone(was, is, how), 0, was + ' to ' + is + ': ' + JSON.stringify(how));
+  for (const [how, UP] of said) { const PEAK = UP * 1.121; const num = v => typeof v === 'function' ? v() : v; assert.ok(num(how.up) >= PEAK && num(how.low) >= PEAK, 'the margin said reaches the peak of ' + UP + ': the views alone do not show a miss at the smaller lift'); for (const [was, is] of [[UP, 0], [PEAK, 0], [0, PEAK], [PEAK, UP]]) assert.equal(gone(was, is, how), 0, was + ' to ' + is + ': ' + JSON.stringify(how)); }   // (PEAK: as high as a place goes on its way up, js/map3d.js backOut)
 });
 
 test('the boxes are worked out in turns, and come out the same however short those are', () => { const g = ground(90), a = table(g), b = table(g, () => true); assert.ok(b.turns > 5 && a.turns === 1); assert.deepStrictEqual([...a.B, ...a.S, a.foot], [...b.B, ...b.S, b.foot]); });
@@ -62,14 +65,33 @@ test('a mesh is sent whole until its boxes are made, then its pieces in view, by
   assert.deepStrictEqual(got[0], got[1]);
 });
 
-test('heights written again and again within what was said do not undo the boxes; a mesh that never stops changing is left whole; one whose arrays are gone too, and they are not asked back', async () => {
+test('heights written again and again within what was said do not undo the boxes; one whose arrays are gone too, and they are not asked back', async () => {
   const r = rig(true); r.cut.know(r.mat, { up: 2, moves: true }); r.draw(); await ready(r); const d = r.draw(); r.g.attributes.position.version++; assert.deepStrictEqual(r.draw(), d); r.cut.stale(r.g); assert.deepStrictEqual(r.draw(), [[0, r.G.I.length]]); await ready(r); assert.deepStrictEqual(r.draw(), d);
-  for (let k = 0; k < 12; k++) { r.g.index.version++; r.draw(); await ready(r); } assert.deepStrictEqual(r.draw(), [[0, r.G.I.length]]); r.cut.stop();
+  r.cut.stop();
   const s = rig(true, { held: a => a !== s.g.attributes.position }); s.cut.know(s.mat, {}); s.draw(); Object.defineProperty(s.g.attributes.position, 'array', { get() { throw new Error('read back'); } }); await ready(s); assert.ok(!s.cut.waits(s.g)); assert.deepStrictEqual(s.draw(), [[0, s.G.I.length]]); s.cut.stop();
 });
 
 // one whose turns are taken by hand: every look at the clock is a millisecond later, so that a turn does a few runs and no more
 const byHand = () => { let t = 0, f = null; const K = load({ now: () => t++ }, g => { f = g; return 1; }, () => { f = null; }); return { r: rig(true, {}, K), turn() { const g = f; f = null; if (g) g(); return !!g; } }; };
+test('a mesh whose list goes on changing is sent whole while it does, and is cut again once it has stood still, however often it has changed', () => {
+  const { r, turn } = byHand(), all = [[0, r.G.I.length]]; r.cut.know(r.mat, {}); r.draw(); while (turn()); const d = r.draw(); assert.ok(d.length > 1);
+  for (let round = 0; round < 3; round++) { const was = r.cut.S.meshes; for (let k = 0; k < 200; k++) { r.g.index.version++; assert.deepStrictEqual(r.draw(), all); turn(); } assert.equal(r.cut.S.meshes, was, 'never made in vain'); while (turn()); assert.deepStrictEqual(r.draw(), d); }
+  r.cut.stop();
+});
+
+// the map's own way with the two meshes, each with what the map says of it: a place raised a frame at a time and settled again (js/map3d.js stepLifts); the coast's list written again whenever the map has come to rest (js/map3d/coast.js view, fit), the close ground said to be stale where its shelves were laid (lipsUp)
+test('twenty places picked and let go: the shore and the close ground are still sent in parts, as few as before the first, with nothing in view left out in any frame on the way', () => {
+  const ease = p => 1 + 2.9 * Math.pow(p - 1, 3) + 1.9 * Math.pow(p - 1, 2);   // (js/map3d.js backOut)
+  for (const [what, how] of [['the shore', knows().csMat], ['the close ground', knows().tileMat]]) { const { r, turn } = byHand(), A = r.g.attributes.position.array, I = r.G.I, n = I.length, y0 = A.filter((_, k) => k % 3 === 1), first = I.slice(), other = I.slice(); r.cut.know(r.mat, how);
+    assert.equal(n % 2400, 0); for (let k = 0; k < n; k += 2400) { other.set(first.subarray(k, k + 1200), k + 1200); other.set(first.subarray(k + 1200, k + 2400), k); }   // (the same triangles in another order: a box from before is wrong)
+    const near = Uint8Array.from(y0, (_, v) => Math.hypot(A[v * 3] - 50, A[v * 3 + 2] - 44) < 12);   // (the view is some 6 across, round (50, 44): what lies further off is not asked about)
+    const m = mul(r.cam.projectionMatrix.elements, r.cam.matrixWorldInverse.elements), see = when => { const on = new Uint8Array(n / 3); let sent = 0; for (const [a, c] of r.draw()) { on.fill(1, a / 3, (a + c) / 3); sent += c; } if (sent < n) for (let k = 0; k < n; k += 3) if (!on[k / 3] && near[I[k]] && !out(m, r.G, k)) assert.fail(what + ', ' + when + ': a triangle in view was left out'); return sent; };
+    const lift = (i, h) => { for (let v = i * 8000; v < (i + 1) * 8000; v++) A[v * 3 + 1] = y0[v] + h; r.g.attributes.position.version++; }, rest = (i, list) => { if (what === 'the shore') { I.set(list); r.g.index.version++; } else if (i % 5 === 0) r.cut.stale(r.g); see('at rest'); while (turn()); };
+    see('first'); while (turn()); const before = see('before'); assert.ok(before < n * 0.5, what + ' is sent in parts to begin with');
+    for (let i = 0; i < 20; i++) { for (let f = 1; f <= 6; f++) { lift(i, LOW * ease(f / 6)); see('place ' + i + ' rising'); turn(); } rest(i, other); for (let f = 1; f <= 4; f++) { lift(i, LOW * Math.pow(1 - f / 4, 3)); see('place ' + i + ' settling'); turn(); } rest(i, first); }
+    assert.equal(see('after'), before, what + ' is sent in as few parts as before'); r.cut.stop(); }
+});
+
 test('heights written while the boxes are still being made, and said to be stale, are measured again, all of them; so are those of a mesh that has not had its turn', () => {
   for (const before of [1, 0]) { const { r, turn } = byHand(), p = r.g.attributes.position; r.cut.know(r.mat, { up: 0.1, low: 0.1, moves: true }); r.cam.matrixWorldInverse.elements = look([50, 31.5, -5], [50, 31.5, 0]); r.draw(); for (let i = 0; i < before; i++) turn(); assert.ok(r.cut.waits(r.g), 'not all made yet');
     for (let v = 1; v < p.array.length; v += 3) p.array[v] += 30; p.version++; r.cut.stale(r.g); assert.ok(r.cut.waits(r.g)); let n = 0; while (turn()) n++; assert.ok(n > 3 && !r.cut.waits(r.g) && r.cut.S.meshes === 1, 'made once, afresh');

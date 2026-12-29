@@ -191,7 +191,8 @@
   // ---------- the box ----------
   const ATTR = '<span class="smap-attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a></span>';
   // v: { key, name, href (where a tap goes on the phone), q and z (the Google fallback), and either lat, lon, zoom and pin
-  // { c, e } (a spot) or rings [[[lon, lat], ...], ...] and seed [lon, lat] (a section); dots: [[lon, lat, kind], ...] }
+  // { c, e } (a spot) or rings [[[lon, lat], ...], ...] and seed [lon, lat] (a section); dots: [[lon, lat, kind], ...];
+  // over: a selector of what lies over the map from outside its box }
   // the name beside the pin shows two lines at most: the HTML takes a bounded slice (the line clamp still ends it with an
   // ellipsis), the invisible copy that reserves its room about what two lines hold
   const cut = (s, n) => [...String(s || '')].slice(0, n).join('');
@@ -218,12 +219,12 @@
     pin.classList.toggle('l', side === 'l');
     if (side !== cur.side) { cur.side = side; setMe(); }
   }
-  // the box's edges and the credit pill, as lines of invisible images: no label is drawn cut off by the edge or under the credits
+  // the box's edges, the credit pill and what v.over names, as lines of invisible images: no label is drawn cut off by the edge or under those
   function setEdge() {
     if (!map || !cur || !map.getSource('edge')) return;
     const el = cur.el, W = el.clientWidth, H = el.clientHeight, u = (x, y) => { const l = map.unproject([x, y]); return [l.lng, l.lat]; };
-    const lines = [[u(1, 1), u(W - 1, 1), u(W - 1, H - 1), u(1, H - 1), u(1, 1)]], a = el.querySelector('.smap-attr');
-    if (a && a.offsetWidth) { const e = el.getBoundingClientRect(), b = a.getBoundingClientRect(), x0 = b.left - e.left - 2, x1 = b.right - e.left; for (let y = b.top - e.top - 2; y < b.bottom - e.top + 4; y += 5) lines.push([u(x0, y), u(x1, y)]); }
+    const lines = [[u(1, 1), u(W - 1, 1), u(W - 1, H - 1), u(1, H - 1), u(1, 1)]], e = el.getBoundingClientRect();
+    for (const a of [el.querySelector('.smap-attr'), ...(cur.over ? el.parentNode.querySelectorAll(cur.over) : [])]) if (a && a.offsetWidth) { const b = a.getBoundingClientRect(), x0 = b.left - e.left - 2, x1 = b.right - e.left; for (let y = b.top - e.top - 2; y < b.bottom - e.top + 4; y += 5) lines.push([u(x0, y), u(x1, y)]); }
     put('edge', fc(lines.map(c => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } }))));
   }
   // a GeoJSON source gets new data only when it changed (each update is a trip through a worker and a new placement)

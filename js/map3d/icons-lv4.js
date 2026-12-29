@@ -76,7 +76,7 @@
     const over = M3D.lvOver[id], entry = X.find(e => e && e.id === id && e.build), was = over || entry && entry.build; if (!was) return;
     const build = function* (b) {
       if (M3D.lmSmall) delete M3D.lmSmall[id];   // (made again on coming back, or lent: what was said of its small parts the last time is not this model's, and one without any says nothing)
-      yield* M3D.steps(was(b)); yield; const kept = {}, small = (M3D.lmSmall || {})[id], st = b.stack.slice(), M0 = b.M.clone(); for (const [k] of KEYS) kept[k] = b[k]; kept.names = b.names; kept.lights = b.lights;
+      yield* M3D.steps(was(b)); yield; const kept = {}, small = (M3D.lmSmall || {})[id], st = b.stack.slice(), M0 = b.M.clone(); if (b.lists) b.lists(); for (const [k] of KEYS) kept[k] = b[k]; kept.names = b.names; kept.lights = b.lights;
       const back = () => { Object.assign(b, kept); b.stack = st; b.M.copy(M0); if (M3D.lmSmall) { if (small) M3D.lmSmall[id] = small; else delete M3D.lmSmall[id]; } B = null; };
       try { yield* own(change(b, kept, small, st)); } catch (err) { back(); console.warn('3D map, the newer front of ' + id + ' left out: ' + (err && err.message || err)); }
     };

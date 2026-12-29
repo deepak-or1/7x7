@@ -165,7 +165,7 @@
   function* park(near, G) { yield* shell(near); const L = yield* ground(near); yield; yield* pavilions(near); yield; bridges(near); yield; gondola(near, G); yield; yield* planting(near, L); yield; below(near, G); yield; return L; }
   // made a few milliseconds at a time, as every landmark is (js/map3d.js, "the landmarks' models, made on arrival"; js/map3d/models.js making): each yield is a place to leave off. A box far below keeps the model at the height of its own point (js/map3d/models.js fit)
   // (room: a long list that is full is copied whole to a larger place as the next number is added, and two of the builder's, the points and the ways they look, are as long as each other: near the end of this model that was one step too long for a phone. So each has the room for n more points made in a step of its own)
-  function* room(n) { for (const [k, w] of [['pos', 3], ['nor', 3], ['uv', 2]]) { const l = b[k], m = l.length; for (let i = n * w; i > 0; i--) l.push(0); l.length = m; yield; } }
+  function* room(n) { if (!b.six) return; for (const [k, w] of [['pos', 3], ['nor', 3], ['uv', 2]]) { const l = b[k], m = l.length; for (let i = n * w; i > 0; i--) l.push(0); l.length = m; yield; } }
   const foot = () => b.box('spStone', 0, -120, 0, 1, 1, 1, O);
   function* make() { const G = lie(), M0 = b.M.clone(), up = new THREE.Matrix4().compose(new THREE.Vector3(0, 0, DV), new THREE.Quaternion(), new THREE.Vector3(1, HX, 1)), M1 = M0.clone().multiply(up);
     foot(); b.M.copy(M1); yield* park(false, G); const far = b.pos.length / 3; b.lights.length = 0; b.M.copy(M0); foot(); b.M.copy(M1); const L = yield* park(true, G), fine = b.pos.length / 3; yield* room(18000); yield* small(L); b.M.copy(M0);

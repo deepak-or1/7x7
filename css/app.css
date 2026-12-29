@@ -1668,6 +1668,7 @@ details.credits .fine + .fine { margin-top: 8px; }
 /* ---------- offline: the "Update ready · Reload" prompt (js/offline.js, sw.js) ---------- */
 /* the app's toast, as its own element: it stays until tapped, and steps aside while the app's own toast shows */
 .toast.on ~ .toast.upd.on { opacity: 0; pointer-events: none; }
+#guard3d { white-space: normal; width: max-content; } /* the 3D map's line (js/guard3d.js) is a sentence: it wraps at every width, never an ellipsis */
 
 /* ---------- Settings, Storage: a thin bar over each line (js/app.js photoLine, js/video.js) ---------- */
 /* the progress bar's own track and fill (.bar), a little thinner */

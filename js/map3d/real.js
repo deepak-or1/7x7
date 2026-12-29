@@ -94,6 +94,11 @@
   // height] (floats, as made: a building's tint picks its walls, so it stays exact); aI [place, slot, 1 wall / 0 roof / 2 bare, the building's middle] (16-bit whole numbers; the middle: mid below)
   // (packing: the same in steps, 1024 vertices at a time and the positions last, for a shape that is made over several turns: shaping, below. drain: all the steps at once)
   const drain = it => { let r; do r = it.next(); while (!r.done); return r.value; };
+  // the lists a shape is made in (shaping): typed arrays that grow by half as much again and are handed from one shape to the next, so making one leaves nothing behind but what it gave; the last kept SPARE ms for another. Doubles, as made: some are read again while it is made.
+  // ?m3d-lists=old (js/map3d/land.js numbers): plain lists, a set for each shape, as before
+  const LISTS_OLD = typeof location !== 'undefined' && /[?&]m3d-lists=old(?:&|$)/.test(location.search), SPARE = 4000; let spare = null, spareT = 0;
+  const sheets = n => [3, 3, 4, 4, 1].map(w => new Float64Array(n * w)), sheetsOut = () => { const s = spare || sheets(4096); spare = null; return s; }, sheetsMore = l => sheets(Math.ceil(l[4].length * 1.5)).map((a, i) => { a.set(l[i]); return a; });
+  const sheetsBack = s => { spare = s; if (typeof setTimeout !== 'function') return; clearTimeout(spareT); spareT = setTimeout(() => { spare = null; }, SPARE); };
   function pack(pos, nor, aB, aW, nv, aC, dn) { return drain(packing(pos, nor, aB, aW, nv, aC, dn)); }
   function* packing(pos, nor, aB, aW, nv, aC, dn) {
     const N = new Int8Array(nv * 4), G = new Float32Array(nv * 2), Vv = new Float32Array(nv * 3), I = new Uint16Array(nv * 4);
@@ -584,10 +589,11 @@
         if (!b.era && b.hero == null && b.h0 != null && b.h !== b.h0) { const k = wallOf(b, b.h0); if (k !== wallOf(b, b.h)) b.kind = k; }   // (no record: the kind of wall its number gave it at the outline's old height, whatever height the scan gives it)
         if (GON && b.hero == null && glassy(b)) { b.kind = 4 + glassOf(b, kin(b)); b.tone = 0; } if (CL && b.town && b.hero == null && !b.wharf && !faced(b)) { const o = kin(b); CL.give(b, (window.GEO.hoods[b.place] || {}).name, o, GTY); } b.code = 4 * b.tone + 32 * b.rows + 2048 * b.kind; yield 2; }   // (sent beside a vertex's kind of face: its tone, rows of windows and kind of wall, 0: as its number says; 5 and up: a glass face of that kind of glass, js/map3d/paint.js GTY)
       for (const b of keep) b.rcode = RON ? 32 * (b.hero == null && b.roofC > 0 && b.roofC <= ROOFC.length ? b.roofC : bowled(b) ? ROOFC.length : 0) + 2048 * b.kind : b.code;   // (a roof has no rows of windows: its tone is sent in their place. A named building keeps its own roof)
-      const pos = [], nor = [], aB = [], aW = [], aC = [], idx = [], tri = [], cuts = [], dns = []; let nv = 0, y0 = Infinity, y1 = -Infinity, cm = 0;   // (cm: the middle of the building being made, mid above)
+      let [pos, nor, aB, aW, aC] = LISTS_OLD ? [[], [], [], [], []] : sheetsOut(), room = LISTS_OLD ? Infinity : aC.length; const idx = [], tri = [], cuts = [], dns = []; let nv = 0, y0 = Infinity, y1 = -Infinity, cm = 0;   // (cm: the middle of the building being made, mid above)
       let mark = 0;  // (sent with the place, 256 times it: 1 and up, the place after the one before that, which the building rises with too, b.two; 255: it stands only beside a model at its true size, b.mate)
       let ON = -1;   // (ON: a pier front's own place, the ground it stands on, which it rises with; -1: the building's, wharf)
-      const vert = (x, y, z, nx, ny, nz, g, b, u, v, wall, bh) => { pos.push(x, y, z); nor.push(nx, ny, nz); aB.push(g, ON >= 0 ? ON : b.place + mark, CL && b.wh ? -(b.tint + b.wh) : b.tint, 0); aW.push(u, v / SV, wall === 0 ? b.rcode : b.code && wall < 3 ? wall + b.code : wall, bh / SV); aC.push(cm); if (y < y0) y0 = y; if (y > y1) y1 = y; return nv++; };
+      const vert = LISTS_OLD ? (x, y, z, nx, ny, nz, g, b, u, v, wall, bh) => { pos.push(x, y, z); nor.push(nx, ny, nz); aB.push(g, ON >= 0 ? ON : b.place + mark, CL && b.wh ? -(b.tint + b.wh) : b.tint, 0); aW.push(u, v / SV, wall === 0 ? b.rcode : b.code && wall < 3 ? wall + b.code : wall, bh / SV); aC.push(cm); if (y < y0) y0 = y; if (y > y1) y1 = y; return nv++; }
+        : (x, y, z, nx, ny, nz, g, b, u, v, wall, bh) => { if (nv === room) { [pos, nor, aB, aW, aC] = sheetsMore([pos, nor, aB, aW, aC]); room = aC.length; } const i = nv * 3, q = nv * 4; pos[i] = x; pos[i + 1] = y; pos[i + 2] = z; nor[i] = nx; nor[i + 1] = ny; nor[i + 2] = nz; aB[q] = g; aB[q + 1] = ON >= 0 ? ON : b.place + mark; aB[q + 2] = CL && b.wh ? -(b.tint + b.wh) : b.tint; aB[q + 3] = 0; aW[q] = u; aW[q + 1] = v / SV; aW[q + 2] = wall === 0 ? b.rcode : b.code && wall < 3 ? wall + b.code : wall; aW[q + 3] = bh / SV; aC[nv] = cm; if (y < y0) y0 = y; if (y > y1) y1 = y; return nv++; };
       // the foot of a building between two blocks (b.edge 2): each corner of its walls brought to just under the ground of the block it is on, and under them a bare foundation, down to the floor of the groove and as far again as it
       // rises with a block (under ground that rises with it or holds it, only that far). Its own faces, not the walls drawn longer: no windows, shop light or street light below the ground. None along a side that stands on its own block, where only that one lifts it
       const skirt = (b, bot, gc, soil, v0, vert, g, hh) => { const p = b.p, n = b.n, up = Math.max(env.lift(b.place), b.two >= 0 ? env.lift(b.two) : 0), c = 6 + 0.5, on = (x, z) => env.inTop(x, z), v1 = nv, low = y0;
@@ -891,7 +897,7 @@
           }
         };
         const outline = () => { if (named && b.hero !== undefined && !b.real) { take(b); stand(); } styled(); };   // (a named building drawn as the look makes any outline: from the scan, or at its own height)
-        if (env.look && env.look !== '0') { const m = [pos.length, nor.length, aB.length, aW.length, idx.length, nv, y0, y1], back = () => { pos.length = m[0]; nor.length = m[1]; aB.length = m[2]; aW.length = m[3]; aC.length = m[5]; idx.length = m[4]; nv = m[5]; y0 = m[6]; y1 = m[7]; };
+        if (env.look && env.look !== '0') { const m = [pos.length, nor.length, aB.length, aW.length, idx.length, nv, y0, y1], back = () => { if (LISTS_OLD) { pos.length = m[0]; nor.length = m[1]; aB.length = m[2]; aW.length = m[3]; aC.length = m[5]; } idx.length = m[4]; nv = m[5]; y0 = m[6]; y1 = m[7]; };
           try { if (b.wharf) { try { wharf(); } catch (e) { back(); b.wharf = null; styled(); } } else if (!(b.hero != null && M3D.heroes.put(b, vert, idx, ears, g, gc, K * V))) outline(); } catch (e) { back(); if (b.hero === null) try { outline(); } catch (e2) { back(); plain(); } else plain(); } } // (a building the new roof fails on stands as the plain one; a named one whose shape fails, as the look makes any outline: heroes.js put)
         else plain();
         if (falls) sloped(nv0);
@@ -900,7 +906,7 @@
         if (bi + 1 === Math.ceil(keep.length * 0.25)) cuts[0] = idx.length; if (bi + 1 === Math.ceil(keep.length * 0.5)) cuts[1] = idx.length;
       };
       for (let bi = 0; bi < keep.length; bi++) { one(keep[bi], bi); yield 3; }
-      const packed = yield* packing(pos, nor, aB, aW, nv, aC, dns); yield 5; const I = nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx); yield 6;
+      const packed = yield* packing(LISTS_OLD ? pos : pos.subarray(0, nv * 3), nor, aB, aW, nv, aC, dns); if (!LISTS_OLD) { sheetsBack([pos, nor, aB, aW, aC]); pos = nor = aB = aW = aC = null; } yield 5; const I = nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx); yield 6;
       return Object.assign(packed, { ix, iz, count: keep.length, n: nv, idx: I, quarter: cuts[0] || idx.length, half: cuts[1] || idx.length, y0, y1, ball: ball(keep, y0, y1) });   // (ball: the space they stand in, below)
     }
     // every outline placed again when next made (the roads' list came late: the outlines placed before did not keep clear of them)

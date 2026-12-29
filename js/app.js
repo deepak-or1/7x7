@@ -127,7 +127,7 @@
   const marksFor = () => HOODS.map((h, i) => isDone(i) ? 'flag' : isWant(i) ? 'star' : null);
   const matches = i => { if (!inRegion(i)) return false; const info = INFO[HOODS[i].name]; for (const t of state.filters) if (!info.tags.includes(t)) return false; return true; };
   // the 3D map (beta) when it was asked for (index.html) and can run here (js/map3d.js: three.js loaded, WebGL), else the flat map
-  const mapEngine = (c, o) => { let m = null; try { m = window.SBS_MAP3D && window.MapView3D && window.MapView3D(c, o); } catch (e) { console.error('3D map: ' + (e && e.stack || e)); c.hidden = false; c.parentElement.querySelectorAll('.m3d, .m3d-north').forEach(el => el.remove()); } return m || window.MapView(c, o); }; // whatever the 3D map throws, the flat map
+  const mapEngine = (c, o) => { let m = null; try { m = window.SBS_MAP3D && window.MapView3D && window.MapView3D(c, o); } catch (e) { console.error('3D map: ' + (e && e.stack || e)); c.hidden = false; c.parentElement.querySelectorAll('.m3d, .m3d-north').forEach(el => el.remove()); } if (!m && window.Guard3D) Guard3D.stop(); return m || window.MapView(c, o); }; // whatever the 3D map throws, the flat map
   const map3dOff = () => { try { return !!sessionStorage.getItem('sbs-map3d-off'); } catch (e) { return false; } }; // the 3D map failed here this session and came back as the flat map
   const roadsDrawn = () => !map.is3d || map.roadsDrawn === true; // the map in use draws the log's roads: the flat map always; the 3D map unless its roads file is missing or failed (js/map3d.js roadsDrawn)
   const map = mapEngine(canvas, {
@@ -1241,7 +1241,7 @@
     panel.querySelectorAll('[data-theme-pick]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.themePick, set = () => { state.theme = t; savePrefs(); applyTheme(); map.refreshPalette(); recolor(false); render(); }; if (window.Motion) Motion.theme(set); else set(); })); // a cross-fade where the browser has one
     panel.querySelector('#show-all').addEventListener('change', e => { state.showAll = e.target.checked; savePrefs(); map.invalidate(); });
     panel.querySelector('#map3d').addEventListener('change', e => { // the other map engine: kept with the prefs, and the page loads again with it (an engine named in the address is dropped, or it would win)
-      state.map3d = e.target.checked; savePrefs(); try { sessionStorage.removeItem('sbs-map3d-off'); sessionStorage.removeItem('sbs-map3d-q2'); } catch (err) {}
+      state.map3d = e.target.checked; savePrefs(); try { sessionStorage.removeItem('sbs-map3d-off'); sessionStorage.removeItem('sbs-map3d-q2'); } catch (err) {} if (window.Guard3D) Guard3D.clear();
       const u = new URL(location.href); u.searchParams.delete('map'); if (u.href === location.href) location.reload(); else location.replace(u.href);
     });
     panel.querySelector('#export').addEventListener('click', exportLog);

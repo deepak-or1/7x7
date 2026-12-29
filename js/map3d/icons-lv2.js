@@ -964,7 +964,7 @@
     const RS = 78.5, cy = 112 - RS, SN = 48, NA = 64, NE = 34, e0 = -Math.asin((cy + 2) / RS), C = b.X([0, cy, 0]);
     const dir = (i, j) => { const e = e0 + (Math.PI / 2 - e0) * i / NE, a = j / NA * Math.PI * 2; return [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)]; }, hue = ([x, y, z]) => { const t = 0.46 * y + 0.15 * Math.sin(2.1 * x + 1.2 * z + 0.6) + 0.07 * Math.sin(2.8 * z - 1.8 * y + 1.1 * x) + 0.36; return b.id('sph' + Math.floor((t - Math.floor(t)) * SN)); };
     const at = Array.from({ length: NE + 1 }, (_, i) => Array.from({ length: NA + 1 }, (_, j) => { const d = dir(i, j), p = b.X([d[0] * RS, cy + d[1] * RS, d[2] * RS]); return { p, n: nrm([p[0] - C[0], p[1] - C[1], p[2] - C[2]]), m: hue(d), u: [j * CELL, i * CELL] }; }));
-    const skin = (u, v, w) => { b.tri(0, u.p, v.p, w.p, u.n, v.n, w.n, u.u, v.u, w.u, 170.5); b.mat.splice(-3, 3, u.m, v.m, w.m); };
+    const skin = (u, v, w) => { b.tri(0, u.p, v.p, w.p, u.n, v.n, w.n, u.u, v.u, w.u, 170.5); b.mats(u.m, v.m, w.m); };
     for (let i = 0; i < NE; i++) for (let j = 0; j < NA; j++) { yield; const p = at[i][j], q = at[i][j + 1], r = at[i + 1][j + 1], s = at[i + 1][j]; skin(p, s, q); if (i < NE - 1) skin(q, s, r); }
     b.cyl('lvAriaTrim', 0, -8, 0, 92, 92, 9.2, 40); b.cyl('glassDark', 0, 1.2, 0, 80, 80, 7.4, 40, { win: [60, 1], glow: 1.4 }); b.cyl('white', 0, 8.6, 0, 84, 84, 1.8, 40); b.cyl('lvAriaTrim', 0, 10.4, 0, 76, 73.5, 3.4, 40, { cap: false });
     for (let i = 0; i < 4; i++) b.box('lvAriaTrim', -94 - i * 2.2, -8, 0, 5, 44, (M3.land.VALLEY ? 7 : 8) - i * 1.7);   // (these steps lie in the ground, the first of them at its very height, where the two flickered: over the valley's floor a metre under it)

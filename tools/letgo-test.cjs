@@ -34,6 +34,12 @@ test('arrays let go: read back from the graphics card they are the same bytes, a
   const A = all[0].array; A[5] = 42; all[0].version++; assert.ok(held(all[0])); const b = w.send(all[0]); assert.ok(await gone([all[0]])); assert.equal(new Float32Array(b.bytes.buffer, b.bytes.byteOffset, 6)[5], 42); assert.equal(all[0].array[5], 42, 'what was written since is there'); w.L.stop();
 });
 
+test('arrays let go: soon while the map opens, one asked for again after a longer rest, and none more while the worker has much to pack', async () => {
+  const w = world(), a = mesh(w).attributes.normal; w.L.let({ attributes: { a } }, { name: 'test' }); let t = Date.now(); w.send(a); assert.ok(await gone([a], 1300), 'sooner than its longer rest'); void a.array; t = Date.now(); assert.ok(held(a)); assert.ok(await gone([a])); assert.ok(Date.now() - t >= 1400, 'the longer rest'); w.L.stop();
+  const v = world(), big = v.attr(new Float32Array(2.5e6)), b = mesh(v).attributes.normal; v.L.let({ attributes: { big } }, { name: 'test' }); v.L.let({ attributes: { b } }, { name: 'test' }); await sleep(100); const self = v.workers[0].self, does = self.onmessage, kept = []; self.onmessage = e => kept.push(e);   // (a worker that is busy)
+  v.send(big); assert.ok(await gone([big], 1300)); v.send(b); await sleep(1000); assert.ok(held(b), 'not while 10 MB wait there'); self.onmessage = does; kept.forEach(does); assert.ok(await gone([b], 1300), 'then it goes'); v.L.stop();
+});
+
 test('arrays let go: a landmark\'s points are kept once each and give the same triangles', async () => {
   const w = world(), g = Object.assign(mesh(w), { index: null }), owner = { geometry: g }, was = Float32Array.from(g.attributes.position.array); w.L.let(g, { name: 'test', only: ['position'], weld: owner }); w.send(g.attributes.position); assert.ok(await gone([g.attributes.position])); const g2 = mesh(w), n2 = g2.attributes.normal, was2 = Buffer.from(bytes(n2.array)); w.L.let(g2, { name: 'test', only: ['normal'], table: ['normal'] }); w.send(n2); assert.ok(await gone([n2])); assert.equal(Buffer.compare(bytes(n2.array), was2), 0);
   assert.notEqual(owner.geometry, g); const P = owner.geometry.attributes.position, I = owner.geometry.index.array; assert.equal(P.count, 500); assert.equal(I.length, 3000); assert.equal(owner.geometry.boundingBox, g.boundingBox);

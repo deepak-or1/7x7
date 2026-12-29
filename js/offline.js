@@ -17,7 +17,7 @@
       else location.reload(); // only newer files were saved (sw.js 'sbs-stale'): a plain reload shows them
     });
     el.replaceChildren(s, b);
-    const t = document.getElementById('toast'); (t ? t.after(el) : document.body.append(el)); // beside the app's toast: hidden while that one shows (css)
+    const t = document.getElementById('guard3d') || document.getElementById('toast'); (t ? t.after(el) : document.body.append(el)); // beside the app's toast: hidden while that one shows (css). After the 3D map's line (js/guard3d.js) when that is there, so that one shows first, with its way back to the 3D map
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on'))); // after a first frame, so it fades in
   };
   const waiting = () => { if (reg && reg.waiting && sw.controller) show(); }; // no controller: the first install, nothing to update

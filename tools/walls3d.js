@@ -3,10 +3,13 @@
 // and which of their walls are closed up to the building beside them (streetWall below, from the outlines alone: no record goes into that).
 //
 //   node tools/walls3d.js --raw <dir>
+//   node tools/walls3d.js --check        says whether UNDRAWN below, the outlines the map does not draw, still holds, and writes nothing (exit code 1: it does not)
 //
 // --raw: where the records are: <dir>/<source>/*.json, each file the answer as it came. No network here: SOURCES below says what to ask for. The answers are treated as untrusted data: size limit, JSON only, type checks on every field used,
 // nothing in them is ever run. Keep the folder outside the repository (the pages hold addresses): only the letters below go in, one an outline.
 // Run it by hand after js/map3d/buildings.js, era.js, scan.js or heroes.js changes, or how js/map3d/real.js reads the outlines (close.js leaves a list made for other outlines unused; tools/close-test.cjs says when the street wall is out of date). No packages.
+// After the roads change (js/map3d/roadfine.js, roaddata.js, roads.js, tunnels.js), a landmark's place, or which outlines real.js lets stand: --check first. It opens the map in headless Chrome, through tools/shot.js (three.js comes from its CDN, as on the page), and
+// asks it which outlines it leaves out (real.js undrawn). Where that is another list than UNDRAWN it prints the one to put there; then run the tool again.
 //
 // What is a record and what a choice: the records tell a building's construction class, now and then its facing, never its paint. The class settles the wall of most (a wood frame here is stucco or painted wood; a listed brick building is brick), and only
 // narrows it for the rest (rule: how sure, 1 to 4). Which of two bricks, or which glass, is picked by the parcel's number, the same every time; so is every colour (js/map3d/close.js), but for the few OpenStreetMap has (paint).
@@ -59,7 +62,7 @@ function city() {
   while (i < s.length) { const k = B.length, h = uv(); uv(); uv(); const n = uv(), p = [[px += sv(), py += sv()]]; for (let q = 1, x = px, y = py; q < n; q++) p.push([x += sv(), y += sv()]);   // (metres from the area's origin)
     B.push({ p, h: Math.max(h, (A64.indexOf(sc.heights[k * 2]) * 64 + A64.indexOf(sc.heights[k * 2 + 1])) / 10 || 0), use: A64.indexOf(er[k * 2]) & 7 }); }
   if (B.length !== a.count) throw new Error('the outlines were not read'); const kx = 111320 * Math.cos(a.origin[1] * Math.PI / 180);
-  return { B, area: a, WALLS: M.close.WALLS, at: r => r.map(q => [(q[0] - a.origin[0]) * kx, (q[1] - a.origin[1]) * 111320]) };
+  return { B, area: a, close: M.close, WALLS: M.close.WALLS, at: r => r.map(q => [(q[0] - a.origin[0]) * kx, (q[1] - a.origin[1]) * 111320]) };
 }
 
 // ---------- the join: what each source has of an outline: { key, roll, permit, year, added, umb, soft, faced, mat, colour } ----------
@@ -118,9 +121,9 @@ function stood() {
   w.M3D.real.make(w.M3D.buildingData, { look: 'a', inTop: () => 0, inTopOf: () => true, nearTop: () => true, clear: () => true, by: () => 0, hAt: () => 0 }); const L = new Set(); for (const l of grid.values()) for (const b of l) if (b.town) L.add(b);
   return { L: [...L].sort((a, b) => a.li - b.li), C: w.M3D.close, K };
 }
-// The outlines the map leaves out because a road, a ramp or the water runs where they stand (js/map3d/real.js settle), read off the page on 2026-12-28, by their place in a list of `of`: no wall is closed up to one of these, as nothing is seen there. (One that a landmark's model stands in for is not among them: the model is there.)
-// For a list of another length they are not used: read them off again then
-const UNDRAWN = { of: 10522, li: [246, 852, 904, 991, 998, 1359, 1840, 1970, 2033, 2084, 2160, 2166, 2167, 2168, 2597, 2604, 2605, 2606, 2607, 2608, 2609, 2610, 2611, 2612, 2624, 2675, 2684, 2701, 2796, 3243, 3351, 3756, 5255, 5525, 5700, 5701, 6453, 6643, 6644, 6689, 6723, 6899, 6903, 6966, 7018, 7091, 7139, 7148, 7150, 7151, 7152, 7153, 7176, 7179, 7181, 7200, 8586, 8598, 8599, 8606, 8608, 8610, 8629, 8632, 8634, 8636, 8637, 8669, 8675, 8694, 8697, 8699, 8709, 8712, 8714, 8730, 8735, 8740, 8741, 8742, 8743, 8745, 9738, 9740, 9752, 9757, 9761, 9764, 9778, 9794, 9856, 9857, 9859, 9860, 9862, 9863, 9864, 9891, 9892, 9931, 10069, 10083, 10123, 10124, 10188, 10199, 10200, 10209, 10434, 10435, 10495] };
+// The outlines the map leaves out because a road, a ramp or the water runs where they stand (js/map3d/real.js settle, undrawn), read off the page on 2026-12-28 (--check), by their place in a list of `of`: no wall is closed up to one of these, as nothing is seen there. (One that a landmark's model stands in for is not among them: the model is there.)
+// For a list of another length they are not used, and the tool says so (make): read them off again then
+const UNDRAWN = { of: 10522, li: [246, 852, 904, 991, 998, 1359, 1840, 1970, 2033, 2084, 2160, 2166, 2167, 2168, 2597, 2604, 2605, 2606, 2607, 2608, 2609, 2610, 2611, 2612, 2624, 2675, 2684, 2701, 2796, 3243, 3351, 3756, 5255, 5525, 5700, 5701, 6453, 6643, 6644, 6689, 6723, 6899, 6903, 6966, 7018, 7091, 7139, 7148, 7150, 7151, 7152, 7153, 7176, 7179, 7181, 7200, 8586, 8598, 8599, 8606, 8608, 8610, 8629, 8632, 8634, 8636, 8637, 8669, 8675, 8694, 8697, 8699, 8709, 8712, 8714, 8730, 8735, 8740, 8741, 8742, 8743, 8745, 9738, 9740, 9752, 9757, 9761, 9764, 9778, 9794, 9856, 9857, 9858, 9859, 9860, 9862, 9863, 9864, 9891, 9892, 9931, 10069, 10083, 10123, 10124, 10188, 10199, 10200, 10209, 10434, 10435, 10495] };
 // how much ground two outlines share (exact: cut into strips at every corner and crossing of the two)
 function shared(P, Q) {
   const zs = [], n = P.length, m = Q.length; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity, c0 = Infinity, c1 = -Infinity, d0 = Infinity, d1 = -Infinity; for (let i = 0; i < n; i += 2) { a0 = Math.min(a0, P[i + 1]); a1 = Math.max(a1, P[i + 1]); c0 = Math.min(c0, P[i]); c1 = Math.max(c1, P[i]); } for (let i = 0; i < m; i += 2) { b0 = Math.min(b0, Q[i + 1]); b1 = Math.max(b1, Q[i + 1]); d0 = Math.min(d0, Q[i]); d1 = Math.max(d1, Q[i]); }
@@ -137,7 +140,7 @@ function jogs(P, C, K) { const o = []; for (let Q = P, hit = true; hit;) { hit =
 function streetWall(S = stood()) {
   const { L, C, K } = S, G = C.GAP * K, CELL = 0.5, shaped = (P, t) => C.shaped(P, t, K);
   const own = b => b.hero == null && !b.deck && !(b.base > 0) && !(b.real && b.real.w) && b.n <= 60 && b.h > 2.5, T = new Map(), at = new Map(), was = new Map(), box = P => { const r = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < P.length; i += 2) { r[0] = Math.min(r[0], P[i]); r[1] = Math.min(r[1], P[i + 1]); r[2] = Math.max(r[2], P[i]); r[3] = Math.max(r[3], P[i + 1]); } return r; };
-  const off = new Set(L.length === UNDRAWN.of ? UNDRAWN.li : []), all = L.filter(b => !b.gone && !off.has(b.li)), grid = new Map(), big = 2 * G; for (const b of all) { const P = Array.from(b.p.subarray(0, b.n * 2)); was.set(b, P); at.set(b, P); T.set(b, { jogs: [], sides: [] }); for (let i = Math.floor(b.x0 / CELL); i <= Math.floor(b.x1 / CELL); i++) for (let j = Math.floor(b.z0 / CELL); j <= Math.floor(b.z1 / CELL); j++) { const g = i + ',' + j; let l = grid.get(g); if (!l) grid.set(g, l = []); l.push(b); } }
+  const off = new Set(L.length === UNDRAWN.of ? UNDRAWN.li : []), all = L.filter(b => !b.gone && !b.left && !off.has(b.li)), grid = new Map(), big = 2 * G; for (const b of all) { const P = Array.from(b.p.subarray(0, b.n * 2)); was.set(b, P); at.set(b, P); T.set(b, { jogs: [], sides: [] }); for (let i = Math.floor(b.x0 / CELL); i <= Math.floor(b.x1 / CELL); i++) for (let j = Math.floor(b.z0 / CELL); j <= Math.floor(b.z1 / CELL); j++) { const g = i + ',' + j; let l = grid.get(g); if (!l) grid.set(g, l = []); l.push(b); } }
   for (const b of all) if (own(b) && b.n > 5) { const t = T.get(b); t.jogs = jogs(was.get(b), C, K); if (t.jogs.length) at.set(b, shaped(was.get(b), t)); }
   for (const b of all.filter(own).sort((u, v) => v.area - u.area || u.li - v.li)) {   // (the largest first, each going by where the others stand by then)
     const P = at.get(b), n = P.length / 2, near = new Set(); for (let i = Math.floor((b.x0 - big) / CELL); i <= Math.floor((b.x1 + big) / CELL); i++) for (let j = Math.floor((b.z0 - big) / CELL); j <= Math.floor((b.z1 + big) / CELL); j++) for (const c of grid.get(i + ',' + j) || []) if (c !== b && c.x0 < b.x1 + big && c.x1 > b.x0 - big && c.z0 < b.z1 + big && c.z1 > b.z0 - big) near.add(c);
@@ -163,18 +166,32 @@ function streetWall(S = stood()) {
   return s;
 }
 
-function text(area, T, P, shut) {
+function text(area, T, P, shut, C) {
   const p = {}; P.forEach((v, i) => { if (v >= 0) p[i] = v; });
   return '// Generated by tools/walls3d.js; do not edit by hand. What the outer walls of San Francisco\'s real buildings are made of, for js/map3d/close.js, from the City and County of San Francisco\'s open data (DataSF, public domain, PDDL), three of its landmark reports,\n'
     + '// and the building tags of OpenStreetMap ((c) OpenStreetMap contributors, ODbL). No address, name or value is kept. One character an outline of js/map3d/buildings.js, in its order, a number by its place in A-Z a-z 0-9 - _ : 0 no record, 1 red brick, 2 brown and buff brick,\n'
     + '// 3 terracotta and stone, 4 concrete, 5 painted stucco or wood, 6 loft, 7 modern panels, 8 dark, 9 green, 10 blue glass. paint: the outlines whose colour OpenStreetMap has, and which of close.js\'s WALLS is nearest it; every other colour is close.js\'s choice. len: the length of the\n'
-    + '// outlines\' own data, so a list made for other outlines is left unused. shut: the street wall, which sides of which outline are carried out to the building beside it and which jogs go: js/map3d/close.js told\n'
-    + 'window.M3D = window.M3D || {}; window.M3D.wallData = ' + JSON.stringify({ areas: [{ name: area.name, count: T.length, len: area.data.length, data: T.map(t => A64[t ? t[0] : 0]).join(''), paint: p, shut }] }) + ';\n';
+    + '// outlines\' own data, and sum: its checksum, as in js/map3d/scan.js, so a list made for other outlines is left unused. shut: the street wall, which sides of which outline are carried out to the building beside it and which jogs go: js/map3d/close.js told; shuts: of how many outlines;\n'
+    + '// gap, jog, step: close.js\'s GAP, JOG and STEP as they were for it\n'
+    + 'window.M3D = window.M3D || {}; window.M3D.wallData = ' + JSON.stringify({ areas: [{ name: area.name, count: T.length, len: area.data.length, sum: C.sum(area.data), data: T.map(t => A64[t ? t[0] : 0]).join(''), paint: p, gap: C.GAP, jog: C.JOG, step: C.STEP, shuts: C.told(shut).size, shut }] }) + ';\n';
 }
-function make(raw) { const C = city(), F = facts(raw, C), T = F.map((f, i) => rule(f, C.B[i])); return { C, F, T, text: text(C.area, T, F.map((f, i) => paint(f, T[i], C.WALLS)), streetWall()) }; }
+function make(raw) { const C = city(), F = facts(raw, C), T = F.map((f, i) => rule(f, C.B[i])), S = stood(); if (S.L.length !== UNDRAWN.of) console.warn(`walls3d: WARNING: UNDRAWN, the outlines the map does not draw, is of a list of ${UNDRAWN.of} outlines and there are ${S.L.length} now. It is left unused, so walls may be closed up to buildings that are not there: run node tools/walls3d.js --check, put the list it prints in this file, and run this again`);
+  return { C, F, T, text: text(C.area, T, F.map((f, i) => paint(f, T[i], C.WALLS)), streetWall(S), C.close) }; }
+// the outlines the page itself leaves out, once its roads, its coast and its buildings are there: [their places in the list, how many there are]
+function undrawn() {
+  const os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walls3d-')); try {
+    const setup = `const t0 = performance.now(); let last = ''; for (;;) { await new Promise(r => setTimeout(r, 1500)); const M = window.__sbs && __sbs.map, C = window.M3D && M3D.close, s = M && M.is3d && M.stats(true);
+      if (s && s.ready && s.real.on && !s.real.queue && M.roads && !M.roads.busy && M.coast && M.coast.ready && C && C.undrawn) { const l = C.undrawn(), k = l.join(); if (k === last) return [l, M3D.buildingData.areas.find(q => q.name === 'sf-core').count]; last = k; } if (performance.now() - t0 > 60000) return null; }`;
+    fs.writeFileSync(path.join(dir, 'scenes.json'), JSON.stringify({ scenes: [{ name: 'undrawn', url: '/?map=3d', device: 'phone', themes: ['light'], setup }] }));
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'shot.js'), '--scenes', path.join(dir, 'scenes.json'), '--out', dir, '--root', root], { encoding: 'utf8', maxBuffer: 1 << 26 }), line = (r.stdout || '').split('\n').find(l => l.startsWith('  setup → ')), v = line && JSON.parse(line.slice(10));
+    if (!Array.isArray(v) || !Array.isArray(v[0])) throw new Error('the map did not answer: ' + (r.stderr || r.stdout || '').slice(-600)); return v; } finally { fs.rmSync(dir, { recursive: true, force: true }); } }
+function check() { const [li, of] = undrawn(), was = new Set(UNDRAWN.li), is = new Set(li), more = li.filter(i => !was.has(i)), less = UNDRAWN.li.filter(i => !is.has(i)); if (of === UNDRAWN.of && !more.length && !less.length) { console.log(`UNDRAWN holds: ${li.length} of ${of} outlines are not drawn`); return true; }
+  console.log(`UNDRAWN in tools/walls3d.js does not hold. Not drawn now and not in it: ${more.join(', ') || 'none'}. In it and drawn now: ${less.join(', ') || 'none'}. Put this there and run the tool again with --raw:\nconst UNDRAWN = { of: ${of}, li: [${li.join(', ')}] };`); return false; }
+
 
 module.exports = { rule, frame, word, paint, hash, outer, ringsOf, shares, file, points, text, make, city, stood, shared, apart, jogs, streetWall, UNDRAWN, TOLD, SOURCES, HOW };
 if (require.main !== module) return;
-const k = process.argv.indexOf('--raw'), raw = k > 0 && process.argv[k + 1]; if (!raw) { console.error('usage: node tools/walls3d.js --raw <dir> (<dir>/<source>/*.json; sources: ' + Object.keys(SOURCES).join(', ') + ')'); process.exit(2); }
+if (process.argv.includes('--check')) { try { process.exit(check() ? 0 : 1); } catch (e) { console.error('walls3d: ' + (e && e.message || e)); process.exit(1); } }
+const k = process.argv.indexOf('--raw'), raw = k > 0 && process.argv[k + 1]; if (!raw) { console.error('usage: node tools/walls3d.js --check, or --raw <dir> (<dir>/<source>/*.json; sources: ' + Object.keys(SOURCES).join(', ') + ')'); process.exit(2); }
 try { const m = make(raw), n = {}, w = {}; m.T.forEach(t => { const h = HOW[t ? t[1] : 0]; n[h] = (n[h] || 0) + 1; w[t ? t[0] : 0] = (w[t ? t[0] : 0] || 0) + 1; }); fs.writeFileSync(path.join(root, 'js/map3d/walldata.js'), m.text); console.log(`${m.T.length} outlines, ${m.text.length} bytes\n  how sure: ${JSON.stringify(n)}\n  walls: ${JSON.stringify(w)}`); }
 catch (e) { console.error('walls3d: ' + (e && e.message || e)); process.exit(1); }

@@ -95,8 +95,9 @@
   }
   // what js/map3d/walldata.js has of an area's outlines (null: nothing, or made for other outlines than these: then every wall is PLAIN and no outline moves); of one of them, by its place in the list: its material, and 16 times one more than its colour's place in WALLS where
   // OpenStreetMap has that; 0: no record of it, and its material is a guess
-  let fits = null;
-  const records = (name, count, len) => { const a = DATA && DATA.find(q => q && q.name === name); fits = a && a.count === count && a.len === len && typeof a.data === 'string' && a.data.length === count ? a : null; return WD ? fits : null; };
+  // (sum: of the outlines' own data, as js/map3d/scan.js has it: one corner moved and the list is another's)
+  let fits = null; const sum = s => { let f = 0x811c9dc5; for (let i = 0; i < s.length; i++) f = Math.imul(f ^ s.charCodeAt(i), 0x01000193); return f >>> 0; };
+  const records = (name, count, data) => { const a = DATA && DATA.find(q => q && q.name === name); fits = a && a.count === count && a.len === data.length && typeof a.data === 'string' && a.data.length === count && a.sum === sum(data) ? a : null; if (DATA && !fits) console.warn('3D map, San Francisco close up: js/map3d/walldata.js was made for other outlines than these, so every wall is plain and every outline as it is recorded'); return WD ? fits : null; };
   const record = (a, i) => { const v = A64.indexOf(a.data[i]), p = a.paint && a.paint[i]; return v > 0 && v < 11 ? v + (Number.isInteger(p) && WALLS[v - 1] && p >= 0 && p < WALLS[v - 1].length ? 16 * (p + 1) : 0) : 0; };
   // give: an ordinary building its material, once, after its age is known (js/map3d/real.js shaping): what the other half of real.js is to draw for it with that (the kind of wall its windows are lit by at night and its roof goes by, and which glass)
   const KIND = [0, 1, 1, 2, 3, 1, 1, 3], GLASS = { 8: ['black', 'bronze'], 9: ['teal'], 10: ['deep', 'sky', 'fin'] };
@@ -194,7 +195,7 @@ if (whC > 0.5 && whC < 7.5 && !top) { float wq = fract(ft * 23.93); vec3 wc = ${
   // ---- the street wall ----
   // An outline's jogs under JOG metres squared up, always inwards, no point of it ever further than that from the outline as it was; then every side that has another building's side before it, looking back at it, within GAP metres carried over to it.
   // Which jogs and which sides is worked out beforehand by tools/walls3d.js (streetWall there: with every neighbour in sight, and no two buildings further into each other than they were) and kept in js/map3d/walldata.js (shut), so a phone only moves
-  // the points. Without that file, or with one made for other outlines, every outline stays as it is. What the scan has on a roof goes with its edge (follow); what is made up to stand on it is laid out by the outline as it was (b.lay, and lay of a storey's)
+  // the points. Without that file, or with one made for other outlines or by other limits than the three below, every outline stays as it is. What the scan has on a roof goes with its edge (follow); what is made up to stand on it is laid out by the outline as it was (b.lay, and lay of a storey's)
   const JOG = 1.2, GAP = 2.2, STEP = 63;   // (STEP: how far a side's end goes is told in so many steps of GAP)
   // how far a point is from the nearest side of an outline it stands in, 9 at most; -1: it does not stand in it
   const deep = (P, x, z) => { let d = 81, inR = false; for (let n = P.length, k = 0, j = n - 2; k < n; j = k, k += 2) { const ax = P[j], az = P[j + 1], bx = P[k], bz = P[k + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz; if ((bz > z) !== (az > z) && x < (ax - bx) * (z - bz) / (az - bz) + bx) inR = !inR;
@@ -222,10 +223,12 @@ if (whC > 0.5 && whC < 7.5 && !top) { float wq = fract(ft * 23.93); vec3 wc = ${
   // the outline P with that done to it; null: it does not fit
   function shaped(P, { jogs, sides }, K) { for (const k of jogs) if (!(P = jog(P, k, JOG * K))) return null; if (!sides.length) return P;
     const o = new Float64Array(P.length); for (const [k, a, b] of sides) { if (k * 2 >= o.length) return null; o[k * 2] = a * GAP * K / STEP; o[k * 2 + 1] = b * GAP * K / STEP; } return carried(P, o, GAP * K); }
-  // all of the core's outlines given their new shape, as they are read (js/map3d/real.js make). One that now reaches into another square of the map's lookup is filed there too
-  function tidy(grid, CELL, K) { stat.jogged = stat.closed = stat.filed = 0; if (!fits || typeof fits.shut !== 'string') return; let M; try { M = told(fits.shut); } catch (e) { return void console.warn('3D map, the street walls left as they were: ' + (e && e.message || e)); }
-    const f = v => Math.floor(v / CELL), L = new Set(); for (const l of grid.values()) for (const b of l) if (b.town && M.has(b.li)) L.add(b);
-    for (const b of L) { const t = M.get(b.li), P = b.p.slice(0, b.n * 2), R = shaped(P, t, K); if (!R) continue; if (t.jogs.length) stat.jogged++; if (t.sides.length) stat.closed++; const x0 = f(b.x0), z0 = f(b.z0), x1 = f(b.x1), z1 = f(b.z1); b.lay = P; b.p = R; b.n = R.length / 2;
+  // all of the core's outlines given their new shape, as they are read (js/map3d/real.js make): every shape is worked out first, so should anything be wrong with the list, none is changed. One that now reaches into another square of the map's lookup is filed there too
+  function tidy(grid, CELL, K) { stat.jogged = stat.closed = stat.filed = 0; if (!fits) return; const f = v => Math.floor(v / CELL), N = [];
+    try { if (fits.gap !== GAP || fits.jog !== JOG || fits.step !== STEP) throw new Error('worked out by other limits'); const M = told(fits.shut), L = new Set(); if (M.size !== fits.shuts) throw new Error('their list is not whole: ' + M.size + ' of ' + fits.shuts);
+      for (const l of grid.values()) for (const b of l) if (b.town && M.has(b.li)) L.add(b); for (const b of L) { const t = M.get(b.li), P = b.p.slice(0, b.n * 2), R = shaped(P, t, K); if (R) N.push([b, t, P, R]); } }
+    catch (e) { return void console.warn('3D map, the street walls left as they were: ' + (e && e.message || e)); }
+    for (const [b, t, P, R] of N) { if (t.jogs.length) stat.jogged++; if (t.sides.length) stat.closed++; const x0 = f(b.x0), z0 = f(b.z0), x1 = f(b.x1), z1 = f(b.z1); b.lay = P; b.p = R; b.n = R.length / 2;
       b.x0 = b.z0 = Infinity; b.x1 = b.z1 = -Infinity; for (let k = 0; k < b.n * 2; k += 2) { const x = b.p[k], z = b.p[k + 1]; if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (z < b.z0) b.z0 = z; if (z > b.z1) b.z1 = z; }
       for (let i = f(b.x0); i <= f(b.x1); i++) for (let j = f(b.z0); j <= f(b.z1); j++) if (i < x0 || i > x1 || j < z0 || j > z1) { const g = i * 8192 + j; let l = grid.get(g); if (!l) grid.set(g, l = []); l.push(b); stat.filed++; } } }
   // what the scan has on such a roof (b.real) brought to its new edge, when the building is first made: from the scan's own rings (b.scan) and the outline as it was, which both go with a building that is drawn in from a road (js/map3d/real.js drawIn), so nothing is left behind
@@ -235,5 +238,5 @@ if (whC > 0.5 && whC < 7.5 && !top) { float wq = fract(ft * 23.93); vec3 wc = ${
 
   // focus: what is left of the blur at the picture's top and bottom (js/map3d/post.js), by where the camera looks: none over HOME (e: the camera's matrix; d: how far off the middle of the view is)
   const focus = (e, d) => 1 - near(e[12] - e[8] * d, e[14] - e[10] * d, 4);
-  M3D.close = { walls: !!WD, HEAD, SHADE, EDGE, TAP, ground, town, floors, hb, fl, READ, VERT, NIGHT, give, records, record, guess, inset, hip, line, deep, reach, area, jog, shaped, tidy, follow, JOG, GAP, STEP, focus, near, MATERIALS, WALLS, PLAIN, report: () => stat };
+  M3D.close = { walls: !!WD, HEAD, SHADE, EDGE, TAP, ground, town, floors, hb, fl, READ, VERT, NIGHT, give, records, record, guess, inset, hip, line, deep, reach, area, jog, sum, told, shaped, tidy, follow, JOG, GAP, STEP, focus, near, MATERIALS, WALLS, PLAIN, report: () => stat };
 })();

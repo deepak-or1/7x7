@@ -24,7 +24,7 @@
 // app.js calls row() (the form), view(v) (render), away() (setHead), bar(id) and stars(id) (a spot's page) and placed(xy) (a map tap).
 // init({ state, panel, stage, map, sheet, go, render, persist, beforeWrite, needsName, toast, setHead, esc, niceDate, today, isPhone,
 // commitSpot, removeSpot, stopPlacing, locate, onMap, ownerKey, KINDS, GUIDE, VERDICT, nameKey, metres, okLL, SAME_M, photosOn, photoOpts,
-// roadsOn, roads, addRoad, savedRoad, areaOf, boxOf, roadNameKey, ROAD_NEAR, roadIcon(row): a road row's icon, its route shield when it has one })
+// addedSpot, addedPhotos, askStars, unrated, starIt (none of the five with ?add=old), roadsOn, roads, addRoad, savedRoad, areaOf, boxOf, roadNameKey, ROAD_NEAR, roadIcon(row): a road row's icon, its route shield when it has one })
 window.FromPhotos = (() => {
   const VIEW = 'photos', HEAD = 131072, NEAR = 80, CHAIN = 150, ALTS = 250, ALTN = 5, GAP = 1100, TH = 192, POOL = 4, THMAX = 160;
   const RD_NEAR = 150, RD_N = 3, RD_POOL = 2, ROAD_CAP = 24; // roads: within 150 m of the outing's middle, three at most, two lookups at a time; ROAD_CAP: a road's photos (js/photos.js capOf, which it does not export)
@@ -333,22 +333,25 @@ window.FromPhotos = (() => {
   }
 
   // ---------- the review list ----------
-  function open() { pinFor = null; A.go(A.state.loc, { view: VIEW, fly: false, replace: true, sheet: A.isPhone() ? 'full' : undefined }); }
-  function back() { if (A.state.draft) A.go(A.state.loc, { view: 'log', fly: false, replace: true }); else A.go(A.state.loc, { replace: true, fly: false }); } // to the form it was opened from
+  function open(l) { pinFor = null; A.go(l || A.state.loc, { view: VIEW, fly: false, replace: true, sheet: A.isPhone() ? 'full' : undefined }); }
+  function back() { if (A.state.draft) A.go(A.state.loc, { view: 'log', fly: false, replace: true, sheet: A.addDetent && A.isPhone() ? A.addDetent() : undefined }); else A.go(A.state.loc, { replace: true, fly: false }); } // to the form it was opened from
   function head() {
     const n = left().length, cards = B && !B.reading ? B.cards.filter(c => c.state !== 'skip') : [];
     const title = !B ? 'From your photos' : B.reading ? `Reading ${words(B.n - B.nv, B.nv, ' and ')}…` : n ? `${plural(n, 'place')} to log` : cards.some(c => c.state === 'done') ? 'All logged' : B.cards.length ? 'Nothing new to log' : 'No places found';
     A.setHead({ eyebrow: 'Add from photos', title: A.esc(title), onBack: back });
   }
+  const asks = c => !!A.askStars && (!c.spot || A.unrated(c.spot)); // a visit is saved with its stars: asked for on the card, unless the spot is in the log and has them (or is a bookmark, and stays one)
+  const starRow = (c, k, off) => A.askStars('Tap a star to add it', n => `data-fp="${k}" data-c="${c.id}" data-r="${n}"${off}`, 'Add');
   function cardHtml(c) {
     if (c.state === 'done') return doneHtml(c);
     const looking = c.state === 'looking', busy = c.state === 'adding', w = A.state.canWrite ? '' : ' disabled';
     const where = c.hood || 'this part of the map', title = !c.name ? `Somewhere in <b>${A.esc(where)}</b>` : c.src === 'typed' || c.src === 'pin' || c.src === 'find' ? `<b>${A.esc(c.name)}</b>` : `Looks like <b>${A.esc(c.name)}</b>`; // a name typed or a place found here is not a guess
     const meta = [c.name ? c.hood : '', c.day ? dayName(c.day) : 'No date', kinds(c.ph, ' · ')].filter(Boolean).map(A.esc).join(' · ') + (c.spot ? ' · in your log' : '');
     const alt = c.open ? altHtml(c) : '';
-    const main = c.name ? `<button type="button" class="btn primary fp-add" data-fp="add" data-c="${c.id}"${w}${busy ? ' disabled aria-busy="true"' : ''}${c.finding ? ' disabled' : ''}>${busy ? 'Adding…' : 'Add'}</button>` : `<button type="button" class="btn primary fp-add" data-fp="nameit" data-c="${c.id}"${w}>Name it</button>`;
+    const stars = asks(c) && c.name && !busy; // five stars add it, in place of Add
+    const main = stars ? '' : c.name ? `<button type="button" class="btn primary fp-add" data-fp="add" data-c="${c.id}"${w}${busy ? ' disabled aria-busy="true"' : ''}${c.finding ? ' disabled' : ''}>${busy ? 'Adding…' : 'Add'}</button>` : `<button type="button" class="btn primary fp-add" data-fp="nameit" data-c="${c.id}"${w}>Name it</button>`;
     const other = c.name ? `<button type="button" class="fp-tl${c.open ? ' on' : ''}" data-fp="alt-open" data-c="${c.id}" aria-expanded="${c.open}">Not this place</button>` : '';
-    return `<li class="fp-og" data-c="${c.id}">${thumbs(c.ph, 4)}<p class="fp-gl">${title}</p><p class="fp-gm">${meta}${looking ? '<span class="fp-look"> · Looking up the name…</span>' : ''}</p>${vNotes(c)}${alt}${roadsHtml(c)}<div class="fp-ga">${main}${other}<button type="button" class="fp-tl fp-skip" data-fp="skip" data-c="${c.id}"${c.finding ? ' disabled' : ''}>Skip</button></div></li>`; // (while its road is looked up the card waits: the road is saved when the lookup lands)
+    return `<li class="fp-og" data-c="${c.id}">${thumbs(c.ph, 4)}<p class="fp-gl">${title}</p><p class="fp-gm">${meta}${looking ? '<span class="fp-look"> · Looking up the name…</span>' : ''}</p>${vNotes(c)}${alt}${roadsHtml(c)}${stars ? starRow(c, 'add', w || (c.finding ? ' disabled' : '')) : ''}<div class="fp-ga">${main}${other}<button type="button" class="fp-tl fp-skip" data-fp="skip" data-c="${c.id}"${c.finding ? ' disabled' : ''}>Skip</button></div></li>`; // (while its road is looked up the card waits: the road is saved when the lookup lands)
   }
   function altHtml(c) {
     const alts = altsOf(c), on = a => !!c.name && A.nameKey(a.name) === A.nameKey(c.name);
@@ -439,9 +442,10 @@ window.FromPhotos = (() => {
   }
   const limit = c => c.rid ? `${ROAD_CAP} is the limit for a road` : `${window.Photos ? Photos.MAX : 8} is the limit for a spot`;
   const upLine = c => c.prog != null ? `Adding the video · ${Math.round(c.prog * 100)}%` : c.ph.some(p => p.v) ? 'Adding photos and videos…' : 'Adding photos…';
+  const phLine = c => c.np != null ? ((c.np || c.capped ? gotLine(c, true) : 'No photos attached') + bigTail(c)) : `${c.ph.some(p => p.v) ? 'Photos and videos' : 'Photos'} not attached: ${noPhotos()}`;
   function doneLine(c) {
     const d = A.niceDate(c.day || A.today());
-    const ph = c.up ? upLine(c) : c.np != null ? ((c.np || c.capped ? gotLine(c, true) : 'No photos attached') + bigTail(c)) : `${c.ph.some(p => p.v) ? 'Photos and videos' : 'Photos'} not attached: ${noPhotos()}`;
+    const ph = c.up ? upLine(c) : phLine(c);
     return c.into ? `Visit on ${d} added · ${ph}` : `${ph} · ${d}`;
   }
   // a road's done line: what went on and how many of them were pinned where they were taken
@@ -461,7 +465,7 @@ window.FromPhotos = (() => {
     const v = visitsOf(sp), has = !c.day || v.includes(c.day), w = A.state.canWrite ? '' : ' disabled';
     const meta = [c.day ? dayName(c.day) : 'No date', kinds(c.ph, ' · '), c.day && has ? (c.vdone ? 'visit added' : 'already a visit') : ''].filter(Boolean).join(' · ');
     const nv = c.ph.filter(p => p.v).length, these = !nv ? 'Add these photos' : nv === c.ph.length ? 'Add these videos' : 'Add these photos and videos';
-    const acts = (has ? '' : `<button type="button" class="fp-tl" data-fp="visit" data-c="${c.id}"${w}>Add this day as a visit</button>`) + (!canPhoto() ? '' : c.np != null ? `<span class="fp-ok">${A.esc(words(c.np - (c.nv || 0), c.nv || 0, ', '))} added${A.esc(bigTail(c))}</span>` : `<button type="button" class="fp-tl" data-fp="photos" data-c="${c.id}"${w}${c.up ? ' disabled' : ''}>${c.up ? (c.prog != null ? upLine(c) : 'Adding…') : these}</button>`);
+    const acts = asks(c) && !c.up && (!has || canPhoto() && c.np == null) ? starRow(c, 'star', w) : (has ? '' : `<button type="button" class="fp-tl" data-fp="visit" data-c="${c.id}"${w}>Add this day as a visit</button>`) + (!canPhoto() ? '' : c.np != null ? `<span class="fp-ok">${A.esc(words(c.np - (c.nv || 0), c.nv || 0, ', '))} added${A.esc(bigTail(c))}</span>` : `<button type="button" class="fp-tl" data-fp="photos" data-c="${c.id}"${w}${c.up ? ' disabled' : ''}>${c.up ? (c.prog != null ? upLine(c) : 'Adding…') : these}</button>`);
     return `<li class="fp-lg" data-c="${c.id}">${thumbs(c.ph, 3, 'sm')}<div class="fp-lt"><p class="fp-ln">${A.esc(sp.name)}</p><p class="fp-gm">${A.esc(meta)}</p>${c.np == null ? vNotes(c) : ''}${acts ? `<div class="fp-ga sm">${acts}</div>` : ''}</div></li>`;
   }
   function listHtml() {
@@ -483,7 +487,7 @@ window.FromPhotos = (() => {
   // the panel: painted whole (the scroll and the focus kept), its thumbnails filled for the rows on screen
   function paint() {
     head();
-    const p = A.panel, top = p.querySelector('.fp') ? p.scrollTop : B ? B.scroll : 0, a = document.activeElement, key = a && p.contains(a) && a.dataset ? (a.dataset.fpName ? `[data-fp-name="${a.dataset.fpName}"]` : a.dataset.fp ? `[data-fp="${a.dataset.fp}"]${a.dataset.c ? `[data-c="${a.dataset.c}"]` : ''}${a.dataset.a ? `[data-a="${a.dataset.a}"]` : ''}` : null) : null;
+    const p = A.panel, top = p.querySelector('.fp') ? p.scrollTop : B ? B.scroll : 0, a = document.activeElement, key = a && p.contains(a) && a.dataset ? (a.dataset.fpName ? `[data-fp-name="${a.dataset.fpName}"]` : a.dataset.fp ? `[data-fp="${a.dataset.fp}"]${a.dataset.c ? `[data-c="${a.dataset.c}"]` : ''}${a.dataset.a ? `[data-a="${a.dataset.a}"]` : ''}${a.dataset.r ? `[data-r="${a.dataset.r}"]` : ''}` : null) : null;
     const typed = a && a.dataset && a.dataset.fpName ? [a.selectionStart, a.selectionEnd] : null;
     p.innerHTML = `<div class="fp">${!B ? `<p class="lead">Pick photos from your camera roll: where and when each was taken suggests the places to log.</p><button type="button" class="btn primary" data-fp="again">Choose photos</button>` : B.reading ? `<div class="fp-read"><div class="progress"><div class="bar" role="progressbar" aria-label="Photos read" aria-valuemin="0" aria-valuemax="${B.n}" aria-valuenow="${B.k}" aria-valuetext="${B.k.toLocaleString('en-US')} of ${B.n.toLocaleString('en-US')}"><i style="width:${(B.k / B.n * 100).toFixed(1)}%"></i></div><small><b>${B.k.toLocaleString('en-US')}</b> of ${B.n.toLocaleString('en-US')}</small></div><p class="fp-note">${LOCK}<span>Only where and when each ${B.nv ? 'photo or video' : 'photo'} was taken is read. Nothing leaves this phone.</span></p></div>` : listHtml()}</div>`;
     p.scrollTop = top;
@@ -557,33 +561,38 @@ window.FromPhotos = (() => {
     c.prog = x; if (c.pr) return;
     c.pr = requestAnimationFrame(() => { c.pr = 0; if (!shown()) return; const l = A.panel.querySelector(`[data-fpl="${c.id}"]`); if (l && c.up) l.textContent = c.rid ? roadLine(c) : doneLine(c); const b = A.panel.querySelector(`[data-fp="photos"][data-c="${c.id}"]`); if (b && c.up) b.textContent = c.prog != null ? upLine(c) : 'Adding…'; });
   };
-  async function add(c) { // a new spot: Been on that day, its kind guessed, no rating; then its photos
-    if (!A.state.canWrite || c.state === 'adding' || c.finding || !c.name) return;
-    if (c.spot) return toSpot(c);
+  async function add(c, n = 0) { // a new spot: Been on that day, its kind guessed, n: its stars (none with ?add=old: the spot's page asks); then its photos
+    if (!A.state.canWrite || c.state === 'adding' || c.finding || !c.name || !n && asks(c)) return;
+    if (c.spot) return toSpot(c, n);
     if (A.needsName()) { await A.beforeWrite(); if (!A.state.canWrite || !B || !B.cards.includes(c)) return; }
     const p = at(c), w = A.locate(p.lon, p.lat), [x, y] = window.Geom.proj([p.lon, p.lat]), day = okDay(c.day) ? c.day : A.today();
     c.state = 'adding'; update();
-    const d = { id: null, name: c.name, kind: Object.hasOwn(A.KINDS, c.kind) ? c.kind : 'other', status: 'been', rating: 0, note: '', at: day, lon: p.lon, lat: p.lat, x, y, hood: w.hood, sub: w.sub, src: c.src === 'look' || c.src === 'guide' || c.src === 'find' ? 'search' : 'photo', where: c.where || '' };
+    const d = { id: null, name: c.name, kind: Object.hasOwn(A.KINDS, c.kind) ? c.kind : 'other', status: 'been', rating: n, note: '', at: day, lon: p.lon, lat: p.lat, x, y, hood: w.hood, sub: w.sub, src: c.src === 'look' || c.src === 'guide' || c.src === 'find' ? 'search' : 'photo', where: c.where || '' };
     let r = null; const was = new Set(Object.keys(A.state.spots));
     const sid = await A.commitSpot(d, c.name, { stay: true, say: x => { r = x; } });
     const into = (r ? r.into : was.has(sid)) || [...was].some(id => !Object.hasOwn(A.state.spots, id)); // folded with a spot already there, whichever entry stays: not this Add's own, so no Undo
     const ph = canPhoto() && A.state.canWrite, run = {}; // not canWrite: the save failed and the log went read-only, so no photos for a spot that was not saved
     Object.assign(c, { state: 'done', sid, into, np: null, capped: false, up: ph, run }); B.focus = `[data-fp="see"][data-c="${c.id}"]`; update();
+    if (A.addedSpot && !into && shown()) { B.scroll = A.panel.scrollTop; B.at = sid; A.addedSpot(sid, ph ? kinds(c.ph.filter(p => !tooBig(p)), ', ') : '', null, { run: () => undo(c, true), ok: undoOk(c, sid) }); } // on to the spot itself, its details open; the bar at its top leads back to the next one
+    const told = () => !!A.addedPhotos && A.addedPhotos(sid, phLine(c)); // the banner is on screen and says how the photos went, with Undo, so no toast over the details
     const name = (own(A.state.spots, sid) || {}).name || c.name, nice = A.niceDate(day);
-    if (!ph) { c.snap = snapOf(sid); update(); if (r) say(c, `${name} added · ${nice}. Photos not attached: ${noPhotos()}`, 7000); return; } // no r: a stamp earned or a place explored by this Add, whose toast stays (the done line says the photos part)
+    if (!ph) { c.snap = snapOf(sid); update(); if (!told() && r) say(c, `${name} added · ${nice}. Photos not attached: ${noPhotos()}`, 7000); return; } // no r: a stamp earned or a place explored by this Add, whose toast stays (the done line says the photos part)
     const u = await upload(sid, c, !into);
     if (c.run !== run) return; // the card moved on meanwhile: it is not this Add's to draw (its photos came off if the spot is gone)
     Object.assign(c, { up: false, prog: null, np: u.got, nv: u.nv, capped: u.capped });
-    c.snap = snapOf(sid); update(); if (u.gone) return;
+    c.snap = snapOf(sid); update(); if (u.gone || told()) return;
     say(c, `${name} ${c.into ? 'was in your log: visit added' : 'added'} · ${gotLine(c, false)}${bigTail(c)} · ${nice}${c.capped ? ` (${Photos.MAX} is the limit for a spot)` : ''}`, c.capped || c.big || c.unread || c.vdown || c.vfail ? 7000 : 6000);
   }
   const snapOf = sid => { const s = own(A.state.spots, sid); return s ? snap(s) : null; };
   function say(c, line, ms) { if (c.into) { A.toast(line, ms); return; } A.toast(line, ms, { label: 'Undo', run: () => undo(c) }); }
-  async function undo(c) { // the spot and its photos go, unless it changed since (a rating, an edit, a sync) or the log went read-only; never while its photos go up
+  // whether the banner's Undo can still take the Add back: the spot is as this Add saved it, nothing changed since
+  function undoOk(c, sid) { const was = snapOf(sid); return () => A.state.canWrite && c.sid === sid && !!was && snapOf(sid) === was; }
+  async function undo(c, sure) { // the spot and its photos go, unless it changed since (a rating, an edit, a sync) or the log went read-only; never while its photos go up
     if (c.state !== 'done' || c.into || c.up) return;
     const s = own(A.state.spots, c.sid); if (!s) { c.state = 'new'; update(); return; }
-    if (!A.state.canWrite || (c.snap && snap(s) !== c.snap)) { A.toast(`${s.name} changed since. Open it to delete it`, 3200); return; }
+    if (!A.state.canWrite || (!sure && c.snap && snap(s) !== c.snap)) { A.toast(`${s.name} changed since. Open it to delete it`, 3200); return; }
     const sid = c.sid; Object.assign(c, { state: 'new', sid: null, np: null, run: null }); B.focus = `[data-fp="add"][data-c="${c.id}"]`;
+    if (A.addedSpot && A.state.loc.spot === sid) open({ region: A.state.loc.region, hood: s.hood, sub: s.sub }); // undone from the spot's own page: back to the list first, over the place it was in
     await A.removeSpot(sid, { stay: true }); // app.js: out of the log, saved, then its photos removed
   }
   // an outing onto a road: one in the log as it is; one not yet is added first (explored on the outing's day; the lookup of its shape
@@ -609,15 +618,19 @@ window.FromPhotos = (() => {
     const rd = own(A.roads(), rid), near = A.ROAD_NEAR || RD_NEAR;
     Object.assign(c, { up: false, prog: null, np: u.got, nv: u.nv, capped: u.capped, pinned: rd ? u.went.filter(p => Roads.snap(rd, p.lon, p.lat).d <= near).length : 0 }); update();
   }
-  async function toSpot(c) { // a name picked from the log (Not this place): the day as a visit and the photos, on that spot
-    const sp = own(A.state.spots, c.spot); if (!sp) return;
-    c.state = 'adding'; update();
+  async function toSpot(c, n) { // a name picked from the log (Not this place): the day as a visit and the photos, on that spot. n: its stars, when it had none
+    if (!own(A.state.spots, c.spot)) return; c.state = 'adding'; update(); if (n) await A.starIt(c.spot, n);
+    const sp = own(A.state.spots, c.spot); if (!sp) { c.state = 'new'; update(); return; }
     const added = c.day && !visitsOf(sp).includes(c.day) ? await visit(c, true) : false;
     Object.assign(c, { state: 'done', sid: c.spot, into: true, np: null, up: canPhoto() }); update();
     if (!canPhoto()) { A.toast(`${sp.name}: ${added ? 'visit added' : 'already a visit that day'}. ${c.ph.some(p => p.v) ? 'Photos and videos' : 'Photos'} not attached: ${noPhotos()}`, 7000); return; }
     const u = await upload(c.spot, c, false);
     Object.assign(c, { up: false, prog: null, np: u.got, nv: u.nv, capped: u.capped }); update();
     A.toast(`${sp.name}: ${added ? 'visit added' : 'already a visit that day'} · ${words(u.got - u.nv, u.nv, ', ')}${bigTail(c)}${c.capped ? ` (${Photos.MAX} is the limit for a spot)` : ''}`, 5000);
+  }
+  async function starred(c, n) { // a star on an outing at a spot in the log that had none: the star, the day as a visit, the photos
+    if (!A.state.canWrite || c.up) return; await A.starIt(c.spot, n); if (A.unrated(c.spot)) return; // (a tap while the name was asked for and not given)
+    const ph = canPhoto() && c.np == null; await visit(c, ph); if (ph) await photosTo(c); else update();
   }
   async function visit(c, quiet) { // this outing's day as one more visit on the spot in the log
     if (!A.state.canWrite) return false; if (A.needsName()) { await A.beforeWrite(); if (!A.state.canWrite) return false; }
@@ -659,7 +672,7 @@ window.FromPhotos = (() => {
     if (k === 'rate') { rate(b.dataset.s, +b.dataset.r); return; }
     if (k === 'fold') { B.fold = !B.fold; B.focus = '[data-fp="fold"]'; paint(); return; }
     if (!c) return;
-    if (k === 'add') add(c);
+    if (k === 'add') add(c, b.dataset.r | 0); else if (k === 'star') starred(c, b.dataset.r | 0);
     else if (k === 'skip') { if (c.finding) return; c.state = 'skip'; c.open = false; const nx = left()[0]; B.focus = nx ? `[data-fp="add"][data-c="${nx.id}"],[data-fp="nameit"][data-c="${nx.id}"]` : '[data-fp="again"]'; paint(); }
     else if (k === 'alt-open') { c.open = !c.open; B.focus = `[data-fp="alt-open"][data-c="${c.id}"]`; promote(c); paint(); }
     else if (k === 'nameit') { c.open = true; B.focus = `[data-fp-name="${c.id}"]`; promote(c); paint(); }

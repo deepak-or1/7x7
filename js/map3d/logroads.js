@@ -138,7 +138,7 @@ void main() {
   // hidden(c, x, y, z, up) is the point behind a hill from camera c; colors() { road, name (a road's name: the road colour, a little deeper by day so it reads on the bold place colours), paper, ink, accent, halo, dark }; quiz(); still() may work
   // be done now; quality() the governor's level; kick() ask for a frame; again(T) make what stands near the roads again (T.touches(x0, z0, x1, z1));
   // measure(text, weight, size); printTex(id, p), makePrint(sq, tilt, sc, two, R), prSide(), prR(), tiltOf(id), PR_EDGE, PR_HOT, old (the prints on the
-  // names' canvas); RM the reduced-motion query; fail(e)
+  // names' canvas); RM the reduced-motion query; fail(e); keep(material), or null: how it is laid over the picture, by night in Las Vegas (js/map3d/glow.js over)
   function make(env) {
     const THREE = env.THREE, o = env.o, now = () => performance.now();
     if (!THREE || !env.parent || !o || typeof env.ground !== 'function') throw new Error('the log\'s roads: nothing to stand on');
@@ -390,7 +390,7 @@ void main() {
       const ga = env.quality() > 0 ? 0 : clamp((k - GHOST_K[0]) / (GHOST_K[1] - GHOST_K[0]), 0, 1), gk = env.quality() > 0 ? '' : ga > 0 ? 'all' : selE ? 'sel' + U.uSel.value : '';
       if (gk !== ghostKey) { ghostKey = gk; const g = ms[2].geometry; if (gk === 'all') g.setDrawRange(0, allDash); else if (gk) g.setDrawRange(selE.dOff, selE.rg[3]); else g.setDrawRange(0, 0); }   // (nothing sent to the GPU: the index was made with the build, finish)
       U.uGhostAll.value = ga;
-      ms[0].visible = !quiz && drawn.length > (selE ? 1 : 0); ms[1].visible = !quiz && !!selE; ms[2].visible = !quiz && !!ghostKey;
+      ms[0].visible = !quiz && drawn.length > (selE ? 1 : 0); ms[1].visible = !quiz && !!selE; ms[2].visible = !quiz && !!ghostKey; if (env.keep) for (const m of ms) env.keep(m.material);
     }
     // the roads as the app now lists them: the same shapes (by sig, whatever the arrays) in the same order with the same explored states are the same
     // drawing (a pin, a rename or a note changed: only the ids and names are read again); else a build is owed, and what is drawn keeps its roads meanwhile

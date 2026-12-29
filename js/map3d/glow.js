@@ -9,7 +9,7 @@
 // Nothing is to burn out: every window's light and every lamp's bends over before white (m3dHeat, LAMP), and the finished picture's last tenth is pressed together by its brightest colour, so a light keeps its hue (KNEE).
 // Nothing is to be a field of dots: how wide a lamp's disc is, how much its pools stand out and what a shop lays on the sidewalk all ease back with the distance to the even light of js/map3d/far.js (NEAR), which is whole from about 1 km.
 // Not while a lens, a filter or the quiz is on: all of it goes by m3dFv.w (js/map3d/far.js F.w), at 0 the night before it; and in Las Vegas, whose night is its own, by m3dGlu.z (U.z), which is 0 round the bay, as F.w is 0 there.
-// Las Vegas has the windows (LVPANE: the Strip's walls, js/map3d/paint.js LVFACE; LVWIN: the measured buildings), the lamps, their pools and the halo; no streaks: there is no bay, and its streets stay as the rain left them. It is the brightest place on the map,
+// Las Vegas has the windows (LVPANE: the Strip's walls, js/map3d/paint.js LVFACE; LVWIN: the measured buildings), the lamps, their pools and the halo; in rain the Strip and the streets across it shine (LVROAD, and a softer smear of their own in STREAKS); no lights drawn out on its lakes. It is the brightest place on the map,
 //   so less is a source there: a wall in its floodlights, a fountain, a screen and the Sphere are none or a faint one, or the halo flattened them. A name in strokes of light has a mark of its own (SIGN, 0.86): it gives a fifth of the light it would, a breath in
 //   the air round it, and takes none, neither its own nor its neighbours': blurred into itself, FLAMINGO could not be read.
 (function () {
@@ -45,6 +45,9 @@ vec2 m3dHouse(vec2 q, float h, float d) { vec2 e = max(abs(q) - 1.0, 0.0) * vec2
 #if defined(OPAQUE) && defined(STANDARD) && !defined(M3D_WATER) && (defined(M3D_WIN) || defined(PAINT_TERRAIN))
 if (m3dGlu.y > 0.0) gl_FragColor.a = 1.0 - m3dGlu.y * mix(0.1 - 0.07 * clamp(m3dGs, 0.0, 1.0), 0.38, m3dWs);
 #endif
+#if defined(OPAQUE) && defined(STANDARD) && defined(M3D_WATER)
+if (m3dGlu.z > 0.0) gl_FragColor.a = 1.0 - 0.1 * m3dGlu.y;   // (a lake in Las Vegas, where no light is drawn out on the water: no source, as a wall is none)
+#endif
 `;
 
   // a real building's windows (js/map3d/real.js, after js/map3d/far.js WIN and with its names): the light of the point's own window, and on the wall that of the four windows nearest, each worked out from its own number
@@ -66,8 +69,13 @@ if (m3dGlu.y > 0.0) gl_FragColor.a = 1.0 - m3dGlu.y * mix(0.1 - 0.07 * clamp(m3d
 `;
 
   // a lamp (js/map3d/map3d.js lightMat). Its disc drawn wider close by, by K.disc, a big one (a floodlit top's) by less; in the disc a small core, warmer than white, and light that falls away by the square of the distance, deeper in colour outwards. The alpha marks its core as a source (lamp)
-  const LAMP = { size: `(vDisc = mix(1.0, mix(${n(K.disc)}, 1.35, smoothstep(0.09, 0.22, size)), ${ON} * (1.0 - smoothstep(9.0, 26.0, d))))`,
-    light: hot => `{ float R = r * vDisc, e = 1.0 - r * r, h2 = 1.0 - smoothstep(0.0, .34, R), sk = e * e / (1.0 + 7.0 * R * R), w = ${ON}; vec3 g = r < 1.0 ? mix(vTint, vec3(1.0, 0.90, 0.74), 0.5 * h2) * (${hot}.80 * h2 * h2) + mix(vTint * vTint, vTint, 0.45 + 0.4 * sk) * (sk * (0.28 + ${n(K.air)} * smoothstep(1.35, ${n(K.disc)}, vDisc))) : vec3(0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, g * vFade * uGain, w); gl_FragColor.a = m3dGlu.y * clamp(4.0 * h2 * vFade, 0.0, 1.0); }` };
+  const ROW = 0.67;   // (Las Vegas: how far apart the lamps of a row stand, in map units: js/map3d/icons-lv2.js road, one every 96 m)
+  const LAMP = { attr: 'attribute vec3 aRow; varying float vMark;', none: [0, 0, 0], size: `(vDisc = mix(1.0, mix(${n(K.disc)}, 1.35, smoothstep(0.09, 0.22, size)), ${ON} * (1.0 - smoothstep(9.0, 26.0, d))))`,
+    // Las Vegas alone. aRow: the way a street's row of lamps runs (x, z) and 1, or 2 for a car's lamps, 0 for any other light. A row that runs away from us at a low angle closed up into one bar of yellow, disc over disc: each disc is held to the gap there is on the
+    // screen between it and the next (the row's step as it is seen from here), and where that gets too small the row thins out, to every second lamp, every fourth and so on (aRow.z: 1 and a tenth for each time its place in the row can be halved), those left a little stronger: a string of single lights as far up as it goes. A car's lamps are points of their own size with a bright middle, and give an eighth of a lamp's halo: as full sources a queue of them made a red cloud, and as none they were dull beside the live map's
+    row: ` vMark = 1.0; if (m3dGlu.z > 0.0 && aRow.z > 0.5) { if (aRow.z > 1.5) { float was = gl_PointSize / vDisc; gl_PointSize = mix(gl_PointSize, was, m3dGlu.z); vDisc = mix(vDisc, 0.75, m3dGlu.z); vMark = 1.0 - 0.88 * m3dGlu.z; }
+  else { vec3 sight = normalize((modelMatrix * vec4(position, 1.0)).xyz - cameraPosition); float gap = ${n(ROW)} * length(cross(vec3(aRow.x, 0.0, aRow.y), sight)) * uScale / z, was = gl_PointSize, thin = clamp(log2(5.0 * uMin / max(gap, 1e-3)), 0.0, 4.0), room = 2.0 * gap * exp2(thin); gl_PointSize = mix(was, min(was, max(room, 3.0 * uMin)), m3dGlu.z); vFade *= mix(1.0, min(1.0, room / gl_PointSize) * clamp((aRow.z - 1.0) * 10.0 + 1.0 - thin, 0.0, 1.0) * exp2(0.9 * thin), m3dGlu.z); vMark = mix(1.0, min(1.0, room / was), m3dGlu.z); } }`,
+    light: hot => `{ float R = r * vDisc, e = 1.0 - r * r, h2 = 1.0 - smoothstep(0.0, .34, R), sk = e * e / (1.0 + 7.0 * R * R), w = ${ON}; vec3 g = r < 1.0 ? mix(vTint, vec3(1.0, 0.90, 0.74), 0.5 * h2) * (${hot}.80 * h2 * h2) + mix(vTint * vTint, vTint, 0.45 + 0.4 * sk) * (sk * (0.28 + ${n(K.air)} * smoothstep(1.35, ${n(K.disc)}, vDisc))) : vec3(0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, g * vFade * uGain, w); gl_FragColor.a = m3dGlu.y * vMark * clamp(mix(4.0, 1.4 * h2 * h2, m3dGlu.x * m3dGlu.z) * h2 * vFade, 0.0, 1.0); }` };
 
   // ---- the halo (js/map3d/post.js) ----
   // what is a source, from the whole picture into one of a quarter (nine readings, uPx apart, so nothing is stepped over in a sharp frame either; uBox: the part of the picture that was drawn, and its last pixel's middle, js/map3d/post.js plain): its light as light adds up (squared), and in the alpha how much of it is no window's, for the wide halo
@@ -86,23 +94,26 @@ vec3 halo(vec3 c, vec2 v) { vec4 a = texture2D(tN1, v), b = texture2D(tN2, v), w
 float rn(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); vec4 q = mod(vec4(i, i + 1.0), 289.0), h = fract(sin(vec4(dot(q.xy, vec2(12.9898, 78.233)), dot(q.zy, vec2(12.9898, 78.233)), dot(q.xw, vec2(12.9898, 78.233)), dot(q.zw, vec2(12.9898, 78.233)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }   // (a soft noise that comes round without a seam)
 vec3 knee(vec3 c) { float m = max(c.r, max(c.g, c.b)); return m > 0.84 ? c * ((0.84 + 0.13 * (1.0 - exp((0.84 - m) / 0.13))) / m) : c; }
 `;
-  // the lights drawn out under themselves (in js/map3d/post.js FS_OUT: c, z0, scene, clear its own): ten readings up the screen, more broken by ripples the nearer the water (a street's run towards the eye, as light does on wet ground). On the bay; and on a wet street, whose ground leaves its mark in the alpha
+  // the lights drawn out under themselves (in js/map3d/post.js FS_OUT: c, z0, scene, clear its own): ten readings up the screen (sixteen on the Strip), more broken by ripples the nearer the water (a street's run towards the eye, as light does on wet ground). On the bay; and on a wet street, whose ground leaves its mark in the alpha
   const STREAKS = `if (scene > 0.5 && uGw.y > 0.0) { float a4 = texture2D(tC, vUv).a; vec3 Pw = (uV * vec4(pAt(vUv, z0), 1.0)).xyz; float bay = (1.0 - smoothstep(uW.y, uW.y * 1.6, abs(Pw.y))) * (1.0 - smoothstep(0.3, 0.42, a4)), street = uGw.z * smoothstep(0.42, 0.60, a4) * (1.0 - smoothstep(0.64, 0.84, a4)), wt = max(bay, street);
       if (wt > 0.0) { float pw = z0 * uCam.w * uPx.y * 2.0; vec2 rx = normalize(uV[0].xz), wq = vec2(dot(Pw.xz, rx), dot(Pw.xz, vec2(-rx.y, rx.x))); float on = step(1e-4, street), fine = 1.0 - smoothstep(0.004, 0.016, pw), rp = mix(0.5, 0.6 * rn(wq * mix(vec2(16.0, 34.0), vec2(74.0, 9.0), on)) + 0.4 * rn(wq * mix(vec2(41.0, 95.0), vec2(170.0, 26.0), on) + 7.0), fine), R = min(0.34, mix(2.4, 0.75, street) / pw * uPx.y); vec3 rs = vec3(0.0); float n = 0.0;
-        for (int i = 0; i < 10; i++) { float t = (float(i) + 0.15 + 0.7 * rp) / 10.0, w = (1.0 - t) * (1.0 - t) + 0.12; vec2 v = vUv + vec2((rp - 0.5) * 0.010 * (0.3 + t), R * t); if (v.y < 1.0) rs += w * (texture2D(tN1, v).rgb * 1.2 + texture2D(tN2, v).rgb * 0.6); n += w; }
+        if (uSg > 0.0) {   // (the Strip's wet road: a soft smear straight down the screen under each light, long where one looks along the road and short from above, where a row of them ran together into a pale band along the kerb; from the frame's own glow too, which has the screens and the signs; hardly broken: ripples made a mottled crust of its warm asphalt)
+          float gl = mix(0.5, 0.65 * rn(wq * vec2(30.0, 3.0)) + 0.35 * rn(wq * vec2(66.0, 7.0) + 5.0), fine), Rs = min(0.30, mix(0.95, 0.42, smoothstep(0.25, 0.65, uV[2].y)) / pw * uPx.y); for (int i = 0; i < 16; i++) { float t = (float(i) + gl) / 16.0, w = (1.0 - t) * (1.0 - t) + 0.12; vec2 v = vUv + vec2((gl - 0.5) * 0.004, Rs * t); if (v.y < 1.0) rs += w * (0.5 * texture2D(tN1, v).rgb + 1.4 * texture2D(tN2, v).rgb + 0.4 * texture2D(tN3, v).rgb + 0.2 * texture2D(tE, v).rgb); n += w; }
+          c *= 1.0 - 0.16 * street; c += (1.0 - c) * soft(rs / n, 9.0 * uGw.y) * ((0.60 + 0.65 * smoothstep(0.30, 0.75, gl)) * street * clear); }
+        else { for (int i = 0; i < 10; i++) { float t = (float(i) + 0.15 + 0.7 * rp) / 10.0, w = (1.0 - t) * (1.0 - t) + 0.12; vec2 v = vUv + vec2((rp - 0.5) * 0.010 * (0.3 + t), R * t); if (v.y < 1.0) rs += w * (texture2D(tN1, v).rgb * 1.2 + texture2D(tN2, v).rgb * 0.6); n += w; }
         rs /= n; float rm = max(rs.r, max(rs.g, rs.b)); rs *= mix(rm / (rm + 0.03), 1.0, street);   // (a faint light leaves nothing on the bay: its patches only looked like dirt)
         if (street > 0.0) { float pud = smoothstep(0.30, 0.70, rn(wq * vec2(11.0, 6.0) + 3.0)), lum = max(c.r, c.g); c *= mix(1.0, mix(0.84, 0.68, pud) + (0.18 + 0.50 * pud) * smoothstep(0.30, 0.80, rp) * smoothstep(0.12, 0.45, lum), street * min(1.0, uGw.y * 0.8)); }   // (the street's own lamp light broken up into a sheen, darker where the water stands)
-        c += (1.0 - c) * soft(rs, uGw.y * mix(6.5, 7.5, street) * mix(0.12 + 1.5 * smoothstep(0.42, 0.68, rp), 0.55 + 0.6 * smoothstep(0.35, 0.80, rp), street)) * wt * clear; } }
+        c += (1.0 - c) * soft(rs, uGw.y * mix(6.5, 7.5, street) * mix(0.12 + 1.5 * smoothstep(0.42, 0.68, rp), 0.55 + 0.6 * smoothstep(0.35, 0.80, rp), street)) * wt * clear; } } }
 `;
 
   // ---- the light of the piers' and quays' lamps on their decks: one mesh, a square of light under each, cut off at the deck's edge; and of the Strip's on its walks and its roadway (js/map3d.js lvPools: F then { w: U.z }) ----
   // L: js/map3d/coast.js lamps, [x, y, z, size, place, the way out to the water (2), how far off the edge is that way and the other, how high the lamp hangs]
-  function pools(THREE, L, F, D, clear, RP = 0.115, by = 1) {
+  function pools(THREE, L, F, D, clear, RP = 0.115, by = 1, low = '') {
     const P = new Float32Array(L.length * 12), Q = new Float32Array(L.length * 16), I = new Uint32Array(L.length * 6);
     L.forEach((q, k) => { const [x, y, z, , , nx, nz, out, inn, up] = q; [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], j) => { const o = k * 4 + j; P.set([x + (nx * a - nz * b) * RP, y - up + 0.0022, z + (nz * a + nx * b) * RP], o * 3); Q.set([a, b, out / RP, inn / RP], o * 4); }); I.set([0, 2, 1, 0, 3, 2].map(i => i + k * 4), k * 6); });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aQ', new THREE.BufferAttribute(Q, 4)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();
     const m = new THREE.ShaderMaterial({ uniforms: { m3dFv: { value: F }, m3dFw: { value: D } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      vertexShader: 'attribute vec4 aQ; varying vec4 vQ; varying float vK; uniform vec4 m3dFv;\nvoid main() { vQ = aQ; vec4 mv = modelViewMatrix * vec4(position, 1.0); vK = m3dFv.w * (1.0 - smoothstep(9.0, 16.0, length(mv.xyz))); gl_Position = vK > 0.0 ? projectionMatrix * mv : vec4(0.0, 0.0, 2.0, 1.0); }',
+      vertexShader: `attribute vec4 aQ; varying vec4 vQ; varying float vK; uniform vec4 m3dFv;\nvoid main() { vQ = aQ; vec4 mv = modelViewMatrix * vec4(position, 1.0); vK = m3dFv.w * (1.0 - smoothstep(9.0, 16.0, length(mv.xyz)))${low}; gl_Position = vK > 0.0 ? projectionMatrix * mv : vec4(0.0, 0.0, 2.0, 1.0); }`,
       fragmentShader: `varying vec4 vQ; varying float vK; uniform vec4 m3dFw;\nvoid main() { float r2 = dot(vQ.xy, vQ.xy), e = fwidth(vQ.x) + 0.01; if (r2 >= 1.0) discard; float q = (1.0 / (1.0 + 7.0 * r2) - 0.125) / 0.875 * (1.0 - smoothstep(0.7, 1.0, r2)) * (1.0 - smoothstep(vQ.z - e, vQ.z, vQ.x)) * smoothstep(-vQ.w, -vQ.w + e, vQ.x);\n  gl_FragColor = vec4(mix(vec3(1.0, 0.52, 0.20), vec3(1.0, 0.74, 0.44), q) * (q * vK * m3dFw.x * ${n((0.36 + 0.14 * K.pool) * by)}), 1.0); }` });
     if (clear) clear(m); else m.blending = THREE.AdditiveBlending; const o = new THREE.Mesh(g, m); o.renderOrder = 4; return o;
   }
@@ -123,9 +134,13 @@ vec3 knee(vec3 c) { float m = max(c.r, max(c.g, c.b)); return m > 0.84 ? c * ((0
       float i = m3dRoom(clamp(q, 0.0, 1.0), fract(hs * 7.3 + h2 * 3.1), hall, 1.0 - smoothstep(0.10, 0.30, max(w.x, w.y * (k > 8.5 && k < 9.5 ? 9.0 : 1.0)))).x * hit * ${n(K.win)};
       vec3 gw = m3dHeat(lc, i) * win + lc * (base * 0.9 + 0.02) * (hit * (1.0 - win) * exp(-length(e) * 9.0) * t.x * t.y * ${n(1.1 * K.spill)}); m3dGs = max(m3dGs, win * lk * smoothstep(0.35, 1.5, i)); le = mix(le, gw, lk); }
     em += le;`;
-  // what a point of the Strip's models is, in the alpha (js/map3d.js lvMat: vGlow its light, under 0 a face that is a lamp itself, over 0 rows of windows or, from 65 on, one of lvFace's walls; lvSg: a stroke of a name)
-  const LVMARK = `gl_FragColor.a = 1.0 - m3dGlu.y * (lvSg > 0.5 ? ${n(1 - SIGN)} : vGlow < 0.0 ? 0.0 : twK > 6.5 ? 0.1 - 0.07 * clamp(m3dGs, 0.0, 1.0) : vGlow > 0.0 ? 0.055 : 0.1);`;
+  // what a point of the Strip's models is, in the alpha (js/map3d.js lvMat: vGlow its light, under 0 a face that is a lamp itself, over 0 rows of windows or, from 65 on, one of lvFace's walls; lvSg: 1 a stroke of a name, 2 a car's lamps, no source)
+  const LVMARK = `gl_FragColor.a = 1.0 - m3dGlu.y * (lvSg > 1.5 ? 0.1 : lvSg > 0.5 ? ${n(1 - SIGN)} : vGlow < 0.0 ? 0.0 : twK > 6.5 ? 0.1 - 0.07 * clamp(m3dGs, 0.0, 1.0) : vGlow > 0.0 ? 0.055 : 0.1);`;
   // (a name's strokes say so in the light they carry, STROKE less than it is: js/map3d/icons-lv2.js, icons-lv4.js; 0 where the Strip's own walls are not drawn, whose shader alone reads it)
   const STROKE = 100, stroke = () => M3D.lvRoad && M3D.paint && M3D.paint.LVFACE ? STROKE : 0;
-  M3D.glow = { lamp, K, U, ON, NEAR, SIGN, STROKE, stroke, COMMON, MARK, WIN, LVWIN, LVPANE, LVMARK, LAMP, LAMPS, HALO, STREAKS, pools };
+  // the Strip's roadway (js/map3d.js lvDeck): asphalt under painted lamp light is no source; and wet in rain, a little darker and with the mark the last pass draws the lights out on (STREAKS)
+  const LVROAD = { color: '\nm3dWs = m3dGlu.x * m3dGlu.z * (1.0 - smoothstep(0.012, 0.05, length(vViewPosition) * m3dFv.x)); diffuseColor.rgb *= 1.0 - 0.35 * m3dWs;', mark: '\n#ifdef OPAQUE\ngl_FragColor.a = 1.0 - m3dGlu.y * mix(0.1, 0.38, m3dWs);\n#endif' };
+  // a thing with no light of its own laid over the ground (a line, a logged road, the Strip's thinned out ends): the same picture, and the mark in the alpha under it left as it is
+  function over(m, on = true) { const T = window.THREE; m.blending = on ? T.CustomBlending : T.NormalBlending; if (on) { m.blendSrc = T.SrcAlphaFactor; m.blendDst = T.OneMinusSrcAlphaFactor; m.blendSrcAlpha = T.ZeroFactor; m.blendDstAlpha = T.OneFactor; } return m; }
+  M3D.glow = { lamp, over, LVROAD, K, U, ON, NEAR, SIGN, STROKE, stroke, COMMON, MARK, WIN, LVWIN, LVPANE, LVMARK, LAMP, LAMPS, HALO, STREAKS, pools };
 })();

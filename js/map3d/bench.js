@@ -138,7 +138,7 @@
     { id: 'partsfar', what: 'what it is made of, half the city', q: '', s: 9, max: 25 },
     { id: 'move', what: 'moving, as it is', q: '', top: true, s: 22, max: 40 },
     { id: 'move3', what: 'moving, always at 3 pixels a point', q: '', top: true, last: true, s: 13, max: 30 },
-    { id: 'strip', what: 'the Las Vegas Strip', q: '', last: true, s: 9, max: 30 },
+    { id: 'strip', what: 'the Las Vegas Strip', q: '', last: true, s: 15, max: 36 },
     { id: 'old', what: 'the older night and zoomed-out look', q: OLD, s: 20, max: 40 },
   ];
   const newState = (run, at) => ({ v: 1, run, act: 0, load: 0, now: null, st: {}, done: false, sent: '', rec: { v: 1, run, at: new Date(at).toISOString(), state: 'running', build: '', phone: {}, ended: [], lost: [], hidden: 0, opening: [], cost: [], parts: [], moving: [], memory: [] } });
@@ -311,7 +311,7 @@
       near: () => cost(['downtown', 'street', 'two'], 'night', 'new'), far: () => cost(['half', 'city', 'bay'], 'night', 'new'),
       parts: () => parts('downtown', 'night'), partsfar: () => parts('half', 'night', ['as it is', '3 pixels a point', '1.5 pixels a point', 'no last stage at all', 'no shadows', 'no water', 'names not drawn', 'half the buildings', 'plain grey, no shading', 'as it is, again']),
       move: () => moving('own', true), move3: async () => { try { await moving('3', false); } finally { m.tune(BACK); } },
-      old: () => cost(['downtown', 'half', 'city'], 'night', 'old', ['night']).then(() => cost(['city'], 'day', 'old', ['day'])), strip: () => cost(['strip'], 'night', 'new') };
+      old: () => cost(['downtown', 'half', 'city'], 'night', 'old', ['night']).then(() => cost(['city'], 'day', 'old', ['day'])), strip: () => cost(['strip'], 'night', 'new', ['night', 'day', 'night']) };   // (night twice: the first while Las Vegas's streets are still being made (its row says left: streets), the second after the day's, to tell the night's own cost from the making's)
     const never = new Promise(() => {}), away = u => { save(); location.replace(u); return never; };
     async function loop() {
       for (let p; (p = next(S));) {

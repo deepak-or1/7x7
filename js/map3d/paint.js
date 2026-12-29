@@ -478,7 +478,7 @@ ${LVBACK} }` : LVFOOT}
 ` : ''}   // (the town: a little more of the haze between the near and the far rows of towers, so the skyline reads in layers)\n }`);   // (G: the sea's haze a little further off than the land's: the far sea a hazy blue up to the horizon, not a pale band)
     if (FR) {   // (the night, and the day from afar: js/map3d/far.js)
       const LPF = 'lights_physical_fragment', M = 'PhysicalMaterial material;', NB = '#if defined(PAINT_TERRAIN) || defined(M3D_WIN)\n';
-      for (const id in THREE.ShaderLib) { const u = THREE.ShaderLib[id].uniforms; if (u) { u.m3dCl = { value: FR.texture(THREE) }; u.m3dFv = { value: FR.F }; u.m3dFw = { value: FR.W }; if (FRN) u.m3dSu = { value: SS }; } }
+      for (const id in THREE.ShaderLib) { const u = THREE.ShaderLib[id].uniforms; if (u) { u.m3dCl = { value: FR.texture(THREE) }; u.m3dFv = { value: FR.F }; u.m3dFw = { value: FR.W }; u.m3dFp = { value: FR.R }; if (FRN) u.m3dSu = { value: SS }; } }
       C.common += FR.COMMON; C.project_vertex += '\n#if defined(M3D_WIN) && !defined(m3dPl)\nm3dPl = fpl.rgb;\n#endif\n';
       if (FRN) {   // the paint of the ground and the buildings is worked out as the day's (m3dS.x, here a copy of the shared m3dSu, stands at 0 while it is) and the night is all in the light: a brick wall is a brick wall in the moon
         sub('common', 'uniform vec4 m3dS;', 'uniform vec4 m3dSu; vec4 m3dS;');

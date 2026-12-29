@@ -2373,10 +2373,13 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       if (tn) { for (const o of tn.on.values()) o.tk = ''; needs = true; }   // (the turf over a tunnel's mouth takes the ground's colour again: js/map3d/tunnels.js manager)
     }
     let waterKey = '';
-    // js/map3d/far.js's night: its moon, or, as far as it gives way to a lens, a filter or the quiz, the light of the night as it was
-    const farC = new THREE.Color(); function farLight() { const L = LK, o = L.own, t = M3D.far.F.w, mx = (c, a, b) => c.set(a).lerp(farC.set(b), t); mx(hemi.color, o.hemi.sky, L.hemi.sky); mx(hemi.groundColor, o.hemi.ground, L.hemi.ground); hemi.intensity = lerp(o.hemi.i, L.hemi.i, t); mx(key.color, o.key.c, L.key.c); key.intensity = lerp(o.key.i, L.key.i, t); }
-    function farStep(c, dt) { const FR = M3D.far, w0 = FR.F.w; if (!FR.redraw) FR.redraw = streetReady; const on = FR.step({ dark, bay: area.id !== 'vegas', plain: !!quiz || pkLens || pkMood, tw: skyS ? skyS.tw : 1, dawn: !!(skyS && skyS.dawn), rain: skyS ? skyS.rain / 0.7 : 0, cloud: skyS ? skyS.cloud : 0, fog: skyS ? skyS.fog : 0, gold: skyS ? skyS.gold : 0, px: 2 * Math.tan(FOV * Math.PI / 360) / (H * prS()), d: c.d, still: RM.matches }, dt);
-      if (FR.F.w === w0) return on; paintAll = true; if (dark && LK.own) farLight(); return true; }   // (the places' colours with it: far.js TURN)
+    // js/map3d/far.js's night: its moon, or, as far as it gives way to a lens, a filter or the quiz, the light of the night as it was: its colours, its glint on the water, and (farSun) where it stands, the shadows with it
+    const farC = new THREE.Color(); function farLight() { const L = LK, o = L.own, t = M3D.far.F.w, mx = (c, a, b) => c.set(a).lerp(farC.set(b), t); mx(hemi.color, o.hemi.sky, L.hemi.sky); mx(hemi.groundColor, o.hemi.ground, L.hemi.ground); hemi.intensity = lerp(o.hemi.i, L.hemi.i, t); mx(key.color, o.key.c, L.key.c); key.intensity = lerp(o.key.i, L.key.i, t); if (waterU) waterU.uSunC.value.copy(key.color); }
+    const farSun = L => { const o = L.own && L.own.key, t = o ? M3D.far.F.w : 1; return t === 1 ? L.key : t === 0 ? o : { az: azMix(o.az, L.key.az, t), el: lerp(o.el, L.key.el, t) }; };
+    // before the places are painted (prepare), so that they, the light and the shaders change in one frame
+    function farStep(c, dt) { const FR = M3D.far, w0 = FR.F.w, z0 = FR.F.z, d0 = FR.W.z; if (!FR.redraw) FR.redraw = streetReady; const on = FR.step({ dark, bay: area.id !== 'vegas', plain: !!quiz || pkLens || pkMood, tw: skyS ? skyS.tw : 1, dawn: !!(skyS && skyS.dawn), rain: skyS ? skyS.rain / 0.7 : 0, cloud: skyS ? skyS.cloud : 0, fog: skyS ? skyS.fog : 0, gold: skyS ? skyS.gold : 0, px: FR.px(H, FOV, dpr), d: c.d, still: RM.matches }, dt);
+      if (FR.F.w !== w0) { paintAll = true; if (EVa) EVa.paint = 1; if (dark && LK.own) farLight(); }   // (the places' colours with it: far.js TURN)
+      if (on || FR.F.w !== w0 || FR.F.z !== z0 || FR.W.z !== d0) needs = true; return on; }
     function applyLook() {
       const L = LK; clearTo(L.haze); scene.fog.color.set(L.haze); if (POST) POST.enc(scene.fog.color); paintAll = true;
       if (sky) { sky.U.uHorizon.value.set(L.haze); sky.U.uZenith.value.set(L.zenith); sky.U.uGlow.value.set(L.skyGlow).multiplyScalar(L.glowK); sky.U.uFlat.value = L.lights ? 1 : 0;
@@ -2547,7 +2550,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       { const low = smooth(c.ph, 1.05, 1.45), fd = hazeD(c); scene.fog.near = fd * lerp(L.fog[0], L.fog[2] || 0.75, low); scene.fog.far = fd * lerp(L.fog[1], L.fog[3] || 3.4, low); } // a low view looks a long way: the haze comes nearer, and the far land fades into it
       // the air: the sky behind a tilted view, the water's ripples (gentler from far off), the wash, the fog, what moves
       if (sky) { sky.set(c, W, H); if (sky.U.uT) sky.U.uT.value = ambT; if (sky.U.uDrop) sky.U.uDrop.value = hz ? hz.drop : 0; }
-      const farAnim = M3D.far ? farStep(c, dt || 16) : false;
+      if (M3D.far) M3D.far.ratio(prS(), dpr);
       { const nm = dark && !quiz ? PT.NM.at(c.d) : [0, 0], tw = (dark && skyS ? lerp(0.5, 1, clamp(skyS.tw, 0, 1)) : 1) * nLens; nMid = nm[1] * tw; const old = M3D.far ? 1 - M3D.far.F.w : 1; PT.frame(ambT, Q.level, nm[0] * tw * old, nMid * old); if (POST) POST.mid = nMid; lightMat.uniforms.uMid.value = nMid; }   // (old: none of it in the shaders under js/map3d/far.js's night. The night's middle distances, js/map3d/paint.js NM; half as deep while dusk or dawn still holds light, and none under a lens or a filter, whose colours are the data: nLens)
          // (the painted look's G: its one shared uniform, the ambient motion's seconds and the governor's level)
       if (waterU) { waterU.uT.value = ambT; waterU.uD.value = c.d; waterU.uWave.value = L.wave * lerp(1, 0.4, smooth(Math.log(c.d), Math.log(150), Math.log(900))); }
@@ -2597,7 +2600,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       // the key light's shadow box is fitted to what the camera sees (the ground under the screen, out to a few view distances, and
       // the height of the tallest things), in the light's own fixed frame; its size moves in steps and its edges snap to whole shadow
       // texels, so a pan moves the shadows by whole texels (nothing crawls) and a zoom changes them only at a step
-      { const az = L.key.az * Math.PI / 180, el = L.key.el * Math.PI / 180, A = area.r;
+      { const ky = farSun(L), az = ky.az * Math.PI / 180, el = ky.el * Math.PI / 180, A = area.r;
         lightDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)); if (waterU) waterU.uSun.value.copy(lightDir); if (sky) sky.U.uSun.value.copy(lightDir);
         if (!lightBasis || lightBasis.az !== az || lightBasis.el !== el || lightBasis.A !== A) {
           const ax = (A[0] + A[2]) / 2, az2 = (A[1] + A[3]) / 2;
@@ -2625,10 +2628,11 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
         } else if (L0 !== sh.l || B0 !== sh.b || Wb !== sh.w || N0 !== sh.n || F0 !== sh.f || shadowDirty) box(L0, B0, Wb, N0, F0, tx, false);
       }
       lightMat.uniforms.uScale.value = H * prS() / (2 * Math.tan(FOV * Math.PI / 360)); lightMat.uniforms.uMin.value = 1.4 * prS() * (M3D.far ? M3D.far.lamp() : 1);
-      return pop || farAnim || fabAnim || ribMore || pkAnim || heroAnim || gdAnim || stAnim;
+      return pop || fabAnim || ribMore || pkAnim || heroAnim || gdAnim || stAnim;
     }
     // which places are in sight (their boxes against the ground the screen covers), how strongly their sections show, and what has
     // to be painted again: a place whose opacity, state or colour changed
+    const alphaOf = [];   // (how far each place is dimmed by a filter or the veil, this frame)
     function prepare(dt) {
       const c = C; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, anim = false;
       for (const [sx, sy] of [[0, 0], [W, 0], [0, H], [W, H]]) { const g = planeAt(c, sx, sy, 0); x0 = Math.min(x0, g[0]); x1 = Math.max(x1, g[0]); y0 = Math.min(y0, g[1]); y1 = Math.max(y1, g[1]); }
@@ -2636,15 +2640,17 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
       // the region fade follows the camera, as in the flat map: a hand pan or zoom fades it out, the next flight brings it back
       const farOn = !userMoved || !!quiz, f0 = farA[0], tgt = farOn ? 1 : 0;
       if (region === 'all' || RM.matches) farA[0] = tgt; else if (Math.abs(tgt - farA[0]) < 0.01) farA[0] = tgt; else { farA[0] += (tgt - farA[0]) * (1 - Math.exp(-dt / 160)); anim = true; }
-      let mood = false; const pk = quiz ? (press >= 0 ? press : hover) : -1, okM = new Set(), noM = new Set(), goM = new Set(); if (quiz) for (const m of quiz.marks()) { if (m.dot && !m.name) continue; (m.go ? goM : m.ok ? okM : noM).add(m.i); } // goM: a stamp's places still to go (js/stamps.js), in the selection's accent
+      let mood = false; for (let i = 0; i < HOODS.length; i++) if ((alphaOf[i] = o.alphaFor ? o.alphaFor(i) : 1) < 0.999) mood = true;
+      pkMood = mood; if (M3D.far && farStep(c, dt || 16)) anim = true;   // (pkMood: a filter or the veil on: the parks' ground keeps more of the places' colours, pkStep)
+      const pk = quiz ? (press >= 0 ? press : hover) : -1, okM = new Set(), noM = new Set(), goM = new Set(); if (quiz) for (const m of quiz.marks()) { if (m.dot && !m.name) continue; (m.go ? goM : m.ok ? okM : noM).add(m.i); } // goM: a stamp's places still to go (js/stamps.js), in the selection's accent
       for (let i = 0; i < HOODS.length; i++) {
         const bb = BB[i], vis = bb[2] > viewBB[0] && bb[0] < viewBB[2] && bb[3] > viewBB[1] && bb[1] < viewBB[3];
-        const far = region !== 'all' && HOODS[i].region !== region && i !== sel, af = o.alphaFor ? o.alphaFor(i) : 1, a = af * (far ? lerp(1, .32, farA[0]) : 1); if (af < 0.999) mood = true;
+        const far = region !== 'all' && HOODS[i].region !== region && i !== sel, a = alphaOf[i] * (far ? lerp(1, .32, farA[0]) : 1);
         subF[i] = vis ? subFactor(i) * (far ? 1 - farA[0] : 1) : 0; // a place faded with its region keeps its sections to itself
         const f = (i === sel || goM.has(i) ? 1 : 0) | (i === hover && i !== sel && !quiz ? 2 : 0) | (pk === i && quiz.pick(i) ? 4 : 0) | (okM.has(i) ? 8 : 0) | (noM.has(i) ? 16 : 0);
         if (paintAll || f !== flagNow[i] || Math.abs(a - alphaNow[i]) > 0.002) { flagNow[i] = f; alphaNow[i] = a; if (tiles) { paintTile(i); tileCol.needsUpdate = true; } needs = true; }
       }
-      if (tiles) paintAll = false; pkMood = mood;   // (a filter or the veil on: the parks' ground keeps more of the places' colours, pkStep)
+      if (tiles) paintAll = false;
       return anim || farA[0] !== f0;
     }
 

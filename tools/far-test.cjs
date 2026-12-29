@@ -1,5 +1,6 @@
 // The night and the day from afar (js/map3d/far.js), its picture of the city's lights (tools/citylight3d.js) and its two switches: each puts back its own piece alone; the picture failing leaves a night to look at and the day as it was;
-// neither piece is there under a lens or in Las Vegas; neighbours have tints of their own.
+// neither piece is there under a lens or in Las Vegas; neighbours have tints of their own. And the map's own lines that drive it, cut out of js/map3d.js and run: one step a frame, before the places are painted; no amount goes by
+// how finely the screen draws; the light goes with it; index.html asks for the picture only where it is drawn from.
 //   node --test tools/far-test.cjs
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), zlib = require('zlib'), root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f), 'utf8'), src = read('js/map3d/far.js');
@@ -54,12 +55,74 @@ test('by night neighbours of San Francisco have tints of their own', () => {
   assert.ok(pairs > 40, pairs + ' pairs'); const c = of('Mission'); w.run({ plain: true }); assert.equal(w.far.turn('Mission', c), c, 'under a lens the colour is the data'); w.run({}); assert.equal(w.far.turn('Oakland', c), c);
 });
 
+test('a step back in time (a few ms, as a touch wakes the map) moves nothing that has come to rest, and nothing the wrong way', () => {
+  const w = load(); w.far.texture(w.THREE); w.imgs[0].onload(); w.run({}); assert.equal(w.far.step(w.s(), -3), false, 'at rest'); assert.equal(w.far.F.w, 1); assert.equal(w.far.F.z, 1);
+  w.run({ dark: false }); assert.equal(w.far.step(w.s({ dark: false }), -3), false); assert.equal(w.far.W.z, 1); w.run({ plain: true }); assert.equal(w.far.step(w.s({ plain: true }), -3), false); assert.equal(w.far.F.w, 0);
+  w.far.step(w.s(), 100); const at = w.far.F.w; assert.ok(at > 0 && at < 1); assert.equal(w.far.step(w.s(), -12), true, 'still on its way'); assert.equal(w.far.F.w, at);
+});
+
+// ---- the map's own lines (js/map3d.js), cut out of the file and run round the real far.js; the scene, the places and three.js are stood in for ----
+const map3d = read('js/map3d.js'), cut = (a, b) => { const i = map3d.indexOf(a), j = map3d.indexOf(b, i); assert.ok(i >= 0 && j > i, 'js/map3d.js holds the lines from "' + a.slice(0, 50) + '"'); assert.equal(map3d.indexOf(a, i + 1), -1, 'once: ' + a.slice(0, 50)); return map3d.slice(i, j); };
+const WIRE = [cut('    const azMix = ', '\n'), cut('    // js/map3d/far.js\'s night: its moon', '    function applyLook()'), cut('    const alphaOf = [];', '    // ---- names, spots and the quiz\'s pills')].join('\n');
+const FARLINE = cut('      if (M3D.far) M3D.far.ratio(', '\n'), MOON = { key: { c: 10, i: 2, az: 350, el: 40 }, hemi: { sky: 1, ground: 1, i: 3 } }, OWN = { key: { c: 20, i: 1, az: 10, el: 50 }, hemi: { sky: 2, ground: 2, i: 1 } };
+function wired(search = '') {
+  const w = load(search), log = { steps: 0, painted: [] }; if (w.far) { w.far.texture(w.THREE); w.imgs[0].onload(); const step = w.far.step; w.far.step = (s, dt) => { log.steps++; return step(s, dt); }; }
+  class Color { set(v) { this.v = v; return this; } copy(c) { this.v = c.v; return this; } lerp(c, t) { this.v += (c.v - this.v) * t; return this; } } const light = () => ({ color: new Color(), groundColor: new Color(), intensity: 0 });
+  const env = { far: w.far, log, THREE: { Color }, hemi: light(), key: light(), waterU: { uSunC: { value: new Color() } } };
+  const m = new Function('env', `'use strict'; const { far, log, THREE, hemi, key, waterU } = env, M3D = { far }, FOV = 30, H = 0, RM = { matches: false }, lerp = (a, b, t) => a + (b - a) * t, streetReady = () => {}, planeAt = () => [0, 0], HOODS = [{ region: 'sf' }, { region: 'sf' }], BB = [[-1, -1, 1, 1], [-1, -1, 1, 1]], farA = [1], subF = [], subFactor = () => 0, flagNow = [0, 0], alphaNow = [1, 1], tiles = [1, 1], tileCol = {}, o = {};
+    let size = 874, pr = 2, dpr = 3, C = { d: 126 }, W = 402, area = { id: 'bay' }, dark = true, quiz = null, pkLens = false, pkMood = false, skyS = null, LK = { own: null }, paintAll = false, needs = false, EVa = null, viewBB = null, userMoved = false, region = 'all', sel = -1, hover = -1, press = -1;
+    const prS = () => pr, paintTile = i => { if (i === 0) log.painted.push(far ? far.F.w : 0); };
+    ${WIRE.replace(/\bH\b/g, 'size')}
+    return { frame(dt = 16) { needs = false; const on = prepare(dt); ${FARLINE.trim()} return on; }, farSun: () => farSun(LK), RM, o, get needs() { return needs; }, get mood() { return pkMood; },
+      set(v) { ({ dark = dark, size = size, pr = pr, dpr = dpr, LK = LK, area = area, quiz = quiz, pkLens = pkLens } = v); if (v.d) C = { d: v.d }; if (v.look) paintAll = true; if ('alphaFor' in v) o.alphaFor = v.alphaFor; } }; `)(env);
+  return Object.assign(m, { w, far: w.far, log, env, settle(n = 40) { for (let i = 0; i < n; i++) m.frame(); log.painted.length = 0; log.steps = 0; return m; } });
+}
+
+test('each frame of the map takes one step, before the places are painted, and asks for the next while something eases', () => {
+  const m = wired(); m.set({ LK: Object.assign({ own: OWN }, MOON) }); m.settle(); for (let i = 1; i <= 5; i++) { assert.equal(m.frame(), false); assert.equal(m.log.steps, i); assert.equal(m.needs, false, 'the map sleeps'); } assert.equal(m.log.painted.length, 0);
+  m.set({ pkLens: true }); let n = 0; while (m.frame()) { assert.ok(m.needs); assert.equal(m.log.painted.length, ++n, 'painted with each step of the night'); assert.equal(m.log.painted[n - 1], m.far.F.w, 'in the colours of that very step'); assert.ok(n < 60); } assert.ok(m.needs, 'the last step is drawn too'); assert.equal(m.log.painted.pop(), 0);
+  m.set({ dark: false }); m.frame(); m.set({ pkLens: false }); n = 0; while (m.frame()) assert.ok(m.needs && ++n < 60); assert.equal(m.far.W.z, 1); assert.ok(m.needs, 'by day too, where no place is painted'); m.frame(); assert.equal(m.needs, false);
+  const d = map3d.slice(map3d.indexOf('    function draw(t, direct) {')); assert.ok(d.indexOf('let anim = prepare(dt)') > 0 && d.indexOf('let anim = prepare(dt)') < d.indexOf('updateScene(t, vx, dt)'), 'draw(): prepare, then the scene'); assert.match(map3d, /prepare\(16\); updateScene\(t0, vx, 16\)/, 'and the speed test the same');
+  assert.equal(map3d.split('farStep(').length, 3, 'called in one place');
+});
+
+test('a switch that takes effect at once is painted at once: light to dark, Las Vegas and back, a lens or a filter under reduced motion', () => {
+  const m = wired(); m.set({ dark: false }); m.settle(); assert.equal(m.far.F.w, 0); m.set({ dark: true, look: true, LK: Object.assign({ own: OWN }, MOON) }); m.frame(); assert.deepEqual(m.log.painted, [1]); assert.equal(m.env.key.intensity, 2, 'and lit');
+  m.set({ area: { id: 'vegas' } }); m.settle(); m.set({ area: { id: 'bay' }, look: true }); m.frame(); assert.deepEqual(m.log.painted, [1]);
+  m.RM.matches = true; m.settle(); m.set({ pkLens: true }); m.frame(); assert.deepEqual(m.log.painted, [0]); m.set({ pkLens: false }); m.settle(); m.set({ alphaFor: i => i ? 0.2 : 1 }); m.frame(); assert.deepEqual(m.log.painted, [0], 'a filter: in the frame that finds it'); assert.ok(m.mood);
+});
+
+test('how strong the look is goes by the distance and the height of the map, never by how finely it is drawn', () => {
+  const m = wired(), all = () => JSON.stringify([m.far.F, m.far.W]); for (const dark of [true, false]) { m.set({ dark, pr: 2 }); m.settle(); const at2 = all(); assert.ok(Math.abs(m.far.F.x - 2 * Math.tan(Math.PI / 12) / (874 * 2)) < 1e-12, 'a pixel of ratio 2');
+    for (const pr of [3, 1.5, 1]) { m.set({ pr }); m.frame(); assert.equal(all(), at2, 'drawn at ratio ' + pr); assert.equal(m.far.R.x, pr / 2); assert.equal(m.needs, false); } }
+  const x = m.far.F.x; m.set({ size: 437 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 2) < 1e-9, 'half as high: twice the size');
+  // (the screen's own ratio, 2 at most, is what it goes by: a screen of ratio 1 has pixels twice the size, one of 1.5 a third larger, and no ratio a frame is drawn at changes that)
+  m.set({ size: 874, dpr: 1, pr: 1 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 2) < 1e-9, 'a screen of ratio 1'); assert.equal(m.far.R.x, 1); m.set({ pr: 0.75 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 2) < 1e-9, 'drawn less finely'); assert.equal(m.far.R.x, 0.75);
+  m.set({ dpr: 1.5, pr: 1.5 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 4 / 3) < 1e-9, 'a screen of ratio 1.5'); m.set({ dpr: 3, pr: 3 }); m.frame(); assert.ok(Math.abs(m.far.F.x / x - 1) < 1e-9, 'a phone of ratio 3 goes by 2'); assert.equal(m.far.R.x, 1.5);
+  m.set({ pr: 2 }); m.frame(); assert.deepEqual(m.far.R, { x: 1, y: 1 }); m.set({ pr: 3 }); m.frame(); assert.equal(m.far.R.y, 1); m.set({ pr: 1 }); m.frame(); assert.equal(m.far.R.y, 0.625);
+  let rest = Object.values(m.far).filter(v => typeof v === 'string').join('\n').replace('uniform vec2 m3dFp;', ''); for (const [t, n] of [['length(d) * m3dFp.y)) * (m3dFp.y * m3dFp.y)', 1], ['fwidth(gSt) * m3dFp.x;', 1], ['fPx * 0.8 / m3dFp.x + 0.001', 1]]) { assert.equal(rest.split(t).length - 1, n, t); rest = rest.replace(t, ''); } assert.ok(!rest.includes('m3dFp'), 'the real pixel is for the edges only');
+});
+
+test('the light goes with the night: the moon, or under a lens the older night\'s light, where it stands and its glint too; with no older light at hand nothing is asked of it', () => {
+  const m = wired(); m.set({ LK: Object.assign({ own: OWN }, MOON) }); m.settle(); assert.deepEqual(m.farSun(), MOON.key); m.set({ pkLens: true }); let last = 350; m.frame(); while (m.far.F.w > 0) { const s = m.farSun(), az = s.az < 180 ? s.az + 360 : s.az; assert.ok(az >= last && az <= 370 && s.el >= 40 && s.el <= 50, 'the short way round'); last = az; assert.equal(m.env.waterU.uSunC.value.v, m.env.key.color.v); m.frame(); }
+  assert.deepEqual(m.farSun(), OWN.key); assert.equal(m.env.key.color.v, 20); assert.equal(m.env.waterU.uSunC.value.v, 20); assert.equal(m.env.hemi.intensity, 1);
+  m.set({ pkLens: false }); m.settle(); m.env.key.intensity = 7; m.set({ area: { id: 'vegas' }, LK: Object.assign({ own: null }, MOON) }); assert.doesNotThrow(() => m.frame()); assert.equal(m.far.F.w, 0); assert.equal(m.env.key.intensity, 7, 'Las Vegas: left alone'); assert.deepEqual(m.farSun(), MOON.key);
+  assert.ok(cut('      { const ky = farSun(L), az = ', '\n').includes('el = ky.el'), 'the shadows\' light stands there');
+});
+
+test('the page asks ahead for the picture where it is drawn from, and nowhere else', () => {
+  const js = /<script data-map3d>\n([\s\S]*?)<\/script>/.exec(read('index.html'))[1], asked = search => { const got = [], put = l => got.push(l.href); new Function('window', 'location', 'document', 'localStorage', 'sessionStorage', js)({}, { search }, { head: { appendChild: put }, createElement: () => ({}), write() {} }, { getItem: () => null }, { getItem: () => null }); return got.map(h => h.split('/').pop()); };
+  assert.deepEqual(asked('?map=2d'), []);
+  for (const q of ['', '&m3d-night=old', '&m3d-far=old', '&m3d-night=old&m3d-far=old', '&m3d-far=old&x=1&m3d-night=old', '&m3d-night=0&m3d-far=old', '&m3d-night=3', '&m3d-look=0', '&m3d-ground=old', '&m3d-parks=off', '&m3d-nightmid=0&m3d-farther=old', '&m3d-night=older&m3d-far=old'])
+    assert.deepEqual(asked('?map=3d' + q), load('?map=3d' + q).far ? ['bank.png', 'citylight.png'] : ['bank.png'], q || 'no switch');
+});
+
 test('the pieces of shader are whole, and hold what they are put beside', () => {
   const all = load().far; for (const k of [...NIGHT, ...DAY, 'COMMON', 'GROUND', 'WATER']) { const t = all[k].replace(/\/\/.*$/gm, ''); for (const [a, b] of ['()', '{}', '[]']) assert.equal(t.split(a).length, t.split(b).length, k + ' ' + a + b); assert.ok(!/undefined|NaN|\[object/.test(t), k); }
   assert.ok(read('index.html').indexOf('js/map3d/far.js') < read('index.html').indexOf('js/map3d/paint.js') && read('index.html').includes('js/map3d/far.js'));
 });
 
-test('the picture is the one its two files give (else: node tools/citylight3d.js)', () => {
+test('the picture is the one its four files give (else: node tools/citylight3d.js)', () => {
   const b = fs.readFileSync(path.join(root, 'js/map3d/citylight.png')), idat = []; for (let i = 8; i < b.length;) { const n = b.readUInt32BE(i); if (b.toString('latin1', i + 4, i + 8) === 'IDAT') idat.push(b.subarray(i + 8, i + 8 + n)); i += n + 12; }
   const px = light.picture(light.streets(read('js/map3d/garden-worker.js')), light.buildings()), again = light.png(px, light.N, light.N), raw = f => zlib.inflateSync(f); assert.ok(raw(Buffer.concat(idat)).equals(raw(again.subarray(41, again.length - 16))));
 });

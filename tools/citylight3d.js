@@ -3,9 +3,9 @@
 //
 //   node tools/citylight3d.js [out.png]
 //
-// No download and no package: it is worked out from two files of this repository, js/map3d/garden-worker.js (the City's street centrelines, each with its class; DataSF, public domain, tools/garden3d) and js/map3d/buildings.js
-// (building outlines and heights; OpenStreetMap, credited in the app under Settings, tools/buildings3d.js), put on the map by data/geo.js and js/geom.js. No photograph and no satellite picture. The same files always give the same picture.
-// Run it again after either changes. 512 x 512 over the square of 100 by 100 map units (143 m each) from (371, 804), a pixel 28 m:
+// No download and no package: it is worked out from four files of this repository: js/map3d/garden-worker.js (the City's street centrelines, each with its class; DataSF, public domain, tools/garden3d), js/map3d/buildings.js
+// (building outlines and heights; OpenStreetMap, credited in the app under Settings, tools/buildings3d.js), and data/geo.js and js/geom.js, which put them on the map. No photograph and no satellite picture. The same files always give the same picture.
+// Run it again after any of them changes. 512 x 512 over the square of 100 by 100 map units (143 m each) from (371, 804), a pixel 28 m:
 //   red    the light a block gives: its streets by their class, and its floors over its ground
 //   green  the streets alone, by their size: 1 a main street, a third a side street, 0 between them
 //   blue   the red spread wide: how near a point is to where the city is dense

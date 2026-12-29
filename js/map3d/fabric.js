@@ -17,6 +17,7 @@
 (function () {
   'use strict';
   const PACK = window.M3D.packed || null;         // lists in little room (js/map3d/land.js); null with ?m3d-phone=old
+  const FARN = !!(window.M3D && window.M3D.far && window.M3D.far.N);   // (js/map3d/far.js, the night: a lit window has a lamp of its own colour)
   const CS = 12;                                  // the side of a chunk, in map units
   const CLEAR = 0.2;                              // the least room between a building and the edge of its block's top or a line between sections
   const NB = 12, NT = 7, NR = 13;                          // numbers per building [x, y, z, turn, w, h, d, roof, place, tint, slot, the factor its height came down by (aHx)]; per tree [x, y, z, r, place, tint, slot]; per terrace (RMAX below): a building's and one more
@@ -661,6 +662,7 @@ vec3 objectNormal = uv.x != 0.0 ? normalize(vec3(0.0, 0.5 * aSize.z, uv.x * aSiz
     const uni = s => { for (const k in U) s.uniforms[k] = U[k]; };
     const bld = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.86 });
     if (PT) bld.defines.PAINT_BUILDING = 1;
+    if (window.M3D.far) bld.defines.M3D_WIN = 1;
     bld.customProgramCacheKey = () => 'm3d-fab-b' + (NEW ? '-' + look : HS ? '-h' + HS : '') + (PT ? '-p' : '');
     // the looks. K: how strongly the windows are drawn by day; V: how far a house's wall colour may stand from its place's; P: a pitched roof towards
     // the place's own colour, deeper [how deep, how far]; c keeps the plain colours and takes the shapes and the roofs' edges only
@@ -765,7 +767,7 @@ if (vRow.z > .5) {
   c=mix(c,entry,door*detail);
   if (uWin.r > 0.) {
     float room = floor(x*3.+.5)+step(.46,y)*5.+vLot.y*173.;
-    homeLight = mix(.073,step(.59,fract(room*.618))*pane*(1.-.48*sash),detail);
+${FARN ? '    m3dTn = m3dTone(fract(room*.381+vLot.y*7.), step(.94,fract(room*.77)));\n' : ''}    homeLight = mix(.073,step(.59,fract(room*.618))*pane*(1.-.48*sash),detail);
   }
   diffuseColor.rgb = c;
 } else` : ''}
@@ -822,7 +824,7 @@ vFab = fc; vWin = vec3((abs(normal.x) > 0.5 ? position.z * aSize.z : position.x 
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFab; varying vec3 vWin; uniform vec3 uWin;' + (HS ? '\nvarying float vH; varying vec3 vLot;' + (rows ? ' varying vec4 vRow;' : '') : ''))
         .replace('#include <color_fragment>', 'diffuseColor.rgb = vFab;' + HF + (PT && PT.FABF ? '\n' + PT.FABF : '') + (HS ? '\n// m3d-look\n' : ''))
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += uWin*homeLight; else ' : ''}if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(.077,.062), wi = floor(wc), wf = wc - wi;
+${rows && ON('c') ? 'if (vRow.z > .5) totalEmissiveRadiance += ' + (FARN ? 'mix(uWin,m3dTn*(1.05*m3dFw.y),m3dFv.w)' : 'uWin') + '*homeLight; else ' : ''}if (uWin.r + uWin.g + uWin.b > 0.0) { vec2 wc = vWin.xy / vec2(.077,.062), wi = floor(wc), wf = wc - wi;
   float lit = step(0.6, fract(sin(dot(wi, vec2(12.9898, 78.233))) * 43758.5453)) * step(0.22, wf.x) * step(wf.x, 0.78) * step(0.3, wf.y) * step(wf.y, 0.74);
   float fw = max(fwidth(wc.x), fwidth(wc.y)); totalEmissiveRadiance += uWin * mix(lit, 0.1, clamp(fw * 1.4 - 0.25, 0.0, 1.0)) * vWin.z; }`);
     };
@@ -1017,7 +1019,7 @@ float kd = part < 0.5 ? 1.0 : part < 1.5 ? 2.0 : part < 3.5 ? 0.0 : 3.0, ax = pa
 float rv = (rp.y - hv0) / max(hv1 - hv0, 0.01);`;
     const POS = `vec3 transformed = fabTurn(vec3(rp.x, rp.y * fg, rp.z) * on, aPos.w) * step(0.02, fg) + vec3(aPos.x, aPos.y + fpl.a, aPos.z);`;
     const VARY = `varying vec4 vRow; varying vec4 vRg; flat varying vec4 vRs; flat varying vec4 vRh; flat varying vec3 vPl; flat varying vec3 vZv; varying vec3 vWin; varying vec4 vVd;`;
-    const matOf = (CALC, key) => { const mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.86 }); if (PT) mat.defines.PAINT_BUILDING = 1; if (key === 'f') mat.defines.ROW_FAR = 1;
+    const matOf = (CALC, key) => { const mat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.86 }); if (PT) mat.defines.PAINT_BUILDING = 1; if (window.M3D.far) { mat.defines.M3D_WIN = 1; mat.defines.m3dPl = 'vPl'; } if (key === 'f') mat.defines.ROW_FAR = 1;
     mat.customProgramCacheKey = () => 'm3d-row' + key + (PT ? '-p' : '');
     mat.onBeforeCompile = s => { uni(s); s.uniforms.uNear = uNear;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + HEAD + `\nattribute float aHx; attribute float aX; ${key === 'n' ? 'attribute float aJ;' : ''} uniform vec3 uNear; ${VARY}\n${HASH}\n${WHAT}`)
@@ -1048,7 +1050,7 @@ const vec3 rwC[6] = ${pal(['#b4493a', '#3b6d95', '#3f8768', '#d8822c', '#8b9398'
 float rwB(vec2 p, vec2 c, vec2 h, vec2 a) { vec2 q = 1.0 - smoothstep(h - a, h + a, abs(p - c)); return q.x * q.y; }`)
         .replace('#include <color_fragment>', FRAG + (PT && PT.FABF ? '\n' + PT.FABF : '') + '\n// m3d-look\n')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (rwSl != 0.0) normal = normalize(normal + vZv * rwSl);')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uWin * rwLit;');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += ' + (FARN ? 'mix(uWin, m3dTn * (1.1 * m3dFw.y), m3dFv.w)' : 'uWin') + ' * rwLit;');
     }; return mat; };
     // what shows of a foundation of more than SEAT_F (FIX3): a storey of its own under the house, darker than its walls, a string course over it. To the street a garage door as wide as the house's own, with a row of windows over it where the drop is more than a storey; on the other sides, and all round a building in its own grounds, a
     // small window to every 3.4 m, as many rows of them as there are storeys. bE: how deep it goes at the row's corners, and bd how far down this point is, both in metres of the house
@@ -1188,7 +1190,7 @@ float rwLit = 0.0, rwSl = 0.0;${FIX3 ? ' rJ = mod(floor(vRh.w / 256.0), 8.0);' :
       c = mix(c * mix(1.0, 0.88, front), mix(mix(c, ivory, m), mix(glass, ivory, 0.6 * sash), pane), det); c = mix(c, dcol * (kd < 6.5 ? mix(0.3, 1.0, S) : 1.0), dr * det); c *= 1.0 - 0.45 * dark * det;
       c *= 0.80 + 0.20 * smoothstep(0.0, 0.16, v); c *= 1.0 - 0.16 * front * smoothstep(0.80, 0.93, v) * (1.0 - smoothstep(0.93, 0.95, v));
       float lamp = 1.0 - smoothstep(0.17, 0.5, max(fw.x, fw.y * 1.1) / 0.6); if (kd == 3.0) lamp *= 1.0 - smoothstep(0.03, 0.09, fD / dp * 0.6);   // (a lit window is seen from further off than its frame)
-      float lt = fract(sd * 173.0 + ${FIX3 ? '(j + rJ)' : 'j'} * 0.618 + room * 0.381); rwLit = 0.88 * mix(ks < 0.5 ? 0.034 : 0.048, step(ks < 0.5 ? 0.67 : 0.42, lt) * (0.62 + 0.38 * step(0.84, lt)) * max(pane * (1.0 - 0.35 * sash), 0.6 * glow), lamp); }
+      float lt = fract(sd * 173.0 + ${FIX3 ? '(j + rJ)' : 'j'} * 0.618 + room * 0.381); ${FARN ? 'm3dTn = m3dTone(fract(lt * 31.0), step(0.93, fract(lt * 17.0))); ' : ''}rwLit = 0.88 * mix(ks < 0.5 ? 0.034 : 0.048, step(ks < 0.5 ? 0.67 : 0.42, lt) * (0.62 + 0.38 * step(0.84, lt)) * max(pane * (1.0 - 0.35 * sash), 0.6 * glow), lamp); }
   }
 ${FIX3 ? BASE : ''}  // What the records' outline has cut out of the house: a well in its side for light, or its back narrowed to a wing. The box is whole: here the eye's ray is followed down into the cut, to its walls and its floor
   float cut = grd > 0.5 ? 0.0 : mod(floor(ex / 4.0), 4.0), cw = one > 0.5 ? cnt * hw : hw;

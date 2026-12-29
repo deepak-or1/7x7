@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-29 phone check';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-29 close view';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -802,7 +802,7 @@ ${m === tileMat && M3D.twin && PT.TWIN ? PT.TWIN(M3D.twin, gd) : ''}  float air 
           s.vertexShader = 'attribute vec4 aBlock; varying vec4 vBlock;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlock=aBlock;');
           if (HAIRY || GLI) { s.uniforms.uHair = { value: new THREE.Vector2() }; s.vertexShader = 'uniform vec2 uHair;\n' + s.vertexShader.replace('#include <project_vertex>', HAIR); }
           f += lanes.head + 'uniform sampler2D uAvenues; uniform sampler2D uCorners; uniform sampler2D uPaving; uniform float uCoreK; uniform float uLaneK; varying vec4 vBlock;\n';
-          g += (SFG && gd ? lanes.shader.replace(',gPv)*(1.-parkZone)', ',max(gPv,spPave))*(1.-parkZone)') : lanes.shader).replace('if(uLaneK>.001 &&', 'if((uLaneK>.001 || m3dG.z>.0) &&').replace('float coverage=pavement;', PT.NSTREET + '      float coverage=pavement;');   // (by night the streets' lamps are laid on the ground from further out than the streets themselves)
+          g += (SFG && gd ? lanes.shader.replace(',gPv)*(1.-parkZone)', ',max(gPv,spPave))*(1.-parkZone)') : lanes.shader).replace('if(uLaneK>.001 &&', 'if((uLaneK>.001 || m3dG.z>.0) &&').replace('float coverage=pavement;', PT.NSTREET + '      float coverage=pavement;'); if (gd && ROWS && GLI && M3D.close) g = M3D.close.ground(g);   // (by night the streets' lamps are laid on the ground from further out than the streets themselves)
           if (SFG && gd) g += 'diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.143, .166, .197), vec3(.060, .071, .118), m3dG.z), spTar);\n';
         }
         if (M3D.far && gd) g += M3D.far.GROUND;   // (js/map3d/far.js)

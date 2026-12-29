@@ -167,6 +167,11 @@ test('a spot without coordinates can be edited, starred and ranked, and gets non
 // ---- the details on the page ----
 const details = () => { const el = () => ({ on: {}, value: '', addEventListener(k, f) { this.on[k] = f; }, focus() {} }), els = { '#sd-note': el(), '#sd-date': el(), '#sd-more': el(), '#sd-done': el() }, w = load({ panel: { querySelector: s => els[s] || null, querySelectorAll: () => [] } }); w.put('a', 'A', { at: '2026-12-28' }); w.S.loc = { spot: 'a' }; w.T.det = { id: 'a', note: null, at: null }; w.T.wireDet('a');
   w.type = (...days) => { for (const d of days) { els['#sd-date'].value = d; els['#sd-date'].on.change(); } }; w.els = els; w.at = () => w.S.spots.a.at; return w; };
+test('the caption box is as tall as its text: at first, and as it is typed; past its limit it scrolls; a box not laid out yet is left alone', () => {
+  const w = details(), ta = w.els['#sd-note'], lines = n => { ta.value = Array(n).fill('x').join('\n'); }; Object.defineProperty(ta, 'scrollHeight', { get() { return this.shown === false ? 0 : 22 + 22 * this.value.split('\n').length; } }); ta.style = {};
+  lines(3); w.T.wireDet('a'); assert.equal(ta.style.height, '90px', 'three lines, whole, when the details open'); lines(5); ta.on.input(); assert.equal(ta.style.height, '134px', 'and as it is typed'); lines(1); ta.on.input(); assert.equal(ta.style.height, '46px', 'shorter again (its css min-height holds it)');
+  lines(40); ta.on.input(); assert.equal(ta.style.height, '220px', 'no taller than this: it scrolls'); ta.shown = false; ta.style = {}; ta.on.input(); assert.equal(ta.style.height, 'auto', 'not laid out: no height forced on it');
+});
 test('the date typed digit by digit is saved once, when it is done: the field left, Done, another control, or the page left', async () => {
   const ways = { left: w => w.els['#sd-date'].on.blur(), done: w => w.els['#sd-done'].on.click(), page: async w => { w.T.dropDet(); await null; }, control: w => w.T.saveDet('a', { kind: 'coffee' }) };
   for (const k in ways) { const w = details(); w.type('2026-01-28', '2026-10-28'); assert.deepEqual([w.at(), w.log.saves], ['2026-12-28', 0], k + ': nothing yet'); await ways[k](w); assert.deepEqual([w.at(), w.log.saves], ['2026-10-28', 1], k); }

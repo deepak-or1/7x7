@@ -13905,11 +13905,13 @@ window.Push = (() => {
   // the control in the details that has the focus (and the caret in the caption), to give it back after a re-render
   function detFocus() { const a = document.activeElement; if (!a || !a.closest('#sd')) return null; const s = a.id ? '#' + a.id : a.dataset.sk ? `[data-sk="${a.dataset.sk}"]` : a.dataset.sr || a.dataset.bs ? `[data-sr="${a.dataset.sr || a.dataset.bs}"]` : ''; return s && { s, at: a.id === 'sd-note' ? [a.selectionStart, a.selectionEnd] : null }; }
   const detLeft = d => { const ch = {}; if (d.note != null) ch.note = d.note; if (d.at != null && !(d.at && d.at < '1900')) ch.at = d.at || today(); d.note = d.at = null; return ch; }; // what was typed and is not saved yet, taken to be saved (a year half typed is not a date yet)
+  // a caption or note box is as tall as its text, so no line of it is cut off; past GROW_MAX px it scrolls. Never shorter than its css min-height
+  const growTa = ta => { if (!ta || !ta.style) return; const y = panel.scrollTop; ta.style.height = 'auto'; const h = ta.scrollHeight; if (h) ta.style.height = Math.min(h + 2, GROW_MAX) + 'px'; if (panel.scrollTop !== y) panel.scrollTop = y; }, GROW_MAX = 220; // + 2: its border (box-sizing: border-box); the page stays where it was scrolled to (measuring makes the box short for a moment)
   function wireDet(id, held) {
     const d = det, ta = panel.querySelector('#sd-note'), di = panel.querySelector('#sd-date'), un = panel.querySelector('#sd-undo'); detPhotos(); if (un) un.addEventListener('click', () => { if (d.undo.ok()) d.undo.run(); else detPhotos(); });
-    if (d.note != null) ta.value = d.note; if (di && d.at != null) di.value = d.at;
+    if (d.note != null) ta.value = d.note; if (di && d.at != null) di.value = d.at; growTa(ta);
     if (held) { const f = panel.querySelector(held.s) || panel.querySelector('#sd [data-sr]'); if (f) { f.focus({ preventScroll: true }); if (held.at && f === ta) f.setSelectionRange(held.at[0], held.at[1]); } }
-    ta.addEventListener('input', () => { d.note = ta.value; d.typed = true; detPhotos(); });
+    ta.addEventListener('input', () => { d.note = ta.value; d.typed = true; growTa(ta); detPhotos(); });
     ta.addEventListener('blur', () => { if (det === d && !d.drawing && d.note != null) saveDet(id, {}, true); });
     panel.querySelectorAll('#sd [data-sk]').forEach(b => b.addEventListener('click', () => saveDet(id, { kind: b.dataset.sk })));
     panel.querySelectorAll('#sd [data-sr]').forEach(b => b.addEventListener('click', () => saveDet(id, { star: +b.dataset.sr })));
@@ -14273,7 +14275,7 @@ window.Push = (() => {
     </form>`;
     const f = panel.querySelector('#rdform'), q = s => f.querySelector(s); f._d = d;
     q('#rf-name').addEventListener('input', e => { d.name = e.target.value; });
-    q('#rf-note').addEventListener('input', e => { d.note = e.target.value; });
+    growTa(q('#rf-note')); q('#rf-note').addEventListener('input', e => { d.note = e.target.value; growTa(e.target); });
     q('#rf-been').addEventListener('change', e => { d.been = e.target.checked; q('#rf-when').hidden = !d.been; });
     q('#rf-date').addEventListener('change', e => { d.at = e.target.value; });
     q('#rf-cancel').addEventListener('click', cancelRoadEdit);
@@ -15703,7 +15705,7 @@ window.Push = (() => {
     panel.querySelectorAll('#lf-kind [data-k]').forEach(b => b.addEventListener('click', () => { d.kind = b.dataset.k; panel.querySelectorAll('#lf-kind [data-k]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }));
     panel.querySelectorAll('#lf-status [data-s]').forEach(b => b.addEventListener('click', () => { d.status = b.dataset.s; panel.querySelectorAll('#lf-status [data-s]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); const bn = panel.querySelector('#lf-been'), was = bn.hidden; bn.hidden = d.status !== 'been'; if (was && !bn.hidden && window.Motion) Motion.reveal(bn); }));
     panel.querySelectorAll('#lf-rate [data-r]').forEach(b => b.addEventListener('click', () => { d.rating = d.rating === +b.dataset.r ? 0 : +b.dataset.r; panel.querAll = null; panel.querySelectorAll('#lf-rate [data-r]').forEach(x => x.classList.toggle('on', +x.dataset.r <= d.rating)); }));
-    if (!short) { panel.querySelector('#lf-date').addEventListener('change', e => d.at = e.target.value || today()); panel.querySelector('#lf-note').addEventListener('input', e => d.note = e.target.value); }
+    if (!short) { panel.querySelector('#lf-date').addEventListener('change', e => d.at = e.target.value || today()); { const n = panel.querySelector('#lf-note'); growTa(n); n.addEventListener('input', e => { d.note = e.target.value; growTa(n); }); } }
     { const c = panel.querySelector('#lf-cancel'), r = panel.querySelector('#lf-road'); if (c) c.addEventListener('click', cancelLog); if (r) r.addEventListener('click', () => { clearTimeout(sugTimer); sugCtrl++; d.mode = 'road'; renderLogForm(); sheet.set('full', { quiet: true }); }); } // (lf-road: as the Road half of the switch, wireMode)
     panel.querySelectorAll('#lf-actions [data-as]').forEach(b => b.addEventListener('click', () => { if (state.draft !== d) return; d.status = 'been'; d.rating = +b.dataset.as; litStars(b); saveDraft().then(() => { if (state.draft === d) form.querySelectorAll('[data-as].on').forEach(e => e.classList.remove('on')); }); })); // (still here: it has no place yet)
     const clr = panel.querySelector('#lf-clear'); if (clr) clr.addEventListener('click', () => clearWhere(d));
@@ -15734,7 +15736,7 @@ window.Push = (() => {
     qi.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(sugTimer); if (d.road) return; const first = sug.querySelector('[data-ri]'); if (first && !sug.hidden) first.click(); else if (qi.value.trim().length >= 2) suggestRoads(qi.value.trim(), sug, qi, true); } });
     panel.querySelectorAll('#lf-rst [data-rs]').forEach(b => b.addEventListener('click', () => { d.rst = b.dataset.rs; panel.querySelectorAll('#lf-rst [data-rs]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); const w = panel.querySelector('#lf-rwhen'), was = w.hidden; w.hidden = d.rst !== 'been'; if (was && !w.hidden && window.Motion) Motion.reveal(w); }));
     panel.querySelector('#lf-date').addEventListener('change', e => d.at = e.target.value || today());
-    panel.querySelector('#lf-note').addEventListener('input', e => d.note = e.target.value);
+    { const n = panel.querySelector('#lf-note'); growTa(n); n.addEventListener('input', e => { d.note = e.target.value; growTa(n); }); }
     panel.querySelector('#lf-cancel').addEventListener('click', cancelLog);
     const rc = panel.querySelector('#lf-rclear'); if (rc) rc.addEventListener('click', () => { d.road = null; d.rq = ''; renderLogForm(); const q2 = panel.querySelector('#lf-q'); if (q2) q2.focus({ preventScroll: true }); });
     const clr = panel.querySelector('#lf-clear'); if (clr) clr.addEventListener('click', () => clearWhere(d));

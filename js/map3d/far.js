@@ -12,13 +12,16 @@
   'use strict';
   const M3D = window.M3D = window.M3D || {}, N = !/[?&]m3d-(?:night=(?:old|[0-3])|look=0|ground=old|parks=off)(?:&|$)/.test(location.search), D = !/[?&]m3d-(?:far=old|look=0|ground=old|parks=off)(?:&|$)/.test(location.search);   // (the older nights of ?m3d-night=0 to 3 are compared as they were)
   if (!N && !D) { M3D.far = null; return; }
+  // (FAST: what is multiplied by nothing in the end is not worked out: the lamps' picture where only a town's own ground takes it, a wall's lamps on a roof, a small light in a cell that has none. The same picture; ?m3d-fast=old: all of it for every pixel, to compare.
+  // A test goes by the pixel and the three beside it (k + fwidth(k)), as a texture is read by how far it moves from one to the next)
+  const FAST = !/[?&]m3d-fast=old(?:&|$)/.test(location.search);
   const BOX = [371, 804, 100];   // (the picture's corner and side, in map units: tools/citylight3d.js)
   // what the shaders read, plain objects, as js/map3d/paint.js SH, so every material reads these. m3dFv: x a pixel's width at a distance of 1, y the camera's distance to what it looks at, z how far the picture is in,
   // w how much of this night there is (0 by day). m3dFw: x the lamps (dimmer while dusk or dawn holds light), y the lit windows (dimmer at dawn), z how much of the far day there is (0 by night), w how blue its sea is (1 by a clear day, less under cloud, rain and fog and at the golden hour, whose own sea shows)
   // The pixel of m3dFv.x is always that of a picture drawn at ratio 2 (px below: the map's height and nothing else), so how strong the look is goes by the distance alone: a phone draws at ratio 2 under a finger and at 3 at rest, the
-  // governor at less, and the city must not change with it. m3dFp has the real one, for the smoothing of edges only: x real pixels to one of those, y how much a small light's edge is drawn in (1 from ratio 2 up; under it wider and as much dimmer)
+  // governor at less, and the city must not change with it. m3dFp has the real one, for the smoothing of edges only: x real pixels to one of those, y how much a small light's edge is drawn in (1 from the screen's own ratio, 2 at most, up; drawn less finely, wider and as much dimmer)
   const F = { x: 0.001, y: 50, z: 0, w: 0 }, W = { x: 1, y: 1, z: 0, w: 1 }, R = { x: 1, y: 1 }, cl = v => Math.max(0, Math.min(1, v));
-  const nom = dpr => Math.min(2, Math.max(1, dpr || 2)), px = (H, fov, dpr) => 2 * Math.tan(fov * Math.PI / 360) / (H * nom(dpr)), ratio = (pr, dpr) => { R.x = pr / nom(dpr); R.y = Math.max(0.625, Math.min(1, pr / 2)); };   // (nom: the screen's own ratio, 2 at most: a screen of ratio 1 shows its buildings as specks from nearer, so the look from afar comes from nearer there, as it did; a phone of ratio 3 goes by 2, at which its moving frames are drawn. It is the screen's, fixed: not the ratio a frame happens to be drawn at)
+  const nom = dpr => Math.min(2, Math.max(1, dpr || 2)), px = (H, fov, dpr) => 2 * Math.tan(fov * Math.PI / 360) / (H * nom(dpr)), ratio = (pr, dpr) => { R.x = pr / nom(dpr); R.y = Math.max(0.625, Math.min(1, pr / nom(dpr))); };   // (nom: the screen's own ratio, 2 at most: a screen of ratio 1 shows its buildings as specks from nearer, so the look from afar comes from nearer there, as it did; a phone of ratio 3 goes by 2, at which its moving frames are drawn. It is the screen's, fixed: not the ratio a frame happens to be drawn at)
   let tex = null, k = null, got = false;
   function texture(THREE) { if (tex) return tex; tex = new THREE.Texture(); tex.isTexture = false;   // (as SH: what is no texture to THREE's clone is passed by reference, so the picture reaches every material when it arrives)
     tex.flipY = false; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
@@ -63,7 +66,7 @@ vec3 m3dTn = vec3(1.0);
 vec3 m3dTone(float h, float o) { vec3 w = h < 0.36 ? vec3(1.0, 0.47, 0.13) : h < 0.66 ? vec3(1.0, 0.64, 0.27) : h < 0.90 ? vec3(1.0, 0.81, 0.54) : vec3(1.0, 0.37, 0.22); return mix(w, h < 0.5 ? vec3(0.55, 0.80, 1.0) : vec3(0.82, 0.93, 1.0), o); }
 #define M3DFR (m3dFv.w * smoothstep(9.0, 30.0, m3dFv.y))
 // small lights: a point in some of the cells of a grid that follows the distance in doublings, each at a place of its own in its cell, so a light is always two or three pixels (of ratio 2) and stands still on the ground
-float m3dDot1(vec2 a, float keep) { vec2 i = floor(a); float h = m3dH(i + 5.0), h2 = m3dH(i.yx + 19.0); vec2 d = fract(a) - 0.5 - (vec2(fract(h * 57.0), h2) - 0.5) * 0.62; return step(1.0 - keep, h) * (0.35 + 0.65 * h2 * h2) * (1.0 - smoothstep(0.05, 0.19, length(d) * m3dFp.y)) * (m3dFp.y * m3dFp.y); }
+float m3dDot1(vec2 a, float keep) { vec2 i = floor(a); float h = m3dH(i + 5.0)${FAST ? '; if (h < 1.0 - keep) return 0.0; float' : ','} h2 = m3dH(i.yx + 19.0); vec2 d = fract(a) - 0.5 - (vec2(fract(h * 57.0), h2) - 0.5) * 0.62; return step(1.0 - keep, h) * (0.35 + 0.65 * h2 * h2) * (1.0 - smoothstep(0.05, 0.19, length(d) * m3dFp.y)) * (m3dFp.y * m3dFp.y); }
 float m3dDots(vec2 w, float px, float keep) { float ls = log2(max(px, 0.0008) * 8.0), fl = floor(ls), s = exp2(fl); return mix(m3dDot1(w / s, keep), m3dDot1(w / (2.0 * s), keep), ls - fl) * 1.5; }
 // light in the air over downtown, by how near the line from the eye to p passes a point over the towers: no picture read, no root, no exponential
 float m3dGlo(vec3 p) { vec3 d = p - cameraPosition, c = vec3(442.5, 1.2, 838.5) - cameraPosition; vec3 q = d * clamp(dot(c, d) / dot(d, d), 0.0, 1.0) - c; q.y *= 1.7; float n = dot(q, q), a = 1.0 / (1.0 + n / 34.0); return 0.62 * a * a + 0.38 / (1.0 + n / 150.0) * a; }
@@ -91,11 +94,18 @@ float m3dDome(vec3 o, vec3 d) { vec3 c = vec3(442.5, 1.2, 838.5) - o; vec3 q = d
 `;
   // ---- the ground (js/map3d.js, the last of its own shader: gSt how far the middle of the nearest street is; parkZone, top, hill, hillN, gPlc that shader's) ----
   // Night: the lamps along the streets, a main street brighter and wider; from afar the ground a deep quiet tint of the place's colour, its streets dark under their own light
+  const POOL = 'mix(1.0, 0.42 + 1.15 * smoothstep(0.32, 0.70, m3dBr(fq / 0.17 + 3.0)), 0.9 * near)', AWAY = `max(abs(fq.x - ${BOX[0] + BOX[2] / 2}.0), abs(fq.y - ${BOX[1] + BOX[2] / 2}.0))`,
+    // (outside San Francisco's square only a town's own ground takes the picture's light, NIGHTF below: on the hills and the open land it is not read)
+    TOWNLESS = `float ftw = top * (1.0 - parkZone);
+#ifdef USE_COLOR_ALPHA
+    ftw *= vColor.a > 0.988 ? 0.0 : smoothstep(0.4, 0.9, vColor.a < 0.502 ? vColor.a * 2.0 : (vColor.a - 0.5) / 0.478);
+#endif
+    float fnd = ${AWAY} >= ${BOX[2] / 2}.0 && ftw < 0.01 && gSt > 1.0 ? 0.0 : 1.0; vec3 fc = vec3(0.0); if (fnd + fwidth(fnd) > 0.0) fc = m3dCity(fq);`;
   const GROUNDN = !N ? '' : `
-  { float fw0 = fwidth(gSt) * m3dFp.x; if (m3dFv.w > 0.0) { vec2 fq = hill.xz; vec3 fc = m3dCity(fq), d0 = diffuseColor.rgb; m3dFc = vec4(fc, 1.0); float fpx = length(vViewPosition) * m3dFv.x, known = step(gSt, 1.0), res = known * (1.0 - smoothstep(0.05, 0.15, fw0)), far = smoothstep(0.007, 0.028, fpx), ly = dot(d0, ${LUM});
-    float near = 1.0 - smoothstep(0.012, 0.05, fpx), big = smoothstep(0.30, 0.85, fc.g), side = 0.34 + 0.35 * smoothstep(0.1, 0.5, fc.r), pool = mix(1.0, 0.42 + 1.15 * smoothstep(0.32, 0.70, m3dBr(fq / 0.17 + 3.0)), 0.9 * near);
+  { float fw0 = fwidth(gSt) * m3dFp.x; if (m3dFv.w > 0.0) { vec2 fq = hill.xz; ${FAST ? TOWNLESS : 'vec3 fc = m3dCity(fq);'} vec3 d0 = diffuseColor.rgb; m3dFc = vec4(fc, 1.0); float fpx = length(vViewPosition) * m3dFv.x, known = step(gSt, 1.0), res = known * (1.0 - smoothstep(0.05, 0.15, fw0)), far = smoothstep(0.007, 0.028, fpx), ly = dot(d0, ${LUM});
+    float near = 1.0 - smoothstep(0.012, 0.05, fpx), big = smoothstep(0.30, 0.85, fc.g), side = 0.34 + 0.35 * smoothstep(0.1, 0.5, fc.r)${FAST ? '' : `, pool = ${POOL}`};
     float mid1 = exp(-gSt * gSt * 120.0), wide = exp(-gSt * gSt * 26.0); vec3 al = mix(d0, vec3(ly), mix(0.65, 1.0, far)) * 1.25 + 0.03, warm = mix(${AMB}, ${GLD}, 0.30 + 0.45 * big) * mix(vec3(1.0), vec3(0.96, 1.16, 0.75), far);
-    m3dFe += al * warm * (res * (0.45 * mid1 + 0.75 * wide) * pool * (side + 1.05 * big) * 0.5) * (1.0 - 0.9 * parkZone) * top;
+    ${FAST ? `{ float rq = res * top; if (rq + fwidth(rq) > 0.0) { float pool = ${POOL}; ` : ''}m3dFe += al * warm * (res * (0.45 * mid1 + 0.75 * wide) * pool * (side + 1.05 * big) * 0.5) * (1.0 - 0.9 * parkZone) * top;${FAST ? ' } }' : ''}
     vec3 d1 = mix(d0, mix(vec3(ly), d0, 0.34) * mix(vec3(1.0), vec3(0.2208, 0.2352, 0.3168), top), far); m3dPz = parkZone; m3dTw = m3dGw = top * (1.0 - parkZone); m3dGp = gPlc;
 #ifdef USE_COLOR_ALPHA
     m3dTw *= vColor.a > 0.988 ? 0.0 : smoothstep(0.4, 0.9, vColor.a < 0.502 ? vColor.a * 2.0 : (vColor.a - 0.5) / 0.478);
@@ -106,10 +116,10 @@ float m3dDome(vec3 o, vec3 d) { vec3 c = vec3(442.5, 1.2, 838.5) - o; vec3 q = d
   // Day, from afar, in San Francisco (inside the picture, where it knows a street or a floor): the blocks one ground in the place's own colour, main streets pale threads, the parks clean. Everywhere: a hill's shaded side a deeper tone of the
   // same colour, not a greyer one
   const GROUNDD = !D ? '' : `
-  if (m3dFw.z > 0.0) { vec2 fq = hill.xz; float fpx = length(vViewPosition) * m3dFv.x, far = smoothstep(0.007, 0.026, fpx) * top * m3dFw.z; if (far > 0.0) { vec3 fc = m3dCity(fq), W3 = ${LUM}; vec2 bq = abs(fq - vec2(${BOX[0] + BOX[2] / 2}.0, ${BOX[1] + BOX[2] / 2}.0)); float city = smoothstep(0.02, 0.10, fc.r + fc.b) * step(max(bq.x, bq.y), ${BOX[2] / 2}.0);
+  if (m3dFw.z > 0.0) { vec2 fq = hill.xz; float fpx = length(vViewPosition) * m3dFv.x, far = smoothstep(0.007, 0.026, fpx) * top * m3dFw.z; if (far > 0.0) { vec3 W3 = ${LUM};${FAST ? ` float fin = ${AWAY} <= ${BOX[2] / 2}.0 ? 1.0 : 0.0; if (fin + fwidth(fin) > 0.0) {` : ''} vec3 fc = m3dCity(fq); vec2 bq = abs(fq - vec2(${BOX[0] + BOX[2] / 2}.0, ${BOX[1] + BOX[2] / 2}.0)); float city = smoothstep(0.02, 0.10, fc.r + fc.b) * step(max(bq.x, bq.y), ${BOX[2] / 2}.0);
     vec3 hue = clamp(gPlc / max(dot(gPlc, W3), 1e-3), 0.0, 2.2), block = m3dEase(gPlc, fpx) * (0.86 + 0.14 * m3dBr(fq / 1.7 + 5.0)); float main1 = smoothstep(0.42, 0.95, fc.g), side1 = smoothstep(0.10, 0.34, fc.g);
     block = mix(block, vec3(0.66, 0.63, 0.57) * mix(vec3(1.0), hue, 0.16), 0.75 * side1 * (1.0 - smoothstep(0.03, 0.09, fpx))); block = mix(block, vec3(0.98, 0.92, 0.79), 0.96 * main1);
-    diffuseColor.rgb = mix(diffuseColor.rgb, block, mix(0.66, 0.88, smoothstep(0.030, 0.070, fpx)) * far * city * (1.0 - parkZone)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(0.215, 0.40, 0.125), 0.6), far * parkZone * city);
+    diffuseColor.rgb = mix(diffuseColor.rgb, block, mix(0.66, 0.88, smoothstep(0.030, 0.070, fpx)) * far * city * (1.0 - parkZone)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(0.215, 0.40, 0.125), 0.6), far * parkZone * city);${FAST ? ' }' : ''}
     float hs = clamp(0.5 + 1.6 * (hillN.z * 0.62 - hillN.x * 0.78), 0.0, 1.0); vec3 c0 = diffuseColor.rgb, c1 = max(mix(vec3(dot(c0, W3)), c0, 1.0 + 0.30 * (1.0 - hs)), 0.0); diffuseColor.rgb = mix(c0, c1 * mix(vec3(0.582, 0.594, 0.648), vec3(1.16, 1.12, 1.02), hs), 0.9 * far); } }
 `;
   // ---- night: what every surface takes, just before its light is worked out (js/map3d/paint.js chunks, lights_physical_fragment) ----
@@ -123,13 +133,14 @@ if (m3dFv.w > 0.0) {
 #ifdef M3D_WIN
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(dot(fA, ${LUM})), fA, 0.45) * vec3(0.42, 0.44, 0.56), 0.95 * smoothstep(0.0032, 0.022, fPx) * (1.0 - 0.6 * smoothstep(0.4, 1.3, vWin.y) * (1.0 - fU)));   // (from afar the walls a cooler, quieter tone: the light is what is seen)
   { // the street's lamps up the foot of a wall, on the side that looks at a street, stronger on a big one; a little of it goes on up
-    float y = max(vWin.y, 0.0), s = m3dCity(fP.xz + fN.xz * 0.10).g, big = smoothstep(0.30, 0.85, s), st = 0.30 + 0.55 * smoothstep(0.03, 0.3, s) + 0.85 * big;
+    float y = max(vWin.y, 0.0);${FAST ? ' float uq = 1.0 - fU; if (uq + fwidth(uq) > 0.0) {   // (a roof has none of it)' : ''}
+    float s = m3dCity(fP.xz + fN.xz * 0.10).g, big = smoothstep(0.30, 0.85, s), st = 0.30 + 0.55 * smoothstep(0.03, 0.3, s) + 0.85 * big;
     float foot = (1.0 - fU) * st * (0.92 * exp(-y / 0.075) + 0.30 * exp(-y / 0.26)) * mix(1.0, 0.72 + 0.56 * m3dBr(fP.xz / 0.19 + 7.0), 1.0 - fK);
     fE += (fA * 1.1 + 0.02) * mix(${AMB}, ${GLD}, 0.25 + 0.5 * big) * foot * 0.62;
     // the shops at the foot of a building on a busy street: runs of lit glass, cream and gold, a teal or a rose one now and then
     float sk = smoothstep(0.26, 0.70, s) * (1.0 - fU) * (1.0 - smoothstep(0.012, 0.03, fPx)); if (sk > 0.0) { float sx = vWin.x / 0.085, si = floor(sx), sf = sx - si, sr = m3dH(vec2(si, floor(fP.x * 0.7) + 3.0)), e1 = fPx * 0.8 / m3dFp.x + 0.001, ex = e1 / 0.085;
       float lit = smoothstep(0.012 - e1, 0.012 + e1, y) * (1.0 - smoothstep(0.044 - e1, 0.044 + e1, y)) * smoothstep(0.08 - ex, 0.08 + ex, sf) * (1.0 - smoothstep(0.92 - ex, 0.92 + ex, sf)) * step(0.16, sr); vec3 sc = sr < 0.46 ? vec3(1.0, 0.70, 0.36) : sr < 0.80 ? vec3(1.0, 0.84, 0.60) : sr < 0.90 ? vec3(0.40, 0.90, 0.82) : vec3(1.0, 0.42, 0.34);
-      fE += sc * (sk * lit * (0.55 + 0.6 * fract(sr * 17.0)) * 0.46); }
+      fE += sc * (sk * lit * (0.55 + 0.6 * fract(sr * 17.0)) * 0.46); }${FAST ? ' }' : ''}
     // from afar: a block's light on its roofs, by how much of it there is; whole blocks bright or quiet together
     if (fK > 0.0) { float gl = fC.r * (0.35 + 0.65 * fC.r) * (0.72 + 0.56 * m3dBr(fP.xz / 0.9 + 13.0));
     fE += (0.45 * fA + 0.06) * mix(${AMB}, ${GLD}, fC.r) * gl * fK * mix(0.30 + 0.70 * exp(-y / 0.45), 1.0, fU) * mix(0.72, 0.54, fU); } }
@@ -142,7 +153,7 @@ if (m3dFv.w > 0.0) {
   fE += fA * ${GLD} * (0.10 + 0.9 * smoothstep(0.05, 0.5, fC.g)) * clamp(0.75 - 0.5 * fN.y, 0.0, 1.0) * 0.55;
 #endif
 #if defined(M3D_WIN) || defined(PAINT_TERRAIN)
-  if (fSp > 0.0) { float on = clamp(fC.r * 0.75 + 0.18 * fBig, 0.0, 0.85) * (1.0 - 0.94 * m3dPz), d = m3dDots(fP.xz + vec2(0.0, 0.7) * fP.y, fPx, on), h = m3dBr(fP.xz / 0.6 + 31.0); vec3 lc = h < 0.42 ? ${AMB} : h < 0.72 ? ${GLD} : vec3(1.0, 0.86, 0.62); fE += lc * d * fSp * (0.35 + 0.65 * fC.r) * 0.42; }
+  if (fSp > 0.0) { float on = clamp(fC.r * 0.75 + 0.18 * fBig, 0.0, 0.85) * (1.0 - 0.94 * m3dPz); ${FAST ? 'if (on + fwidth(on) > 0.0) ' : ''}{ float d = m3dDots(fP.xz + vec2(0.0, 0.7) * fP.y, fPx, on), h = m3dBr(fP.xz / 0.6 + 31.0); vec3 lc = h < 0.42 ? ${AMB} : h < 0.72 ? ${GLD} : vec3(1.0, 0.86, 0.62); fE += lc * d * fSp * (0.35 + 0.65 * fC.r) * 0.42; } }
 #endif
   fE *= 1.0 + 0.22 * smoothstep(0.030, 0.085, fPx) * (1.0 - smoothstep(0.12, 0.30, fPx)); totalEmissiveRadiance += fE * (1.08 * m3dFw.x) / (1.0 + 0.42 * fE.r);
   if (m3dFv.y > 40.0) { float fT = smoothstep(40.0, 115.0, m3dFv.y) * smoothstep(0.010, 0.030, fPx), fH = smoothstep(40.0, 130.0, m3dFv.y) * m3dFw.x;

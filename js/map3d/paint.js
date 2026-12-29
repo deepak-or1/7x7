@@ -321,13 +321,14 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
     // there is: 0 at night and by golden hour or under cloud, where three's filter stays as it was), the mean of a square three steps wide, a
     // step ?m3d-pgshs texels (2; 0 leaves three's filter), read at 16 texels and weighted by where the point lies between them, so the shade
     // changes evenly from one texel to the next. No more readings than before (16 for 17); ?m3d-sun=high leaves the shader untouched.
-    const SHS = LOW ? qn('gshs', 2) : 0;
+    const SHS = LOW ? qn('gshs', 2) : 0, CL = window.M3D.close || null;   // (CL: San Francisco close up, js/map3d/close.js: a crisper edge there, its place on the map asked of m3dHome)
+    if (CL) C.common += CL.HEAD();
     if (SHS > 0) {
       const tap = (i, j) => `texture2DCompare( shadowMap, m3dB + vec2( ${i}.0, ${j}.0 ) * m3dP, shadowCoord.z )`, row = j => `dot( m3dX, vec4( ${[-1, 0, 1, 2].map(i => tap(i, j)).join(', ')} ) )`;
       sub('shadowmap_pars_fragment', 'vec2 texelSize = vec2( 1.0 ) / shadowMapSize;\n\t\t\tfloat dx0 = - texelSize.x * shadowRadius;', `vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
-			float m3dK = clamp( ( shadowRadius - 2.5 ) / ${(LOW.r - 2.5).toFixed(3)}, 0.0, 1.0 ), m3dSh = 1.0;
+${CL ? CL.TAP.slice(1) + '\n' : ''}			float m3dK = clamp( ( shadowRadius - 2.5 ) / ${(LOW.r - 2.5).toFixed(3)}, 0.0, 1.0 ), m3dSh = 1.0;${CL ? ` m3dK = max( m3dK, m3dHm ); float m3dStp = mix( ${SHS.toFixed(3)}, ${CL.EDGE.toFixed(3)}, m3dHm );` : ''}
 			if ( m3dK > 0.0 ) {
-				vec2 m3dP = texelSize * ${SHS.toFixed(3)}, m3dF = fract( shadowCoord.xy / m3dP - ${(0.5 / SHS).toFixed(4)} ), m3dB = shadowCoord.xy - m3dF * m3dP;
+				vec2 m3dP = texelSize * ${CL ? 'm3dStp' : SHS.toFixed(3)}, m3dF = fract( shadowCoord.xy / m3dP - ${CL ? '0.5 / m3dStp' : (0.5 / SHS).toFixed(4)} ), m3dB = shadowCoord.xy - m3dF * m3dP;
 				vec4 m3dX = vec4( 1.0 - m3dF.x, 1.0, 1.0, m3dF.x );
 				m3dSh = ( ( 1.0 - m3dF.y ) * ${row(-1)} + ${row(0)} + ${row(1)} + m3dF.y * ${row(2)} ) * ( 1.0 / 9.0 );
 			}
@@ -379,6 +380,7 @@ vec3 m3dFar(vec3 c, vec3 vp, vec3 n) {
 #endif
   } }
 #endif`;
+    if (CL) C.lights_fragment_end += CL.SHADE;
     // A second, shorter depth interval separates headlands at low angles.
     // The existing fog still determines the horizon. Preserve water and the overview.
     // the pop's depth: the skyline in layers. What stands nearer than the middle of the view is crisper; behind it each row of towers goes a step paler towards the hour's haze, most at its foot, as
@@ -1190,19 +1192,22 @@ ${GLI ? `    float sheen0 = sheen, gust = smoothstep(.30,.66,m3dBr(gp/vec2(5.3,3
   // parking on open lots. In js/map3d.js's ground shader, before its parks, its hills and its night. gSt: the distance from the middle of the nearest street, gYd: how much of a place's
   // blocks is yards, -1 where that is not known (js/map3d/fabric.js near); cores: the downtowns, no yards there: [x, z, radius]
   // rows: with the rows of houses (js/map3d/fabric.js) the yards behind them are green, as they are from the air, and stay so from far off, where the place's colour comes back round them
+  const FAST = !/[?&]m3d-fast=old(?:&|$)/.test(location.search), GOWN = 'float gOwn = vColor.a > 0.988 ? smoothstep(0.05, 0.2, distance(normalize(vColor.rgb + 1e-4), normalize(uGdL + 1e-4))) : smoothstep(0.4, 0.9, vColor.a < 0.502 ? vColor.a * 2.0 : (vColor.a - 0.5) / 0.478);';   // (FAST: as js/map3d/far.js)
   const GROUND = (v, cores, rows) => v === 'old' ? '' : `
 #ifdef USE_COLOR_ALPHA
   if (uGdK > 0.0) {
-    vec2 gp = m3dWorld(-vViewPosition).xz; float gd = length(vViewPosition);
+    vec2 gp = m3dWorld(-vViewPosition).xz; float gd = length(vViewPosition);${FAST ? ` // (not worked out where none of it is laid in the end, this pixel nor the three beside it: open land, a cliff, a place far off whose streets are not known)
+    ${GOWN}
+    float gq = max(step(2500.0, gp.x), gOwn * top * (step(0.0, gYd) + 1.0 - smoothstep(3.3, 5.3, log(gd + 1.0)))); if (gq + fwidth(gq) > 0.0) {` : ''}
     float g1 = m3dBr(gp / 3.7 + 3.0), g2 = m3dBr(gp / 1.27 + 21.0), g3 = m3dBr(gp / 0.41 + 47.0), gw = g1 * 0.45 + g2 * 0.4 + g3 * 0.15;
     // whose ground: a place's own (its alpha, js/map3d.js paintTile), and by its colour the low land painted towards a place's (js/map3d/coast.js); not sand, stone or the open land
-    float gOwn = vColor.a > 0.988 ? smoothstep(0.05, 0.2, distance(normalize(vColor.rgb + 1e-4), normalize(uGdL + 1e-4))) : smoothstep(0.4, 0.9, vColor.a < 0.502 ? vColor.a * 2.0 : (vColor.a - 0.5) / 0.478);
+    ${FAST ? '' : GOWN}
     vec3 own = diffuseColor.rgb; float oy = max(dot(own, vec3(0.3, 0.59, 0.11)), 1e-4);
     vec3 hue = clamp(own / oy, 0.0, 2.6), pave = vec3(0.355, 0.37, 0.37), sand = vec3(0.58, 0.515, 0.43);
     float lv = step(2500.0, gp.x), day = 1.0 - m3dS.x;
 ${v === 'a' ? `    vec3 gc = mix(pave, sand, lv) * (0.72 + 0.56 * gw);
     gc *= mix(vec3(1.0), hue, 0.50);
-    float gk = 0.78 * (1.0 - smoothstep(3.3, 5.3, log(gd + 1.0)));` : `    float town = 0.0; ${cores.map(c => `{ vec2 t = (gp - vec2(${c[0].toFixed(1)}, ${c[1].toFixed(1)})) / ${c[2].toFixed(1)}; town = max(town, exp(-dot(t, t))); }`).join(' ')}
+    float gk = 0.78 * (1.0 - smoothstep(3.3, 5.3, log(gd + 1.0)));` : `    float town = 0.0; ${FAST ? 'if (gYd < 0.0) { ' : ''}${cores.map(c => `{ vec2 t = (gp - vec2(${c[0].toFixed(1)}, ${c[1].toFixed(1)})) / ${c[2].toFixed(1)}; town = max(town, exp(-dot(t, t))); }`).join(' ')}${FAST ? ' }' : ''}
     float yd = gYd >= 0.0 ? gYd : 0.3 * (1.0 - town), mid = mix(gYd >= 0.0 ? 0.42 : 1.0, ${SFG ? 'smoothstep(mix(0.18, 0.150, spHill), mix(0.262, 0.182, spHill), gSt + 0.03 * (1.0 - spHill) * (g3 - 0.5)' : 'smoothstep(0.18, 0.262, gSt + 0.03 * (g3 - 0.5)'}${rows ? ' + 0.055 * smoothstep(2.9, 4.0, log(gd + 1.0)) * step(0.65, gYd)' : ''}), uGdS);
     float yard = mid * smoothstep(0.62 - yd, 0.86 - yd, 0.2 + 0.6 * gw), lot = mid, open = smoothstep(0.235, 0.28, gSt) * step(gSt, 1.0) * step(0.0, gYd) * uGdS * (1.0 - 1.1 * yd);   // (open: as far from a street as a block goes, where the streets are surveyed; mid: about the share of a block, until they are there)
     yard *= 1.0 - lv; lot *= (1.0 - yard) * max(0.85 * open, smoothstep(0.44, 0.60, g2 * 0.6 + g1 * 0.4)) * mix(1.0, 0.7, lv);
@@ -1219,7 +1224,7 @@ ${rows ? `    float sf = step(0.0, gYd), gn = g3 * 0.5 + g1 * 0.5;${SFG ? ' gn =
     gc *= mix(oy / max(dot(gc, vec3(0.3, 0.59, 0.11)), 1e-4), 1.0, day);   // (by night only the hue is its own: as dark as the place's was)
 ${LVV ? `    if (lv > 0.5) { gk = 1.0${LVB ? ` - ${LVWASH.toFixed(3)} * smoothstep(2.9, 4.3, log(gd + 1.0))` : ''}; vec3 g0 = mix(sand, vec3(0.475, 0.41, 0.33), smoothstep(0.35, 0.7, gw)); g0 = mix(g0, vec3(0.17, 0.187, 0.205), 0.15 * ${v === 'a' ? '0.0' : 'lot'} * (1.0 - smoothstep(14.0, 40.0, gd))) * (0.90 + 0.22 * g2);${LVB ? ' own *= mix(1.0, dot(g0, vec3(0.3, 0.59, 0.11)) / 0.46, 0.7 * uGdK);' : ''} gc = mix(g0 * vec3(0.105, 0.105, 0.16), g0, day);   // (Las Vegas: the desert's tan from far off too, not the places' colours; a lens or a filter still shows those, uGdK; ?m3d-valley=b: a faint wash of them from afar)
       float fe = vColor.a > 0.9795 && vColor.a < 0.987 ? (vColor.a - 0.981) / 0.004 : vColor.a > 0.5003 && vColor.a < 0.5016 ? (vColor.a - 0.5004) / 0.001 : -1.0; if (fe > -0.5) gk = 0.5 - 0.5 * clamp(fe, 0.0, 1.0); }   // (a place selected, pointed at or picked, js/map3d.js paintTile: half its own colour on its top, all of it on its edge and walls)
-` : ''}    ${SFG ? 'gc = mix(gc, vec3(0.60, 0.50, 0.385) * (0.94 + 0.12 * g2), spSand * day); gOwn = mix(gOwn, 1.0, spSand * step(0.02, gOwn));\n    ' : ''}diffuseColor.rgb = mix(own, gc, gk * uGdK * gOwn * top);
+` : ''}    ${SFG ? 'gc = mix(gc, vec3(0.60, 0.50, 0.385) * (0.94 + 0.12 * g2), spSand * day); gOwn = mix(gOwn, 1.0, spSand * step(0.02, gOwn));\n    ' : ''}diffuseColor.rgb = mix(own, gc, gk * uGdK * gOwn * top);${FAST ? ' }' : ''}
   }
 #endif
 `;

@@ -29,6 +29,7 @@ window.Photos = (() => {
   const TRI = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1l7 4-7 4z"/></svg>';
   const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>';
   const CHEV = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const GO = '<svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>'; // on a chip that opens a page
   const SVG = { trash: CHEV('M4 7h16M10 3.5h4M6.5 7l.9 12.1A2 2 0 0 0 9.4 21h5.2a2 2 0 0 0 2-1.9L17.5 7M10 11v6M14 11v6'), crop: CHEV('M6 2.5V16a2 2 0 0 0 2 2h13.5M2.5 6H16a2 2 0 0 1 2 2v13.5'), rot: CHEV('M3.5 12.5a8 8 0 1 0 2.4-6.1M3.5 3.5v4.5H8') };
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const plural = n => n + (n === 1 ? ' photo' : ' photos');
@@ -37,7 +38,7 @@ window.Photos = (() => {
   const pad2 = n => String(n).padStart(2, '0');
   const V = () => window.Video || null;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  let api = null, toast = () => {}, canWrite = () => true, who = null, onAdded = null, onTaken = null, hidden = null, onDelete = null;
+  let api = null, toast = () => {}, canWrite = () => true, who = null, onAdded = null, onTaken = null, hidden = null, onDelete = null, source = null;
   // hidden(owner, id): a photo in Recently deleted (js/trash.js), shown nowhere and not counted toward the limit; onDelete(owner, id, isVideo):
   // what the lightbox's Delete does instead of deleting (it says so itself, or rejects)
   const shown = (o, id) => { try { return !(hidden && hidden(o, id)); } catch (err) { return true; } };
@@ -80,6 +81,7 @@ window.Photos = (() => {
     if (o.toast) toast = o.toast; if (o.canWrite) canWrite = o.canWrite;
     if ('who' in o) who = typeof o.who === 'function' ? o.who : null;
     if ('onAdded' in o) onAdded = o.onAdded; if ('onTaken' in o) onTaken = o.onTaken;
+    if ('source' in o) source = typeof o.source === 'function' ? o.source : null; // source(owner): what opens the page of the place a photo is from, or null when it has none (or is the page in view)
     if ('hidden' in o) hidden = typeof o.hidden === 'function' ? o.hidden : null; if ('onDelete' in o) onDelete = typeof o.onDelete === 'function' ? o.onDelete : null;
   }
 
@@ -530,8 +532,10 @@ window.Photos = (() => {
   const artOf = el => el.dataset.art || '', artCls = a => a && artSeen.has(a) ? ' art' : '';
   if (document.addEventListener) { document.addEventListener('load', e => { const t = e.target; if (!t.classList || !t.classList.contains('hero-art')) return; const h = t.parentNode; if (!h || !h.classList.contains('cover') || h.classList.contains('loading')) return; artSeen.add(h.dataset.art); h.classList.add('art'); }, true);
     document.addEventListener('error', e => { const t = e.target; if (!t.classList || !t.classList.contains('hero-art')) return; const h = t.parentNode; t.remove(); if (h && h.classList) { h.classList.remove('art'); artSeen.delete(h.dataset.art); } }, true); } // (an image that fails: back to the plain cover, also when it had loaded before)
-  const cover = (o = {}) => `<div class="hero cover deco${artCls(o.art)}"${look(o)} aria-hidden="true">${artImg(/^[a-z0-9-]+$/.test(o.art || '') ? o.art : '')}<span class="hero-e">${esc(o.e || '')}</span></div>`; // photos unavailable here: the same cover, decorative only; needs no init
-  const block = (owner, label, writable, o = {}) => `<div class="hero cover loading"${look(o)} data-owner="${esc(owner)}" data-label="${esc(label)}" data-w="${writable ? 1 : 0}"`
+  // o.alt (js/app.js heroAlt): { cls, html }, a picture of another kind shown while there are no photos, in place of the drawing
+  const altOf = o => o.alt ? ` data-alt="${esc(o.alt.cls)}" data-alth="${esc(o.alt.html)}"` : '';
+  const cover = (o = {}) => o.alt ? `<div class="hero ${esc(o.alt.cls)}"${look(o)}${altOf(o)}>${o.alt.html}</div>` : `<div class="hero cover deco${artCls(o.art)}"${look(o)} aria-hidden="true">${artImg(/^[a-z0-9-]+$/.test(o.art || '') ? o.art : '')}<span class="hero-e">${esc(o.e || '')}</span></div>`; // photos unavailable here: the same cover, decorative only; needs no init
+  const block = (owner, label, writable, o = {}) => `<div class="hero cover loading"${look(o)} data-owner="${esc(owner)}" data-label="${esc(label)}" data-w="${writable ? 1 : 0}"${altOf(o)}`
     + (o.badge ? ` data-be="${esc(o.badge.e || '')}" data-bt="${esc(o.badge.t || '')}"` : '')
     + (o.extras && o.extras.length ? ` data-x="${esc(JSON.stringify(o.extras.slice(0, XMAX).map(x => ({ owner: x.owner, label: x.label }))))}"` : '') + '></div>';
   function sourcesOf(el) { // [own, ...extras]: no repeats, at most XMAX extras
@@ -557,6 +561,25 @@ window.Photos = (() => {
     picker.accept = vs === 'on' || vs === 'unknown' ? 'image/*,video/*' : 'image/*'; if (vs === 'unknown') v.check();
     pickFor = { owner, label }; picker.click();
   }
+  // the chip that names the place a photo is from (a photo of a spot, on its neighbourhood's page): a button that opens that place's page
+  // when init's `source` has one for it, else the same words as text, which a tap goes through to the photo. before: run first (the viewer closes).
+  // On a hero the button takes no touch itself (css), so a swipe that starts on it still moves the photos: the photo under it hands it the tap (chipTap)
+  function srcChip(c, p, before) {
+    let act = null; if (!p.own && source) try { act = source(p.owner); } catch (err) {}
+    const tag = typeof act === 'function' ? 'BUTTON' : 'SPAN';
+    if (c.tagName !== tag) { const n = document.createElement(tag); n.className = c.className; if (tag === 'BUTTON') n.type = 'button'; c.replaceWith(n); c = n; }
+    c.hidden = p.own; c.onclick = null; if (p.own) return c;
+    c.innerHTML = PIN + `<span>${esc(p.label)}</span>` + (tag === 'BUTTON' ? GO : '');
+    if (tag !== 'BUTTON') return c;
+    c.setAttribute('aria-label', 'Open ' + p.label);
+    c.onclick = ev => { ev.stopPropagation(); let f = null; try { f = source && source(p.owner); } catch (err) {} if (typeof f !== 'function') return; if (before) before(); f(); }; // asked again at the tap: the log may have changed since the chip was drawn
+    return c;
+  }
+  function chipTap(el, ev) { // a tap on the photo that fell on the chip (or within a finger of it) is the chip's; a key press on the photo (no position) never is
+    const c = el.querySelector('button.hero-src:not([hidden])'), x = ev.clientX, y = ev.clientY; if (!c || !(x || y)) return false;
+    const r = c.getBoundingClientRect(); if (x < r.left - 6 || x > r.right + 6 || y < r.top - 7 || y > r.bottom + 7) return false;
+    c.click(); return true;
+  }
   function draw(el) {
     const srcs = sourcesOf(el), own = srcs[0], e = entry(own.owner), list = combined(srcs), n = list.length;
     const cap = capOf(own.owner), full = count(own.owner, e) >= cap, write = el.dataset.w === '1' && canWrite() && !!api;
@@ -565,7 +588,7 @@ window.Photos = (() => {
     if (vs === 'unknown' && (write || vids)) vid.check(); // asked once, the first time a hero that may add (or shows a video) is drawn
     if (vid && !vsub) { vsub = true; vid.onChange(() => { document.querySelectorAll('.hero[data-owner]').forEach(h => { if (!h._raf) h._raf = requestAnimationFrame(() => { h._raf = 0; if (h.isConnected) draw(h); }); }); if (lb) showLb(true); }); }
     if (vids) { watch(el); if (vs === 'on') list.forEach(p => { if (p.v) vid.url(p.owner, p.id); }); } // the addresses worked out now (no request), so the viewer can start playing inside the tap
-    const sig = JSON.stringify([mode, list.map(p => p.owner + '/' + p.id + (p.v ? '+v' : '')), write, full, e.busy > 0, vs]);
+    const sig = JSON.stringify([mode, list.map(p => p.owner + '/' + p.id + (p.v ? '+v' : '')), write, full, e.busy > 0, vs]) + (el.dataset.alt ? el.dataset.alt + el.dataset.alth : '');
     if (el._sig === sig) { fill(el, list); return; } // the same slides: keep the slide, the focus and the decoded images; only better copies move in
     el._sig = sig;
     const old = el.querySelector('.hero-track'), oldI = old ? slideAt(old) : 0, was = old && old.children[oldI], keep = was ? was.dataset.o + '/' + was.dataset.id : null;
@@ -580,10 +603,10 @@ window.Photos = (() => {
         + (n > 1 ? (n <= DOTS ? `<span class="hero-dots" aria-hidden="true">${list.map(() => '<i></i>').join('')}</span>` : '<span class="hero-chip hero-count" aria-hidden="true"></span>')
           + `<button type="button" class="hero-nav prev" aria-label="Previous photo">${CHEV('M15 5l-7 7 7 7')}</button><button type="button" class="hero-nav next" aria-label="Next photo">${CHEV('M9 5l7 7-7 7')}</button>` : '')
         + (write ? `<button type="button" class="hero-chip hero-add" data-ph-add ${addTxt ? 'disabled' : ''} aria-label="${esc(full ? `${cap} of ${cap} photos, the limit` : busy ? 'Adding photos' : (vs === 'on' ? 'Add photos or videos of ' : 'Add photos of ') + own.label)}">${addTxt || (vs === 'on' ? '+ Photo<span class="vd-or"> or video</span>' : '+ Photo')}</button>` : '');
-    } else if (mode === 'empty') html = `${artImg(artOf(el))}<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
+    } else if (mode === 'empty') html = (el.dataset.alt ? el.dataset.alth : `${artImg(artOf(el))}<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`)
       + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? addLabel(e) : vs === 'on' ? 'Add a photo or video' : 'Add the first photo'}</button>` : '');
     const mk = [...el.classList].filter(c => /^m-/.test(c)); // a screen's entrance still playing on the hero (js/motion.js) carries on through this redraw
-    el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : mode === 'empty' ? artCls(artOf(el)) : ''); if (mk.length) el.classList.add(...mk);
+    el.className = 'hero ' + (mode === 'photos' ? 'has' : mode === 'empty' && el.dataset.alt || 'cover') + (mode === 'loading' ? ' loading' : mode === 'empty' && !el.dataset.alt ? artCls(artOf(el)) : ''); if (mk.length) el.classList.add(...mk);
     el.innerHTML = html; if (mode === 'photos') fadeIn(el);
     if (write) el.querySelectorAll('[data-ph-add]').forEach(b => b.addEventListener('click', () => pick(own.owner, own.label)));
     const track = el.querySelector('.hero-track');
@@ -594,18 +617,19 @@ window.Photos = (() => {
         raf = 0; const i = at(), p = list[i]; need(list, i);
         el.querySelectorAll('.hero-dots i').forEach((d, j) => d.classList.toggle('on', j === i));
         const c = el.querySelector('.hero-count'); if (c) c.textContent = `${i + 1} / ${n}`;
-        const s = el.querySelector('.hero-src'); s.hidden = p.own; if (!p.own) s.innerHTML = PIN + `<span>${esc(p.label)}</span>`;
+        srcChip(el.querySelector('.hero-src'), p);
         const pv = el.querySelector('.hero-nav.prev'), nx = el.querySelector('.hero-nav.next'); if (pv) { pv.disabled = i === 0; nx.disabled = i === n - 1; }
         wantPv(el);
       };
       track.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(sync); }, { passive: true });
-      track.querySelectorAll('.hero-slide').forEach(b => b.addEventListener('click', () => open(srcs, +b.dataset.i)));
+      track.querySelectorAll('.hero-slide').forEach(b => b.addEventListener('click', ev => { if (!chipTap(el, ev)) open(srcs, +b.dataset.i); }));
       el.querySelectorAll('.hero-nav').forEach(b => b.addEventListener('click', () => track.scrollTo({ left: (at() + (b.classList.contains('next') ? 1 : -1)) * track.clientWidth, behavior: smooth() })));
       const j = keep ? list.findIndex(p => p.owner + '/' + p.id === keep) : -1, to = j >= 0 ? j : Math.min(oldI, n - 1); if (to > 0) track.scrollLeft = to * track.clientWidth; // a redraw stays on the photo it showed, or in its place if that one is gone
       adopt(el); sync();
     } else if (pv && pv.hero === el) stopPv();
     const f = focus === 'add' ? el.querySelector('[data-ph-add]:not([disabled])') : focus ? [...el.querySelectorAll('.hero-slide')].find(b => b.dataset.o + '/' + b.dataset.id === focus) : null;
     if (f) f.focus({ preventScroll: true });
+    if ('alt' in el.dataset) el.dispatchEvent(new CustomEvent('hero:drawn', { bubbles: true })); // js/app.js puts the street map in it, or back in its own place
   }
   // a photo not shown yet this visit is held clear (css/app.css, Motion M12) until it has loaded, then fades in; a redraw of one
   // already seen shows it at once
@@ -773,7 +797,7 @@ window.Photos = (() => {
     const el = lb.el, n = list.length, p = list[lb.i];
     lb.rail.children[1].querySelector('img').alt = `${p.v ? 'Video' : 'Photo'} ${lb.i + 1} of ${n}, ${p.label}`;
     el.querySelector('.lb-n').textContent = `${lb.i + 1} of ${n}`;
-    const src = el.querySelector('.lb-src'); src.hidden = p.own; if (!p.own) src.innerHTML = PIN + `<span>${esc(p.label)}</span>`;
+    srcChip(el.querySelector('.lb-src'), p, () => close(true)); // its place's page: the viewer goes first
     el.querySelector('.lb-info').textContent = (p.v ? ['Video', clock(p.v.dur)] : []).concat(infoOf(p) || []).join(' · ');
     el.querySelector('.lb-edit').style.visibility = p.v ? 'hidden' : ''; el.querySelector('.lb-del').setAttribute('aria-label', p.v ? 'Delete video' : 'Delete photo'); // a video is not cropped or turned
     el.querySelector('.lb-prev').hidden = el.querySelector('.lb-next').hidden = n < 2;

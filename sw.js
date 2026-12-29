@@ -19,7 +19,7 @@
 //   window is brought forward and told ({ type: 'sbs-open', hash }, js/app.js), else the app opens at its own address plus the hash.
 // Bump VERSION when a deploy should offer open apps a Reload; without a bump the next open still gets the new files.
 'use strict';
-const VERSION = 1, CACHE = 'sbs-v' + VERSION, WAIT = 3000;
+const VERSION = 4, CACHE = 'sbs-v' + VERSION, WAIT = 3000;
 const SCOPE = new URL(self.registration.scope), BASE = SCOPE.pathname, PAGE = SCOPE.origin + BASE;
 
 // the routing decision for a request: 'page', 'own' (a file of the app's own, network first) or null (not handled: no respondWith)

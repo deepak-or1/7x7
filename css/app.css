@@ -56,7 +56,7 @@
   --v-fog: #8ea4ba; --v-hills: #c98a66; --v-water: #74a9ab; --v-sun: #d6b25c; --v-buzz: #c5848e; --v-green: #9fb48a;
   --fog1:#e9ece9; --fog2:#cfd5d9; --fog3:#adbac6; --fog4:#8ea4ba; --fog5:#5f7a94;
   --hill1:#e9ece9; --hill2:#e3cfae; --hill3:#d0ab7f; --hill4:#b5825a; --hill5:#8c5b37;
-  --k-food: #c98a66; --k-drink: #8c6a9b; --k-coffee: #8a6a4f; --k-view: #5f7a94; --k-shop: #d6b25c; --k-park: #7f9a6b; --k-house: #b0647a; --k-other: #68788a;
+  --k-food: #c98a66; --k-drink: #8c6a9b; --k-coffee: #8a6a4f; --k-view: #5f7a94; --k-shop: #d6b25c; --k-park: #7f9a6b; --k-house: #b0647a; --k-fun: #3f9c98; --k-stay: #5b5fc0; --k-other: #68788a;
   --glyph-face: #ffffff; --glyph-shade: #cfd5d9; --glyph-roof: #f6f8f9;
   /* warm paper glass: the floating chrome is translucent paper over the map; the logbook is near-opaque paper */
   --glass: rgba(248,244,235,.76); --glass-strong: rgba(250,247,240,.92); --glass-edge: rgba(70,55,30,.10); --glass-hi: rgba(255,255,255,.55);
@@ -89,7 +89,7 @@
     --v-fog: #6f88a6; --v-hills: #b8795a; --v-water: #5d9598; --v-sun: #c2a052; --v-buzz: #b0727d; --v-green: #86a075;
     --fog1:#28323c; --fog2:#334456; --fog3:#45607a; --fog4:#6f88a6; --fog5:#a6bdd3;
     --hill1:#2f2c2a; --hill2:#55432f; --hill3:#80603f; --hill4:#ad8458; --hill5:#d8ad7a;
-    --k-food: #c98a66; --k-drink: #a483b4; --k-coffee: #a3826a; --k-view: #7f9ab3; --k-shop: #d6b25c; --k-park: #8fae7b; --k-house: #c98197; --k-other: #8e9ca8;
+    --k-food: #c98a66; --k-drink: #a483b4; --k-coffee: #a3826a; --k-view: #7f9ab3; --k-shop: #d6b25c; --k-park: #8fae7b; --k-house: #c98197; --k-fun: #5fb5b0; --k-stay: #7c83e6; --k-other: #8e9ca8;
     --glyph-face: #2b3640; --glyph-shade: #1a232c; --glyph-roof: #35414c;
     --sheet-bg: #111215; --seg-on: #2c2f37; --seg-on-ink: #eaeff3; --primary: var(--accent); --primary-hover: color-mix(in srgb, var(--accent) 85%, #fff); --primary-ink: var(--accent-ink); --pill: var(--paper-3); --toast-bg: #202227; --toast-ink: #eaeff3;
     --glass: rgba(16,17,21,.9); --glass-strong: rgba(17,18,21,.95); --glass-blur: blur(20px) saturate(.7); --glass-edge: rgba(255,255,255,.08); --glass-hi: rgba(255,255,255,.06); --glass-shadow: 0 10px 28px -12px rgba(0,0,0,.65), 0 1px 2px rgba(0,0,0,.3);
@@ -106,7 +106,7 @@
   --v-fog: #6f88a6; --v-hills: #b8795a; --v-water: #5d9598; --v-sun: #c2a052; --v-buzz: #b0727d; --v-green: #86a075;
   --fog1:#28323c; --fog2:#334456; --fog3:#45607a; --fog4:#6f88a6; --fog5:#a6bdd3;
   --hill1:#2f2c2a; --hill2:#55432f; --hill3:#80603f; --hill4:#ad8458; --hill5:#d8ad7a;
-  --k-food: #c98a66; --k-drink: #a483b4; --k-coffee: #a3826a; --k-view: #7f9ab3; --k-shop: #d6b25c; --k-park: #8fae7b; --k-house: #c98197; --k-other: #8e9ca8;
+  --k-food: #c98a66; --k-drink: #a483b4; --k-coffee: #a3826a; --k-view: #7f9ab3; --k-shop: #d6b25c; --k-park: #8fae7b; --k-house: #c98197; --k-fun: #5fb5b0; --k-stay: #7c83e6; --k-other: #8e9ca8;
   --glyph-face: #2b3640; --glyph-shade: #1a232c; --glyph-roof: #35414c;
   --sheet-bg: #111215; --seg-on: #2c2f37; --seg-on-ink: #eaeff3; --primary: var(--accent); --primary-hover: color-mix(in srgb, var(--accent) 85%, #fff); --primary-ink: var(--accent-ink); --pill: var(--paper-3); --toast-bg: #202227; --toast-ink: #eaeff3;
   --glass: rgba(16,17,21,.9); --glass-strong: rgba(17,18,21,.95); --glass-blur: blur(20px) saturate(.7); --glass-edge: rgba(255,255,255,.08); --glass-hi: rgba(255,255,255,.06); --glass-shadow: 0 10px 28px -12px rgba(0,0,0,.65), 0 1px 2px rgba(0,0,0,.3);
@@ -493,7 +493,7 @@ textarea.note { min-height: 64px; resize: vertical; margin-top: 10px; }
 .seg button { flex: 1; border: 0; border-left: 1px solid var(--line-2); background: var(--paper); height: 34px; font-weight: 500; font-size: 13.5px; color: var(--muted); }
 .seg button:first-child { border-left: 0; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); font-weight: 600; }
-#lf-kind { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } #lf-kind button:nth-child(4n + 1) { border-left: 0; } #lf-kind button:nth-child(n + 5) { border-top: 1px solid var(--line-2); } /* eight kinds: two rows of four */
+#lf-kind { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); } #lf-kind button { padding: 0; } #lf-kind button:nth-child(5n + 1) { border-left: 0; } #lf-kind button:nth-child(n + 6) { border-top: 1px solid var(--line-2); } /* ten kinds: two rows of five */
 .rate { display: inline-flex; gap: 2px; }
 .rate button { border: 0; background: transparent; padding: 2px; font-size: 18px; line-height: 1; color: var(--line-2); }
 .rate button.on { color: var(--accent); }
@@ -574,6 +574,12 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 .hero-chip span { overflow: hidden; text-overflow: ellipsis; }
 .hero-badge { left: 12px; bottom: 12px; pointer-events: none; }
 .hero-src { left: 12px; top: 12px; pointer-events: none; }
+/* the same chip as a button: it opens the page of the place the photo is from (js/photos.js srcChip). On a hero it still takes no touch, so a
+   swipe that starts on it moves the photos; the photo under it hands it the tap (chipTap, with a finger's margin) */
+button.hero-src { padding-right: 7px; }
+button.lb-src::after { content: ""; position: absolute; inset: -9px -6px; }
+button.hero-src:focus-visible, button.lb-src:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.hero-src svg.go, .lb-src svg.go { width: 11px; height: 11px; margin-left: -2px; opacity: .85; }
 .hero-add { right: 12px; bottom: 12px; font-size: 13px; }
 .hero-add:not([disabled]):hover { background: rgba(8, 12, 16, .72); }
 .hero-add[disabled] { cursor: default; color: rgba(255, 255, 255, .8); }
@@ -603,6 +609,8 @@ details.more summary::after { content: "+"; font-size: 14px; } details.more[open
 .lb-info:empty { display: none; }
 .lb-src { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--lb-chip); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .lb-src span { overflow: hidden; text-overflow: ellipsis; }
+button.lb-src { position: relative; border: 0; padding-right: 6px; color: var(--lb-ink); font-family: inherit; cursor: pointer; touch-action: manipulation; }
+button.lb-src:active { background: var(--lb-chip-hi); }
 .lb-src svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lb-btn { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--lb-chip); color: var(--lb-ink); display: grid; place-items: center; touch-action: manipulation; transition: background .15s, opacity .2s; }
 .lb-btn:hover { background: var(--lb-chip-hi); }
@@ -1696,3 +1704,86 @@ dialog.wt-card .wt-pick-acts { display: grid; grid-template-columns: 1fr 1.3fr; 
 .wt-pc.deal { animation: wt-deal .4s var(--ease) both; }
 @keyframes wt-deal { from { opacity: 0; transform: translateY(18px) rotate(-3deg) scale(.96); } to { opacity: 1; transform: none; } }
 @media (max-width: 880px) { .wt-x { width: 44px; height: 44px; top: 6px; right: 6px; } }
+/* Adding a spot (?add=old: the long form, js/app.js ADD_NEW): the banner on a spot just added, and the spot's details edited in place on its page */
+.sd-added { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; margin: 2px 0 14px; padding: 10px 14px 10px 12px; border-radius: 14px; background: var(--paper-2); }
+.sd-added:has(#sd-undo) { grid-template-columns: auto minmax(0, 1fr) auto; } #sd-undo { min-width: 44px; }
+.sd-added .fp-rt b { color: var(--ink); }
+/* the photo stays first; while the details are open under it, it is 2:1 rather than 4:3, so they are in reach. By the block after it, not a
+   class: js/photos.js writes the photo's own classes anew each time it draws it */
+.panel .hero:has(~ .sd) { height: auto; aspect-ratio: 2 / 1; margin-bottom: 12px; }
+.sd-added, .sd-added + .fp-next { margin: 0 0 10px; padding-top: 7px; padding-bottom: 7px; }
+.sd { margin: 12px 0 18px; } .sd .field { margin: 0 0 10px; } .sd .field textarea { min-height: 68px; }
+.sd-kinds { display: flex; flex-wrap: wrap; gap: 8px 6px; }
+.sd-kinds button { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--sheet-bg, var(--paper)); font-weight: 500; font-size: 14.5px; color: var(--ink-2); white-space: nowrap; }
+.sd-kinds i { width: 9px; height: 9px; border-radius: 3px; background: var(--c); }
+.sd-kinds button[aria-pressed="true"] { background: var(--seg-on, var(--ink)); color: var(--seg-on-ink, var(--paper)); border-color: var(--seg-on, var(--ink)); font-weight: 600; }
+.sd-types button { height: 40px; padding: 0 11px; font-size: 13.5px; } /* the category's types, a little smaller */
+.sd-stars { display: flex; align-items: center; gap: 12px; } .sd-stars .rate { margin-left: -8px; gap: 0; } .sd-stars .rate button { width: 44px; height: 44px; padding: 0; font-size: 28px; }
+.sd .actions { margin-top: 4px; } .sd #sd-done { min-width: 120px; height: 44px; }
+.sd-added.want .fp-ck { background: var(--want); } .sd-added.want .fp-ck svg { width: 14px; height: 14px; }
+.sd-more { min-height: 44px; padding: 0 2px; border: 0; background: none; font: 500 14px var(--sans); color: var(--muted); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 5px; cursor: pointer; }
+.sd-more:hover { color: var(--ink); } .sd-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.sd .actions .sd-more { margin-left: 10px; }
+#lf-want svg { width: 17px; height: 17px; color: var(--want); }
+/* the add sheet on a phone, no taller than what is in it, whatever height js/sheet.js gave it; not while a pin is dropped */
+@media (max-width: 880px) {
+  .stage:not(.placing) ~ .sheet:has(.lf-sm) { height: auto !important; max-height: calc(100% - max(10px, env(safe-area-inset-top, 0px) + 6px)); transition: none; transform: translateY(0); }
+  .sheet:has(.lf-sm) .panel { flex: 0 1 auto; overflow: auto; }
+  .sheet:has(.lf-sm) .grip::after { display: none; } /* it does not drag */
+  .sheet:has(.lf-sm) .head { grid-template-columns: auto minmax(0, 1fr); padding-bottom: 8px; } .sheet:has(.lf-sm) .head h2 { grid-area: 1/2/2/3; margin: 0; } .sheet:has(.lf-sm) .head .eyebrow { grid-area: 2/2/3/3; }
+  .lf-sm + *, .lf-sm .fp-row { margin-bottom: 8px; } .lf-sm #lf-next { margin: 0; }
+  .lf-sm .suggest { margin-bottom: 14px; } .lf-sm #lf-road { margin: 0 -2px; } .lf-sm #lf-clear { position: relative; } .lf-sm #lf-clear::after { content: ""; position: absolute; inset: -13px -10px; }
+  .lf-sm #lf-actions { bottom: var(--kb, 0px); } .panel:has(.lf-sm) { padding-bottom: calc(16px + var(--kb, 0px) + env(safe-area-inset-bottom, 0px)); }
+  .app:has(.lf-sm) .toast { top: calc(max(var(--m), env(safe-area-inset-top, 0px)) + 60px); bottom: auto; } /* over the map */
+  .sheet-full .toast.hi { top: calc(14px + env(safe-area-inset-top, 0px)); bottom: auto; }
+}
+/* The other tops of a spot with no photos (js/app.js heroAlt): the street map of the place, or the caption over the drawing. A
+   still picture on every device: a drag scrolls the page, a tap opens Maps as on the phone's street map */
+.hero[data-alt].cover.loading { height: auto; aspect-ratio: 4 / 3; }
+.hero.h-map .mapprev { position: absolute; inset: 0; height: 100%; aspect-ratio: auto; border-radius: 0; } .hero.h-map .mapprev::after { content: none; }
+.hero.h-map .smap-host, .hero.h-map .mapprev iframe { pointer-events: none; } .hero.h-map .smap-link { display: block; }
+/* the credits just over the button; their box is the whole foot, as the map writes no street name under it (js/streetmap.js setEdge) */
+.hero.h-map .smap-attr { inset: auto 0 0; height: 74px; padding: 0 var(--hx); border-radius: 0; background: none; text-align: right; text-shadow: 0 0 3px var(--land), 0 0 3px var(--land), 0 0 2px var(--land); }
+.hero.h-map .hero-badge { left: var(--hx); bottom: 17px; max-width: calc(100% - 2 * var(--hx) - 190px); }
+.hero .h-tag { left: var(--hx); top: 10px; pointer-events: none; background: var(--want); color: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; } .h-tag svg { fill: currentColor; } .hero.h-map .hero-chip span { line-height: 1.4; }
+.hero.h-map .hero-cta, .hero.h-quote .hero-cta { position: absolute; z-index: 2; right: var(--hx); bottom: 12px; margin: 0; }
+.hero.h-want .smap-pin i { background: var(--sheet-bg, var(--paper)); box-shadow: inset 0 0 0 3px var(--c), 0 0 0 2px var(--sheet-bg, var(--paper)), 0 8px 16px -6px rgba(40, 30, 15, .55); } /* not been yet: an outline */
+.hero.h-quote { background: #153637; color: #fff; } .hero.h-quote .hero-art { opacity: 1; }
+.hero.h-quote::after { content: ""; position: absolute; inset: 0; background: rgba(9, 24, 26, .68); } /* white on the drawing's palest part: 6:1 */
+.h-q { position: absolute; z-index: 1; inset: 14px var(--hx) 60px; margin: 0; display: flex; flex-direction: column; justify-content: center; }
+.h-q::before { content: "\201C"; content: "\201C" / ""; height: 30px; margin-left: -3px; font: 700 60px/1 var(--display); color: var(--accent); }
+.panel .h-q p { margin: 0; flex: none; font: 600 var(--q)/1.22 var(--display); letter-spacing: -.012em; color: #fff; overflow-wrap: anywhere; text-wrap: pretty; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.hero.h-quote .hero-cta { background: #fff2cf; color: #153637; }
+.panel .hero.h-quote:has(~ .sd) .h-q { inset: 8px var(--hx) 56px; } .panel .hero.h-quote:has(~ .sd) .h-q::before { height: 22px; font-size: 44px; } .panel .hero.h-quote:has(~ .sd) .h-q p { font-size: max(16px, calc(var(--q) * .8)); }
+/* the same thing is not shown twice. (Not while the photos are being looked up either: it would show, then go) */
+.low-map { margin-top: 22px; } .low-map + .mapbtns { margin-top: 8px; } .panel:has(.hero.h-map) .low-map + .mapbtns { margin-top: 20px; }
+.panel:has(.hero.h-map) .low-map, .panel:has(.hero[data-alt^="h-map"].loading) .low-map { display: none; }
+.panel:has(.hero.h-quote:not(.h-cut)) .pull, .panel:has(.hero[data-alt="h-quote"].loading) .pull { display: none; }
+/* A question and five stars that do the thing (js/app.js askStars) */
+.as { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 10px; }
+.as-q { min-width: 0; flex: 1 1 90px; } .as-q b { display: block; font: 700 16px/1.25 var(--display); letter-spacing: -.01em; color: var(--ink); } .as-q small { display: block; font-size: 12.5px; line-height: 1.3; color: var(--muted); }
+.as-st { display: inline-flex; margin-right: -7px; } .as-st button { width: 45px; height: 48px; padding: 0; border: 0; background: none; font-size: 31px; line-height: 1; color: var(--muted); cursor: pointer; }
+.as-st button.on { color: var(--accent); } .as-st button[disabled] { opacity: .35; cursor: default; }
+@media (hover: hover) { .as-st:hover button:not([disabled]) { color: var(--accent); } .as-st button:not([disabled]):hover ~ button { color: var(--muted); } } /* the stars up to the one under the pointer */
+.as-st button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+.sd .as { margin: 0 0 10px; padding: 6px 12px; border: 1px solid var(--line-2); border-radius: 12px; } .mapbtns + .as { margin-top: 18px; } .fp-og .as { margin-top: 8px; } .fp-og .as + .fp-ga { margin-top: 0; }
+.fp-lg .as { flex: 1 1 100%; margin-top: 8px; } .fp-lg .as-q { flex-basis: 100%; } .fp-lg .as-st { margin-left: -7px; } /* under a place in the log: the stars start where its name does */
+@media (max-width: 359px) { .as { flex-wrap: nowrap; } .as-q { flex-basis: 50px; } .as-q small { display: none; } .as-st button { width: 44px; } }
+#lf-actions.lf-as { flex-wrap: wrap; } #lf-actions .as { flex: 1 1 100%; }
+@media (max-width: 880px) { #lf-actions.lf-as { grid-template-columns: minmax(0, 1fr); gap: 6px; padding-top: 8px; } #logform:has(.lf-as) { padding-bottom: 118px; } }
+/* Which of two was better, then a spot's place in its list (js/app.js rank) */
+.rk { margin: 0 0 10px; padding: 4px 12px 12px; border-radius: 14px; background: var(--paper-2); }
+.panel .rk-q { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; } .rk-q b { padding: 8px 0; font: 700 16px/1.2 var(--display); letter-spacing: -.01em; color: var(--ink); } .rk-q .sd-more { flex: none; min-width: 44px; text-align: right; }
+.rk + .fp-next { display: none; } /* one question at a time: the way to the next outing is back once this one is answered or skipped */
+.rk-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.rk-two button { display: flex; flex-direction: column; justify-content: center; min-height: 62px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--sheet-bg, var(--paper)); color: var(--ink); text-align: left; cursor: pointer; }
+.rk-two b { font-weight: 600; font-size: 15px; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; } .rk-two small { margin-top: 2px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rk-two button:active { border-color: var(--accent); } .rk-two button:focus-visible, .rk-pos:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel .rk-1 { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 0 0 4px; padding: 0 2px; font-weight: 600; font-size: 15px; color: var(--ink); outline: none; }
+.rk-1 .sd-more { margin: -8px 0; } .rk-1 + .sd, .rk-1 + .fp-next + .sd { margin-top: 6px; } /* so Done stays on a phone's screen */
+.rk-1 svg, .rk-pos svg { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
+.panel .rk-line { display: flex; align-items: center; gap: 18px; margin: 0; } .rk-pos { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0; background: none; font: 600 15px var(--sans); color: var(--ink); cursor: pointer; }
+.rk-pos .chev { width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); }
+.rk-rows .row { grid-template-columns: 24px minmax(0, 1fr) auto; min-height: 56px; } .rk-n { font: 700 16px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--muted); } .rk-rows .rt { color: var(--star); }
+.rk-rows .row[aria-current] { width: calc(100% + 20px); margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, var(--sheet-bg, var(--paper))); } .rk-rows .row[aria-current] .rk-n { color: var(--accent); }
+.panel .rk-how { margin-top: 14px; font-size: 12.5px; }

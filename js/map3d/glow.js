@@ -5,7 +5,7 @@
 //   the halo (LAMPS, HALO; js/map3d/post.js): what is a source of light, blurred at a quarter of the size and less, laid over the finished picture;
 //   the reflections (STREAKS): the same blurred lights read again up the screen, drawn out on the bay and, in rain, on the streets.
 // Only a source has a halo. The picture's alpha says what a point is, while the halo is drawn (U.y; MARK below): 1 a thing that is told by its brightness (a landmark's floodlights, a sign, a car's lamps), 0.9 a wall or the ground, which has none,
-//   0.9 to 0.97 a lit window, by how bright its middle is (a small halo, never the wide one: a whole lit wall under the wide one went milky), 0.62 a wet street, 0 water. A lamp's disc adds to what is under it.
+//   0.9 to 0.97 a lit window, by how bright its middle is (a small halo, never the wide one: a whole lit wall under the wide one went milky), 0.62 a wet street, 0 water. A lamp raises what is under its core by its own share (lamp): a wall and a wet street become a source, water stays water however many lamps lie over one another on it.
 // Nothing is to burn out: every window's light and every lamp's bends over before white (m3dHeat, LAMP), and the finished picture's last tenth is pressed together by its brightest colour, so a light keeps its hue (KNEE).
 // Nothing is to be a field of dots: how wide a lamp's disc is, how much its pools stand out and what a shop lays on the sidewalk all ease back with the distance to the even light of js/map3d/far.js (NEAR), which is whole from about 1 km.
 // Neither in Las Vegas nor while a lens, a filter or the quiz is on: all of it goes by m3dFv.w (js/map3d/far.js F.w), at 0 the night before it.
@@ -23,8 +23,8 @@ uniform vec4 m3dGlu;
 #ifdef STANDARD
 float m3dGs = 0.0, m3dWs = 0.0;   // (how much of a source of light this point is, how much of a wet street)
 #endif
-// a lamp's light by how bright it is there: deep in colour where it is weak, its own in between, warmer than white in its middle; it bends over and never reaches white
-vec3 m3dHeat(vec3 l, float i) { return mix(mix(l, l * l, 0.20), mix(l, vec3(1.0, 0.94, 0.82), 0.45), smoothstep(0.45, 1.6, i)) * (0.93 * (1.0 - exp(-1.6 * i))); }
+// a lamp's light by how bright it is there: it bends over, more than half of it each colour by itself, so it is the lamp's own where it is weak and paler in its middle, as light is, an amber to gold, a cool white to white (all of it so, and a wall of ambers went to lemon); none reaches white
+vec3 m3dHeat(vec3 l, float i) { return 0.93 * mix(l * (1.0 - exp(-1.6 * i)), 1.0 - exp(l * (-1.6 * i)), 0.6); }
 // the inside of a window: q across and up it, 0 to 1; h its own number; o how much of an office; d how much of it can be seen (0: from afar, its light alone). x: how bright, y: a screen's blue
 vec2 m3dRoom(vec2 q, float h, float o, float d) {
   vec4 r = fract(h * vec4(13.7, 47.3, 91.9, 173.1)); vec2 c = mix(vec2(0.22 + 0.56 * r.x, 0.40 + 0.3 * r.y), vec2(0.5, 0.86), o), e = (q - c) * mix(vec2(1.0, 0.85), vec2(0.55, 0.95), o);
@@ -51,7 +51,7 @@ if (m3dGlu.y > 0.0) gl_FragColor.a = 1.0 - m3dGlu.y * mix(0.1 - 0.07 * clamp(m3d
     if (on * mask > 0.0) { vec2 ro = m3dRoom(clamp(q, 0.0, 1.0), hr, ofc, det); float v = fract(hr * 7.3), br = nw > 0.5 ? 0.95 * m3dFw.y * mix(0.42, 1.25, v * v) * (1.0 + 0.35 * step(0.9, fract(hr * 31.0))) : brightness, i = ro.x * br * ${n(1.5 * K.win)};
       gwL = m3dHeat(mix(light, vec3(0.42, 0.66, 1.0), ro.y), i) * mask; m3dGs = mask * panes * smoothstep(0.35, 1.5, i); }
     // (the wall: each of the four nearest windows that is lit, by how far its edge is; more under it than over it)
-    if (mask < 1.0) { vec2 i0 = floor(L - ce); vec3 sp = vec3(0.0); for (int k = 0; k < 4; k++) { vec2 i = i0 + vec2(k == 1 || k == 3 ? 1.0 : 0.0, k > 1 ? 1.0 : 0.0), v = L - ce - i, d = max(abs(v) - hf, 0.0) * vec2(cw / S.x, 0.058), t = smoothstep(vec2(1.0), vec2(0.55), abs(v));
+    if (mask < 1.0) { vec2 i0 = floor(L - ce); vec3 sp = vec3(0.0); for (int k = 0; k < 4; k++) { vec2 i = i0 + vec2(k == 1 || k == 3 ? 1.0 : 0.0, k > 1 ? 1.0 : 0.0), v = L - ce - i, d = max(abs(v) - hf, 0.0) * vec2(cw / S.x, 0.058), t = 1.0 - smoothstep(vec2(0.55), vec2(1.0), abs(v));
       float w = t.x * t.y * exp(-length(d) * mix(140.0, 84.0, step(v.y, 0.0))); if (w < 0.02) continue; float a = on; vec3 c = light;
       if (nw > 0.5) { vec2 wj = vec2(floor(i.x / S.x), i.y); float h2 = two * mod(i.x, 2.0) + (1.0 - two) * step(0.5, wf.x), rr = fract(sin(dot(vec2(wj.x * 2.0 + h2, wj.y) + own, vec2(12.9898, 78.233))) * 43758.5453), lv = wj.y + floor(m3dFt * 128.0), rw = fract(lv * (lv * .0317 + .417)), f2 = fract(rw * 7.31 + id * 5.0);
         vec2 hj = vec2(st > 2.5 ? floor(wj.x / 2.0) : st > 1.5 ? floor(wj.x / 3.0) : st > 0.5 ? floor(wj.x / 2.0) : wj.x, wj.y); float rm = fract(sin(dot(hj + own, vec2(12.9898, 78.233))) * 43758.5453);
@@ -61,15 +61,15 @@ if (m3dGlu.y > 0.0) gl_FragColor.a = 1.0 - m3dGlu.y * mix(0.1 - 0.07 * clamp(m3d
     gwL += sp / (1.0 + 1.1 * sp.r) * (diffuseColor.rgb * 0.9 + 0.02) * ((1.0 - mask) * smoothstep(0.02, 0.5, panes) * (0.45 + 0.55 * det) * ${n(0.84 * K.spill)}); } }
 `;
 
-  // a lamp (js/map3d/map3d.js lightMat). Its disc drawn wider close by, by K.disc, a big one (a floodlit top's) by less; in the disc a small core, warmer than white, and light that falls away by the square of the distance, deeper in colour outwards. The alpha marks it as a source
+  // a lamp (js/map3d/map3d.js lightMat). Its disc drawn wider close by, by K.disc, a big one (a floodlit top's) by less; in the disc a small core, warmer than white, and light that falls away by the square of the distance, deeper in colour outwards. The alpha marks its core as a source (lamp)
   const LAMP = { size: `(vDisc = mix(1.0, mix(${n(K.disc)}, 1.35, smoothstep(0.09, 0.22, size)), m3dFv.w * (1.0 - smoothstep(9.0, 26.0, d))))`,
-    light: hot => `{ float R = r * vDisc, e = 1.0 - r * r, h2 = 1.0 - smoothstep(0.0, .34, R), sk = e * e / (1.0 + 7.0 * R * R), w = m3dFv.w; vec3 g = r < 1.0 ? mix(vTint, vec3(1.0, 0.90, 0.74), 0.5 * h2) * (${hot}.80 * h2 * h2) + mix(vTint * vTint, vTint, 0.45 + 0.4 * sk) * (sk * (0.28 + ${n(K.air)} * smoothstep(1.35, ${n(K.disc)}, vDisc))) : vec3(0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, g * vFade * uGain, w); gl_FragColor.a = 0.1 * m3dGlu.y * clamp(4.0 * h2 * vFade, 0.0, 1.0); }` };
+    light: hot => `{ float R = r * vDisc, e = 1.0 - r * r, h2 = 1.0 - smoothstep(0.0, .34, R), sk = e * e / (1.0 + 7.0 * R * R), w = m3dFv.w; vec3 g = r < 1.0 ? mix(vTint, vec3(1.0, 0.90, 0.74), 0.5 * h2) * (${hot}.80 * h2 * h2) + mix(vTint * vTint, vTint, 0.45 + 0.4 * sk) * (sk * (0.28 + ${n(K.air)} * smoothstep(1.35, ${n(K.disc)}, vDisc))) : vec3(0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, g * vFade * uGain, w); gl_FragColor.a = m3dGlu.y * clamp(4.0 * h2 * vFade, 0.0, 1.0); }` };
 
   // ---- the halo (js/map3d/post.js) ----
-  // what is a source, from the whole picture into one of a quarter (nine readings, uPx apart, so nothing is stepped over in a sharp frame either): its light as light adds up (squared), and in the alpha how much of it is no window's, for the wide halo
+  // what is a source, from the whole picture into one of a quarter (nine readings, uPx apart, so nothing is stepped over in a sharp frame either; uBox: the part of the picture that was drawn, and its last pixel's middle, js/map3d/post.js plain): its light as light adds up (squared), and in the alpha how much of it is no window's, for the wide halo
   const LAMPS = `
-uniform sampler2D tC; uniform vec2 uPx; varying vec2 vUv;
-vec4 lm(vec2 v) { vec4 t = texture2D(tC, v); vec3 c = t.rgb; float m = max(c.r, max(c.g, c.b)), warm = smoothstep(0.10, 0.34, c.r - c.b), s = t.a < 0.35 ? 1.0 : clamp((t.a - 0.9) * 10.0, 0.0, 1.0); if (s <= 0.0) return vec4(0.0);
+uniform sampler2D tC; uniform vec2 uPx; uniform vec4 uBox; varying vec2 vUv;
+vec4 lm(vec2 v) { vec4 t = texture2D(tC, min(v * uBox.xy, uBox.zw)); vec3 c = t.rgb; float m = max(c.r, max(c.g, c.b)), warm = smoothstep(0.10, 0.34, c.r - c.b), s = t.a < 0.35 ? 1.0 : clamp((t.a - 0.9) * 10.0, 0.0, 1.0); if (s <= 0.0) return vec4(0.0);
   vec3 l = c * c * mix(vec3(1.0), c / max(m, 1e-3), 0.55) * (s * smoothstep(mix(0.72, 0.52, warm), mix(0.95, 0.88, warm), m)); l.g *= 1.0 - 0.13 * warm * step(l.g, l.r); return vec4(l, max(l.r, max(l.g, l.b)) * smoothstep(0.74, 0.97, s)); }   // (warm: a cream or a gold leans to amber, over the blue of the night it would come out green)
 void main() { vec4 s = vec4(0.0); for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) s += lm(vUv + uPx * vec2(float(i), float(j))); gl_FragColor = s / 9.0; }`;
   // the three blurred pictures laid over c (0 to 1): a light's own small halo from any source, the two wide ones from what is no window, and less of all where much light is together already. uGw: x how strong
@@ -102,7 +102,8 @@ vec3 knee(vec3 c) { float m = max(c.r, max(c.g, c.b)); return m > 0.84 ? c * ((0
       fragmentShader: `varying vec4 vQ; varying float vK; uniform vec4 m3dFw;\nvoid main() { float r2 = dot(vQ.xy, vQ.xy), e = fwidth(vQ.x) + 0.01; if (r2 >= 1.0) discard; float q = (1.0 / (1.0 + 7.0 * r2) - 0.125) / 0.875 * (1.0 - smoothstep(0.7, 1.0, r2)) * (1.0 - smoothstep(vQ.z - e, vQ.z, vQ.x)) * smoothstep(-vQ.w, -vQ.w + e, vQ.x);\n  gl_FragColor = vec4(mix(vec3(1.0, 0.52, 0.20), vec3(1.0, 0.74, 0.44), q) * (q * vK * m3dFw.x * ${n(0.36 + 0.14 * K.pool)}), 1.0); }` });
     if (clear) clear(m); else m.blending = THREE.AdditiveBlending; const o = new THREE.Mesh(g, m); o.renderOrder = 4; return o;
   }
-  // a lamp's light is added to the picture, and its mark to the picture's alpha: water is still water under it, and a wall behind it no source
-  function lamp(m) { const T = window.THREE; m.blending = T.CustomBlending; m.blendSrc = m.blendDst = m.blendSrcAlpha = m.blendDstAlpha = T.OneFactor; }
+  // a lamp's light is added to the picture; its mark (LAMP) multiplies the picture's alpha, a -> a (1 + mark), held at 1. So a lamp's core wins over a wall (0.9) and a wet street (0.62), both then 1, a source; and water, 0, is 0 under any
+  //   number of them. (Added, as it was, one lamp made 0.72 of a wet street, still a wet street; and four to nine cores over one another on the water made 0.4 to 0.9 of it, neither water nor a source: the more lamps, the less halo)
+  function lamp(m) { const T = window.THREE; m.blending = T.CustomBlending; m.blendSrc = m.blendDst = m.blendDstAlpha = T.OneFactor; m.blendSrcAlpha = T.DstAlphaFactor; }
   M3D.glow = { lamp, K, U, NEAR, COMMON, MARK, WIN, LAMP, LAMPS, HALO, STREAKS, pools };
 })();

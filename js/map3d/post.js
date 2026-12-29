@@ -227,7 +227,7 @@ ${P && !A ? `    float rm = min(0.92, 0.25 * (texture2D(tK, vUv + o).g + texture
   if (uK.w > 0.0) c += uK.w * (0.12 * texture2D(tG, vUv).rgb + 0.10 * texture2D(tE, vUv).rgb);
 ${P ? `${A ? '' : `  if (scene > 0.5 && uHz.w > 0.0) { float lz = clamp(log2(z0 / uT.y) * 0.25 + 0.375, 0.0, 1.0), nb = 0.45 * texture2D(tG, vUv).a + 0.55 * texture2D(tE, vUv).a; c += clamp((uHz.rgb - c) * uHz.w * smoothstep(0.004, 0.085, lz - nb) * (1.0 - 0.85 * smoothstep(1.6, 2.8, z0 / uT.y)) * uF.z, -0.13, 0.13); }
 `}  if (uW.x > 0.0) { vec3 P = (uV * vec4(pAt(vUv, z0), 1.0)).xyz; float wet = scene > 0.5 ? (1.0 - smoothstep(uW.y, uW.y * 1.6, abs(P.y))) * (1.0 - smoothstep(0.15, 0.4, fwidth(P.y) / max(z0 * uCam.w * uPx.y * 2.0, 1e-5))) : 0.0;   // (flat and at the water's height: not the foot of a pier)${M3D.tunnels ? '\n    if (wet > 0.0 && tnHole(P)) wet = 0.0;   // (nor a road that goes down through that height into a tube: js/map3d/tunnels.js)' : ''}
-${N2 ? `    if (wet > 0.0) wet *= 1.0 - smoothstep(${GLO ? '0.42, 0.60' : '0.8, 1.0'}, c4.a);   // (and water: low land lies as level, a few metres up, which from afar is the same height; the water leaves its mark in the picture's alpha, mark below)
+${N2 ? `    if (wet > 0.0) wet *= 1.0 - smoothstep(${GLO ? '0.8 - 0.38 * uGw.w, 1.0 - 0.40 * uGw.w' : '0.8, 1.0'}, c4.a);   // (and water: low land lies as level, a few metres up, which from afar is the same height; the water leaves its mark in the picture's alpha, mark below)
 ` : ''}    if (wet > 0.0) {   // (the lights in the water: the softened picture, less the night's own blue and nothing of the sky, read at six heights over the point, each band of ripples at a height a little of its own, so a window is drawn out and not repeated)
 ${NWT ? `      vec3 e = P - uV[3].xyz; float fc = clamp(abs(e.y) / length(e), 0.03, 1.0), pc = z0 * uCam.w * uPx.y * 2.0 * uT.z; vec2 n0; vec4 st = m3dStn(uV[3].xz + e.xz * uV[3].y / max(-e.y, 1e-3), normalize(uV[0].xz), pc / fc, fc, n0);   // (pc: how much of the world a pixel covers, a light frame's pixel in a sharp one too; fc: the sine of the look down. The strokes lie where the ray meets the water's own level, not at the depth drawn there: Oakland's water is drawn a little nearer than it is, by the view, and its strokes slid a pixel or three as the map moved)
       vec2 S = st.zw; float ls = length(vec3(S.x - uV[3].x, uV[3].y, S.y - uV[3].z)), fa = smoothstep(11.0, 17.0, ls), gu = mix(0.18, 0.5, fa) + mix(1.82, 1.5, fa) * smoothstep(0.36 - 0.11 * fa, 0.64 - 0.11 * fa, 0.6 * wh(S * vec2(1.7, 2.1)) + 0.4 * wh(S * 5.3 + 5.0));   // (S: the stroke's middle, on the water; ls: how far off it is; gu: patches of broken water and calm ones, the calm ones filled in from afar, where they would only thin a lit front's light; a point no light could reach goes no further)
@@ -290,7 +290,8 @@ ${P && GLO ? `  if (uGw.x > 0.0) { ${GLO.STREAKS}    c = halo(c, vUv); }
     const out = mat(FS_OUT(P, AU), { tC: { value: null }, tH: { value: null }, tQ: { value: null }, tG: { value: null }, tE: { value: null }, tK: { value: null }, uPx: { value: V2(1, 1) }, uK: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector3(1e9, 2e9, 1) } });
     if (P) { const V4 = () => ({ value: new THREE.Vector4() }); bright.uniforms.uFd = { value: 1 }; inkM.uniforms.uSun = V4(); Object.assign(out.uniforms, { uRim: V4(), uHz: V4(), uW: { value: V2(0, 0.02) }, uV: { value: new THREE.Matrix4() } }, M3D.tunnels && M3D.tunnels.holes()); if (M3D.land && M3D.land.EB) out.uniforms.uEb = { value: M3D.land.EB.on }; }
     const GW = P && GLO ? { tN1: { value: null }, tN2: { value: null }, tN3: { value: null }, uGw: { value: new THREE.Vector4() } } : null; if (GW) Object.assign(out.uniforms, GW);
-    const lampM = GW ? mat(GLO.LAMPS, { tC: { value: null }, uPx: { value: V2(1, 1) } }) : null, copyG = GW ? mat('uniform sampler2D tC; varying vec2 vUv;' + GLO.HALO + 'void main() { vec3 c = texture2D(tC, vUv).rgb; gl_FragColor = vec4(mix(c, knee(halo(c, vUv)), min(1.0, 2.0 * uGw.w)), 1.0); }', Object.assign({ tC: { value: null } }, GW)) : null;   // (copyG: a frame without the stage, its halo laid on by the copy)
+    const BOX = { value: new THREE.Vector4(1, 1, 1, 1) };   // (the part of the picture the halo is read from that was drawn, and the middle of its last pixel: all of it but in plain, below)
+    const lampM = GW ? mat(GLO.LAMPS, { tC: { value: null }, uPx: { value: V2(1, 1) }, uBox: BOX }) : null, copyG = GW ? mat('uniform sampler2D tC; uniform vec4 uBox; varying vec2 vUv;' + GLO.HALO + 'void main() { vec3 c = texture2D(tC, vUv * uBox.xy).rgb; gl_FragColor = vec4(mix(c, knee(halo(c, vUv)), min(1.0, 2.0 * uGw.w)), 1.0); }', Object.assign({ tC: { value: null }, uBox: BOX }, GW)) : null;   // (copyG: a frame without the stage, its halo laid on by the copy)
     let HN = null;   // (the halo's pictures, two of each size)
     const copy = mat('uniform sampler2D tC; varying vec2 vUv;\nvoid main() { gl_FragColor = vec4(texture2D(tC, vUv).rgb, 1.0); }', { tC: { value: null } });   // a finished picture onto the canvas (a light frame: enlarged)
     const V4 = () => ({ value: new THREE.Vector4() }), fogM = P && GLI ? mat(FS_FOG(), Object.assign({ tC: { value: null }, uPx: { value: V2(1, 1) }, uV: { value: new THREE.Matrix4() }, uFgM: { value: null }, uFgN: { value: null }, uFgH: { value: null }, uFgB: V4(), uFgQ: V4(), uFgY: V4(), uFgP: V4(), uFgV: V4(), uFgS: V4(), uFgC: { value: new THREE.Color() } }, PT.FOGU)) : null; let fogNo = false;
@@ -298,7 +299,7 @@ ${P && GLO ? `  if (uGw.x > 0.0) { ${GLO.STREAKS}    c = halo(c, vUv); }
     const target = (w, h, main, n = 4, format = THREE.RGBAFormat) => { const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format, type: THREE.UnsignedByteType, depthBuffer: !!main, stencilBuffer: false, generateMipmaps: false, samples: main && aa ? n : 0 });
       if (main === true) { const d = t.depthTexture = new THREE.DepthTexture(w, h); d.type = THREE.UnsignedIntType; d.minFilter = d.magFilter = THREE.NearestFilter; } return t; };
     const drop = S => { const O = S === TS ? TL : TS; if (S) for (const k in S) if (S[k] && S[k].isWebGLRenderTarget && !(O && O[k] === S[k])) { if (S[k] === kept) kept = null; if (S[k].depthTexture) S[k].depthTexture.dispose(); S[k].dispose(); } };
-    const freeSharp = () => { drop(TS); if (T === TS) T = null; TS = null; }, free = () => { freeSharp(); drop(TL); TL = T = null; }, freePlain = () => { if (TP) TP.dispose(); TP = null; };
+    const freeSharp = () => { drop(TS); if (T === TS) T = null; TS = null; }, freeStage = () => { freeSharp(); drop(TL); TL = T = null; }, freePlain = () => { if (TP) TP.dispose(); TP = null; }, free = () => { freeStage(); freePlain(); freeHalo(); };   // (freeStage: the stage's own pictures; free: every picture there is, whatever the next frame then needs is made anew)
     // the pictures at the canvas's size in pixels (or the light one): the scene's own and the ink's, two halves, two quarters and the glow's two, two eighths;
     // o: a light frame finished, before it is enlarged. T: the set this frame is drawn in: TS the sharp one, TL the other. The sharp set's halves, quarters
     // and eighths are the light one's in size (like), so that the soft things (focus, shade, glow) are as wide on the screen at rest as moving. Each new sharp
@@ -319,26 +320,35 @@ ${P && GLO ? `  if (uGw.x > 0.0) { ${GLO.STREAKS}    c = halo(c, vUv); }
     function halo(pic, w, h, k, fair, g) {
       const at = n => [Math.max(1, Math.ceil(w / n)), Math.max(1, Math.ceil(h / n))], [a, b] = at(4); if (!HN || HN[0].width !== a || HN[0].height !== b) { freeHalo(); HN = [4, 4, 8, 8, 16, 16].map(n => target(...at(n))); }
       lampM.uniforms.tC.value = pic; lampM.uniforms.uPx.value.set(1 / (3 * a), 1 / (3 * b)); pass(lampM, HN[0]); run(blur, HN[0], HN[1], 1, 0); run(blur, HN[1], HN[0], 0, 1); run(blur, HN[0], HN[3], 2, 0); run(blur, HN[3], HN[2], 0, 1); run(blur, HN[2], HN[5], 2, 0); run(blur, HN[5], HN[4], 0, 1);
-      GW.tN1.value = HN[0].texture; GW.tN2.value = HN[2].texture; GW.tN3.value = HN[4].texture; GW.uGw.value.set(2.2 * GLO.K.halo * K.glow * k * fair * (1 - 0.35 * g), GLO.K.wet * k * fair, GLO.U.x, k);
+      GW.tN1.value = HN[0].texture; GW.tN2.value = HN[2].texture; GW.tN3.value = HN[4].texture; GW.uGw.value.set(2.2 * GLO.K.halo * K.glow * k * fair * (1 - 0.35 * g), GLO.K.wet * k * fair * (1 - g), GLO.U.x, k);   // (the lights drawn out on the water go with the height, as the water's mark does, which is written only while the stage has lights to lay on it, STREAK: none from 200 up)
     }
-    const freeHalo = () => { if (HN) for (const t of HN) t.dispose(); HN = null; };
+    // no halo: its pictures given back, and nothing left that points to them
+    function freeHalo() { if (!GW) return; GW.uGw.value.set(0, 0, 0, 0); if (!HN) return; for (const t of HN) t.dispose(); HN = GW.tN1.value = GW.tN2.value = GW.tN3.value = lampM.uniforms.tC.value = copyG.uniforms.tC.value = null; }
+    // did the graphics card take these programs? Asked once of each, after it was first drawn with (the halo's and its copy's by night only: a page opened by day has not run them yet). A lost context says nothing
+    const asked = new Set(), lost = () => { const gl = renderer.getContext(); return !!gl.isContextLost && gl.isContextLost(); }, broken = l => { let bad = false; for (const m of l) { const p = asked.has(m) || lost() ? null : renderer.properties.get(m).currentProgram; if (!p) continue; asked.add(m); if (p.diagnostics && p.diagnostics.runnable === false) bad = true; } return bad; };
     function fail(why) { ok = false; free(); try { console.warn('3D map: the last stage is left out (' + why + ')'); } catch (e) {} }
     const live = () => ok && K.ao + K.ink + K.focus + K.glow + K.tone > 0.004;
     // a frame without the stage: straight to the canvas, or (own) antialiased in a picture of the canvas's size and copied onto it
     // (lean: that canvas has no depth of its own, so where the antialiased picture can not be had it is a plain one, never the canvas itself)
     // (hk: how much of the night's halo to lay on, js/map3d/glow.js: the picture is then drawn into one of the stage's own wherever it can be, for the halo to be read from)
+    // (such a picture is as large as all of the stage's: where the canvas is antialiased itself it is made only for the halo, never beside the stage's own, and given back as soon as there is none to lay on)
     function plain(scene, camera, hk = 0, fair = 1, g = 0) {
-      if (GLO) GLO.U.y = 0; const lay = pic => { if (!(hk > 0)) { copy.uniforms.tC.value = pic; return pass(copy, null); } halo(pic, TP.width, TP.height, hk, fair, g); copyG.uniforms.tC.value = pic; pass(copyG, null); };
+      if (!(hk > 0)) freeHalo();
+      if (GLO) GLO.U.y = 0; const lay = pic => { if (!(hk > 0)) { copy.uniforms.tC.value = pic; return pass(copy, null); } halo(pic, TP.width, TP.height, hk, fair, g); copyG.uniforms.tC.value = pic; pass(copyG, null); if (broken([lampM, blur, copyG])) { fail('a shader'); plain(scene, camera); } };
       if (own && lean && (!aa || plainNo)) { renderer.getDrawingBufferSize(sz); if (!TP || TP.width !== sz.x || TP.height !== sz.y || TP.samples) { freePlain(); TP = target(sz.x, sz.y, 'depth', 0); }
         if (GLO) GLO.U.y = hk; renderer.setRenderTarget(TP); renderer.render(scene, camera); const ir = renderer.info.render, c0 = ir.calls, t0 = ir.triangles; np = 0; lay(TP.texture); ir.calls = c0 + np; ir.triangles = t0 + np; return; }
       if ((own || hk > 0) && aa && !plainNo) try {
-        const gl = renderer.getContext(); if (!plainTried) gl.getError(); renderer.getDrawingBufferSize(sz); if (!TP || TP.width !== sz.x || TP.height !== sz.y) { freePlain(); TP = target(sz.x, sz.y, 'depth'); }
+        const gl = renderer.getContext(); if (!plainTried) gl.getError(); if (!own) freeStage(); plainFit();
         if (GLO) GLO.U.y = hk; renderer.setRenderTarget(TP); renderer.render(scene, camera); const ir = renderer.info.render, c0 = ir.calls, t0 = ir.triangles; np = 0; lay(TP.texture); ir.calls = c0 + np; ir.triangles = t0 + np;
         if (plainTried || !gl.getError()) { plainTried = true; return; } plainNo = true; freePlain();
       } catch (e) { plainNo = true; freePlain(); }
       if (own && lean) return plain(scene, camera, hk, fair, g);
-      if (GLO) GLO.U.y = 0; renderer.setRenderTarget(null); renderer.render(scene, camera);
+      freePlain(); freeHalo(); if (GLO) GLO.U.y = 0; renderer.setRenderTarget(null); renderer.render(scene, camera);
     }
+    // that picture, at the canvas's size. Where the canvas has a size for a moving map and a larger one for a map at rest (js/map3d.js Q.cap; own: never) it is kept at the larger and a moving frame drawn into a corner of it (BOX),
+    // or it would be made anew each time the map starts and stops; much too large (the window made small), it is made again
+    function plainFit() { renderer.getDrawingBufferSize(sz); const w = sz.x, h = sz.y, fits = TP && (own ? TP.width === w && TP.height === h : TP.width >= w && TP.height >= h && TP.width * TP.height <= 2.5 * w * h);
+      if (!fits) { freePlain(); TP = target(w, h, 'depth'); } if (own) return; const a = TP.width, b = TP.height, all = a === w && b === h; TP.viewport.set(0, 0, w, h); TP.scissor.set(0, 0, w, h); TP.scissorTest = !all; if (all) BOX.value.set(1, 1, 1, 1); else BOX.value.set(w / a, h / b, (w - 0.5) / a, (h - 0.5) / b); }
     // stage.keep: a frame is finished in a picture of the stage's own (o, which a light frame has anyway) and copied onto the canvas; again: that copy once more, and no other pass. False where
     // there is no such picture: no frame drawn through the stage yet, or its pictures let go
     function again() { if (!kept || !live()) return false; const ir = renderer.info.render, c0 = ir.calls, t0 = ir.triangles; copy.uniforms.tC.value = kept.texture; pass(copy, null); ir.calls = c0; ir.triangles = t0; return true; }
@@ -353,10 +363,11 @@ ${P && GLO ? `  if (uGw.x > 0.0) { ${GLO.STREAKS}    c = halo(c, vUv); }
       const wetK = P && !(M3D.land && M3D.land.VALLEY && camera.position.x > M3D.land.VEGAS_X) && glow > 0 && nt > 0 && foc > 0 ? 2.0 * nt * (1 - g) * fair * (1 - 0.4 * deck) * Math.sqrt(P.n) : 0; STREAK.value = 0; if (GLI && stage.fog) for (const m of stage.fog.group.children) m.material.uniforms.uSd.value = 1;   // (the lights in the water: how strong; none over the valley of Las Vegas, js/map3d/land.js VALLEY, whose floor lies at the water's height)
       const hk = night(); if (!on || !live()) { last = false; plain(scene, camera, ok ? hk : 0, fair, g); return; }
       const sharp = !!wantSharp && !sharpNo, light = sharp ? null : lightSize || null;
+      if (!(hk > 0)) freeHalo(); BOX.value.set(1, 1, 1, 1);
       try {   // (whatever goes wrong in the stage's own passes leaves the stage out, not the map: the frame is then drawn as before)
       const like = sharp ? lightSize : null; fit(light, sharp, like); if (stage.keep && !T.o) { T.o = target(T.w, T.h); if (sharp) sharpTried = false; }
       const th = Math.tan(camera.fov * Math.PI / 360), k = T.h / 1688, kl = like ? like[1] / 1688 : k, ink = camera.position.y > 44 * kl ? 0 : K.ink * (P ? P.ink : 1);   // (from that high nothing is near enough to be inked: the pass is left out. kl: the light frame's scale, by which a sharp one is inked as far off as it is)
-      if (!tried || (sharp && !sharpTried)) try { renderer.getContext().getError(); } catch (e) {}   // (an error left from before the stage is not the stage's)
+      const askN = hk > 0 && !asked.has(lampM); if (!tried || askN || (sharp && !sharpTried)) try { renderer.getContext().getError(); } catch (e) {}   // (an error left from before the stage is not the stage's)
       U.cam.value.set(camera.near, camera.far, th * camera.aspect, th); U.D.value = T.s.depthTexture;
       STREAK.value = Math.min(1, wetK); let fogOn = false; const FB = fogM && !fogNo && stage.fog;   // (the bank: is any of it in the view, and which sheets are over the camera; one it is just going through fades out for that while)
       if (FB && FB.U.uK.value > 0) { FB.group.updateWorldMatrix(true, false); camera.updateMatrixWorld(); const S = fogM.uniforms.uFgS.value; fogOn = FB.group.matrixWorld.elements[5] > 0 && fogSeen(THREE, FB, camera, FB.group.matrixWorld.elements[5], S); FB.group.children.forEach((m, k) => { m.material.uniforms.uSd.value = fogOn ? Math.abs(S.getComponent(k)) : 1; }); }
@@ -370,7 +381,7 @@ ${P && GLO ? `  if (uGw.x > 0.0) { ${GLO.STREAKS}    c = halo(c, vUv); }
         if (ao > 0 || foc > 0) { run(blur5, T.h1, T.h2, 1, 0); run(blur5, T.h2, T.h1, 0, 1); }
         if (foc > 0) { run(blur5, T.h1, T.q2, 2, 0); run(blur5, T.q2, T.q1, 0, 1); }
       }
-      if (GW) { if (hk > 0) halo(pic, ...(like || [T.w, T.h]), hk, fair, g); else GW.uGw.value.x = 0; }
+      if (hk > 0) halo(pic, ...(like || [T.w, T.h]), hk, fair, g);
       if (P) {   // (the haze behind the near towers, the edges' light, the lights in the water; no such haze over Las Vegas, x > 2500: its sky's blue made a pale glow round every tower against the tan ground, ?m3d-lvfix=old as before)
         const O = out.uniforms, f = scene.fog && scene.fog.color, q = PT.PO.sun; let w = 0;
         if (f) { if (nt > 0.5) O.uHz.value.set(0.20, 0.21, 0.40, 0); else O.uHz.value.set(f.r, f.g, f.b, 0); O.uHz.value.w = glow > 0 && !AU && !(M3D.lvFix && camera.matrixWorld.elements[12] > 2500) ? 0.42 * Math.sqrt(P.k) * (1 - g) * (1 - 0.35 * nt) * (1 - 0.45 * deck) : 0; }
@@ -383,7 +394,8 @@ ${P && GLO ? `  if (uGw.x > 0.0) { ${GLO.STREAKS}    c = halo(c, vUv); }
       if (light || stage.keep) { pass(out, T.o); copy.uniforms.tC.value = T.o.texture; pass(copy, null); if (stage.keep) kept = T.o; } else pass(out, null); last = true; frames++; ir.calls = c0 + np; ir.triangles = t0 + np;   // (the renderer counts its last draw only: the frame's count is the scene's and one for each pass, for stats())
       // the first frame through the stage: did the device take it? (one question of the GPU, once: a picture it could not make, or a shader
       // it could not build, and every later frame is drawn as before)
-      if (!tried) { tried = true; try { const gl = renderer.getContext(), err = gl.getError(); const bad = mats.find(m => { const p = renderer.properties.get(m).currentProgram; return p && p.diagnostics && p.diagnostics.runnable === false; });
+      // (and once more at the first frame with the halo, whose programs and pictures a day's frame has not)
+      if (!tried || (askN && !lost())) { tried = true; try { const gl = renderer.getContext(), err = gl.getError(), bad = broken(mats);
         if (err || bad) { fail(err ? 'GL error ' + err : 'a shader'); plain(scene, camera); last = false; } } catch (e) { fail(String(e)); } }
       // the sharp pictures, asked once as well: a device without the memory for them keeps to the light ones
       if (sharp && !sharpTried) { sharpTried = true; if (renderer.getContext().getError()) { sharpNo = true; freeSharp(); draw(scene, camera, on, focus, bank, lightSize, false); } }

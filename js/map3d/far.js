@@ -64,7 +64,7 @@ vec3 m3dFe = vec3(0.0), m3dGp = vec3(1.0); vec4 m3dFc = vec4(0.0); float m3dPz =
 #endif
 // the lit windows' lamps: amber, gold, a warm white, a few red ones, and in offices some cool ones (h: the room's own number, o: how much of an office)
 vec3 m3dTn = vec3(1.0);
-vec3 m3dTone(float h, float o) { vec3 w = h < 0.36 ? vec3(1.0, 0.47, 0.13) : h < 0.66 ? vec3(1.0, 0.64, 0.27) : h < 0.90 ? vec3(1.0, 0.81, 0.54) : ${GLO ? 'vec3(1.0, 0.40, 0.09)' : 'vec3(1.0, 0.37, 0.22)'}; return mix(w, h < 0.5 ? vec3(0.55, 0.80, 1.0) : vec3(0.82, 0.93, 1.0), o); }
+vec3 m3dTone(float h, float o) { vec3 w = h < 0.36 ? vec3(1.0, 0.47, 0.13) : h < 0.66 ? vec3(1.0, 0.64, 0.27) : h < 0.90 ? vec3(1.0, 0.81, 0.54) : vec3(1.0, 0.37, 0.22); return mix(w, h < 0.5 ? vec3(0.55, 0.80, 1.0) : vec3(0.82, 0.93, 1.0), o); }
 #define M3DFR (m3dFv.w * smoothstep(9.0, 30.0, m3dFv.y))
 // small lights: a point in some of the cells of a grid that follows the distance in doublings, each at a place of its own in its cell, so a light is always two or three pixels (of ratio 2) and stands still on the ground
 float m3dDot1(vec2 a, float keep) { vec2 i = floor(a); float h = m3dH(i + 5.0)${FAST ? '; if (h < 1.0 - keep) return 0.0; float' : ','} h2 = m3dH(i.yx + 19.0); vec2 d = fract(a) - 0.5 - (vec2(fract(h * 57.0), h2) - 0.5) * 0.62; return step(1.0 - keep, h) * (0.35 + 0.65 * h2 * h2) * ${GLO ? '(0.72 * (1.0 - smoothstep(0.03, 0.15, length(d) * m3dFp.y)) + 0.42 * exp(-dot(d, d) * 26.0) * (1.0 - smoothstep(0.12, 0.19, length(d))) + 0.25 * max(0.0, 1.0 - length(d) / 0.19))' : '(1.0 - smoothstep(0.05, 0.19, length(d) * m3dFp.y))'} * (m3dFp.y * m3dFp.y); }

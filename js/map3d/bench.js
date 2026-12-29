@@ -303,7 +303,7 @@
     // ---- the steps ----
     async function opening() { // this load's own opening, told once: when the first picture came, when each thing was there, what held the page up
       const o = { load: S.load, first: 0, landmarks: null, buildings: null, settled: null, over50: 0, longest: [] }, T = now(); S.rec.opening.push(o); o.first = st().sinceNav; let l = '', n = 0;
-      while (now() - T < (S.load === 1 ? 9000 : 3500) && !over()) { const t = Math.round(now()); if (o.landmarks == null && !m.landmarksDue && m.landmarks.length) o.landmarks = t; l = left(); if (l) n = 0; else if (++n >= 3) { o.settled = t; break; } await sleep(100); }
+      while (now() - T < (S.load === 1 ? 9000 : 3500) && !over()) { const t = Math.round(now()); if (o.landmarks == null && !m.landmarksDue && m.landmarksShown.length) o.landmarks = t; l = left(); if (l) n = 0; else if (++n >= 3) { o.settled = t; break; } await sleep(100); }
       jankOn = false; o.over50 = jank.length; o.longest = jank.slice().sort((a, b) => b[1] - a[1]).slice(0, 8); if (l) o.left = l; if (m.area !== 'vegas') bay = Object.assign({}, m.cam); save(); }
     const RUN = {
       async open() { const P = S.rec.phone, s = st(); S.rec.build = window.SBS_COMMIT || ''; m.hold(true); let g; try { g = await refresh(() => document.hidden); } finally { m.hold(false); } const hz = 1000 / pct(g, .5);   // (the map held meanwhile: no frame, and nothing made, which would read as a slow screen)

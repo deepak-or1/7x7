@@ -1,4 +1,4 @@
-// The glow of the night (js/map3d/glow.js) and its switch: ?m3d-glow=old leaves every shader as it was; so does a map without the night it belongs to; no part of it has an amount in Las Vegas, by day or under a lens; the picture's alpha tells
+// The glow of the night (js/map3d/glow.js) and its switch: ?m3d-glow=old leaves every shader as it was; so does a map without the night it belongs to; the bay's amount is 0 in Las Vegas and Las Vegas's 0 round the bay, both by day or under a lens; a sign's letters have a mark of their own and take no halo; the picture's alpha tells
 // a source from a wall, from a wet street, from water, however many lamps lie over one another; the piers' light ends at the deck's edge; under a lens a lamp's pool is the one it was and a car throws no cone; the halo stays when the last stage
 // is given up, and its pictures, and the one it is then read from, are alive only while a frame needs them.
 //   node --test tools/glow-test.cjs
@@ -16,10 +16,11 @@ test('with ?m3d-glow=old every shader piece of js/map3d/far.js is the one it is 
   for (const f of ['', '&m3d-fast=old']) { const old = load('?m3d-glow=old' + f).far, none = load('?x' + f, ['far']).far, now = load('?x' + f).far; let n = 0; for (const k in none) if (typeof none[k] === 'string') { assert.equal(old[k], none[k], k); if (now[k] !== none[k]) n++; } assert.ok(n >= 3, 'and with the glow some differ'); assert.ok(!Object.values(old).some(v => typeof v === 'string' && /m3dGlu|m3dGs|m3dWs|m3dHeat/.test(v))); }
 });
 
-test('none of it by day, in Las Vegas or under a lens; the rain reaches it by night alone', () => {
+test('none of it by day or under a lens, round the bay or in Las Vegas, and never the two at once; the rain reaches it by night alone', () => {
   const M = load(), s = o => Object.assign({ dark: true, bay: true, plain: false, tw: 1, rain: 0, px: 0.001, d: 9, still: true }, o); M.far.step(s({ rain: 0.8 }), 16); assert.equal(M.far.F.w, 1); assert.equal(M.glow.U.x, 0.8);
   for (const o of [{ dark: false, rain: 1 }, { bay: false }, { plain: true }]) { M.far.step(s(o), 16); assert.equal(M.far.F.w, 0); } M.far.step(s({ dark: false, rain: 1 }), 16); assert.equal(M.glow.U.x, 0); assert.equal(M.glow.U.y, 0, 'no marks until the stage draws');
-  assert.match(post, /const night = \(\) => GW && K\.glow > 0 && M3D\.far \? PT\.state\.x \* M3D\.far\.F\.w : 0;/);
+  M.far.step(s({}), 16); assert.equal(M.glow.U.z, 0, 'round the bay none of Las Vegas\'s'); M.far.step(s({ bay: false }), 16); assert.equal(M.glow.U.z, 1); assert.equal(M.far.F.w, 0); for (const o of [{ dark: false }, { plain: true }]) { M.far.step(s(Object.assign({ bay: false }, o)), 16); assert.equal(M.glow.U.z, 0); }
+  assert.match(post, /const night = \(\) => GW && K\.glow > 0 && M3D\.far \? PT\.state\.x \* Math\.max\(M3D\.far\.F\.w, GLO\.U\.z\) : 0;/);
 });
 
 test('the marks in the alpha: each kind of thing has a range of its own, as js/map3d/glow.js MARK writes them and LAMPS and STREAKS read them, also in 8 bits', () => {
@@ -35,15 +36,15 @@ test('the marks in the alpha: each kind of thing has a range of its own, as js/m
 });
 
 test('no smoothstep with its two edges the wrong way round, which GLSL leaves undefined', () => {
-  const G = load().glow, all = [G.COMMON, G.MARK, G.WIN, G.LAMP.size, G.LAMP.light(''), G.LAMPS, G.HALO, G.STREAKS].join('\n'), num = '(?:vec2\\()?([\\d.]+)(?:, ([\\d.]+))?\\)?'; let n = 0;
+  const G = load().glow, all = [G.COMMON, G.MARK, G.WIN, G.LAMP.size, G.LAMP.light(''), G.LAMPS, G.HALO, G.STREAKS, G.LVWIN, G.LVPANE, G.LVMARK].join('\n'), num = '(?:vec2\\()?([\\d.]+)(?:, ([\\d.]+))?\\)?'; let n = 0;
   for (const m of all.matchAll(new RegExp('smoothstep\\(' + num.replace('?\\)?', '?\\)?') + ', (?:vec2\\()?([\\d.]+)', 'g'))) { n++; assert.ok(Number(m[1]) < Number(m[3]), m[0]); } assert.ok(n > 20);
 });
 
 test('under a lens (m3dFv.w 0) a lamp\'s pool is the one it was, to the number, and a car\'s cone is nothing; with the glow the pool is wider by the mix', () => {
-  const street = read('js/map3d/street.js'), kinds = /GLO && !strip \? R\.big \? ([\d.]+) : ([\d.]+) : 7,/.exec(street); assert.ok(kinds, 'on the Strip a pool of the old kind'); assert.ok(street.includes('const w = (R.big ? .088 : .092) * k, W = w * 1.45'), 'made at the size it had');
-  const m = /aA\.w > 7\.01 && aA\.w < 7\.1 \? 1\.0 \+ \(aA\.w - 7\.0\) \* 10\.0 \* m3dFv\.w : 1\.0, stT = 0\.5 \+ \(position\.x - 0\.5\) \* stK, stW = aC\.x \* stK;/.exec(street); assert.ok(m, 'the numbers here are its');
+  const street = read('js/map3d/street.js'), kinds = /GLO \? strip \|\| !R\.big \? ([\d.]+) : ([\d.]+) : 7,/.exec(street); assert.ok(kinds); kinds.splice(1, 2, kinds[2], kinds[1]); assert.ok(street.includes('const w = (R.big ? .088 : .092) * k, W = w * 1.45'), 'made at the size it had');
+  const m = /aA\.w > 7\.01 && aA\.w < 7\.1 \? 1\.0 \+ \(aA\.w - 7\.0\) \* 10\.0 \* ' \+ GLO\.ON \+ ' : 1\.0, stT = 0\.5 \+ \(position\.x - 0\.5\) \* stK, stW = aC\.x \* stK;/.exec(street); assert.ok(m, 'the numbers here are its');
   const K = (kind, w) => { kind = Math.fround(kind); return kind > 7.01 && kind < 7.1 ? 1 + (kind - 7) * 10 * w : 1; }; for (const [q, by] of [[kinds[1], 1.65], [kinds[2], 1.35], [7, 1]]) { assert.equal(K(+q, 0), 1); assert.ok(Math.abs(K(+q, 1) - by) < 1e-4); assert.ok(+q < 7.1, 'no cone'); }
-  assert.ok(street.includes('if (vM.z > 7.1) stGlow = vec3(0.);') && street.includes('stGlow = mix(stGlow, gc, m3dFv.w)') && street.includes('aA.w > 7.1 && aA.w < 7.4 && m3dFv.w <= 0.0) gl_Position = vec4(0.0, 0.0, 2.0, 1.0)'), 'a cone is laid from nothing, and not drawn at all at 0');
+  assert.ok(street.includes('if (vM.z > 7.1) stGlow = vec3(0.);') && street.includes('stGlow = mix(stGlow, gc, ${GLO.ON})') && load().glow.ON === '(m3dFv.w + m3dGlu.z)' && street.includes('aA.w > 7.1 && aA.w < 7.4 && m3dFv.w <= 0.0) gl_Position = vec4(0.0, 0.0, 2.0, 1.0)'), 'a cone is laid from nothing, and not drawn at all at 0');
 });
 
 // the last stage itself (js/map3d/post.js), with the graphics card and three.js stood in for: which pictures are alive, and how many bytes they hold, from one frame to the next
@@ -83,7 +84,7 @@ test('the lights drawn out on the bay fade with the height and are nothing where
 });
 
 test('a program of the halo\'s that the graphics card refuses is found out the first night, not only at the first frame of the day', () => {
-  for (const on of [true, false]) { const g = stage(); g.F.w = 0; g.frame(true); assert.equal(g.P.state().ok, true); g.S.bad = m => on ? /vec4 lm\(/.test(m.fragmentShader) : /knee\(halo\(c, vUv\)\)/.test(m.fragmentShader); g.F.w = 1; g.frame(on); assert.equal(g.P.state().ok, false, on ? 'the lamps\'' : 'the copy\'s'); assert.equal(g.said.length, 1); assert.equal(g.S.drawn[g.S.drawn.length - 1], null, 'that frame drawn again, straight to the canvas'); assert.equal(g.live().length, 0); g.frame(on); assert.equal(g.said.length, 1); }
+  for (const on of [true, false]) { const g = stage(); g.F.w = 0; g.frame(true); assert.equal(g.P.state().ok, true); g.S.bad = m => on ? /vec4 lm\(/.test(m.fragmentShader) : /knee\(mix\(halo\(c, vUv\)/.test(m.fragmentShader); g.F.w = 1; g.frame(on); assert.equal(g.P.state().ok, false, on ? 'the lamps\'' : 'the copy\'s'); assert.equal(g.said.length, 1); assert.equal(g.S.drawn[g.S.drawn.length - 1], null, 'that frame drawn again, straight to the canvas'); assert.equal(g.live().length, 0); g.frame(on); assert.equal(g.said.length, 1); }
   const g = stage(); g.F.w = 0; g.frame(true); g.S.lost = true; g.S.bad = () => true; g.F.w = 1; g.frame(true); assert.equal(g.P.state().ok, true, 'a lost context says nothing of a program');
 });
 
@@ -101,5 +102,26 @@ test('the light on a deck: a square under each lamp, level with the deck, and to
 test('wired in: the file before the night it belongs to; the halo in the frame without the stage too; the build is named', () => {
   const page = read('index.html'); assert.ok(page.indexOf('src="js/map3d/glow.js"') > 0 && page.indexOf('src="js/map3d/glow.js"') < page.indexOf('src="js/map3d/far.js"'));
   assert.ok(post.includes('plain(scene, camera, ok ? hk : 0, fair, g)')); assert.ok(/copyG\.uniforms\.tC\.value = pic; pass\(copyG, null\)/.test(post)); assert.ok(/dispose\(\) \{ free\(\); freePlain\(\); freeHalo\(\);/.test(post));
-  assert.ok(map.startsWith("window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-29 night glow'"));
+  assert.ok(map.startsWith("window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-29 night glow las vegas'"));
+});
+
+test('Las Vegas: what a point of the Strip\'s models is, in the alpha: a trim a source, a lit window one but never of the wide halo, a wall, a fountain, a screen and the Sphere none, and a name\'s strokes a mark no other thing has', () => {
+  const G = load().glow, m = /lvSg > 0\.5 \? ([\d.]+) : vGlow < 0\.0 \? 0\.0 : twK > 6\.5 \? ([\d.]+) - ([\d.]+) \* clamp\(m3dGs, 0\.0, 1\.0\) : vGlow > 0\.0 \? ([\d.]+) : ([\d.]+)\);/.exec(G.LVMARK).slice(1).map(Number), b = v => Math.round(255 * (1 - v)) / 255, src = v => Math.max(0, Math.min(1, (v - 0.9) * 10));
+  assert.ok(src(b(m[1])) < 0.02 && src(b(m[4])) < 0.02, 'a wall'); assert.ok(src(b(m[1] - m[2])) > 0.6 && src(b(m[1] - m[2])) < 0.74, 'a lit window'); assert.ok(src(b(m[3])) < 0.5); const sign = b(m[0]); assert.ok(Math.abs(sign - G.SIGN) < 0.003); assert.equal(src(sign), 0);
+  for (const s of [G.HALO, G.LAMPS]) assert.ok(s.includes('- ' + G.SIGN + ')'), 'the number is theirs'); const letter = a => { const t = Math.max(0, Math.min(1, (Math.abs(a - G.SIGN) - 0.012) / 0.018)); return 1 - t * t * (3 - 2 * t); }; assert.ok(letter(sign) > 0.999, 'no halo on a letter'); for (const a of [1, b(m[1]), b(m[3]), b(m[1] - m[2]), 0.62, 0]) assert.equal(letter(a), 0, 'on all else there is: ' + a);
+  assert.ok(G.LAMPS.includes('s = 0.2 * uSg') && G.HALO.includes('return uSg * ('), 'neither round the bay, where uSg is 0');
+});
+
+test('a stroke of a name says so in its light, only where the Strip\'s own walls are drawn, whose shader alone reads it', () => {
+  const M = load(), G = M.glow; assert.equal(G.stroke(), 0); M.lvRoad = true; M.paint = { LVFACE: 'x' }; assert.equal(G.stroke(), G.STROKE); for (const lit of [0.3, 0.8, 1, 2.5]) { const g = Math.fround(-lit - G.STROKE); assert.ok(g < -0.5 * G.STROKE); assert.ok(Math.abs(g + G.STROKE + lit) < 1e-4, 'and its light comes back'); }
+  for (const [f, n] of [['icons-lv2', 2], ['icons-lv4', 1]]) assert.equal((read('js/map3d/' + f + '.js').match(/ - (?:stroke\(\)|\(M3D\.glow \? M3D\.glow\.stroke\(\) : 0\))/g) || []).length, n, f); assert.ok(map.includes("GLO.LVMARK)") && map.includes('lvSg = step(vGlowA, -0.5 * ${GLO.STROKE}.0)'));
+});
+
+test('Las Vegas has a softer halo than the bay, no light drawn out on wet streets, and its share of a wide light never passes 1, or the halo came to a hard ring', () => {
+  const g = stage(); g.M.glow.U.x = 1; g.frame(true); const bay = Object.assign({}, g.uni('uGw')); assert.equal(g.uni('uSg'), 0); assert.ok(bay.y > 0); g.F.w = 0; g.M.glow.U.z = 1; g.frame(true); const lv = g.uni('uGw'); assert.equal(g.uni('uSg'), 1); assert.equal(lv.y, 0); assert.ok(Math.abs(lv.x / bay.x - g.M.glow.K.lv) < 1e-9 && g.M.glow.K.lv < 1);
+  assert.equal(g.P.state().halo.length, 6, 'the same six small pictures'); g.M.glow.U.z = 0; g.frame(true); assert.equal(g.P.state().halo, null); assert.ok(g.M.glow.HALO.includes('if (uSg > 0.0) { kb = min(kb, 1.0); kw = min(kw, 1.0); }'));
+});
+
+test('the Strip\'s lamp pools: its gold lamps alone, by night and near, and nothing with ?m3d-glow=old', () => {
+  assert.match(map, /function lvPools\(p\) \{ if \(!GLO \|\| !p\.land \|\| p\.pools\) return; const L = \(p\.lights \|\| \[\]\)\.filter\(l => l\.kind === 'gold'/); assert.ok(map.includes('p.pools.visible = c.d < 16 && GLO.U.z > 0'));
 });

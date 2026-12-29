@@ -30,7 +30,7 @@
   // each frame, before the scene is drawn. s: { dark, bay (not Las Vegas), plain (a lens, a filter, the veil or the quiz), tw, dawn, rain, cloud, fog, gold (js/sky.js), px, d, still (reduced motion) }. dt can be a few ms below 0, on the first frame after the map is woken by a touch. True while something eases
   function step(s, dt) {
     const to = s.plain ? 0 : 1, z1 = got ? 1 : 0, first = k === null, by = Math.max(0, dt), go = (v, t, ms) => first || s.still ? t : t > v ? Math.min(t, v + by / ms) : Math.max(t, v - by / ms); k = go(k, to, 320); F.z = go(F.z, z1, 400);
-    const e = k * k * (3 - 2 * k), dusk = s.dark ? 1 - cl(s.tw) : 0; F.x = s.px; F.y = s.d; F.w = N && s.dark && s.bay ? e : 0; if (GLO) GLO.U.x = s.dark ? cl(s.rain) : 0;
+    const e = k * k * (3 - 2 * k), dusk = s.dark ? 1 - cl(s.tw) : 0; F.x = s.px; F.y = s.d; F.w = N && s.dark && s.bay ? e : 0; if (GLO) { GLO.U.x = s.dark ? cl(s.rain) : 0; GLO.U.z = s.dark && !s.bay ? e : 0; }
     W.x = (1 - 0.6 * dusk) * (1 - 0.1 * cl(s.rain)); W.y = s.dawn ? 1 - 0.55 * dusk : 1; W.z = D && !s.dark && s.bay ? e * F.z : 0; W.w = (1 - 0.85 * cl(Math.max(s.cloud || 0, s.rain || 0, 0.7 * (s.fog || 0)))) * (1 - 0.5 * cl(s.gold || 0)); return k !== to || F.z !== z1;
   }
 

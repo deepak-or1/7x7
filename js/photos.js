@@ -530,8 +530,10 @@ window.Photos = (() => {
   const artOf = el => el.dataset.art || '', artCls = a => a && artSeen.has(a) ? ' art' : '';
   if (document.addEventListener) { document.addEventListener('load', e => { const t = e.target; if (!t.classList || !t.classList.contains('hero-art')) return; const h = t.parentNode; if (!h || !h.classList.contains('cover') || h.classList.contains('loading')) return; artSeen.add(h.dataset.art); h.classList.add('art'); }, true);
     document.addEventListener('error', e => { const t = e.target; if (!t.classList || !t.classList.contains('hero-art')) return; const h = t.parentNode; t.remove(); if (h && h.classList) { h.classList.remove('art'); artSeen.delete(h.dataset.art); } }, true); } // (an image that fails: back to the plain cover, also when it had loaded before)
-  const cover = (o = {}) => `<div class="hero cover deco${artCls(o.art)}"${look(o)} aria-hidden="true">${artImg(/^[a-z0-9-]+$/.test(o.art || '') ? o.art : '')}<span class="hero-e">${esc(o.e || '')}</span></div>`; // photos unavailable here: the same cover, decorative only; needs no init
-  const block = (owner, label, writable, o = {}) => `<div class="hero cover loading"${look(o)} data-owner="${esc(owner)}" data-label="${esc(label)}" data-w="${writable ? 1 : 0}"`
+  // o.alt (js/app.js heroAlt): { cls, html }, a picture of another kind shown while there are no photos, in place of the drawing
+  const altOf = o => o.alt ? ` data-alt="${esc(o.alt.cls)}" data-alth="${esc(o.alt.html)}"` : '';
+  const cover = (o = {}) => o.alt ? `<div class="hero ${esc(o.alt.cls)}"${look(o)}${altOf(o)}>${o.alt.html}</div>` : `<div class="hero cover deco${artCls(o.art)}"${look(o)} aria-hidden="true">${artImg(/^[a-z0-9-]+$/.test(o.art || '') ? o.art : '')}<span class="hero-e">${esc(o.e || '')}</span></div>`; // photos unavailable here: the same cover, decorative only; needs no init
+  const block = (owner, label, writable, o = {}) => `<div class="hero cover loading"${look(o)} data-owner="${esc(owner)}" data-label="${esc(label)}" data-w="${writable ? 1 : 0}"${altOf(o)}`
     + (o.badge ? ` data-be="${esc(o.badge.e || '')}" data-bt="${esc(o.badge.t || '')}"` : '')
     + (o.extras && o.extras.length ? ` data-x="${esc(JSON.stringify(o.extras.slice(0, XMAX).map(x => ({ owner: x.owner, label: x.label }))))}"` : '') + '></div>';
   function sourcesOf(el) { // [own, ...extras]: no repeats, at most XMAX extras
@@ -565,7 +567,7 @@ window.Photos = (() => {
     if (vs === 'unknown' && (write || vids)) vid.check(); // asked once, the first time a hero that may add (or shows a video) is drawn
     if (vid && !vsub) { vsub = true; vid.onChange(() => { document.querySelectorAll('.hero[data-owner]').forEach(h => { if (!h._raf) h._raf = requestAnimationFrame(() => { h._raf = 0; if (h.isConnected) draw(h); }); }); if (lb) showLb(true); }); }
     if (vids) { watch(el); if (vs === 'on') list.forEach(p => { if (p.v) vid.url(p.owner, p.id); }); } // the addresses worked out now (no request), so the viewer can start playing inside the tap
-    const sig = JSON.stringify([mode, list.map(p => p.owner + '/' + p.id + (p.v ? '+v' : '')), write, full, e.busy > 0, vs]);
+    const sig = JSON.stringify([mode, list.map(p => p.owner + '/' + p.id + (p.v ? '+v' : '')), write, full, e.busy > 0, vs]) + (el.dataset.alt ? el.dataset.alt + el.dataset.alth : '');
     if (el._sig === sig) { fill(el, list); return; } // the same slides: keep the slide, the focus and the decoded images; only better copies move in
     el._sig = sig;
     const old = el.querySelector('.hero-track'), oldI = old ? slideAt(old) : 0, was = old && old.children[oldI], keep = was ? was.dataset.o + '/' + was.dataset.id : null;
@@ -580,10 +582,10 @@ window.Photos = (() => {
         + (n > 1 ? (n <= DOTS ? `<span class="hero-dots" aria-hidden="true">${list.map(() => '<i></i>').join('')}</span>` : '<span class="hero-chip hero-count" aria-hidden="true"></span>')
           + `<button type="button" class="hero-nav prev" aria-label="Previous photo">${CHEV('M15 5l-7 7 7 7')}</button><button type="button" class="hero-nav next" aria-label="Next photo">${CHEV('M9 5l7 7-7 7')}</button>` : '')
         + (write ? `<button type="button" class="hero-chip hero-add" data-ph-add ${addTxt ? 'disabled' : ''} aria-label="${esc(full ? `${cap} of ${cap} photos, the limit` : busy ? 'Adding photos' : (vs === 'on' ? 'Add photos or videos of ' : 'Add photos of ') + own.label)}">${addTxt || (vs === 'on' ? '+ Photo<span class="vd-or"> or video</span>' : '+ Photo')}</button>` : '');
-    } else if (mode === 'empty') html = `${artImg(artOf(el))}<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`
+    } else if (mode === 'empty') html = (el.dataset.alt ? el.dataset.alth : `${artImg(artOf(el))}<span class="hero-e" aria-hidden="true">${esc(el.dataset.e)}</span><p class="hero-msg">No photos yet</p>`)
       + (write ? `<button type="button" class="hero-cta" data-ph-add ${busy ? 'disabled' : ''}>${busy ? addLabel(e) : vs === 'on' ? 'Add a photo or video' : 'Add the first photo'}</button>` : '');
     const mk = [...el.classList].filter(c => /^m-/.test(c)); // a screen's entrance still playing on the hero (js/motion.js) carries on through this redraw
-    el.className = 'hero ' + (mode === 'photos' ? 'has' : 'cover') + (mode === 'loading' ? ' loading' : mode === 'empty' ? artCls(artOf(el)) : ''); if (mk.length) el.classList.add(...mk);
+    el.className = 'hero ' + (mode === 'photos' ? 'has' : mode === 'empty' && el.dataset.alt || 'cover') + (mode === 'loading' ? ' loading' : mode === 'empty' && !el.dataset.alt ? artCls(artOf(el)) : ''); if (mk.length) el.classList.add(...mk);
     el.innerHTML = html; if (mode === 'photos') fadeIn(el);
     if (write) el.querySelectorAll('[data-ph-add]').forEach(b => b.addEventListener('click', () => pick(own.owner, own.label)));
     const track = el.querySelector('.hero-track');
@@ -606,6 +608,7 @@ window.Photos = (() => {
     } else if (pv && pv.hero === el) stopPv();
     const f = focus === 'add' ? el.querySelector('[data-ph-add]:not([disabled])') : focus ? [...el.querySelectorAll('.hero-slide')].find(b => b.dataset.o + '/' + b.dataset.id === focus) : null;
     if (f) f.focus({ preventScroll: true });
+    if ('alt' in el.dataset) el.dispatchEvent(new CustomEvent('hero:drawn', { bubbles: true })); // js/app.js puts the street map in it, or back in its own place
   }
   // a photo not shown yet this visit is held clear (css/app.css, Motion M12) until it has loaded, then fades in; a redraw of one
   // already seen shows it at once

@@ -48,6 +48,48 @@ test('photos and videos come before all of these: the other top is drawn only on
   assert.deepEqual(top([], true), ['hero h-quote', true, false, false]); assert.deepEqual(top([], false), ['hero cover', false, false, true], 'the drawing, as before');
 });
 
+// ---- the chip that names the place a photo is from ----
+test('the place chip on a photo opens that place\'s page: a button when there is a page to open, the same words as text when there is none', () => {
+  const src = between('  function srcChip(', '  function chipTap(', read('js/photos.js'));
+  const mk = tag => ({ tagName: tag, className: 'hero-chip hero-src', hidden: true, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, replaceWith(n) { this.to = n; } });
+  const run = (p, source, before, from = 'SPAN') => { const c0 = mk(from), c = vm.runInNewContext(`${src}; srcChip(c0, p, before)`, { c0, p, before, source, PIN: '<pin>', GO: '<go>', esc: x => String(x).replace(/</g, '&lt;'), document: { createElement: t => mk(t.toUpperCase()) } }); c.from = c0; return c; };
+  const went = [], shut = [], p = { owner: 's1', label: 'Tartine <Bakery>', own: false };
+  const b = run(p, o => () => went.push(o), () => shut.push(went.length));
+  assert.equal(b.tagName, 'BUTTON'); assert.equal(b.from.to, b, 'the button takes the text\'s place on the page'); assert.equal(b.type, 'button'); assert.equal(b.className, 'hero-chip hero-src'); assert.equal(b.hidden, false); assert.equal(b.innerHTML, '<pin><span>Tartine &lt;Bakery></span><go>'); assert.equal(b.attrs['aria-label'], 'Open Tartine <Bakery>');
+  let stopped = 0; b.onclick({ stopPropagation() { stopped++; } }); assert.deepEqual([went, shut, stopped], [['s1'], [0], 1], 'the viewer closes first, then the page opens, and the photo under the chip does not open');
+  const t = run(p, () => null); assert.equal(t.tagName, 'SPAN'); assert.equal(t.from, t, 'already text: left in place'); assert.equal(t.onclick, null); assert.equal(t.innerHTML, '<pin><span>Tartine &lt;Bakery></span>', 'no page: text, as before');
+  const back = run(p, () => null, null, 'BUTTON'); assert.equal(back.tagName, 'SPAN'); assert.equal(back.from.to, back, 'the next photo has no page: the button gives way to text');
+  assert.equal(run(p, null).tagName, 'SPAN', 'no hook (a test, an older caller)'); assert.equal(run(p, () => { throw new Error('x'); }).tagName, 'SPAN', 'a hook that throws draws the text');
+  const own = run({ owner: 's1', label: 'A', own: true }, () => () => went.push('own')); assert.equal(own.hidden, true); assert.equal(own.onclick, null, 'the page\'s own photos carry no chip');
+  let n = 0; const gone = run(p, () => n++ ? null : () => went.push('late')); gone.onclick({ stopPropagation() {} }); assert.deepEqual(went, ['s1'], 'a place that went away between the drawing and the tap opens nothing');
+  const P = read('js/photos.js'); assert.match(P, /srcChip\(el\.querySelector\('\.hero-src'\), p\);/); assert.match(P, /srcChip\(el\.querySelector\('\.lb-src'\), p, \(\) => close\(true\)\);/); assert.match(app, /onTaken: photoTaken, source: srcPage \}/);
+});
+
+test('on a hero the chip takes no touch, so a swipe that starts on it still moves the photos: the photo under it hands it the tap', () => {
+  const src = between('  function chipTap(', '  function draw(el) {', read('js/photos.js')), css = read('css/app.css');
+  const tap = (x, y, chip = true) => { let clicks = 0; const c = { getBoundingClientRect: () => ({ left: 12, top: 178, right: 145, bottom: 208 }), click() { clicks++; } }; const asked = [];
+    const hit = vm.runInNewContext(`${src}; chipTap(el, ev)`, { el: { querySelector: q => { asked.push(q); return chip ? c : null; } }, ev: { clientX: x, clientY: y } }); assert.deepEqual(asked, ['button.hero-src:not([hidden])']); return [hit, clicks]; };
+  assert.deepEqual(tap(60, 190), [true, 1]); assert.deepEqual(tap(8, 172), [true, 1], 'within a finger of it'); assert.deepEqual(tap(150, 214), [true, 1]);
+  assert.deepEqual(tap(195, 370), [false, 0], 'the photo itself: the viewer'); assert.deepEqual(tap(160, 190), [false, 0]); assert.deepEqual(tap(60, 220), [false, 0]);
+  assert.deepEqual(tap(0, 0), [false, 0], 'Enter on the photo'); assert.deepEqual(tap(60, 190, false), [false, 0], 'text, or no chip: the viewer, as before');
+  assert.match(read('js/photos.js'), /addEventListener\('click', ev => \{ if \(!chipTap\(el, ev\)\) open\(srcs, \+b\.dataset\.i\); \}\)/);
+  assert.match(css, /\n\.hero-src \{[^}]*pointer-events: none;/); assert.doesNotMatch(css, /button\.hero-src[^{]*\{[^}]*pointer-events/, 'the button on a hero lets touches through');
+});
+
+test('where the chip goes: the spot the photo is of (the entry it is folded into), or the section; nowhere when that page is the one in view', () => {
+  const src = between('  const srcPage = owner => {', '  const vibeLook =');
+  const world = (loc, view) => { const went = [], asked = [], state = { spots: { s1: { hood: 'Mission', sub: 'Valencia' }, s2: { hood: 'Mission', also: ['old.1'] } }, loc: { spot: null, hood: 'Mission', sub: null, road: null, ...loc }, view: view || null };
+    const ctx = { state, ownerKey: { spot: id => id.replace(/\./g, '_'), section: (h, s) => 'h-' + h.toLowerCase() + '--' + s.toLowerCase() }, alsoOf: id => state.spots[id].also || [], subs: h => { asked.push(h); return h === 'Mission' ? [{ name: 'Valencia' }] : []; }, go: (l, o) => went.push([l, o]) };
+    return { went, asked, at: o => { const f = vm.runInNewContext(`${src}; srcPage(o)`, { ...ctx, o }); if (f) f(); return !!f; } }; };
+  let w = world(); assert.equal(w.at('s1'), true); assert.equal(w.at('old_1'), true); assert.equal(w.at('h-mission--valencia'), true); assert.equal(w.at('h-mission'), false, 'the place itself has no chip to follow'); assert.equal(w.at('nobody'), false);
+  assert.deepEqual(plain(w.went), [[{ spot: 's1' }, { tap: true }], [{ spot: 's2' }, { tap: true }], [{ hood: 'Mission', sub: 'Valencia' }, { tap: true }]]); assert.deepEqual(w.asked, ['Mission', 'Mission', 'Mission'], 'only the sections of the place in view, and only for a photo that is no spot\'s');
+  w = world({ hood: null }); assert.equal(w.at('h-mission--valencia'), false); assert.deepEqual(w.asked, []);
+  w = world({ spot: 's2' }); assert.equal(w.at('old_1'), false, 'a folded entry\'s photo on its own spot\'s page'); assert.equal(w.at('s1'), true);
+  w = world({ spot: 's2', hood: 'Castro', sub: 'Stale' }); assert.equal(w.at('old_1'), false, 'the same, when the place in view is a sync behind');
+  w = world({ sub: 'Valencia' }); assert.equal(w.at('h-mission--valencia'), false); assert.equal(w.at('s1'), true, 'a spot\'s photo on its section\'s page');
+  w = world({ spot: 's1', sub: 'Valencia' }); assert.equal(w.at('s1'), false); assert.equal(w.at('h-mission--valencia'), true, 'a section\'s photo seen from a spot in it'); w = world({ spot: 's1', sub: 'Valencia' }, 'log'); assert.equal(w.at('s1'), true, 'from another view of that spot');
+});
+
 // ---- the order ----
 test('the order is the picks\', whatever the stars; a spot never picked has no place, and a bookmark or another category is not in it', () => {
   const w = load(); w.put('a', 'four, old'); w.put('b', 'four, new'); w.put('c', 'four, second', { rk: 2 }); w.put('d', 'two, first', { rating: 2, rk: 1 }); w.put('e', 'five', { rating: 5 }); w.put('f', 'no stars', { rating: 0 }); w.put('g', 'bookmark', { status: 'want', rating: 0, rk: 0.5 }); w.put('h', 'coffee', { kind: 'coffee', rk: 9 });

@@ -113,8 +113,8 @@ test('the light goes with the night: the moon, or under a lens the older night\'
   assert.deepEqual(m.farSun(), OWN.key); assert.equal(m.env.key.color.v, 20); assert.equal(m.env.waterU.uSunC.value.v, 20); assert.equal(m.env.hemi.intensity, 1);
   m.set({ pkLens: false }); m.settle(); m.env.key.intensity = 7; m.set({ area: { id: 'vegas' }, LK: Object.assign({ own: null }, MOON) }); assert.doesNotThrow(() => m.frame()); assert.equal(m.far.F.w, 0); assert.equal(m.env.key.intensity, 7, 'Las Vegas: left alone'); assert.deepEqual(m.farSun(), MOON.key);
   assert.ok(cut('      { const ky = farSun(L), az = ', '\n').includes('el = ky.el'), 'the shadows\' light stands there');
-  // it turns in one step, half way, as each turn draws the shadows again; its colours go on easing. ?m3d-fast=old: a little each frame
-  const stands = q => { const m = wired(q), at = new Set(), col = new Set(); m.set({ LK: Object.assign({ own: OWN }, MOON) }); m.settle(); m.set({ pkLens: true }); do { m.frame(); at.add(m.farSun().az); col.add(m.env.key.color.v); } while (m.far.F.w > 0); return [at.size, col.size]; }, [a, b] = stands(''), [a0, b0] = stands('?m3d-fast=old'); assert.equal(a, 2); assert.ok(b > 8 && a0 > 8 && b0 === b);
+  // it turns a little each frame, as its colours do, never in a step; with ?m3d-fast=old too
+  const stands = q => { const m = wired(q), at = new Set(), col = new Set(); m.set({ LK: Object.assign({ own: OWN }, MOON) }); m.settle(); m.set({ pkLens: true }); do { m.frame(); at.add(m.farSun().az); col.add(m.env.key.color.v); } while (m.far.F.w > 0); return [at.size, col.size]; }, [a, b] = stands(''), [a0, b0] = stands('?m3d-fast=old'); assert.ok(a > 8 && b > 8 && a0 === a && b0 === b);
 });
 
 test('the page asks ahead for the picture where it is drawn from, and nowhere else', () => {

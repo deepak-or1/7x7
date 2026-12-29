@@ -384,6 +384,16 @@
   }
   // flags(): yes or no by a whole number from 0, as a Map's get, set and clear: a byte each, in pages of 256
   function flags() { let P = new Array(32768).fill(null), M = new Map(); return { get(k) { if (!(k >= 0 && k < 8388608)) return M.get(k); const p = P[k >> 8], v = p ? p[k & 255] : 0; return v ? v === 2 : undefined; }, set(k, v) { if (!(k >= 0 && k < 8388608)) return void M.set(k, v); (P[k >> 8] || (P[k >> 8] = new Uint8Array(256)))[k & 255] = v ? 2 : 1; }, clear() { P.fill(null); M.clear(); } }; }
+  // numbers(T): a long list of numbers while a mesh is made (js/map3d/coast.js), in pages of 65,536 of the kind T instead of one plain list, which is copied whole to a larger one each time it is full, and is 8 bytes a number whatever it holds:
+  // the lists the shore is made with stood at 88 MB at the end, and had left twice that behind. add(v) to the end, at(k), put(k, v); copy(A, f) (a generator: it leaves off after every page) gives them all as one array of the kind A, each through f;
+  // take the same, letting go of each page as it is read. What is read again while the mesh is made must be kept in full: T is Float64Array there. ?m3d-lists=old: plain lists, as before
+  const LISTS_OLD = /[?&]m3d-lists=old(?:&|$)/.test(location.search);
+  function numbers(T) {
+    if (LISTS_OLD) { const l = [], copy = function* (A, f) { const o = new A(l.length); for (let k = 0; k < l.length; k++) { if (!(k & 65535) && k) yield; o[k] = f ? f(l[k]) : l[k]; } return o; }; return { get length() { return l.length; }, add(v) { l.push(v); }, at: k => l[k], put(k, v) { l[k] = v; }, copy, take: copy, clear() { l.length = 0; } }; }
+    let P = [], p = null, n = 0; const all = function* (A, f, go) { const o = new A(n); for (let i = 0, k = 0; k < n; i++) { if (i) yield; const q = P[i]; for (let e = 0; e < 65536 && k < n; e++, k++) o[k] = f ? f(q[e]) : q[e]; if (go) P[i] = null; } if (go) { P = []; p = null; n = 0; } return o; };
+    return { get length() { return n; }, add(v) { const e = n & 65535; if (!e) P.push(p = new T(65536)); p[e] = v; n++; }, at: k => P[k >>> 16][k & 65535], put(k, v) { P[k >>> 16][k & 65535] = v; }, copy: (A, f) => all(A, f, false), take: (A, f) => all(A, f, true), clear() { P = []; p = null; n = 0; } };
+  }
+  window.M3D.numbers = numbers;
   window.M3D.packed = /[?&]m3d-phone=old(?:&|$)/.test(location.search) ? null : { lists, rows, coded, tiled, flags };
   window.M3D.land = { field: { grid, insideOf, insideBelow, distTo, contour, loopsOf, segsLite, ringSegs, simplify, sArea }, flat, at: flat.at, lower: flat.lower, topOf, plateOf, signature, covered, outlines, pack, unpack, blocks, buildTiles, buildLand, buildInland, extent, tri2, proj, sink, addBlock, KIND, WATER, VALLEY, VEGAS_X, LOW_V, LAND_TOP, LAND_V, FAR_DROP, SHIFT, DRY: WATER ? 0.006 : 0.04, lowAt, baseAt: x => x > VEGAS_X ? V0 : TOP0, TOP0, FLOOR, GAP, BEV, UNIT_M: Geom.UNIT_M, HX, EB };
 })();

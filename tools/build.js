@@ -38,7 +38,7 @@ top = top.replace(/\s*<title>Seven by Seven<\/title>\s*/, '');
 top = '<title>Seven by Seven</title>\n<meta name="claude:viewport-fit-sides" content="cover">\n' + top.trim();
 // the artifact keeps the flat map: the 3D map (beta) loads three.js from a CDN and its own files from beside the page, and a
 // single file has neither (js/app.js makes the flat map when window.MapView3D is not there)
-body = body.replace(/<script data-map3d>[\s\S]*?<\/script>\s*/, '').replace(/<script src="js\/map3d\.js"><\/script>\s*/, '');
+body = body.replace(/<script data-map3d>[\s\S]*?<\/script>\s*/, '').replace(/<script src="js\/(?:map3d|guard3d)\.js"><\/script>\s*/g, '');
 body = body.replace(/<script src="([^"]+)"><\/script>/g, inline);
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 const out = top + '\n' + body.trim() + '\n';

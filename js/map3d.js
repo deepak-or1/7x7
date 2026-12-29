@@ -1,4 +1,4 @@
-window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-29 phone check';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
+window.SBS_COMMIT = window.SBS_COMMIT || '3d 2026-12-29 crash guard';   // the build the speed tools print (js/map3d/bench.js): change it with every change to the 3D map
 // The 3D map (beta): a second map engine beside js/map.js, with the same members and the same options, so js/app.js drives either.
 // It is inert unless index.html also loaded three.js and js/map3d/{land,models,blocks}.js (it does when the 3D map is asked for):
 // window.MapView3D returns null without them, or without WebGL, and the app makes the flat map instead.
@@ -3392,6 +3392,7 @@ float laneDash(float s, float p, float k, float w) { return (laneSum((s + .5 * w
     refreshPalette(); resize(); build();
 
     let gpu = null; const gpuName = () => { if (gpu == null) try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(x && gl.getParameter(x.UNMASKED_RENDERER_WEBGL) || gl.getParameter(gl.RENDERER) || ''); } catch (e) { gpu = ''; } return gpu; }; // for stats(): the GPU's name, where the browser gives it
+    if (window.Guard3D) Guard3D.up(() => ready && !pumpWork() && (!COAST || csOff || !!(cs && cs.k >= 9)));   // (js/guard3d.js: whether all of the first view is made)
     return {
       is3d: true, get roadsDrawn() { return !!LRo; }, get logRoads() { return LRo; },   // roadsDrawn: the log's roads are drawn here (false: js/map3d/logroads.js is missing or failed, and the app says so on a road's page); logRoads: for tests and the console
       get cam() { return cam; }, get k() { return kNow(); }, get W() { return W; }, get H() { return H; },

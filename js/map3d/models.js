@@ -24,8 +24,27 @@
   const allOf = it => { let r; do r = it.next(); while (!r.done); return r.value; };   // (what is made a piece at a time, made in one go)
   const CELL = 1 / 8; // the window texture is 8 x 8 cells; cell (0, 0) is always lit (solid glows sample its middle)
   const PHONE_OLD = typeof location !== 'undefined' && /[?&]m3d-phone=old(?:&|$)/.test(location.search);   // (the phone's smoothness, js/map3d.js PH: the map before it)
+  // What a builder has made so far: its triangles in pages of PAGE, each a run of 33 numbers (three points, three normals, three window UVs, the glows, materials and shades), and not six plain lists, each copied whole to a larger one every time it was full: of all that opening the map
+  // left behind for the browser to clear away, those were the largest part. A model's own file still finds the six lists on it (b.pos, b.nor, b.uv, b.glow, b.mat, b.sh): their length, and any number in them, read or written (view); one that does more with one (push, slice, a list of its own
+  // put there) is given all six as the plain lists they were, from then on (lists). ?m3d-lists=old (js/map3d/land.js numbers): the plain lists from the start
+  const LISTS_OLD = PHONE_OLD || (typeof location !== 'undefined' && /[?&]m3d-lists=old(?:&|$)/.test(location.search)), PAGE = 128, RUN = 33, SIX = ['pos', 'nor', 'uv', 'glow', 'mat', 'sh'], AT = [0, 9, 18, 24, 27, 30], WIDE = [9, 9, 6, 3, 3, 3];
+  // (a finished model's pages go to the next one made: POOL of them at most, 8.7 MB, let go once none has been handed on for a while. Every number of a triangle is written when it is put down, so nothing of the model before is seen)
+  const POOL = 256; let pool = [], poolT = 0; const pageOf = () => pool.pop() || new Float64Array(PAGE * RUN);
+  const pagesBack = P => { for (const q of P) if (pool.length < POOL) pool.push(q); if (typeof setTimeout !== 'function') return; clearTimeout(poolT); poolT = setTimeout(() => { pool = []; }, 4000); };
+  function view(b, i) {
+    const w = WIDE[i], at = AT[i], v = { list: null }, num = p => { const k = typeof p === 'string' ? +p : NaN; return k >= 0 && k % 1 === 0 ? k : -1; }, all = () => { if (!v.list) b.lists(); return v.list; };
+    v.it = new Proxy([], {
+      get(_, p) { if (!v.list) { if (p === 'length') return b.n * w; const k = num(p); if (k >= 0) { const t = Math.floor(k / w); return t < b.n ? b.pages[t >> 7][(t & 127) * RUN + at + k - t * w] : undefined; } } const l = all(), q = l[p]; return typeof q === 'function' ? q.bind(l) : q; },
+      set(_, p, x) { if (!v.list) { const k = num(p), t = Math.floor(k / w); if (k >= 0 && t < b.n) { b.pages[t >> 7][(t & 127) * RUN + at + k - t * w] = x; return true; } } all()[p] = x; return true; } });
+    return v;
+  }
   class Builder {
-    constructor() { this.pos = []; this.nor = []; this.uv = []; this.glow = []; this.mat = []; this.sh = []; this.names = []; this.lights = []; this.stack = []; this.M = new THREE.Matrix4(); this.v3 = new THREE.Vector3(); }
+    constructor() { this.n = 0; this.pages = []; this.six = LISTS_OLD ? SIX.map(() => []) : null; this.views = []; this.names = []; this.lights = []; this.stack = []; this.M = new THREE.Matrix4(); this.v3 = new THREE.Vector3(); }
+    lists() { if (this.six) return; const n = this.n, P = this.pages; this.six = SIX.map((_, i) => { const w = WIDE[i], l = []; for (let t = 0; t < n; t++) { const q = P[t >> 7], o = (t & 127) * RUN + AT[i]; for (let e = 0; e < w; e++) l.push(q[o + e]); } if (this.views[i]) this.views[i].list = l; return l; }); this.pages = []; this.n = 0; pagesBack(P); }
+    // the three materials of the triangle just put down; and another glow for every corner that has the glow `from` and a material that `is` it
+    mats(x, y, z) { if (this.six) { this.six[4].splice(-3, 3, x, y, z); return; } const t = this.n - 1, q = this.pages[t >> 7], o = (t & 127) * RUN + AT[4]; q[o] = x; q[o + 1] = y; q[o + 2] = z; }
+    glows(from, is, to) { if (this.six) { const [, , , glow, mat] = this.six; for (let i = 0; i < mat.length; i++) if (glow[i] === from && is(mat[i])) glow[i] = to; return; } for (let t = 0; t < this.n; t++) { const q = this.pages[t >> 7], o = (t & 127) * RUN; for (let e = 0; e < 3; e++) if (q[o + AT[3] + e] === from && is(q[o + AT[4] + e])) q[o + AT[3] + e] = to; } }
+    get corners() { return this.six ? this.six[3].length : this.n * 3; }   // (how many corners it has)
     id(name) { let i = this.names.indexOf(name); if (i < 0) { i = this.names.length; this.names.push(name); } return i; }
     push(m) { this.stack.push(this.M.clone()); this.M.multiply(m); } pop() { this.M.copy(this.stack.pop()); }
     // place(x, y, z, ryDeg, scale, fn): build inside a moved, turned and scaled frame
@@ -34,9 +53,14 @@
     * placed(x, y, z, ry, s, fn) { this.push(this.frame(x, y, z, ry, s)); yield* window.M3D.steps(fn()); this.pop(); }   // (place, for a part made in steps)
     X(p) { const v = this.v3.set(p[0], p[1], p[2]).applyMatrix4(this.M); return [v.x, v.y, v.z]; }
     tri(m, a, b, c, na, nb, nc, ua, ub, uc, g, sa = 1, sb = 1, sc = 1) {
-      this.sh.push(sa, sb, sc);
-      this.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); this.nor.push(na[0], na[1], na[2], nb[0], nb[1], nb[2], nc[0], nc[1], nc[2]);
-      this.uv.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]); this.glow.push(g, g, g); this.mat.push(m, m, m);
+      if (!this.six) {
+        const t = this.n++, e = t & 127; let q; if (e) q = this.pages[t >> 7]; else this.pages.push(q = pageOf()); let o = e * RUN;
+        q[o++] = a[0]; q[o++] = a[1]; q[o++] = a[2]; q[o++] = b[0]; q[o++] = b[1]; q[o++] = b[2]; q[o++] = c[0]; q[o++] = c[1]; q[o++] = c[2]; q[o++] = na[0]; q[o++] = na[1]; q[o++] = na[2]; q[o++] = nb[0]; q[o++] = nb[1]; q[o++] = nb[2]; q[o++] = nc[0]; q[o++] = nc[1]; q[o++] = nc[2];
+        q[o++] = ua[0]; q[o++] = ua[1]; q[o++] = ub[0]; q[o++] = ub[1]; q[o++] = uc[0]; q[o++] = uc[1]; q[o++] = g; q[o++] = g; q[o++] = g; q[o++] = m; q[o++] = m; q[o++] = m; q[o++] = sa; q[o++] = sb; q[o] = sc; return;
+      }
+      const [pos, nor, uv, glow, mat, sh] = this.six; sh.push(sa, sb, sc);
+      pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); nor.push(na[0], na[1], na[2], nb[0], nb[1], nb[2], nc[0], nc[1], nc[2]);
+      uv.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]); glow.push(g, g, g); mat.push(m, m, m);
     }
     // rings of the same point count, skinned in order. o: { run (flat: the cells counted on from face to face), flat, cap (last ring, default true), cap0 (first ring), win: [across, up], lit: glow of a solid light }
     loft(mat, rings, o = {}) {
@@ -47,7 +71,7 @@
         const out = sub(mul(add(add(A, B), D), 1 / 3), mul(add(C[i], C[i + 1]), 0.5)); if (len(out) < 1e-9) continue;
         flip = dot(N, out) < 0; found = true;
       }
-      const firstVertex = this.glow.length;
+      const firstVertex = this.corners;
       const lit = o.lit != null, g = lit ? -o.lit : o.win ? (o.glow != null ? o.glow : 1) + (o.face || 0) * 10 : 0, solid = [CELL / 2, CELL / 2]; // a negative glow marks a solid light, tinted by its own colour
       const along = [0]; for (let i = 1; i < nr; i++) along.push(along[i - 1] + len(sub(C[i], C[i - 1]))); const tot = along[nr - 1] || 1;
       const ao = o.ao, shOf = i => ao ? lerp(ao[0], ao[1], along[i] / tot) : 1;
@@ -79,9 +103,9 @@
       // A lantern can glow more strongly at one end. Bake the ramp into its existing vertices.
       if (lit && o.litBase != null) {
         const h = C[nr - 1][1] - C[0][1];
-        if (Math.abs(h) > 1e-8) for (let j = firstVertex; j < this.glow.length; j++) {
-          const t = (this.pos[3 * j + 1] - C[0][1]) / h;
-          this.glow[j] = -lerp(o.litBase, o.lit, Math.min(1, Math.max(0, t)));
+        if (Math.abs(h) > 1e-8) for (let j = firstVertex, pos = this.pos, glow = this.glow, end = this.corners; j < end; j++) {
+          const t = (pos[3 * j + 1] - C[0][1]) / h;
+          glow[j] = -lerp(o.litBase, o.lit, Math.min(1, Math.max(0, t)));
         }
       }
     }
@@ -114,20 +138,22 @@
     finish() { return allOf(this.finishing()); }
     // finish, a piece at a time: it leaves off (yield) after every PIECE numbers written out, and gives the model
     * finishing() {
-      const g = new THREE.BufferGeometry(), n = this.pos.length / 3, PIECE = 65536;
-      const out = function* (L, T) { const A = new T(L.length); for (let i = 0, m = L.length; i < m;) { const e = Math.min(m, i + PIECE); for (; i < e; i++) A[i] = L[i]; yield; } return A; };
+      const g = new THREE.BufferGeometry(), six = this.six, n = this.corners, P0 = this.pages, PIECE = 65536;
+      const out = function* (k, T) { const j = SIX.indexOf(k), L = six && six[j], w = WIDE[j], A = new T(L ? L.length : n / 3 * w); if (L) for (let i = 0, m = L.length; i < m;) { const e = Math.min(m, i + PIECE); for (; i < e; i++) A[i] = L[i]; yield; }
+        else for (let t = 0, i = 0, m = n / 3, y = Math.floor(PIECE / w); t < m;) { const e = Math.min(m, t + y); for (; t < e; t++) { const q = P0[t >> 7]; let o = (t & 127) * RUN + AT[j]; for (let c = 0; c < w; c++) A[i++] = q[o++]; } yield; } return A; };
       // (the lists it was made from are let go here: a model is finished once, and some builders are kept alive long after by a small function that can see them (the bridges', by nearParts;
       // each square's, by its lamplight), 63 MB of plain lists in all. ?m3d-phone=old: kept, as before)
-      for (const [name, k, w] of [['position', 'pos', 3], ['normal', 'nor', 3], ['uv', 'uv', 2], ['glow', 'glow', 1]]) { g.setAttribute(name, new THREE.BufferAttribute(yield* out(this[k], Float32Array), w)); if (!PHONE_OLD) this[k] = []; }
+      for (const [name, k, w] of [['position', 'pos', 3], ['normal', 'nor', 3], ['uv', 'uv', 2], ['glow', 'glow', 1]]) { g.setAttribute(name, new THREE.BufferAttribute(yield* out(k, Float32Array), w)); if (six && !PHONE_OLD) six[SIX.indexOf(k)] = []; }
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
       // (the box and the ball round it as three.js works them out, a piece at a time)
       yield; const P = g.attributes.position, v = new THREE.Vector3(), box = g.boundingBox = new THREE.Box3(), ball = g.boundingSphere = new THREE.Sphere(); for (let i = 0; i < n; i++) { box.expandByPoint(v.fromBufferAttribute(P, i)); if (i % PIECE === PIECE - 1) yield; }
       box.getCenter(ball.center); let far = 0; for (let i = 0; i < n; i++) { far = Math.max(far, ball.center.distanceToSquared(v.fromBufferAttribute(P, i))); if (i % PIECE === PIECE - 1) yield; } ball.radius = Math.sqrt(far); yield;
-      const o = { geometry: g, mat: yield* out(this.mat, Uint8Array), shade: yield* out(this.sh, Float32Array), names: this.names.slice(), lights: this.lights, tris: n / 3 };
-      if (!PHONE_OLD) for (const k of ['mat', 'sh']) this[k] = [];
+      const o = { geometry: g, mat: yield* out('mat', Uint8Array), shade: yield* out('sh', Float32Array), names: this.names.slice(), lights: this.lights, tris: n / 3 };
+      if (!PHONE_OLD) { if (six) six[4] = six[5] = []; else pagesBack(P0); this.pages = []; this.n = 0; }
       return o;
     }
   }
+  SIX.forEach((k, i) => Object.defineProperty(Builder.prototype, k, { configurable: true, enumerable: true, get() { return this.six ? this.six[i] : (this.views[i] || (this.views[i] = view(this, i))).it; }, set(l) { this.lists(); this.six[i] = l; } }));
 
   // ---------- the bridges ----------
   // A bridge frame: x metres along the line from A to B, lat metres to the left (widened by wex), heights in metres above the
@@ -771,7 +797,7 @@
     const base = b.mat.length, parts = [];
     // (a stretch with a both: that lies in the buffers between its far look and its near one, and each of the two is drawn together with it, in one call)
     for (const s of late) if (s.both) { const v0 = b.mat.length; s.far(b); const v1 = b.mat.length; s.both(b); const v2 = b.mat.length; s.near(b); parts.push({ s, near: false, v0, n: v2 - v0 }, { s, near: true, v0: v1, n: b.mat.length - v1 }); } else for (const near of [false, true]) { const v0 = b.mat.length, make = near ? s.near : s.far; if (make) make(b); if (b.mat.length > v0) parts.push({ s, near, v0, n: b.mat.length - v0 }); }
-    const pale = SILVER.map(n => b.names.indexOf(n)); for (let i = 0; i < b.mat.length; i++) if (b.glow[i] === 0 && pale.includes(b.mat[i])) b.glow[i] = 50;
+    const pale = SILVER.map(n => b.names.indexOf(n)); b.glows(0, m => pale.includes(m), 50);
     Object.assign(out, b.finish()); const G = out.geometry; G.setDrawRange(0, base); let mesh = null; const all = [];
     // (is the camera within BR_NEAR of a stretch: asked for every part in every frame, so the stretch's direction, and the square of its length, are worked out once here)
     for (const { s } of parts) { s.d = sub(s.q, s.p); s.dd = dot(s.d, s.d); }
@@ -1161,7 +1187,7 @@
       const dir = (i, j) => { const e = lerp(e0, Math.PI / 2, i / NE), a = j / NA * Math.PI * 2; return [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)]; };
       const hue = ([x, y, z]) => { const t = 0.46 * y + 0.15 * Math.sin(2.1 * x + 1.2 * z + 0.6) + 0.07 * Math.sin(2.8 * z - 1.8 * y + 1.1 * x) + 0.36; return b.id('sph' + Math.floor((t - Math.floor(t)) * SPH_N)); };
       const at = Array.from({ length: NE + 1 }, (_, i) => Array.from({ length: NA + 1 }, (_, j) => { const d = dir(i, j), p = b.X([d[0] * R, cy + d[1] * R, d[2] * R]); return { p, n: norm(sub(p, C)), m: hue(d) }; }));
-      const skin = (u, v, w) => { b.tri(0, u.p, v.p, w.p, u.n, v.n, w.n, solid, solid, solid, -0.5); b.mat.splice(-3, 3, u.m, v.m, w.m); };
+      const skin = (u, v, w) => { b.tri(0, u.p, v.p, w.p, u.n, v.n, w.n, solid, solid, solid, -0.5); b.mats(u.m, v.m, w.m); };
       for (let i = 0; i < NE; i++) for (let j = 0; j < NA; j++) { const p = at[i][j], q = at[i][j + 1], r = at[i + 1][j + 1], s = at[i + 1][j]; skin(p, s, q); if (i < NE - 1) skin(q, s, r); }
       // the hall round its foot: dark glass lit from inside, under a white roof edge
       b.cyl('glassDark', 0, -6, 0, 76, 76, 12, 40, { win: [48, 2], glow: 1.5 }); b.cyl('white', 0, 6, 0, 78, 78, 2.2, 40);
@@ -1424,16 +1450,19 @@
     self.onmessage = e => { const d = e.data; last = last.then(() => job(d)).catch(err => self.postMessage({ op: 'fail', id: d.id, say: String(err) })); };
   }
   const BIG = 4096, REST = 1500, TURN = 200, STEP = 60, SLOW = 2000, LAST = 20000, WAIT = 6;
+  // While the map opens (SOON ms from here) it makes shapes faster than they were let go at that pace: six seconds in, the page held 130 MB that the graphics card had too, and that was the height of the opening. So for that long an array goes after
+  // REST0 ms, and the turns come every STEP0 ms, each as small as ever; not while the worker still has more than PEND bytes to pack (they are in the same page). One that was asked for again rests as long as before. ?m3d-letgo=old: the one pace throughout
+  const SOON = 45000, REST0 = 400, STEP0 = 16, PEND = 8e6, EVEN = typeof location !== 'undefined' && /[?&]m3d-letgo=old(?:&|$)/.test(location.search);
   function make(THREE, renderer, o = {}) {
     if (!(window.WeakRef && window.FinalizationRegistry && window.CompressionStream && window.DecompressionStream && window.Worker && renderer.capabilities.isWebGL2)) return null;
     let W = null; try { const u = URL.createObjectURL(new Blob(['(' + work + ')(self)'], { type: 'text/javascript' })); W = new Worker(u); URL.revokeObjectURL(u); } catch (e) { return null; }
-    const gl = renderer.getContext(), slots = new WeakMap(), all = new Map(), S = { on: false, gone: false, back: 0, backBytes: 0, backMs: 0, backBy: {}, lost: 0, packed: 0, lose: 0 }, sizes = new Map(); let Q = [], tm = 0, gap = TURN, n = 0, wait = null, late = 0, left = 0, dead = false;
-    const post = (d, t) => W.postMessage(d, t || []), stop = say => { if (dead) return; dead = true; S.on = false; Q = []; if (say) console.warn('3D map: the page keeps its arrays: ' + say); try { W.terminate(); } catch (e) {} if (wait) answer(false); };
+    const gl = renderer.getContext(), slots = new WeakMap(), all = new Map(), S = { on: false, gone: false, back: 0, backBytes: 0, backMs: 0, backBy: {}, lost: 0, packed: 0, lose: 0 }, sizes = new Map(); let Q = [], tm = 0, gap = TURN, n = 0, wait = null, late = 0, left = 0, dead = false, pend = 0; const born = performance.now(), sentTo = [];   // (pend, sentTo: the bytes the worker has yet to pack, in the order sent: it answers in that order, once for each)
+    const post = (d, t) => { if (d.op === 'put' || d.op === 'weld') { sentTo.push(d.b.byteLength); pend += d.b.byteLength; } W.postMessage(d, t || []); }, stop = say => { if (dead) return; dead = true; S.on = false; Q = []; if (say) console.warn('3D map: the page keeps its arrays: ' + say); try { W.terminate(); } catch (e) {} if (wait) answer(false); };
     // (stop: what was let go stays so, and is read back one by one by whoever asks: all of it in one go would be the very peak this is here to avoid. A context lost after that cannot be made good: regain says so)
     const answer = ok => { const f = wait; wait = null; clearTimeout(late); f(ok); };
     const forget = new FinalizationRegistry(id => { all.delete(id); S.packed -= sizes.get(id) || 0; sizes.delete(id); if (!dead) post({ op: 'drop', id }); });
     W.onerror = e => stop(e && e.message || 'its worker failed');
-    W.onmessage = e => { const d = e.data, r = d.id && all.get(d.id), a = r && r.deref(), s = a && slots.get(a);
+    W.onmessage = e => { const d = e.data, r = d.id && all.get(d.id), a = r && r.deref(), s = a && slots.get(a); if (d.op === 'put' || d.op === 'weld') pend -= sentTo.shift() || 0;
       if (d.op === 'put') { if (!d.id) { S.on = true; arm(); } else if (s) { S.packed += d.k - (sizes.get(d.id) || 0); sizes.set(d.id, d.k); } }
       else if (d.op === 'weld' && d.id < 0) { const q = made.get(-d.id); if (q) { q.P = new Uint32Array(d.P); q.I = new (d.z === 1 ? Uint8Array : d.z === 2 ? Uint16Array : Uint32Array)(d.I); } }
       else if (d.op === 'weld') { if (!s) return; s.asked = false; if (s.v() !== d.v || s.free) return void rest(s); s.P = new Uint32Array(d.P); s.I = new (d.z === 1 ? Uint8Array : d.z === 2 ? Uint16Array : Uint32Array)(d.I); s.pv = d.v; if (s.owner) { const P = new Float32Array(d.P), g = s.owner.geometry; if (!g.boundingBox && g.computeBoundingBox) g.computeBoundingBox(); if (!g.boundingSphere && g.computeBoundingSphere) g.computeBoundingSphere(); s.owner.geometry = { boundingBox: g.boundingBox, boundingSphere: g.boundingSphere, attributes: { position: { array: P, count: P.length / 3, getX: i => P[i * 3], getY: i => P[i * 3 + 1], getZ: i => P[i * 3 + 2] } }, index: { array: s.I } }; } rest(s); }
@@ -1451,15 +1480,15 @@
     const arm = () => { if (!tm && Q.length && S.on) tm = setTimeout(turn, gap); };
     // a turn: the arrays that have lain REST ms since they were sent or asked for, one or a few, to 1 MB while the map moves and 2 at rest (what is done here is a copy for the worker). The next one STEP ms on; where
     // there was nothing to do yet, later and later, to SLOW
-    function turn() { tm = 0; if (dead || S.gone) return; if (o.wait && o.wait()) return arm(); const t = performance.now(), most = o.busy && o.busy() ? 1e6 : 2e6; let by = 0, did = false; const left = [];
-      for (const s of Q) { if (by >= most || t - s.at < REST || (s.wait && t - s.at < LAST && !s.wait())) { left.push(s); continue; } s.q = false; if (s.free || s.asked || s.up !== s.v() || (s.el && !s.buf)) continue;   // (written since, and not sent yet: it comes back here when it is)
+    function turn() { tm = 0; if (dead || S.gone) return; if (o.wait && o.wait()) return arm(); const t = performance.now(), most = o.busy && o.busy() ? 1e6 : 2e6, soon = !EVEN && t - born < SOON; let by = 0, did = false; if (soon && pend > PEND) { gap = STEP; return arm(); } const left = [];
+      for (const s of Q) { if (by >= most || t - s.at < (soon && !s.again ? REST0 : REST) || (s.wait && t - s.at < LAST && !s.wait())) { left.push(s); continue; } s.q = false; if (s.free || s.asked || s.up !== s.v() || (s.el && !s.buf)) continue;   // (written since, and not sent yet: it comes back here when it is)
         by += s.ahead ? s.n * 3 : s.pv === s.up ? 0 : s.n; did = true; go(s); }
-      if (did && o.did) o.did('let go', performance.now() - t); Q = left; gap = did ? STEP : Math.min(SLOW, gap * 1.5); arm(); }
+      if (did && o.did) o.did('let go', performance.now() - t); Q = left; gap = did ? soon ? STEP0 : STEP : Math.min(soon ? TURN : SLOW, gap * 1.5); arm(); }
     function go(s) { const A = s.h[s.k]; if (!A || A.length !== s.len) return; if (s.ahead) before(s);
       if (s.pv !== s.up) { const b = A.slice().buffer; if (s.w) { s.asked = true; s.P = s.I = null; post({ op: 'weld', id: s.id, v: s.up, w: s.w, b }, [b]); return; } post({ op: 'put', id: s.id, b, z: s.el === gl.ELEMENT_ARRAY_BUFFER_BINDING ? s.T.BYTES_PER_ELEMENT : 0 }, [b]); s.pv = s.up; }
       s.free = true; const get = () => { const B = read(s); return B ? put(s, B) : new s.T(s.len); }; get.bytes = s.n;   // (bytes: for the tools that count what is held, without asking for the array)
       Object.defineProperty(s.h, s.k, { configurable: true, enumerable: true, get, set: v => { put(s, v); } }); }
-    const put = (s, A) => { s.free = false; Object.defineProperty(s.h, s.k, { configurable: true, enumerable: true, writable: true, value: A }); rest(s); return A; };
+    const put = (s, A) => { s.free = false; s.again = true; Object.defineProperty(s.h, s.k, { configurable: true, enumerable: true, writable: true, value: A }); rest(s); return A; };
     // a list written out from its points, each once, into B (one: of three numbers a point that one alone, 0 to 2)
     const spread = (s, B, one = -1) => { const P = s.P, I = s.I, w = s.w, n = I.length; if (w === 3 && one >= 0) for (let i = 0, j = one; i < n; i++, j += 3) B[j] = P[I[i] * 3 + one]; else if (w === 3) for (let i = 0, j = 0; i < n; i++, j += 3) { const q = I[i] * 3; B[j] = P[q]; B[j + 1] = P[q + 1]; B[j + 2] = P[q + 2]; } else if (w === 1) for (let i = 0; i < n; i++) B[i] = P[I[i]]; else if (w === 2) for (let i = 0, j = 0; i < n; i++, j += 2) { const q = I[i] * 2; B[j] = P[q]; B[j + 1] = P[q + 1]; } else for (let i = 0, j = 0; i < n; i++) for (let q = I[i] * w, e = q + w; q < e;) B[j++] = P[q++]; };
     // how.ahead: a list worked out from the geometry's own arrays, wanted later in one go for many geometries (js/map3d.js: the landmarks' light, the first night). Worked out here, one geometry a turn, just before its arrays go, and kept as

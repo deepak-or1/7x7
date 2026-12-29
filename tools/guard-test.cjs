@@ -46,7 +46,7 @@ test('a page: opened, reloaded, left and come back to: the 3D map each time', ()
   p.run(SEC); p.leave(); p.back(); p.run(SEC); assert.equal(T.load().flat, true, 'kept by the browser, shown again and then ended: ended');
 });
 test('a page ended while it opens: the flat map with the line, a reload of that too, and the button goes back', () => {
-  const T = tab(); T.load().run(8 * SEC); let p = T.load(); assert.equal(p.flat, true); assert.equal(p.notice.kids[0].textContent, 'The 3D map was closed by this phone while opening, so this is the flat map.'); assert.ok(p.notice.classList.s.has('on'));
+  const T = tab(); T.load().run(8 * SEC); let p = T.load(); assert.equal(p.flat, true); assert.equal(p.notice.kids[0].textContent, 'The 3D map was closed by this phone, so this is the flat map.'); assert.ok(p.notice.classList.s.has('on'));
   p.G.stop(); p.run(MIN); p.leave(); p = T.load(); assert.equal(p.flat, true, 'the flat page wrote nothing over it'); assert.equal(p.notice.kids[1].textContent, 'Try 3D again'); p.notice.kids[1].on.click(); assert.equal(p.reloads, 1); assert.equal(T.store.size, 0); assert.equal(T.load().flat, false);
 });
 test('a page ended after a minute up: the 3D map, and the flat one if that ends too, soon or later', () => {

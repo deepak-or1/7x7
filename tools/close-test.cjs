@@ -43,6 +43,11 @@ test('close up: Oakland and the Strip keep their shapes to the byte', () => {
   const A = city(''), B = city('?m3d-close=old'), a = shapes(A, OUT), b = shapes(B, OUT); assert.ok(a.length >= 3); a.forEach((c, i) => assert.equal(Buffer.compare(bytes(c), bytes(b[i])), 0, 'shape ' + i));
 });
 
+test('close up: plain lists (?m3d-lists=old) and the pages give the same shapes to the byte, their walls with them', () => {
+  const A = city(''), B = city('?m3d-lists=old'), a = shapes(A, SF.concat(OUT)), b = shapes(B, SF.concat(OUT)); assert.ok(a.length >= 6 && a.length === b.length); a.forEach((c, i) => assert.equal(Buffer.compare(bytes(c), bytes(b[i])), 0, 'shape ' + i));
+  assert.ok(Object.keys(walls(a)).length > 2, 'no wall of the records: ' + JSON.stringify(walls(a)));
+});
+
 test('close up: ?m3d-walls=old draws the walls there were on the new outlines', () => {
   const A = city('?m3d-walls=old'), n = walls(shapes(A, SF)); assert.ok(A.M.close && !A.M.close.walls); assert.deepEqual(Object.keys(n).filter(k => k !== '0'), ['11'], 'no material: ' + JSON.stringify(n)); assert.ok(!/terracotta and stone: upright/.test(shader(A))); assert.ok(A.M.close.report().closed > 1500);
 });

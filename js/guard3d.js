@@ -36,7 +36,7 @@
   // the line over the flat map: the app's toast as an element of its own, as "Update ready" is (js/offline.js, css/app.css .upd). It stays until its button or its words are tapped
   function tell() {
     const t = document.getElementById('toast'); if (!t) return; const el = document.createElement('div'), s = document.createElement('span'), b = document.createElement('button');
-    el.className = 'toast act upd'; el.id = 'guard3d'; el.setAttribute('role', 'status'); s.textContent = 'The 3D map was closed by this phone while opening, so this is the flat map.'; b.type = 'button'; b.textContent = 'Try 3D again';
+    el.className = 'toast act upd'; el.id = 'guard3d'; el.setAttribute('role', 'status'); s.textContent = 'The 3D map was closed by this phone, so this is the flat map.'; b.type = 'button'; b.textContent = 'Try 3D again';
     b.addEventListener('click', () => { b.disabled = true; clear(); location.reload(); }); s.addEventListener('click', () => el.classList.remove('on'));
     el.replaceChildren(s, b); t.after(el); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
   }

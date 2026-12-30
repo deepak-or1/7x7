@@ -15,7 +15,7 @@ function load() {
   const fetch = async (url, o = {}) => {
     const method = o.method || 'GET', body = o.body ? JSON.parse(o.body) : undefined;
     db.calls.push({ method, body });
-    if (db.fail) return { ok: false, status: 503, json: async () => null };
+    if (db.fail) return { ok: false, status: db.fail === true ? 503 : db.fail, json: async () => null };
     if (method === 'PUT') db.record = body;
     if (method === 'PATCH') { db.record = db.record || {}; for (const k of Object.keys(body)) lay(db.record, k, body[k]); }
     return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(db.record)) };
@@ -115,6 +115,11 @@ test('a refused save is an error the app can act on', async () => {
   const { Sync, db } = load();
   db.fail = true;
   await assert.rejects(Sync.connect('k', () => {}).patch({ 'spots/s1': spot('One') }), e => e.code === 'unavailable');
+});
+
+test('a save the database will never take is told from one it could not take now and from a log that cannot be written', async () => {
+  const { Sync, db } = load(), log = Sync.connect('k', () => {}), why = { 400: 'refused', 404: 'refused', 413: 'refused', 401: 'invalid_argument', 403: 'invalid_argument', 408: 'unavailable', 429: 'unavailable', 500: 'unavailable', 503: 'unavailable' };
+  for (const status of Object.keys(why)) { db.fail = +status; await assert.rejects(log.patch({ 'spots/s1': spot('One') }), e => e.code === why[status], status); await assert.rejects(log.set({}), e => e.code === why[status], status); }
 });
 
 test('a rating each: the others\' ratings (spot.too) travel inside their spot, names with any character included', async () => {

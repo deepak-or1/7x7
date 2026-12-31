@@ -16,7 +16,7 @@ window.Sync = (() => {
     // every change another device saves is a patch, and each one is answered by reading the record again: a read that comes back
     // after a later one has been shown is dropped, so the log never steps back to an older copy
     const show = (n, data) => { if (n < shown) return; shown = n; onData(data); };
-    const refetch = () => { const n = ++asked; return fetch(url(key)).then(r => r.ok ? r.json() : Promise.reject(err(r.status === 401 ? 'invalid_argument' : 'unavailable'))).then(d => show(n, d), e => onError && onError(e)); };
+    const refetch = () => { const n = ++asked; return fetch(url(key)).then(r => r.ok ? r.json() : Promise.reject(err(r.status === 401 ? 'invalid_argument' : 'unavailable'))).then(d => { show(n, d); return true; }, e => { if (onError) onError(e); return false; }); }; // true when it was read
     function open() {
       if (closed) return;
       es = new EventSource(url(key));

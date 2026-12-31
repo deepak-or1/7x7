@@ -373,10 +373,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .sheet { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); top: max(16px, env(safe-area-inset-top, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: var(--side); z-index: 5; display: flex; flex-direction: column; overflow: hidden; }
 .grip { display: none; }
 .head { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 16px 18px 12px 14px; border-bottom: 1px solid var(--line); min-height: 58px; }
-.head .up { flex: none; width: 32px; height: 32px; border: 0; background: transparent; border-radius: 6px; display: grid; place-items: center; color: var(--ink); margin: 1px 0 0 -4px; }
-.head .up:hover { background: var(--paper-2); }
-.head .up svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.head .up[hidden] { display: none; }
 .head .ttl { flex: 1; min-width: 0; padding-top: 2px; }
 .head .eyebrow { margin: 0; }
 .head h2 { font-family: var(--display); font-weight: 700; font-size: 24px; line-height: 1.05; margin: 2px 0 0; letter-spacing: -.02em; font-variation-settings: "opsz" 96; text-wrap: balance; }
@@ -991,7 +987,7 @@ button.lb-src:active { background: var(--lb-chip-hi); }
 .qz-next.btn.primary:hover { background: var(--primary, var(--ink)); border-color: var(--primary, var(--ink)); color: var(--primary-ink, var(--paper)); } /* no hover orange: a touch leaves :hover on it, and orange beside the red and green reads as a third answer */
 @keyframes qz-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } }
 .head .qz-hint { display: block; font-family: var(--sans); font-weight: 500; font-size: 15px; line-height: 1.35; letter-spacing: 0; color: var(--ink-2); }
-.head .tools button[data-tool="qz-quit"] { width: auto; height: 34px; padding: 0 14px; border-radius: 999px; background: var(--paper-2); color: var(--ink); font: 600 14px/1 var(--sans); }
+.head .tools button[data-tool="qz-quit"], .head .tools button[data-tool="shut-word"] { width: auto; height: 34px; padding: 0 14px; border-radius: 999px; background: var(--paper-2); color: var(--ink); font: 600 14px/1 var(--sans); }
 .quiz .qz-mh { margin: 18px 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .qz-missed { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .qz-missed button { display: flex; align-items: center; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: var(--r-sm); padding: 9px 12px; font: 600 15px/1.2 var(--sans); }
@@ -1077,17 +1073,15 @@ button.lb-src:active { background: var(--lb-chip-hi); }
   .sheet.lifting { transition: none; }
   .grip { display: block; flex: none; height: 18px; position: relative; touch-action: none; }
   .grip::after { content: ""; position: absolute; left: 50%; top: 7px; width: 36px; height: 4px; border-radius: 2px; background: var(--line-2); transform: translateX(-50%); }
-  /* head: chevron on the eyebrow row, the title on its own row at the panel's 16px edge */
+  /* head: the small line (or the path) on its own row, the title under it at the panel's 16px edge, the tools at the right of both */
   .head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0; align-items: center; padding: 0 8px 10px max(16px, env(safe-area-inset-left, 0px)); min-height: 52px; border-bottom-color: transparent; transition: border-color .2s; touch-action: none; }
   .head .ttl { display: contents; }
-  .head .up { grid-area: 1/1/2/2; margin: -10px 2px -10px -14px; } .head .up[hidden] { display: none; }
   .head .eyebrow { grid-area: 1/2/2/3; }
   .head .tools { grid-area: 1/3/3/4; align-self: start; margin: -6px -4px 0 0; }
   .sheet.scrolled .head { border-bottom-color: var(--line); }
   .head h2 { grid-area: 2/1/3/3; margin-top: 2px; font-size: 26px; line-height: 1.05; }
   .head.compact { min-height: 0; padding-bottom: 6px; } .head.compact .tools { grid-row: 1; }
   .head.first { display: flex; gap: 10px; min-height: 0; padding: 4px max(20px, env(safe-area-inset-right, 0px)) 20px max(20px, env(safe-area-inset-left, 0px)); }
-  .head.first .up { margin: -10px -6px -10px -14px; }
   .head.first h2 { font-size: clamp(18px, 5.9vw, 23px); }
   .tally { margin-left: auto; gap: clamp(10px, 3.85vw, 15px); }
   .panel { padding: 6px max(16px, env(safe-area-inset-left, 0px)) calc(32px + var(--kb, 0px) + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
@@ -1097,7 +1091,7 @@ button.lb-src:active { background: var(--lb-chip-hi); }
   .tip { display: none; }
   .cols2 { columns: 1; }
   /* touch: 44pt targets, press states, 2-line row subtitles, 16px fields (no iOS focus zoom) */
-  .head .up, .head .tools button { width: 44px; height: 44px; } .head .up svg { width: 22px; height: 22px; } .head .tools button svg { width: 20px; height: 20px; }
+  .head .tools button { width: 44px; height: 44px; } .head .tools button svg { width: 20px; height: 20px; }
   .row { padding: 10px 0; min-height: 48px; } .row .nm { font-size: 15.5px; }
   .row .nm small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; font-size: 13px; margin-top: 2px; }
   .panel h3 .act { padding: 12px 0 12px 12px; margin: -12px 0 -12px auto; font-size: 14px; }
@@ -1119,7 +1113,7 @@ button.lb-src:active { background: var(--lb-chip-hi); }
   .sheet:not(.full) .row .nm small { -webkit-line-clamp: 1; }
   .sheet:not(.full) .panel h3 { margin-top: 14px; } .sheet:not(.full) .panel .lead { margin-bottom: 10px; }
   .sheet:not(.full) .marks + .savestate:empty + .facts, .sheet:not(.full) .marks + .facts { margin-top: 10px; }
-  .row:active, .mark:not([disabled]):active, .textlinks button:active, .head .up:active, .head .tools button:active, .suggest button:active { background: var(--paper-2); }
+  .row:active, .mark:not([disabled]):active, .textlinks button:active, .head .tools button:active, .suggest button:active { background: var(--paper-2); }
   .savestate:empty { display: none; } .marks + .savestate:empty + .facts, .marks + .facts { margin-top: 14px; }
 }
 /* surfaces, phone and desktop (outside the phone block, in its cascade position): the logbook's controls sit on its paper; in dark the
@@ -1217,8 +1211,8 @@ dialog.who::backdrop { transition: opacity var(--t-dialog) var(--ease); }
 .btn { transition: background .15s, border-color .15s, color .15s, scale var(--t-release) var(--ease); }
 .lb-btn { transition: background .15s, opacity .2s, scale var(--t-release) var(--ease); }
 @media (max-width: 880px) {
-  .row, .textlinks button, .head .up, .head .tools button, .suggest button, .gbm, .gbeen { transition: background-color var(--t-row) var(--ease); }
-  .row:active, .textlinks button:active, .head .up:active, .head .tools button:active, .suggest button:active, .gbm:active, .gbeen:active { transition-duration: 0s; }
+  .row, .textlinks button, .head .tools button, .suggest button, .gbm, .gbeen { transition: background-color var(--t-row) var(--ease); }
+  .row:active, .textlinks button:active, .head .tools button:active, .suggest button:active, .gbm:active, .gbeen:active { transition-duration: 0s; }
 }
 .chips button { transition: scale var(--t-release) var(--ease), background-color var(--t-row) var(--ease); } /* a chip is a button and a row */
 :is(.btn, .areas button, .hero-cta, .hero-add, .seg button, .head.first .tally button, .toast button, .qz-missed button):not([disabled]):active { scale: .97; transition-duration: var(--t-press); }
@@ -7123,7 +7117,7 @@ window.Stamps = (() => {
   function onGo(l, opts) {
     if (card) closeCard(false);
     if (show) endShow(true);
-    // the page closed onto the screen it was opened from (back arrow, Escape, swipe down): that screen's scroll and the stamp's focus, once go() is done
+    // the page closed onto the screen it was opened from (its X, Escape, swipe down): that screen's scroll and the stamp's focus, once go() is done
     if (A.state.view === 'stamp' && !opts.view && back && !l.hood && !l.spot && (l.region || 'all') === A.state.loc.region) { const b = back; back = null; cur = null; Promise.resolve().then(() => restoreBack(b)); }
     if (opts.push === false && !opts.view) { const h = history.state; if (h && typeof h.stamp === 'string' && byId(h.stamp)) { cur = h.stamp; pageNew = true; opts.view = 'stamp'; if (A.isPhone()) opts.sheet = 'full'; } }
   }
@@ -10889,12 +10883,12 @@ window.Lookback = (() => {
   }
   // a spot or a place opened from the timeline: the timeline's history entry is marked with the year and the scroll (lk, kept up to
   // date while the timeline shows), and the entry pushed for the screen opened from it is marked too (lkb). Back (the browser's, the
-  // phone's swipe down, or the header's arrow on a marked screen, after Forward too) lands on the timeline again where it was
+  // phone's swipe down, or the header's X on a marked screen, after Forward too) lands on the timeline again where it was
   const LOAD = Math.random().toString(36).slice(2); // marks made by this page load only (history keeps them through a reload)
   const isMark = st => !!st && typeof st === 'object' && !!st.loc && !!st.lk && typeof st.lk === 'object' && st.lk.t === LOAD;
   const mark = st => { try { history.replaceState(Object.assign({}, st, { lk: { y: Math.round(A.panel.scrollTop), year, t: LOAD } }), ''); } catch (e) {} };
   function remember() { const st = history.state; if (A.state.view === 'timeline' && tlRoot && isMark(st)) mark(st); } // the year or the scroll changed
-  let leaving = 0; // the header's arrow went back to the timeline: until then (at most 2 s, and 300 ms after it is drawn) more taps on it do nothing
+  let leaving = 0; // the header's X went back to the timeline: until then (at most 2 s, and 300 ms after it is drawn) more taps on it do nothing
   function openFrom(l) {
     const st = history.state; if (st && typeof st === 'object' && st.loc) mark(st);
     A.go(l, { tap: true });
@@ -11648,9 +11642,9 @@ window.Lookback = (() => {
     A.panel.addEventListener('focusout', e => { if (e.target.dataset && e.target.dataset.lkDay) commitDay(e.target, false); });
     document.addEventListener('keydown', e => { if (sy) { if (syKey(e)) e.stopImmediatePropagation(); return; } if (e.key === 'Escape' && A.state.view === 'recap' && !document.querySelector('dialog[open]') && !(e.target.matches && e.target.matches('input, textarea, select'))) { e.stopImmediatePropagation(); backFromRecap(); } }, true); // the story's keys first; Escape on a recap: back to the timeline (a month opened from its year: to that year), not the first screen
     window.addEventListener('popstate', closeStory); // Back with the story open: it goes
-    document.addEventListener('click', e => { // the header's Back on a screen opened from the timeline: back to it, not up a level, once
-      if (!e.target.closest || !e.target.closest('#head .up')) return;
-      const wait = leaving > Date.now(); if (!wait) leaving = 0; if (!wait && !onFrom()) return;
+    document.addEventListener('click', e => { // the header's X on a screen opened from the timeline: back to it, not to the first screen, once
+      const t = e.target.closest && e.target.closest('#head [data-tool="home"], #head [data-tool="shut"]'); if (!t) return; // (shut: the timeline's own X, which a second tap of a double tap lands on)
+      const wait = leaving > Date.now(); if (!wait) leaving = 0; if (!wait && !(t.dataset.tool === 'home' && onFrom())) return;
       e.stopImmediatePropagation(); e.preventDefault(); if (wait) return;
       leaving = Date.now() + 2000; history.back();
     }, true);
@@ -12119,15 +12113,15 @@ window.Pick = (() => {
     if (lost) queueMicrotask(backTo);
   }
   const backTo = () => { const b = document.getElementById('surprise'); if (b && A.state.view !== 'pick') b.focus({ preventScroll: true }); };
-  // closing the card (its back arrow, the X, Escape, the sheet's swipe down): while the card's own history entry is on top, Back is
-  // pressed for it, so no dead entry is left behind; then(): what to do once that Back has landed (the X from a region: its first screen)
+  // closing the card (its X, Escape, the sheet's swipe down): while the card's own history entry is on top, Back is
+  // pressed for it, so no dead entry is left behind
   let closing = null;
-  function close(then) {
+  function close() {
     if (closing) return true; if (!(history.state && history.state.pick)) return false; // (a second tap while the first Back is on its way: one Back)
-    const c = closing = { then: then || null, t: setTimeout(() => { if (closing !== c) return; closing = null; if (A.state.view === 'pick') A.go(A.state.loc, { replace: true }); if (c.then) c.then(); }, 800) }; // a Back that never answers: closed in place
+    const c = closing = { t: setTimeout(() => { if (closing !== c) return; closing = null; if (A.state.view === 'pick') A.go(A.state.loc, { replace: true }); }, 800) }; // a Back that never answers: closed in place
     history.back(); return true;
   }
-  function popped() { const c = closing; if (!c) return; closing = null; clearTimeout(c.t); if (c.then) { c.then(); const a = document.activeElement; if (!a || a === document.body) backTo(); } } // (after app.js has moved to the entry under the card's)
+  function popped() { const c = closing; if (!c) return; closing = null; clearTimeout(c.t); } // (after app.js has moved to the entry under the card's)
   function back() { if (!close()) A.go(A.state.loc, { replace: true }); }
 
   // the pick the card would show next (dir 1) or the one before (dir -1)
@@ -12264,7 +12258,7 @@ window.Pick = (() => {
     trail = c ? [c.key] : []; at = c ? 0 : -1; if (c) remember(c.key); // a fresh trail each time: swiping back never reaches a pick from another map
     cur = c; made = null;
     A.go(A.state.loc, { view: 'pick', fly: false, replace: true, sheet: A.isPhone() ? 'tall' : undefined });
-    try { const s = history.state || {}; history.pushState(Object.assign({}, s, { n: (s.n | 0) + 1, pick: true }), '', location.href); } catch (e) {} // its own history entry: Back closes the card
+    try { const s = history.state || {}; history.pushState(Object.assign({}, s, { n: (s.n | 0) + 1, pick: true, from: A.state.loc }), '', location.href); } catch (e) {} // its own history entry: Back closes the card (from: the entry under it is this same screen, app.js back())
     if (c) { frame(c); weather(c); say(c); } focusNext();
   }
   // Back or Forward onto the card's entry (app.js popstate): the card again, with the pick it had when it is still on that map, else a new one
@@ -12446,7 +12440,7 @@ window.WhereTo = (() => {
     const a = document.activeElement, lost = !a || a === document.body || !a.isConnected || A.panel.contains(a) || !!(a.closest && a.closest('#head'));
     if (lost) queueMicrotask(() => { const b = document.getElementById('whereto'); if (b && A.state.view !== 'whereto') b.focus({ preventScroll: true }); });
   }
-  // one step back, as the header's Back, Escape and the phone's swipe down do (app.js up()): the walk to its choice, the choice to the
+  // one step back, as the header's X, Escape and the phone's swipe down do (app.js up()): the walk to its choice, the choice to the
   // list, the list out of the view to the screen it was opened on, framed as that screen frames itself
   const stepsBack = () => shown && (S.mode === 'select' || (S.mode === 'route' && !!S.route));
   function up() {
@@ -13189,7 +13183,6 @@ window.Push = (() => {
   const VERDICT = ['', 'Skip it', 'Meh', 'Solid', 'Great', 'Loved it']; // a spot's rating, in words
   const LENSES = { vibe: { label: 'Character', sub: 'Six kinds of place' }, fog: { label: 'Fog', sub: 'Sunbelt to permanent cloud' }, elev: { label: 'Hills', sub: 'Sea level to the summits' }, done: { label: 'Explored', sub: 'Where you have been' } };
   const ICON = {
-    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>', // the header's X: the old log tool's plus, turned 45 degrees
     check: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     star: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h8v12l-4-3.2L4 14z" fill="#fff"/></svg>',
@@ -13377,7 +13370,7 @@ window.Push = (() => {
     if (state.pending && opts.view !== 'log') { state.pending = null; map.redraw(); } // off the log form: its picked place's dot goes too
     state.loc = next; state.view = opts.view || null;
     if (areaKey(next.region) !== areaKey(prev.region)) { savePrefs(); skyCheck(); }
-    if (opts.push !== false) { try { const url = location.pathname + location.search + hashOf(next), n = hDepth(); if (opts.replace || level(next) === level(prev) && next.hood === prev.hood && next.sub === prev.sub) history.replaceState({ loc: next, s: SESSION, n }, '', url); else history.pushState({ loc: next, s: SESSION, n: n + 1 }, '', url); } catch (e) {} }
+    if (opts.push !== false) { try { const url = location.pathname + location.search + hashOf(next), n = hDepth(), h = history.state; if (opts.replace || level(next) === level(prev) && next.hood === prev.hood && next.sub === prev.sub) history.replaceState({ loc: next, s: SESSION, n, from: h && h.s === SESSION ? h.from : undefined }, '', url); else history.pushState({ loc: next, s: SESSION, n: n + 1, from: prev }, '', url); } catch (e) {} } // from: the screen an entry was opened from (back(), below); an entry that only changes in place keeps its own
     map.setState({ region: next.region, sel: next.hood && !next.road ? IDX[next.hood] : -1, selSub: next.sub ? subIndex(next.hood, next.sub) : -1 }); // an open road is the selection: its place's outline, in the same orange, would read as another road
     if (state.lens === 'done' || state.quiz) recolor(false);
     if (mdir) Motion.arm(mdir); // render() plays it once painted
@@ -13394,19 +13387,24 @@ window.Push = (() => {
   // where that screen wants it (the first screen and a region at the peek)
   // (a list opened from the same screen, like all spots, is not a step down: go() leaves the sheet as the drag left it, so it is set here)
   let backing = null; // dismiss() went back and waits for the popstate that answers it
-  function dismiss() {
+  function dismiss(tap) { // tap: a key or a button (back(), below), which leaves the sheet where it is
     if (state.view) { const wt = state.view === 'whereto' && window.WhereTo && WhereTo.stepsBack(); up(); if (isPhone()) sheet.set(wt || level(state.loc) >= 2 ? 'half' : 'peek', { quiet: true }); return; } // (Where to? steps back inside itself first: js/whereto.js)
     if (hDepth() < 1) { up(); return; }
-    const was = state.loc, n = hDepth(), b = backing = { late: false }; history.back();
+    const was = state.loc, n = hDepth(), b = backing = { late: false, at: Date.now() }; history.back();
     // the popstate is late (else two navigations, and a history that no longer matches the panel). The history has stepped back
     // already: go where it is now, and the popstate that still comes moves nothing (after 5 s it is not waited for). It has not: only
     // settle the sheet, so it never stays mid-drag, and the popstate navigates when it comes. Either way one navigation.
     b.t = setTimeout(() => {
       if (state.loc !== was) return;
       if (hDepth() < n) { b.late = true; if (!(window.Lookback && Lookback.popped(history.state))) go((history.state && history.state.loc) || parseHash(location.hash), { push: false }); setTimeout(() => { if (backing === b) backing = null; }, 5000); }
-      else sheet.set('half', { quiet: true });
+      else if (!tap) sheet.set('half', { quiet: true });
     }, 600);
   }
+  // Escape (and the X on an away map's first screen): back to the screen this one was opened from when that screen is above it (a spot
+  // opened from the Bookmarked list on the first screen goes back to the first screen, not up through its section, its place and its
+  // city in turn), by the same step back as the swipe down; else one level up (a deep link, a place reached from one beside or below it).
+  // A second press while that step back is on its way does nothing (two steps back could leave the app)
+  function back() { if (backing && !backing.late && Date.now() - backing.at < 600) return; const h = history.state, f = !state.view && hDepth() > 0 && h.from; if (f && typeof f === 'object' && level(f) < level(state.loc)) dismiss(true); else up(); }
   // phone: frame the selection across the full width, unless a vertex of its shape (or a corner of the capsule inside the shape)
   // would land under the capsule: then frame it again in the column left of the capsule
   // the same for the area switch (top left): a shape that would land under it is framed below it (insetPill)
@@ -13548,7 +13546,7 @@ window.Push = (() => {
   lensBtn.addEventListener('click', e => { e.stopPropagation(); const on = !lensesEl.classList.contains('on'); lensesEl.classList.toggle('on', on); lensBtn.setAttribute('aria-expanded', String(on)); lensBtn.closest('.ctl').classList.toggle('lensing', on); });
   document.addEventListener('pointerdown', e => { if (!e.target.closest('#lenses, #lens-btn')) closeLenses(); if (!e.target.closest('#areas, #areas-menu')) openAreas(false); });
   $('zoom-in').addEventListener('click', () => map.zoom(1 / 1.6)); $('zoom-out').addEventListener('click', () => map.zoom(1.6));
-  document.addEventListener('keydown', e => { if (dialogOpen()) return; if (e.key === 'Escape' && areasOpen()) { openAreas(false, true); return; } if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { if (state.view || level(state.loc) > 0) up(); } else if (e.key === '+' || e.key === '=') map.zoom(1 / 1.6); else if (e.key === '-') map.zoom(1.6); });
+  document.addEventListener('keydown', e => { if (dialogOpen()) return; if (e.key === 'Escape' && areasOpen()) { openAreas(false, true); return; } if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { if (state.view || level(state.loc) > 0) back(); } else if (e.key === '+' || e.key === '=') map.zoom(1 / 1.6); else if (e.key === '-') map.zoom(1.6); });
   const q = $('q');
   q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); townAsk = ''; if (shownSearch && window.Motion && document.activeElement !== q) Motion.arm('up'); render(); if (isPhone() && document.activeElement !== q) endSearch('peek'); } }); // (results in the panel: the "+" goes, as in render; text deleted with the field still focused: the empty search; cleared by its x with no focus, the field pinned over the results: no blur will come to end search mode)
   // Enter: the first result, as before; with none, the explicit place search (js/places.js: Nominatim when Photon is down), as the
@@ -13568,19 +13566,22 @@ window.Push = (() => {
   // o: { eyebrow (text) or path: { crumbs, tag } (the tappable path, fitted by fitHead), title, tools, back, onBack, badge (news by others: a count beside the title, the only sign of it at the phone's peek), tally (the first
   // screen: [[n, label, spoken]] shown as three counts on the title's row, with no small line above it), compact (the title is for
   // assistive tech only) }
-  // Every screen below the first screen of the map in play ends its tools with the X, which goes straight back to that first screen
-  // (the Bay Area's; an away map's own). Never on the log form, a pin drop, search or the quiz: they keep their own way out
+  // The header has one way out and no back arrow: the X that ends its tools. On a place, a spot or a road it goes straight back to the
+  // first screen of the map in play (the Bay Area's; an away map's own), and the path above the name is the way to a level between; on
+  // a screen that says how it closes (onBack: a list, Settings, a form, search, the quiz, a page opened from another) it closes that
+  // screen, back to the one under it; on an away map's first screen it goes back to the Bay Area. x: false: no X (the phone's quiz
+  // has its Quit in words); x: 'Cancel': the way out as that word, not an X (search, whose field has an X of its own to clear it)
   const homeOf = l => { if (AWAY.includes(l.region)) return l.region; const sp = !l.hood && (l.spot && state.spots[l.spot] || l.road && state.roads[l.road]), b = sp && boxAt(sp.lon, sp.lat); return b ? areaRegion(b.area) : 'all'; }; // a spot in no place: the map its point is on
   const showX = () => !state.query && !emptyOn && !state.quiz && !state.placing && state.view !== 'log' && state.view !== 'roadedit' && (!!state.view || !!state.loc.hood || !!state.loc.spot || !!state.loc.road || state.loc.region !== homeOf(state.loc));
-  const toFirst = () => { const f = () => go({ region: homeOf(state.loc) }, { sheet: isPhone() ? 'peek' : undefined }); if (state.view === 'pick' && window.Pick && Pick.close(state.loc.region !== homeOf(state.loc) && f)) return; f(); }; // a new history entry: Back returns to where the X was tapped (from the pick card: its entry is stepped back through first)
+  const toFirst = () => go({ region: homeOf(state.loc) }, { sheet: isPhone() ? 'peek' : undefined }); // a new history entry: Back returns to where the X was tapped
   function setHead(o) {
     if (window.FromPhotos) FromPhotos.away(); // any screen but its list: js/fromphotos.js lets go of its thumbnails and observer
     head._path = o.path || null;
-    o = Object.assign({}, o, { tools: (o.tools || []).concat(showX() ? [{ id: 'home', label: 'Back to the map', icon: ICON.x, run: toFirst }] : []) });
+    const shut = o.x === false ? null : o.onBack ? typeof o.x === 'string' ? { id: 'shut-word', label: o.x, icon: esc(o.x), run: o.onBack } : { id: 'shut', label: 'Close', run: o.onBack } : showX() ? { id: 'home', label: 'Back to the map', run: toFirst } : o.back !== false ? { id: 'shut', label: 'Back', run: back } : null;
+    o = Object.assign({}, o, { tools: (o.tools || []).concat(shut ? [Object.assign({ icon: ICON.x }, shut)] : []) });
     const tally = o.tally ? `<div class="tally">${o.tally.map((t, i) => `<button type="button" data-tally="${i}" aria-label="${esc(t[2])}"><b>${t[0].toLocaleString('en-US')}</b><small>${t[1]}</small></button>`).join('')}</div>` : ''; // each count opens its list (t[3])
-    head.innerHTML = `<button type="button" class="up" aria-label="Back" ${o.back === false ? 'hidden' : ''}>${ICON.back}</button><div class="ttl">${o.tally ? '' : `<p class="eyebrow">${o.path ? '' : (o.dot ? `<i style="--c:${o.dot}"></i>` : '') + (o.eyebrow || '')}</p>`}<h2${o.compact ? ' class="sr"' : ''}>${o.title}${o.act ? ` <button type="button" class="hact ${o.act.cls || ''}" data-hact aria-label="${esc(o.act.label)}" title="${esc(o.act.label)}"${o.act.pressed != null ? ` aria-pressed="${!!o.act.pressed}"` : ''}${o.act.off ? ' disabled' : ''}>${o.act.html}</button>` : ''}</h2>${o.badge ? `<span class="newsb"><span aria-hidden="true">${esc(o.badge)}</span><span class="sr">${esc(o.badge)} new</span></span>` : ''}</div>${tally}<div class="tools">${o.tools.map(t => `<button type="button" data-tool="${t.id}" title="${esc(t.label)}" aria-label="${esc(t.label)}">${t.icon}</button>`).join('')}</div>`;
+    head.innerHTML = `<div class="ttl">${o.tally ? '' : `<p class="eyebrow">${o.path ? '' : (o.dot ? `<i style="--c:${o.dot}"></i>` : '') + (o.eyebrow || '')}</p>`}<h2${o.compact ? ' class="sr"' : ''}>${o.title}${o.act ? ` <button type="button" class="hact ${o.act.cls || ''}" data-hact aria-label="${esc(o.act.label)}" title="${esc(o.act.label)}"${o.act.pressed != null ? ` aria-pressed="${!!o.act.pressed}"` : ''}${o.act.off ? ' disabled' : ''}>${o.act.html}</button>` : ''}</h2>${o.badge ? `<span class="newsb"><span aria-hidden="true">${esc(o.badge)}</span><span class="sr">${esc(o.badge)} new</span></span>` : ''}</div>${tally}<div class="tools">${o.tools.map(t => `<button type="button" data-tool="${t.id}" title="${esc(t.label)}" aria-label="${esc(t.label)}">${t.icon}</button>`).join('')}</div>`;
     head.classList.toggle('compact', !!o.compact); head.classList.toggle('first', !!o.tally);
-    head.querySelector('.up').addEventListener('click', o.onBack || up);
     o.tools.forEach(t => head.querySelector(`[data-tool="${t.id}"]`).addEventListener('click', t.run));
     if (o.tally) head.querySelectorAll('[data-tally]').forEach(b => b.addEventListener('click', o.tally[+b.dataset.tally][3]));
     if (o.act) head.querySelector('[data-hact]').addEventListener('click', o.act.run); // o.act: one action beside the name (Add a spot on a place, the bookmark on a spot)
@@ -14889,7 +14890,7 @@ window.Push = (() => {
     } else if (pl) body = '<p class="empty">That place is outside your maps.</p>';
     else if (lnk.st === 'busy') body = '<p class="empty">Reading the link…</p>';
     else body = `<p class="empty">Could not read that link. Open it, then copy the full link from the address bar and paste that.</p>${lk.name ? missBtns(lk.name, here) : ''}`;
-    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut });
+    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut, x: 'Cancel' });
     panel.innerHTML = `<div class="sx"><h3>From your link</h3>${body}</div>`;
     const b = panel.querySelector('[data-link]'); if (b) b.addEventListener('click', () => addFound(Object.assign(pl, { src: pl.name ? 'search' : 'pin' }), box.area));
     const p = panel.querySelector('[data-pin]'); if (p) p.addEventListener('click', () => pinFor(lk.name, here));
@@ -14909,7 +14910,7 @@ window.Push = (() => {
   // been spots), three each, in the same rows. Nothing else; an empty log shows neither
   function renderSearchEmpty() {
     emptyOn = true; if (searchCtx || more.key) dropMore();
-    setHead({ eyebrow: 'Search', title: 'Search', compact: true, onBack: searchOut });
+    setHead({ eyebrow: 'Search', title: 'Search', compact: true, onBack: searchOut, x: 'Cancel' });
     const cen = centreLL(), ids = Object.keys(state.spots), far = id => { const sp = state.spots[id]; return okLL(sp.lat, sp.lon) ? metres({ lon: cen[0], lat: cen[1] }, sp) : Infinity; };
     const bm = ids.filter(id => isBm(state.spots[id])).sort((a, b) => far(a) - far(b)).slice(0, 3);
     const late = ids.filter(id => (state.spots[id].status || 'been') === 'been').sort((a, b) => String(state.spots[b].at || '').localeCompare(String(state.spots[a].at || ''))).slice(0, 3);
@@ -14934,7 +14935,7 @@ window.Push = (() => {
     const c = searchCtx = { area, kw: kw && kw.word, term, shown: term, only: !!only, link: /https?:\/\//i.test(typed), n: L.n + maps.length, key: area + '|' + term.toLowerCase() }; // link: a link that is not a Maps link, never sent to place search
     if (!c.only && !c.link && term.length >= 3) askMore(c); else if (more.key !== c.key) { clearTimeout(more.timer); more.n++; more.key = more.st = ''; }
     // the query is already in the field above: the header says where the distances are from, and its heading names the panel for assistive tech
-    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut });
+    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut, x: 'Cancel' });
     let first = true; const F = () => { const f = first ? 'data-first' : ''; first = false; return f; };
     const cen = centreLL(), mine = hoods.filter(n => isDone(IDX[n]) || isWant(IDX[n])), others = hoods.filter(n => !mine.includes(n)); // Yours: your places (explored, or with a bookmarked spot), spots and roads; On the map: the rest
     const mapsH = grp('Maps', maps.map(a => sRow({ mark: `<span class="ic ${areaWalked(a)[0] ? 'flag' : 'none'}"></span>`, name: areaLabel(a), line: areaLine(a), attrs: `${F()} data-go='${attr({ region: areaRegion(a) })}'` })));
@@ -16209,7 +16210,7 @@ window.Push = (() => {
       return;
     }
     const target = qz.order[qz.round], hint = esc(INFO[target].line), verdict = !qz.locked ? 'Tap it on the map.' : qz.miss ? `No, that was ${esc(qz.picked)}. ${esc(target)} is in green.` : `Yes, that is ${esc(target)}.`;
-    if (isPhone()) setHead({ eyebrow: 'Hint', title: `<span class="qz-hint">${hint}</span>`, onBack: () => endQuiz(), tools: [{ id: 'qz-quit', label: 'Quit the quiz', icon: 'Quit', run: () => endQuiz() }] });
+    if (isPhone()) setHead({ eyebrow: 'Hint', title: `<span class="qz-hint">${hint}</span>`, x: false, tools: [{ id: 'qz-quit', label: 'Quit the quiz', icon: 'Quit', run: () => endQuiz() }] });
     else setHead({ eyebrow: `Where is it? · ${qz.round + 1} of ${qz.rounds}`, title: esc(target), onBack: () => endQuiz(), tools: [] });
     panel.innerHTML = `<div class="quiz"><div class="score">Score ${qz.score}</div><div class="bar"><i style="width:${((qz.round + (qz.locked ? 1 : 0)) / qz.rounds) * 100}%"></i></div><p class="verdict ${!qz.locked ? '' : qz.miss ? 'bad' : 'good'}">${verdict}</p><p style="color:var(--muted);margin:0">Hint: ${hint}</p><div class="actions" style="margin-top:14px">${qz.miss ? '<button type="button" class="btn primary" id="qz-next2">Next</button>' : ''}<button type="button" class="btn quiet" id="quit">Quit</button></div></div>`;
     const nx = panel.querySelector('#qz-next2'); if (nx) nx.addEventListener('click', nextClick); panel.querySelector('#quit').addEventListener('click', () => endQuiz());

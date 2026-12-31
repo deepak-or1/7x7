@@ -32,7 +32,6 @@
   const VERDICT = ['', 'Skip it', 'Meh', 'Solid', 'Great', 'Loved it']; // a spot's rating, in words
   const LENSES = { vibe: { label: 'Character', sub: 'Six kinds of place' }, fog: { label: 'Fog', sub: 'Sunbelt to permanent cloud' }, elev: { label: 'Hills', sub: 'Sea level to the summits' }, done: { label: 'Explored', sub: 'Where you have been' } };
   const ICON = {
-    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>', // the header's X: the old log tool's plus, turned 45 degrees
     check: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     star: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h8v12l-4-3.2L4 14z" fill="#fff"/></svg>',
@@ -220,7 +219,7 @@
     if (state.pending && opts.view !== 'log') { state.pending = null; map.redraw(); } // off the log form: its picked place's dot goes too
     state.loc = next; state.view = opts.view || null;
     if (areaKey(next.region) !== areaKey(prev.region)) { savePrefs(); skyCheck(); }
-    if (opts.push !== false) { try { const url = location.pathname + location.search + hashOf(next), n = hDepth(); if (opts.replace || level(next) === level(prev) && next.hood === prev.hood && next.sub === prev.sub) history.replaceState({ loc: next, s: SESSION, n }, '', url); else history.pushState({ loc: next, s: SESSION, n: n + 1 }, '', url); } catch (e) {} }
+    if (opts.push !== false) { try { const url = location.pathname + location.search + hashOf(next), n = hDepth(), h = history.state; if (opts.replace || level(next) === level(prev) && next.hood === prev.hood && next.sub === prev.sub) history.replaceState({ loc: next, s: SESSION, n, from: h && h.s === SESSION ? h.from : undefined }, '', url); else history.pushState({ loc: next, s: SESSION, n: n + 1, from: prev }, '', url); } catch (e) {} } // from: the screen an entry was opened from (back(), below); an entry that only changes in place keeps its own
     map.setState({ region: next.region, sel: next.hood && !next.road ? IDX[next.hood] : -1, selSub: next.sub ? subIndex(next.hood, next.sub) : -1 }); // an open road is the selection: its place's outline, in the same orange, would read as another road
     if (state.lens === 'done' || state.quiz) recolor(false);
     if (mdir) Motion.arm(mdir); // render() plays it once painted
@@ -237,19 +236,24 @@
   // where that screen wants it (the first screen and a region at the peek)
   // (a list opened from the same screen, like all spots, is not a step down: go() leaves the sheet as the drag left it, so it is set here)
   let backing = null; // dismiss() went back and waits for the popstate that answers it
-  function dismiss() {
+  function dismiss(tap) { // tap: a key or a button (back(), below), which leaves the sheet where it is
     if (state.view) { const wt = state.view === 'whereto' && window.WhereTo && WhereTo.stepsBack(); up(); if (isPhone()) sheet.set(wt || level(state.loc) >= 2 ? 'half' : 'peek', { quiet: true }); return; } // (Where to? steps back inside itself first: js/whereto.js)
     if (hDepth() < 1) { up(); return; }
-    const was = state.loc, n = hDepth(), b = backing = { late: false }; history.back();
+    const was = state.loc, n = hDepth(), b = backing = { late: false, at: Date.now() }; history.back();
     // the popstate is late (else two navigations, and a history that no longer matches the panel). The history has stepped back
     // already: go where it is now, and the popstate that still comes moves nothing (after 5 s it is not waited for). It has not: only
     // settle the sheet, so it never stays mid-drag, and the popstate navigates when it comes. Either way one navigation.
     b.t = setTimeout(() => {
       if (state.loc !== was) return;
       if (hDepth() < n) { b.late = true; if (!(window.Lookback && Lookback.popped(history.state))) go((history.state && history.state.loc) || parseHash(location.hash), { push: false }); setTimeout(() => { if (backing === b) backing = null; }, 5000); }
-      else sheet.set('half', { quiet: true });
+      else if (!tap) sheet.set('half', { quiet: true });
     }, 600);
   }
+  // Escape (and the X on an away map's first screen): back to the screen this one was opened from when that screen is above it (a spot
+  // opened from the Bookmarked list on the first screen goes back to the first screen, not up through its section, its place and its
+  // city in turn), by the same step back as the swipe down; else one level up (a deep link, a place reached from one beside or below it).
+  // A second press while that step back is on its way does nothing (two steps back could leave the app)
+  function back() { if (backing && !backing.late && Date.now() - backing.at < 600) return; const h = history.state, f = !state.view && hDepth() > 0 && h.from; if (f && typeof f === 'object' && level(f) < level(state.loc)) dismiss(true); else up(); }
   // phone: frame the selection across the full width, unless a vertex of its shape (or a corner of the capsule inside the shape)
   // would land under the capsule: then frame it again in the column left of the capsule
   // the same for the area switch (top left): a shape that would land under it is framed below it (insetPill)
@@ -391,7 +395,7 @@
   lensBtn.addEventListener('click', e => { e.stopPropagation(); const on = !lensesEl.classList.contains('on'); lensesEl.classList.toggle('on', on); lensBtn.setAttribute('aria-expanded', String(on)); lensBtn.closest('.ctl').classList.toggle('lensing', on); });
   document.addEventListener('pointerdown', e => { if (!e.target.closest('#lenses, #lens-btn')) closeLenses(); if (!e.target.closest('#areas, #areas-menu')) openAreas(false); });
   $('zoom-in').addEventListener('click', () => map.zoom(1 / 1.6)); $('zoom-out').addEventListener('click', () => map.zoom(1.6));
-  document.addEventListener('keydown', e => { if (dialogOpen()) return; if (e.key === 'Escape' && areasOpen()) { openAreas(false, true); return; } if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { if (state.view || level(state.loc) > 0) up(); } else if (e.key === '+' || e.key === '=') map.zoom(1 / 1.6); else if (e.key === '-') map.zoom(1.6); });
+  document.addEventListener('keydown', e => { if (dialogOpen()) return; if (e.key === 'Escape' && areasOpen()) { openAreas(false, true); return; } if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { if (state.view || level(state.loc) > 0) back(); } else if (e.key === '+' || e.key === '=') map.zoom(1 / 1.6); else if (e.key === '-') map.zoom(1.6); });
   const q = $('q');
   q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); townAsk = ''; if (shownSearch && window.Motion && document.activeElement !== q) Motion.arm('up'); render(); if (isPhone() && document.activeElement !== q) endSearch('peek'); } }); // (results in the panel: the "+" goes, as in render; text deleted with the field still focused: the empty search; cleared by its x with no focus, the field pinned over the results: no blur will come to end search mode)
   // Enter: the first result, as before; with none, the explicit place search (js/places.js: Nominatim when Photon is down), as the
@@ -411,19 +415,22 @@
   // o: { eyebrow (text) or path: { crumbs, tag } (the tappable path, fitted by fitHead), title, tools, back, onBack, badge (news by others: a count beside the title, the only sign of it at the phone's peek), tally (the first
   // screen: [[n, label, spoken]] shown as three counts on the title's row, with no small line above it), compact (the title is for
   // assistive tech only) }
-  // Every screen below the first screen of the map in play ends its tools with the X, which goes straight back to that first screen
-  // (the Bay Area's; an away map's own). Never on the log form, a pin drop, search or the quiz: they keep their own way out
+  // The header has one way out and no back arrow: the X that ends its tools. On a place, a spot or a road it goes straight back to the
+  // first screen of the map in play (the Bay Area's; an away map's own), and the path above the name is the way to a level between; on
+  // a screen that says how it closes (onBack: a list, Settings, a form, search, the quiz, a page opened from another) it closes that
+  // screen, back to the one under it; on an away map's first screen it goes back to the Bay Area. x: false: no X (the phone's quiz
+  // has its Quit in words); x: 'Cancel': the way out as that word, not an X (search, whose field has an X of its own to clear it)
   const homeOf = l => { if (AWAY.includes(l.region)) return l.region; const sp = !l.hood && (l.spot && state.spots[l.spot] || l.road && state.roads[l.road]), b = sp && boxAt(sp.lon, sp.lat); return b ? areaRegion(b.area) : 'all'; }; // a spot in no place: the map its point is on
   const showX = () => !state.query && !emptyOn && !state.quiz && !state.placing && state.view !== 'log' && state.view !== 'roadedit' && (!!state.view || !!state.loc.hood || !!state.loc.spot || !!state.loc.road || state.loc.region !== homeOf(state.loc));
-  const toFirst = () => { const f = () => go({ region: homeOf(state.loc) }, { sheet: isPhone() ? 'peek' : undefined }); if (state.view === 'pick' && window.Pick && Pick.close(state.loc.region !== homeOf(state.loc) && f)) return; f(); }; // a new history entry: Back returns to where the X was tapped (from the pick card: its entry is stepped back through first)
+  const toFirst = () => go({ region: homeOf(state.loc) }, { sheet: isPhone() ? 'peek' : undefined }); // a new history entry: Back returns to where the X was tapped
   function setHead(o) {
     if (window.FromPhotos) FromPhotos.away(); // any screen but its list: js/fromphotos.js lets go of its thumbnails and observer
     head._path = o.path || null;
-    o = Object.assign({}, o, { tools: (o.tools || []).concat(showX() ? [{ id: 'home', label: 'Back to the map', icon: ICON.x, run: toFirst }] : []) });
+    const shut = o.x === false ? null : o.onBack ? typeof o.x === 'string' ? { id: 'shut-word', label: o.x, icon: esc(o.x), run: o.onBack } : { id: 'shut', label: 'Close', run: o.onBack } : showX() ? { id: 'home', label: 'Back to the map', run: toFirst } : o.back !== false ? { id: 'shut', label: 'Back', run: back } : null;
+    o = Object.assign({}, o, { tools: (o.tools || []).concat(shut ? [Object.assign({ icon: ICON.x }, shut)] : []) });
     const tally = o.tally ? `<div class="tally">${o.tally.map((t, i) => `<button type="button" data-tally="${i}" aria-label="${esc(t[2])}"><b>${t[0].toLocaleString('en-US')}</b><small>${t[1]}</small></button>`).join('')}</div>` : ''; // each count opens its list (t[3])
-    head.innerHTML = `<button type="button" class="up" aria-label="Back" ${o.back === false ? 'hidden' : ''}>${ICON.back}</button><div class="ttl">${o.tally ? '' : `<p class="eyebrow">${o.path ? '' : (o.dot ? `<i style="--c:${o.dot}"></i>` : '') + (o.eyebrow || '')}</p>`}<h2${o.compact ? ' class="sr"' : ''}>${o.title}${o.act ? ` <button type="button" class="hact ${o.act.cls || ''}" data-hact aria-label="${esc(o.act.label)}" title="${esc(o.act.label)}"${o.act.pressed != null ? ` aria-pressed="${!!o.act.pressed}"` : ''}${o.act.off ? ' disabled' : ''}>${o.act.html}</button>` : ''}</h2>${o.badge ? `<span class="newsb"><span aria-hidden="true">${esc(o.badge)}</span><span class="sr">${esc(o.badge)} new</span></span>` : ''}</div>${tally}<div class="tools">${o.tools.map(t => `<button type="button" data-tool="${t.id}" title="${esc(t.label)}" aria-label="${esc(t.label)}">${t.icon}</button>`).join('')}</div>`;
+    head.innerHTML = `<div class="ttl">${o.tally ? '' : `<p class="eyebrow">${o.path ? '' : (o.dot ? `<i style="--c:${o.dot}"></i>` : '') + (o.eyebrow || '')}</p>`}<h2${o.compact ? ' class="sr"' : ''}>${o.title}${o.act ? ` <button type="button" class="hact ${o.act.cls || ''}" data-hact aria-label="${esc(o.act.label)}" title="${esc(o.act.label)}"${o.act.pressed != null ? ` aria-pressed="${!!o.act.pressed}"` : ''}${o.act.off ? ' disabled' : ''}>${o.act.html}</button>` : ''}</h2>${o.badge ? `<span class="newsb"><span aria-hidden="true">${esc(o.badge)}</span><span class="sr">${esc(o.badge)} new</span></span>` : ''}</div>${tally}<div class="tools">${o.tools.map(t => `<button type="button" data-tool="${t.id}" title="${esc(t.label)}" aria-label="${esc(t.label)}">${t.icon}</button>`).join('')}</div>`;
     head.classList.toggle('compact', !!o.compact); head.classList.toggle('first', !!o.tally);
-    head.querySelector('.up').addEventListener('click', o.onBack || up);
     o.tools.forEach(t => head.querySelector(`[data-tool="${t.id}"]`).addEventListener('click', t.run));
     if (o.tally) head.querySelectorAll('[data-tally]').forEach(b => b.addEventListener('click', o.tally[+b.dataset.tally][3]));
     if (o.act) head.querySelector('[data-hact]').addEventListener('click', o.act.run); // o.act: one action beside the name (Add a spot on a place, the bookmark on a spot)
@@ -1732,7 +1739,7 @@
     } else if (pl) body = '<p class="empty">That place is outside your maps.</p>';
     else if (lnk.st === 'busy') body = '<p class="empty">Reading the link…</p>';
     else body = `<p class="empty">Could not read that link. Open it, then copy the full link from the address bar and paste that.</p>${lk.name ? missBtns(lk.name, here) : ''}`;
-    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut });
+    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut, x: 'Cancel' });
     panel.innerHTML = `<div class="sx"><h3>From your link</h3>${body}</div>`;
     const b = panel.querySelector('[data-link]'); if (b) b.addEventListener('click', () => addFound(Object.assign(pl, { src: pl.name ? 'search' : 'pin' }), box.area));
     const p = panel.querySelector('[data-pin]'); if (p) p.addEventListener('click', () => pinFor(lk.name, here));
@@ -1752,7 +1759,7 @@
   // been spots), three each, in the same rows. Nothing else; an empty log shows neither
   function renderSearchEmpty() {
     emptyOn = true; if (searchCtx || more.key) dropMore();
-    setHead({ eyebrow: 'Search', title: 'Search', compact: true, onBack: searchOut });
+    setHead({ eyebrow: 'Search', title: 'Search', compact: true, onBack: searchOut, x: 'Cancel' });
     const cen = centreLL(), ids = Object.keys(state.spots), far = id => { const sp = state.spots[id]; return okLL(sp.lat, sp.lon) ? metres({ lon: cen[0], lat: cen[1] }, sp) : Infinity; };
     const bm = ids.filter(id => isBm(state.spots[id])).sort((a, b) => far(a) - far(b)).slice(0, 3);
     const late = ids.filter(id => (state.spots[id].status || 'been') === 'been').sort((a, b) => String(state.spots[b].at || '').localeCompare(String(state.spots[a].at || ''))).slice(0, 3);
@@ -1777,7 +1784,7 @@
     const c = searchCtx = { area, kw: kw && kw.word, term, shown: term, only: !!only, link: /https?:\/\//i.test(typed), n: L.n + maps.length, key: area + '|' + term.toLowerCase() }; // link: a link that is not a Maps link, never sent to place search
     if (!c.only && !c.link && term.length >= 3) askMore(c); else if (more.key !== c.key) { clearTimeout(more.timer); more.n++; more.key = more.st = ''; }
     // the query is already in the field above: the header says where the distances are from, and its heading names the panel for assistive tech
-    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut });
+    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut, x: 'Cancel' });
     let first = true; const F = () => { const f = first ? 'data-first' : ''; first = false; return f; };
     const cen = centreLL(), mine = hoods.filter(n => isDone(IDX[n]) || isWant(IDX[n])), others = hoods.filter(n => !mine.includes(n)); // Yours: your places (explored, or with a bookmarked spot), spots and roads; On the map: the rest
     const mapsH = grp('Maps', maps.map(a => sRow({ mark: `<span class="ic ${areaWalked(a)[0] ? 'flag' : 'none'}"></span>`, name: areaLabel(a), line: areaLine(a), attrs: `${F()} data-go='${attr({ region: areaRegion(a) })}'` })));
@@ -3052,7 +3059,7 @@
       return;
     }
     const target = qz.order[qz.round], hint = esc(INFO[target].line), verdict = !qz.locked ? 'Tap it on the map.' : qz.miss ? `No, that was ${esc(qz.picked)}. ${esc(target)} is in green.` : `Yes, that is ${esc(target)}.`;
-    if (isPhone()) setHead({ eyebrow: 'Hint', title: `<span class="qz-hint">${hint}</span>`, onBack: () => endQuiz(), tools: [{ id: 'qz-quit', label: 'Quit the quiz', icon: 'Quit', run: () => endQuiz() }] });
+    if (isPhone()) setHead({ eyebrow: 'Hint', title: `<span class="qz-hint">${hint}</span>`, x: false, tools: [{ id: 'qz-quit', label: 'Quit the quiz', icon: 'Quit', run: () => endQuiz() }] });
     else setHead({ eyebrow: `Where is it? · ${qz.round + 1} of ${qz.rounds}`, title: esc(target), onBack: () => endQuiz(), tools: [] });
     panel.innerHTML = `<div class="quiz"><div class="score">Score ${qz.score}</div><div class="bar"><i style="width:${((qz.round + (qz.locked ? 1 : 0)) / qz.rounds) * 100}%"></i></div><p class="verdict ${!qz.locked ? '' : qz.miss ? 'bad' : 'good'}">${verdict}</p><p style="color:var(--muted);margin:0">Hint: ${hint}</p><div class="actions" style="margin-top:14px">${qz.miss ? '<button type="button" class="btn primary" id="qz-next2">Next</button>' : ''}<button type="button" class="btn quiet" id="quit">Quit</button></div></div>`;
     const nx = panel.querySelector('#qz-next2'); if (nx) nx.addEventListener('click', nextClick); panel.querySelector('#quit').addEventListener('click', () => endQuiz());

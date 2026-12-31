@@ -239,15 +239,15 @@ window.Pick = (() => {
     if (lost) queueMicrotask(backTo);
   }
   const backTo = () => { const b = document.getElementById('surprise'); if (b && A.state.view !== 'pick') b.focus({ preventScroll: true }); };
-  // closing the card (its back arrow, the X, Escape, the sheet's swipe down): while the card's own history entry is on top, Back is
-  // pressed for it, so no dead entry is left behind; then(): what to do once that Back has landed (the X from a region: its first screen)
+  // closing the card (its X, Escape, the sheet's swipe down): while the card's own history entry is on top, Back is
+  // pressed for it, so no dead entry is left behind
   let closing = null;
-  function close(then) {
+  function close() {
     if (closing) return true; if (!(history.state && history.state.pick)) return false; // (a second tap while the first Back is on its way: one Back)
-    const c = closing = { then: then || null, t: setTimeout(() => { if (closing !== c) return; closing = null; if (A.state.view === 'pick') A.go(A.state.loc, { replace: true }); if (c.then) c.then(); }, 800) }; // a Back that never answers: closed in place
+    const c = closing = { t: setTimeout(() => { if (closing !== c) return; closing = null; if (A.state.view === 'pick') A.go(A.state.loc, { replace: true }); }, 800) }; // a Back that never answers: closed in place
     history.back(); return true;
   }
-  function popped() { const c = closing; if (!c) return; closing = null; clearTimeout(c.t); if (c.then) { c.then(); const a = document.activeElement; if (!a || a === document.body) backTo(); } } // (after app.js has moved to the entry under the card's)
+  function popped() { const c = closing; if (!c) return; closing = null; clearTimeout(c.t); } // (after app.js has moved to the entry under the card's)
   function back() { if (!close()) A.go(A.state.loc, { replace: true }); }
 
   // the pick the card would show next (dir 1) or the one before (dir -1)
@@ -384,7 +384,7 @@ window.Pick = (() => {
     trail = c ? [c.key] : []; at = c ? 0 : -1; if (c) remember(c.key); // a fresh trail each time: swiping back never reaches a pick from another map
     cur = c; made = null;
     A.go(A.state.loc, { view: 'pick', fly: false, replace: true, sheet: A.isPhone() ? 'tall' : undefined });
-    try { const s = history.state || {}; history.pushState(Object.assign({}, s, { n: (s.n | 0) + 1, pick: true }), '', location.href); } catch (e) {} // its own history entry: Back closes the card
+    try { const s = history.state || {}; history.pushState(Object.assign({}, s, { n: (s.n | 0) + 1, pick: true, from: A.state.loc }), '', location.href); } catch (e) {} // its own history entry: Back closes the card (from: the entry under it is this same screen, app.js back())
     if (c) { frame(c); weather(c); say(c); } focusNext();
   }
   // Back or Forward onto the card's entry (app.js popstate): the card again, with the pick it had when it is still on that map, else a new one

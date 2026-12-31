@@ -7,6 +7,8 @@ window.Sync = (() => {
   const base = ((window.SYNC_CONFIG && window.SYNC_CONFIG.databaseURL) || '').replace(/\/+$/, '');
   const url = key => `${base}/logs/${encodeURIComponent(key)}.json`;
   const err = (code, message) => Object.assign(new Error(message || code), { code });
+  // why a save was not taken: no right to write here; refused, as it would be again (any other 4xx but a timeout and too many requests); or not now
+  const notSaved = n => n === 401 || n === 403 ? 'invalid_argument' : n >= 400 && n < 500 && n !== 408 && n !== 429 ? 'refused' : 'unavailable';
   function ready() { return /^https:\/\//.test(base) && typeof EventSource === 'function'; }
   // onData(record | null) fires with the whole record on connect and after every change made anywhere.
   function connect(key, onData, onError) {
@@ -14,7 +16,7 @@ window.Sync = (() => {
     // every change another device saves is a patch, and each one is answered by reading the record again: a read that comes back
     // after a later one has been shown is dropped, so the log never steps back to an older copy
     const show = (n, data) => { if (n < shown) return; shown = n; onData(data); };
-    const refetch = () => { const n = ++asked; return fetch(url(key)).then(r => r.ok ? r.json() : Promise.reject(err(r.status === 401 ? 'invalid_argument' : 'unavailable'))).then(d => show(n, d), e => onError && onError(e)); };
+    const refetch = () => { const n = ++asked; return fetch(url(key)).then(r => r.ok ? r.json() : Promise.reject(err(r.status === 401 ? 'invalid_argument' : 'unavailable'))).then(d => { show(n, d); return true; }, e => { if (onError) onError(e); return false; }); }; // true when it was read
     function open() {
       if (closed) return;
       es = new EventSource(url(key));
@@ -29,11 +31,11 @@ window.Sync = (() => {
     open();
     return {
       set: payload => fetch(url(key), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
-        .then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'save failed ' + r.status); }),
+        .then(r => { if (!r.ok) throw err(notSaved(r.status), 'save failed ' + r.status); }),
       // only these parts of the record (see changes): { 'spots/<id>': spot | null, 'hoods/<slug>': …, updatedAt }; a null removes its part,
       // and whatever the patch does not name stays as the database has it
       patch: fields => fetch(url(key), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fields) })
-        .then(r => { if (!r.ok) throw err(r.status === 401 || r.status === 403 ? 'invalid_argument' : 'unavailable', 'save failed ' + r.status); }),
+        .then(r => { if (!r.ok) throw err(notSaved(r.status), 'save failed ' + r.status); }),
       read: refetch, // the record once more, shown like any other
       close: () => { closed = true; if (es) es.close(); },
     };

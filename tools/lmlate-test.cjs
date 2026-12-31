@@ -118,3 +118,15 @@ test('landmarks on arrival: the table has the size of each, and the page loads i
 test('landmarks on arrival: the table was made from the models as they are now', () => {
   const { file, stampOf } = require('./landmarks3d.js'), text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n'), at = text.indexOf('// Stamp ('); assert.ok(at > 0); assert.equal(text.slice(at), stampOf(text.slice(0, at)), 'a file the landmarks\' sizes come from has changed since js/map3d/lmfacts.js was made, or that file was edited: run node tools/landmarks3d.js');
 });
+
+// the map hands the app its list of landmarks (name, section, place) for the search; a second entry of the same name further down the same object, the test readout of
+// the landmarks on screen, once replaced it, and the search then found no landmark while the 3D map was on. The readout is landmarksShown
+test('the list of landmarks the search reads is not replaced by the readout of those on screen', () => {
+  assert.equal(map.split('landmarks: LANDS,').length, 2, 'the list the app searches');
+  assert.equal(/\bget landmarks\(\)/.test(map), false, 'a later getter of the same name would take the list\'s place');
+  assert.equal(map.split('get landmarksShown()').length, 2, 'the readout');
+  const app = readFileSync(__dirname + '/../js/app.js', 'utf8'), tool = readFileSync(__dirname + '/landmarks3d.js', 'utf8');
+  assert.ok(/map\.landmarks\.filter\(l => inA\(l\.hood\)\)/.test(app), 'the search goes by each landmark\'s section and name');
+  assert.ok(tool.includes('M.landmarksShown.length') && !/M\.landmarks\b/.test(tool), 'the facts tool waits on the readout');
+  const bench = readFileSync(__dirname + '/../js/map3d/bench.js', 'utf8'); assert.ok(bench.includes('m.landmarksShown.length') && !/\bm\.landmarks\.length/.test(bench), 'the phone check times the landmarks drawn, not the list');
+});

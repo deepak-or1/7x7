@@ -32,7 +32,6 @@
   const VERDICT = ['', 'Skip it', 'Meh', 'Solid', 'Great', 'Loved it']; // a spot's rating, in words
   const LENSES = { vibe: { label: 'Character', sub: 'Six kinds of place' }, fog: { label: 'Fog', sub: 'Sunbelt to permanent cloud' }, elev: { label: 'Hills', sub: 'Sea level to the summits' }, done: { label: 'Explored', sub: 'Where you have been' } };
   const ICON = {
-    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>', // the header's X: the old log tool's plus, turned 45 degrees
     check: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     star: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h8v12l-4-3.2L4 14z" fill="#fff"/></svg>',
@@ -220,7 +219,7 @@
     if (state.pending && opts.view !== 'log') { state.pending = null; map.redraw(); } // off the log form: its picked place's dot goes too
     state.loc = next; state.view = opts.view || null;
     if (areaKey(next.region) !== areaKey(prev.region)) { savePrefs(); skyCheck(); }
-    if (opts.push !== false) { try { const url = location.pathname + location.search + hashOf(next), n = hDepth(); if (opts.replace || level(next) === level(prev) && next.hood === prev.hood && next.sub === prev.sub) history.replaceState({ loc: next, s: SESSION, n }, '', url); else history.pushState({ loc: next, s: SESSION, n: n + 1 }, '', url); } catch (e) {} }
+    if (opts.push !== false) { try { const url = location.pathname + location.search + hashOf(next), n = hDepth(), h = history.state; if (opts.replace || level(next) === level(prev) && next.hood === prev.hood && next.sub === prev.sub) history.replaceState({ loc: next, s: SESSION, n, from: h && h.s === SESSION ? h.from : undefined }, '', url); else history.pushState({ loc: next, s: SESSION, n: n + 1, from: prev }, '', url); } catch (e) {} } // from: the screen an entry was opened from (back(), below); an entry that only changes in place keeps its own
     map.setState({ region: next.region, sel: next.hood && !next.road ? IDX[next.hood] : -1, selSub: next.sub ? subIndex(next.hood, next.sub) : -1 }); // an open road is the selection: its place's outline, in the same orange, would read as another road
     if (state.lens === 'done' || state.quiz) recolor(false);
     if (mdir) Motion.arm(mdir); // render() plays it once painted
@@ -232,24 +231,29 @@
     // a tap on the map or a list that opens a starred section (never a hash load, back/forward, or a step up)
     if ((opts.fromMap || opts.tap) && !opts.view && next.sub && !next.spot && !(prev.hood === next.hood && prev.sub === next.sub)) { const s = subByName(next.hood, next.sub); if (s && s.star) celebrate(s); }
   }
-  function up() { const l = state.loc; if (state.view) { if (state.view === 'pick' && window.Pick && Pick.close()) return; if (state.view === 'whereto' && window.WhereTo && WhereTo.up()) return; go(l, { replace: true, fly: false }); return; } if (l.road) go(l.hood ? { hood: l.hood } : { region: l.region }); else if (l.spot) go({ hood: l.hood, sub: l.sub }); else if (l.sub) go({ hood: l.hood }); else if (l.hood) go({ region: l.region }); else if (l.region !== 'all') go({ region: 'all' }); } // (the pick card has its own history entry: closing it steps back through it, js/pick.js)
+  function up() { const l = state.loc; if (state.view) { if (state.view === 'pick' && window.Pick && Pick.close()) return; if (state.view === 'whereto' && window.WhereTo && WhereTo.up()) return; if (state.view === 'rankall') { rankAllBack(); return; } go(l, { replace: true, fly: false }); return; } if (l.road) go(l.hood ? { hood: l.hood } : { region: l.region }); else if (l.spot) go({ hood: l.hood, sub: l.sub }); else if (l.sub) go({ hood: l.hood }); else if (l.hood) go({ region: l.region }); else if (l.region !== 'all') go({ region: 'all' }); } // (the pick card has its own history entry: closing it steps back through it, js/pick.js)
   // the phone's swipe down from half: back to the previous screen when it is ours, else one level up. go() then settles the sheet
   // where that screen wants it (the first screen and a region at the peek)
   // (a list opened from the same screen, like all spots, is not a step down: go() leaves the sheet as the drag left it, so it is set here)
   let backing = null; // dismiss() went back and waits for the popstate that answers it
-  function dismiss() {
+  function dismiss(tap) { // tap: a key or a button (back(), below), which leaves the sheet where it is
     if (state.view) { const wt = state.view === 'whereto' && window.WhereTo && WhereTo.stepsBack(); up(); if (isPhone()) sheet.set(wt || level(state.loc) >= 2 ? 'half' : 'peek', { quiet: true }); return; } // (Where to? steps back inside itself first: js/whereto.js)
     if (hDepth() < 1) { up(); return; }
-    const was = state.loc, n = hDepth(), b = backing = { late: false }; history.back();
+    const was = state.loc, n = hDepth(), b = backing = { late: false, at: Date.now() }; history.back();
     // the popstate is late (else two navigations, and a history that no longer matches the panel). The history has stepped back
     // already: go where it is now, and the popstate that still comes moves nothing (after 5 s it is not waited for). It has not: only
     // settle the sheet, so it never stays mid-drag, and the popstate navigates when it comes. Either way one navigation.
     b.t = setTimeout(() => {
       if (state.loc !== was) return;
       if (hDepth() < n) { b.late = true; if (!(window.Lookback && Lookback.popped(history.state))) go((history.state && history.state.loc) || parseHash(location.hash), { push: false }); setTimeout(() => { if (backing === b) backing = null; }, 5000); }
-      else sheet.set('half', { quiet: true });
+      else if (!tap) sheet.set('half', { quiet: true });
     }, 600);
   }
+  // Escape (and the X on an away map's first screen): back to the screen this one was opened from when that screen is above it (a spot
+  // opened from the Bookmarked list on the first screen goes back to the first screen, not up through its section, its place and its
+  // city in turn), by the same step back as the swipe down; else one level up (a deep link, a place reached from one beside or below it).
+  // A second press while that step back is on its way does nothing (two steps back could leave the app)
+  function back() { if (backing && !backing.late && Date.now() - backing.at < 600) return; const h = history.state, f = !state.view && hDepth() > 0 && h.from; if (f && typeof f === 'object' && level(f) < level(state.loc)) dismiss(true); else up(); }
   // phone: frame the selection across the full width, unless a vertex of its shape (or a corner of the capsule inside the shape)
   // would land under the capsule: then frame it again in the column left of the capsule
   // the same for the area switch (top left): a shape that would land under it is framed below it (insetPill)
@@ -391,7 +395,7 @@
   lensBtn.addEventListener('click', e => { e.stopPropagation(); const on = !lensesEl.classList.contains('on'); lensesEl.classList.toggle('on', on); lensBtn.setAttribute('aria-expanded', String(on)); lensBtn.closest('.ctl').classList.toggle('lensing', on); });
   document.addEventListener('pointerdown', e => { if (!e.target.closest('#lenses, #lens-btn')) closeLenses(); if (!e.target.closest('#areas, #areas-menu')) openAreas(false); });
   $('zoom-in').addEventListener('click', () => map.zoom(1 / 1.6)); $('zoom-out').addEventListener('click', () => map.zoom(1.6));
-  document.addEventListener('keydown', e => { if (dialogOpen()) return; if (e.key === 'Escape' && areasOpen()) { openAreas(false, true); return; } if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { if (state.view || level(state.loc) > 0) up(); } else if (e.key === '+' || e.key === '=') map.zoom(1 / 1.6); else if (e.key === '-') map.zoom(1.6); });
+  document.addEventListener('keydown', e => { if (dialogOpen()) return; if (e.key === 'Escape' && areasOpen()) { openAreas(false, true); return; } if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { if (state.view || level(state.loc) > 0) back(); } else if (e.key === '+' || e.key === '=') map.zoom(1 / 1.6); else if (e.key === '-') map.zoom(1.6); });
   const q = $('q');
   q.addEventListener('input', () => { state.query = q.value.trim().toLowerCase(); q.classList.toggle('has', !!q.value); if (state.query) { $('addfab').hidden = true; renderSearch(); } else { dropMore(); townAsk = ''; if (shownSearch && window.Motion && document.activeElement !== q) Motion.arm('up'); render(); if (isPhone() && document.activeElement !== q) endSearch('peek'); } }); // (results in the panel: the "+" goes, as in render; text deleted with the field still focused: the empty search; cleared by its x with no focus, the field pinned over the results: no blur will come to end search mode)
   // Enter: the first result, as before; with none, the explicit place search (js/places.js: Nominatim when Photon is down), as the
@@ -411,19 +415,22 @@
   // o: { eyebrow (text) or path: { crumbs, tag } (the tappable path, fitted by fitHead), title, tools, back, onBack, badge (news by others: a count beside the title, the only sign of it at the phone's peek), tally (the first
   // screen: [[n, label, spoken]] shown as three counts on the title's row, with no small line above it), compact (the title is for
   // assistive tech only) }
-  // Every screen below the first screen of the map in play ends its tools with the X, which goes straight back to that first screen
-  // (the Bay Area's; an away map's own). Never on the log form, a pin drop, search or the quiz: they keep their own way out
+  // The header has one way out and no back arrow: the X that ends its tools. On a place, a spot or a road it goes straight back to the
+  // first screen of the map in play (the Bay Area's; an away map's own), and the path above the name is the way to a level between; on
+  // a screen that says how it closes (onBack: a list, Settings, a form, search, the quiz, a page opened from another) it closes that
+  // screen, back to the one under it; on an away map's first screen it goes back to the Bay Area. x: false: no X (the phone's quiz
+  // has its Quit in words); x: 'Cancel': the way out as that word, not an X (search, whose field has an X of its own to clear it)
   const homeOf = l => { if (AWAY.includes(l.region)) return l.region; const sp = !l.hood && (l.spot && state.spots[l.spot] || l.road && state.roads[l.road]), b = sp && boxAt(sp.lon, sp.lat); return b ? areaRegion(b.area) : 'all'; }; // a spot in no place: the map its point is on
   const showX = () => !state.query && !emptyOn && !state.quiz && !state.placing && state.view !== 'log' && state.view !== 'roadedit' && (!!state.view || !!state.loc.hood || !!state.loc.spot || !!state.loc.road || state.loc.region !== homeOf(state.loc));
-  const toFirst = () => { const f = () => go({ region: homeOf(state.loc) }, { sheet: isPhone() ? 'peek' : undefined }); if (state.view === 'pick' && window.Pick && Pick.close(state.loc.region !== homeOf(state.loc) && f)) return; f(); }; // a new history entry: Back returns to where the X was tapped (from the pick card: its entry is stepped back through first)
+  const toFirst = () => go({ region: homeOf(state.loc) }, { sheet: isPhone() ? 'peek' : undefined }); // a new history entry: Back returns to where the X was tapped
   function setHead(o) {
     if (window.FromPhotos) FromPhotos.away(); // any screen but its list: js/fromphotos.js lets go of its thumbnails and observer
     head._path = o.path || null;
-    o = Object.assign({}, o, { tools: (o.tools || []).concat(showX() ? [{ id: 'home', label: 'Back to the map', icon: ICON.x, run: toFirst }] : []) });
+    const shut = o.x === false ? null : o.onBack ? typeof o.x === 'string' ? { id: 'shut-word', label: o.x, icon: esc(o.x), run: o.onBack } : { id: 'shut', label: 'Close', run: o.onBack } : showX() ? { id: 'home', label: 'Back to the map', run: toFirst } : o.back !== false ? { id: 'shut', label: 'Back', run: back } : null;
+    o = Object.assign({}, o, { tools: (o.tools || []).concat(shut ? [Object.assign({ icon: ICON.x }, shut)] : []) });
     const tally = o.tally ? `<div class="tally">${o.tally.map((t, i) => `<button type="button" data-tally="${i}" aria-label="${esc(t[2])}"><b>${t[0].toLocaleString('en-US')}</b><small>${t[1]}</small></button>`).join('')}</div>` : ''; // each count opens its list (t[3])
-    head.innerHTML = `<button type="button" class="up" aria-label="Back" ${o.back === false ? 'hidden' : ''}>${ICON.back}</button><div class="ttl">${o.tally ? '' : `<p class="eyebrow">${o.path ? '' : (o.dot ? `<i style="--c:${o.dot}"></i>` : '') + (o.eyebrow || '')}</p>`}<h2${o.compact ? ' class="sr"' : ''}>${o.title}${o.act ? ` <button type="button" class="hact ${o.act.cls || ''}" data-hact aria-label="${esc(o.act.label)}" title="${esc(o.act.label)}"${o.act.pressed != null ? ` aria-pressed="${!!o.act.pressed}"` : ''}${o.act.off ? ' disabled' : ''}>${o.act.html}</button>` : ''}</h2>${o.badge ? `<span class="newsb"><span aria-hidden="true">${esc(o.badge)}</span><span class="sr">${esc(o.badge)} new</span></span>` : ''}</div>${tally}<div class="tools">${o.tools.map(t => `<button type="button" data-tool="${t.id}" title="${esc(t.label)}" aria-label="${esc(t.label)}">${t.icon}</button>`).join('')}</div>`;
+    head.innerHTML = `<div class="ttl">${o.tally ? '' : `<p class="eyebrow">${o.path ? '' : (o.dot ? `<i style="--c:${o.dot}"></i>` : '') + (o.eyebrow || '')}</p>`}<h2${o.compact ? ' class="sr"' : ''}>${o.title}${o.act ? ` <button type="button" class="hact ${o.act.cls || ''}" data-hact aria-label="${esc(o.act.label)}" title="${esc(o.act.label)}"${o.act.pressed != null ? ` aria-pressed="${!!o.act.pressed}"` : ''}${o.act.off ? ' disabled' : ''}>${o.act.html}</button>` : ''}</h2>${o.badge ? `<span class="newsb"><span aria-hidden="true">${esc(o.badge)}</span><span class="sr">${esc(o.badge)} new</span></span>` : ''}</div>${tally}<div class="tools">${o.tools.map(t => `<button type="button" data-tool="${t.id}" title="${esc(t.label)}" aria-label="${esc(t.label)}">${t.icon}</button>`).join('')}</div>`;
     head.classList.toggle('compact', !!o.compact); head.classList.toggle('first', !!o.tally);
-    head.querySelector('.up').addEventListener('click', o.onBack || up);
     o.tools.forEach(t => head.querySelector(`[data-tool="${t.id}"]`).addEventListener('click', t.run));
     if (o.tally) head.querySelectorAll('[data-tally]').forEach(b => b.addEventListener('click', o.tally[+b.dataset.tally][3]));
     if (o.act) head.querySelector('[data-hact]').addEventListener('click', o.act.run); // o.act: one action beside the name (Add a spot on a place, the bookmark on a spot)
@@ -458,7 +465,8 @@
   function render() {
     addSlide();
     if (det && (state.view || state.loc.spot !== det.id)) dropDet();
-    if (rk && rk.seen && (state.view || state.loc.spot !== rk.id)) rk = null;
+    if (ra && state.view !== 'rankall') { clearTimeout(ra.t); ra = rk = null; } // rank all, left
+    if (rk && rk.seen && !ra && (state.view || state.loc.spot !== rk.id)) rk = null;
     let fresh = true; reflag(); renderLegend(); renderAreas(); $('settings-btn').setAttribute('aria-pressed', String(state.view === 'settings'));
     // the "+" shows on a map's first screen only (a place has its own Add a spot), never in search, the quiz or the form, and only when the log can be written
     const l0 = state.loc; $('addfab').hidden = !(state.canWrite && !state.query && !state.quiz && !state.view && !state.placing && !l0.hood && !l0.spot && (l0.region === 'all' || AWAY.includes(l0.region)));
@@ -468,7 +476,7 @@
       const l = state.loc, v = state.view; shownSearch = false; emptyOn = false;
       if (!l.spot && !l.road) stamped = null; // back on this spot later, the stamp lands again
       if (v !== 'log' && logNear) dropLogNear(true); // the form left (its lookup in flight stops; one that landed is kept while its draft is)
-      if (v === 'log') renderLogForm(); else if (v === 'roadedit') fresh = renderRoadEdit(); else if (v === 'spots') renderSpots(); else if (v === 'rank' && l.spot && ADD_NEW) renderRank(l.spot); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (window.Pick && Pick.view(v)) {} else if (window.WhereTo && WhereTo.view(v)) {} else if (window.Stamps && Stamps.view(v)) {} else if (window.FromPhotos && FromPhotos.view(v)) {} else if (window.Trash && Trash.view(v)) {} else if (l.road) fresh = renderRoad(l.road); else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
+      if (v === 'log') renderLogForm(); else if (v === 'roadedit') fresh = renderRoadEdit(); else if (v === 'spots') renderSpots(); else if (v === 'rank' && (l.spot || lv.l) && ADD_NEW) renderRank(l.spot); else if (v === 'rankall' && ADD_NEW) renderRankAll(); else if (v === 'hoods') renderHoods(); else if (v === 'settings') renderSettings(); else if (window.Lookback && Lookback.view(v)) {} else if (window.Pick && Pick.view(v)) {} else if (window.WhereTo && WhereTo.view(v)) {} else if (window.Stamps && Stamps.view(v)) {} else if (window.FromPhotos && FromPhotos.view(v)) {} else if (window.Trash && Trash.view(v)) {} else if (l.road) fresh = renderRoad(l.road); else if (l.spot) fresh = renderSpot(l.spot); else if (l.sub) fresh = renderSub(l.hood, l.sub); else if (l.hood) renderHood(l.hood); else renderHome();
       if (fresh !== false) { wire(panel); if (window.Photos) Photos.mount(panel); } // fresh false: the panel was left as it was, listeners and all
       if (!v && level(l) >= 2) streetSoon();
     }
@@ -605,7 +613,7 @@
     const list = r === 'all' ? '' : `<h3>${r === 'all' ? 'Regions' : 'Places'} <span class="n">${r === 'all' ? '' : total}</span></h3><ul class="rows ${r === 'all' || REGIONS[r].ordered ? '' : 'cols2'}">${places}</ul>`; // an ordered region (the Strip, north to south) reads down one column
     // the actions first, as a two-column list (Find by mood opens its tags just under it)
     const newsAt = (panel.querySelector('.news-scroll') || {}).scrollTop || 0; // the open news list keeps its place through a redraw
-    panel.innerHTML = links + (r === 'all' ? newsBlock() : '') + (r === 'all' && window.Lookback ? Lookback.card() : '') + progress + (isPhone() ? list + lead : lead + list) + `
+    panel.innerHTML = links + (r === 'all' ? newsBlock() + rankOnce() : '') + (r === 'all' && window.Lookback ? Lookback.card() : '') + progress + (isPhone() ? list + lead : lead + list) + `
       ${first ? '' : `
       ${entries.length ? `<h3>Explored <span class="n">${entries.length}</span></h3><ul class="rows">${entries.map(x => `<li><button type="button" class="row" data-go='${attr({ hood: x })}'><span class="ic flag"></span><span class="nm">${esc(x)}${flagOf(x).note ? `<small>${esc(flagOf(x).note)}</small>` : ''}</span><span class="rt">${niceDate(flagOf(x).at)}</span></button></li>`).join('')}</ul>` : ''}
       ${bmList.length ? `<h3>Bookmarked <span class="n">${bmList.length}</span>${bmList.length > 6 ? `<button type="button" class="act" data-view="spots" data-bm>All ${bmList.length}</button>` : ''}</h3><ul class="rows">${bmList.slice(0, 6).map(id => rowSpot(id, true)).join('')}</ul>` : ''}
@@ -618,7 +626,7 @@
     panel.querySelector('[data-mood-toggle]').addEventListener('click', e => { const m = panel.querySelector('#moods'); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden && window.Motion) Motion.reveal(m); });
     panel.querySelectorAll('[data-mood]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.mood; state.filters.has(t) ? state.filters.delete(t) : state.filters.add(t); map.invalidate(); render(); panel.querySelector('#moods').hidden = false; panel.querySelector('[data-mood-toggle]').setAttribute('aria-expanded', 'true'); })); // (open after the redraw, its chevron down)
     { const j = panel.querySelector('#join-log-hint'); if (j) j.addEventListener('click', joinLog); }
-    wireNews(newsAt);
+    wireNews(newsAt); wireRank(null);
   }
 
   // ---- a place's guide (data/guide.js): things to do, each with a bookmark that pins its spot in the log as want to go ----
@@ -841,7 +849,7 @@
     panel.querySelectorAll('#sd [data-sr]').forEach(b => b.addEventListener('click', () => saveDet(id, { star: +b.dataset.sr })));
     panel.querySelector('#sd-more').addEventListener('click', () => longForm(id));
     if (di) { di.addEventListener('change', () => { d.at = di.value; d.typed = true; detPhotos(); }); di.addEventListener('blur', () => { if (det !== d || d.drawing || d.at == null) return; if (di.value && di.value < '1900') di.value = state.spots[id] && state.spots[id].at || today(); saveDet(id, {}, true); }); }
-    panel.querySelector('#sd-done').addEventListener('click', () => { det = null; leftSave(id, d); redrawSpot(); panel.scrollTop = 0; const b = head.querySelector('[data-tool="edit"]'); if (b) b.focus({ preventScroll: true }); });
+    panel.querySelector('#sd-done').addEventListener('click', () => { det = null; if (rk && rk.mode === 'done') rk = null; leftSave(id, d); redrawSpot(); panel.scrollTop = 0; const b = head.querySelector('[data-tool="edit"]'); if (b) b.focus({ preventScroll: true }); });
   }
   function redrawSpot() { const t = panel.querySelector('.hero-track'), x = t ? t.scrollLeft : 0; render(); const n = x && panel.querySelector('.hero-track'); if (n) n.scrollLeft = x; } // the photo in view stays in view
   function leftSave(id, d) { const ch = detLeft(d); if (Object.keys(ch).length) saveDet(id, ch, true); }
@@ -866,7 +874,7 @@
   async function starIt(id, n) { if (needsName()) await beforeWrite(); if (!state.canWrite || !unrated(id)) return; const d = editDraft(id); d.rating = n; await commitSpot(d, d.name, { stay: true, say: () => {} }); }
   function dropDet() { const d = det; det = null; if (d) queueMicrotask(() => leftSave(d.id, d)); } // the page left mid-caption or mid-date: it is saved all the same
   function openDet(id) {
-    if (!det || det.id !== id) { det = { id, first: false, note: null, at: null, photos: '' }; redrawSpot(); }
+    if (!det || det.id !== id) { det = { id, first: false, note: null, at: null, photos: '' }; if (rk && rk.mode === 'done') rk = null; redrawSpot(); }
     if (isPhone()) sheet.set('full', { quiet: true }); panel.scrollTop = 0; toastPlace();
   }
   // the long form for a spot: its name, place and the rest. A caption or a date still being typed is saved first
@@ -887,89 +895,197 @@
   }
   function addedPhotos(id, photos) { if (!det || det.id !== id) return false; det.photos = photos; det.up = false; detPhotos(); return !!panel.querySelector('#sd-undo'); }
   // ---- a spot's place among those of its list: its category, or its type within it (a movie is not ranked against a museum). Only the
-  // picks make the order; stars are a separate thing. One order for the log: `rk`, a number on the spot, lower is better, that counts
-  // only within one list. A spot without one has no place yet. commitSpot keeps it through an edit and drops it when the spot leaves the
-  // list (its category, type or status changes). A new place is a number between its neighbours', so theirs stay as they are
-  let rk = null; // the question on screen: { id, list, ids: the list's other ranked spots, best first, lo, hi: where it can still go, n: picks made, beat, lost: those it was compared with, mode: 'ask' | 'skip' | 'save' | 'done', seen, t }
-  const rkOf = s => typeof s.rk === 'number' && isFinite(s.rk) ? s.rk : null, starNum = s => s.status === 'been' ? Math.max(0, Math.min(5, s.rating | 0)) : 0, canRank = s => s.status === 'been' && kindOf(s) !== 'other'; // (Other holds what has nothing in common, and a dropped pin starts there: it has no order)
+  // picks make the order; stars are a separate thing. Each person has an order of their own, kept as the stars are (okToo): `rk`, a
+  // number on the spot, lower is better, that counts only within one list, is its logger's (`by`); `rks` = [{ by, rk }] holds every other
+  // named person's. `rk` is also the viewer's who gave no name, and anyone's on a spot with no logger. A spot without one has no place yet
+  // for that person. commitSpot keeps them through an edit and drops them when the spot leaves the list (its category, type or status
+  // changes). A new place is a number between its neighbours', so theirs stay as they are
+  let rk = null; // the question on screen: { id, list, ids: the list's other ranked spots, best first, lo, hi: where it can still go, n: picks made, beat, lost: those it was compared with, skip: those too close to call, hist: the same before each answer (Back), tie: the one it was put next to, mode: 'ask' | 'stop' | 'save' | 'done', seen, said: its result was shown, t }
+  let rkT = 0, lv = { l: '', tab: 'me' }; const RK_HOLD = 260; // rkT: a pick being shown, RK_HOLD ms, before what comes next is drawn. lv: the list view: its list, and whose order: 'me' | 'them' | 'both'
+  let ra = null, raOff = false; // ra: rank all, one spot after another: { ids, i: the one asked about, total, list: that one only, or null, once: from the first screen's card, from: the view under it, done: those ranked, end, t: the timer to the next }. raOff: the card was put away
+  const rkNum = v => typeof v === 'number' && isFinite(v) ? v : null, starNum = s => s.status === 'been' ? Math.max(0, Math.min(5, s.rating | 0)) : 0, canRank = s => s.status === 'been' && kindOf(s) !== 'other'; // (Other holds what has nothing in common, and a dropped pin starts there: it has no order)
+  const rkFor = (s, name) => { const by = cleanName(s.by), n = !name ? otherWho(s) : by && !sameWho(name, by) ? name : ''; if (!n) return rkNum(s.rk); const e = okRks(s.rks, by).find(e => sameWho(e.by, n)); return e ? e.rk : null; }; // that person's number, or null; no name: the viewer's
+  const rkOf = s => rkFor(s, '');
+  const rkStars = (s, name) => s.status !== 'been' ? 0 : !name ? myStars(s) : sameWho(name, s.by) ? starNum(s) : (okToo(s.too, s.by).find(e => sameWho(e.by, name)) || {}).r || 0; // the stars beside a place in someone's order are that person's own: the viewer's (no name), or the one named
+  function setRk(s, v) { const me = otherWho(s); if (!me) { s.rk = v; return; } const l = okRks(s.rks, s.by), i = l.findIndex(e => sameWho(e.by, me)); l.splice(i >= 0 ? i : l.length, i >= 0 ? 1 : 0, { by: me, rk: v }); s.rks = l; } // the viewer's, and nobody else's
   const listOf = s => { const t = typeOf(s); return kindOf(s) + (t ? ':' + t : ''); }, listLabel = l => { const [k, t] = l.split(':'); return t ? TYPES[k][t] : KINDS[k].label; }; // 'drink' (Drinks), 'drink:winery' (Winery)
   const cmpId = (a, b) => a < b ? -1 : a > b ? 1 : 0, inList = l => Object.keys(state.spots).filter(id => canRank(state.spots[id]) && listOf(state.spots[id]) === l);
-  function ranking(l) { // the ids of a list's ranked spots, best first (the same number twice, from an older log or two phones: more stars first)
-    const S = state.spots; return inList(l).filter(id => rkOf(S[id]) != null).sort((a, b) => rkOf(S[a]) - rkOf(S[b]) || starNum(S[b]) - starNum(S[a]) || cmpId(a, b));
+  function ranking(l, name) { // the ids of a list's spots the viewer (or the person named) ranked, best first (the same number twice, from an older log or two phones: more of that person's stars first)
+    const S = state.spots, at = new Map(inList(l).map(id => [id, rkFor(S[id], name)])); return [...at.keys()].filter(id => at.get(id) != null).sort((a, b) => at.get(a) - at.get(b) || rkStars(S[b], name) - rkStars(S[a], name) || cmpId(a, b));
   }
-  function unranked(l) { // and of its others: most stars first, then newest
-    const S = state.spots, day = id => typeof S[id].at === 'string' ? S[id].at : ''; return inList(l).filter(id => rkOf(S[id]) == null).sort((a, b) => starNum(S[b]) - starNum(S[a]) || cmpId(day(b), day(a)) || cmpId(b, a));
+  function unranked(l) { // and of its others: most of the viewer's own stars first, then newest
+    const S = state.spots, day = id => typeof S[id].at === 'string' ? S[id].at : ''; return inList(l).filter(id => rkOf(S[id]) == null).sort((a, b) => myStars(S[b]) - myStars(S[a]) || cmpId(day(b), day(a)) || cmpId(b, a));
   }
   const peersOf = id => ranking(listOf(state.spots[id])).filter(k => k !== id);
   const rankText = id => { const k = listOf(state.spots[id]), l = ranking(k); return `No. ${l.indexOf(id) + 1} of ${l.length} in ${esc(listLabel(k))}`; };
   const rankPlace = s => [s.hood, s.sub].find(x => x && x !== s.name) || ''; // (Dolores Park, in Dolores Park)
   const rankOpen = id => canRank(state.spots[id]) && rkOf(state.spots[id]) == null; // it could be ranked, and is not
-  function rankStart(id) { const ids = peersOf(id); rk = { id, list: listOf(state.spots[id]), ids, lo: 0, hi: ids.length, n: 0, beat: [], lost: [], mode: 'ask', seen: false, t: performance.now() }; if (!ids.length) return rankSave(id); } // (the first of its list is No. 1: nothing to ask)
+  const rankersOf = s => (otherWho(s) && rkNum(s.rk) != null ? [cleanName(s.by)] : []).concat(okRks(s.rks, s.by).map(e => e.by)).filter(n => !sameWho(n, who())); // the others who ranked it
+  const rankToo = id => { const l = listOf(state.spots[id]), a = rankersOf(state.spots[id]).slice(0, 2).map(n => `${esc(n)}: No. ${ranking(l, n).indexOf(id) + 1}`); return a.length ? `<p class="rk-too">${a.join(' · ')}</p>` : ''; }; // and its place in theirs, under the viewer's
+  function rankOther(l) { const n = new Map(); for (const id of inList(l)) for (const w of rankersOf(state.spots[id])) { const e = n.get(w.toLowerCase()) || { w, c: 0 }; e.c++; n.set(w.toLowerCase(), e); } return ([...n.values()].sort((a, b) => b.c - a.c || cmpId(a.w, b.w))[0] || { w: '' }).w; } // the other person with the most ranked in a list, or ''
+  function rankStart(id) { const ids = peersOf(id); clearTimeout(rkT); rkT = 0; rk = { id, list: listOf(state.spots[id]), ids, lo: 0, hi: ids.length, n: 0, beat: [], lost: [], skip: [], hist: [], mode: 'ask', seen: false, t: performance.now() }; if (!ids.length) return rankSave(id); } // (the first of its list is No. 1: nothing to ask)
+  // which of the others to ask about: of those it can still go beside and that were not too close to call, the nearest the middle; -1 for none left
+  const rankVs = (q, lo = q.lo, hi = q.hi) => { const m = (lo + hi) >> 1; let k = -1; for (let i = lo; i < hi; i++) if (!q.skip.includes(q.ids[i]) && (k < 0 || Math.abs(i - m) < Math.abs(k - m))) k = i; return k; };
+  const rankMost = (q, lo, hi) => { const k = rankVs(q, lo, hi); return k < 0 ? 0 : 1 + Math.max(rankMost(q, lo, k), rankMost(q, k + 1, hi)); }; // the most picks there can still be
   // a save put this spot in another list, or in none: the question comes by itself when a spot just added, or just been to, is in a list
   // for the first time (or was being asked about), and has something to be compared with; else Rank it is offered
   function rankAfter(id, prev) {
-    const s = state.spots[id], mine = rk && rk.id === id ? rk : null; if (!s || prev && prev.status === s.status && listOf(prev) === listOf(s)) return;
+    const s = state.spots[id], mine = rk && rk.id === id ? rk : null; if (mine && mine.said) rk = null; /* another save: its result was seen */ if (!s || prev && prev.status === s.status && listOf(prev) === listOf(s)) return;
     const open = !!mine && mine.mode === 'ask', first = !mine && (!prev || prev.status !== 'been' || !!det && det.id === id && det.first && rkOf(prev) == null); // (a pin starts in Other, a new bar among the untyped Drinks: asked once it is in a list with something to be compared with)
     if (canRank(s) && (open || first) && peersOf(id).length) rankStart(id); else if (open) rk = null;
   }
   function rankCard(id) {
-    const s = state.spots[id]; if (!canRank(s)) return ''; const mine = rk && rk.id === id; if (mine && !rk.seen) { rk.seen = true; rk.t = performance.now(); } // t: from when it is on screen, for a double tap on the star that led here
+    const s = state.spots[id]; if (!s || !canRank(s)) return ''; const mine = rk && rk.id === id; if (mine && !rk.seen) { rk.seen = true; rk.t = performance.now(); } // t: from when it is on screen, for a double tap on the star that led here
     if (mine && rk.mode === 'ask' && state.canWrite) {
-      const now = peersOf(id); if (rk.list !== listOf(s) || rk.ids.some(k => !now.includes(k))) { if (now.length) { rankStart(id); rk.seen = true; } else rk = null; } // (a sync changed one of them meanwhile)
-      if (rk) { const o = state.spots[rk.ids[(rk.lo + rk.hi) >> 1]], b = (v, nm, sub) => `<button type="button" data-rk="${v}"><b>${esc(nm)}</b><small>${esc(sub)}</small></button>`;
-        return `<section class="rk" id="rk" aria-label="Rank it"><p class="rk-q" id="rk-q"><b>Which ${esc(listLabel(rk.list))} spot was better?</b><button type="button" class="sd-more" data-rk="skip">Skip</button></p><div class="rk-two" role="group" aria-labelledby="rk-q">${b('me', s.name, 'This spot')}${b('it', o.name, rankPlace(o) || 'In your log')}</div></section>`; }
+      const now = peersOf(id); if (rk.list !== listOf(s) || rk.ids.some(k => !now.includes(k))) { if (now.length || ra) { rankStart(id); rk.seen = true; } else rk = null; } // (a sync changed one of them meanwhile)
+      if (rk && rk.mode === 'ask') return rankAsk(rk);
     }
-    if (mine && rk && rk.mode === 'save') return `<p class="rk-1" id="rk" role="status" tabindex="-1">${ICON.rank}Ranking…</p>`;
+    if (mine && rk && rk.mode === 'save') return `<section class="rk rk-wait" id="rk" role="status" tabindex="-1"><p class="rk-1">${ICON.rank}Ranking…</p></section>`;
+    if (mine && rk && rk.mode === 'done' && !rankOpen(id)) return rankResult(id);
     if (!det || det.id !== id) return ''; // closed details: rankLine says it
-    return rankOpen(id) ? (state.canWrite ? `<p class="rk-1" id="rk">${rankBtn('Rank it')}</p>` : '') : `<p class="rk-1" id="rk" role="status" tabindex="-1">${ICON.rank}${rankText(id)}${againBtn(id)}</p>`;
+    return rankOpen(id) ? (state.canWrite || rankToo(id) ? `<div class="rk-w" id="rk">${state.canWrite ? `<p class="rk-1">${rankBtn('Rank it')}</p>` : ''}${rankToo(id)}</div>` : '') : `<div class="rk-w" id="rk" role="status" tabindex="-1"><p class="rk-1">${ICON.rank}${rankText(id)}${againBtn(id)}</p>${rankToo(id)}</div>`;
+  }
+  const rankPic = id => { const k = KINDS[kindOf(state.spots[id])], p = spotPhoto(id, true); return `<span class="rk-ph" style="--c:${k.c}" data-rph="${esc(id)}" aria-hidden="true"><i>${k.e}</i>${p && p.d ? `<img alt="" src="${esc(p.d)}">` : ''}</span>`; }; // its photo, over its category's colour (one still on its way is slipped in by rankPhotos)
+  function rankAsk(q) { // the two of them side by side, the one being ranked always on the left
+    const n = q.n + q.skip.length + 1, most = Math.max(Math.ceil(Math.log2(q.ids.length + 1)), n - 1 + rankMost(q, q.lo, q.hi)); // (one skipped can take a question more)
+    const card = (v, id) => { const s = state.spots[id], r = rkStars(s, ''), p = rankPlace(s), day = niceDate(s.at); return `<button type="button" class="rk-c" data-rk="${v}">${rankPic(id)}<span class="rk-ck" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg></span><span class="rk-t"><b>${esc(s.name)}</b><small>${p ? `<span>${esc(p)}</span>` : ''}${day ? `<span>${p ? '&nbsp;· ' : ''}${esc(day)}</span>` : ''}</small>${r ? `<span class="rk-st"><span aria-hidden="true">${'★'.repeat(r)}</span><span class="sr">${r} of 5 stars</span></span>` : ''}</span></button>`; };
+    return `<section class="rk" id="rk" aria-label="Rank it"><p class="rk-e">${esc(listLabel(q.list))} · Question ${n} of ${most > 1 ? 'up to ' : ''}${most}</p><p class="rk-q" id="rk-q">Which was better?</p>
+      <div class="rk-two" role="group" aria-labelledby="rk-q">${card('me', q.id)}<span class="rk-or" aria-hidden="true">or</span>${card('it', q.ids[rankVs(q)])}</div>
+      <div class="rk-acts"><button type="button" class="sd-more" data-rk="back"${q.hist.length ? '' : ' style="visibility:hidden"'}>Back</button><button type="button" class="sd-more" data-rk="skip">Too close to call</button><button type="button" class="sd-more" data-rk="stop">Not now</button></div></section>`;
+  }
+  const rankLad = (l, i, at) => `<li${i === at ? ' class="on"' : ''}><span class="rk-n">${i + 1}</span><span>${esc(state.spots[l[i]].name)}</span></li>`; // a line of the ladder: a place, and who has it
+  function rankResult(id) { // the place just given, between its neighbours; until the page is left, or changed by another save
+    const k = listOf(state.spots[id]), l = ranking(k), i = l.indexOf(id), tie = rk.tie && l.includes(rk.tie) ? state.spots[rk.tie].name : ''; if (!rk.said) { rk.said = true; rk.t = performance.now(); }
+    return `<section class="rk rk-res" id="rk" aria-label="Its place" tabindex="-1"><p class="rk-big" role="status"><b>No. ${i + 1}</b> <span>${l.length > 1 ? `of ${l.length} in` : 'First in'} ${esc(listLabel(k))}</span></p>${tie ? `<p class="rk-too">Too close to call with ${esc(tie)}: placed next to it</p>` : ''}
+      ${l.length > 1 || ra ? `<ol class="rk-lad">${[i - 1, i, i + 1].filter(j => l[j]).map(j => rankLad(l, j, i)).join('')}</ol>` : ''}${rankToo(id)}
+      <div class="rk-acts">${ra ? '<button type="button" class="sd-more" data-rk="next">Next</button>' : `<button type="button" class="sd-more" data-rk="list">See the list</button>${againBtn(id)}`}</div></section>`;
   }
   const rankBtn = says => `<button type="button" class="sd-more" data-rk="start">${says}</button>`, againBtn = id => state.canWrite && peersOf(id).length ? rankBtn('Rank again') : ''; // (the only one ranked has nothing to be ranked against)
   function rankLine(id) { // on the page itself: its place, or Rank it, and the way into the list
-    const s = state.spots[id]; if (!canRank(s) || state.canWrite && rk && rk.id === id && (rk.mode === 'ask' || rk.mode === 'save')) return '';
-    if (!rankOpen(id)) { const text = rankText(id); return `<p class="rk-line"><button type="button" class="rk-pos" data-rk="list" aria-label="${text}: see the list">${ICON.rank}${text}<span class="chev"></span></button>${againBtn(id)}</p>`; }
-    return `<p class="rk-line">${state.canWrite ? `<button type="button" class="rk-pos" data-rk="start">${ICON.rank}Rank it</button>` : ''}<button type="button" class="sd-more" data-rk="list">See the ${esc(listLabel(listOf(s)))} list</button></p>`;
+    const s = state.spots[id]; if (!canRank(s) || rk && rk.id === id && (state.canWrite && (rk.mode === 'ask' || rk.mode === 'save') || rk.mode === 'done' && !rankOpen(id))) return '';
+    if (!rankOpen(id)) { const text = rankText(id); return `<p class="rk-line"><button type="button" class="rk-pos" data-rk="list" aria-label="${text}: see the list">${ICON.rank}${text}<span class="chev"></span></button>${againBtn(id)}</p>${rankToo(id)}`; }
+    return `<p class="rk-line">${state.canWrite ? `<button type="button" class="rk-pos" data-rk="start">${ICON.rank}Rank it</button>` : ''}<button type="button" class="sd-more" data-rk="list">See the ${esc(listLabel(listOf(s)))} list</button></p>${rankToo(id)}`;
   }
-  function wireRank(id) {
-    panel.querySelectorAll('[data-rk]').forEach(b => { if (b._rk) return; b._rk = true; b.addEventListener('click', () => {
-      const v = b.dataset.rk; if (v === 'list') { go(state.loc, { view: 'rank', fly: false, replace: true, sheet: isPhone() ? 'full' : undefined }); const c = panel.querySelector('.rk-rows [aria-current]'); panel.scrollTop = 0; if (c) c.scrollIntoView({ block: 'nearest' }); return; }
+  const rankOn = id => ra ? state.view === 'rankall' : state.loc.spot === id && !state.view; // where it is asked about is on screen
+  const seeRank = () => go(state.loc, { view: 'rank', fly: false, replace: true, sheet: isPhone() ? 'full' : undefined });
+  function wireRank(id) { // id: the spot the panel is about; null on the first screen, in a list and at the end of rank all
+    panel.querySelectorAll('[data-rk]').forEach(b => { if (b._rk) return; b._rk = true; b.addEventListener('click', e => {
+      const v = b.dataset.rk; if (v === 'all') { rankAllOpen(null, true); return; } if (v === 'later') { rankOnceOff(); render(); return; } if (v === 'these') { rankAllOpen(lv.l); return; }
+      if (v === 'lists') { const s = state.spots[state.loc.spot]; lv = { l: b.dataset.l, tab: 'me' }; if (s && listOf(s) !== lv.l) state.loc = { region: 'all' }; seeRank(); panel.scrollTop = 0; return; }
+      if (v === 'list') { seeRank(); const c = panel.querySelector('.rk-rows [aria-current]'); panel.scrollTop = 0; if (c) c.scrollIntoView({ block: 'nearest' }); return; }
+      if (v === 'next') { if (e) e.stopPropagation(); rankSaid(); return; }
       if (!state.canWrite || !state.spots[id]) return;
-      if (v === 'start') { rankStart(id); if (det && det.id === id) rankDraw(id); else { redrawSpot(); panel.scrollTop = 0; const f = panel.querySelector('#rk [data-rk]'); if (f) f.focus({ preventScroll: true }); } return; }
-      if (!rk || rk.id !== id || rk.mode !== 'ask') return;
-      if (v === 'skip') { rk.mode = 'skip'; rankDraw(id); return; }
-      rankPick(id, v);
+      if (v === 'start') { const ask = () => { rankStart(id); if (det && det.id === id) rankDraw(id); else { redrawSpot(); panel.scrollTop = 0; const f = panel.querySelector('#rk [data-rk]'); if (f) f.focus({ preventScroll: true }); } }; if (needsName()) beforeWrite().then(() => { if (state.canWrite && state.spots[id] && rankOn(id)) ask(); }); else ask(); return; } // (whose order it is, before the first question)
+      rankAct(id, v);
     }); });
+    const c = panel.querySelector('#rk'); if (c && !c._rk) { c._rk = true;
+      c.addEventListener('keydown', e => { const v = { ArrowLeft: 'me', ArrowRight: 'it', s: 'skip', S: 'skip', Escape: 'stop' }[e.key]; if (!v || e.metaKey || e.ctrlKey || e.altKey || !rk || rk.id !== id || rk.mode !== 'ask') return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) rankAct(id, v); }); // (Escape here is Not now, not a level up)
+      if (ra && rk && rk.mode === 'done') c.addEventListener('click', rankSaid); // rank all: a tap anywhere on the result goes on
+    }
+    rankPhotos();
   }
-  // only the card changes, in place: the photo or the map above it is not drawn again
-  function rankDraw(id) {
-    const el = panel.querySelector('#rk'), held = !!el && el.contains(document.activeElement); if (!el || !det || det.id !== id) { redrawSpot(); return; }
-    el.outerHTML = rankCard(id); wireRank(id); detPhotos(); const f = held && (panel.querySelector('#rk .rk-two button') || panel.querySelector('#rk[tabindex]') || panel.querySelector('#rk button')); if (f) f.focus({ preventScroll: true });
+  function rankAct(id, v) { // an answer to the question on screen, or what is under it
+    const q = rk; if (!q || q.id !== id || q.mode !== 'ask' || !state.canWrite || !state.spots[id]) return; if (v === 'me' || v === 'it' || v === 'skip') return rankPick(id, v);
+    if (performance.now() - q.t < 350) return; q.t = performance.now();
+    if (v === 'back') { if (q.hist.length) { Object.assign(q, q.hist.pop()); rankDraw(id); } } else if (ra) return rankAllNext(); else { q.mode = 'stop'; rankDraw(id); } // Not now: it has the place it had, or none
   }
-  function rankPick(id, v) { // one answer, 'me' or 'it': the next question, or the place it gives
+  // only the card changes, in place: the photo or the map above it is not drawn again. v: the answer just given: the card picked is
+  // marked for a moment before what comes next is drawn, and the next one to compare with slides in
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function rankDraw(id, v) {
+    let el = panel.querySelector('#rk'); const won = el && (v === 'me' || v === 'it') && !calm() && el.querySelector(`.rk-two [data-rk="${v}"]`), held = !!el && el.contains(document.activeElement);
+    if (won) { el.classList.add('picked'); won.classList.add('won'); clearTimeout(rkT); rkT = setTimeout(() => { rkT = 0; if (rankOn(id)) rankDraw(id, 'next'); }, RK_HOLD); return; }
+    if (rkT) return; // (once the pick was shown)
+    const on = rk && rk.id === id && (rk.mode === 'ask' || rk.mode === 'save' || rk.mode === 'done');
+    if (ra ? !el || !rk || ra.end || !panel.querySelector('#ra') : !el || !(on || det && det.id === id)) { if (ra) render(); else redrawSpot(); }
+    else {
+      if (ra) id = rk.id; painted = null; el.outerHTML = rankCard(id); // (the page is no longer as paint() left it)
+      if (ra) { rankAllHead(); panel.querySelector('#ra .bar i').style.width = rankAllPct(); } wireRank(id); detPhotos();
+    }
+    el = panel.querySelector('#rk'); const f = held && el && (el.querySelector('.rk-two button, [data-rk="next"]') || (el.hasAttribute('tabindex') ? el : el.querySelector('button'))); if (f) f.focus({ preventScroll: true });
+    const it = (v === 'next' || v === 'skip') && el && !calm() && el.querySelector('.rk-two [data-rk="it"]'); if (it) it.classList.add('in'); if (v && rk && rk.mode === 'ask') rk.t = performance.now();
+  }
+  // the photos of the cards and the rows on screen that were not in yet: asked for as they come into view (spotPhoto queues them), and
+  // looked for a few seconds. A row without a photo keeps none
+  let rkIo = null, rkPt = 0;
+  function rankPhotos() {
+    if (rkIo) { rkIo.disconnect(); rkIo = null; } clearTimeout(rkPt); const els = [...panel.querySelectorAll('[data-rph]')].filter(el => !el.querySelector('img')); if (!els.length || state.store !== 'sync' || typeof IntersectionObserver !== 'function') return;
+    const near = new Set(), look = () => { clearTimeout(rkPt); let left = false; for (const el of near) { const p = el.isConnected ? spotPhoto(el.dataset.rph, true) : null; if (p && p.d) { near.delete(el); rkIo && rkIo.unobserve(el); (el.querySelector('.rk-sq') || el).insertAdjacentHTML('beforeend', `<img alt="" src="${esc(p.d)}">`); } else if (!el.isConnected || (el._look = (el._look | 0) + 1) > 20) near.delete(el); else left = true; } if (left) rkPt = setTimeout(look, 400); };
+    rkIo = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) near.add(e.target); else near.delete(e.target); look(); }, { root: panel }); els.forEach(el => rkIo.observe(el));
+  }
+  function rankPick(id, v) { // one answer, 'me', 'it' or 'skip' (too close to call): the next question, or the place it gives
     const q = rk; if (performance.now() - q.t < 350) return; // the second tap of a double tap is not an answer to the next question
-    const mid = (q.lo + q.hi) >> 1, k = q.ids[mid]; if (v === 'me') { q.beat.push(k); q.hi = mid; } else { q.lost.push(k); q.lo = mid + 1; } q.n++; q.t = performance.now();
-    if (q.lo < q.hi) rankDraw(id); else return rankSave(id);
+    const at = rankVs(q), k = q.ids[at]; if (at < 0) return; q.hist.push({ lo: q.lo, hi: q.hi, n: q.n, beat: q.beat.slice(), lost: q.lost.slice(), skip: q.skip.slice() });
+    if (v === 'skip') q.skip.push(k); else { if (v === 'me') { q.beat.push(k); q.hi = at; } else { q.lost.push(k); q.lo = at + 1; } q.n++; } q.t = performance.now();
+    if (rankVs(q) >= 0) rankDraw(id, v); else return rankSave(id, v);
   }
   // the place is a number among the others', and may number them afresh, so the shared log is read first: one that another phone ranked,
   // edited or deleted since is not put back as it was here. With no answer in 4 s, or offline, it goes on with the log as it is here
-  const readLog = () => state.store === 'sync' && docRef && docRef.read ? Promise.race([docRef.read(), new Promise(r => setTimeout(r, 4000))]) : null;
-  async function rankSave(id) {
-    const q = rk, show = () => { if (state.loc.spot === id && !state.view) rankDraw(id); }; q.mode = 'save'; show();
-    if (needsName()) await beforeWrite(); await readLog(); const S = state.spots; if (!state.canWrite || !Object.hasOwn(S, id)) { if (rk === q) { rk = null; show(); } return; }
-    if (!canRank(S[id]) || listOf(S[id]) !== q.list) { if (rk === q) { rk = null; show(); } return; } // it left the list meanwhile
-    const ids = peersOf(id), said = q.beat.concat(q.lost); // the list as it is now: one that is gone, or in another list meanwhile, does not count
+  let readAt = -Infinity; // when it was last read so: rank all does not read it again within RK_READ ms, except before it numbers a list afresh
+  const RK_READ = 30000, readLog = () => state.store === 'sync' && docRef && docRef.read ? Promise.race([Promise.resolve(docRef.read()).then(ok => { if (ok !== false) readAt = performance.now(); }), new Promise(r => setTimeout(r, 4000))]) : null; // a read that failed is not one to go by
+  async function rankSave(id, v, q = rk, run = ra) { // run: the rank all it is part of, if any
+    const show = v => { if (rankOn(id)) rankDraw(id, v); }, drop = () => { if (rk !== q) return; if (run && run === ra) rankAllNext(); else { rk = null; show(); } }; q.mode = 'save'; show(v);
+    if (needsName()) await beforeWrite(); const old = !!run && performance.now() - readAt < RK_READ; if (!old) await readLog(); const S = state.spots; if (!state.canWrite || !Object.hasOwn(S, id)) { drop(); return; }
+    if (!canRank(S[id]) || listOf(S[id]) !== q.list) { drop(); return; } // it left the list meanwhile
+    const ids = peersOf(id), said = q.beat.concat(q.lost, q.skip); // the list as it is now: one that is gone, or in another list meanwhile, does not count
     if (ids.length && !ids.some(k => said.includes(k))) { if (rk === q) { rankStart(id); show(); } return; } // none of those compared is left, but others are: asked again
-    const lo = Math.max(...q.lost.map(k => ids.indexOf(k) + 1), 0), hi = Math.min(...q.beat.map(k => ids.indexOf(k)).filter(i => i >= 0), ids.length), at = lo < hi ? (lo + hi) >> 1 : lo; // (lo < hi only when another phone ranked one in between: the middle)
+    const lo = Math.max(...q.lost.map(k => ids.indexOf(k) + 1), 0), hi = Math.min(...q.beat.map(k => ids.indexOf(k)).filter(i => i >= 0), ids.length), mid = (lo + hi) >> 1, tie = q.skip.map(k => ids.indexOf(k)).filter(i => i >= lo && i < hi).reduce((b, i) => b < 0 || Math.abs(i - mid) < Math.abs(b - mid) || Math.abs(i - mid) === Math.abs(b - mid) && i < b ? i : b, -1); // tie: of those too close to call that it can still go beside, the one nearest the middle (all of a list too close: its middle, not its end)
+    const at = tie >= 0 ? tie + 1 : lo < hi ? (lo + hi) >> 1 : lo; q.tie = tie >= 0 ? ids[tie] : null; // just below that one (lo < hi with none only when another phone ranked one in between: the middle)
     const a = at ? rkOf(S[ids[at - 1]]) : null, b = at < ids.length ? rkOf(S[ids[at]]) : null, keys = { [id]: a != null && b != null ? (a + b) / 2 : a != null ? a + 1 : b != null ? b - 1 : 1 };
     const seq = ids.slice(0, at).concat(id, ids.slice(at)), val = k => k === id ? keys[id] : rkOf(S[k]); if (seq.some((k, i) => i && !(val(k) - val(seq[i - 1]) > 1e-9))) seq.forEach((k, i) => { keys[k] = i + 1; }); // no room left between two of them (or the same number twice): numbered afresh
-    if (Object.keys(keys).length > 1 && state.store === 'sync' && typeof navigator !== 'undefined' && navigator.onLine === false) { if (rk === q) { rk = null; show(); } toast('Offline: this list cannot be ranked right now. Try again when you are back online.', 4000); return; } // numbering the others afresh writes them all: not on a log that could not be read (one deleted elsewhere would come back)
-    q.mode = 'done'; const d = editDraft(id); await commitSpot(d, d.name, { stay: true, rk: keys, say: () => {}, draw: show });
+    if (Object.keys(keys).length > 1 && state.store === 'sync' && typeof navigator !== 'undefined' && navigator.onLine === false) { drop(); toast('Offline: this list cannot be ranked right now. Try again when you are back online.', 4000); return; } // numbering the others afresh writes them all: not on a log that could not be read (one deleted elsewhere would come back)
+    if (Object.keys(keys).length > 1 && old) { readAt = -Infinity; return rankSave(id, '', q, run); }
+    q.mode = 'done'; if (run) run.done.push(id); const d = editDraft(id); await commitSpot(d, d.name, { stay: true, rk: keys, say: () => {}, draw: () => {
+      show(); if (!rankOn(id) || rk !== q) return; if (at === 0 && seq.length > 2 && window.Confetti) Confetti.burst({ count: 60, duration: 1.4 }); // the new No. 1 of three or more
+      if (run && run === ra) { if (run.once && !run.ids.slice(run.i + 1).some(k => Object.hasOwn(state.spots, k) && rankOpen(k))) rankOnceOff(); clearTimeout(run.t); run.t = setTimeout(() => { if (run === ra) rankAllNext(); }, RA_SHOW + (rkT ? RK_HOLD : 0)); }
+    } });
   }
-  // the whole list in order, opened from a spot's own page; those without a place yet under it, unnumbered
+  // the whole list in order, opened from a spot's own page or from the end of rank all (no id: lv.l); those without a place yet under it,
+  // unnumbered. When someone else ranked spots of it too: whose order, or both side by side
+  const rankSq = (x, p) => { const k = KINDS[kindOf(state.spots[x])]; return `<span class="rk-sq" style="--c:${k.c}" aria-hidden="true"><i>${k.e}</i>${p && p.d ? `<img alt="" src="${esc(p.d)}">` : ''}</span>`; }; // its photo over its category's colour, so the names line up with or without one
   function renderRank(id) {
-    const l = listOf(state.spots[id]), ids = ranking(l), rest = unranked(l);
-    const row = (x, n) => { const s = state.spots[x], r = starNum(s); return `<li><button type="button" class="row" data-go='${attr({ spot: x })}'${x === id ? ' aria-current="true"' : ''}><span class="rk-n">${n}</span><span class="nm">${esc(s.name)}<small>${esc(rankPlace(s))}</small></span><span class="rt"${r ? ` role="img" aria-label="${r} of 5 stars"` : ''}>${r ? '★'.repeat(r) : 'Not rated'}</span></button></li>`; };
+    const l = id ? listOf(state.spots[id]) : lv.l, other = rankOther(l); if (lv.l !== l) lv = { l, tab: 'me' }; const tab = other ? lv.tab : 'me', ids = ranking(l, tab === 'them' ? other : ''), rest = tab === 'me' ? unranked(l) : [];
+    const row = (x, n, rt) => { const s = state.spots[x], r = rkStars(s, tab === 'them' ? other : ''), p = n ? spotPhoto(x) : null; return `<li><button type="button" class="row" data-go='${attr({ spot: x })}'${n && !(p && p.d) ? ` data-rph="${esc(x)}"` : ''}${x === id ? ' aria-current="true"' : ''}>${rt ? '' : `<span class="rk-n">${n}</span>${n ? rankSq(x, p) : ''}`}<span class="nm">${esc(s.name)}<small>${esc(rankPlace(s))}</small></span>${rt ? `<span class="rt">${rt}</span>` : `<span class="rt"${r ? ` role="img" aria-label="${r} of 5 stars"` : ''}>${r ? '★'.repeat(r) : tab === 'them' ? '' : 'Not rated'}</span>`}</button></li>`; };
+    const seg = other ? `<div class="seg rk-seg" role="group" aria-label="Whose order">${[['me', 'Yours'], ['them', esc(other) + "'s"], ['both', 'Both']].map(([k, t]) => `<button type="button" data-lv="${k}" aria-pressed="${tab === k}">${t}</button>`).join('')}</div>` : '';
     setHead({ eyebrow: 'Ranked', title: esc(listLabel(l)), onBack: () => go(state.loc, { replace: true, fly: false }) });
-    panel.innerHTML = `${ids.length ? `<ol class="rows rk-rows">${ids.map((x, i) => row(x, i + 1)).join('')}</ol>` : ''}${rest.length ? `<h3>Not ranked yet</h3><ul class="rows rk-rows">${rest.map(x => row(x, '')).join('')}</ul>` : ''}<p class="empty rk-how">Your picks make the order. Stars do not change it.</p>`;
+    panel.innerHTML = `${seg}${tab === 'both' ? rankBoth(ids, ranking(l, other), other, row) : ids.length ? `<ol class="rows rk-rows rk-top">${ids.map((x, i) => row(x, i + 1)).join('')}</ol>` : ''}${rest.length ? `<h3>Not ranked yet${state.canWrite ? '<button type="button" class="act" data-rk="these">Rank these</button>' : ''}</h3><ul class="rows rk-rows">${rest.map(x => row(x, '')).join('')}</ul>` : ''}<p class="empty rk-how">Your picks make the order. Stars do not change it.</p>`;
+    panel.querySelectorAll('[data-lv]').forEach(b => b.addEventListener('click', () => { lv.tab = b.dataset.lv; render(); const f = panel.querySelector(`[data-lv="${lv.tab}"]`); if (f) f.focus({ preventScroll: true }); })); wireRank(null);
+  }
+  function rankBoth(mine, theirs, name, row) { // the spots both ranked, by the mean of their two places (the viewer's first on a tie), and what they say about the two of you
+    const at = new Map(theirs.map((x, i) => [x, i + 1])), two = mine.map((x, i) => ({ x, a: i + 1, b: at.get(x) })).filter(e => e.b).sort((p, q) => p.a + p.b - q.a - q.b || p.a - q.a), nm = x => esc(state.spots[x].name); if (!two.length) return '<p class="empty">Nothing you have both ranked yet.</p>';
+    [...two].sort((p, q) => p.a - q.a).forEach((e, i) => { e.ra = i + 1; }); [...two].sort((p, q) => p.b - q.b).forEach((e, i) => { e.rb = i + 1; }); // what they say goes by each one's order among these alone: one of you having ranked more spots is not a disagreement
+    const gap = e => Math.abs(e.ra - e.rb), wide = e => Math.abs(e.a - e.b), same = two.filter(e => e.ra === e.rb).length, far = two.reduce((m, e) => gap(e) > gap(m) || gap(e) === gap(m) && wide(e) > wide(m) ? e : m), says = [mine[0] === theirs[0] ? `You both put ${nm(mine[0])} first.` : same ? `You agree on ${same} of ${two.length}.` : '', gap(far) >= 2 ? `Furthest apart: ${nm(far.x)} (you No. ${far.a}, ${esc(name)} No. ${far.b}).` : ''].filter(Boolean);
+    return `${says.length ? `<p class="rk-says">${says.join(' ')}</p>` : ''}<ol class="rows rk-rows rk-both">${two.map(e => row(e.x, '', `You ${e.a} · ${esc(name)} ${e.b}`)).join('')}</ol>`;
+  }
+  // ---- rank all: every spot of the viewer's that could be ranked and is not, one after another, the same question each time. Each is saved
+  // as it is placed, so it can be stopped anywhere. Offered once, by a card on the first screen; any list's "Not ranked yet" has its own
+  const RA_KEY = 'sbs-rankall', RA_SHOW = 1200; // this device: the card was put away, or its session done. RA_SHOW: how long a result stays before the next spot
+  function rankQueue(list) { // list by list, the one with most of them first
+    const n = new Map(); for (const id in state.spots) if (rankOpen(id)) { const l = listOf(state.spots[id]); if (!list || l === list) n.set(l, (n.get(l) || 0) + 1); } return [...n.keys()].sort((a, b) => n.get(b) - n.get(a) || cmpId(a, b)).flatMap(l => unranked(l));
+  }
+  const rankOnceOff = () => { raOff = true; try { localStorage.setItem(RA_KEY, '1'); } catch (e) {} };
+  function rankOnce() { // the card on the first screen (it looks as js/lookback.js's do)
+    if (raOff || !ADD_NEW || !state.canWrite) return ''; try { if (localStorage.getItem(RA_KEY)) return ''; } catch (e) {} const q = rankQueue(), m = new Set(q.map(id => listOf(state.spots[id]))).size; if (q.length < 3) return '';
+    return `<section class="lk-otd rk-once" aria-label="Rank your spots"><div class="lk-otd-go"><span class="lk-th" style="--c:var(--accent)" aria-hidden="true"><i>🏆</i></span><span class="lk-otd-t"><b>Rank your spots</b><span>${q.length} spots in ${m} ${m === 1 ? 'list' : 'lists'}. A few taps each; stop any time.</span></span></div><div class="rk-once-a"><button type="button" class="btn accent" data-rk="all">Start</button><button type="button" class="sd-more" data-rk="later">Not now</button></div></section>`;
+  }
+  const rankAllSet = (list, once) => { const ids = rankQueue(list); rk = null; ra = { ids, i: -1, total: ids.length, list: list || null, once: !!once, from: state.view === 'rankall' ? null : state.view, done: [], end: false, t: 0 }; if (performance.now() - readAt >= RK_READ) readLog(); };
+  async function rankAllOpen(list, once) { if (!state.canWrite) return; if (needsName()) await beforeWrite(); if (!state.canWrite) return; rankAllSet(list, once); go(state.loc, { view: 'rankall', fly: false, replace: true, sheet: isPhone() ? 'full' : undefined }); panel.scrollTop = 0; }
+  const rankAllBack = () => go(state.loc, { view: ra && ra.from || undefined, replace: true, fly: false }); // where it was opened from
+  function rankAllStep() { // on to the next that still has no place (one ranked, deleted or put elsewhere meanwhile is passed over), or the end
+    const s = ra, open = id => Object.hasOwn(state.spots, id) && rankOpen(id); clearTimeout(s.t); rk = null; do s.i++; while (s.i < s.total && !open(s.ids[s.i])); if (s.i < s.total && state.canWrite) return rankStart(s.ids[s.i]);
+    s.end = true; s.left = s.ids.filter(open).length; if (s.once && s.i >= s.total) rankOnceOff(); if (s.done.length && window.Confetti) Confetti.burst({ count: 60, duration: 1.4 });
+  }
+  function rankAllNext() { const s = ra; if (!s || s.end) return; const p = rankAllStep(); if (ra === s && state.view === 'rankall') { rankDraw(rk ? rk.id : null); if (s.end) panel.scrollTop = 0; } return p; }
+  function rankSaid() { if (ra && rk && rk.mode === 'done' && performance.now() - rk.t >= 350) rankAllNext(); } // the result was tapped (not by the second tap of a double tap on a card)
+  const rankAllPct = () => `${((ra.i + (rk && rk.mode === 'done' ? 1 : 0)) / Math.max(1, ra.total) * 100).toFixed(1)}%`;
+  const rankAllHead = () => setHead(ra.end ? { eyebrow: 'Rank your spots', title: !ra.done.length ? 'None ranked' : ra.left ? `${ra.done.length} ranked` : 'All ranked', onBack: rankAllBack } : { eyebrow: `${ra.i + 1} of ${ra.total}`, title: esc(listLabel(rk.list)), onBack: rankAllBack });
+  function renderRankAll() {
+    if (!ra) rankAllSet(null); if (!ra.end && (!rk || !Object.hasOwn(state.spots, rk.id) || !canRank(state.spots[rk.id]) || !state.canWrite && rk.mode === 'ask')) rankAllStep();
+    const card = ra.end ? rankAllEnd() : rankCard(rk.id); rankAllHead(); panel.innerHTML = `<div id="ra">${ra.end ? '' : `<div class="progress"><div class="bar"><i style="width:${rankAllPct()}"></i></div></div>`}${card}</div>`; wireRank(ra.end ? null : rk.id);
+  }
+  function rankAllEnd() { // each list of the session, the longest first, with its best three
+    const ls = [...new Set(ra.ids.filter(id => Object.hasOwn(state.spots, id) && canRank(state.spots[id])).map(id => listOf(state.spots[id])))].map(l => [l, ranking(l)]).filter(e => e[1].length).sort((a, b) => b[1].length - a[1].length); if (!ls.length) return '<p class="empty">Your spots wait under "Not ranked yet" in each list.</p>';
+    return `${ls.map(([l, r]) => `<h3>${esc(listLabel(l))} <span class="n">${r.length}</span></h3><ol class="rk-lad">${r.slice(0, 3).map((_, i) => rankLad(r, i)).join('')}</ol>`).join('')}<div class="actions rk-end"><button type="button" class="btn primary" data-rk="lists" data-l="${esc(ls[0][0])}">See your lists</button></div>`;
   }
   async function rateToo(id, n) { // Me too (n 0), or the viewer's own stars: their entry in spot.too, never the logger's rating
     const s = state.spots[id], me = s && otherWho(s); if (!me || !state.canWrite || s.status !== 'been') return;
@@ -1072,7 +1188,7 @@
     // on its page still: on to the road's; moved on meanwhile (the road's lookup can take a minute): left where they are
     if (!await removeSpot(id, Object.assign({ quiet: true, wait: true }, here ? { to: { road: rid } } : { stay: true }))) {
       // the spot's delete was not saved: it is still in the shared log with its photos, so it is put back here and the copies come off the road
-      if (!Object.hasOwn(state.spots, id) && !keptIn(id)) { state.spots[id] = u.sp; reflag(); map.redraw(); }
+      if (!Object.hasOwn(state.spots, id) && !keptIn(id)) { state.spots[id] = u.sp; reflag(); map.redraw(); keepLog(); } // (kept: the copy on this device still had it deleted)
       await offRoad(u); if (here && Object.hasOwn(state.spots, id)) go({ spot: id }, { replace: true, fly: false }); else render();
       toast('Could not save the move. Nothing was moved.', 5000); return;
     }
@@ -1100,7 +1216,7 @@
     if (u.made.some(g => Photos.owed(g.from))) { toast('Cannot undo yet. Try again in a moment.', 12000, { label: 'Undo', run: () => unmove(u) }); return; }
     toast('Putting it back…', 600000);
     state.spots[u.id] = u.sp; reflag(); go({ spot: u.id }, { replace: true, fly: false }); map.redraw();
-    if (await persist() === false) { toast('Could not put it back. Try again.', 9000, { label: 'Retry', run: () => { delete state.spots[u.id]; unmove(u); } }); return; }
+    if (await persist() === false) { toast('Could not put it back. Try again.', 9000, { label: 'Retry', run: () => { delete state.spots[u.id]; keepLog(); unmove(u); } }); return; }
     const rd = liveRoad(u.rid), to = ownerKey.road(u.rid);
     if (!rd) { toast(`${u.sp.name} is back in your log`, 4200); return; } // the road went meanwhile, its photos with it
     try { await copyAll(u.made.map(g => [to, g.from, g.ids])); }
@@ -1623,7 +1739,7 @@
     } else if (pl) body = '<p class="empty">That place is outside your maps.</p>';
     else if (lnk.st === 'busy') body = '<p class="empty">Reading the link…</p>';
     else body = `<p class="empty">Could not read that link. Open it, then copy the full link from the address bar and paste that.</p>${lk.name ? missBtns(lk.name, here) : ''}`;
-    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut });
+    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut, x: 'Cancel' });
     panel.innerHTML = `<div class="sx"><h3>From your link</h3>${body}</div>`;
     const b = panel.querySelector('[data-link]'); if (b) b.addEventListener('click', () => addFound(Object.assign(pl, { src: pl.name ? 'search' : 'pin' }), box.area));
     const p = panel.querySelector('[data-pin]'); if (p) p.addEventListener('click', () => pinFor(lk.name, here));
@@ -1643,7 +1759,7 @@
   // been spots), three each, in the same rows. Nothing else; an empty log shows neither
   function renderSearchEmpty() {
     emptyOn = true; if (searchCtx || more.key) dropMore();
-    setHead({ eyebrow: 'Search', title: 'Search', compact: true, onBack: searchOut });
+    setHead({ eyebrow: 'Search', title: 'Search', compact: true, onBack: searchOut, x: 'Cancel' });
     const cen = centreLL(), ids = Object.keys(state.spots), far = id => { const sp = state.spots[id]; return okLL(sp.lat, sp.lon) ? metres({ lon: cen[0], lat: cen[1] }, sp) : Infinity; };
     const bm = ids.filter(id => isBm(state.spots[id])).sort((a, b) => far(a) - far(b)).slice(0, 3);
     const late = ids.filter(id => (state.spots[id].status || 'been') === 'been').sort((a, b) => String(state.spots[b].at || '').localeCompare(String(state.spots[a].at || ''))).slice(0, 3);
@@ -1668,7 +1784,7 @@
     const c = searchCtx = { area, kw: kw && kw.word, term, shown: term, only: !!only, link: /https?:\/\//i.test(typed), n: L.n + maps.length, key: area + '|' + term.toLowerCase() }; // link: a link that is not a Maps link, never sent to place search
     if (!c.only && !c.link && term.length >= 3) askMore(c); else if (more.key !== c.key) { clearTimeout(more.timer); more.n++; more.key = more.st = ''; }
     // the query is already in the field above: the header says where the distances are from, and its heading names the panel for assistive tech
-    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut });
+    setHead({ eyebrow: searchEb(), title: 'Search results', compact: true, onBack: searchOut, x: 'Cancel' });
     let first = true; const F = () => { const f = first ? 'data-first' : ''; first = false; return f; };
     const cen = centreLL(), mine = hoods.filter(n => isDone(IDX[n]) || isWant(IDX[n])), others = hoods.filter(n => !mine.includes(n)); // Yours: your places (explored, or with a bookmarked spot), spots and roads; On the map: the rest
     const mapsH = grp('Maps', maps.map(a => sRow({ mark: `<span class="ic ${areaWalked(a)[0] ? 'flag' : 'none'}"></span>`, name: areaLabel(a), line: areaLine(a), attrs: `${F()} data-go='${attr({ region: areaRegion(a) })}'` })));
@@ -2019,27 +2135,56 @@
   // that record held it, or held another device's later word on the same entry: its changes wait in landed, counted as saved and
   // not laid over anything, and the record is read once more and believed.
   let seen = null, read = null, adopted = null, again = 0, wait = 5000, reads = 0, landed = null;
+  // logKey: the shared log open now (connectSync). owed: what a visit before this one changed and could not send, until the first record
+  // is read. barred: the database refused a save, and has taken none since. leaving: Switch logs was tapped. keptAs: the log as keepLog last wrote it
+  let logKey = null, owed = null, barred = false, leaving = false, keptAs = '';
   const clone = o => JSON.parse(JSON.stringify(o || {}));
   const snapshot = () => { const spots = {}; for (const id in state.spots) { const { _xy, ...rest } = state.spots[id]; spots[id] = rest; } return { hoods: { ...state.done }, want: { ...state.want }, spots, ...(state.pv ? { pv: 1 } : {}) }; }; // pv: the photos already in the log have been made visits (visitsFromPhotos)
-  const unsaved = () => state.store === 'sync' && seen ? Sync.changes(landed ? Sync.lay(Sync.record(seen), landed) : seen, snapshot()) : {}; // what this device changed and the database has not taken yet
+  const held = () => landed ? Sync.lay(Sync.record(seen), landed) : seen; // the log as the database is known to hold it
+  const unsaved = () => state.store === 'sync' && seen ? Sync.changes(held(), snapshot()) : {}; // what this device changed and the database has not taken yet
+  // the part of it that may go out now. Another device may have changed an owed entry since, and only the record tells: until it is read
+  // an owed change waits (connectSync), unless the entry was changed again in this visit
+  const still = (ch, k) => Object.hasOwn(ch, k) && JSON.stringify(ch[k]) === JSON.stringify(owed[k]);
+  const toSend = () => { const ch = unsaved(); if (owed) for (const k of Object.keys(owed)) if (still(ch, k)) delete ch[k]; return ch; };
+  // The log's copy on this device (sbs-explored) is kept with two items beside it. sbs-explored-key = { k, at }: the log it is a copy of,
+  // so it is never shown in another log or sent to one. sbs-explored-seen = { k, at, r }: held() at the same moment, so that after a
+  // restart the two still differ by this device's unsent changes and nothing else (loadLocal). Hence always written together, at every
+  // save, every answer to one and every record read; at is the copy's own updatedAt, and one that does not match (older code wrote the
+  // copy since, or the app was ended between two of these lines) says the item is not about this copy. seen goes first and comes back
+  // last: when any write fails (storage full) there is none, and a restart takes the copy as the log last read. Nor
+  // is there one after a save the database refused (barred): sent again at every start, it would hold up the others for good. No shared
+  // log: the copy alone. The copy of a log left by a link to another waits in sbs-explored-aside (loadLocal).
+  function keepLog(payload = { ...snapshot(), updatedAt: new Date().toISOString() }) {
+    const put = (k, v) => localStorage.setItem(k, JSON.stringify(v)), at = payload.updatedAt, shared = state.store === 'sync' && logKey && seen;
+    try {
+      if (shared) localStorage.removeItem('sbs-explored-seen');
+      put('sbs-explored', payload); if (!shared) return;
+      put('sbs-explored-key', { k: logKey, at }); if (!barred) put('sbs-explored-seen', { k: logKey, at, r: held() });
+      keptAs = JSON.stringify(snapshot());
+    } catch (e) {}
+  }
+  // the app put away or closed: the copy is the log as last shown, whatever changed it since the last save (and nothing is written when nothing did: another tab may have written since)
+  const keepShown = () => { if (state.store === 'sync' && logKey && seen && !leaving && JSON.stringify(snapshot()) !== keptAs) keepLog(); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keepShown(); }); window.addEventListener('pagehide', keepShown);
   function resave() { // a save that failed, or changes made while a newer record was on its way: sent once more
-    if (state.store !== 'sync' || !docRef || !state.canWrite || !Object.keys(unsaved()).length) return;
+    if (state.store !== 'sync' || !docRef || !state.canWrite || !Object.keys(toSend()).length) return;
     persist().then(ok => { const el = $('savestate'); if (ok && el && /^Could not save/.test(el.textContent)) el.textContent = 'Saved'; });
   }
   window.addEventListener('online', resave);
   function persist() {
     reflag(); const payload = { ...snapshot(), updatedAt: new Date().toISOString() };
-    if (state.store !== 'db') { try { localStorage.setItem('sbs-explored', JSON.stringify(payload)); } catch (e) {} }
+    if (state.store !== 'db') keepLog(payload);
     if (docRef && state.store === 'sync' && seen) {
       writing = writing.then(() => { // worked out when its turn comes, so the saves waiting behind one another send each change once
-        const ch = unsaved(); if (!Object.keys(ch).length) return true;
+        const ch = toSend(); if (!Object.keys(ch).length) return true;
         const at = reads;
         return docRef.patch({ ...ch, updatedAt: new Date().toISOString() }).then(() => {
           if (at === reads || Sync.same(Sync.lay(Sync.record(seen), ch), seen)) { Sync.lay(seen, ch); if (read) Sync.lay(read, ch); if (landed) { for (const k of Object.keys(ch)) delete landed[k]; if (!Object.keys(landed).length) landed = null; } } // no record since, or one that holds this save
           else { landed = { ...landed, ...ch }; docRef.read(); }
-          clearTimeout(again); wait = 5000; return true;
+          barred = false; keepLog(); clearTimeout(again); wait = 5000; return true;
         });
       }).then(ok => ok, e => {
+        if (e && (e.code === 'invalid_argument' || e.code === 'refused')) { barred = true; try { localStorage.removeItem('sbs-explored-seen'); } catch (x) {} } // it would be refused again: a restart drops it
         if (e && e.code === 'invalid_argument') { state.canWrite = false; render(); }
         else { clearTimeout(again); again = setTimeout(resave, wait); wait = Math.min(wait * 2, 120000); } // the changes stay unsaved here and are sent again: then, when the phone is back online, or with the next record read
         setSaveState('Could not save. Try again in a moment.'); console.warn('save failed', e); return false;
@@ -2068,6 +2213,7 @@
   // unrepeated entry that is not the logger's, and nothing for a spot with no logger
   const TOO_MAX = 12, sameWho = (a, b) => !!a && a.toLowerCase() === String(b || '').toLowerCase();
   const okToo = (a, by) => { const out = [], b = cleanName(by); if (!b || !Array.isArray(a)) return out; for (const e of a.slice(0, 100)) { const n = e && typeof e === 'object' ? cleanName(e.by) : '', r = e ? e.r | 0 : 0; if (!n || sameWho(n, b) || out.some(o => sameWho(o.by, n))) continue; out.push(r >= 1 && r <= 5 ? { by: n, r } : { by: n }); if (out.length >= TOO_MAX) break; } return out; };
+  const okRks = (a, by) => { const out = [], b = cleanName(by); if (!b || !Array.isArray(a)) return out; for (const e of a.slice(0, 100)) { const n = e && typeof e === 'object' ? cleanName(e.by) : ''; if (!n || typeof e.rk !== 'number' || !isFinite(e.rk) || sameWho(n, b) || out.some(o => sameWho(o.by, n))) continue; out.push({ by: n, rk: e.rk }); if (out.length >= TOO_MAX) break; } return out; }; // spot.rks, the others' places in their own orders (rank): the same rules
   const otherWho = sp => { const me = who(), b = cleanName(sp && sp.by); return me && b && !sameWho(me, b) ? me : ''; }; // a named viewer who did not log this spot: their rating goes in spot.too
   // the entry an old id was folded into; null for a live id or an unknown one (every lookup by own key only)
   const keptIn = id => { if (typeof id !== 'string' || Object.hasOwn(state.spots, id)) return null; for (const k in state.spots) if (alsoOf(k).includes(id)) return k; return null; };
@@ -2084,8 +2230,12 @@
       if (!((sp.rating | 0) > 0)) sp.rating = Math.max(0, ...others.map(s => Math.min(5, s.rating | 0)));
       if (been.some(s => s.bm === true)) sp.bm = true; else delete sp.bm; // a want-to-go entry's implied bookmark goes, as with Mark as been
     } else if (all.every(s => s.bm === false)) sp.bm = false; else delete sp.bm;
-    if (TYPES[kindOf(sp)] && !typeOf(sp)) { const t = others.find(s => typeOf(s) && kindOf(s) === kindOf(sp)); if (t) { sp.type = t.type; delete sp.rk; } } // the type one of them was given (its place, if any, was among the untyped)
-    if (rkOf(sp) == null && canRank(sp)) { const t = others.find(s => rkOf(s) != null && canRank(s) && listOf(s) === listOf(sp)); if (t) sp.rk = t.rk; } // its place in its list (rank) stays with it
+    if (TYPES[kindOf(sp)] && !typeOf(sp)) { const t = others.find(s => typeOf(s) && kindOf(s) === kindOf(sp)); if (t) { sp.type = t.type; delete sp.rk; delete sp.rks; } } // the type one of them was given (its place, if any, was among the untyped)
+    { // its places in its list (rank) stay with it. Of each other entry in the same list: the place its logger gave it, and those in its rks, each under its own name (the first's logger's own is `rk`), where that person has none here yet
+      const own = [], rks = okRks(sp.rks, sp.by), same = others.filter(s => canRank(sp) && canRank(s) && listOf(s) === listOf(sp));
+      for (const s of same) for (const e of [{ by: cleanName(s.by), rk: s.rk }].concat(okRks(s.rks, s.by))) if (rkNum(e.rk) != null) (!e.by || !cleanName(sp.by) || sameWho(e.by, sp.by) ? own : rks).push(e);
+      if (rkNum(sp.rk) == null && own.length) sp.rk = own[0].rk; const l = okRks(rks, sp.by); if (l.length) sp.rks = l; else delete sp.rks;
+    }
     let note = typeof sp.note === 'string' ? sp.note.trim() : ''; const said = new Set([note]); // a note is left out only when it repeats one word for word
     for (const s of others) { const n = typeof s.note === 'string' ? s.note.trim() : '', who = cleanName(s.by); if (n && !said.has(n)) { said.add(n); note += (note ? ' · ' : '') + (who ? who + ': ' : '') + n; } }
     sp.note = note.slice(0, NOTE_MAX);
@@ -2117,7 +2267,7 @@
   }
   function adopt(body, mine) { // returns the folds made (see mergeSpots). mine: what this device changed and has not saved yet, kept over the record
     state.done = bare(clone(body.hoods)); state.want = bare(clone(body.want)); state.spots = bare(clone(body.spots)); state.pv = body.pv === 1 || pvHere() ? 1 : 0; // (a device on older code saves the log without pv: this one writes it back)
-    for (const id in state.spots) { const sp = state.spots[id]; if (!sp || typeof sp !== 'object' || Array.isArray(sp)) { delete state.spots[id]; continue; } if (!sp.status) sp.status = 'been'; if (!sp.sub && IDX[sp.hood] != null) { const [x, y] = Geom.proj([sp.lon, sp.lat]); const j = map.subIndexAt(IDX[sp.hood], x, y); if (j >= 0) sp.sub = subs(sp.hood)[j].name; } if (Object.hasOwn(sp, 'also')) { const a = okAlso(sp.also, id); if (a.length) sp.also = a; else delete sp.also; } if (Object.hasOwn(sp, 'too')) { const t = okToo(sp.too, sp.by); if (t.length) sp.too = t; else delete sp.too; } }
+    for (const id in state.spots) { const sp = state.spots[id]; if (!sp || typeof sp !== 'object' || Array.isArray(sp)) { delete state.spots[id]; continue; } if (!sp.status) sp.status = 'been'; if (!sp.sub && IDX[sp.hood] != null) { const [x, y] = Geom.proj([sp.lon, sp.lat]); const j = map.subIndexAt(IDX[sp.hood], x, y); if (j >= 0) sp.sub = subs(sp.hood)[j].name; } if (Object.hasOwn(sp, 'also')) { const a = okAlso(sp.also, id); if (a.length) sp.also = a; else delete sp.also; } if (Object.hasOwn(sp, 'too')) { const t = okToo(sp.too, sp.by); if (t.length) sp.too = t; else delete sp.too; } if (Object.hasOwn(sp, 'rks')) { const r = okRks(sp.rks, sp.by); if (r.length) sp.rks = r; else delete sp.rks; } }
     adopted = snapshot();
     if (mine) layMine(mine);
     const folded = mergeSpots();
@@ -2137,8 +2287,35 @@
   const walkedEv = new Set();
   let noteTimer = null;
   function noteInput(name, text) { const k = slug(name); if (!state.done[k]) return; state.done[k].note = text; setSaveState('Saving…'); clearTimeout(noteTimer); noteTimer = setTimeout(async () => { if (await persist() !== false) setSaveState('Saved'); }, 700); }
-  let local = null;
-  function loadLocal() { try { local = JSON.parse(localStorage.getItem('sbs-explored') || 'null'); } catch (e) {} if (local && local.hoods) adopt(local); }
+  // the copy on this device, taken before the record is read: only when it is a copy of the log being opened (keepLog). One with no key
+  // of its own, from older code, is of the log this device had open last (sbs-log-key, not yet the link's: syncKey runs later). One whose
+  // key was written for an earlier copy, and is not of that log, could be of either: it is left out. A copy of another log is set aside,
+  // with what the database held of it: sbs-explored-aside = { k, copy, seen }, the items as they were, one log at a time. It comes back
+  // when that log is opened again. kept: the log as the database held it then, read the way the copy is (adopt), so that a rule changed
+  // since in a new version is no change of this device's.
+  let local = null, kept = null;
+  function loadLocal() {
+    const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, parse = t => { try { return JSON.parse(t || 'null'); } catch (e) { return null; } }, put = (k, v) => localStorage.setItem(k, JSON.stringify(v)), drop = k => localStorage.removeItem(k);
+    const copy = get('sbs-explored'); local = parse(copy);
+    if (!(window.claude && window.claude.use) && window.Sync && Sync.ready()) {
+      const last = get('sbs-log-key') || null, open = linkKey() || last, tag = parse(get('sbs-explored-key')), aside = parse(get('sbs-explored-aside')); let seenAs = get('sbs-explored-seen'), free = true, swapped = false;
+      if (local) {
+        const at = local.updatedAt, tagged = !!tag && tag.at === at, k = tagged ? tag.k : last, known = tagged || !tag || tag.k === last;
+        if (known && k !== open) {
+          try { put('sbs-explored-aside', { k, copy, seen: seenAs }); swapped = true; for (const x of ['sbs-explored-seen', 'sbs-explored', 'sbs-explored-key']) drop(x); }
+          catch (e) { free = swapped; if (!swapped && !tagged) try { put('sbs-explored-key', { k, at }); } catch (x) { try { drop('sbs-explored'); } catch (y) {} } } // no room to set it aside: it stays, under its key (the next visit finds the link's key stored); no room even for that, and it goes
+        }
+        if (!known || k !== open) local = null;
+      }
+      if (!local && free && open && aside && aside.k === open && typeof aside.copy === 'string') { // the log being opened was set aside
+        local = parse(aside.copy); seenAs = aside.seen;
+        try { if (!swapped) drop('sbs-explored-aside'); drop('sbs-explored-seen'); localStorage.setItem('sbs-explored', aside.copy); put('sbs-explored-key', { k: open, at: local && local.updatedAt }); if (typeof seenAs === 'string') localStorage.setItem('sbs-explored-seen', seenAs); } catch (e) {}
+      }
+      const was = parse(seenAs), at = local && local.updatedAt;
+      if (local && local.hoods && open && was && was.k === open && at && was.at === at && was.r && typeof was.r === 'object') { adopt(was.r); kept = Sync.record(adopted); }
+    }
+    if (local && local.hoods) adopt(local);
+  }
   async function connectStore() {
     if (!window.claude || !window.claude.use) { connectSync(); if (!roadApi) roadBootCheck(true); return; } // no roads here (no shared log): a #road-- link ends as the first screen
     roadBootCheck(true); // (roads exist on the hosted shared log only)
@@ -2182,9 +2359,10 @@
     return a;
   }
   function keepPrevKey(next) { try { const a = [localStorage.getItem('sbs-log-key'), ...prevKeys()].filter((k, i, s) => k && KEY_RE.test(k) && k !== next && s.indexOf(k) === i).slice(0, 5); localStorage.setItem('sbs-log-keys-prev', JSON.stringify(a)); } catch (e) {} }
+  const linkKey = () => { let k = null; try { k = new URLSearchParams(location.search).get('log'); } catch (e) {} return k && KEY_RE.test(k) ? k : null; }; // the key the address names
   function syncKey() {
-    let k = null; try { k = new URLSearchParams(location.search).get('log'); } catch (e) {}
-    if (k && KEY_RE.test(k)) { keepPrevKey(k); try { localStorage.setItem('sbs-log-key', k); } catch (e) {} return k; }
+    let k = linkKey();
+    if (k) { keepPrevKey(k); try { localStorage.setItem('sbs-log-key', k); } catch (e) {} return k; }
     try { k = localStorage.getItem('sbs-log-key'); } catch (e) {}
     if (!k) { k = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).replace(/-/g, ''); try { localStorage.setItem('sbs-log-key', k); } catch (e) {} }
     try { const u = new URL(location.href); u.searchParams.set('log', k); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) {}
@@ -2198,8 +2376,8 @@
   }
   const keyOf = raw => { let k = String(raw || '').trim(); try { const u = new URL(k); k = u.searchParams.get('log') || ''; } catch (e) { const m = k.match(/log=([A-Za-z0-9_-]+)/); if (m) k = m[1]; } return KEY_RE.test(k) ? k : null; };
   function switchLog(k) {
-    const gone = pushLeave(feedKey, k), next = () => { location.href = location.pathname + '?log=' + k; };
-    keepPrevKey(k); try { localStorage.setItem('sbs-log-key', k); localStorage.removeItem('sbs-explored'); } catch (e) {}
+    leaving = true; const gone = pushLeave(feedKey, k), next = () => { location.href = location.pathname + '?log=' + k; };
+    keepPrevKey(k); try { localStorage.setItem('sbs-log-key', k); for (const x of ['sbs-explored', 'sbs-explored-key', 'sbs-explored-seen']) localStorage.removeItem(x); } catch (e) {}
     if (gone) gone.then(next); else next();
   }
   // joining another log: the link goes in an in-page dialog that says first that this device switches logs, and that the log it
@@ -2456,7 +2634,8 @@
   function connectSync() {
     if (!window.Sync || !Sync.ready()) { state.store = 'local'; return; }
     let left = null; try { left = localStorage.getItem('sbs-log-key'); } catch (e) {} // the log this device had open: a link may name another
-    const key = syncKey(); state.store = 'sync'; seen = Sync.record(snapshot()); // until the record is read: the log as this device last kept it, so a save made before then sends only what was changed
+    const key = logKey = syncKey(); state.store = 'sync'; seen = kept || Sync.record(snapshot()); // until the record is read: the log as the database was last known to hold it (loadLocal), else as this device last kept it, so a save made before then sends only what was changed
+    owed = kept ? unsaved() : null; keptAs = JSON.stringify(snapshot());
     if (Sync.events) { feed = Sync.events(key); feedKey = key; }
     if (window.Photos && Sync.photos) Photos.init(photoOpts = { api: Sync.photos(key), toast, canWrite: () => state.canWrite, who, onAdded: photoAdded, onTaken: photoTaken, source: srcPage });
     if (window.Trash && Sync.trash) Trash.connect(Sync.trash(key)); // Recently deleted, beside the log (js/trash.js); after Photos.init, whose hooks it sets
@@ -2483,13 +2662,20 @@
       if (data && !pvAsked) { pvAsked = true; setTimeout(() => { visitsFromPhotos().catch(e => console.warn('visits from photos', e)); }, 5000); } // the log is in: a few seconds on, the photos already in it, once (see visitsFromPhotos)
       if (data) {
         const mine = unsaved(), first = !read, was = { done: state.done, want: state.want, spots: state.spots }, before = snapshot();
+        const asRead = () => { const r = Sync.record(adopted); if (data.pv === 1) r.pv = 1; else delete r.pv; return r; }; // (adopt keeps this device's own pv mark; a record without it gets it back with the next save)
+        if (owed) { // the first record since a restart: an entry the database changed after this device last knew it is shown as it is there, and the owed change of it is let go (it may even be the one that was changed: a save that arrived and was never answered)
+          adopt(data); const theirs = Sync.changes(seen, asRead());
+          for (const k of Object.keys(owed)) if (Object.hasOwn(theirs, k) && still(mine, k)) { const a = mine[k] && mine[k].also; delete mine[k]; if (Array.isArray(a)) for (const x of a) if (mine['spots/' + x] === null) delete mine['spots/' + x]; } // (with it the deletes of the entries folded into it: what they said is nowhere else)
+          owed = null;
+        }
         const f = adopt(data, mine); reads++; landed = null; // the record, with what this device has not saved yet kept over it
-        read = Sync.record(data); seen = Sync.record(adopted); if (data.pv === 1) seen.pv = 1; else delete seen.pv; // (adopt keeps this device's own pv mark; a record without it gets it back with the next save)
+        read = Sync.record(data); seen = asRead();
+        keepLog(); // the copy on this device moves on with seen
         if (f.length) saveFolded(f); else resave(); // doubles in the log as it arrived: folded and saved once; changes of this device's own the record lacks: sent again
         if (!first && !state.bootLoc && Sync.same(snapshot(), before)) { state.done = was.done; state.want = was.want; state.spots = was.spots; reflag(); return; } // it changes nothing shown here (another device's save crossing ours): the log's own objects stay, an open form still writes to them, and nothing is drawn again
       } else {
-        read = Sync.record(null); seen = Sync.record(null); // no record yet: the first save sends all there is
-        if (!seeded) { seeded = true; if (local && local.hoods && Object.keys(local.hoods).length) persist(); }
+        read = Sync.record(null); seen = Sync.record(null); owed = null; // no record yet: the first save sends all there is
+        if (!seeded) { seeded = true; if (local && local.hoods && Object.keys(local.hoods).length) persist(); else resave(); }
       }
       if (state.lens === 'done') recolor(false); map.redraw();
       const boot = state.bootLoc; state.bootLoc = null;
@@ -2729,7 +2915,7 @@
   // the save itself, from the log form and from a place's guide (d: a draft with its place and position, name: its name, trimmed).
   // o.stay: the panel stays where it is, redrawn at once rather than after the save, and o.say(r) says what happened in place of the
   // usual toast (r: { sid, into, line }; not for a save that flags a place). Returns the id that stays (sid). o.draw(sid) redraws in place
-  // of render() (with o.stay), o.open(sid, into) opens the saved spot itself and returns true, o.rk: { id: place } (its place in its list, below), o.own: the
+  // of render() (with o.stay), o.open(sid, into) opens the saved spot itself and returns true, o.rk: { id: place } (the viewer's own places in its list, below), o.own: the
   // spot's own stars are this viewer's, whoever logged it
   async function commitSpot(d, name, o = {}) {
     const id = d.id || ('s' + Date.now().toString(36)), prev = d.id ? state.spots[d.id] : null;
@@ -2740,7 +2926,7 @@
     if (me && prev.status !== 'want') d.status = 'been'; // a visit someone else logged is theirs: another name adds a rating of their own, and cannot turn it back into a bookmark (which would drop the logger's stars)
     if (me && d.status === 'been') { const r = d.rating | 0, i = too.findIndex(e => sameWho(e.by, me)); if (i >= 0 || r) too.splice(i >= 0 ? i : too.length, i >= 0 ? 1 : 0, r ? { by: me, r } : { by: me }); }
     state.spots[id] = { ...(by ? { by } : {}), ...bm, ...(prev && Array.isArray(prev.also) ? { also: prev.also } : {}), ...(too.length ? { too } : {}), name: name.slice(0, 80), kind: kindOf(d), ...(typeOf(d) ? { type: d.type } : {}), status: d.status === 'want' ? 'want' : 'been', rating: d.status === 'been' ? (me ? prev.rating | 0 : d.rating | 0) : 0, note: (d.note || '').trim().slice(0, NOTE_MAX), lon: Number.isFinite(d.lon) ? +d.lon.toFixed(5) : prev ? prev.lon : null, lat: Number.isFinite(d.lat) ? +d.lat.toFixed(5) : prev ? prev.lat : null, hood: d.hood, sub: d.sub || null, at: d.at || (prev ? prev.at || '' : today()), where: (d.where || '').slice(0, 120), src: d.src || null };
-    { const s = state.spots[id]; if (prev && rkOf(prev) != null && canRank(prev) && canRank(s) && listOf(prev) === listOf(s)) s.rk = prev.rk; for (const k in o.rk || {}) if (Object.hasOwn(state.spots, k)) state.spots[k].rk = o.rk[k]; } // its place in its list (rank), kept through any edit that leaves it in that list, its stars too (with ?add=old too)
+    { const s = state.spots[id]; if (prev && canRank(prev) && canRank(s) && listOf(prev) === listOf(s)) { const r = okRks(prev.rks, by); if (rkNum(prev.rk) != null) s.rk = prev.rk; if (r.length) s.rks = r; } for (const k in o.rk || {}) if (Object.hasOwn(state.spots, k)) setRk(state.spots[k], o.rk[k]); } // its places in its list (rank), everyone's, kept through any edit that leaves it in that list, its stars too (with ?add=old too)
     const said = window.Lookback ? Lookback.carry(prev, state.spots[id]) : ''; // the date edits the latest visit (js/lookback.js keeps spot.visits)
     // the same spot logged already (or an edit that made it the same as another): one entry, the first logged; sid is the one that stays
     const folded = mergeSpots(), fd = folded.find(f => f.gone.includes(id)), sid = fd ? fd.keep : id, s0 = state.spots[sid], into = sid !== id;
@@ -2873,7 +3059,7 @@
       return;
     }
     const target = qz.order[qz.round], hint = esc(INFO[target].line), verdict = !qz.locked ? 'Tap it on the map.' : qz.miss ? `No, that was ${esc(qz.picked)}. ${esc(target)} is in green.` : `Yes, that is ${esc(target)}.`;
-    if (isPhone()) setHead({ eyebrow: 'Hint', title: `<span class="qz-hint">${hint}</span>`, onBack: () => endQuiz(), tools: [{ id: 'qz-quit', label: 'Quit the quiz', icon: 'Quit', run: () => endQuiz() }] });
+    if (isPhone()) setHead({ eyebrow: 'Hint', title: `<span class="qz-hint">${hint}</span>`, x: false, tools: [{ id: 'qz-quit', label: 'Quit the quiz', icon: 'Quit', run: () => endQuiz() }] });
     else setHead({ eyebrow: `Where is it? · ${qz.round + 1} of ${qz.rounds}`, title: esc(target), onBack: () => endQuiz(), tools: [] });
     panel.innerHTML = `<div class="quiz"><div class="score">Score ${qz.score}</div><div class="bar"><i style="width:${((qz.round + (qz.locked ? 1 : 0)) / qz.rounds) * 100}%"></i></div><p class="verdict ${!qz.locked ? '' : qz.miss ? 'bad' : 'good'}">${verdict}</p><p style="color:var(--muted);margin:0">Hint: ${hint}</p><div class="actions" style="margin-top:14px">${qz.miss ? '<button type="button" class="btn primary" id="qz-next2">Next</button>' : ''}<button type="button" class="btn quiet" id="quit">Quit</button></div></div>`;
     const nx = panel.querySelector('#qz-next2'); if (nx) nx.addEventListener('click', nextClick); panel.querySelector('#quit').addEventListener('click', () => endQuiz());

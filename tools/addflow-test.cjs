@@ -9,15 +9,15 @@ const read = f => readFileSync(__dirname + '/../' + f, 'utf8'), app = read('js/a
 const line = (s, src = app) => { const l = src.split('\n').filter(q => q.startsWith('  ' + s)); assert.equal(l.length, 1, s); return l[0]; };
 const between = (a, b, src = app) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i > 0 && j > i, a); assert.equal(src.indexOf(a, i + 1), -1, 'once: ' + a); return src.slice(i, j); };
 const plain = v => JSON.parse(JSON.stringify(v)), DAY = '2026-12-28';
-const CODE = [line('const ADD_NEW ='), line('const esc ='), line('const bare ='), line('const KINDS ='), line('const TYPES ='), line('const kindOf ='), line('const kindLabel ='), line('const attr ='), line('const VERDICT ='), line('const WHO_MAX ='), line('const okLL ='), line('const metres ='),
+const CODE = [line('const ADD_NEW ='), line('const esc ='), line('const bare ='), line('const KINDS ='), line('const TYPES ='), line('const kindOf ='), line('const kindLabel ='), line('const attr ='), line('const VERDICT ='), line('const niceDate ='), line('const WHO_MAX ='), line('const okLL ='), line('const metres ='),
   between('  const ALSO_ID =', '  function saveFolded('), line('const myStars ='), between('  function heroAlt(', '  // a caption saved with its field'), between('  const typeField =', '  // the control in the details that has the focus'), between('  const detLeft =', '  // the long form for a spot:'),
   between('  let rk = null;', '  // only the card changes, in place'), between('  function rankPick(', '  async function rateToo('), line('const editDraft ='), between('  const unstarred =', '  async function toggleBm(')].join('\n');
-const STUBS = `const who = () => me, today = () => '${DAY}', needsName = () => false, beforeWrite = async () => {}, persist = async () => { log.saves++; return true; }, rankDraw = () => {}, toast = s => log.said.push(s), logEvent = k => log.events.push(k), setSaveState = () => {}, reflag = () => {}, isDone = () => true, recolor = () => {}, ft = String;
-  const setHead = o => { log.head = o.title; }, addedBanner = () => '', askStars = () => ''; const go = l => { state.loc = l; }, render = () => {}, head = { querySelector: () => null }, detPhotos = () => {}, heroSync = () => {}, addedSpot = id => { log.opened = id; }, roadMode = () => false, locateXY = () => ({ hood: 'Mission', sub: null }), subByName = () => null, HOODS = [{ name: 'Mission', cx: 1, cy: 1 }], IDX = { Mission: 0 }, Geom = { unproj: () => [-122.4, 37.7] }, map = { redraw() {}, pop() {}, cam: {} }, stage = { classList: { remove() {} } };
+const STUBS = `const who = () => state.me ?? me, today = () => '${DAY}', needsName = () => false, beforeWrite = async () => {}, persist = async () => { log.saves++; return true; }, rankDraw = () => {}, rankPhotos = () => {}, spotPhoto = id => (state.photos || {})[id] || null, toast = s => log.said.push(s), logEvent = k => log.events.push(k), setSaveState = () => {}, reflag = () => {}, isDone = () => true, recolor = () => {}, ft = String;
+  const setHead = o => { log.head = o.title; }, addedBanner = () => '', askStars = () => ''; const go = (l, o) => { state.loc = l; state.view = o && o.view || null; }, render = () => {}, head = { querySelector: () => null }, detPhotos = () => {}, heroSync = () => {}, addedSpot = id => { log.opened = id; }, roadMode = () => false, locateXY = () => ({ hood: 'Mission', sub: null }), subByName = () => null, HOODS = [{ name: 'Mission', cx: 1, cy: 1 }], IDX = { Mission: 0 }, Geom = { unproj: () => [-122.4, 37.7] }, map = { redraw() {}, pop() {}, cam: {} }, stage = { classList: { remove() {} } };
   const panel = state.panel, docRef = state.docRef, streetOK = () => state.street !== false, heroArt = () => 'mission', performance = { now: () => (state.t = (state.t || 0) + 1000) }, sheet = { set() {} }, isPhone = () => true, toastPlace = () => {}, startLog = () => {}; let det = null, needs = 0;
-  const window = { StreetMap: { box: () => '<map>' } }, StreetMap = window.StreetMap, ICON = { bookmark: '', pin: '', rank: '' };`;
+  const Confetti = { burst: () => { log.party = (log.party || 0) + 1; } }, window = { Confetti, StreetMap: { box: () => '<map>' } }, StreetMap = window.StreetMap, ICON = { bookmark: '', pin: '', rank: '' };`;
 function load(o = {}) { const state = { spots: {}, canWrite: true, loc: {}, draft: null, store: o.docRef ? 'sync' : 'local', docRef: o.docRef, panel: o.panel || { querySelector: () => null, querySelectorAll: () => [] } }, log = { saves: 0, said: [], events: [], opened: null };
-  const T = vm.runInNewContext(`(function (state, me, log, location) { ${STUBS}\n${CODE}\n return { heroAlt, ranking, peersOf, rankText, rankStart, rankCard, rankLine, rankPick, rankAfter, rankOpen, wireRank, renderRank, typeOf, kindLabel, detBlock, wireDet, dropDet, get det() { return det; }, set det(v) { det = v; }, commitSpot, saveDraft, saveDet, editDraft, mergeSpots, unrated, starIt, get rk() { return rk; } }; })`, { Date, queueMicrotask, setTimeout, navigator: o.navigator })(state, o.me ?? 'Ana', log, { search: o.search || '' });
+  const T = vm.runInNewContext(`(function (state, me, log, location) { ${STUBS}\n${CODE}\n return { heroAlt, ranking, peersOf, rankText, rankStart, rankCard, rankLine, rankPick, rankAfter, rankOpen, wireRank, renderRank, rkFor, okRks, rankQueue, rankOnce, rankOnceOff, rankAllOpen, rankAllNext, renderRankAll, get ra() { return ra; }, typeOf, kindLabel, detBlock, wireDet, dropDet, get det() { return det; }, set det(v) { det = v; }, commitSpot, saveDraft, saveDet, editDraft, mergeSpots, unrated, starIt, get rk() { return rk; } }; })`, { Date, queueMicrotask, setTimeout: o.setTimeout || setTimeout, clearTimeout, localStorage: o.storage, navigator: o.navigator })(state, o.me ?? 'Ana', log, { search: o.search || '' });
   let n = 0; const put = (id, name, extra) => { n++; state.spots[id] = { by: 'Ana', name, kind: 'food', status: 'been', rating: 4, note: '', lon: +(-122.4 + n / 100).toFixed(5), lat: 37.7, hood: 'Mission', sub: null, at: '2026-01-' + String(n).padStart(2, '0'), where: '', src: 'search', ...extra }; return id; };
   // the questions about id answered by a true order (best first), through the app's own pick; how many were asked
   const answer = async (id, order) => { let k = 0; while (T.rk && T.rk.mode === 'ask') { assert.ok(++k < 20, 'it ends'); const q = T.rk, other = q.ids[(q.lo + q.hi) >> 1]; await T.rankPick(id, order.indexOf(id) < order.indexOf(other) ? 'me' : 'it'); } return k; };
@@ -121,9 +121,9 @@ test('the first of a list: Rank it makes it No. 1 with no question, however many
   await w.T.rankStart(id); assert.equal(w.T.rk.n, 0); assert.equal(w.T.rk.mode, 'done'); assert.equal(w.T.rankText(id), 'No. 1 of 1 in Food'); assert.deepEqual(w.names('food'), ['New place']);
 });
 
-test('Skip: a spot with no place still has none, and one ranked again keeps the place it had', async () => {
-  const skip = { on: {}, dataset: { rk: 'skip' }, addEventListener(k, f) { this.on[k] = f; } }; const w = load({ panel: { querySelector: () => null, querySelectorAll: s => s === '[data-rk]' ? [skip] : [] } }); for (const [i, k] of ['a', 'b', 'c', 'd'].entries()) w.put(k, k, { rk: i + 1 }); w.put('n', 'N');
-  for (const [id, place] of [['n', undefined], ['c', 3]]) { delete skip._rk; w.T.wireRank(id); w.T.rankStart(id); assert.ok(!w.T.rk.ids.includes(id), 'not asked about itself'); const m = w.T.rk; await w.T.rankPick(id, 'me'); assert.equal(m.mode, 'ask', 'mid-way'); skip.on.click(); assert.equal(w.T.rk.mode, 'skip'); assert.equal(w.S.spots[id].rk, place); assert.equal(w.log.saves, 0); }
+test('Not now: a spot with no place still has none, and one ranked again keeps the place it had', async () => {
+  const stop = { on: {}, dataset: { rk: 'stop' }, addEventListener(k, f) { this.on[k] = f; } }; const w = load({ panel: { querySelector: () => null, querySelectorAll: s => s === '[data-rk]' ? [stop] : [] } }); for (const [i, k] of ['a', 'b', 'c', 'd'].entries()) w.put(k, k, { rk: i + 1 }); w.put('n', 'N');
+  for (const [id, place] of [['n', undefined], ['c', 3]]) { delete stop._rk; w.T.wireRank(id); w.T.rankStart(id); assert.ok(!w.T.rk.ids.includes(id), 'not asked about itself'); const m = w.T.rk; await w.T.rankPick(id, 'me'); assert.equal(m.mode, 'ask', 'mid-way'); stop.on.click(); assert.equal(w.T.rk.mode, 'stop'); assert.equal(w.S.spots[id].rk, place); assert.equal(w.log.saves, 0); }
   assert.deepEqual(w.names('food'), ['a', 'b', 'c', 'd']); w.T.rankStart('d'); await w.answer('d', ['d', 'a', 'b', 'c']); assert.deepEqual(w.names('food'), ['d', 'a', 'b', 'c'], 'ranked again');
 });
 
@@ -135,14 +135,138 @@ test('a log ranked among equal stars before: ordered by its numbers, more stars 
 
 test('the list: the ranked ones with their numbers, then Not ranked yet with the others, most stars first, then newest', () => {
   const w = load(); w.put('a', 'Old four'); w.put('b', 'New four'); w.put('c', 'Five', { rating: 5 }); w.put('d', 'Second', { rk: 2 }); w.put('e', 'First', { rating: 2, rk: 1 }); w.put('f', 'Bookmark', { status: 'want' }); w.put('g', 'Bar', { kind: 'drink' });
-  const rows = id => { w.T.renderRank(id); return [...w.S.panel.innerHTML.matchAll(/class="rk-n">(\d*)<\/span><span class="nm">([^<]*)<|<h3>([^<]*)/g)].map(m => m[3] || m[1] + ' ' + m[2]); };
+  const rows = id => { w.T.renderRank(id); return [...w.S.panel.innerHTML.matchAll(/class="rk-n">(\d*)<\/span>(?:<span class="rk-sq"[^>]*><i>[^<]*<\/i><\/span>)?<span class="nm">([^<]*)<|<h3>([^<]*)/g)].map(m => m[3] || m[1] + ' ' + m[2]); };
   assert.deepEqual(rows('b'), ['1 First', '2 Second', 'Not ranked yet', ' Five', ' New four', ' Old four']); assert.equal(w.log.head, 'Food'); assert.deepEqual(rows('g'), ['Not ranked yet', ' Bar']); w.S.spots.g.rk = 1; assert.deepEqual(rows('g'), ['1 Bar']);
+});
+
+// ---- an order each ----
+const place = (w, id) => (w.T.rankCard(id).match(/No\. \d+/) || [''])[0], says = h => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+test('two people ranking the same spots have an order each: the logger\'s in rk, the other\'s in rks, and neither\'s picks move the other\'s', async () => {
+  const w = load(); for (const k of ['a', 'b', 'c']) w.put(k, k.toUpperCase()); w.put('s', 'S', { by: 'Sama' }); const as = async (me, order) => { w.S.me = me; for (const k of order) { w.T.rankStart(k); await w.answer(k, order); } };
+  await as('Ana', ['a', 'b', 'c', 's']); assert.deepEqual(plain(w.T.ranking('food')), ['a', 'b', 'c', 's']); assert.deepEqual(plain(w.T.ranking('food', 'Sama')), []); assert.equal(w.S.spots.a.rks, undefined); assert.equal(w.S.spots.s.rk, undefined, 'Sama logged it: not hers to be given'); assert.deepEqual(plain(w.S.spots.s.rks).map(e => e.by), ['Ana']);
+  const mine = plain(w.S.spots); w.S.me = 'Sama'; assert.deepEqual(plain(w.T.ranking('food')), []); assert.ok(w.T.rankOpen('a')); await as('sama', ['s', 'c', 'b', 'a']);
+  assert.deepEqual(plain(w.T.ranking('food')), ['s', 'c', 'b', 'a']); assert.deepEqual(plain(w.T.ranking('food', 'Ana')), ['a', 'b', 'c', 's'], 'hers as they were'); for (const k of ['a', 'b', 'c']) assert.equal(w.S.spots[k].rk, mine[k].rk); assert.deepEqual(plain(w.S.spots.s.rks), mine.s.rks); assert.equal(typeof w.S.spots.s.rk, 'number'); assert.equal(w.T.rankText('a'), 'No. 4 of 4 in Food');
+  w.S.me = 'Ana'; assert.equal(w.T.rankText('a'), 'No. 1 of 4 in Food'); const theirs = plain(w.T.ranking('food', 'Sama')); w.T.rankStart('a'); await w.answer('a', ['b', 'c', 's', 'a']); assert.deepEqual(plain(w.T.ranking('food')), ['b', 'c', 's', 'a']); assert.deepEqual(plain(w.T.ranking('food', 'Sama')), theirs);
+});
+
+test('numbering a list afresh writes the viewer\'s own numbers only', async () => {
+  const w = load({ me: 'Sama' }); w.put('a', 'A', { rk: 7, rating: 5, rks: [{ by: 'Sama', rk: 1 }, { by: 'Ben', rk: 3 }] }); w.put('b', 'B', { rk: 6, rks: [{ by: 'Sama', rk: 1 }] }); w.put('n', 'N', { rk: 5 }); w.T.rankStart('n'); await w.answer('n', ['a', 'n', 'b']);
+  assert.deepEqual(['a', 'n', 'b'].map(k => [w.S.spots[k].rk, w.T.rkFor(w.S.spots[k], 'Sama')]), [[7, 1], [5, 2], [6, 3]]); assert.equal(w.T.rkFor(w.S.spots.a, 'Ben'), 3);
+});
+
+test('a place from before there was an order each is the logger\'s; without a name, or a logger, it is the viewer\'s', () => {
+  const w = load(); w.put('a', 'A', { rk: 1 }); w.put('b', 'B', { rk: 2, by: 'Sama' }); w.put('c', 'C', { rk: 3, by: undefined }); assert.deepEqual(plain(w.T.ranking('food')), ['a', 'c']); assert.deepEqual(plain(w.T.ranking('food', 'Sama')), ['b', 'c']);
+  w.S.me = ''; assert.deepEqual(plain(w.T.ranking('food')), ['a', 'b', 'c']);
+});
+
+test('okRks keeps named, unrepeated numbers that are not the logger\'s', () => {
+  const { okRks } = load().T; assert.deepEqual(plain(okRks([{ by: 'Sama', rk: 2 }, { by: 'sama', rk: 3 }, { by: 'ana', rk: 1 }, { by: '', rk: 1 }, { by: 'Ben', rk: '4' }, { by: 'Cy', rk: NaN }, null, 7, { by: 'Di', rk: -1.5, x: 1 }], 'Ana')), [{ by: 'Sama', rk: 2 }, { by: 'Di', rk: -1.5 }]);
+  assert.deepEqual(plain(okRks([{ by: 'Sama', rk: 2 }], '')), []); assert.deepEqual(plain(okRks({ by: 'Sama', rk: 2 }, 'Ana')), []); assert.equal(okRks(Array.from({ length: 30 }, (_, i) => ({ by: 'P' + i, rk: i })), 'Ana').length, 12);
+});
+
+test('the spot\'s page: the viewer\'s place, and under it that of the others in their own order, two at most; not ranked by the viewer, Rank it and theirs', () => {
+  const w = load(), r = (rk, sama, ben) => ({ rk, rks: [{ by: 'Sama', rk: sama }, ...(ben ? [{ by: 'Ben <b>', rk: ben }, { by: 'Cy', rk: 1 }] : [])] }); w.put('a', 'A', r(1, 9)); w.put('b', 'B', r(2, 3, 1)); w.put('u', 'U', { rks: [{ by: 'Sama', rk: 4 }] });
+  assert.match(says(w.T.rankLine('b')), /^No\. 2 of 2 in Food Rank again Sama: No\. 1 · Ben &lt;b>: No\. 1$/); assert.match(says(w.T.rankLine('a')), /No\. 1 of 2 in Food Rank again Sama: No\. 3$/); assert.match(says(w.T.rankLine('u')), /^Rank it See the Food list Sama: No\. 2$/); w.T.det = { id: 'a' }; assert.match(says(w.T.rankCard('a')), /^No\. 1 of 2 in Food Rank again Sama: No\. 3$/);
+  w.S.me = 'Sama'; w.T.det = null; assert.match(says(w.T.rankLine('a')), /^No\. 3 of 3 in Food Rank again Ana: No\. 1$/);
+});
+
+test('everyone\'s place stays through an edit by anyone, and all go when the spot leaves the list; a double folded in brings its own', async () => {
+  const w = load({ me: 'Sama' }), rks = [{ by: 'Sama', rk: 3 }, { by: 'Ben', rk: 1 }]; w.put('a', 'A', { rk: 2, rks }); await w.T.saveDet('a', { note: 'Words' }, true); await w.T.saveDet('a', { star: 5 }); assert.deepEqual([w.S.spots.a.rk, plain(w.S.spots.a.rks)], [2, rks]);
+  await w.T.saveDet('a', { kind: 'coffee' }); assert.deepEqual([w.S.spots.a.rk, w.S.spots.a.rks], [undefined, undefined]);
+  const f = load(), at = { lon: -122.4 }, two = (x, y) => { f.S.spots = {}; f.put('s1', 'Same place', { ...at, ...x }); f.put('s2', 'Same place', { ...at, ...y }); f.T.mergeSpots(); const s = f.S.spots.s1; assert.deepEqual(Object.keys(f.S.spots), ['s1']); return [s.rk, s.rks && plain(s.rks)]; };
+  assert.deepEqual(two({ rk: 1 }, { by: 'Sama', rk: 4, rks: [{ by: 'Ana', rk: 9 }, { by: 'Ben', rk: 5 }] }), [1, [{ by: 'Sama', rk: 4 }, { by: 'Ben', rk: 5 }]], 'each under its own name, the kept one\'s own first');
+  assert.deepEqual(two({}, { by: 'Sama', rk: 4, rks: [{ by: 'Ana', rk: 9 }] }), [9, [{ by: 'Sama', rk: 4 }]], 'the logger\'s own, from the other entry; Sama\'s is not taken for it'); assert.deepEqual(two({ rk: 1, rks: [{ by: 'Sama', rk: 2 }] }, { by: 'Sama', rk: 4 }), [1, [{ by: 'Sama', rk: 2 }]]);
+  assert.deepEqual(two({ rk: 1 }, { by: 'Sama', rk: 4, kind: 'coffee' }), [1, undefined], 'another list\'s number means nothing here');
+});
+
+// ---- too close to call, Back ----
+const ranked = (n, o) => { const w = load(o); for (let i = 0; i < n; i++) w.put('p' + i, 'P' + i, { rk: i + 1 }); w.put('n', 'N'); return w; }, vs = w => (w.T.rankCard(w.T.rk.id).match(/data-rk="it">.*?<b>([^<]*)/) || [])[1];
+test('Too close to call asks about another one, the nearest the middle, and never ends it by itself while one is left', async () => {
+  const w = ranked(7); w.T.rankStart('n'); const seen = []; for (let i = 0; i < 6; i++) { seen.push(vs(w)); await w.T.rankPick('n', 'skip'); assert.equal(w.T.rk.mode, 'ask'); } assert.deepEqual(seen, ['P3', 'P2', 'P4', 'P1', 'P5', 'P0']); assert.equal(w.log.saves, 0); assert.equal(w.S.spots.n.rk, undefined);
+  await w.T.rankPick('n', 'me'); assert.equal(w.T.rk.mode, 'done', 'better than the last one: beside the middle one of those too close to call above it'); assert.deepEqual(plain(w.T.ranking('food')), ['p0', 'p1', 'p2', 'p3', 'n', 'p4', 'p5', 'p6']);
+});
+
+test('all of them too close to call: just below the one of them in the middle, saved, and it says beside which', async () => {
+  const w = ranked(3); w.T.rankStart('n'); for (let i = 0; i < 3; i++) await w.T.rankPick('n', 'skip'); assert.equal(w.T.rk.mode, 'done'); assert.equal(w.log.saves, 1); assert.deepEqual(plain(w.T.ranking('food')), ['p0', 'p1', 'n', 'p2']); assert.match(says(w.T.rankCard('n')), /Too close to call with P1: placed next to it/);
+  const x = ranked(3); x.T.rankStart('n'); await x.T.rankPick('n', 'skip'); assert.equal(vs(x), 'P0'); await x.T.rankPick('n', 'it'); assert.equal(vs(x), 'P2', 'the one skipped is not asked about again'); await x.T.rankPick('n', 'me'); assert.deepEqual(plain(x.T.ranking('food')), ['p0', 'p1', 'n', 'p2']); assert.match(says(x.T.rankCard('n')), /Too close to call with P1/);
+  const other = {}, y = ranked(3, { docRef: other }); other.read = async () => { delete y.S.spots.p2; }; y.T.rankStart('n'); for (let i = 0; i < 3; i++) await y.T.rankPick('n', 'skip'); assert.deepEqual(plain(y.T.ranking('food')), ['p0', 'p1', 'n'], 'the lowest was deleted on another phone meanwhile'); assert.match(says(y.T.rankCard('n')), /with P1: placed/);
+});
+
+test('Back takes back the last answer or skip, one at a time, and is not there before the first', async () => {
+  const back = { on: {}, dataset: { rk: 'back' }, addEventListener(k, f) { this.on[k] = f; } }, w = ranked(7, { panel: { querySelector: () => null, querySelectorAll: s => s === '[data-rk]' ? [back] : [] } }); w.T.wireRank('n'); w.T.rankStart('n'); const hidden = () => /data-rk="back" style="visibility:hidden"/.test(w.T.rankCard('n')), at = () => { const { lo, hi, n, beat, lost, skip } = plain(w.T.rk); return { lo, hi, n, beat, lost, skip }; };
+  assert.ok(hidden()); const seen = []; for (const v of ['it', 'skip', 'skip']) { seen.push([at(), vs(w)]); await w.T.rankPick('n', v); assert.ok(!hidden()); } while (seen.length) { back.on.click(); assert.deepEqual([at(), vs(w)], seen.pop()); } assert.ok(hidden()); back.on.click(); assert.equal(w.T.rk.mode, 'ask'); assert.equal(await w.answer('n', ['n', 'p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6']), 3); assert.equal(w.T.rankText('n'), 'No. 1 of 8 in Food');
+});
+
+test('the question says how many there can be, more only when one was skipped; its keys, and the second tap of a double tap on what is under it', async () => {
+  const w = ranked(7), q = () => says(w.T.rankCard('n')).match(/Question (\d+) of up to (\d+)/).slice(1).map(Number); w.T.rankStart('n'); assert.deepEqual(q(), [1, 3]); await w.T.rankPick('n', 'it'); assert.deepEqual(q(), [2, 3]); await w.T.rankPick('n', 'skip'); assert.deepEqual(q(), [3, 4]); let m = 0; while (w.T.rk.mode === 'ask') { const [n, most] = q(); assert.ok(n <= most); await w.T.rankPick('n', m++ ? 'it' : 'me'); }
+  const card = { on: {}, addEventListener(k, f) { this.on[k] = f; } }, k = ranked(7, { panel: { querySelector: s => s === '#rk' ? card : null, querySelectorAll: () => [] } }), key = (key, o) => { let kept = true; card.on.keydown({ key, preventDefault() { kept = false; }, stopPropagation() {}, ...o }); return kept; }; k.T.rankStart('n'); k.T.wireRank('n'); const now = () => [k.T.rk.lo, k.T.rk.hi, k.T.rk.skip.length, k.T.rk.mode];
+  assert.ok(key('x')); assert.ok(key('s', { metaKey: true })); assert.ok(!key('ArrowRight')); assert.deepEqual(now(), [4, 7, 0, 'ask']); key('s'); assert.deepEqual(now(), [4, 7, 1, 'ask']); k.S.t -= 900; key('s'); assert.deepEqual(now(), [4, 7, 1, 'ask'], '100 ms later: not an answer'); key('ArrowLeft'); assert.deepEqual(now(), [4, 4, 1, 'save']);
+  const e = ranked(3, { panel: { querySelector: s => s === '#rk' ? card : null, querySelectorAll: () => [] } }); delete card._rk; e.T.rankStart('n'); e.T.wireRank('n'); key('Escape'); assert.equal(e.T.rk.mode, 'stop'); assert.equal(e.S.spots.n.rk, undefined);
+});
+
+test('the result: the place, its neighbours, a party for a new No. 1 of three or more; the first of a list says so', async () => {
+  const w = ranked(3); w.T.rankStart('n'); await w.answer('n', ['p0', 'n', 'p1', 'p2']); assert.equal(says(w.T.rankCard('n')), 'No. 2 of 4 in Food 1 P0 2 N 3 P1 See the list Rank again'); assert.equal(w.T.rankLine('n'), '', 'said once'); assert.equal(w.log.party, undefined);
+  w.T.rankStart('n'); await w.answer('n', ['n', 'p0', 'p1', 'p2']); assert.equal(says(w.T.rankCard('n')), 'No. 1 of 4 in Food 1 N 2 P0 See the list Rank again'); await w.T.saveDet('n', { star: 2 }); assert.equal(w.T.rankCard('n'), ''); assert.match(w.T.rankLine('n'), /No\. 1 of 4 in Food/, 'after another save, the line again');
+  const p = ranked(3); p.S.loc = { spot: 'n' }; p.T.rankStart('n'); await p.answer('n', ['n', 'p0', 'p1', 'p2']); assert.equal(p.log.party, 1); const o = ranked(1); o.S.loc = { spot: 'n' }; o.T.rankStart('n'); await o.answer('n', ['n', 'p0']); assert.equal(o.log.party, undefined, 'one of two'); const f = ranked(0); await f.T.rankStart('n'); assert.match(says(f.T.rankCard('n')), /^No\. 1 First in Food See the list$/);
+});
+
+// ---- rank all ----
+const store = () => { const m = {}; return { m, getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = v; } }; };
+const session = async (w, list, once) => { w.S.view = null; await w.T.rankAllOpen(list, once); w.T.renderRankAll(); return () => [w.log.head, says(w.S.panel.innerHTML)]; };
+test('rank all: the list with most to rank first, each in the order it shows them; only what the viewer could rank and has not', () => {
+  const w = load(); w.put('c1', 'C1', { kind: 'coffee' }); w.put('f1', 'F1', { rating: 3, too: [{ by: 'Sama', r: 4 }] }); w.put('f2', 'F2', { rating: 5 }); w.put('f3', 'F3', { rk: 1 }); w.put('f4', 'F4', { rks: [{ by: 'Sama', rk: 1 }] }); w.put('b1', 'B1', { kind: 'drink', type: 'bar' }); w.put('b2', 'B2', { kind: 'drink', type: 'bar' }); w.put('w', 'W', { status: 'want' }); w.put('o', 'O', { kind: 'other' });
+  assert.deepEqual(plain(w.T.rankQueue()), ['f2', 'f4', 'f1', 'b2', 'b1', 'c1']); assert.deepEqual(plain(w.T.rankQueue('drink:bar')), ['b2', 'b1']); w.S.me = 'Sama'; assert.deepEqual(plain(w.T.rankQueue('food')), ['f1', 'f3', 'f2'], 'by her own stars, not the logger\'s');
+});
+
+test('a session: a list\'s first is placed with no question, each is saved as it is placed, Not now goes on to the next, and the end says what was done', async () => {
+  const later = [], stop = { on: {}, dataset: { rk: 'stop' }, addEventListener(k, f) { this.on[k] = f; } }, w = load({ setTimeout: (f, ms) => later.push([f, ms]), panel: { querySelector: () => null, querySelectorAll: s => s === '[data-rk]' ? [stop] : [] } }), next = () => { delete stop._rk; const [f, ms] = later.pop(); assert.equal(ms, 1200); f(); w.T.renderRankAll(); };
+  w.put('f1', 'F1'); w.put('f2', 'F2'); w.put('f3', 'F3'); w.put('c1', 'C1', { kind: 'coffee' }); const show = await session(w); await null; await null; assert.equal(w.S.view, 'rankall'); w.T.renderRankAll(); assert.equal(w.T.ra.total, 4); assert.deepEqual(show(), ['Food', 'No. 1 First in Food 1 F3 Next']); assert.equal(w.log.saves, 1); assert.ok(w.S.spots.f3.rk != null);
+  next(); assert.match(show()[1], /^Food · Question 1 of 1 Which was better\? 🍜 F2 .* or 🍜 F3/); await w.T.rankPick('f2', 'me'); assert.equal(w.log.saves, 2); w.T.renderRankAll(); assert.equal(show()[1], 'No. 1 of 2 in Food 1 F2 2 F3 Next'); assert.match(w.S.panel.innerHTML, /width:50\.0%/);
+  next(); assert.match(show()[1], /F1 /); assert.equal(w.T.rk.id, 'f1'); stop.on.click(); assert.equal(w.S.spots.f1.rk, undefined); assert.equal(w.T.rk.id, 'c1', 'the session goes on'); await null; await null; assert.equal(w.log.saves, 3); w.T.renderRankAll(); assert.deepEqual(show(), ['Coffee', 'No. 1 First in Coffee 1 C1 Next']);
+  next(); assert.deepEqual(show(), ['3 ranked', 'Food 2 1 F2 2 F3 Coffee 1 1 C1 See your lists']); assert.equal(w.log.party, 1); assert.match(w.S.panel.innerHTML, /data-rk="lists" data-l="food"/); assert.deepEqual(plain(w.T.ranking('food')), ['f2', 'f3']);
+  const a = load({ setTimeout: () => 1 }); a.put('x', 'X'); const s = await session(a, 'food'); await null; await null; await a.T.rankAllNext(); a.T.renderRankAll(); assert.equal(s()[0], 'All ranked');
+});
+
+test('a session reads the shared log once in 30 s, not before every save, but again before it numbers a list afresh; a spot ranked elsewhere meanwhile is passed over', async () => {
+  const other = { reads: 0, read: async () => { other.reads++; } }, w = load({ docRef: other, setTimeout: () => 1 }); for (const k of ['a', 'b', 'c', 'd']) w.put(k, k.toUpperCase()); await session(w); for (let i = 0; i < 9; i++) await null; const one = other.reads; assert.ok(one >= 1 && one <= 2, 'at the start');
+  w.T.rankAllNext(); assert.equal(w.T.rk.id, 'c'); assert.equal(w.log.saves, 1); await w.T.rankPick('c', 'me'); assert.equal(w.log.saves, 2); assert.equal(other.reads, one, 'no other read'); w.S.spots.b.rk = 99; w.T.rankAllNext(); assert.equal(w.T.rk.id, 'a');
+  w.S.spots.c.rk = w.S.spots.d.rk = 1; w.S.spots.b.rk = 1; w.T.rankStart('a'); await w.answer('a', ['c', 'a', 'b', 'd']); assert.equal(other.reads, one + 1, 'every number of the list is about to be written');
+});
+
+test('the card on the first screen: at least three to rank, a log that can be written, and never again once put away or a session from it reached its end', async () => {
+  const s = store(), w = load({ storage: s, setTimeout: () => 1 }); w.put('a', 'A'); w.put('b', 'B', { kind: 'coffee' }); w.put('r', 'R', { rk: 1 }); w.put('o', 'O', { kind: 'other' }); assert.equal(w.T.rankOnce(), ''); w.put('c', 'C'); assert.equal(says(w.T.rankOnce()), '🏆 Rank your spots 3 spots in 2 lists. A few taps each; stop any time. Start Not now'); w.S.canWrite = false; assert.equal(w.T.rankOnce(), ''); w.S.canWrite = true;
+  w.T.rankOnceOff(); assert.deepEqual(s.m, { 'sbs-rankall': '1' }); assert.equal(w.T.rankOnce(), ''); assert.equal(load({ storage: s }).T.rankOnce(), '');
+  for (const once of [true, false]) { const t = store(), x = load({ storage: t, setTimeout: () => 1 }); for (const k of ['a', 'b', 'c']) x.put(k, k, { kind: { a: 'food', b: 'coffee', c: 'park' }[k] }); await session(x, null, once); for (let i = 0; i < 2; i++) { await x.T.rankAllNext(); assert.deepEqual(Object.keys(t.m), once && i ? ['sbs-rankall'] : [], 'not before the last one has its place; then at once, not only at the end screen'); } await x.T.rankAllNext(); assert.equal(x.T.ra.end, true); assert.deepEqual(Object.keys(t.m), once ? ['sbs-rankall'] : []); }
+});
+
+test('a read of the shared log that failed is not gone by: the next save in the session reads again', async () => {
+  const other = { reads: 0, read: async () => { other.reads++; return false; } }, w = load({ docRef: other, setTimeout: () => 1 }); for (const k of ['a', 'b', 'c', 'd']) w.put(k, k.toUpperCase()); await session(w); for (let i = 0; i < 9; i++) await null; const one = other.reads;
+  w.T.rankAllNext(); assert.equal(w.T.rk.id, 'c'); await w.T.rankPick('c', 'me'); assert.equal(w.log.saves, 2); assert.ok(other.reads > one, 'read again before the save');
+});
+// ---- the list, per person ----
+test('the list, whose order: a switch only when someone else ranked spots of it; theirs is read only, and Both compares the places', () => {
+  const tabs = {}, w = load({ panel: { querySelector: () => null, querySelectorAll: s => s === '[data-lv]' ? ['me', 'them', 'both'].map(lv => ({ dataset: { lv }, addEventListener(_, f) { tabs[lv] = f; } })) : [] } }); const put = (id, a, b, o) => w.put(id, id.toUpperCase(), { ...(a ? { rk: a } : {}), ...(b ? { rks: [{ by: 'Sama', rk: b }] } : {}), ...o });
+  put('a', 1); w.T.renderRank('a'); assert.doesNotMatch(w.S.panel.innerHTML, /data-lv/); put('b', 2, 5); put('c', 3, 2); put('d', 4, 1); put('e', 5, 9); put('f', 0, 3); put('g'); const show = (id = 'b') => { w.T.renderRank(id); return says(w.S.panel.innerHTML); }, foot = ' Your picks make the order. Stars do not change it.', row = /★+ ?|🍜 /g; // (the stars, and a row's square with no photo)
+  assert.equal(show().replace(row, ''), "Yours Sama's Both 1 A Mission 2 B Mission 3 C Mission 4 D Mission 5 E Mission Not ranked yet Rank these G Mission F Mission" + foot);
+  tabs.them(); assert.equal(show().replace(row, ''), "Yours Sama's Both 1 D Mission 2 C Mission 3 F Mission 4 B Mission 5 E Mission" + foot); assert.doesNotMatch(w.S.panel.innerHTML, /data-rk=/);
+  tabs.both(); assert.equal(show(), "Yours Sama's Both You agree on 2 of 4. Furthest apart: D (you No. 4, Sama No. 1). C Mission You 3 · Sama 2 D Mission You 4 · Sama 1 B Mission You 2 · Sama 4 E Mission You 5 · Sama 5" + foot);
+  w.S.spots.a.rks = [{ by: 'Sama', rk: 0 }]; assert.match(show(), /You both put A first\. Furthest apart: B \(you No\. 2, Sama No\. 5\)\./); put('k', 1, 0, { kind: 'coffee' }); put('m', 0, 1, { kind: 'coffee' }); assert.match(show('k'), /1 \S+ K Mission/, 'another list: Yours again (its square, then its name)'); tabs.both(); assert.match(show('k'), /Both Nothing you have both ranked yet\./);
+  w.S.canWrite = false; tabs.me(); assert.doesNotMatch(show('k'), /Rank these/);
+});
+test('Both: one of you having ranked more spots is not a disagreement (the same order among those both ranked: agreed)', () => {
+  const tabs = {}, w = load({ panel: { querySelector: () => null, querySelectorAll: s => s === '[data-lv]' ? ['me', 'them', 'both'].map(lv => ({ dataset: { lv }, addEventListener(_, f) { tabs[lv] = f; } })) : [] } });
+  ['a', 'b', 'c', 'd', 'e', 'f'].forEach((id, i) => w.put(id, id.toUpperCase(), { rk: i + 1, ...(i > 2 ? { rks: [{ by: 'Sama', rk: i - 2 }] } : {}) })); w.T.renderRank('a'); tabs.both(); w.T.renderRank('a'); const t = says(w.S.panel.innerHTML);
+  assert.match(t, /Both You agree on 3 of 3\. D Mission You 4 · Sama 1 /); assert.doesNotMatch(t, /Furthest apart/);
+});
+
+test('a photo in a card and in a ranked row, when there is one', () => {
+  const w = ranked(2); w.S.photos = { p1: { d: 'data:x' }, n: { d: '' } }; w.T.rankStart('n'); assert.match(w.T.rankCard('n'), /data-rph="p1"[^>]*><i>🍜<\/i><img alt="" src="data:x">/); assert.equal(w.T.rankCard('n').match(/<img/g).length, 1); w.T.renderRank('n'); assert.equal(w.S.panel.innerHTML.match(/class="rk-sq"/g).length, 2, 'a square each, so the names line up'); assert.equal(w.S.panel.innerHTML.match(/<img/g).length, 1); assert.match(w.S.panel.innerHTML, /rk-n">2<\/span><span class="rk-sq"[^>]*><i>🍜<\/i><img alt="" src="data:x">/);
 });
 
 // ---- types: a category's own lists ----
 test('a typed spot is ranked among its own type only: not with the untyped, nor with another type', async () => {
   const w = load(), d = (id, o) => w.put(id, id, { kind: 'drink', ...o }); d('u1', { rk: 1 }); d('u2'); d('b1', { type: 'bar', rk: 1 }); d('w1', { type: 'winery', rk: 1 }); d('w2', { type: 'winery' }); d('odd', { type: 'casino', rk: 2 });
-  assert.deepEqual(['w2', 'u2', 'b1'].map(k => plain(w.T.peersOf(k))), [['w1'], ['u1', 'odd'], []]); w.T.rankStart('w2'); assert.match(w.T.rankCard('w2'), /Which Winery spot was better/); await w.answer('w2', ['w2', 'w1']); assert.equal(w.T.rankText('w2'), 'No. 1 of 2 in Winery'); assert.equal(w.T.rankText('u1'), 'No. 1 of 2 in Drinks'); w.T.renderRank('w1'); assert.equal(w.log.head, 'Winery');
+  assert.deepEqual(['w2', 'u2', 'b1'].map(k => plain(w.T.peersOf(k))), [['w1'], ['u1', 'odd'], []]); w.T.rankStart('w2'); assert.match(w.T.rankCard('w2'), />Winery · Question 1 of 1<.*>Which was better\?</s); await w.answer('w2', ['w2', 'w1']); assert.equal(w.T.rankText('w2'), 'No. 1 of 2 in Winery'); assert.equal(w.T.rankText('u1'), 'No. 1 of 2 in Drinks'); w.T.renderRank('w1'); assert.equal(w.log.head, 'Winery');
 });
 
 test('a type counts only in its own category; another category takes it off, here and in the long form', async () => {
@@ -155,7 +279,7 @@ test('a type counts only in its own category; another category takes it off, her
 });
 
 test('Stay is a category with one list and no types', async () => {
-  const w = load(); w.put('h1', 'Hotel', { kind: 'stay' }); w.T.det = { id: 'h1', note: null, at: null }; w.put('h2', 'Inn', { kind: 'stay', rk: 1, type: 'movies' }); assert.equal(w.T.typeOf(w.S.spots.h2), ''); w.T.rankStart('h1'); assert.match(w.T.rankCard('h1'), /Which Stay spot was better/); await w.answer('h1', ['h1', 'h2']); assert.equal(w.T.rankText('h1'), 'No. 1 of 2 in Stay'); assert.doesNotMatch(w.T.detBlock(w.S.spots.h1), /data-st/);
+  const w = load(); w.put('h1', 'Hotel', { kind: 'stay' }); w.T.det = { id: 'h1', note: null, at: null }; w.put('h2', 'Inn', { kind: 'stay', rk: 1, type: 'movies' }); assert.equal(w.T.typeOf(w.S.spots.h2), ''); w.T.rankStart('h1'); assert.match(w.T.rankCard('h1'), />Stay · Question 1 of 1</); await w.answer('h1', ['h1', 'h2']); assert.equal(w.T.rankText('h1'), 'No. 1 of 2 in Stay'); assert.doesNotMatch(w.T.detBlock(w.S.spots.h1), /data-st/);
 });
 
 test('a spot added in Other is asked about when it gets a category; one that changes list while it is asked about, or its type, is asked anew there', async () => {
@@ -172,7 +296,7 @@ test('the category Other has no order: no question, no place and no way into a l
   const w = load(); for (const k of ['o1', 'o2']) w.put(k, k, { kind: 'other' }); w.put('v1', 'V', { kind: 'view', rk: 1 }); w.put('odd', 'Odd', { kind: 'nonsense' }); const id = await w.T.commitSpot(draft({ kind: 'other', rating: 4 }), 'Pin');
   assert.equal(w.T.rk, null); for (const k of [id, 'o1', 'odd']) { assert.equal(w.T.rankLine(k), ''); assert.equal(w.T.rankCard(k), ''); assert.equal(w.T.rankOpen(k), false); w.T.det = { id: k }; assert.equal(w.T.rankCard(k), '', 'nor in the details'); }
   w.T.det = { id, note: null, at: null }; await w.T.saveDet(id, { kind: 'view' }); assert.equal(w.T.rankOpen(id), true); assert.match(w.T.rankCard(id), /data-rk="start">Rank it/); assert.match(w.T.rankLine(id), /data-rk="start">Rank it/);
-  w.T.rankStart(id); assert.match(w.T.rankCard(id), /Which View spot was better/); await w.T.saveDet(id, { kind: 'other' }); assert.equal(w.T.rk, null, 'back to Other: the question goes');
+  w.T.rankStart(id); assert.match(w.T.rankCard(id), />View · Question 1 of 1</); await w.T.saveDet(id, { kind: 'other' }); assert.equal(w.T.rk, null, 'back to Other: the question goes');
 });
 
 // the shared log as another phone left it: read() lays it over this device's copy, as js/sync.js and adopt() do
@@ -203,7 +327,7 @@ test('a place comes back whole through the shared log, and with the one entry a 
 });
 
 test('asked when a spot is added with stars or a bookmark becomes a visit, not for a bookmark or with ?add=old; other stars later do not ask again, nor offer anything new', async () => {
-  const w = load(); w.put('a', 'A', { rk: 1 }); const id = await w.T.commitSpot(draft({ rating: 4 }), 'New place'); assert.equal(w.T.rk.id, id); assert.equal(w.T.rk.mode, 'ask'); const q = w.T.rk; await w.T.saveDet(id, { star: 2 }); assert.equal(w.T.rk, q, 'the same question, still open'); q.mode = 'skip'; await w.T.saveDet(id, { star: 3 }); assert.equal(w.T.rk, q); assert.equal(q.mode, 'skip');
+  const w = load(); w.put('a', 'A', { rk: 1 }); const id = await w.T.commitSpot(draft({ rating: 4 }), 'New place'); assert.equal(w.T.rk.id, id); assert.equal(w.T.rk.mode, 'ask'); const q = w.T.rk; await w.T.saveDet(id, { star: 2 }); assert.equal(w.T.rk, q, 'the same question, still open'); q.mode = 'stop'; await w.T.saveDet(id, { star: 3 }); assert.equal(w.T.rk, q); assert.equal(q.mode, 'stop');
   w.put('b', 'Bookmark', { status: 'want', rating: 0 }); await w.T.saveDet('b', { star: 4 }); assert.deepEqual([w.T.rk.id, w.T.rk.mode], ['b', 'ask']); w.put('n', 'No stars', { rating: 0 }); await w.T.starIt('n', 4); assert.equal(w.T.rk.id, 'b', 'a visit in the log already: not asked');
   const b = load(); b.put('a', 'A', { rk: 1 }); await b.T.commitSpot(draft({ status: 'want' }), 'New place'); assert.equal(b.T.rk, null); const o = load({ search: '?add=old' }); o.put('a', 'A', { rk: 1 }); await o.T.commitSpot(draft({ rating: 4 }), 'New place'); assert.equal(o.T.rk, null);
 });

@@ -577,7 +577,7 @@ window.Stamps = (() => {
   function onGo(l, opts) {
     if (card) closeCard(false);
     if (show) endShow(true);
-    // the page closed onto the screen it was opened from (back arrow, Escape, swipe down): that screen's scroll and the stamp's focus, once go() is done
+    // the page closed onto the screen it was opened from (its X, Escape, swipe down): that screen's scroll and the stamp's focus, once go() is done
     if (A.state.view === 'stamp' && !opts.view && back && !l.hood && !l.spot && (l.region || 'all') === A.state.loc.region) { const b = back; back = null; cur = null; Promise.resolve().then(() => restoreBack(b)); }
     if (opts.push === false && !opts.view) { const h = history.state; if (h && typeof h.stamp === 'string' && byId(h.stamp)) { cur = h.stamp; pageNew = true; opts.view = 'stamp'; if (A.isPhone()) opts.sheet = 'full'; } }
   }

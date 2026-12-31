@@ -447,12 +447,12 @@ window.Lookback = (() => {
   }
   // a spot or a place opened from the timeline: the timeline's history entry is marked with the year and the scroll (lk, kept up to
   // date while the timeline shows), and the entry pushed for the screen opened from it is marked too (lkb). Back (the browser's, the
-  // phone's swipe down, or the header's arrow on a marked screen, after Forward too) lands on the timeline again where it was
+  // phone's swipe down, or the header's X on a marked screen, after Forward too) lands on the timeline again where it was
   const LOAD = Math.random().toString(36).slice(2); // marks made by this page load only (history keeps them through a reload)
   const isMark = st => !!st && typeof st === 'object' && !!st.loc && !!st.lk && typeof st.lk === 'object' && st.lk.t === LOAD;
   const mark = st => { try { history.replaceState(Object.assign({}, st, { lk: { y: Math.round(A.panel.scrollTop), year, t: LOAD } }), ''); } catch (e) {} };
   function remember() { const st = history.state; if (A.state.view === 'timeline' && tlRoot && isMark(st)) mark(st); } // the year or the scroll changed
-  let leaving = 0; // the header's arrow went back to the timeline: until then (at most 2 s, and 300 ms after it is drawn) more taps on it do nothing
+  let leaving = 0; // the header's X went back to the timeline: until then (at most 2 s, and 300 ms after it is drawn) more taps on it do nothing
   function openFrom(l) {
     const st = history.state; if (st && typeof st === 'object' && st.loc) mark(st);
     A.go(l, { tap: true });
@@ -1206,9 +1206,9 @@ window.Lookback = (() => {
     A.panel.addEventListener('focusout', e => { if (e.target.dataset && e.target.dataset.lkDay) commitDay(e.target, false); });
     document.addEventListener('keydown', e => { if (sy) { if (syKey(e)) e.stopImmediatePropagation(); return; } if (e.key === 'Escape' && A.state.view === 'recap' && !document.querySelector('dialog[open]') && !(e.target.matches && e.target.matches('input, textarea, select'))) { e.stopImmediatePropagation(); backFromRecap(); } }, true); // the story's keys first; Escape on a recap: back to the timeline (a month opened from its year: to that year), not the first screen
     window.addEventListener('popstate', closeStory); // Back with the story open: it goes
-    document.addEventListener('click', e => { // the header's Back on a screen opened from the timeline: back to it, not up a level, once
-      if (!e.target.closest || !e.target.closest('#head .up')) return;
-      const wait = leaving > Date.now(); if (!wait) leaving = 0; if (!wait && !onFrom()) return;
+    document.addEventListener('click', e => { // the header's X on a screen opened from the timeline: back to it, not to the first screen, once
+      const t = e.target.closest && e.target.closest('#head [data-tool="home"], #head [data-tool="shut"]'); if (!t) return; // (shut: the timeline's own X, which a second tap of a double tap lands on)
+      const wait = leaving > Date.now(); if (!wait) leaving = 0; if (!wait && !(t.dataset.tool === 'home' && onFrom())) return;
       e.stopImmediatePropagation(); e.preventDefault(); if (wait) return;
       leaving = Date.now() + 2000; history.back();
     }, true);

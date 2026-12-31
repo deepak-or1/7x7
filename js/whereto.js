@@ -150,7 +150,7 @@ window.WhereTo = (() => {
     const a = document.activeElement, lost = !a || a === document.body || !a.isConnected || A.panel.contains(a) || !!(a.closest && a.closest('#head'));
     if (lost) queueMicrotask(() => { const b = document.getElementById('whereto'); if (b && A.state.view !== 'whereto') b.focus({ preventScroll: true }); });
   }
-  // one step back, as the header's Back, Escape and the phone's swipe down do (app.js up()): the walk to its choice, the choice to the
+  // one step back, as the header's X, Escape and the phone's swipe down do (app.js up()): the walk to its choice, the choice to the
   // list, the list out of the view to the screen it was opened on, framed as that screen frames itself
   const stepsBack = () => shown && (S.mode === 'select' || (S.mode === 'route' && !!S.route));
   function up() {

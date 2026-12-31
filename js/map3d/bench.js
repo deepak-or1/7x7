@@ -127,19 +127,19 @@
   // told by the next one, which notes it and goes on; that step is tried once more at the end, and then given up.
   // It leaves nothing behind on the phone: while it runs no write to localStorage is let through (the prefs, the log's copy, its key), and the app has no shared log (window.Sync says it is not ready:
   // no stream, no name asked for, no save). The one thing written is logs/<key>-bn/<run>, and only where the phone had a key before
-  const CK = 'sbs-m3d-check', CB = 'sbs-m3d-check-beat', OLD = 'm3d-night=old&m3d-far=old', TRIES = 2, LATE = 110, BUDGET = 200, LOADS = 16, MAX = 95000, LOST = 'the WebGL context was lost', CUT = 'cut at its time limit', NOMAP = 'no 3D map';
+  const CK = 'sbs-m3d-check', CB = 'sbs-m3d-check-beat', OLD = 'm3d-night=old&m3d-far=old', TRIES = 2, LATE = 115, BUDGET = 200, LOADS = 16, MAX = 95000, LOST = 'the WebGL context was lost', CUT = 'cut at its time limit', NOMAP = 'no 3D map';
   // q: the switches its load has in the address; top: it wants the governor at the top, so a load of its own where that has given something up; last: left till after the others once the run is LATE; s: about how
   // long it takes, for the time left; max: it is cut there, in seconds
   const STEPS = [
-    { id: 'open', what: 'opening, and the phone itself', q: '', s: 12, max: 25 },
-    { id: 'near', what: 'the cost of a frame close in', q: '', s: 22, max: 45 },
-    { id: 'far', what: 'the cost of a frame further out', q: '', s: 15, max: 35 },
-    { id: 'parts', what: 'what it is made of, downtown', q: '', s: 15, max: 35 },
-    { id: 'partsfar', what: 'what it is made of, half the city', q: '', s: 9, max: 25 },
-    { id: 'move', what: 'moving, as it is', q: '', top: true, s: 22, max: 40 },
-    { id: 'move3', what: 'moving, always at 3 pixels a point', q: '', top: true, last: true, s: 13, max: 30 },
-    { id: 'strip', what: 'the Las Vegas Strip', q: '', last: true, s: 15, max: 36 },
-    { id: 'old', what: 'the older night and zoomed-out look', q: OLD, s: 20, max: 40 },
+    { id: 'open', what: 'opening, and the phone itself', q: '', s: 14, max: 25 },
+    { id: 'near', what: 'the cost of a frame close in', q: '', s: 20, max: 45 },
+    { id: 'far', what: 'the cost of a frame further out', q: '', s: 13, max: 35 },
+    { id: 'parts', what: 'what it is made of, downtown', q: '', s: 26, max: 45 },
+    { id: 'partsfar', what: 'what it is made of, half the city', q: '', s: 13, max: 35 },
+    { id: 'move', what: 'moving, as it is', q: '', top: true, s: 15, max: 40 },
+    { id: 'move3', what: 'moving, always at 3 pixels a point', q: '', top: true, last: true, s: 8, max: 30 },
+    { id: 'strip', what: 'the Las Vegas Strip', q: '', last: true, s: 8, max: 36 },
+    { id: 'old', what: 'the older night and zoomed-out look', q: OLD, s: 30, max: 45 },
   ];
   const newState = (run, at) => ({ v: 1, run, act: 0, load: 0, now: null, st: {}, done: false, sent: '', rec: { v: 1, run, at: new Date(at).toISOString(), state: 'running', build: '', phone: {}, ended: [], lost: [], hidden: 0, opening: [], cost: [], parts: [], moving: [], memory: [] } });
   const runId = at => new Date(at).toISOString().replace(/[-:]|\.\d+/g, '');   // (20261229T031522Z: a name the database takes)
@@ -180,19 +180,26 @@
     const over = bytes(JSON.stringify(r)) - MAX; if (over > 0) r.log = r.log.slice(0, Math.max(0, r.log.length - over - 200)) + '\n(cut)';
     return r;
   }
+  // the frame as it is, just before a row and just after it, more than a quarter and 2 ms apart: something else was going on, and what the row says of the thing changed is not to be trusted
+  const apart = r => !!r.was && Math.abs(r.was[0] - r.was[1]) > Math.max(2, 0.25 * Math.min(...r.was));
+  // what filled a stretch of the opening ([when it began, how long], ms), from the pieces of work the map told of ([when, how long, what]): the time of each, a piece within another counted for itself, the most first; and how much of it nobody told of
+  function whatOf(g, pieces) {
+    const n = Math.max(1, Math.round(g[1])), at = new Array(n).fill(null), sum = {}; for (const [t, ms, k] of pieces.slice().sort((a, b) => b[1] - a[1])) for (let i = Math.max(0, Math.round(t - g[0])), e = Math.min(n, Math.round(t - g[0] + ms)); i < e; i++) at[i] = k;
+    let rest = 0; for (const k of at) if (k) sum[k] = (sum[k] || 0) + 1; else rest++; const l = Object.keys(sum).sort((a, b) => sum[b] - sum[a]).filter(k => sum[k] >= 10 || sum[k] >= n / 10).slice(0, 3).map(k => `${k} ${sum[k]}`); if (rest >= n / 4 || !l.length) l.push(`not the map's own (the page, the browser) ${rest}`); return l.join(', ');
+  }
   function logText(r) {
     const o = ['3D map phone check, ' + r.at + ', ' + r.state], P = r.phone, sec = s => s == null ? '-' : r1(s / 1000);
     if (P.facts) o.push(...P.facts); if (P.refresh) o.push('GPU: ' + (P.gpu || 'not given'), P.refresh + (P.lowPower ? '. About 30 a second with the map at rest: Low Power Mode, most likely' : ''));
     o.push(`seconds used ${r.seconds}, page loads ${r.loads}, times hidden ${r.hidden}, screen kept awake: ${P.wake || '-'}`, 'steps: ' + r.steps.map(s => s.step + ' ' + s.end + (s.s ? ` (${s.s} s)` : '')).join('; '));
     for (const e of r.ended) o.push(`THE PAGE WAS ENDED during step "${e.step}" (try ${e.attempt}), about ${e.after} s into it; ${e.why || (e.told ? 'it was told it was closing' : 'it was never told it was closing: the browser ended it')}${e.hidden ? '; it was hidden' : ''}` + (e.geometry ? `; it last held ${e.geometry} MB of geometry, ${e.targets} MB of render targets, ${e.triangles} triangles` : ''));
     for (const l of r.lost) o.push(`WEBGL CONTEXT LOST during step "${l.step}"${l.back ? ', and given back' : ''}`);
-    o.push('', '== opening (seconds since the page was asked for; buildings: how long downtown\'s own took to be there once the check had gone to them)', '  ' + ['load', 'first picture', 'landmarks', 'buildings', 'settled', 'pieces over 50 ms: how many, the longest (ms at s)'].map((h, k) => pad(h, [6, 15, 11, 11, 9, 0][k])).join(''));
-    for (const l of r.opening) o.push('  ' + pad(l.load, 6) + pad(sec(l.first), 15) + pad(sec(l.landmarks), 11) + pad(sec(l.buildings), 11) + pad(sec(l.settled), 9) + `${l.over50}: ${(l.longest || []).map(g => g[1] + ' at ' + r1(g[0] / 1000)).join(', ')}` + (l.left ? '; still being made: ' + l.left : ''));
+    o.push('', '== opening (seconds since the page was asked for; buildings: how long downtown\'s own took to be there once the check had gone to them)', '  ' + ['load', 'first picture', 'landmarks', 'buildings', 'settled', 'pieces over 50 ms, and of those over 200'].map((h, k) => pad(h, [6, 15, 11, 11, 9, 0][k])).join(''));
+    for (const l of r.opening) o.push('  ' + pad(l.load, 6) + pad(sec(l.first), 15) + pad(sec(l.landmarks), 11) + pad(sec(l.buildings), 11) + pad(sec(l.settled), 9) + `${l.over50}, ${l.over200 == null ? '-' : l.over200}` + (l.left ? '; still being made: ' + l.left : ''), ...(l.longest || []).map(g => `      ${pad(g[1] + ' ms', 9)}at ${pad(r1(g[0] / 1000) + ' s', 8)}${g[2] || ''}`));
     const HC = '  ' + pad('view', 24) + pad('when', 7) + pad('drawn as', 10) + pad('middle', 8) + pad('90th', 8) + pad('of it GPU', 10) + pad('frames', 7) + pad('picture', 11) + pad('q', 3) + pad('triangles', 10) + pad('calls', 6) + pad('shadow redraws', 15) + 'filled in after, s';
-    const cost = (c, name) => '  ' + pad(name, 24) + pad(c.when, 7) + pad(c.as, 10) + pad(r1(c.ms[0]), 8) + pad(r1(c.ms[1]), 8) + pad(r1(c.wait), 10) + pad(c.n, 7) + pad((c.size || []).join('x'), 11) + pad(c.q, 3) + pad(c.tris, 10) + pad(c.calls, 6) + pad(c.shadow, 15) + (c.made == null ? '' : sec(c.made)) + (c.left ? ' (still being made: ' + c.left + ')' : '');
+    const cost = (c, name) => '  ' + pad(name, 24) + pad(c.when, 7) + pad(c.as, 10) + pad(r1(c.ms[0]), 8) + pad(r1(c.ms[1]), 8) + pad(r1(c.wait), 10) + pad(c.n, 7) + pad((c.size || []).join('x'), 11) + pad(c.q, 3) + pad(c.tris, 10) + pad(c.calls, 6) + pad(c.shadow, 15) + (c.was ? `${pad(c.was.map(r1).join(' / '), 20)}${apart(c) ? 'DISTURBED' : (c.ms[0] < (c.was[0] + c.was[1]) / 2 ? '-' : '+') + r1(Math.abs(c.ms[0] - (c.was[0] + c.was[1]) / 2))}` : c.made == null ? '' : sec(c.made)) + (c.left ? ' (still being made: ' + c.left + ')' : '');
     const KEY = 'ms a frame, CPU and GPU together: from the start of the draw until the graphics card has finished it; "of it GPU": the wait for the card once everything was handed to it; "moving" as while a finger moves the map, "rest" as at rest';
     for (const [look, title] of [['new', '== the cost of one frame'], ['old', '== the same with the older night and zoomed-out look (m3d-night=old, m3d-far=old)']]) { const l = r.cost.filter(c => c.look === look); if (l.length) o.push('', title, '  (' + KEY + ')', HC, ...l.map(c => cost(c, c.view))); }
-    for (const v of [...new Set(r.parts.map(c => c.view))]) o.push('', `== what a frame is made of: ${v}, one thing changed at a time`, HC.replace('view', 'what'), ...r.parts.filter(c => c.view === v).map(c => cost(c, c.off)));
+    for (const v of [...new Set(r.parts.map(c => c.view))]) o.push('', `== what a frame is made of: ${v}, one thing changed at a time`, HC.replace('view', 'what').replace('filled in after, s', pad('as it is, before / after', 26) + 'against that, ms (DISTURBED: those two are over a quarter apart)'), ...r.parts.filter(c => c.view === v).map(c => cost(c, c.off)));
     if (r.moving.length) o.push('', '== moving (a finger played by the page; ms between two frames)', '  (ratio: own, as the map chooses it, or held at 3 pixels a point; quality: the governor\'s step at the start and the end, 0 the full look, 6 the least; pixels: the ratio the last frame before and the last frame of it were drawn at, s: the sharp picture of a map at rest)', '  ' + pad('what', 30) + pad('when', 7) + pad('ratio', 7) + pad('fps', 6) + pad('middle', 8) + pad('95th', 7) + pad('worst', 7) + pad('frames', 7) + pad('>25', 5) + pad('>50', 5) + pad('shadows', 8) + pad('quality', 9) + pad('pixels', 9) + 'middle ms of: ' + PARTS.join(', ') + ', outside');
     const gs = g => g ? `${g.pr}${g.sharp ? 's' : ''}` : '-';
     for (const w of r.moving) { o.push('  ' + pad(w.what, 30) + pad(w.when, 7) + pad(w.ratio, 7) + pad(r1(w.fps), 6) + pad(r1(w.gap[0]), 8) + pad(r1(w.gap[1]), 7) + pad(r1(w.gap[2]), 7) + pad(w.n, 7) + pad(w.o25, 5) + pad(w.o50, 5) + pad(w.shadow, 8) + pad(w.start.q + '>' + w.end.q, 9) + pad(gs(w.start) + '>' + gs(w.end), 9) + (w.ms || []).map(r1).join(' ') + (w.end.post ? '; the last stage was given up' : '') + (w.end.sharpOff ? '; sharp at rest was given up' : '')); }
@@ -213,7 +220,7 @@
     const ac = typeof AbortController === 'function' ? new AbortController() : null, tm = setTimeout(() => ac && ac.abort(), 8000);
     try { const r = await fetch(u, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec), signal: ac ? ac.signal : undefined }); return r.ok ? 'sent' : 'refused ' + r.status; } catch (e) { return 'no answer'; } finally { clearTimeout(tm); }
   }
-  M3D.phoneCheck = { STEPS, OLD, MAX, BUDGET, TRIES, LATE, LOST, newState, runId, mine, start, plainOf, arrive, begin, finishStep, endOf, putRow, next, qOf, address, timeLeft, record, keyIn, placeOf, backOf, send };   // (for tools/phone-check-test.cjs)
+  M3D.phoneCheck = { STEPS, OLD, MAX, BUDGET, TRIES, LATE, LOST, newState, runId, mine, start, plainOf, arrive, begin, finishStep, endOf, putRow, next, qOf, address, timeLeft, record, keyIn, placeOf, backOf, send, whatOf, apart };   // (for tools/phone-check-test.cjs)
 
   if (BENCH) (() => {
     // ---- before the app starts: what this page is, what it may not do, and what it keeps hold of ----
@@ -249,6 +256,7 @@
 
     // ---- the page's own long pieces of work while it opens: the gaps over 50 ms between two screen refreshes ----
     const jank = []; let jankOn = !S.done; { let l = now(); const f = () => { const t = now(); if (t - l > 50) jank.push([Math.round(l), Math.round(t - l)]); l = t; if (jankOn) requestAnimationFrame(f); }; requestAnimationFrame(f); }
+    const pieces = []; M3D.onPiece = S.done ? null : (k, at, ms) => { if (!jankOn) M3D.onPiece = null; else if (ms > 4 && pieces.length < 4000) pieces.push([at, ms, k]); };   // (and what the map says each of its own pieces of work was)
 
     // ---- the map ----
     let m = null, bay = null, broken = false, until = 0; const app = () => window.__sbs, st = () => m.stats(true), over = () => act() > until, shown = async () => { while (document.hidden) await sleep(250); };
@@ -256,20 +264,22 @@
     // before each measurement: on screen, in time, and with a WebGL context (a lost one is waited for, then the step ends: what comes after a loss is not the same map)
     const ok = async () => { await shown(); if (over()) throw new Error(CUT); const g = gl(); if (g && g.isContextLost()) { broken = true; const l = { step, back: false }; S.rec.lost.push(l); save(); const t = now(); while (g.isContextLost() && now() - t < 6000) await sleep(100); l.back = !g.isContextLost(); throw new Error(LOST); } };
     // what is still being made for the view on screen
-    const left = () => { const s = st(), l = [], b = (k, v) => { if (v) l.push(k); }; b('moving', s.moving); b('buildings', s.real.queue); b('houses', s.fabric.queue || s.fabric.waiting); b('roads', !m.roads); b('close ground', s.land.close && !s.land.closeReady); b('parks', m.parks && m.parks.busy); b('coast', m.coast && !m.coast.ready); b('landmarks', m.landmarksDue); b('streets', m.street && m.street.busy); b('golf', m.golf && m.golf.busy && s.area === 'vegas'); return l.join(', '); };
-    // wait for it, ms at most, and for what comes slowly (the coast takes half a minute of rests to make, and the streets' small things) no longer than slow: { left, made: how long until the view was filled in }
-    const SLOW = /^(?:coast|streets|roads|golf)$/, settle = async (ms, slow = 1000) => { const t = now(); let n = 0, l = '', made = null; while (now() - t < ms && !over()) { await sleep(80); l = left(); const quick = l.split(', ').filter(k => k && !SLOW.test(k)); if (quick.length) { n = 0; made = null; continue; } if (made == null) made = Math.round(now() - t); if (++n >= 3 && (!l || now() - t > slow)) break; } const M = memOf(m); if (M) lastSave(M, st()); return { left: l, made }; };
+    const left = () => { const s = st(), l = [], b = (k, v) => { if (v) l.push(k); }; b('opening', s.opening); b('moving', s.moving); b('buildings', s.real.queue); b('houses', s.fabric.queue || s.fabric.waiting); b('roads', !m.roads); b('close ground', s.land.close && !s.land.closeReady); b('parks', m.parks && m.parks.busy); b('coast', m.coast && !m.coast.ready); b('landmarks', m.landmarksDue); b('streets', m.street && m.street.busy); b('shaders', s.ahead && s.ahead.out); b('golf', m.golf && m.golf.busy && s.area === 'vegas'); return l.join(', '); };
+    // wait for it, ms at most, and for what comes slowly (the coast takes half a minute of rests to make, the streets' small things, shaders for what may come) no longer than slow: { left, made: how long until the view was filled in }
+    let noRoads = false;   // (no roads to wait for: they failed, or the address says so)
+    const slowOne = k => /^(?:coast|streets|golf|shaders)$/.test(k) || (noRoads && k === 'roads'), settle = async (ms, slow = 1000) => { const t = now(); let n = 0, l = '', made = null; while (now() - t < ms && !over()) { await sleep(80); l = left(); const quick = l.split(', ').filter(k => k && !slowOne(k)); if (quick.length) { n = 0; made = null; continue; } if (made == null) made = Math.round(now() - t); if (++n >= 3 && (!l || now() - t > slow)) break; } if (now() - t >= 12000 && l.split(', ').includes('roads')) noRoads = true; const M = memOf(m); if (M) lastSave(M, st()); return { left: l, made }; };
     // the views, by their middle, width in map units (one is about 140 m) and heading; null: the bay as the app opens on it
     const VIEWS = { downtown: ['downtown, close in', [-122.4015, 37.7905], 3.5, 2.13], street: ['a low street, close in', [-122.4335, 37.7765], 2.5, 0], two: ['about 2 km across', [-122.4100, 37.7880], 14, 0.4], half: ['half the city', [-122.4300, 37.7750], 45, 0], city: ['the whole city', [-122.4400, 37.7650], 95, 0], bay: ['the bay', null], strip: ['the Las Vegas Strip', [-115.1730, 36.1130], 8, 0] };
     async function light(w) { const s = app().state; if (when === w && s.theme === 'sky') return; when = w; s.theme = 'sky'; document.dispatchEvent(new Event('visibilitychange')); const t = now(); while (now() - t < 2000 && st().dark !== (w === 'night')) await sleep(50); await sleep(350); }   // (the app looks at the sky again when the page is shown: its theme and the map's light both follow)
+    let filled = false;   // (has this load shown a view with all of it there? Until then a step waits longer: a load of its own, as the older look's, begins with a map hardly made)
     async function go(id, w, ms = id === 'downtown' ? 11000 : 4000) {
       const v = VIEWS[id], a = id === 'strip' ? 'vegas' : 'all'; if ((m.area === 'vegas') !== (id === 'strip')) { app().go({ region: a }, { push: false }); await sleep(300); const t = now(); while (now() - t < 6000 && (st().moving || (m.area === 'vegas') !== (id === 'strip'))) await sleep(100); if (a === 'all' && !bay) bay = Object.assign({}, m.cam); }
-      await light(w); if (v[1]) { const p = Geom.proj(v[1]); m.jumpTo({ x: p[0] - v[2] / 2, y: p[1] - v[2] * m.H / m.W / 2, w: v[2], th: v[3], off: 0, hk: 0, hs: false, hp: null }); } else m.jumpTo(bay); await frame(); const l = await settle(ms), o = S.rec.opening[S.rec.opening.length - 1]; if (id === 'downtown' && o && o.load === S.load && o.buildings == null) o.buildings = l.made; return l; }
+      await light(w); if (v[1]) { const p = Geom.proj(v[1]); m.jumpTo({ x: p[0] - v[2] / 2, y: p[1] - v[2] * m.H / m.W / 2, w: v[2], th: v[3], off: 0, hk: 0, hs: false, hp: null }); } else m.jumpTo(bay); await frame(); const l = await settle(filled ? ms : Math.max(ms, 20000)), o = S.rec.opening[S.rec.opening.length - 1]; if (id === 'downtown' && o && o.load === S.load && o.buildings == null) o.buildings = l.made; if (l.made != null) filled = true; return l; }
     // one frame's cost: a few frames thrown away (a fifth of a second at least, for a card that had slowed its clock), then up to n, at most about a second of them, each finished on the graphics card before the clock is read (js/map3d.js bench: the map's own draw, then one pixel read
     // back). The time inside that read is the wait for the card
     let waits = null; const timed = () => { const g = gl(); if (g.sbsTimed) return; const f = g.readPixels; g.sbsTimed = true; g.readPixels = function (...a) { const t = now(), r = f.apply(g, a); if (waits) waits.push(now() - t); return r; }; };
-    function frames(rest, n) {
-      timed(); waits = []; const w = m.bench(4, rest), more = Math.min(30, Math.ceil(200 / Math.max(1, w.avg)) - 4); if (more > 0) m.bench(more, rest); const k = Math.min(n, Math.max(6, Math.round(1000 / Math.max(1, w.p50)))); waits = []; const d = st().shadowDraws, b = m.bench(k, rest), s = st(), p = s.post || {}, big = !!(rest && p.sharp), W2 = waits; waits = null;
+    function frames(rest, n, lead = 200) {
+      timed(); waits = []; const w = m.bench(4, rest), more = Math.min(30, Math.ceil(lead / Math.max(1, w.avg)) - 4); if (more > 0) m.bench(more, rest); const k = Math.min(n, Math.max(6, Math.round(1000 / Math.max(1, w.p50)))); waits = []; const d = st().shadowDraws, b = m.bench(k, rest), s = st(), p = s.post || {}, big = !!(rest && p.sharp), W2 = waits; waits = null;
       return { ms: [+pct(b.times, .5).toFixed(1), +pct(b.times, .9).toFixed(1)], avg: b.avg, wait: +pct(W2, .5).toFixed(1), n: k, warm: Math.round(w.max), size: big ? p.sharp : p.last && p.size || [Math.round(s.size[0] * s.pr), Math.round(s.size[1] * s.pr)], q: s.quality, tris: s.triangles, calls: s.calls, shadow: s.shadowDraws - d }; }
     async function cost(ids, w0, look, times) { let w = w0; for (const id of ids) { for (const x of times || [w, w === 'day' ? 'night' : 'day']) { const l = x === w || times ? await go(id, x) : (await light(x), await settle(2000, 300)); for (const rest of [false, true]) { await ok(); if (rest && !st().sharp.can) continue; putRow(S, 'cost', Object.assign({ look, view: VIEWS[id][0], when: x, as: rest ? 'rest' : 'moving' }, frames(rest, rest ? 12 : 20), l.left ? { left: l.left } : null, !rest && x === w ? { made: l.made } : null)); save(); await frame(); } w = x; } } }
     // one thing changed at a time, from the frame of a moving map; that frame itself first and last, as a phone grows slower while it grows warm
@@ -277,7 +287,15 @@
     const INK = ['fillText', 'strokeText', 'fill', 'stroke', 'drawImage', 'fillRect'], blank = [() => { const c = names().getContext('2d'); for (const k of INK) c[k] = () => {}; }, () => { const c = names().getContext('2d'); for (const k of INK) delete c[k]; }];
     const PARTS_OFF = [['as it is', [() => {}, () => {}]], ['3 pixels a point', tune({ pr: 3 })], ['2 pixels a point', tune({ pr: 2 })], ['1.5 pixels a point', tune({ pr: 1.5 })], ['no last stage at all', dial('ao', 'ink', 'focus', 'glow', 'tone')], ['no contact shade', dial('ao')], ['no ink lines', dial('ink')], ['no soft distance', dial('focus')], ['no glow', dial('glow')],
       ['shadows drawn every frame', tune({ shadowHold: false })], ['no shadows', tune({ shadows: false })], ['no street life', hide('street')], ['no water', hide('water')], ['no sky', hide('sky')], ['names not drawn', blank], ['half the buildings', tune({ fab: 0.5 })], ['plain grey, no shading', tune({ plain: true })], ['as it is, again', [() => {}, () => {}]]];
-    async function parts(id, w, only) { const l = await go(id, w); for (const [off, [on, back]] of PARTS_OFF) { if ((only && !only.includes(off)) || (off === '3 pixels a point' && (window.devicePixelRatio || 1) < 3)) continue; await ok(); let r = null; try { if (on() !== false) { await frame(); r = frames(false, 12); } } finally { back(); } if (r) putRow(S, 'parts', Object.assign({ view: VIEWS[id][0], when: w, as: 'moving', off }, r, l.left ? { left: l.left } : null)); save(); await frame(); } }
+    // each measured between two of the frame as it is (was: that one's middle time just before it and just after), so a stretch in which the phone was slowed by something else shows, and is measured once more. The map is held meanwhile (hold), so that nothing is made
+    // between two rows; and before that whatever is still being made is waited for, the streets and the coast too, 12 s at most
+    async function parts(id, w, only) {
+      let l = await go(id, w); if (l.left) l = await settle(12000, 12000); const plainOne = async () => { await ok(); const r = frames(false, 8, 120); await frame(); return r.ms[0]; }; let was = null; m.hold(true);
+      try { for (const [off, [on, back]] of PARTS_OFF) { if ((only && !only.includes(off)) || (off === '3 pixels a point' && (window.devicePixelRatio || 1) < 3)) continue; const same = off.startsWith('as it is'); let r = null;
+        for (let k = 0; k < 2; k++) { if (!same && was == null) was = await plainOne(); await ok(); r = null; try { if (on() !== false) { await frame(); r = frames(false, 12); } } finally { back(); } await frame(); if (!r) break; if (same) { was = r.ms[0]; break; }
+          const after = await plainOne(); r.was = [was, after]; was = after; if (!apart(r)) break; if (!k) await sleep(600); }
+        if (r) putRow(S, 'parts', Object.assign({ view: VIEWS[id][0], when: w, as: 'moving', off }, r, l.left ? { left: l.left } : null)); save(); } } finally { m.hold(false); }
+    }
 
     // ---- moving: a finger, or two, played to the map through the events a real one sends, so what answers is the map's own code from the touch on ----
     const touch = (k, id, x, y) => canvas().dispatchEvent(new PointerEvent('pointer' + k, { pointerId: 9000 + id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, button: k === 'move' ? -1 : 0, buttons: k === 'up' ? 0 : 1, width: 24, height: 24, bubbles: true, cancelable: true }));
@@ -302,9 +320,9 @@
 
     // ---- the steps ----
     async function opening() { // this load's own opening, told once: when the first picture came, when each thing was there, what held the page up
-      const o = { load: S.load, first: 0, landmarks: null, buildings: null, settled: null, over50: 0, longest: [] }, T = now(); S.rec.opening.push(o); o.first = st().sinceNav; let l = '', n = 0;
-      while (now() - T < (S.load === 1 ? 9000 : 3500) && !over()) { const t = Math.round(now()); if (o.landmarks == null && !m.landmarksDue && m.landmarksShown.length) o.landmarks = t; l = left(); if (l) n = 0; else if (++n >= 3) { o.settled = t; break; } await sleep(100); }
-      jankOn = false; o.over50 = jank.length; o.longest = jank.slice().sort((a, b) => b[1] - a[1]).slice(0, 8); if (l) o.left = l; if (m.area !== 'vegas') bay = Object.assign({}, m.cam); save(); }
+      const o = { load: S.load, first: 0, landmarks: null, buildings: null, settled: null, over50: 0, longest: [] }, T = now(); S.rec.opening.push(o); let l = '', n = 0;
+      while (now() - T < (S.load === 1 ? 9000 : 3500) && !over()) { const t = Math.round(now()); if (!o.first) o.first = st().sinceNav; if (o.landmarks == null && !m.landmarksDue && m.landmarksShown.length) o.landmarks = t; l = left(); if (l) n = 0; else if (++n >= 3) { o.settled = t; break; } await sleep(100); }
+      jankOn = false; o.over50 = jank.length; o.over200 = jank.filter(g => g[1] > 200).length; o.longest = jank.slice().sort((a, b) => b[1] - a[1]).slice(0, 8).map(g => [...g, whatOf(g, pieces)]); if (l) o.left = l; if (m.area !== 'vegas') bay = Object.assign({}, m.cam); save(); }
     const RUN = {
       async open() { const P = S.rec.phone, s = st(); S.rec.build = window.SBS_COMMIT || ''; m.hold(true); let g; try { g = await refresh(() => document.hidden); } finally { m.hold(false); } const hz = 1000 / pct(g, .5);   // (the map held meanwhile: no frame, and nothing made, which would read as a slow screen)
         Object.assign(P, { facts: facts(), ua: navigator.userAgent, screen: [screen.width, screen.height], window: [innerWidth, innerHeight], dpr: window.devicePixelRatio || 1, gpu: s.gpu || '', hz: +hz.toFixed(1), lowPower: pct(g, .1) > 28, refresh: refreshLine(g), touch: matchMedia('(pointer: coarse)').matches, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, homeScreen: navigator.standalone === true || matchMedia('(display-mode: standalone)').matches, cores: navigator.hardwareConcurrency || 0 }); },

@@ -94,6 +94,21 @@ test('close in the nearest is drawn first and the ground last, whatever each is 
   assert.deepStrictEqual(l.slice().sort(set[0]).map(q => q.name), ['trees', 'near house', 'mid', 'far house', 'wide', 'ground', 'over all']); near = false; step(); step(); assert.deepStrictEqual(set.slice(1), [null]);
 });
 
+test('some way off the ground and the water come after all that stands on them, in the reverse of their order and only where nearer, the rest as three has it; and back again', () => {
+  let near = 'ground'; const EVEN = 3, LESS = 2, set = [], sea = { id: 3, depthFunc: EVEN }, step = C.order({ Vector3: class {}, LessDepth: LESS, LessEqualDepth: EVEN }, { setOpaqueSort: f => set.push(f) }, { position: {} }, () => near, m => m === sea);
+  let id = 0; const it = (name, material, z, ro = 0) => ({ name, id: ++id, z, groupOrder: 0, renderOrder: ro, material, object: {} }), mat = (id, defines) => ({ id, defines, depthFunc: EVEN });
+  const land = mat(1, { PAINT_TERRAIN: 1 }), road = mat(8, { M3D_DUST: 1 }), mouth = mat(9, { M3D_DUST: 1 }), wall = mat(5, {}), tree = mat(4), sky = mat(2);
+  const l = [it('road', road, 2, -1), it('ground near', land, 1), it('ground far', land, 7), it('sea', sea, 9), it('tree', tree, 50), it('near wall', wall, 5), it('far wall', wall, 30), it('tunnel', mouth, 1), it('sky', sky, 0, 990)];
+  step(); step(); assert.equal(set.length, 1, 'set once'); const old = l.slice().sort((a, b) => a.renderOrder - b.renderOrder || a.material.id - b.material.id || a.z - b.z || a.id - b.id), now = l.slice().reverse().sort(set[0]);
+  assert.deepStrictEqual(old.map(q => q.name), ['road', 'ground near', 'ground far', 'sea', 'tree', 'near wall', 'far wall', 'tunnel', 'sky']); assert.deepStrictEqual(now.map(q => q.name), ['road', 'tree', 'near wall', 'far wall', 'tunnel', 'sea', 'ground far', 'ground near', 'sky']);
+  // any two of them at the very same depth: the same one is seen as before (the roads, drawn first of all, stand clear of the ground)
+  const seen = (l, a, b, even) => { let top = null; for (const q of l) if (q === a || q === b) if (!top || even || q.material.depthFunc === EVEN) top = q; return top.name; }; for (const a of l) for (const b of l) if (a !== b && a !== l[0] && b !== l[0]) assert.equal(seen(now, a, b), seen(old, a, b, true), a.name + ' and ' + b.name);
+  // but a solid thing whose material is older than the ground's: it was drawn first and lost to the ground at the very same depth; now it is still drawn before it, and is seen (js/map3d/cut.js: how little that is)
+  const mark = it('mark', mat(0), 3), both = l.concat(mark), was = both.slice().sort((a, b) => a.renderOrder - b.renderOrder || a.material.id - b.material.id || a.z - b.z || a.id - b.id), is = both.slice().sort(set[0]); assert.deepStrictEqual(is.map(q => q.name), ['road', 'mark', 'tree', 'near wall', 'far wall', 'tunnel', 'sea', 'ground far', 'ground near', 'sky']);
+  for (const g of l.slice(1, 4)) { assert.equal(seen(was, mark, g, true), g.name); assert.equal(seen(is, mark, g), 'mark'); } for (const o of l.slice(4)) assert.equal(seen(is, mark, o), seen(was, mark, o, true), 'mark and ' + o.name);
+  assert.deepStrictEqual([land, road, sea, wall, mouth, tree].map(m => m.depthFunc), [LESS, EVEN, LESS, EVEN, EVEN, EVEN]); near = true; step(); assert.notEqual(set[1], set[0]); assert.ok(l.every(q => q.material.depthFunc === EVEN)); near = false; step(); assert.equal(set[2], null);
+});
+
 test('a place\'s part of a long list is sent alone; many of them, or one that rewrote the list, send it whole; ?m3d-fast=old names no part', () => {
   const line = map.split('\n').find(q => q.includes('const sendAll = ')), of = CUT => new Function('CUT', line + '\nreturn { sendAll, sendPart };')(CUT), att = () => ({ array: new Float32Array(3000), itemSize: 3, updateRanges: [], n: 0, addUpdateRange(start, count) { this.updateRanges.push({ start, count }); }, clearUpdateRanges() { this.updateRanges.length = 0; }, set needsUpdate(v) { this.n++; } });
   const s = of({}), a = att(); s.sendPart(a, 10, 20); s.sendPart(a, 50, 60); assert.deepStrictEqual(a.updateRanges, [{ start: 30, count: 30 }, { start: 150, count: 30 }]); assert.equal(a.n, 2); s.sendAll(a); s.sendPart(a, 1, 2); assert.deepStrictEqual(a.updateRanges, [{ start: 0, count: 3000 }], 'the whole stays the whole');

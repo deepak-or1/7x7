@@ -56,15 +56,20 @@
     };
     return { S, know(m, how) { if (m) known.set(m, how); return m; }, waits: g => { const t = tables.get(g); return !!t && !t.ready && !t.off && !dead; }, stale(g) { const t = tables.get(g); if (t && !t.off) { Q = Q.filter(q => q !== t); t.times = Math.max(-1, t.times - 1); ask(g, t.how, t); } }, get busy() { return Q.length > 0; }, stop() { dead = true; if (cv) cv.removeEventListener('webglcontextrestored', again); clearTimeout(tm); Q = []; renderer.renderBufferDirect = whole; } };
   }
-  // ---- the order things are drawn in, close in ----
+  // ---- the order things are drawn in, close in and some way off ----
   // three.js draws what is solid material by material, whatever stands before what: downtown a pixel was painted three times over, by the costliest shaders of all. Here, while near() says so, the nearest first, and the ground, which nearly everything stands before, last: what is hidden is then turned away by its depth before its colour is worked out. The picture is the same whatever the order: what lies closer wins. A thing with no sphere of its own, or never left out of a
-  // frame (the instanced ones, filled round the view), counts as near; one as large as a city (WIDE) as far. From further off, where little hides anything, three.js's own order: the switching from material to material would cost more
+  // frame (the instanced ones, filled round the view), counts as near; one as large as a city (WIDE) as far. Some way off (near() says 'ground'), where one house hides little of the next, material by material as three.js has it, but the ground and the water after all that stands on them: their shaders can leave a pixel out (a tunnel's mouth),
+  // and what such a shader paints no card can spare itself by knowing what will stand before it. From far off three.js's own order: little is hidden there, and the switching from material to material would cost more. floor(m): is it, beside what is painted as ground, water or the like (optional)
   const WIDE = 40, FAR = 1e6;
-  function order(THREE, renderer, camera, near) {
+  function order(THREE, renderer, camera, near, floor) {
     const v = new THREE.Vector3(), ground = new WeakMap(); let frame = 0, on = false; const land = m => { let q = ground.get(m); if (q === undefined) ground.set(m, q = !!(m.defines && 'PAINT_TERRAIN' in m.defines)); return q; };
     const far = i => { const o = i.object; if (o.m3dAt === frame) return o.m3dFar; o.m3dAt = frame; const s = o.geometry && o.geometry.boundingSphere; let d = 0; if (land(i.material)) return o.m3dFar = FAR; if (s && o.frustumCulled) { d = Math.max(0, v.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(camera.position) - (s.radius < WIDE / 2 ? 0 : s.radius)); if (s.radius > WIDE) return o.m3dFar = FAR / 2; } return o.m3dFar = d; };
     const sort = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || far(a) - far(b) || a.material.id - b.material.id || a.id - b.id;
-    return () => { frame++; const n = near(); if (n !== on) { on = n; renderer.setOpaqueSort(n ? sort : null); } };
+    // (the ground, and floor(m), moved behind all the rest. Where two things are at the very same depth the one drawn later used to win, so these come in the reverse of their order and have to be nearer, not as near (LessDepth): the same one wins, but in two cases. Where one mesh of the ground lies over itself at one depth, its first triangle is seen and not its last. And a solid thing whose material is older than the ground's (a lower id: the Strip's walls and houses against the valley floor) used to be drawn before it and lose; now it wins. Measured, the moving order against the one at rest, 14 views 1.4 to 5 km across by day and by night, the Strip, the Embarcadero and Ocean Beach among them: 3 to 121 pixels of 2.6 million differ by more than 2 of 255, scattered, at most 39 of them by the second case)
+    const LESS = THREE.LessDepth, EVEN = THREE.LessEqualDepth, turned = [], kinds = new WeakMap(), low = m => { let q = kinds.get(m); if (q === undefined) kinds.set(m, q = land(m) || !!(floor && floor(m))); return q; };
+    const flat = i => { const m = i.material; if (i.renderOrder || !low(m)) return false; if (m.depthFunc === EVEN) { m.depthFunc = LESS; turned.push(m); } return m.depthFunc === LESS; };
+    const own = (a, b) => a.renderOrder - b.renderOrder || a.material.id - b.material.id || a.z - b.z || a.id - b.id, last = (a, b) => { const g = a.groupOrder - b.groupOrder; if (g) return g; const p = flat(a), q = flat(b); return p && q ? own(b, a) : p ? (b.renderOrder > 0 ? -1 : 1) : q ? (a.renderOrder > 0 ? 1 : -1) : own(a, b); };
+    return () => { frame++; const n = near(); if (n !== on) { on = n; for (const m of turned.splice(0)) m.depthFunc = EVEN; renderer.setOpaqueSort(n === 'ground' ? last : n ? sort : null); } };
   }
   M3D.cut = { make, order, sides, boxes, pick, RUN, SET };
 })();
